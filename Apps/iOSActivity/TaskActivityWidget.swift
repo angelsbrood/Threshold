@@ -165,7 +165,7 @@ extension TaskPhase {
         case .reading: LocalizedStringResource("Your Mac is reading your notes for it.", comment: "The Live Activity's line while the Mac reads the notes.")
         case .question: LocalizedStringResource("Open Threshold to answer.", comment: "The Live Activity's line when a question waits.")
         case .working: LocalizedStringResource("The agent is working on it.", comment: "The Live Activity's line during the agent's run.")
-        case .faceID: LocalizedStringResource("Open Threshold to check it and send it.", comment: "The Live Activity's line when an order, booking, message or form waits for Face ID. It never says which.")
+        case .faceID: LocalizedStringResource("Open Threshold to check it and send it.", comment: "The Live Activity's line when what the site would commit to waits for Face ID. It never says what.")
         case .done: LocalizedStringResource("Open Threshold to see who learned what.", comment: "The Live Activity's line once the task is done.")
         case .stopped: LocalizedStringResource("Open Threshold to see why.", comment: "The Live Activity's line once the task stopped.")
         case .failed: LocalizedStringResource("Open Threshold to see what happened.", comment: "The Live Activity's line once the task failed.")

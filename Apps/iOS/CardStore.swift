@@ -22,6 +22,28 @@ struct TaskEntry: Identifiable, Equatable, Sendable {
     var isFinal: Bool {
         card?.state.isFinal ?? false
     }
+
+    /// Notes task `id`'s context read at `time` on its entry, or holds it in `held` for the entry
+    /// its first card makes: a task the Mac starts can ask for context before its card arrives
+    /// (milestone 9, C2: auth-sim's first site lost its mark so). Whether an entry changed.
+    @discardableResult
+    static func noteRead(_ id: UUID, at time: Date, in tasks: inout [TaskEntry], held: inout [UUID: Date]) -> Bool {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else {
+            held[id] = time
+            return false
+        }
+        tasks[index].contextRead = time
+        return true
+    }
+
+    /// `card` on its entry, or a new entry first, with the read `held` for it.
+    static func apply(_ card: LinkWire.Card, at time: Date, to tasks: inout [TaskEntry], held: inout [UUID: Date]) {
+        if let index = tasks.firstIndex(where: { $0.id == card.id }) {
+            tasks[index].card = card
+        } else {
+            tasks.insert(TaskEntry(id: card.id, seen: time, card: card, contextRead: held.removeValue(forKey: card.id)), at: 0)
+        }
+    }
 }
 
 /// The phone's cards, kept in the app's container so they outlive the app (work item 7):

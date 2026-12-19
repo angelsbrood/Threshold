@@ -483,10 +483,10 @@ enum GrantWords {
             folded = true
             let marked = checks.filter { $0.counts.matched > 0 }.count
             lines.append(marked == 0
-                ? LocalizedStringResource("Your headache journal checked ^[\(checks.count) showtime](inflect: true) and marked none. Nothing left your iPhone.",
-                                          comment: "A task's detail: the Health grant's trigger check on a cinema's showtimes, none marked. The variable is a count.")
-                : LocalizedStringResource("Your headache journal marked ^[\(marked) showtime](inflect: true). Nothing left your iPhone.",
-                                          comment: "A task's detail: the Health grant's trigger check on a cinema's showtimes. The variable is a count."))
+                ? LocalizedStringResource("Your headache journal checked ^[\(checks.count) option](inflect: true) and marked none. Nothing left your iPhone.",
+                                          comment: "A task's detail: the Health grant's trigger check on a choice's options, none marked. The variable is a count.")
+                : LocalizedStringResource("Your headache journal marked ^[\(marked) option](inflect: true). Nothing left your iPhone.",
+                                          comment: "A task's detail: the Health grant's trigger check on a choice's options. The variable is a count."))
         }
         return lines
     }
@@ -540,11 +540,11 @@ enum GrantWords {
             return LocalizedStringResource("Your headache journal had too few headaches in the last 90 days for a summary, so none was made.",
                                            comment: "A task's detail: the Health grant's summary, with too few headaches.")
         case (.marked, _) where record.counts.matched > 0:
-            return LocalizedStringResource("Your headache journal marked a showing that might set off a migraine. Nothing left your iPhone.",
-                                           comment: "A task's detail: the Health grant's trigger check marked one showing.")
+            return LocalizedStringResource("Your headache journal marked an option that might set off a migraine. Nothing left your iPhone.",
+                                           comment: "A task's detail: the Health grant's trigger check marked one option.")
         case (.marked, _):
-            return LocalizedStringResource("Your headache journal checked a showing and marked nothing. Nothing left your iPhone.",
-                                           comment: "A task's detail: the Health grant's trigger check on one showing, unmarked.")
+            return LocalizedStringResource("Your headache journal checked an option and marked nothing. Nothing left your iPhone.",
+                                           comment: "A task's detail: the Health grant's trigger check on one option, unmarked.")
         case (.unavailable, _) where record.unavailable == .notGranted:
             return LocalizedStringResource("Your headache journal isn't on for Threshold, so nothing was read.", comment: "A task's detail: a Health grant asked while the standing grant is off.")
         case (.unavailable, _) where record.unavailable == .notPermitted:
@@ -562,7 +562,7 @@ enum GrantWords {
                    comment: "A grant's Gives back row, for free time. The variable is how long each is, such as \"1 hour\".")
         case .hoursToAvoid: String(localized: "One range of hours, not your headaches", comment: "A Health grant's Gives back row, for hours to avoid.")
         case .summary: String(localized: "Only what you release", comment: "A Health grant's Gives back row, for the summary for a clinic.")
-        case .triggerCheck: String(localized: "Nothing: it stays on your iPhone", comment: "A Health grant's Gives back row, for a showing's trigger check.")
+        case .triggerCheck: String(localized: "Nothing: it stays on your iPhone", comment: "A Health grant's Gives back row, for a trigger check on a choice's options.")
         }
     }
 }

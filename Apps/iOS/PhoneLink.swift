@@ -11,6 +11,7 @@ import Phases
 @preconcurrency import Security
 import UIKit
 import UserNotifications
+import Wording
 
 /// The phone's link to its Mac: pairing (work item 4) and, while the app is open, the
 /// standing connection (item 3's `LinkConnection`), with the identity the Mac granted. Each
@@ -58,6 +59,10 @@ final class PhoneLink {
     /// The asks answered no here, so an ask the Mac sends again on catch-up is answered no
     /// again, unseen: the Mac may not have heard the first no.
     @ObservationIgnored private var declined: Set<UUID> = []
+    /// The tasks whose ask this iPhone's own check refused on arrival, never shown (milestone 9,
+    /// C2): the Mac reads any no as the person's, so the card says it was this iPhone's. Kept
+    /// across launches, as the cards are.
+    private(set) var refusedTasks: Set<UUID> = Set((UserDefaults.standard.array(forKey: PhoneLink.refusedTasksKey) as? [String] ?? []).compactMap(UUID.init))
     /// The person's own content each open ask names (milestone 8, C5: a visit's note and
     /// summary), by request, made by code from the headache journal on arrival: what the sheet
     /// shows word for word before Face ID and the release carries. Gone with its ask.
@@ -184,6 +189,8 @@ final class PhoneLink {
     }
     /// Each ask the Mac closed before it was answered here, and why.
     private(set) var withdrawn: [UUID: LinkWire.WithdrawnBecause] = [:]
+    /// When a task's context was read before its first card made its entry here.
+    @ObservationIgnored private var readBeforeCard: [UUID: Date] = [:]
     /// The last release the Mac cleared, with how long it held the values.
     private(set) var cleared: LinkWire.ReleaseCleared?
     /// The default profile's fields, which `Hello` names. No value is read to list them.
@@ -215,6 +222,9 @@ final class PhoneLink {
     @ObservationIgnored let journal: any JournalSource
     @ObservationIgnored private let standing: StandingGrants
     @ObservationIgnored private let healthBroker: HealthBroker
+    /// The phone's words about each ask and card (milestone 9, C1 and C2): written by Apple's
+    /// on-device model on this iPhone and checked by code, else the facts' "label: value" lines.
+    @ObservationIgnored let wording: PhoneWording
     @ObservationIgnored private var connection: LinkConnection?
     @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var reading: Task<Void, Never>?
@@ -274,6 +284,12 @@ final class PhoneLink {
         if fixture != nil || ProcessInfo.processInfo.arguments.contains(Self.scriptedJudge) { showingJudge = ScriptedShowingJudge() }
         #endif
         healthBroker = HealthBroker(source: journal, ledger: ledger, standing: { await grants.isOn(.health) }, judge: showingJudge)
+        var writer: (any WordingWriter)? = ModelWording()
+        #if DEBUG
+        // The fallback's lines alone, for the moments' shots of them and for tests.
+        if ProcessInfo.processInfo.arguments.contains(Self.wordingFallback) { writer = nil }
+        #endif
+        wording = PhoneWording(writer: writer)
         tasks = kept
         do {
             mac = try keychain.pairedMac()
@@ -462,6 +478,8 @@ final class PhoneLink {
         case .ask(let ask):
             if let why = refusal(of: ask) {
                 log.notice("ask: declined on arrival: \(why, privacy: .public)")
+                refusedTasks.insert(ask.task)
+                UserDefaults.standard.set(refusedTasks.map(\.uuidString), forKey: Self.refusedTasksKey)
                 let desk = desk
                 Task { try? await desk.decline(ask.request, reason: why) }
                 return
@@ -469,14 +487,15 @@ final class PhoneLink {
             if declined.contains(ask.request) {
                 log.notice("ask: sent again after a no here; no again")
                 let desk = desk
-                Task { try? await desk.decline(ask.request, reason: "the person tapped Don't Send") }
+                Task { try? await desk.decline(ask.request, reason: "the person tapped Don't Approve") }
                 return
             }
             var open = asks.filter { $0.request != ask.request }
             open.append(ask)
             asks = open.sorted { $0.expires < $1.expires }
-            log.notice("ask: the Mac asks for \(ask.fields.count) field(s)\(ask.content.map { " and \($0.count) piece(s) of your own" } ?? "", privacy: .public)")
-            if ask.content?.isEmpty == false, contents[ask.request] == nil { Task { await prepare(ask) } }
+            let makes = ask.commitment.makes
+            log.notice("ask: the Mac asks for \(ask.fields.count) field(s)\(makes.isEmpty ? "" : " and \(makes.count) piece(s) of your own", privacy: .public)")
+            if !makes.isEmpty, contents[ask.request] == nil { Task { await prepare(ask) } }
         case .contextAsk(let ask):
             grant(ask)
         case .grant(let ask):
@@ -503,12 +522,13 @@ final class PhoneLink {
             cleared = release
             log.notice("ask: the Mac cleared the release after \(release.heldMilliseconds) ms")
         case .card(let card):
-            if let index = tasks.firstIndex(where: { $0.id == card.id }) {
-                tasks[index].card = card
-            } else {
-                tasks.insert(TaskEntry(id: card.id, seen: Date(), card: card), at: 0)
-            }
+            TaskEntry.apply(card, at: Date(), to: &tasks, held: &readBeforeCard)
             keep()
+            // The card's words start as it ends (milestone 9, C2), so they're ready when it opens.
+            if card.state.isFinal, let words = CardWords(card) {
+                let wording = wording
+                Task { await wording.write(words.key, words.request) }
+            }
             log.notice("card: \(card.state.rawValue, privacy: .public) (revision \(card.revision))")
         case .accepted:
             break
@@ -520,6 +540,21 @@ final class PhoneLink {
         task(ask.task)
     }
 
+    /// Why `card` stopped, in the person's terms: its reason's line, except a no this iPhone's
+    /// own check gave on arrival, which is never worded as the person's (milestone 9, C2), and a
+    /// stop on a decided fact, which says the fact's label and how it failed in fixed words.
+    func line(of card: LinkWire.Card) -> LocalizedStringResource? {
+        guard let reason = card.reason else { return nil }
+        if reason == .declined, refusedTasks.contains(card.id) {
+            return LocalizedStringResource("Your iPhone couldn't show what the site asked you to approve, so nothing was sent.",
+                                           comment: "A card's line: this iPhone's own check refused the ask before showing it; the person declined nothing.")
+        }
+        if reason != .declined, let stop = card.footprint?.stop, !stop.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return stop.line
+        }
+        return reason.line
+    }
+
     /// Task `id`'s text, as its card says, if the card holds it.
     func task(_ id: UUID) -> String? {
         tasks.first { $0.id == id }?.text
@@ -529,21 +564,20 @@ final class PhoneLink {
     /// profile it doesn't hold, or fields split between that profile and the default otherwise
     /// than it would split them (an address is never put together from two profiles).
     func refusal(of ask: LinkWire.AuthorizationAsk) -> String? {
-        // The sheet shows the commitment before Face ID, and the release signs it: never review
-        // one it can't show (2026-12-08; every kind since milestone 6 breadth).
-        guard ask.commitment.isShowable else { return "the ask names no commitment this iPhone can show" }
+        // The sheet shows the commitment's facts before Face ID, and the release signs them: any
+        // commitment whose facts each show in words can be shown, in the model's checked words
+        // or as "label: value" lines (milestone 9, C2; `Commitment.isShowable` reads facts, no
+        // kind); one with none, or with a fact the person couldn't see, names nothing to approve.
+        guard ask.commitment.isShowable else { return "the ask names no facts this iPhone can show" }
         guard let directory = vault.state?.directory else { return "this iPhone's vault can't be read" }
-        // The person's own content (milestone 8, C5): only what the commitment's kind carries,
-        // and only from a headache journal this iPhone gives.
-        if let content = ask.content, !content.isEmpty {
-            guard Set(content).isSubset(of: Set(ask.commitment.kind.descriptor?.content ?? [])) else {
-                return "the ask asks for content its commitment doesn't carry"
-            }
+        // The person's own content (milestone 8, C5): what the commitment makes, signed with it
+        // since dialect 5, and only from a headache journal this iPhone gives.
+        if !ask.commitment.made.isEmpty {
             guard healthGrant?.isOn == true else { return "this iPhone doesn't give its headache journal" }
         }
-        // A sign-in (milestone 8, C3) names an entry of the sign-ins compartment, for its own
-        // site, and asks only for the fields it holds.
-        if ask.commitment.kind == .signIn {
+        // A sign-in (milestone 8, C3), by its fields (milestone 9, C2): it names an entry of the
+        // sign-ins compartment, for its own site, and asks only for the fields it holds.
+        if AutofillField.isSignIn(ask.fields) {
             guard let entry = directory.signIn(ask.profile) else { return "this iPhone holds no such sign-in" }
             guard entry.origin == ask.endpoint else { return "the sign-in is for another site" }
             guard ask.fromDefault.isEmpty, !ask.fields.isEmpty, Set(ask.fields).isSubset(of: Set(entry.fields)) else {
@@ -587,11 +621,11 @@ final class PhoneLink {
         }
     }
 
-    /// Notes on task `id`'s entry when its context was read.
+    /// Notes on task `id`'s entry when its context was read, or holds the time for the entry its
+    /// first card makes: a task the Mac starts can ask for context before its card arrives
+    /// (milestone 9, C2: auth-sim's first site lost its mark so).
     private func contextRead(_ id: UUID) {
-        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
-        tasks[index].contextRead = Date()
-        keep()
+        if TaskEntry.noteRead(id, at: Date(), in: &tasks, held: &readBeforeCard) { keep() }
     }
 
     /// Waits up to `limit` for task `id`'s context to be read: the App Intent waits so, before
@@ -834,9 +868,12 @@ final class PhoneLink {
     // MARK: - Grants (milestone 6 grants, item 5)
 
     static let calendarChoicesKey = "calendarChoices"
+    static let refusedTasksKey = "refusedTasks"
     /// Simulator Debug builds: the scripted judge in place of Apple's model, which the
     /// Simulator may not have (`scripts/build.sh grant-sim`).
     static let scriptedJudge = "-ThresholdScriptedJudge"
+    /// A launch argument: every text is the facts' fallback lines, never a model's (milestone 9, C2).
+    static let wordingFallback = "-ThresholdWordingFallback"
 
     /// The grant the sheet opens next: the one a tapped push was for, else the soonest to
     /// expire, of those not put off.
@@ -1145,7 +1182,7 @@ final class PhoneLink {
     func values(for ask: LinkWire.AuthorizationAsk, context: LAContext) throws -> [LinkWire.ReleasedValue] {
         guard let directory = vault.state?.directory else { throw VaultStore.Failure.unreadable("directory") }
         guard refusal(of: ask) == nil else { throw VaultStore.Failure.noSuchProfile }
-        if ask.commitment.kind == .signIn {
+        if AutofillField.isSignIn(ask.fields) {
             return try vault.signInValues(ask.fields, of: ask.profile, context: context)
         }
         let fromDefault = Set(ask.fromDefault)
@@ -1165,7 +1202,7 @@ final class PhoneLink {
     /// covers their kinds.
     func release(_ ask: LinkWire.AuthorizationAsk, values: [LinkWire.ReleasedValue], context: LAContext) async throws {
         guard let mac, status == .linked else { throw PhoneDesk.DeskError.notConnected }
-        let kinds = ask.content ?? []
+        let kinds = ask.commitment.makes
         let content = contents[ask.request] ?? []
         guard content.map(\.kind).sorted() == kinds else { throw ContentNotReady() }
         let approvedAt = ReleaseProof.truncated(Date())
@@ -1195,7 +1232,7 @@ final class PhoneLink {
             await decline(ask, reason: "the headache journal gives no summary")
             return
         }
-        contents[ask.request] = summary.content(ask.content ?? [])
+        contents[ask.request] = summary.content(ask.commitment.makes)
     }
 
     /// Answers `ask` with no. Nothing is read or signed. It's no here even when the Mac can't
@@ -1264,4 +1301,10 @@ final class PhoneLink {
         }
         return endpoints
     }
+}
+
+extension Commitment {
+    /// What this iPhone makes for the commitment's site (milestone 8, C5), each kind once: since
+    /// dialect 5, the signed commitment's own `made` (milestone 9, C2).
+    var makes: [ReleaseContentKind] { Set(made.map(\.made)).sorted() }
 }

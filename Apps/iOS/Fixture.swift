@@ -24,6 +24,7 @@ import Phases
 ///   "withdraw" the run ends two seconds in, and the ask is withdrawn with it. With "booking"
 ///   the ask is a booking's, with "message" a message's, which asks for no detail (milestone 6
 ///   breadth); with " form" a form's, and starting "Move " a change's (milestone 7, B4). With
+///   " bid" the probe's bid at an auction, a commitment of facts alone (milestone 9, C2); with
 ///   "sign in" the ask is the clinic's sign-in, from the vault's sign-ins entry for the site
 ///   (milestone 8, C3); with "visit" the clinic's visit, which carries the person's note and
 ///   their journal's summary, made on the phone with the standing Health grant on (C5).
@@ -72,11 +73,10 @@ import Phases
 /// is how long an ask or a question stays open (5 minutes otherwise), to reach expiry. `studio:<field>` takes the value
 /// from the synthetic household's Studio profile (`-ThresholdSeedHousehold`). The digits of the
 /// card number and the phone numbers go in fours, as a person types them.
-/// `THRESHOLD_FIXTURE_KINDS` in the launch environment registers commitment kinds given as data,
-/// a JSON array of descriptors, as a phone update that knows them would; `THRESHOLD_FIXTURE_CHECKOUT`
-/// (`FixtureCheckout`'s JSON: the endpoint, its fields and the commitment) is every checkout's
-/// endpoint (milestone 7, B4: a kind added as data, with no view of the phone's changed). In the
-/// environment, because a launch argument that long didn't arrive whole. Simulator Debug builds only.
+/// `THRESHOLD_FIXTURE_CHECKOUT` in the launch environment (`FixtureCheckout`'s JSON: the
+/// endpoint, its fields and the commitment) is every checkout's endpoint: any commitment, worded
+/// from its facts with no view of the phone's changed (milestone 9, C2). In the environment,
+/// because a launch argument that long didn't arrive whole. Simulator Debug builds only.
 @MainActor
 final class Fixture {
     enum Mode: String {
@@ -92,7 +92,6 @@ final class Fixture {
     static let calendarAccess = "-ThresholdFixtureCalendarAccess"
     static let noModel = "-ThresholdFixtureNoModel"
     static let calendarsChosen = "-ThresholdFixtureCalendarsChosen"
-    nonisolated static let kinds = "THRESHOLD_FIXTURE_KINDS"
     nonisolated static let checkout = "THRESHOLD_FIXTURE_CHECKOUT"
 
     /// A checkout given at launch: every checkout's endpoint, in place of the one its words pick.
@@ -111,9 +110,6 @@ final class Fixture {
         guard let index = arguments.firstIndex(of: argument), arguments.indices.contains(index + 1),
               let mode = Mode(rawValue: arguments[index + 1]) else { return nil }
         let fixture = Fixture(mode: mode)
-        if let given = ProcessInfo.processInfo.environment[Fixture.kinds] {
-            _ = try? CommitmentKinds.register(json: Data(given.utf8))
-        }
         if arguments.contains(fresh) {
             try? FileManager.default.removeItem(at: fixture.store.url)
             try? FileManager.default.removeItem(at: grantLog)
@@ -312,6 +308,13 @@ final class Fixture {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
             }
+        } else if text.contains("ruled out") {
+            // Stopped on a decided fact the site's page didn't hold (milestone 9, C2): the card
+            // says the fact's label and how it failed, in fixed words.
+            var footprint = Self.footprint(Self.brief(for: text), draw: drawn, releases: [], checksPassed: false)
+            footprint.stop = Footprint.Stop(label: "Day", relation: .noneOf)
+            await run.update(footprint: footprint)
+            await run.update(.failed, detail: "the rule stopped at the signal: Day, none of", reason: .judged)
         } else if text.contains("refuse") {
             await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: [], checksPassed: false))
             await run.update(.refused, detail: "the person tapped Decline", reason: .declined)
@@ -323,7 +326,10 @@ final class Fixture {
             let release = Footprint.Release(endpoint: endpoint.url, profile: answer.profile ?? compartment.defaultProfile, fields: [], fromDefault: [],
                                             commitment: endpoint.commitment, approvedAt: Date(), faceID: true)
             var footprint = Self.footprint(Self.messageBrief, draw: drawn, releases: [release], checksPassed: true)
-            if text.contains("replied") { footprint.replied = Date().addingTimeInterval(1) }
+            // The reply's arrival, as the messenger's record holds it (dialect 5's status fact).
+            if text.contains("replied") {
+                footprint.status = [Fact(Footprint.repliedLabel, .time(Date().addingTimeInterval(1), zone: TimeZone.current.identifier), origin: .site)]
+            }
             footprint.thread = run.task.thread
             await run.update(footprint: footprint)
             await run.update(.completed)
@@ -501,6 +507,10 @@ final class Fixture {
     /// A "choose" task, as `ChoiceTask` runs one: the researcher's options, the person's pick,
     /// then the buyer, whose brief carries the pick alone.
     nonisolated private static func choose(_ run: LinkDesk.Run, text: String, draw: Footprint.Draw, profile: UUID, fromDefault: Bool) async {
+        if text.contains("a time") {
+            await chooseTime(run)
+            return
+        }
         var options = Self.options
         if text.contains("held"), case .text(let street)? = SyntheticProfile.values[.streetAddress] {
             options[2] = ChoiceOption(id: "linen-overshirt", name: "Linen overshirt, olive, from \(street)", priceCents: 7_900, host: "shop.threshold.test")
@@ -544,13 +554,41 @@ final class Fixture {
         await run.update(.completed, result: "1000")
     }
 
+    /// A time a site's records type, past one ask's rows (milestone 9, C2): the person picks the
+    /// day, each row the record's fact as a date, then among that day's times, each the record's
+    /// window; this iPhone words both. The labels are the site's, and none names a kind.
+    nonisolated private static func chooseTime(_ run: LinkDesk.Run) async {
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: Date())
+        let days = (1...2).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+        let dayRows = days.enumerated().compactMap { place, day -> ChoiceOption? in
+            let parts = calendar.dateComponents([.year, .month, .day], from: day)
+            guard let date = CalendarDay(year: parts.year ?? 0, month: parts.month ?? 0, day: parts.day ?? 0) else { return nil }
+            return ChoiceOption(id: "day=\(place)", host: "optics.threshold.test", facts: [Fact("Appointment", .date(date), origin: .site)])
+        }
+        guard let day = try? await run.choose(dayRows).pick, let place = dayRows.firstIndex(where: { $0.id == day }) else {
+            await run.update(.refused, detail: "no day was picked", reason: .noPick)
+            return
+        }
+        let times = (0..<3).map { step -> ChoiceOption in
+            let from = days[place].addingTimeInterval(TimeInterval(9 * 3600 + step * 1800))
+            return ChoiceOption(id: "time=\(step)", host: "optics.threshold.test",
+                                facts: [Fact("Appointment", .window(from: from, to: from.addingTimeInterval(1800), zone: TimeZone.current.identifier), origin: .site)])
+        }
+        guard let time = try? await run.choose(times).pick, times.contains(where: { $0.id == time }) else {
+            await run.update(.refused, detail: "no time was picked", reason: .noPick)
+            return
+        }
+        await run.update(.completed, result: "1000")
+    }
+
     /// The brief an answer's agent got (milestone 7, B4).
     nonisolated static let answerBrief = "Find out on brook-help.threshold.test which day the direct debit is taken. Find the page that answers it and stop there."
 
     /// An answer a site's records show (milestone 7, B4): the direct debit's page and its facts.
-    nonisolated static let answer = Answer(kind: .answer, host: "brook-help.threshold.test", subject: "Direct debit",
-                                           rows: [TypedRow(label: "Payment day", value: "The 1st of each month, or a day you choose"),
-                                                  TypedRow(label: "Changing the day", value: "Online, up to 5 days before")])
+    nonisolated static let answer = Answer(host: "brook-help.threshold.test", subject: "Direct debit",
+                                           facts: [Fact("Payment day", .text("The 1st of each month, or a day you choose"), origin: .site),
+                                                   Fact("Changing the day", .text("Online, up to 5 days before"), origin: .site)])
 
     /// The shop's checkout fields (the mock shop's form), and the order its signal names.
     nonisolated static let shopFields: [AutofillField] = [.name, .email, .tel, .streetAddress, .postalCode, .country, .ccName, .ccNumber, .ccExp, .ccCSC]
@@ -563,6 +601,18 @@ final class Fixture {
     /// with its reason, the doctor and their focus, the time and the clinic.
     nonisolated static let clinic = "http://ferrowyn.threshold.test"
     nonisolated static let clinicBrief = "Book a new appointment here."
+    /// The probe's bid (milestone 9, C2): a commitment of facts alone, from a site no code on the
+    /// phone knows, worded as any other.
+    nonisolated static var bid: Commitment {
+        let closes = Calendar.current.date(byAdding: .day, value: 2, to: Calendar.current.startOfDay(for: Date()))!.addingTimeInterval(18 * 3600)
+        return Commitment(site: "Quillmoor Auctions", action: "Place bid", facts: [
+            Fact("Lot", .text("Walnut writing desk"), origin: .chosen),
+            Fact("Lot number", .reference("14"), origin: .site),
+            Fact("Maximum bid", .money(Money(minorUnits: 6000, currency: "USD")), origin: .entered),
+            Fact("Bidding closes", .time(closes, zone: TimeZone.current.identifier), origin: .site),
+        ])
+    }
+
     nonisolated static let clinicSignIn = Commitment(kind: .signIn, parts: [Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
                                                                          Commitment.Part(Commitment.Role.subject, .text("a reason, a doctor and a time"))])
     nonisolated static var visit: Commitment {
@@ -587,6 +637,9 @@ final class Fixture {
         }
         if text.contains("sign in") {
             return (clinic, [.currentPassword, .username], clinicSignIn)
+        }
+        if text.contains(" bid") {
+            return ("http://auction.threshold.test", [.name, .email], bid)
         }
         if text.contains("visit") {
             return (clinic, [.tel], visit)
@@ -624,7 +677,7 @@ final class Fixture {
         // A sign-in is released from the vault's sign-ins entry for the site, as the Mac's
         // `RunSignIn` asks it (milestone 8, C3); the rest from the draw's profile.
         let chosen: ReleaseChoice?
-        if endpoint.commitment.kind == .signIn {
+        if AutofillField.isSignIn(endpoint.fields) {
             chosen = compartment.signIn(origin: endpoint.url).map { entry in
                 ReleaseChoice(profile: entry.id, label: entry.site, held: Set(entry.fields).intersection(AutofillField.signIn))
             }
@@ -656,7 +709,7 @@ final class Fixture {
             await run.cleared(answer.ask.request, held: .milliseconds(300))
             let release = Footprint.Release(endpoint: answer.ask.endpoint, profile: answer.profile, fields: answer.ask.fields,
                                             fromDefault: answer.fromDefault, commitment: answer.ask.commitment, approvedAt: answer.approvedAt, faceID: true,
-                                            content: answer.ask.content)
+                                            content: answer.ask.commitment.makes)
             await run.update(footprint: footprint(brief(for: text), draw: draw, releases: [release], checksPassed: true))
             await run.update(.completed, result: "1000")
         } catch is CancellationError {

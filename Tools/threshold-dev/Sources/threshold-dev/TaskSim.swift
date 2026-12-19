@@ -42,6 +42,20 @@ enum TaskSim {
     }
 
     static func run(_ run: LinkDesk.Run, arrangement: TaskArrangement, releaseKey: Data?, out: URL, tell: @escaping @Sendable (String) -> Void) async {
+        if run.task.text == AskOnce.bidTask {
+            // The probe's bid (milestone 9, C2): no site of the book makes it, so the test host
+            // asks the phone for it as auth-sim's every-site round does, and its card keeps what
+            // was approved. The phone has no code for it either way.
+            tell("TASK from the phone (\(run.task.source.rawValue)): the probe's bid, asked by the test host")
+            guard let releaseKey else {
+                await run.update(.failed, detail: "no phone is paired")
+                tell("TASK failed on the test host: the probe's bid, no phone paired")
+                return
+            }
+            let released = await AskOnce.ask(run, releaseKey: releaseKey, sample: AskOnce.bid, name: "the probe's bid", tell: tell)
+            tell("TASK \(released ? "passed" : "failed") on the test host: the probe's bid\(released ? ", released and checked" : "")")
+            return
+        }
         guard let runner else {
             await run.update(.failed, detail: "the test host has no runner")
             return

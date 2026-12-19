@@ -67,7 +67,7 @@ struct HealthGrantSheet: View {
                      comment: "The standing Health grant's Reads row.")
             }
             GrantRow(symbol: "arrow.uturn.backward", label: LocalizedStringResource("Gives back", comment: "A grant's row: what the Mac gets."), kind: .always) {
-                Text("To your Mac, at most a range of hours to avoid. A summary for a clinic leaves only with what you release. A showing's check stays on this iPhone.",
+                Text("To your Mac, at most a range of hours to avoid. A summary for a clinic leaves only with what you release. A check of a site's options stays on this iPhone.",
                      comment: "The standing Health grant's Gives back row.")
             }
             GrantRow(symbol: "hourglass", label: LocalizedStringResource("Lasts", comment: "A grant's row: how long it lasts."), kind: .always) {

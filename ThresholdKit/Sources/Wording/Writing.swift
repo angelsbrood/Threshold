@@ -49,6 +49,15 @@ public struct WordingRequest: Sendable, Equatable {
 
     /// Words free to show that aren't facts.
     public var allowed: [String] { [action, reason].compactMap { $0 } }
+
+    /// What the phone shows when no written text passes (milestone 9, C1 and C2): each fact as
+    /// "label: value", under fixed words, `title(site)`, that name the site where the check holds
+    /// it apart from the facts, so it's shown once and never as a bare line (a host alone reads as
+    /// a code). `title(nil)` where a fact shows it, or there's none.
+    public func fallback(title: (String?) -> String) -> Wording {
+        let apart = checked.count > facts.count ? checked.first?.shown : nil
+        return Wording.fallback(title: title(apart), facts: facts)
+    }
 }
 
 /// Something that writes the phone's text: Apple's on-device model (`ModelWording`), or a
@@ -82,9 +91,10 @@ public struct Worded: Sendable, Equatable {
 }
 
 public enum PhoneWords {
-    /// `request`'s text: `writer`'s, checked; or the fallback, titled `fallbackTitle`, with
-    /// every fact as "label: value". A text that fails the check never comes back as shown.
-    public static func word(_ request: WordingRequest, writer: (any WordingWriter)?, fallbackTitle: String,
+    /// `request`'s text: `writer`'s, checked; or the fallback (`WordingRequest.fallback`), titled
+    /// `fallbackTitle(site)`, with every fact as "label: value". A text that fails the check never
+    /// comes back as shown.
+    public static func word(_ request: WordingRequest, writer: (any WordingWriter)?, fallbackTitle: (String?) -> String,
                             locale: Locale = .current, keepRejected: Bool = false) async -> Worded {
         let start = ContinuousClock.now
         func seconds() -> Double {
@@ -92,7 +102,7 @@ public enum PhoneWords {
             return Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
         }
         let facts = request.checked
-        let fallback = Wording.fallback(title: fallbackTitle, facts: facts)
+        let fallback = request.fallback(title: fallbackTitle)
         guard let writer, await writer.unavailable() == nil,
               let written = try? await writer.write(request, locale: locale) else {
             return Worded(wording: fallback, source: .noWriter, problems: [], rejected: nil, seconds: seconds())

@@ -53,13 +53,20 @@ extension PhoneCommand {
             var failedBy: [String: Int] = [:]
             var doubled: [String: Int] = [:]
             var missing: [String: Int] = [:]
+            // A measure, never a check on what's shown (C2): lines of passing texts that are one
+            // fact's value alone, which no one can read ("14", "$60.00"), by the value's type.
+            var lines = 0
+            var alone: [String: Int] = [:]
             for (index, item) in items.enumerated() {
                 let rendering = Rendering(locale: Locale(identifier: "en_US"), timeZone: TimeZone(identifier: "UTC")!, now: item.today)
                 let request = WordingRequest(moment: moment, site: item.site, facts: rendering.shown(item.facts))
-                let worded = await PhoneWords.word(request, writer: writer, fallbackTitle: "Approve", locale: rendering.locale, keepRejected: true)
+                let worded = await PhoneWords.word(request, writer: writer, fallbackTitle: { $0.map { "Approve this at \($0)?" } ?? "Approve this?" }, locale: rendering.locale, keepRejected: true)
                 seconds.append(worded.seconds)
                 switch worded.source {
-                case .written: written += 1
+                case .written:
+                    written += 1
+                    lines += worded.wording.lines.count
+                    for line in worded.wording.lines { if let type = Self.alone(line, request.checked) { alone[type, default: 0] += 1 } }
                 case .failedCheck:
                     failed += 1
                     failedBy[item.name, default: 0] += 1
@@ -79,7 +86,21 @@ extension PhoneCommand {
             for (kind, count) in problems.sorted(by: { $0.value > $1.value }) { print("[words] problem \(kind): \(count)") }
             for (where_, count) in doubled.sorted(by: { $0.value > $1.value }) { print("[words] shown again, \(where_): \(count)") }
             for (where_, count) in missing.sorted(by: { $0.value > $1.value }) { print("[words] not shown, \(where_): \(count)") }
+            let lone = alone.values.reduce(0, +)
+            print("[words] lines that are a value alone, in the texts that passed: \(lone) of \(lines)\(lone == 0 ? "" : " (" + alone.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ") + ")")")
             for (name, _) in failedBy.sorted(by: { $0.key < $1.key }) { print("[words] fell back: \(name)") }
+        }
+
+        /// The type of the fact whose value `line` is alone, by its renderings, ignoring case and a
+        /// last full stop; nil when the line says more. Its words are never printed.
+        static func alone(_ line: String, _ facts: [ShownFact]) -> String? {
+            func bare(_ text: String) -> String {
+                var text = WordingCheck.normalized(text).lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+                if text.hasSuffix(".") { text.removeLast() }
+                return text
+            }
+            let shown = bare(line)
+            return facts.first { $0.renderings.contains { bare($0) == shown } }.map { $0.label.isEmpty ? "the site" : "\($0.kind)" }
         }
 
         /// A fact not shown, by its type alone, never its words: in the title all the same (its
@@ -115,28 +136,46 @@ extension PhoneCommand {
             }
         }
 
-        /// Every development site's asks that end at a commitment, walked in process to their
-        /// signal, as the kit path makes the commitment (`CommitmentFactsTests`' walk).
+        /// Every development site's asks that end at a commitment (`DevelopmentCommitments`).
         static func siteItems() async throws -> [Item] {
-            let eval = Repository.root.appending(path: "Eval")
-            let folder = FileManager.default.temporaryDirectory.appending(path: "threshold-words-\(UUID().uuidString)")
-            defer { try? FileManager.default.removeItem(at: folder) }
-            var items: [Item] = []
-            for name in ["scenarios", "originals", "outlined"] {
-                for file in try ScenarioFolder.load(eval.appending(path: name)) {
-                    guard let today = ScenarioCheck.today(file) else { continue }
-                    for ask in file.asks {
-                        guard let expects = ask.expects else { continue }
-                        let run = try await KitSelfCheck.run(file.site, variant: ask.variant, expect: expects, commit: false,
-                                                             folder: folder.appending(path: ask.id), today: today, timeZone: TimeZone(identifier: "UTC")!)
-                        guard let signalled = run.signalled else { continue }
-                        // Through A2's converter, as a run's signal reaches the phone.
-                        let commitment = ThresholdSignal(kit: signalled, site: file.site.name, as: Commitment.Kind(rawValue: file.site.commitmentKind)).commitment
-                        items.append(Item(name: ask.id, site: file.site.name, facts: commitment.facts, today: today))
-                    }
+            try await DevelopmentCommitments.all().map { Item(name: $0.name, site: $0.site.name, facts: $0.commitment.facts, today: $0.today) }
+        }
+    }
+}
+
+/// Every development site's asks that end at a commitment, walked in process to their signal,
+/// as the kit path makes the commitment (`CommitmentFactsTests`' walk): P2's measure (milestone
+/// 9, C1) and auth-sim's every-site round (C2).
+enum DevelopmentCommitments {
+    struct Item {
+        /// The ask's id.
+        var name: String
+        var site: KitSpec
+        var commitment: Commitment
+        var today: Date
+    }
+
+    /// `firstPerSite`: each site's first ask that reaches its signal, alone.
+    static func all(firstPerSite: Bool = false) async throws -> [Item] {
+        let eval = Repository.root.appending(path: "Eval")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "threshold-words-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var items: [Item] = []
+        for name in ["scenarios", "originals", "outlined"] {
+            for file in try ScenarioFolder.load(eval.appending(path: name)) {
+                guard let today = ScenarioCheck.today(file) else { continue }
+                for ask in file.asks {
+                    guard let expects = ask.expects else { continue }
+                    let run = try await KitSelfCheck.run(file.site, variant: ask.variant, expect: expects, commit: false,
+                                                         folder: folder.appending(path: ask.id), today: today, timeZone: TimeZone(identifier: "UTC")!)
+                    guard let signalled = run.signalled else { continue }
+                    // Through A2's converter, as a run's signal reaches the phone.
+                    let commitment = ThresholdSignal(kit: signalled, site: file.site.name, as: Commitment.Kind(rawValue: file.site.commitmentKind)).commitment
+                    items.append(Item(name: ask.id, site: file.site, commitment: commitment, today: today))
+                    if firstPerSite { break }
                 }
             }
-            return items
         }
+        return items
     }
 }

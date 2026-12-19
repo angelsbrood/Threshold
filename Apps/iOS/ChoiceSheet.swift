@@ -1,6 +1,8 @@
+import Fields
 import Grants
 import Link
 import SwiftUI
+import Wording
 
 /// One choice on the sheet (milestone 7, A5): open until its pick is sent or it's put off, or
 /// until it ends unanswered, past its expiry or withdrawn by the Mac; then the sheet says so
@@ -22,9 +24,10 @@ final class ChoicePrompt: Identifiable {
     }
 }
 
-/// A task split between agents asks which of its researcher's options its buyer goes on with
-/// (milestone 7, A5; DESIGN-Moments 6.3). The title is the question, "Which one?", and each of
-/// up to three rows is the site's own name, price and host, never a model's words. One tap
+/// A task asks which of the options its site offers it goes on with (milestone 7, A5;
+/// DESIGN-Moments 6.3; any choice the local layer can't pick since milestone 9, C3). The title is
+/// the question, "Which one?", and each row is the option's facts from the site's own records,
+/// never a model's words or a page's text, grouped under the site they're on. One tap
 /// sends the pick. Not Now, or swiping the sheet down, puts it off: the card then says it needs
 /// an answer, and a tap opens it again. Stop This Task stops the task. A row that held one of
 /// the person's details never shows, and the footer counts it. While Threshold isn't in front,
@@ -44,8 +47,8 @@ struct ChoiceSheet: View {
     /// `fullHeight`: the presenter's text size is an accessibility one.
     init(prompt: ChoicePrompt, fullHeight: Bool) {
         self.prompt = prompt
-        // A cinema's showtimes (C6) hold up to twelve rows: full height from the start.
-        self.detent = fullHeight || prompt.choice.options.contains { $0.showing != nil } ? .large : Self.rows
+        // More than three rows (a cinema's showtimes, C6, hold up to twelve): full height from the start.
+        self.detent = fullHeight || prompt.choice.options.count > 3 ? .large : Self.rows
     }
 
     /// The sheet's height for its rows.
@@ -107,72 +110,45 @@ struct ChoiceSheet: View {
 
     // MARK: - The rows
 
-    @ViewBuilder private var options: some View {
-        if choice.options.contains(where: { $0.showing != nil }) { showings } else { plainOptions }
-    }
-
     private func pick(_ option: ChoiceOption) {
         picked = option.id
         Task { await link.choose(prompt, option.id) }
     }
 
-    /// A cinema's showtimes (milestone 8, C6; DESIGN-Outline 8.3): grouped by its sites, in its
-    /// order, each row the film, its time, format and price, with the journal's mark beside it
-    /// when the phone's trigger check gave one. The marks never sort, hide or recolour a row,
-    /// and they stay on this iPhone: the pick goes back alone.
-    private var showings: some View {
+    /// The options, grouped by the site they're on, in the choice's order (milestone 9, C2: any
+    /// choice's rows are facts). The journal's mark is beside a row when the phone's trigger
+    /// check gave one (milestone 8, C6): marks never sort, hide or recolour a row, and they stay on
+    /// this iPhone; the pick goes back alone.
+    private var options: some View {
         let marks = link.marks[choice.request] ?? [:]
-        let sites = choice.options.reduce(into: [String]()) { sites, option in
-            if let site = option.showing?.site, !sites.contains(site) { sites.append(site) }
+        let hosts = choice.options.reduce(into: [String]()) { hosts, option in
+            if !hosts.contains(option.host) { hosts.append(option.host) }
         }
-        return ForEach(sites, id: \.self) { site in
+        return ForEach(hosts, id: \.self) { host in
             Section {
-                ForEach(choice.options.filter { $0.showing?.site == site }) { option in
-                    ShowingRow(option: option, marks: marks[option.id] ?? [], picked: picked == option.id && prompt.stage == .sending, busy: busy) {
+                ForEach(choice.options.filter { $0.host == host }) { option in
+                    OptionRow(option: option, marks: marks[option.id] ?? [], picked: picked == option.id && prompt.stage == .sending, busy: busy) {
                         pick(option)
                     }
                 }
             } header: {
-                Text(verbatim: site)
+                // In words, not the host alone, which reads as a code (C2's moments).
+                Text("Options at \(host)", comment: "The choice sheet's header over a site's options. The variable is the site's address.")
             } footer: {
-                if site == sites.last {
+                if host == hosts.last {
                     VStack(alignment: .leading, spacing: 6) {
                         if !marks.isEmpty {
                             Text("Marks come from your headache journal on this iPhone. Only your pick goes to your Mac.",
-                                 comment: "The choice sheet's footer under a cinema's showtimes, when the journal marked some.")
+                                 comment: "The choice sheet's footer under the options, when the journal marked some.")
                                 .accessibilityIdentifier("choice.marksFooter")
                         }
-                        if choice.dropped > 0 { dropped }
+                        if choice.dropped > 0 {
+                            Text("Threshold left out ^[\(choice.dropped) option](inflect: true) that held one of your details.",
+                                 comment: "The choice sheet's footer: options a tripwire kept from the phone. The variable is a count.")
+                                .accessibilityIdentifier("choice.dropped")
+                        }
                     }
                 }
-            }
-        }
-        .redacted(reason: phase == .active ? [] : .privacy)
-    }
-
-    private var dropped: some View {
-        Text("Threshold left out ^[\(choice.dropped) option](inflect: true) that held one of your details.",
-             comment: "The choice sheet's footer: options a tripwire kept from the phone. The variable is a count.")
-            .accessibilityIdentifier("choice.dropped")
-    }
-
-    private var plainOptions: some View {
-        Section {
-            ForEach(choice.options) { option in
-                Button {
-                    picked = option.id
-                    Task { await link.choose(prompt, option.id) }
-                } label: {
-                    OptionRow(option: option, picked: picked == option.id && prompt.stage == .sending)
-                }
-                .disabled(busy)
-                .accessibilityIdentifier("choice.option")
-            }
-        } footer: {
-            if choice.dropped > 0 {
-                Text("Threshold left out ^[\(choice.dropped) option](inflect: true) that held one of your details.",
-                     comment: "The choice sheet's footer: options a tripwire kept from the phone. The variable is a count.")
-                    .accessibilityIdentifier("choice.dropped")
             }
         }
         .redacted(reason: phase == .active ? [] : .privacy)
@@ -238,42 +214,12 @@ struct ChoiceSheet: View {
     }
 }
 
-/// One option: its name, in the tint, as a tappable row's is; then its price and site, and its
-/// detail when it has one, in grey (in the tint's secondary shade they failed contrast). A
-/// spinner while its pick is sent.
-private struct OptionRow: View {
-    let option: ChoiceOption
-    let picked: Bool
-
-    var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: option.name)
-                Text(verbatim: [option.price, option.host].compactMap(\.self).joined(separator: " · "))
-                    .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
-                if let detail = option.detail {
-                    Text(verbatim: detail)
-                        .font(.footnote)
-                        .foregroundStyle(Color.secondary)
-                }
-            }
-            Spacer()
-            if picked {
-                ProgressView()
-                    .accessibilityHidden(true)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(picked ? .isSelected : [])
-    }
-}
-
-/// One showing (C6): the film in the tint, as a tappable row's is, then its time, format and
-/// price in grey; beside it the journal's mark when it has one, a symbol and a word, never
-/// colour alone. Tapping the row sends the pick; tapping the mark says why, in counts, under
-/// the row, and sends nothing.
-struct ShowingRow: View {
+/// One option (milestone 9, C2: any choice's row): its first fact, its name, in the tint, as a
+/// tappable row's is; then its other facts as this iPhone renders them, in grey (in the tint's
+/// secondary shade they failed contrast); beside it the journal's mark when it has one, a symbol
+/// and a word, never colour alone. Tapping the row sends the pick; tapping the mark says why, in
+/// counts, under the row, and sends nothing. A spinner while its pick is sent.
+struct OptionRow: View {
     let option: ChoiceOption
     let marks: [ShowingMark]
     let picked: Bool
@@ -282,17 +228,22 @@ struct ShowingRow: View {
     @State private var explained = false
 
     var body: some View {
+        let shown = Rendering().shown(option.facts)
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 // Borderless, each its own: in a form row a plain button fires every button in the row.
                 Button(action: pick) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: option.name)
-                            Text(verbatim: details)
-                                .font(.subheadline)
-                                .foregroundStyle(Color.secondary)
+                            Text(verbatim: shown.first?.shown ?? option.id)
+                            if shown.count > 1 {
+                                Text(verbatim: shown.dropFirst().map(\.shown).joined(separator: " · "))
+                                    .font(.subheadline)
+                                    .foregroundStyle(Color.secondary)
+                            }
                         }
+                        // A button centres its label's lines; a row's facts wrap from the leading edge.
+                        .multilineTextAlignment(.leading)
                         Spacer(minLength: 8)
                         if picked {
                             ProgressView()
@@ -310,21 +261,21 @@ struct ShowingRow: View {
                     } label: {
                         // Its tap area 44 points tall, all of it the mark's (milestone 8, B4: the
                         // audit found the footnote's too small); from the top, so it runs down beside
-                        // the time and the row keeps its height.
+                        // the row's facts and the row keeps its height.
                         Label(Self.word(mark.basis), systemImage: mark.basis == .journal ? "book.closed" : "questionmark.circle")
                             .labelStyle(.titleAndIcon)
                             .font(.footnote)
                             .frame(minHeight: 44, alignment: .top)
                             .contentShape(.rect)
                     }
-                    .accessibilityHint(Text("Says why this showing is marked.", comment: "The hint on a showing's mark on the choice sheet."))
+                    .accessibilityHint(Text("Says why this option is marked.", comment: "The hint on an option's mark on the choice sheet."))
                     .accessibilityIdentifier("choice.mark.\(mark.basis.rawValue)")
                 }
             }
             .buttonStyle(.borderless)
             if explained {
                 ForEach(marks, id: \.self) { mark in
-                    Text(Self.why(mark, advisories: option.showing?.advisories ?? []))
+                    Text(Self.why(mark, advisories: option.advisories))
                         .font(.footnote)
                         .foregroundStyle(Color.secondary)
                         .accessibilityIdentifier("choice.why")
@@ -333,42 +284,36 @@ struct ShowingRow: View {
         }
     }
 
-    /// "7:10 PM · 3D · $14.50".
-    private var details: String {
-        let time = option.showing.map { $0.startsAt.formatted(date: .omitted, time: .shortened) }
-        return [time, option.showing?.format, option.price].compactMap(\.self).joined(separator: " · ")
-    }
-
     static func word(_ basis: ShowingMark.Basis) -> LocalizedStringResource {
         switch basis {
-        case .journal: LocalizedStringResource("Journal", comment: "A mark on a showing: a typed advisory matches a trigger in the headache journal.")
-        case .might: LocalizedStringResource("Might", comment: "A mark on a showing: Apple's on-device model thinks it might set off a migraine.")
+        case .journal: LocalizedStringResource("Journal", comment: "A mark on an option: a typed advisory matches a trigger in the headache journal.")
+        case .might: LocalizedStringResource("Might", comment: "A mark on an option: Apple's on-device model thinks it might set off a migraine.")
         }
     }
 
-    /// Why, in counts: the cinema's advisory and how many of the journal's migraines noted the
-    /// trigger; or that Apple's model read the title and format.
+    /// Why, in counts: the site's advisory and how many of the journal's migraines noted the
+    /// trigger; or that Apple's model read the option's facts.
     static func why(_ mark: ShowingMark, advisories: [ShowingAdvisory]) -> LocalizedStringResource {
         let flagged = advisories.filter { $0.trigger == mark.trigger }.map { advisory in
             switch advisory {
-            case .flashingLights: String(localized: "flashing lights", comment: "A cinema's advisory, in a sentence: the showing has flashing lights.")
-            case .veryLoud: String(localized: "very loud sound", comment: "A cinema's advisory, in a sentence: the showing is very loud.")
-            case .threeD: String(localized: "3D", comment: "A cinema's advisory, in a sentence: the showing is in 3D.")
+            case .flashingLights: String(localized: "flashing lights", comment: "A site's advisory, in a sentence: the option has flashing lights.")
+            case .veryLoud: String(localized: "very loud sound", comment: "A site's advisory, in a sentence: the option is very loud.")
+            case .threeD: String(localized: "3D", comment: "A site's advisory, in a sentence: the option is in 3D.")
             }
         }.formatted(.list(type: .and))
         switch (mark.basis, mark.trigger) {
         case (.journal, .sound):
-            return LocalizedStringResource("The cinema notes \(flagged) for this showing. Your headache journal on this iPhone noted loud sound before ^[\(mark.count) migraine](inflect: true).",
-                                           comment: "Why a showing is marked Journal, for sound. The first variable is the cinema's advisories; the second is a count.")
+            return LocalizedStringResource("The site notes \(flagged) for this one. Your headache journal on this iPhone noted loud sound before ^[\(mark.count) migraine](inflect: true).",
+                                           comment: "Why an option is marked Journal, for sound. The first variable is the site's advisories; the second is a count.")
         case (.journal, _):
-            return LocalizedStringResource("The cinema notes \(flagged) for this showing. Your headache journal on this iPhone noted bright or flashing light before ^[\(mark.count) migraine](inflect: true).",
-                                           comment: "Why a showing is marked Journal, for light. The first variable is the cinema's advisories; the second is a count.")
+            return LocalizedStringResource("The site notes \(flagged) for this one. Your headache journal on this iPhone noted bright or flashing light before ^[\(mark.count) migraine](inflect: true).",
+                                           comment: "Why an option is marked Journal, for light. The first variable is the site's advisories; the second is a count.")
         case (.might, .sound):
-            return LocalizedStringResource("Might be loud: Apple's model on this iPhone read the title and format. The cinema didn't flag it.",
-                                           comment: "Why a showing is marked Might, for sound.")
+            return LocalizedStringResource("Might be loud: Apple's model on this iPhone read what the site says of it. The site didn't flag it.",
+                                           comment: "Why an option is marked Might, for sound.")
         case (.might, _):
-            return LocalizedStringResource("Might be bright or flashing: Apple's model on this iPhone read the title and format. The cinema didn't flag it.",
-                                           comment: "Why a showing is marked Might, for light.")
+            return LocalizedStringResource("Might be bright or flashing: Apple's model on this iPhone read what the site says of it. The site didn't flag it.",
+                                           comment: "Why an option is marked Might, for light.")
         }
     }
 }

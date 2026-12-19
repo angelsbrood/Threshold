@@ -28,7 +28,7 @@
       "comment" : "The Live Activity's line when a question waits."
     },
     "Open Threshold to check it and send it." : {
-      "comment" : "The Live Activity's line when an order, booking, message or form waits for Face ID. It never says which."
+      "comment" : "The Live Activity's line when what the site would commit to waits for Face ID. It never says what."
     },
     "Open Threshold to see what happened." : {
       "comment" : "The Live Activity's line once the task failed."

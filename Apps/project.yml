@@ -112,6 +112,9 @@ targets:
       # Debug builds' pairing checks scan the container for the token (work item 4).
       - package: ThresholdKit
         product: Scanning
+      # The phone's words about a task: Apple's on-device model writes, code checks (milestone 9, C1).
+      - package: ThresholdKit
+        product: Wording
     info:
       path: iOS/Info.plist
       properties:

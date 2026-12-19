@@ -8,6 +8,12 @@ import FoundationModels
 /// `PhoneWords` checks what it writes against the facts and falls back when it doesn't pass.
 /// Measured on the Mac through the same framework with `threshold-dev phone words`.
 ///
+/// Each line says what its value is (C2's moments found lone values, "14" and "$60.00", which
+/// no one can read and the accessibility audit flags). The rules ask for it, and Apple's model
+/// still wrote some, so code builds it too: a phrase that holds nothing but its slot's values is
+/// shown as the fallback shows them, "label: value". No text is rejected for it, and no check is
+/// added: the check stays the plan's.
+///
 /// One slot per fact (P2's escalation, as the plan has it): with a free title and lines, half the
 /// texts named a fact in the title and again in a line (115 of 121 doublings over the
 /// development sites). Now guided generation fills a phrase for each fact, or for each group of
@@ -19,7 +25,8 @@ public struct ModelWording: WordingWriter {
         You write the words an iPhone shows a person about something done for them on a website. You get the site and the facts, \
         each a label and a value, and fill in a phrase for each fact, then a title.
         Each phrase holds its own values exactly once, copied character for character, with their capitals and punctuation, and no other value. \
-        Write each as a short plain phrase a person reads at a glance, not a "label: value" pair, except a yes or no value, which is copied with its label.
+        Write each as a short plain phrase a person reads at a glance that says what its value is, in the label's words or your own. \
+        Never write a number, an amount, a time, a date or a code alone. Don't write a "label: value" pair either, except for a yes or no value, which is copied with its label.
         The title comes last. It says what's done and names the site, and holds none of the values in the phrases.
         Add no other number, amount, time, date, name or place, not even in words.
         Never mention Face ID, the iPhone, the Mac, an assistant or an agent.
@@ -31,7 +38,8 @@ public struct ModelWording: WordingWriter {
         1. Plant: Olive tree
         2. Pick up: Saturday, January 9
         3. Deposit: £10.00
-        Phrases: 1. "Olive tree" 2. "Picked up Saturday, January 9" 3. "A deposit of £10.00"
+        4. Reservation number: R-2231
+        Phrases: 1. "Olive tree" 2. "Picked up Saturday, January 9" 3. "A deposit of £10.00" 4. "Reservation R-2231"
         Title: Reserve a plant at Fernleaf Garden Centre?
 
         Example:
@@ -76,8 +84,9 @@ public struct ModelWording: WordingWriter {
 
     /// The phrases the lines hold: each slot's, but a lone fact's when the title already shows
     /// its value, as the check finds it there among all the facts it checks (the site's name
-    /// included), so it isn't shown twice. The model wrote every word; code only leaves a phrase
-    /// out, and the whole text is checked after.
+    /// included), so it isn't shown twice; and a phrase that is its values alone, as "label:
+    /// value". The model wrote every other word; code leaves a phrase out or names its values with
+    /// the site's own labels, and the whole text is checked after.
     static func composed(_ phrases: [String], slots: [[ShownFact]], title: String, request: WordingRequest, locale: Locale) -> [String] {
         let checked = request.checked
         let first = checked.count - request.facts.count
@@ -86,8 +95,28 @@ public struct ModelWording: WordingWriter {
         var fact = first
         return zip(phrases, slots).compactMap { phrase, slot in
             defer { fact += slot.count }
-            return slot.count == 1 && !notInTitle.contains(fact) ? nil : phrase
+            if slot.count == 1 && !notInTitle.contains(fact) { return nil }
+            return bare(phrase, slot) ? labelled(slot) : phrase
         }
+    }
+
+    /// Whether `phrase` holds nothing but its slot's values, with no word saying what they are
+    /// ("14", "$60.00"): each value taken out once, by its renderings as the check reads it, and
+    /// nothing left but spaces and punctuation (a sign such as "×" says something, and stays).
+    static func bare(_ phrase: String, _ slot: [ShownFact]) -> Bool {
+        var rest = WordingCheck.normalized(phrase).lowercased()
+        for fact in slot {
+            // The longest rendering first, so a whole time goes before a shorter form inside it.
+            let forms = fact.renderings.map { WordingCheck.normalized($0).lowercased() }.sorted { $0.count > $1.count }
+            if let range = forms.lazy.compactMap({ rest.range(of: $0) }).first { rest.removeSubrange(range) }
+        }
+        return rest.allSatisfy { $0.isWhitespace || $0.isPunctuation }
+    }
+
+    /// A slot's facts as the fallback shows them: "label: value", a yes or no with its label;
+    /// a group's on one line.
+    static func labelled(_ slot: [ShownFact]) -> String {
+        Wording.fallback(title: "", facts: slot).lines.joined(separator: "; ")
     }
 
     /// The facts in slots, in order: a group's facts share one (a line of a cart), any other fact
@@ -116,7 +145,7 @@ public struct ModelWording: WordingWriter {
         let phrases = slots.enumerated().map { index, slot in
             DynamicGenerationSchema.Property(
                 name: slotName(index),
-                description: "A short phrase holding \(slot.map { "\"\($0.shown)\"" }.joined(separator: " and ")) exactly as written, and no other value. \(listed(slot))",
+                description: "A short phrase that says what it is, holding \(slot.map { "\"\($0.shown)\"" }.joined(separator: " and ")) exactly as written, and no other value. \(listed(slot))",
                 schema: DynamicGenerationSchema(type: String.self))
         }
         let title = DynamicGenerationSchema.Property(

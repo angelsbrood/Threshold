@@ -164,25 +164,34 @@ struct WordingCheckTests {
 
     // MARK: - What's shown
 
-    @Test("A text that fails the check is never shown: the fallback's label and value lines are")
+    /// The fallback's fixed title, naming the site where it's given one.
+    static func title(_ site: String?) -> String { site.map { "Approve this at \($0)?" } ?? "Approve this?" }
+
+    @Test("A text that fails the check is never shown: the fallback's label and value lines are, the site in its title")
     func fallback() async {
         let failing = ScriptedWording { _ in Wording(title: "Bid up to $65.00 on lot 14 at Quillmoor Auctions?", lines: Self.good.lines) }
-        let worded = await PhoneWords.word(Self.request, writer: failing, fallbackTitle: "Approve this?", locale: Self.locale)
+        let worded = await PhoneWords.word(Self.request, writer: failing, fallbackTitle: Self.title, locale: Self.locale)
         #expect(worded.source == .failedCheck)
-        #expect(worded.wording == Wording(title: "Approve this?", lines: [
-            "Quillmoor Auctions", "Lot: 14", "Item: Walnut writing desk", "Maximum bid: $60.00",
+        #expect(worded.wording == Wording(title: "Approve this at Quillmoor Auctions?", lines: [
+            "Lot: 14", "Item: Walnut writing desk", "Maximum bid: $60.00",
             "Closes: \(Self.rendering.time(Self.closes)[0])",
         ]))
         #expect(worded.problems.contains(.notShown(fact: 3)))
+        // The fallback holds the plan's rule itself: every fact once, the site's name too.
+        #expect(Self.problems(worded.wording).isEmpty)
 
         let passing = ScriptedWording { _ in Self.good }
-        let shown = await PhoneWords.word(Self.request, writer: passing, fallbackTitle: "Approve this?", locale: Self.locale)
+        let shown = await PhoneWords.word(Self.request, writer: passing, fallbackTitle: Self.title, locale: Self.locale)
         #expect(shown.source == .written && shown.wording == Self.good)
 
-        let none = await PhoneWords.word(Self.request, writer: nil, fallbackTitle: "Approve this?", locale: Self.locale)
-        #expect(none.source == .noWriter && none.wording.lines.count == 5)
+        let none = await PhoneWords.word(Self.request, writer: nil, fallbackTitle: Self.title, locale: Self.locale)
+        #expect(none.source == .noWriter && none.wording.lines.count == 4)
         let broken = ScriptedWording { _ in nil }
-        #expect(await PhoneWords.word(Self.request, writer: broken, fallbackTitle: "Approve this?", locale: Self.locale).source == .noWriter)
+        #expect(await PhoneWords.word(Self.request, writer: broken, fallbackTitle: Self.title, locale: Self.locale).source == .noWriter)
+
+        // A fact that shows the site already: the title names none, and the fact keeps its line.
+        let named = WordingRequest(moment: .approve, site: "Quillmoor Auctions", facts: [Self.rendering.words("Seller", "Quillmoor Auctions", kind: .party)])
+        #expect(named.fallback(title: Self.title) == Wording(title: "Approve this?", lines: ["Seller: Quillmoor Auctions"]))
     }
 
     /// One fact of each of dialect 5's thirteen types, as a commitment keeps them.

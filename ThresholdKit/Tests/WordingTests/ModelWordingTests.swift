@@ -43,12 +43,22 @@ struct ModelWordingTests {
     func composed() {
         let request = WordingRequest(moment: .approve, site: "Quillmoor Auctions", facts: WordingCheckTests.bid)
         let slots = ModelWording.slots(request.facts)
-        let phrases = ["Lot 14", "Walnut writing desk", "A maximum bid of $60.00", "Closes Friday, December 18 at 6:00 PM"]
+        let phrases = ["Lot 14", "The Walnut writing desk", "A maximum bid of $60.00", "Closes Friday, December 18 at 6:00 PM"]
         // The title holds the desk: its phrase goes, and the text passes as a whole.
         let title = "Bid on the Walnut writing desk at Quillmoor Auctions?"
         let kept = ModelWording.composed(phrases, slots: slots, title: title, request: request, locale: WordingCheckTests.locale)
         #expect(kept == ["Lot 14", "A maximum bid of $60.00", "Closes Friday, December 18 at 6:00 PM"])
         #expect(WordingCheckTests.problems(Wording(title: title, lines: kept), request).isEmpty)
+        // A phrase that is its value alone ("14", "$60.00") is shown as "label: value": the line
+        // says what the value is, and the text still passes (C2's moments).
+        let bare = ["14", "Walnut writing desk", "$60.00.", "Closes Friday, December 18 at 6:00 PM"]
+        let named = ModelWording.composed(bare, slots: slots, title: "Place a bid at Quillmoor Auctions?", request: request, locale: WordingCheckTests.locale)
+        #expect(named == ["Lot: 14", "Item: Walnut writing desk", "Maximum bid: $60.00", "Closes Friday, December 18 at 6:00 PM"])
+        #expect(WordingCheckTests.problems(Wording(title: "Place a bid at Quillmoor Auctions?", lines: named), request).isEmpty)
+        // A group's phrase of its values alone, the same; one that says more is kept.
+        #expect(ModelWording.bare("Canvas tote bag, 2", [Self.cart[2], Self.cart[3]]))
+        #expect(!ModelWording.bare("Canvas tote bag, 2 of them", [Self.cart[2], Self.cart[3]]))
+        #expect(ModelWording.labelled([Self.cart[2], Self.cart[3]]) == "Item: Canvas tote bag; Quantity: 2")
         // Control: a title with no fact's value keeps every phrase.
         #expect(ModelWording.composed(phrases, slots: slots, title: "Place a bid at Quillmoor Auctions?", request: request, locale: WordingCheckTests.locale) == phrases)
 

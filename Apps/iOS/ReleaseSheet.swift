@@ -3,14 +3,15 @@ import LocalAuthentication
 import Link
 import os
 import SwiftUI
+import Wording
 
-/// One ask's review, from Face ID to the answer (work item 6, rebuilt in milestone 6). "Send
-/// with Face ID" is one tap and one Face ID: it reads the vault's values with that context, in
-/// memory, and signs and sends them (the person, 2026-12-09, after the first sitting). "Show
-/// Details with Face ID" shows the values first; "Send" then signs them with that same
-/// `LAContext` within `ReleaseWindow.reuse` of it, and later, or if the context no longer signs,
-/// Face ID asks once more, for the sending alone. "Don't Send" answers no, and reads and signs
-/// nothing.
+/// One ask's review, from Face ID to the answer (work item 6, rebuilt in milestone 6; its words
+/// fixed and kind-free since milestone 9, C2). "Approve with Face ID" is one tap and one Face ID:
+/// it reads the vault's values with that context, in memory, and signs and sends them (the
+/// person, 2026-12-09, after the first sitting). "Show Details with Face ID" shows the values
+/// first; "Approve" then signs them with that same `LAContext` within `ReleaseWindow.reuse` of
+/// it, and later, or if the context no longer signs, Face ID asks once more, for the sending
+/// alone. "Don't Approve" answers no, and reads and signs nothing.
 ///
 /// The review outlives its ask: when the ask goes (sent, not sent, withdrawn by the Mac, or
 /// past its expiry), the sheet says how it ended until it's closed (`PhoneLink.close`).
@@ -76,10 +77,20 @@ final class ReleaseReview: Identifiable {
         id = ask.request
         self.ask = ask
         self.link = link
+        // The sheet's words are started as the review opens, so they're usually written by the
+        // time the sheet shows; until then it shows the fallback's lines (C1).
+        let wording = link.wording, key = wordingKey, request = wordingRequest
+        Task { await wording.write(key, request) }
     }
 
-    /// The shop as the sheet names it: the endpoint's host, without its scheme (decided
-    /// 2026-12-09: a page's own title is the shop's claim).
+    /// The sheet's words (milestone 9, C1 and C2): a title and lines from the commitment's facts;
+    /// nil for the moment they're being written.
+    var words: Wording? { link.wording.words(wordingKey, wordingRequest) }
+    private var wordingKey: PhoneWording.Key { PhoneWording.Key(id: id, moment: .approve) }
+    private var wordingRequest: WordingRequest { PhoneWording.request(.approve, site: site, action: ask.commitment.action, facts: ask.commitment.facts) }
+
+    /// The site's address: the endpoint's host, without its scheme (decided 2026-12-09: a page's
+    /// own title is the site's claim).
     var host: String {
         URL(string: ask.endpoint)?.host() ?? ask.endpoint
     }
@@ -87,13 +98,19 @@ final class ReleaseReview: Identifiable {
     /// A sign-in (milestone 8, C3): Threshold signs in to the site in its own room, with the
     /// sign-ins compartment's entry for it, before the agent's first step.
     var isSignIn: Bool {
-        ask.commitment.kind == .signIn
+        AutofillField.isSignIn(ask.fields)
     }
 
-    /// A visit's release (milestone 8, C5): it carries the person's own note and headache
-    /// summary, which the sheet shows word for word before Face ID.
+    /// Whether the sheet's lines hold words the person entered (a message's text): hidden, as
+    /// the task's words are, while Threshold isn't in front (work item 8).
+    var hidesLines: Bool {
+        ask.commitment.facts.contains { $0.origin == .entered && $0.value.type == .text }
+    }
+
+    /// A release that carries what this iPhone makes for the site (milestone 8, C5: the
+    /// person's note and headache summary), which the sheet shows word for word before Face ID.
     var carriesContent: Bool {
-        ask.content?.isEmpty == false
+        !ask.commitment.made.isEmpty
     }
 
     /// The note and summary as this iPhone made them for the ask; nil until they're made.
@@ -101,14 +118,14 @@ final class ReleaseReview: Identifiable {
         link.contents[ask.request]
     }
 
-    /// Whether the release can go: a visit's content is made.
+    /// Whether the release can go: the sheet shows its words, and what it carries is made.
     var ready: Bool {
-        !carriesContent || content != nil
+        words != nil && (!carriesContent || content != nil)
     }
 
-    /// The site a sign-in or a visit names, as its commitment names it; the host otherwise.
+    /// The site as the commitment names it (dialect 5), the host otherwise.
     var site: String {
-        ask.commitment.words[Commitment.Role.at] ?? host
+        ask.commitment.site ?? host
     }
 
     /// The account a sign-in signed in as, once Face ID has read it: the sheet's "Signs in as"
@@ -124,7 +141,7 @@ final class ReleaseReview: Identifiable {
         stage = .checking
         do {
             let context = try await faceID(String(localized: "Show the details \(host) asks for",
-                                                  comment: "Face ID's reason, before the details are shown. The variable is the shop's address."))
+                                                  comment: "Face ID's reason, before the details are shown. The variable is the site's address."))
             let values = try link.values(for: ask, context: context)
             cover(context)
             stage = .reviewing(values)
@@ -147,14 +164,7 @@ final class ReleaseReview: Identifiable {
     private func sendUnseen() async {
         stage = .checking
         do {
-            let reason = if isSignIn {
-                String(localized: "Sign in to \(site)", comment: "Face ID's reason, when signing in to a site. The variable is the site's name.")
-            } else if carriesContent {
-                String(localized: "Book with \(site)", comment: "Face ID's reason, when booking a visit and sending its note and summary. The variable is the clinic's name.")
-            } else {
-                String(localized: "Send your details to \(host)", comment: "Face ID's reason, when sending the details. The variable is the shop's address.")
-            }
-            let context = try await faceID(reason)
+            let context = try await faceID(Self.approving(site))
             cover(context)
             stage = .sending
             let values = try link.values(for: ask, context: context)
@@ -201,10 +211,14 @@ final class ReleaseReview: Identifiable {
             }
             uncover()
         }
-        let again = try await faceID(String(localized: "Send your details to \(host)",
-                                            comment: "Face ID's reason, when sending the details. The variable is the shop's address."))
+        let again = try await faceID(Self.approving(site))
         cover(again)
         try await link.release(ask, values: values, context: again)
+    }
+
+    /// Face ID's reason when approving, in fixed words that name no kind of task (milestone 9, C2).
+    static func approving(_ site: String) -> String {
+        String(localized: "Approve for \(site)", comment: "Face ID's reason, when approving what the sheet shows. The variable is the site's name.")
     }
 
     /// Answers no. The context goes first, so nothing more can be read or signed. If the
@@ -212,7 +226,7 @@ final class ReleaseReview: Identifiable {
     func decline() async {
         finish()
         stage = .sending
-        await link.decline(ask, reason: "the person tapped Don't Send")
+        await link.decline(ask, reason: "the person tapped Don't Approve")
         stage = .ended(.notSent)
     }
 
@@ -289,9 +303,9 @@ final class ReleaseReview: Identifiable {
     }
 }
 
-/// The Mac's ask, rebuilt (milestone 6, DESIGN-Moments 4.4): the question first ("Send your
-/// details to shop.threshold.test?"), then the commitment (the order with its prices, the
-/// booking or the message), then the details, as a sentence before Face ID and as rows after,
+/// The Mac's ask, rebuilt (milestone 6, DESIGN-Moments 4.4): the title first, then the lines
+/// of what it commits to, both C1's words for the commitment's facts, whatever the site
+/// (milestone 9, C2), then the details, as a sentence before Face ID and as rows after,
 /// and who sees them. The buttons are pinned under
 /// it all, so the act never scrolls away. Away from the Mac it says so, and reads and signs
 /// nothing. While Threshold isn't in front, the task's words and the values are hidden: the
@@ -310,12 +324,13 @@ struct ReleaseSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    ReleaseHeader(review: review, task: link.task(of: review.ask))
+                    ReleaseHeader(review: review, task: link.task(of: review.ask), title: review.words?.title)
+                }
+                if let words = review.words {
+                    WordedLines(lines: words.lines, hidden: review.hidesLines, id: "release.line")
                 }
                 if review.isSignIn {
                     SignInRows(review: review, agent: agent)
-                } else {
-                    AskedCommitment(commitment: review.ask.commitment, host: review.host)
                 }
                 if review.carriesContent, !review.isEnded {
                     SentWithIt(review: review, agent: agent)
@@ -363,6 +378,7 @@ struct ReleaseSheet: View {
         link.status == .linked
     }
 
+
     private var agent: LocalizedStringResource {
         link.agent(for: review.ask.task)
     }
@@ -376,12 +392,15 @@ struct ReleaseSheet: View {
     }
 }
 
-/// The sheet's question, the task's words, and how long the endpoint holds the commitment; or,
-/// once the review has ended, how it ended. The question names the act (milestone 6 breadth).
+/// The sheet's title, the task's words, and how long the ask stays open; or, once the review
+/// has ended, how it ended. The title is C1's: Apple's on-device model's, checked, or the
+/// fallback's fixed words (milestone 9, C2).
 private struct ReleaseHeader: View {
     @Environment(\.scenePhase) private var phase
     let review: ReleaseReview
     let task: String?
+    /// Nil for the moment the words are being written.
+    let title: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -392,10 +411,10 @@ private struct ReleaseHeader: View {
                         .foregroundStyle(ending == .sent ? .green : .secondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(ending.words(host: review.host, kind: review.ask.commitment.kind, site: review.site))
+                        Text(ending.words(site: review.site))
                             .font(.title3.bold())
                         if ending == .withdrawn || ending == .expired {
-                            Text(nothingSent)
+                            Text("Nothing was sent to \(review.site).", comment: "The release sheet, once the Mac withdrew the ask or it expired. The variable is the site's name.")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -404,10 +423,16 @@ private struct ReleaseHeader: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("release.ended")
             default:
-                Text(title)
-                    .font(.title2.bold())
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("release.title")
+                if let title {
+                    Text(verbatim: title)
+                        .font(.title2.bold())
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("release.title")
+                } else {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityLabel(Text("Writing what this approves", comment: "The release sheet, read aloud, for the moment its words are being written on this iPhone."))
+                }
                 if let task {
                     Group {
                         if phase == .active {
@@ -418,64 +443,24 @@ private struct ReleaseHeader: View {
                     }
                     .foregroundStyle(.secondary)
                 }
-                held
+                Text("This stays open for \(Text(timerInterval: Date()...max(Date(), review.ask.expires), countsDown: true)).",
+                     comment: "The release sheet: how long the ask stays open. The variable counts down, such as 4:59.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 4)
     }
-
-    /// The question, naming the act: sending details for an order, booking, or sending a
-    /// message to its recipient, in the kind's words (milestone 7, B4).
-    private var title: LocalizedStringResource {
-        let commitment = review.ask.commitment
-        return KindWords.resource(commitment.kind.descriptor?.sheet(on: review.host).title ?? "Send your details to {host}?",
-                                  commitment.words.merging(["host": review.host]) { $1 })
-    }
-
-    /// Once the ask was withdrawn or expired: nothing went to the endpoint.
-    private var nothingSent: LocalizedStringResource {
-        KindWords.resource(review.ask.commitment.kind.descriptor?.sheet(on: review.host).nothingSent ?? "Nothing was sent to {host}.", ["host": review.host])
-    }
-
-    /// How long the ask stays open, in the commitment's words.
-    private var held: Text {
-        let countdown = Text(timerInterval: Date()...max(Date(), review.ask.expires), countsDown: true)
-        let template = review.ask.commitment.kind.descriptor?.sheet(on: review.host).held ?? "This stays open for {countdown}."
-        var interpolation = LocalizedStringKey.StringInterpolation(literalCapacity: template.count, interpolationCount: 2)
-        for piece in Template.pieces(template) {
-            switch piece {
-            case .words(let words): interpolation.appendLiteral(words)
-            case .slot("countdown", _): interpolation.appendInterpolation(countdown)
-            case .slot(let name, _): interpolation.appendInterpolation(name == "host" ? review.host : review.ask.commitment.words[name] ?? "")
-            }
-        }
-        return Text(LocalizedStringKey(stringInterpolation: interpolation))
-    }
 }
 
 extension ReleaseReview.Ending {
-    /// The ending in the kind's words (milestone 7, B4): after Don't Send and past the expiry,
-    /// the descriptor's on `host`; sent and withdrawn, every kind's.
-    func words(host: String, kind: Commitment.Kind, site: String? = nil) -> LocalizedStringResource {
-        let sheet = kind.descriptor?.sheet(on: host)
-        if kind.descriptor?.content?.isEmpty == false, self == .sent {
-            return LocalizedStringResource("Booked with \(site ?? host)", comment: "The visit's sheet, a moment after booking. The variable is the clinic's name.")
-        }
-        if kind == .signIn {
-            let site = site ?? host
-            switch self {
-            case .sent: return LocalizedStringResource("Signed in to \(site)", comment: "The sign-in sheet, a moment after signing in. The variable is the site's name.")
-            case .notSent: return LocalizedStringResource("Not signed in. \(site) got nothing.", comment: "The sign-in sheet, after Don't Sign In. The variable is the site's name.")
-            default: break
-            }
-        }
-        return switch self {
-        case .sent: LocalizedStringResource("Sent to \(host)", comment: "The release sheet, a moment after sending. The variable is the site's address.")
-        case .notSent: KindWords.resource(sheet?.notSent ?? "Not sent. {host} got nothing.", ["host": host])
+    /// The ending in fixed words that name no kind of task (milestone 9, C2).
+    func words(site: String) -> LocalizedStringResource {
+        switch self {
+        case .sent: LocalizedStringResource("Sent to \(site)", comment: "The release sheet, a moment after approving. The variable is the site's name.")
+        case .notSent: LocalizedStringResource("Not sent. \(site) got nothing.", comment: "The release sheet, after Don't Approve. The variable is the site's name.")
         case .withdrawn: LocalizedStringResource("Your Mac stopped this request.", comment: "The release sheet, when the Mac withdrew the ask.")
-        case .expired: KindWords.resource(sheet?.expired ?? "This request expired.", ["host": host])
+        case .expired: LocalizedStringResource("This request expired.", comment: "The release sheet, past the ask's expiry.")
         }
     }
 }
@@ -506,15 +491,7 @@ private struct ReleaseActions: View {
                 Button {
                     Task { await review.decline() }
                 } label: {
-                    Group {
-                        if review.isSignIn {
-                            Text("Don't Sign In", comment: "The sign-in sheet's button: Threshold doesn't sign in, and the site gets nothing.")
-                        } else if review.carriesContent {
-                            Text("Don't Book", comment: "The visit's sheet: nothing is booked, and the clinic gets nothing.")
-                        } else {
-                            Text("Don't Send")
-                        }
-                    }
+                    Text("Don't Approve", comment: "The release sheet's button: nothing is sent, and the site gets nothing.")
                         .foregroundStyle(Color.primary)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(.rect)
@@ -535,30 +512,22 @@ private struct ReleaseActions: View {
             Button {
                 Task { await review.release() }
             } label: {
-                Group {
-                    if review.isSignIn {
-                        Label { Text("Sign In with Face ID", comment: "The sign-in sheet's button: Face ID, then Threshold signs in to the site in its own room.") } icon: { Image(systemName: "faceid") }
-                    } else if review.carriesContent {
-                        Label { Text("Book with Face ID", comment: "The visit's sheet: Face ID, then the visit is booked and its note and summary sent.") } icon: { Image(systemName: "faceid") }
-                    } else {
-                        Label("Send with Face ID", systemImage: "faceid")
-                    }
-                }
+                Label { Text("Approve with Face ID", comment: "The release sheet's button: Face ID, then what the sheet shows goes to the site.") } icon: { Image(systemName: "faceid") }
                     .frame(maxWidth: .infinity)
             }
             .disabled(!reachable || !review.ready)
             .accessibilityIdentifier("release.send")
         case .reviewing:
-            // "Send" while the details' Face ID still covers it, "Send with Face ID" once it
-            // doesn't: the words say whether Face ID will ask.
+            // "Approve" while the details' Face ID still covers it, "Approve with Face ID" once
+            // it doesn't: the words say whether Face ID will ask.
             Button {
                 Task { await review.release() }
             } label: {
                 if review.sendAsksFaceID {
-                    Label("Send with Face ID", systemImage: "faceid")
+                    Label { Text("Approve with Face ID", comment: "The release sheet's button: Face ID, then what the sheet shows goes to the site.") } icon: { Image(systemName: "faceid") }
                         .frame(maxWidth: .infinity)
                 } else {
-                    Label("Send", systemImage: "paperplane.fill")
+                    Label { Text("Approve", comment: "The release sheet's button once the details are shown under a Face ID that still covers sending them.") } icon: { Image(systemName: "checkmark") }
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -570,10 +539,6 @@ private struct ReleaseActions: View {
                     ProgressView()
                     if review.stage == .checking {
                         Text("Checking Face ID…")
-                    } else if review.isSignIn {
-                        Text("Signing In…", comment: "The sign-in sheet's button while the sign-in goes to the Mac.")
-                    } else if review.carriesContent {
-                        Text("Booking…", comment: "The visit's sheet's button while the release goes to the Mac.")
                     } else {
                         Text("Sending…")
                     }
@@ -591,9 +556,9 @@ private struct ReleaseActions: View {
     }
 }
 
-/// A sign-in's rows (DESIGN-Outline, section 8.1): who it signs in as, said only after Face ID
-/// has read it, and what Threshold does there for the task, which the site sees as a draft;
-/// under them, that the agent never sees the site.
+/// A sign-in's row (DESIGN-Outline, section 8.1): who it signs in as, said only after Face ID
+/// has read it; the sheet's lines say what it's for, from its facts (milestone 9, C2); under
+/// them, that the agent never sees the site.
 private struct SignInRows: View {
     @Environment(\.scenePhase) private var phase
     let review: ReleaseReview
@@ -612,29 +577,10 @@ private struct SignInRows: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("release.signIn.as")
-            VStack(alignment: .leading, spacing: 4) {
-                Text("On this task", comment: "The sign-in sheet: what Threshold does on the site for the task.")
-                    .font(.subheadline.weight(.semibold))
-                Text(onThisTask)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("release.signIn.task")
         } footer: {
             Text("\(agent) never sees this site. It sees an outline of each page, with the site's words taken out.",
                  comment: "The sign-in sheet's footer. The variable is the agent, such as Claude.")
         }
-    }
-
-    /// "Threshold chooses a reason, a doctor and a time there. …", from the choices the ask
-    /// names; with none named, what Threshold fills there.
-    private var onThisTask: LocalizedStringResource {
-        let site = review.site
-        if let choices = review.ask.commitment.words[Commitment.Role.subject], !choices.isEmpty {
-            return LocalizedStringResource("Threshold chooses \(choices) there. \(site) sees them as a draft. Nothing is booked or sent until you send it with Face ID.",
-                                           comment: "The sign-in sheet: what Threshold does on the site. The first variable lists the choices, such as a reason, a doctor and a time; the second is the site's name.")
-        }
-        return LocalizedStringResource("Threshold fills in what the task needs there. \(site) sees it as a draft. Nothing is booked or sent until you send it with Face ID.",
-                                       comment: "The sign-in sheet: what Threshold does on the site, when the ask names no choices. The variable is the site's name.")
     }
 }
 
@@ -671,10 +617,10 @@ private struct SentWithIt: View {
                 .accessibilityIdentifier("release.content.reading")
             }
         } header: {
-            Text("Sent with it", comment: "The visit's sheet: the header over the note and the summary that go with the booking.")
+            Text("Sent with it", comment: "The release sheet: the header over what this iPhone made to go with it, such as a note and a summary.")
         } footer: {
-            Text("The summary comes from your headache journal on this iPhone. \(agent) never saw the clinic, the doctor, the time or anything in your journal.",
-                 comment: "The visit's sheet's footer. The variable is the agent, such as Claude.")
+            Text("The summary comes from your headache journal on this iPhone. \(agent) never saw this site or anything in your journal.",
+                 comment: "The release sheet's footer under what's made on this iPhone and sent with it. The variable is the agent, such as Claude.")
         }
     }
 
@@ -692,138 +638,31 @@ private struct SentWithIt: View {
     }
 }
 
-/// What the release is for, as the endpoint's threshold signal named it (2026-12-08; prices
-/// since `threshold-release/4`, every kind since `/5`, any kind as data since `/6`). Shown
-/// before Face ID, since none of it is a value of the person's, and signed with the release.
-/// Its kind's descriptor gives the section's header and each part's row, in the slots' order,
-/// which is the order the release signs (`CommitmentKind.admits`).
-struct AskedCommitment: View {
-    let commitment: Commitment
-    /// The endpoint's host: an endpoint's own register on it (milestone 8, B4).
-    let host: String
-
-    var body: some View {
-        if let kind = commitment.kind.descriptor {
-            Section {
-                ForEach(Array(kind.slots.enumerated()), id: \.offset) { _, slot in
-                    AskedSlot(slot: slot, kind: kind, host: host, parts: commitment.parts(slot.role))
-                }
-            } header: {
-                Text(KindWords.resource(kind.sheet(on: host).header))
-                    .font(.subheadline.weight(.semibold))
-            }
-        }
-    }
-}
-
-/// One slot's parts, each in the row its descriptor names: a line counted (an order's item), a
-/// line named (a booking's service), a value beside its label (a time, a
-/// place, a recipient, a form's answer under its question), the person's own words (a
-/// message's text, hidden as the task's are while Threshold isn't in front, work item 8), or
-/// the total.
-private struct AskedSlot: View {
+/// What the release is for (milestone 9, C2): the lines Apple's on-device model wrote from the
+/// commitment's facts and code checked, else each fact as "label: value", in the site's order,
+/// which is the order the release signs. Shown before Face ID, since none of it is a value of
+/// the person's; when the person's own words are among them (a message's text), hidden while
+/// Threshold isn't in front (work item 8).
+struct WordedLines: View {
     @Environment(\.scenePhase) private var phase
-    let slot: CommitmentKind.Slot
-    /// The kind and the endpoint's host, for a line's detail: under the site's own label,
-    /// "Ticket: Adult"; in the demo shop's register, "Size: M"; else as it is.
-    let kind: CommitmentKind
-    let host: String
-    let parts: [Commitment.Part]
+    let lines: [String]
+    let hidden: Bool
+    /// Each line's accessibility identifier: this, a full stop and its place.
+    let id: String
 
     var body: some View {
-        ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
-            row(part)
-        }
-    }
-
-    @ViewBuilder private func row(_ part: Commitment.Part) -> some View {
-        switch (slot.shown.row, part.value) {
-        case (.item, .line(let line)):
-            // Its count beside it, and no price (milestone 8, B4, the person's call): the only
-            // amount the sheet shows is the order's total, the endpoint's own, where a line's
-            // price was its unit price times its count, made on the phone and read as each.
-            LabeledContent {
-                Text("Qty \(line.quantity ?? 1)", comment: "An order line's count, beside its name: \"Qty 2\".")
-            } label: {
-                Text(verbatim: line.what)
-                if let detail = line.detail {
-                    Text(KindWords.resource(kind.detail(slot, of: line, on: host) ?? "{detail}", ["detail": detail, "label": line.detailLabel ?? ""]))
+        Section {
+            ForEach(Array(lines.enumerated()), id: \.offset) { place, line in
+                Group {
+                    if hidden, phase != .active {
+                        Text("Hidden")
+                    } else {
+                        Text(verbatim: line)
+                    }
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("\(id).\(place)")
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier(slot.shown.id)
-        case (.named, .line(let line)):
-            LabeledContent {
-                if let detail = line.detail {
-                    Text(verbatim: detail)
-                }
-            } label: {
-                Text(verbatim: line.what)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier(slot.shown.id)
-        case (.named, _):
-            // What a form or a change is to, as the row's title.
-            Text(verbatim: shown(part.value))
-                .accessibilityIdentifier(slot.shown.id)
-        case (.hidden, _):
-            Group {
-                if phase == .active {
-                    Text(verbatim: shown(part.value))
-                } else {
-                    Text("Hidden")
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier(slot.shown.id)
-        case (.total, .money(let total)):
-            AskedTotal(total: total)
-        default:
-            LabeledContent {
-                Text(verbatim: shown(part.value))
-                    .foregroundStyle(.primary)
-            } label: {
-                // The endpoint's own label for the part, such as a form's question, or the slot's.
-                if let label = part.label {
-                    Text(verbatim: label)
-                } else {
-                    Text(KindWords.resource(slot.shown.label ?? ""))
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier(slot.shown.id)
-        }
-    }
-
-    /// A value as the sheet shows it: a time as its span, an amount in its currency, words as
-    /// they are.
-    private func shown(_ value: Commitment.Value) -> String {
-        switch value {
-        case .text(let words), .party(let words), .reference(let words): words
-        case .time(let when): (when.start..<when.end).formatted(date: .abbreviated, time: .shortened)
-        case .money(let total): total.shown()
-        case .count(let count): count.formatted()
-        case .line(let line): line.what
-        }
-    }
-}
-
-/// The total, when the endpoint named one.
-private struct AskedTotal: View {
-    let total: Commitment.Total?
-
-    var body: some View {
-        if let total {
-            LabeledContent {
-                Text(verbatim: total.shown())
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-            } label: {
-                Text("Total")
-                    .font(.headline)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("release.order.total")
         }
     }
 }
@@ -878,7 +717,7 @@ struct AskedFields: View {
                         Button {
                             show?()
                         } label: {
-                            // The standard style, its icon at the text's scale like Send with Face ID's:
+                            // The standard style, its icon at the text's scale like Approve with Face ID's:
                             // the list's own style draws it large, as tall as the line, and the audit
                             // read the label as clipped (25 and 27, milestone 8, B4), with or without
                             // padding, and drawn by hand at that size too; at the text's scale it's clean.

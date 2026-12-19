@@ -1,9 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "" : {
-
-    },
     "“%@”" : {
       "comment" : "A note the task used, in its own words.\nThe task's words, quoted."
     },
@@ -30,7 +27,7 @@
       }
     },
     "%@ confirmed it: reference %@." : {
-      "comment" : "A task's detail: its end. The first variable is the site's address, the second its confirmation reference, such as an order's or a booking's number.",
+      "comment" : "A task's detail: its end. The first variable is the site's name or address, the second its confirmation reference, such as an order's or a booking's number.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -60,17 +57,6 @@
     "%@ never sees this site. It sees an outline of each page, with the site's words taken out." : {
       "comment" : "The sign-in sheet's footer. The variable is the agent, such as Claude."
     },
-    "%@ replied at %@." : {
-      "comment" : "A task's detail: the counterparty replied to the message it sent; the reply's words are never shown. The first variable is who, such as Ash; the second the time.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ replied at %2$@."
-          }
-        }
-      }
-    },
     "%@ saw an outline of ^[%lld page](inflect: true), in listed words only." : {
       "comment" : "A task's detail on a site behind a sign-in: the agent saw each page only as an outline in a fixed list of words. The first variable names the agent, such as Claude; the second is a count.",
       "localizations" : {
@@ -96,6 +82,17 @@
     "%@, on this iPhone" : {
       "comment" : "A grant's Looks at row. The variable lists the calendars allowed, such as \"Home and Work\"."
     },
+    "%@: %@" : {
+      "comment" : "A task's detail after it ended: a fact the site's record holds, under the site's own label, such as Status: Leading.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@"
+          }
+        }
+      }
+    },
     "%lld of %lld" : {
       "comment" : "Under a vault entry's text as it's typed: characters written so far, of the most allowed, such as 120 of 500.",
       "localizations" : {
@@ -111,12 +108,12 @@
       "comment" : "A delivery profile's row in the vault: how many of its fields hold a value."
     },
     "3D" : {
-      "comment" : "A cinema's advisory, in a sentence: the showing is in 3D."
+      "comment" : "A site's advisory, in a sentence: the option is in 3D."
     },
     "A few questions" : {
       "comment" : "The question sheet's title when it asks about the profile and notes."
     },
-    "A fresh browser on your Mac did the shopping, and was erased when the task ended." : {
+    "A fresh browser on your Mac visited the site, and was erased when the task ended." : {
       "comment" : "How this works: the room."
     },
     "A note no longer in your vault" : {
@@ -138,7 +135,7 @@
       "comment" : "A task's detail: a reply to the message it sent came; its words are never shown. The variable is the time."
     },
     "About" : {
-      "comment" : "A grant's row: the words the event is found by."
+      "comment" : "A found answer's first line: what the page it came from is about, such as About: Direct debit.\nA grant's row: the words the event is found by."
     },
     "About a Profile" : {
       "comment" : "A picker on a vault entry: which delivery profile the entry is about, if any."
@@ -223,6 +220,21 @@
     "Apple's model on this iPhone decides which event this is. It may pick a near miss." : {
       "comment" : "Under the grant's About row, marked Judged."
     },
+    "Approve" : {
+      "comment" : "The release sheet's button once the details are shown under a Face ID that still covers sending them."
+    },
+    "Approve for %@" : {
+      "comment" : "Face ID's reason, when approving what the sheet shows. The variable is the site's name."
+    },
+    "Approve this at %@?" : {
+      "comment" : "The release sheet's title when Apple's on-device model's text isn't shown: the facts follow as \"label: value\" lines. The variable is the site's name or address."
+    },
+    "Approve this?" : {
+      "comment" : "The release sheet's title when Apple's on-device model's text isn't shown: the facts follow as \"label: value\" lines."
+    },
+    "Approve with Face ID" : {
+      "comment" : "The release sheet's button: Face ID, then what the sheet shows goes to the site."
+    },
     "Ask Me Before It's Used" : {
       "comment" : "A switch on a vault entry: Threshold asks before using it for a task."
     },
@@ -241,23 +253,11 @@
     "Birthdays from Contacts" : {
       "comment" : "The Birthdays calendar's kind, under its switch in Settings and on the grant sheet."
     },
-    "Book with %@" : {
-      "comment" : "Face ID's reason, when booking a visit and sending its note and summary. The variable is the clinic's name."
-    },
-    "Book with Face ID" : {
-      "comment" : "The visit's sheet: Face ID, then the visit is booked and its note and summary sent."
-    },
-    "Booked with %@" : {
-      "comment" : "The visit's sheet, a moment after booking. The variable is the clinic's name."
-    },
-    "Booking…" : {
-      "comment" : "The visit's sheet's button while the release goes to the Mac."
-    },
     "Buyer" : {
       "comment" : "An agent's role: it acts on the option the person picked."
     },
-    "Buyer (%@) ordered the one you picked." : {
-      "comment" : "A task's detail: the buyer's part. The variable is its engine, such as Claude."
+    "Buyer (%@) finished with the one you picked." : {
+      "comment" : "A task's detail: the buyer's part, which ended with a commitment. The variable is its engine, such as Claude."
     },
     "Buyer (%@) worked on the one you picked for %@." : {
       "comment" : "A task's detail: the buyer's part, which didn't order. The first variable is its engine, such as Claude; the second how long.",
@@ -351,9 +351,6 @@
     "Connecting…" : {
       "comment" : "Settings: the link's status while it's starting."
     },
-    "Contact details" : {
-      "comment" : "The question sheet's heading over the profiles whose contact details a booking, a form or a change uses, beside other questions."
-    },
     "Context" : {
       "comment" : "The vault: the heading of the entries, facts about the person such as sizes and preferences."
     },
@@ -393,29 +390,26 @@
     "Don't Allow" : {
       "comment" : "The grant sheet's button: nothing is read.\nThe standing Health grant's sheet: closes it, giving nothing."
     },
-    "Don't Book" : {
-      "comment" : "The visit's sheet: nothing is booked, and the clinic gets nothing."
+    "Don't Approve" : {
+      "comment" : "The release sheet's button: nothing is sent, and the site gets nothing."
     },
     "Don't Reply" : {
       "comment" : "Above the composer, after a card's Reply: the next task goes on no thread."
-    },
-    "Don't Send" : {
-      "comment" : "A button on the release sheet: nothing is read or sent to the shop."
-    },
-    "Don't Sign In" : {
-      "comment" : "The sign-in sheet's button: Threshold doesn't sign in, and the site gets nothing."
     },
     "Don't Use It" : {
       "comment" : "An answer to the question sheet's note: the task goes on without that note."
     },
     "Done" : {
-      "comment" : "A button that closes a sheet or confirms a field's value; also a card's phase when its task has finished."
+      "comment" : "A task's title when it ended with a commitment and Apple's on-device model's text isn't shown."
+    },
+    "Done at %@" : {
+      "comment" : "A task's title when it ended with a commitment and Apple's on-device model's text isn't shown. The variable is the site's name or address."
     },
     "Done, but one of Threshold's checks afterwards failed." : {
-      "comment" : "A card's line: the order, booking or message went through and a check failed."
+      "comment" : "A card's line: the site's commitment went through and a check failed."
     },
     "Done." : {
-      "comment" : "A task's detail: its end, with no order number."
+      "comment" : "A task's detail: its end, with no confirmation reference."
     },
     "Each calendar is off until you turn it on. A task's calendar request shows the same switches." : {
       "comment" : "Under the calendars Threshold may use, in Settings."
@@ -481,7 +475,13 @@
       "comment" : "A vault field."
     },
     "flashing lights" : {
-      "comment" : "A cinema's advisory, in a sentence: the showing has flashing lights."
+      "comment" : "A site's advisory, in a sentence: the option has flashing lights."
+    },
+    "Found" : {
+      "comment" : "A task's title when it ended with an answer and Apple's on-device model's text isn't shown."
+    },
+    "Found at %@" : {
+      "comment" : "A task's title when it ended with an answer and Apple's on-device model's text isn't shown. The variable is the site's name or address."
     },
     "Found on %@" : {
       "comment" : "A card's block header, read aloud: the site the answer was found on, by its address."
@@ -576,7 +576,7 @@
       }
     },
     "It got your %@, from %@." : {
-      "comment" : "The shop's block. The first variable lists the details, the second is a profile's label.",
+      "comment" : "The site's block. The first variable lists the details, the second is a profile's label.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -616,7 +616,7 @@
       "comment" : "A task's detail: the person said go on without a missing detail, such as a size."
     },
     "Its details come from the one you choose. %@ fills in what it doesn't have." : {
-      "comment" : "Under the profiles for a task whose kind fills nothing from one. The variable is the default profile's label."
+      "comment" : "Under the profiles, when the site names no detail it asks for. The variable is the default profile's label."
     },
     "Its push service carried a notice that a task was ready for your Face ID." : {
       "comment" : "Apple's block: the release ask's push."
@@ -631,7 +631,7 @@
       "comment" : "The confirmation before a delivery profile is removed."
     },
     "Journal" : {
-      "comment" : "A mark on a showing: a typed advisory matches a trigger in the headache journal."
+      "comment" : "A mark on an option: a typed advisory matches a trigger in the headache journal."
     },
     "Judged" : {
       "comment" : "A grant limit's badge: decided by Apple's on-device model."
@@ -682,16 +682,16 @@
       "comment" : "Settings: the row naming the paired Mac."
     },
     "Marks come from your headache journal on this iPhone. Only your pick goes to your Mac." : {
-      "comment" : "The choice sheet's footer under a cinema's showtimes, when the journal marked some."
+      "comment" : "The choice sheet's footer under the options, when the journal marked some."
     },
     "Might" : {
-      "comment" : "A mark on a showing: Apple's on-device model thinks it might set off a migraine."
+      "comment" : "A mark on an option: Apple's on-device model thinks it might set off a migraine."
     },
-    "Might be bright or flashing: Apple's model on this iPhone read the title and format. The cinema didn't flag it." : {
-      "comment" : "Why a showing is marked Might, for light."
+    "Might be bright or flashing: Apple's model on this iPhone read what the site says of it. The site didn't flag it." : {
+      "comment" : "Why an option is marked Might, for light."
     },
-    "Might be loud: Apple's model on this iPhone read the title and format. The cinema didn't flag it." : {
-      "comment" : "Why a showing is marked Might, for sound."
+    "Might be loud: Apple's model on this iPhone read what the site says of it. The site didn't flag it." : {
+      "comment" : "Why an option is marked Might, for sound."
     },
     "Month" : {
       "comment" : "A picker for a payment card's expiry month."
@@ -768,11 +768,11 @@
     "Not Saved" : {
       "comment" : "The title of an alert when a profile or an entry couldn't be saved."
     },
+    "Not sent. %@ got nothing." : {
+      "comment" : "The release sheet, after Don't Approve. The variable is the site's name."
+    },
     "Not set" : {
       "comment" : "A profile field's row: it holds no value."
-    },
-    "Not signed in. %@ got nothing." : {
-      "comment" : "The sign-in sheet, after Don't Sign In. The variable is the site's name."
     },
     "Note" : {
       "comment" : "A kind of vault entry: anything else."
@@ -792,11 +792,14 @@
     "Nothing was read. Your Mac was told no, and the task goes on without it." : {
       "comment" : "The grant sheet, after Don't Allow."
     },
+    "Nothing was sent to %@." : {
+      "comment" : "The release sheet, once the Mac withdrew the ask or it expired. The variable is the site's name."
+    },
     "Nothing was sent. Try again." : {
       "comment" : "When sending failed for a reason with no message of its own."
     },
     "Nothing: it stays on your iPhone" : {
-      "comment" : "A Health grant's Gives back row, for a showing's trigger check."
+      "comment" : "A Health grant's Gives back row, for a trigger check on a choice's options."
     },
     "Occasion" : {
       "comment" : "A kind of vault entry: an event, such as a birthday."
@@ -815,9 +818,6 @@
     },
     "On since %@" : {
       "comment" : "Settings, Sources: the standing Health grant is on. The variable is the day it was given, such as \"15 December\"."
-    },
-    "On this task" : {
-      "comment" : "The sign-in sheet: what Threshold does on the site for the task."
     },
     "on your Mac" : {
       "comment" : "An agent's engine: a model on the person's Mac, in a role's row: Planner (on your Mac)."
@@ -859,6 +859,9 @@
     },
     "Opens the question" : {
       "comment" : "VoiceOver hint on a card that has a question waiting."
+    },
+    "Options at %@" : {
+      "comment" : "The choice sheet's header over a site's options. The variable is the site's address."
     },
     "Pair" : {
       "comment" : "A link in the task list's toolbar to pairing."
@@ -924,13 +927,10 @@
       "comment" : "An agent's engine: Apple's Private Cloud Compute."
     },
     "Profile" : {
-      "comment" : "The question sheet's heading over the profiles, beside other questions, for a kind that fills nothing from one."
+      "comment" : "The question sheet's heading over the profiles, beside other questions."
     },
     "Profiles" : {
       "comment" : "The vault: the heading of the profiles (name, address and so on, kept behind Face ID), used for an order's delivery or a booking's or form's contact details."
-    },
-    "Qty %lld" : {
-      "comment" : "An order line's count, beside its name: \"Qty 2\"."
     },
     "Read from the site's own records, not from what a model said." : {
       "comment" : "The answer's block: where its rows came from."
@@ -947,8 +947,8 @@
     "Ready for Face ID" : {
       "comment" : "A card's phase: the order is ready for the person to check and send with Face ID."
     },
-    "Ready to check and send with Face ID." : {
-      "comment" : "A card whose order, booking, message or form waits for the person's Face ID."
+    "Ready to approve with Face ID." : {
+      "comment" : "A card whose task waits for the person's Face ID."
     },
     "Ready to send your order" : {
       "comment" : "The notification's title when an order is ready for Face ID. The Mac sends this English as the key.",
@@ -997,8 +997,8 @@
     "Save" : {
       "comment" : "Saves a profile or a vault entry."
     },
-    "Says why this showing is marked." : {
-      "comment" : "The hint on a showing's mark on the choice sheet."
+    "Says why this option is marked." : {
+      "comment" : "The hint on an option's mark on the choice sheet."
     },
     "scripted" : {
       "comment" : "The test agent's engine, in a role's row: Researcher (scripted)."
@@ -1014,12 +1014,6 @@
     },
     "Send a Task" : {
       "comment" : "The Shortcuts action's name."
-    },
-    "Send with Face ID" : {
-      "comment" : "The release sheet's button: Face ID, then the details are sent to the shop, unseen; after Show Details, once its 30 seconds have passed."
-    },
-    "Send your details to %@" : {
-      "comment" : "Face ID's reason, when sending the details. The variable is the shop's address."
     },
     "Sending" : {
       "comment" : "A card's phase: the task is on its way to the Mac."
@@ -1043,13 +1037,13 @@
       "comment" : "The grant sheet, a moment after one free time went to the Mac."
     },
     "Sent to %@" : {
-      "comment" : "A card's block header, read aloud: the site the details went to, by its address.\nThe release sheet, a moment after sending. The variable is the site's address."
+      "comment" : "A card's block header, read aloud: the site the details went to, by its address.\nThe release sheet, a moment after approving. The variable is the site's name."
     },
     "Sent to your Mac. Nothing has happened yet." : {
       "comment" : "A task's detail, before the Mac answers."
     },
     "Sent with it" : {
-      "comment" : "The visit's sheet: the header over the note and the summary that go with the booking."
+      "comment" : "The release sheet: the header over what this iPhone made to go with it, such as a note and a summary."
     },
     "Sent. Threshold may ask you something first." : {
       "comment" : "Siri's reply when a task reached the Mac."
@@ -1070,28 +1064,16 @@
       "comment" : "Folds the brief the agent was told back to its beginning."
     },
     "Show the details %@ asks for" : {
-      "comment" : "Face ID's reason, before the details are shown. The variable is the shop's address."
+      "comment" : "Face ID's reason, before the details are shown. The variable is the site's address."
     },
     "Show Values" : {
       "comment" : "A profile's editor: Face ID shows the profile's values."
-    },
-    "Sign in to %@" : {
-      "comment" : "Face ID's reason, when signing in to a site. The variable is the site's name."
-    },
-    "Sign In with Face ID" : {
-      "comment" : "The sign-in sheet's button: Face ID, then Threshold signs in to the site in its own room."
-    },
-    "Signed in to %@" : {
-      "comment" : "The sign-in sheet, a moment after signing in. The variable is the site's name."
     },
     "Signed in to %@ with Face ID." : {
       "comment" : "A task's detail: Threshold signed in to the site. The variable is the site's name."
     },
     "Signed in to %@." : {
       "comment" : "A task's detail: Threshold signed in to the site without Face ID (a test stub). The variable is the site's name."
-    },
-    "Signing In…" : {
-      "comment" : "The sign-in sheet's button while the sign-in goes to the Mac."
     },
     "Signs in as" : {
       "comment" : "The sign-in sheet: the account it signs in with."
@@ -1124,13 +1106,34 @@
       "comment" : "Settings, Sources: the confirmation before stopping the standing Health grant."
     },
     "Stopped" : {
-      "comment" : "A card's phase: the task was stopped or declined."
+      "comment" : "A task's title when it stopped and Apple's on-device model's text isn't shown."
+    },
+    "Stopped at %@" : {
+      "comment" : "A task's title when it stopped and Apple's on-device model's text isn't shown. The variable is the site's name or address."
     },
     "Stopped at the last step, before anything was sent." : {
       "comment" : "A card's line: the run stopped where the person would approve, as it was set to."
     },
     "Stopped: the site changed what you approved, so nothing was sent." : {
-      "comment" : "A card's line: the site's order, booking or message wasn't the one approved."
+      "comment" : "A card's line: what the site would commit to wasn't what the person approved."
+    },
+    "Stopped: the site's %@ was less than you asked for, so nothing was sent." : {
+      "comment" : "A card's line: the site's value was under the least the person asked for. The variable is the fact's label in the person's terms, such as Seats."
+    },
+    "Stopped: the site's %@ was more than you allowed, so nothing was sent." : {
+      "comment" : "A card's line: the site's value was over the most the person allowed. The variable is the fact's label in the person's terms, such as Maximum bid."
+    },
+    "Stopped: the site's %@ was one you ruled out, so nothing was sent." : {
+      "comment" : "A card's line: the site's value was one the person ruled out. The variable is the fact's label in the person's terms, such as Day."
+    },
+    "Stopped: the site's %@ was outside what you allowed, so nothing was sent." : {
+      "comment" : "A card's line: the site's value was outside the window or range the person gave. The variable is the fact's label in the person's terms, such as Time."
+    },
+    "Stopped: the site's %@ wasn't one of those you named, so nothing was sent." : {
+      "comment" : "A card's line: the site's value wasn't any of the ones the person named. The variable is the fact's label in the person's terms, such as Size."
+    },
+    "Stopped: the site's %@ wasn't what you asked for, so nothing was sent." : {
+      "comment" : "A card's line: the site's value for a fact the person decided wasn't the one they said. The variable is the fact's label in the person's terms, such as Day."
     },
     "Stopped: the site's form asked for something Threshold won't fill in." : {
       "comment" : "A card's line: the filler refused the site's form."
@@ -1160,35 +1163,13 @@
       "comment" : "A card's line: the agent reached its step limit."
     },
     "The agent stopped before there was anything to approve." : {
-      "comment" : "A card's line: the agent ended before the order, booking or message was ready for the person."
+      "comment" : "A card's line: the agent ended before what the site would commit to was ready for the person."
     },
     "The calendar grant couldn't run, so nothing was read." : {
       "comment" : "A task's detail: a calendar grant that couldn't run for another reason."
     },
     "The calendars you allow, on this iPhone" : {
       "comment" : "The grant's Looks At row, before iOS has allowed calendar access."
-    },
-    "The cinema notes %@ for this showing. Your headache journal on this iPhone noted bright or flashing light before ^[%lld migraine](inflect: true)." : {
-      "comment" : "Why a showing is marked Journal, for light. The first variable is the cinema's advisories; the second is a count.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The cinema notes %1$@ for this showing. Your headache journal on this iPhone noted bright or flashing light before ^[%2$lld migraine](inflect: true)."
-          }
-        }
-      }
-    },
-    "The cinema notes %@ for this showing. Your headache journal on this iPhone noted loud sound before ^[%lld migraine](inflect: true)." : {
-      "comment" : "Why a showing is marked Journal, for sound. The first variable is the cinema's advisories; the second is a count.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The cinema notes %1$@ for this showing. Your headache journal on this iPhone noted loud sound before ^[%2$lld migraine](inflect: true)."
-          }
-        }
-      }
     },
     "the date" : {
       "comment" : "Completes \"Your Mac gets …\" on the grant sheet, for an event."
@@ -1211,8 +1192,30 @@
     "The scripted agent" : {
       "comment" : "The test agent that runs a fixed walk on the Mac."
     },
-    "The summary comes from your headache journal on this iPhone. %@ never saw the clinic, the doctor, the time or anything in your journal." : {
-      "comment" : "The visit's sheet's footer. The variable is the agent, such as Claude."
+    "The site notes %@ for this one. Your headache journal on this iPhone noted bright or flashing light before ^[%lld migraine](inflect: true)." : {
+      "comment" : "Why an option is marked Journal, for light. The first variable is the site's advisories; the second is a count.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The site notes %1$@ for this one. Your headache journal on this iPhone noted bright or flashing light before ^[%2$lld migraine](inflect: true)."
+          }
+        }
+      }
+    },
+    "The site notes %@ for this one. Your headache journal on this iPhone noted loud sound before ^[%lld migraine](inflect: true)." : {
+      "comment" : "Why an option is marked Journal, for sound. The first variable is the site's advisories; the second is a count.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The site notes %1$@ for this one. Your headache journal on this iPhone noted loud sound before ^[%2$lld migraine](inflect: true)."
+          }
+        }
+      }
+    },
+    "The summary comes from your headache journal on this iPhone. %@ never saw this site or anything in your journal." : {
+      "comment" : "The release sheet's footer under what's made on this iPhone and sent with it. The variable is the agent, such as Claude."
     },
     "The task ended before you answered." : {
       "comment" : "A card's line: the Mac withdrew its ask or question."
@@ -1295,8 +1298,14 @@
     "This question timed out, and the task stopped." : {
       "comment" : "The question sheet, past its expiry."
     },
+    "This request expired." : {
+      "comment" : "The release sheet, past the ask's expiry."
+    },
     "This request timed out." : {
       "comment" : "The grant sheet, past its expiry."
+    },
+    "This stays open for %@." : {
+      "comment" : "The release sheet: how long the ask stays open. The variable counts down, such as 4:59."
     },
     "This task isn't here anymore" : {
       "comment" : "The task's detail after its card was deleted."
@@ -1319,25 +1328,11 @@
     "Threshold can't read your vault's check, so nothing was sent. Open Settings to see why." : {
       "comment" : "Under the task field when the vault can't be checked."
     },
-    "Threshold chooses %@ there. %@ sees them as a draft. Nothing is booked or sent until you send it with Face ID." : {
-      "comment" : "The sign-in sheet: what Threshold does on the site. The first variable lists the choices, such as a reason, a doctor and a time; the second is the site's name.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Threshold chooses %1$@ there. %2$@ sees them as a draft. Nothing is booked or sent until you send it with Face ID."
-          }
-        }
-      }
-    },
     "Threshold chose %@ from your notes." : {
       "comment" : "A task's detail: the draw chose the profile. The variable is its label."
     },
     "Threshold couldn't look" : {
       "comment" : "The grant sheet, when the grant couldn't run for another reason."
-    },
-    "Threshold fills in what the task needs there. %@ sees it as a draft. Nothing is booked or sent until you send it with Face ID." : {
-      "comment" : "The sign-in sheet: what Threshold does on the site, when the ask names no choices. The variable is the site's name."
     },
     "Threshold has a question" : {
       "comment" : "The notification's title when a task has a question for the person. The Mac sends this English as the key.",
@@ -1375,11 +1370,8 @@
     "To send a task with Siri, find Threshold in the Shortcuts app and turn on its Siri switch, then say “Give Threshold a task”. Tasks are sent only while your iPhone is on your home network." : {
       "comment" : "Settings, under Siri and Shortcuts. The quoted phrase is the Siri phrase in this language."
     },
-    "To your Mac, at most a range of hours to avoid. A summary for a clinic leaves only with what you release. A showing's check stays on this iPhone." : {
+    "To your Mac, at most a range of hours to avoid. A summary for a clinic leaves only with what you release. A check of a site's options stays on this iPhone." : {
       "comment" : "The standing Health grant's Gives back row."
-    },
-    "Total" : {
-      "comment" : "The release sheet: the order's total."
     },
     "town" : {
       "comment" : "A vault field, mid-sentence."
@@ -1412,7 +1404,7 @@
       "comment" : "Settings: the heading of the vault's section."
     },
     "very loud sound" : {
-      "comment" : "A cinema's advisory, in a sentence: the showing is very loud."
+      "comment" : "A site's advisory, in a sentence: the option is very loud."
     },
     "Waiting for iOS…" : {
       "comment" : "The grant sheet's button while iOS asks for calendar access."
@@ -1444,15 +1436,6 @@
     "When a task needs a date, Threshold asks you first, each time. iOS lets an app read every calendar or none; Threshold looks only at the calendars below, in the task's dates." : {
       "comment" : "Settings, Sources' footer."
     },
-    "Where should this go?" : {
-      "comment" : "The question sheet's title and Siri's question when it asks which delivery profile an order uses."
-    },
-    "Where should this go? Your notes don't have a detail this task needs, so it goes on without it." : {
-      "comment" : "Siri's question for an order's delivery profile, when the vault also lacks a detail the task needs."
-    },
-    "Where to" : {
-      "comment" : "The question sheet's heading over an order's delivery profiles, beside other questions."
-    },
     "Which note should Threshold follow?" : {
       "comment" : "The question sheet's title when it asks which of two notes that disagree about the time of day to follow."
     },
@@ -1460,19 +1443,19 @@
       "comment" : "The choice sheet's title: which of the options a task found it should go on with."
     },
     "Which profile should this use?" : {
-      "comment" : "The question sheet's title and Siri's question when it asks which profile a task uses, and its kind fills nothing from one."
+      "comment" : "The question sheet's title and Siri's question when it asks which profile a task uses."
     },
     "Which profile should this use? Your notes don't have a detail this task needs, so it goes on without it." : {
       "comment" : "Siri's question for a task's profile, when the vault also lacks a detail the task needs."
     },
-    "Whose details should this use?" : {
-      "comment" : "The question sheet's title and Siri's question when it asks which profile's contact details a booking, a form or a change uses."
-    },
-    "Whose details should this use? Your notes don't have a detail this task needs, so it goes on without it." : {
-      "comment" : "Siri's question for a booking's, a form's or a change's profile, when the vault also lacks a detail the task needs."
-    },
     "Working" : {
       "comment" : "A card's phase: the agent is working on the task."
+    },
+    "Writing what this approves" : {
+      "comment" : "The release sheet, read aloud, for the moment its words are being written on this iPhone."
+    },
+    "Writing what this task did" : {
+      "comment" : "A task's detail, read aloud, for the moment its words are being written on this iPhone."
     },
     "Year" : {
       "comment" : "A picker for a payment card's expiry year."
@@ -1503,6 +1486,28 @@
     },
     "You sent your details with Face ID." : {
       "comment" : "A task's detail: the release."
+    },
+    "Your %@ come from the one you choose. %@ fills in what it doesn't have." : {
+      "comment" : "Under the profiles: the details the site asks for, such as name, address, and card number. The first variable lists them; the second is the default profile's label.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your %1$@ come from the one you choose. %2$@ fills in what it doesn't have."
+          }
+        }
+      }
+    },
+    "Your %@ comes from the one you choose. %@ fills it in if it doesn't have it." : {
+      "comment" : "Under the profiles: the one detail the site asks for, such as email. The first variable names it; the second is the default profile's label.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your %1$@ comes from the one you choose. %2$@ fills it in if it doesn't have it."
+          }
+        }
+      }
     },
     "Your %@ is in this task. Take it out: Threshold fills it in from your vault when a site asks, after your Face ID." : {
       "comment" : "Why a task wasn't sent. The variable is a vault field's name, mid-sentence, such as \"email\"."
@@ -1564,11 +1569,11 @@
     "Your details were sent." : {
       "comment" : "A task's detail: a release without Face ID (a test stub)."
     },
-    "Your headache journal checked ^[%lld showtime](inflect: true) and marked none. Nothing left your iPhone." : {
-      "comment" : "A task's detail: the Health grant's trigger check on a cinema's showtimes, none marked. The variable is a count."
+    "Your headache journal checked ^[%lld option](inflect: true) and marked none. Nothing left your iPhone." : {
+      "comment" : "A task's detail: the Health grant's trigger check on a choice's options, none marked. The variable is a count."
     },
-    "Your headache journal checked a showing and marked nothing. Nothing left your iPhone." : {
-      "comment" : "A task's detail: the Health grant's trigger check on one showing, unmarked."
+    "Your headache journal checked an option and marked nothing. Nothing left your iPhone." : {
+      "comment" : "A task's detail: the Health grant's trigger check on one option, unmarked."
     },
     "Your headache journal couldn't be read for this task, so nothing was read." : {
       "comment" : "A task's detail: a Health grant that couldn't run."
@@ -1579,11 +1584,11 @@
     "Your headache journal isn't on for Threshold, so nothing was read." : {
       "comment" : "A task's detail: a Health grant asked while the standing grant is off."
     },
-    "Your headache journal marked ^[%lld showtime](inflect: true). Nothing left your iPhone." : {
-      "comment" : "A task's detail: the Health grant's trigger check on a cinema's showtimes. The variable is a count."
+    "Your headache journal marked ^[%lld option](inflect: true). Nothing left your iPhone." : {
+      "comment" : "A task's detail: the Health grant's trigger check on a choice's options. The variable is a count."
     },
-    "Your headache journal marked a showing that might set off a migraine. Nothing left your iPhone." : {
-      "comment" : "A task's detail: the Health grant's trigger check marked one showing."
+    "Your headache journal marked an option that might set off a migraine. Nothing left your iPhone." : {
+      "comment" : "A task's detail: the Health grant's trigger check marked one option."
     },
     "Your headache journal: this iPhone made a summary from ^[%lld headache](inflect: true), with the nausea and sleep around them, from the last 90 days. It leaves your iPhone only with what you release." : {
       "comment" : "A task's detail: the Health grant's summary for a clinic. The variable is a count."
@@ -1596,6 +1601,9 @@
     },
     "Your iPhone couldn't share your notes, so the task stopped before it began." : {
       "comment" : "A card's line: the vault's notes couldn't be granted."
+    },
+    "Your iPhone couldn't show what the site asked you to approve, so nothing was sent." : {
+      "comment" : "A card's line: this iPhone's own check refused the ask before showing it; the person declined nothing."
     },
     "your Mac" : {
       "comment" : "Stands in for the Mac's name, mid-sentence, when it has none."
@@ -1665,15 +1673,6 @@
     },
     "Your Mac was told nothing was found, and the task goes on without it." : {
       "comment" : "The grant sheet, after nothing matched."
-    },
-    "Your name and address come from the one you choose. %@ fills in what it doesn't have." : {
-      "comment" : "Under an order's delivery profiles. The variable is the default profile's label."
-    },
-    "Your name, contact details and address come from the one you choose. %@ fills in what it doesn't have." : {
-      "comment" : "Under the profiles for a form. The variable is the default profile's label."
-    },
-    "Your name, email and phone number come from the one you choose. %@ fills in what it doesn't have." : {
-      "comment" : "Under the profiles for a booking or a change. The variable is the default profile's label."
     },
     "Your note and headache summary went to %@ with Face ID." : {
       "comment" : "A task's detail: a visit's release, with the note and the journal's summary. The variable is the clinic's name."

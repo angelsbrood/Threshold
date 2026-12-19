@@ -43,10 +43,12 @@
 		98A37FB5583C0083181EC79C /* MomentsShots.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4E66AD58F8D590B17743246 /* MomentsShots.swift */; };
 		9A29D382A9AEB6DE97E37CA5 /* DevelopmentRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58EA7ED8E409809E3AE525E0 /* DevelopmentRun.swift */; };
 		9DC132A1A8F78E2B33EF67B7 /* Words.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7394BF9F10E0BEAC8D153200 /* Words.swift */; };
+		A33FA8E782CA7E7B7C96922F /* PhoneWording.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCE8C8A20EF354636FDD7350 /* PhoneWording.swift */; };
 		A767BEB8AC825288F7DFA7D8 /* Fields in Frameworks */ = {isa = PBXBuildFile; productRef = 42667B5734C3C0DF1F51BA15 /* Fields */; };
 		A7CED5BB866840CF6526CFC6 /* Household in Frameworks */ = {isa = PBXBuildFile; productRef = A867E70D6F1EEAA8FB60C2F5 /* Household */; };
 		AB57EE45D42EA7A6F9120522 /* TaskActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C60C224D7DC1BA1BD323316 /* TaskActivityWidget.swift */; };
 		ACA5CB2B6CCDDC9F1D5B56E0 /* GrantSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB8962372C3885CB3C739FA9 /* GrantSheet.swift */; };
+		B19817BF924D924A375B683D /* Wording in Frameworks */ = {isa = PBXBuildFile; productRef = E2988648FB559176C37D1C1B /* Wording */; };
 		B1E7ABD18C8352F5761CC565 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B6DD88FF2678B7CD083B7BB1 /* Localizable.xcstrings */; };
 		B2DD988107A1E163DAD15701 /* ProfileEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A638D34C7AE48410910DFB1 /* ProfileEditor.swift */; };
 		B5A53E13943D4FA29E76B51A /* GrantSim.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8087443DDAB51024B94A7D9 /* GrantSim.swift */; };
@@ -150,6 +152,7 @@
 		D5FA749769B1388E0E5D8656 /* TaskActivities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskActivities.swift; sourceTree = "<group>"; };
 		D9AB8CC785981A29A2D2E28C /* ThresholdKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ThresholdKit; path = ../ThresholdKit; sourceTree = SOURCE_ROOT; };
 		DBC9A48D1370D0BB76232B22 /* ChoiceSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChoiceSheet.swift; sourceTree = "<group>"; };
+		DCE8C8A20EF354636FDD7350 /* PhoneWording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneWording.swift; sourceTree = "<group>"; };
 		EDFC710A30CC60FB2E8A9681 /* scenarios */ = {isa = PBXFileReference; lastKnownFileType = folder; name = scenarios; path = ../Eval/scenarios; sourceTree = SOURCE_ROOT; };
 		F6D422CA5B927AA31FC1952B /* SendTaskIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendTaskIntent.swift; sourceTree = "<group>"; };
 		F8087443DDAB51024B94A7D9 /* GrantSim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrantSim.swift; sourceTree = "<group>"; };
@@ -196,6 +199,7 @@
 				D9C2A2EA986A99AF6C3F245D /* Grants in Frameworks */,
 				FE6F09B71F1D93373449F3ED /* Link in Frameworks */,
 				DCD04E5A4AB01C2CA4575481 /* Scanning in Frameworks */,
+				B19817BF924D924A375B683D /* Wording in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -247,6 +251,7 @@
 				2F6E2B8C4D0999F149A4EBBB /* PhoneKeychain.swift */,
 				58A12373172B37390BBDDE0B /* PhoneLink.swift */,
 				4A3A7B3C9D392C1470DC7C29 /* PhoneVault.swift */,
+				DCE8C8A20EF354636FDD7350 /* PhoneWording.swift */,
 				3A638D34C7AE48410910DFB1 /* ProfileEditor.swift */,
 				B3C1BED897F28CC1681E091C /* QuestionSheet.swift */,
 				F97DAB0D34BE86018C76DF79 /* ReleaseSheet.swift */,
@@ -351,6 +356,7 @@
 				63E9A9FF6432449B34F417CA /* Grants */,
 				C3D71912D1A0FC7760BCE123 /* Link */,
 				BDDF85613BD08F57D2EF129D /* Scanning */,
+				E2988648FB559176C37D1C1B /* Wording */,
 			);
 			productName = "Threshold-iOS";
 			productReference = 875C3D428F7240E1B91032C9 /* Threshold-iOS.app */;
@@ -537,6 +543,7 @@
 				4AC219D31D2B190022C6BE6C /* PhoneKeychain.swift in Sources */,
 				422E54F0C31888F30CDF0A6A /* PhoneLink.swift in Sources */,
 				1F8B23A6C8ACB998F0C2ADA1 /* PhoneVault.swift in Sources */,
+				A33FA8E782CA7E7B7C96922F /* PhoneWording.swift in Sources */,
 				B2DD988107A1E163DAD15701 /* ProfileEditor.swift in Sources */,
 				84523DF416A1909A2C1CFECF /* QuestionSheet.swift in Sources */,
 				46ED630582B6EA5FF6409999 /* ReleaseSheet.swift in Sources */,
@@ -989,6 +996,10 @@
 		DC16180C7893AAD241B59CC9 /* Local */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Local;
+		};
+		E2988648FB559176C37D1C1B /* Wording */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Wording;
 		};
 		F38AA808A126D55935B68C12 /* Link */ = {
 			isa = XCSwiftPackageProductDependency;

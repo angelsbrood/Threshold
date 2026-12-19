@@ -122,9 +122,9 @@ struct SendTaskIntent: AppIntent, ProgressReportingIntent {
             IntentDialog(LocalizedStringResource("Your notes don't have a detail this task needs. Go on without it?",
                                                  comment: "Siri's question when the vault lacks a detail the task needs, such as a size or a usual appointment."))
         } else if asked.missing {
-            IntentDialog(ProfileDetails(fields: asked.fields).questionGoingOn)
+            IntentDialog(ProfileQuestion.questionGoingOn)
         } else {
-            IntentDialog(ProfileDetails(fields: asked.fields).question)
+            IntentDialog(ProfileQuestion.question)
         }
     }
 

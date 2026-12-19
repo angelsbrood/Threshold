@@ -218,9 +218,11 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # server prints how each ask ended as an "ASK" line. The Simulator enforces no access
     # control, so this checks the flow; the gating is checked on the iPhone (probe 3). A fresh
     # Simulator asks once to allow Face ID for the app; tap Allow, and the grant stays.
-    # Milestone 8, B3: after the order's five rounds, one send for each other committing kind
-    # (booking, message, form, change), the server asking each phone that pairs for the next
-    # kind (--ask-kinds), the sheet read for that kind's parts and its question in its words. A
+    # Milestone 9, C2: after the order's five rounds, the every-site round (send:sites): on one
+    # pairing, the server asks for each development site's commitment in turn (--ask-sites:
+    # each site's first ask the kit walks to its signal), then the probe's bid, and the app
+    # sends each with one Face ID, its sheet's words checked by C1's rule and read off the
+    # screen (sheet-arrived-<host>.png each). The journal is seeded first, for the visits. A
     # match is posted again every few seconds until the app moves on (a fresh Simulator's first
     # Face ID can miss the first post); a non-match is posted once.
     device=$(simulator)
@@ -238,14 +240,20 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # or "send:visit" (C5: the clinic's visit, with the note and summary from the seeded journal),
     # or "pick:showtimes" alone (C6: the cinema's showtimes as a choice, the journal's marks
     # checked on the phone against the scenario's labels, the pick back alone; no Face ID).
-    rounds=(${=AUTH_SIM_ROUNDS:-approve:order send:order late:order decline:order nomatch:order send:booking send:message send:form send:change})
-    kinds=${(j:,:)${rounds[@]#*:}}
-    serving=(--ask --ask-kinds "$kinds")
+    rounds=(${=AUTH_SIM_ROUNDS:-approve:order send:order late:order decline:order nomatch:order send:sites})
+    kinds=${(j:,:)${${rounds[@]#*:}:#sites}}
+    serving=(--ask)
+    [[ -n $kinds ]] && serving+=(--ask-kinds "$kinds")
     others=(${rounds:#pick:showtimes})
     if (( ${#others} == 0 )); then
       serving=(--showtimes)
     elif [[ $kinds == *showtimes* ]]; then
       print -u2 "pick:showtimes rounds run on their own: AUTH_SIM_ROUNDS=\"pick:showtimes\""; exit 1
+    fi
+    if (( ${rounds[(I)send:sites]} )); then
+      [[ ${rounds[-1]} == send:sites && ${#${(M)rounds:#*:sites}} == 1 ]] || { print -u2 "send:sites is the last round, once"; exit 1; }
+      serving+=(--ask-sites)
+      "$0" journal-seed || { print -u2 "[auth-sim] the journal wasn't seeded, for the visits"; exit 1; }
     fi
     # The scenario's labels: the rows the seeded journal's trigger check marks, and the row picked.
     cinema=$repo/Eval/outlined/ostlemere-cinemas.json
@@ -262,16 +270,17 @@ print(paired, spent, peers)' "$material/link.jsonl")
       read -r -t 30 -p payload || { print -u2 "No pairing code came from threshold-dev link serve --test --enroll --ask."; exit 1; }
       print -u2 "[auth-sim] $mode, $kind"
       asks_before=$(grep -c '^\[link\] ASK ' "$material/server.txt" || true)
-      ( sleep 180; xcrun simctl terminate "$device" moon.Threshold 2>/dev/null ) &
+      # The every-site round answers each site's ask in turn: up to an hour.
+      ( sleep $([[ $kind == sites ]] && echo 3600 || echo 180); xcrun simctl terminate "$device" moon.Threshold 2>/dev/null ) &
       watchdog=$!
       log=$material/$mode-$kind.txt
       : > "$log"
       # A visit (milestone 8, C5) reads the journal `journal-seed` wrote: the standing grant on.
       health=()
-      [[ $kind == visit || $kind == showtimes ]] && health=(-ThresholdAuthSimHealth)
+      [[ $kind == visit || $kind == showtimes || $kind == sites ]] && health=(-ThresholdAuthSimHealth)
       [[ $kind == showtimes ]] && health+=(-ThresholdAuthSimMarks "$marks" -ThresholdAuthSimPick "$picked")
       xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold \
-          -ThresholdPairSim "$payload" -ThresholdAuthSim "$mode" -ThresholdSeedHousehold $health 2>&1 |
+          -ThresholdPairSim "$payload" -ThresholdAuthSim "$([[ $kind == sites ]] && echo sites || echo $mode)" -ThresholdSeedHousehold $health 2>&1 |
         while IFS= read -r line; do
           line=${line%$'\r'}
           [[ $line == PAIRSIM* || $line == AUTHSIM* ]] || continue
@@ -323,6 +332,22 @@ print(paired, spent, peers)' "$material/link.jsonl")
           { print -u2 "[auth-sim] FAIL $mode, $kind: the server's CHOICE line isn't the fourth row's pick, alone"; failures=$((failures + 1)); }
         continue
       fi
+      if [[ $kind == sites ]]; then
+        # Every site's (C2): the server asked for each, and each was released with its proof,
+        # verified, for the commitment it asked about; the app answered as many.
+        for _ in {1..40}; do grep -q '^\[link\] SITES \(done\|not\)' "$material/server.txt" && break; sleep 0.25; done
+        asked=$(sed -n 's/^\[link\] SITES \([0-9]*\) commitment.*/\1/p' "$material/server.txt" | head -1)
+        # The round's asks first, then its releases: the rounds before it ended some asks
+        # otherwise, so counting past them among the releases alone would skip the round's first.
+        released=$(grep '^\[link\] ASK ' "$material/server.txt" | tail -n +$((asks_before + 1)) | grep '^\[link\] ASK released: faceID, ' |
+          grep -c 'with its proof, verified against the paired release key, for the .* it asked about (' || true)
+        otherwise=$(grep '^\[link\] ASK ' "$material/server.txt" | tail -n +$((asks_before + 1)) | grep -vc '^\[link\] ASK released: faceID, ' || true)
+        answered=$(sed -n 's/^AUTHSIM answered \([0-9]*\) ask.*/\1/p' "$log")
+        print -u2 -r -- "[auth-sim] every site: $released of ${asked:-?} released and verified, $otherwise ended otherwise; the app answered ${answered:-none}"
+        [[ -n $asked && $released == $asked && $otherwise == 0 && $answered == $asked ]] ||
+          { print -u2 "[auth-sim] FAIL $mode, $kind: not every site's commitment was released and verified"; failures=$((failures + 1)); }
+        continue
+      fi
       [[ $lines == *"AUTHSIM PASS the ask came"* ]] || { print -u2 "[auth-sim] FAIL $mode, $kind: no ask came"; failures=$((failures + 1)); }
       # The server's side: one more ASK line, and how it ended.
       for _ in {1..40}; do
@@ -333,9 +358,9 @@ print(paired, spent, peers)' "$material/link.jsonl")
       print -u2 -r -- "[auth-sim] the server: ${ask:-no ASK line}"
       case $mode:$kind in
         approve:order|send:order|late:order) wanted="ASK released: faceID, 10 field(s), 5 from the default, with its proof, verified against the paired release key, for the order it asked about (2 lines and the total)" ;;
-        send:visit) wanted="for the visit it asked about (5 parts); 2 of 2 piece(s) of the person's own (note, summary), the signature over their kinds" ;;
+        send:visit) wanted="2 of 2 piece(s) of the person's own (note, summary), the signature over what the commitment makes" ;;
         send:*) wanted="with its proof, verified against the paired release key, for the $kind it asked about (" ;;
-        *)       wanted="ASK no release: declined on the iPhone (the person tapped Don't Send)" ;;
+        *)       wanted="ASK no release: declined on the iPhone (the person tapped Don't Approve)" ;;
       esac
       [[ $ask == *"$wanted"* && ( $mode != send || $ask == "[link] ASK released: faceID, "* ) ]] ||
         { print -u2 "[auth-sim] FAIL $mode, $kind: the server's ASK line isn't \"$wanted\""; failures=$((failures + 1)); }
@@ -474,6 +499,36 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # TASK_SIM_DRIVE=1 runs the tasks as the Mac drives the iPhone at milestone 8's sitting (B5):
     # one launch pairs, and a second, -ThresholdTaskDrive with no pairing, waits for the link,
     # runs them, and writes its lines to the app's Documents too, which must match its stdout.
+    # TASK_SIM_SITES=1 (milestone 9, C2): every development site's first ask instead, each naming
+    # its site, on the stand-ins (L·–·S: L scripted and the scripted executor, the kit's walk)
+    # and the stand-in router, which picks the site by its name; any choice answered with its
+    # first row and any grant with Don't Allow, the task going on without it (a booking's
+    # calendar); the journal seeded and the standing
+    # Health grant on, for the visits; then the probe's bid, which the test host asks for. Each
+    # sheet's and card's words are checked by C1's rule. No oMLX: it isn't measured. About a
+    # minute a site. TASK_SIM_SITES_FROM and TASK_SIM_SITES_COUNT run a part of the list (from 1),
+    # to fit between other tracks' measured windows.
+    if [[ -n ${TASK_SIM_SITES:-} ]]; then
+      TASK_SIM_ASKS=$(/usr/bin/python3 -I - "$repo/Eval" "${TASK_SIM_SITES_FROM:-1}" "${TASK_SIM_SITES_COUNT:-}" <<'PY'
+import json, pathlib, sys
+eval_ = pathlib.Path(sys.argv[1])
+asks = []
+for folder in ("scenarios", "originals", "outlined"):
+    for path in sorted((eval_ / folder).glob("*.json")):
+        scenario = json.loads(path.read_text())
+        if scenario.get("asks"):
+            asks.append({"ask": f'{scenario["asks"][0]["ask"]} at {scenario["site"]["name"]}', "pick": True, "grant": "deny"})
+# The probe's bid last, which the test host asks for (AskOnce.bidTask, word for word).
+asks.append({"ask": "Place a bid on the walnut writing desk at Quillmoor Auctions"})
+start = int(sys.argv[2]) - 1
+count = int(sys.argv[3]) if sys.argv[3] else len(asks)
+print(json.dumps(asks[start:start + count]))
+PY
+) || exit 1
+      export TASK_SIM_ASKS
+      : ${TASK_SIM_ARRANGEMENT:=L·–·S} ${TASK_SIM_LOCAL:=scripted} ${TASK_SIM_ROUTE:=flat} ${TASK_SIM_HEALTH:=1} ${TASK_SIM_JUDGE:=scripted}
+      "$0" journal-seed || { print -u2 "[task-sim] the journal wasn't seeded, for the visits"; exit 1; }
+    fi
     device=$(simulator)
     bin=$("$0" host)
     app=$("$0" ios-app simulator)
@@ -489,6 +544,8 @@ print(paired, spent, peers)' "$material/link.jsonl")
       count=${TASK_SIM_COUNT:-$asks}
     fi
     route=${TASK_SIM_ROUTE:-off}
+    # The app's wait for the cards, and the watchdog's past it: three minutes a task, 25 at least.
+    minutes=$(( count * 3 > 25 ? count * 3 : 25 ))
     judge=()
     [[ ${TASK_SIM_JUDGE:-model} == scripted ]] && judge=(-ThresholdScriptedJudge)
     [[ -n ${TASK_SIM_HEALTH:-} ]] && judge+=(-ThresholdAuthSimHealth)
@@ -502,8 +559,8 @@ print(paired, spent, peers)' "$material/link.jsonl")
     trap 'kill -INT $server 2>/dev/null; wait $server 2>/dev/null' EXIT
     read -r -t 30 -p payload || { print -u2 "No pairing code came from threshold-dev link serve --test --enroll --tasks."; exit 1; }
     print -u2 "[task-sim] $count task(s) on $arrangement, L by $layer"
-    # The app waits up to 25 minutes for the cards (TaskSim.minutes).
-    ( sleep 1560; xcrun simctl terminate "$device" moon.Threshold 2>/dev/null ) &
+    # The app waits up to $minutes minutes for the cards (TaskSim.minutes).
+    ( sleep $(( minutes * 60 + 60 )); xcrun simctl terminate "$device" moon.Threshold 2>/dev/null ) &
     watchdog=$!
     : > "$material/app.txt"
     relay() {
@@ -530,7 +587,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     else
       launch=(-ThresholdPairSim "$payload" -ThresholdTaskSim "$count" -ThresholdSeedHousehold $judge)
     fi
-    SIMCTL_CHILD_THRESHOLD_TASK_SIM_ASKS=${TASK_SIM_ASKS:-} SIMCTL_CHILD_THRESHOLD_TASK_DRIVE_ID=$drive \
+    SIMCTL_CHILD_THRESHOLD_TASK_SIM_ASKS=${TASK_SIM_ASKS:-} SIMCTL_CHILD_THRESHOLD_TASK_DRIVE_ID=$drive SIMCTL_CHILD_THRESHOLD_TASK_SIM_MINUTES=$minutes \
       xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold $launch 2>&1 | relay
     kill $watchdog 2>/dev/null || true
     lines=$(<"$material/app.txt")

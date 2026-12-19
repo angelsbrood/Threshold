@@ -6,7 +6,7 @@ let package = Package(
     platforms: [
         .macOS("27.0"),
         // Threshold for iPhone links only the targets that build for iOS (Envelope, Fields,
-        // Grants, Household, Link, Phases and Scanning), and its Live Activity's extension only Phases,
+        // Grants, Household, Link, Phases, Scanning and Wording), and its Live Activity's extension only Phases,
         // so the rest never enter their build graphs.
         .iOS("27.0"),
     ],

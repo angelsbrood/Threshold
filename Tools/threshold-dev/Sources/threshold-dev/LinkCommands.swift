@@ -94,8 +94,10 @@ struct LinkCommand: AsyncParsableCommand {
         @Option(help: "The UDP port; 0 lets the system pick.") var port: UInt16 = 0
         @Flag(help: "Also run the pairing ceremony, and print its payload on stdout.") var enroll = false
         @Flag(help: "With --enroll: ask the paired phone for a release once, and print how it ended.") var ask = false
-        @Option(help: "With --ask: the kind each phone that pairs is asked for, in turn, comma-separated: order (the default), booking, message, form or change; the last again once they run out.")
-        var askKinds: String = "order"
+        @Option(help: "With --ask: the kind each phone that pairs is asked for, in turn, comma-separated: order (the default without --ask-sites), booking, message, form or change; the last again once they run out.")
+        var askKinds: String?
+        @Flag(help: "With --ask: once the kinds have run out, ask the next phone that pairs for each development site's commitment in turn, as the kit walks the site's first ask to its signal, then the probe's bid (milestone 9, C2).")
+        var askSites = false
         @Flag(help: "With --enroll: run the calendar task for each phone that pairs, and print how it ended.") var grant = false
         @Flag(help: "With --enroll: send each phone that pairs tonight's showtimes at the kit's cinema as a choice once (milestone 8, C6), and print how it came back.")
         var showtimes = false
@@ -146,13 +148,16 @@ struct LinkCommand: AsyncParsableCommand {
             let port = port
             let enroll = enroll
             let ask = ask
-            let kinds = askKinds.split(separator: ",").map { Commitment.Kind(rawValue: $0.trimmingCharacters(in: .whitespaces)) }
-            guard !kinds.isEmpty, kinds.allSatisfy({ AskOnce.sample($0) != nil }) else {
+            let kinds = (askKinds ?? (askSites ? "" : "order")).split(separator: ",").map { Commitment.Kind(rawValue: $0.trimmingCharacters(in: .whitespaces)) }
+            guard !kinds.isEmpty || askSites, kinds.allSatisfy({ AskOnce.sample($0) != nil }) else {
                 throw ValidationError("--ask-kinds takes order, booking, message, form, change, signIn and visit")
             }
-            let askKinds = AskOnce.Kinds(kinds)
-            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask, askKinds: askKinds, grant: grant, tasks: arrangement, routing: routing,
-                                                                             showtimes: showtimes) }
+            let askKinds = AskOnce.Kinds(kinds, sitesAfter: askSites)
+            guard !askSites || ask else { throw ValidationError("--ask-sites is --ask's") }
+            // The walk runs while the first rounds pair; the every-site round waits for it.
+            let sites: Task<[AskOnce.Named], any Error>? = askSites ? Task { try await AskOnce.sites() } : nil
+            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask, askKinds: askKinds, sites: sites, grant: grant, tasks: arrangement,
+                                                                             routing: routing, showtimes: showtimes) }
         }
     }
 
@@ -223,7 +228,7 @@ private func sayOnStderr(_ line: String) {
 }
 
 @MainActor
-private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, askKinds: AskOnce.Kinds = AskOnce.Kinds([.order]), grant: GrantOnce.Setup? = nil,
+private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, askKinds: AskOnce.Kinds = AskOnce.Kinds([.order]), sites: Task<[AskOnce.Named], any Error>? = nil, grant: GrantOnce.Setup? = nil,
                    tasks: TaskArrangement? = nil, routing: RunRoute.Setup? = nil, showtimes: Bool = false) async throws {
     let tell: @Sendable (String) -> Void = { line in if enroll { sayOnStderr(line) } else { say(line) } }
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -329,9 +334,33 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, askKinds: As
                 }
                 continue
             }
+            let kind = askKinds.next()
+            if kind == nil, let sites {
+                // Every development site's commitment on one phone, in turn (milestone 9, C2).
+                tell("the phone's vault answers \(fields.count) field(s); asking it for every site's commitment in turn")
+                Task {
+                    let walked: [AskOnce.Named]
+                    do {
+                        walked = try await sites.value
+                    } catch {
+                        tell("SITES not asked: the walk failed: \(error)")
+                        return
+                    }
+                    tell("SITES \(walked.count) commitment(s) to ask for: each development site's first that reaches its signal, then the probe's bid")
+                    for (index, site) in walked.enumerated() {
+                        tell("asking for \(site.name) (\(index + 1) of \(walked.count))")
+                        await desk.perform(AskOnce.siteTask) { run in
+                            await AskOnce.ask(run, releaseKey: device.releasePub, sample: site.sample, name: site.name, tell: tell)
+                        }
+                    }
+                    tell("SITES done: asked for \(walked.count)")
+                }
+                continue
+            }
+            let asked = kind ?? .order
             tell("the phone's vault answers \(fields.count) field(s); asking it once")
             Task {
-                let kind = askKinds.next()
+                let kind = asked
                 tell("asking for a \(kind.rawValue)")
                 await desk.perform(AskOnce.task) { run in
                     await AskOnce.ask(run, releaseKey: device.releasePub, kind: kind, tell: tell)
@@ -420,6 +449,42 @@ enum AskOnce {
         var commitment: Commitment
     }
 
+    /// A commitment asked for by name: a development ask's id, or the probe's bid.
+    struct Named {
+        var name: String
+        var sample: Sample
+    }
+
+    /// The every-site round's task (milestone 9, C2): its words name no site or kind.
+    static let siteTask = "Ask for the site's commitment"
+    /// The probe's bid as a phone's task (task-sim's every-site run, C2): the test host asks for
+    /// it, word for word these.
+    static let bidTask = "Place a bid on the walnut writing desk at Quillmoor Auctions"
+
+    /// Each development site's first ask that reaches its signal, its commitment as the kit path
+    /// makes it and the fields its form asks for, then the probe's bid: nothing on the phone knows
+    /// any of them (milestone 9, C2).
+    static func sites() async throws -> [Named] {
+        let sites = try await DevelopmentCommitments.all(firstPerSite: true).map { item in
+            Named(name: item.name, sample: Sample(endpoint: "http://\(item.site.host)", fields: item.site.fields.compactMap(AutofillField.init(rawValue:)),
+                                                  commitment: item.commitment))
+        }
+        return sites + [Named(name: "the probe's bid", sample: bid)]
+    }
+
+    /// The probe's bid (milestone 9, P2): a commitment of facts alone, from an auction no code on
+    /// the phone or the Mac names.
+    nonisolated static var bid: Sample {
+        let closes = Calendar.current.date(byAdding: .day, value: 2, to: Calendar.current.startOfDay(for: Date()))!.addingTimeInterval(18 * 3600)
+        return Sample(endpoint: "http://quillmoor-auctions.threshold.test", fields: [.email, .name],
+                      commitment: Commitment(site: "Quillmoor Auctions", action: "Place bid", facts: [
+                          Fact("Lot", .text("Walnut writing desk"), origin: .chosen),
+                          Fact("Lot number", .reference("14"), origin: .site),
+                          Fact("Maximum bid", .money(Money(minorUnits: 6000, currency: "USD")), origin: .entered),
+                          Fact("Bidding closes", .time(closes, zone: TimeZone.current.identifier), origin: .site),
+                      ]))
+    }
+
     /// Each committing kind's sample; the order's is milestone 6's.
     nonisolated static func sample(_ kind: Commitment.Kind) -> Sample? {
         let tomorrow = Calendar.current.date(bySettingHour: 17, minute: 30, second: 0, of: Date().addingTimeInterval(86_400))!
@@ -465,20 +530,22 @@ enum AskOnce {
     }
 
     /// The kinds `--ask-kinds` names, in order: each phone that pairs is asked the next one, the
-    /// last again once they run out.
+    /// last again once they run out, or with `sitesAfter`, every site's (nil).
     final class Kinds: @unchecked Sendable {
         private let lock = NSLock()
         private var left: [Commitment.Kind]
         private var last: Commitment.Kind
+        private let sitesAfter: Bool
 
-        init(_ kinds: [Commitment.Kind]) {
+        init(_ kinds: [Commitment.Kind], sitesAfter: Bool = false) {
             left = kinds
             last = kinds.last ?? .order
+            self.sitesAfter = sitesAfter
         }
 
-        func next() -> Commitment.Kind {
+        func next() -> Commitment.Kind? {
             lock.withLock {
-                guard !left.isEmpty else { return last }
+                guard !left.isEmpty else { return sitesAfter ? nil : last }
                 last = left.removeFirst()
                 return last
             }
@@ -491,6 +558,15 @@ enum AskOnce {
             tell("ASK not asked: no showable sample for a \(kind.rawValue)")
             return
         }
+        await ask(run, releaseKey: releaseKey, sample: sample, name: kind.rawValue, tell: tell)
+    }
+
+    /// Asks for `sample`'s release: the context and its question first, then the ask, and
+    /// prints how it ended, `name` for what it asked about. A release's card keeps what was
+    /// approved (its footprint), for the phone's words on it (milestone 9, C2). Whether it was
+    /// released and checked.
+    @discardableResult
+    static func ask(_ run: LinkDesk.Run, releaseKey: Data, sample: Sample, name: String, tell: @Sendable (String) -> Void) async -> Bool {
         await run.update(.working, provider: "test host")
         let context = PhoneContext(run: run)
         let choice: ReleaseChoice
@@ -516,16 +592,16 @@ enum AskOnce {
             await run.update(.failed, detail: "\(error)")
             tell("CONTEXT failed: \(error)")
             tell("ASK not asked: the context came first")
-            return
+            return false
         }
         let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
         let request = AuthorizationRequest(endpoint: sample.endpoint, fields: sample.fields, commitment: sample.commitment)
-        if kind == .signIn {
+        if AutofillField.isSignIn(sample.fields) {
             // From the granted compartment's sign-ins entry for the site, checked as any release.
             guard let entry = signIns.first(where: { $0.origin == sample.endpoint }) else {
                 await run.update(.failed, detail: "the phone's grant names no sign-in for the site")
                 tell("ASK not asked: the grant names no sign-in for \(sample.endpoint)")
-                return
+                return false
             }
             do {
                 try authorizer.choose(choice)
@@ -534,36 +610,41 @@ enum AskOnce {
                 let authorization = release.authorization
                 let read = request.fields.filter { release.signInText($0) != nil }.count
                 let proof = authorization.proof.map { _ in "with its proof" } ?? "WITHOUT a proof"
-                let signed = authorization.commitment != sample.commitment ? "for ANOTHER signIn" : "for the signIn it asked about (\(sample.commitment.parts.count) parts)"
+                let signed = authorization.commitment != sample.commitment ? "for ANOTHER \(name)" : "for the \(name) it asked about (\(sample.commitment.facts.count) facts)"
                 await run.update(.completed, result: "released and checked")
                 tell("ASK released: \(authorization.method), \(authorization.fields.count) field(s), \(authorization.fromDefault.count) from the default, \(proof), verified against the paired release key, \(signed); \(read) readable as a sign-in's, from the entry \(authorization.profile == entry.id ? "named" : "NOT named")")
+                return true
             } catch {
                 await run.update(.refused, detail: "\(error)")
                 tell("ASK no release: \(error)")
             }
-            return
+            return false
         }
         do {
             try authorizer.choose(choice)
-            let line = try await authorizer.withRelease(request) { release in
+            let (line, released) = try await authorizer.withRelease(request) { release in
                 let authorization = release.authorization
                 let proof = authorization.proof.map { _ in "with its proof" } ?? "WITHOUT a proof"
                 // PhoneAuthorizer took it only if its values are exactly these fields, from the
                 // profile and split the ask named.
                 let commitment = sample.commitment
-                let signed = authorization.commitment != commitment ? "for ANOTHER \(kind.rawValue)"
-                    : kind == .order ? "for the order it asked about (\(commitment.lines.count) lines and the total)"
-                    : "for the \(kind.rawValue) it asked about (\(commitment.parts.count) parts)"
+                let signed = authorization.commitment != commitment ? "for ANOTHER \(name)"
+                    : name == Commitment.Kind.order.rawValue ? "for the order it asked about (\(commitment.lines.count) lines and the total)"
+                    : "for the \(name) it asked about (\(commitment.facts.count) facts)"
                 // The person's own content (C5), by kind, never its words: the proof covers the kinds.
                 let pieces = request.content.filter { release.content($0).map { !$0.text.isEmpty } ?? false }
                 let content = request.content.isEmpty ? "" : "; \(pieces.count) of \(request.content.count) piece(s) of the person's own (\(pieces.map(\.rawValue).joined(separator: ", "))), the signature over what the commitment makes"
-                return "ASK released: \(authorization.method), \(authorization.fields.count) field(s), \(authorization.fromDefault.count) from the default, \(proof), verified against the paired release key, \(signed)\(content)"
+                return ("ASK released: \(authorization.method), \(authorization.fields.count) field(s), \(authorization.fromDefault.count) from the default, \(proof), verified against the paired release key, \(signed)\(content)",
+                        Footprint.Release(authorization))
             }
+            await run.update(footprint: Footprint(agents: [], releases: [released], roomErased: true, checksPassed: true))
             await run.update(.completed, result: "released and checked")
             tell(line)
+            return true
         } catch {
             await run.update(.refused, detail: "\(error)")
             tell("ASK no release: \(error)")
+            return false
         }
     }
 }

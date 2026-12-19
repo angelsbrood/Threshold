@@ -8,8 +8,10 @@ import os
 import SwiftUI
 import UserNotifications
 #if DEBUG && targetEnvironment(simulator)
+import Scanning
 import Vision
 #endif
+import Wording
 
 /// Threshold for iPhone: the person's only surface. Task input and the card list (work item
 /// 7), pairing with the Mac (item 4) over the link (item 3), and the Mac's asks, answered with
@@ -58,10 +60,14 @@ struct ThresholdApp: App {
 }
 
 extension ThresholdApp {
-    /// Launched by a Simulator harness or the UI tests, which answer no notification prompt.
+    /// Launched by a Simulator harness or the UI tests, which answer no notification prompt: a
+    /// Debug build on the Simulator is only ever theirs, and none of them takes the Mac's push.
+    /// Its arguments can't say so: the first launch after an install can lose them, and an alert
+    /// left up covers the next run's sheets, so it hides their lines from the screen's check
+    /// (milestone 9, C2: the Simulator's log put the asks in short launches as the seed ran).
     static var harnessed: Bool {
         #if DEBUG && targetEnvironment(simulator)
-        ProcessInfo.processInfo.arguments.contains(PairSim.argument) || TaskDrive.asked || Fixture.launched != nil
+        true
         #else
         false
         #endif
@@ -328,7 +334,7 @@ enum AuthSim {
     enum Mode: String {
         /// Show Details, then Send inside the 30 s: one Face ID.
         case approve
-        /// Send with Face ID straight away: one tap, one Face ID, nothing shown.
+        /// Approve with Face ID straight away: one tap, one Face ID, nothing shown.
         case send
         /// Show Details, then Send past the 30 s: Face ID asks again.
         case late
@@ -337,6 +343,9 @@ enum AuthSim {
         /// A cinema's showtimes (milestone 8, C6): the journal's marks checked on this iPhone, and
         /// the pick sent alone. No Face ID.
         case pick
+        /// Every development site's commitment in turn, then the probe's bid (milestone 9, C2):
+        /// each as `send`, on one pairing.
+        case sites
     }
 
     /// With a pick round: the rows the journal's labels mark, and the row to pick, by id.
@@ -365,6 +374,9 @@ enum AuthSim {
             try? await Task.sleep(for: .seconds(1))
             return
         }
+        let order = readOrder()
+        check(order.before && order.after,
+              "a task's context read is kept whichever comes first: before its first card \(order.before ? "on the entry the card makes" : "LOST"), after it \(order.after ? "on the entry" : "LOST")")
         // The Simulator boots cold for each run, and its Face ID UI service starts on the first
         // Face ID. On a loaded Mac that start missed coreauthd's 5 s watchdog (LAError -1000, "UI
         // activation timed out", 2026-12-15). One Face ID before the round brings the service up.
@@ -376,93 +388,153 @@ enum AuthSim {
         } catch {
             say("the warm-up Face ID ended with \((error as NSError).code): Face ID's UI was started before the round")
         }
+        if mode == .sites {
+            // Every development site's commitment in turn, then the probe's bid (milestone 9,
+            // C2): each sent as `send` sends it, until no question comes for a minute.
+            var last: UUID?
+            var asked = 0
+            var sheet = TaskSim.WordsTally()
+            // The first waits while the Mac walks the sites; the rest come one after another.
+            while case .done(let request, let site, let words) = await one(link, mode: .send, after: last, ends: asked > 0, within: asked > 0 ? 60 : 600,
+                                                                           say: say, check: check) {
+                last = request
+                asked += 1
+                sheet.count(words, site: site)
+            }
+            say("answered \(asked) ask(s), one after another")
+            // Per surface, counts and sites only (C2): this round shows the sheet alone.
+            say("words, the sheet: \(sheet.line)")
+        } else {
+            _ = await one(link, mode: mode, after: nil, ends: false, within: 60, say: say, check: check)
+        }
+        try? await Task.sleep(for: .seconds(1))
+    }
+
+    /// How one ask went: sent or answered (by its request, with its site and whether its words
+    /// passed C1's check, fell back to the facts' own lines, or neither), none came, or a check
+    /// stopped it.
+    enum Round {
+        case done(UUID, site: String, words: Bool?)
+        case none
+        case stopped
+    }
+
+    /// One ask, from the draw's question to its end, answered as `mode` says. `after`: the ask
+    /// before it, on the same sheet. `ends`: no question `within` seconds is the end, not a
+    /// failure.
+    /// A task's context read and its first card in both orders, each on no entries yet
+    /// (milestone 9, C2): the entry keeps the read either way, and nothing stays held.
+    static func readOrder() -> (before: Bool, after: Bool) {
+        let id = UUID(), read = Date(timeIntervalSince1970: 1_000), card = LinkWire.Card(id: id, revision: 1, state: .accepted)
+        var tasks: [TaskEntry] = [], held: [UUID: Date] = [:]
+        TaskEntry.noteRead(id, at: read, in: &tasks, held: &held)
+        TaskEntry.apply(card, at: Date(), to: &tasks, held: &held)
+        let before = tasks.count == 1 && tasks[0].contextRead == read && held.isEmpty
+        tasks = []
+        held = [:]
+        TaskEntry.apply(card, at: Date(), to: &tasks, held: &held)
+        TaskEntry.noteRead(id, at: read, in: &tasks, held: &held)
+        let after = tasks.count == 1 && tasks[0].contextRead == read && held.isEmpty
+        return (before, after)
+    }
+
+    private static func one(_ link: PhoneLink, mode: Mode, after: UUID?, ends: Bool, within: Int, say: (String) -> Void,
+                            check: (Bool, String) -> Void) async -> Round {
         // The draw's question first (milestone 5, item 2): Studio, and Don't for the entry.
-        guard let question = await wait(seconds: 60, for: { link.questions.first }) else {
-            say("FAIL no question came within a minute")
-            return
+        guard let question = await wait(seconds: within, for: { link.questions.first }) else {
+            if !ends { say("FAIL no question came within \(within) seconds") }
+            return ends ? .none : .stopped
         }
         let labels = link.vault.labels
         let studio = question.profiles.first { labels[$0] == "Studio" }
-        check(studio != nil && question.sensitive.count == 1 && link.prompt?.id == question.request,
+        // The sheet takes the question once the ask before it has shown how it ended: in the
+        // every-site round the next question comes at once (milestone 9, C2).
+        let onSheet = await wait(seconds: 5, for: { link.prompt?.id == question.request ? true : nil }) ?? false
+        check(studio != nil && question.sensitive.count == 1 && onSheet,
               "the question came, offering \(question.profiles.count) profiles and asking about \(question.sensitive.count) entry, and the sheet shows it")
         do {
             try await link.answer(question, DrawAnswer(profile: studio))
             check(link.questions.isEmpty, "answered: Studio, and Don't for the entry")
         } catch {
             say("FAIL the answer wasn't sent: \(error)")
-            return
+            return .stopped
         }
-        guard let review = await wait(seconds: 60, for: { link.review }) else {
+        guard let review = await wait(seconds: 60, for: { link.review.flatMap { $0.id == after ? nil : $0 } }) else {
             say("FAIL no ask came within a minute")
-            return
+            return .stopped
         }
         check(true, "the ask came, for \(review.ask.fields.count) field(s), and the sheet shows it")
         check(link.task(of: review.ask) != nil, "the sheet names the task, from its card")
-        // What it commits to, before Face ID (2026-12-08): read off the screen itself, so it's the
-        // sheet that shows it. The task's words name none of it. Every committing kind
-        // (milestone 8, B3): an order's items, sizes, counts and total; another kind's named parts.
-        let commitment = review.ask.commitment, kind = commitment.kind.rawValue
+        // What it commits to, before Face ID (2026-12-08; milestone 9, C2): the sheet's words, read
+        // off the screen itself, so it's the sheet that shows them, and checked again here by C1's
+        // own rule (every fact shown once, nothing invented), or the facts' "label: value" lines.
+        // Nothing here knows what the task is.
+        let commitment = review.ask.commitment
+        let request = PhoneWording.request(.approve, site: review.site, action: commitment.action, facts: commitment.facts)
+        guard let words = await wait(seconds: 10, for: { review.words }) else {
+            say("FAIL the sheet's words didn't show within 10 seconds")
+            return .stopped
+        }
+        let shownAs = TaskSim.shown(words, request, moment: .approve)
+        let passes = shownAs == true, fallback = shownAs == false
+        // The sheet as the person reads it, up and still: its words can be ready before the
+        // question's sheet has gone and this one has come up, and a look then reads a sheet still
+        // on its way (milestone 9, C2: screenshots a moment later read every line OCR missed).
+        let waited = await settled(link, review.id, seconds: 5)
         let screen = await screenText()
         func squashed(_ text: String) -> String { text.lowercased().filter { !$0.isWhitespace } }
-        if commitment.kind == .order {
-            let order = commitment
-            check(order.isShowable && order.lines.count == 2 && order.total != nil, "the ask names the order: \(order.lines.count) lines and a total")
-            let names = order.lines.filter { screen.contains(squashed($0.what)) }.count
-            // Each line's detail as the sheet shows it on this endpoint: under the site's own label,
-            // "Ticket: Adult"; the demo shop's "Size: M"; else as it is (milestone 8, B4).
-            let sizes = order.lines.filter { line in
-                let shown = order.kind.descriptor.flatMap { kind in kind.slot(Commitment.Role.line).flatMap { kind.detail($0, of: line, on: review.host) } } ?? "{detail}"
-                return line.detail.map { screen.contains(squashed(String(localized: KindWords.resource(shown, ["detail": $0, "label": line.detailLabel ?? ""])))) } ?? false
-            }.count
-            let total = order.total.map { screen.contains(squashed($0.shown())) } ?? false
-            // Each line's count (milestone 8, B4, the person's call): "Qty 2" beside its name, where
-            // the sheet showed a price the phone made, the unit price times the count; the only
-            // amount is the order's total, the endpoint's own.
-            let counts = order.lines.filter { line in
-                screen.contains(squashed(String(localized: LocalizedStringResource("Qty \(line.quantity ?? 1)", comment: "An order line's count, beside its name: \"Qty 2\"."))))
-            }.count
-            check(review.stage == .waiting && names == order.lines.count && sizes == order.lines.count && counts == order.lines.count && total,
-                  "before Face ID, the screen shows the order: OCR read \(names) of \(order.lines.count) items, \(sizes) of their sizes, \(counts) of their counts, and \(total ? "the" : "no") total")
-        } else {
-            let named: [String] = commitment.parts.compactMap { part in
-                switch part.value {
-                case .line(let line): line.what
-                case .party(let words), .text(let words), .reference(let words): words
-                default: nil
-                }
-            }
-            // Letters and digits only: OCR without language correction can read a sentence's
-            // last full stop as a comma, and that is still the part shown.
-            func letters(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
-            let read = named.filter { letters(screen).contains(letters($0)) }.count
-            check(commitment.isShowable && review.stage == .waiting && !named.isEmpty && read == named.count,
-                  "before Face ID, the screen shows the \(kind): OCR read \(read) of its \(named.count) named parts")
-            // Each kind's sheet as it arrives, for the design review's contact sheet (milestone 8, B4).
-            await shot("arrived-\(kind)", say: say)
+        // Letters and digits only: OCR without language correction can read a sentence's last
+        // full stop as a comma, and that is still the line shown.
+        func letters(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let shown = [words.title] + words.lines
+        // Each line as shown, or but for OCR's look-alike glyphs (ScreenRead: a capital I and a
+        // small l, the digit 0 and the letter O), each such line named with its class.
+        func reads(_ text: String) -> [ScreenRead.Match] { shown.map { ScreenRead.match($0, in: text) } }
+        // A sheet taller than the screen is read as the person reads it, scrolling; the lines OCR
+        // still misses are named by their place, never their words.
+        var matches = reads(screen)
+        let first = matches.indices.filter { matches[$0] == .missing }
+        var scrolled = false
+        if !first.isEmpty, sheetScrolls() { matches = reads(await scrolledText()); scrolled = true }
+        let missing = matches.indices.filter { matches[$0] == .missing }
+        let alike = matches.indices.compactMap { place -> String? in
+            guard case .alike(let folds) = matches[place] else { return nil }
+            return "line \(place + 1) through \(folds.sorted().map(\.rawValue).joined(separator: " with "))"
         }
-        // The sheet's question, in the kind's words, as the sheet words it.
-        let template = commitment.kind.descriptor?.sheet(on: review.host).title ?? "Send your details to {host}?"
-        let asking = String(localized: KindWords.resource(template, commitment.words.merging(["host": review.host]) { $1 }))
-        check(screen.contains(squashed(asking)), "the sheet asks its question in the \(kind)'s words")
+        let arrival = waited.map { $0 < 0.2 ? "was up" : "came up after \(String(format: "%.1f", $0)) s" } ?? "never came up and stilled"
+        // A line missed, in counts: how many of its letters OCR read as a prefix, how many are
+        // letters outside ASCII (a look-alike in the text itself), and whether the screen shows an
+        // ellipsis (the line cut short where it's drawn).
+        func reading(_ place: Int) -> String {
+            let line = Array(letters(shown[place])), read = letters(screen)
+            var prefix = 0
+            while prefix < line.count, read.contains(String(line[0...prefix])) { prefix += 1 }
+            let foreign = shown[place].unicodeScalars.filter { !$0.isASCII && CharacterSet.letters.contains($0) }.count
+            return "line \(place + 1): its first \(prefix) of \(line.count) letters read, \(foreign) outside ASCII"
+        }
+        let short = missing.isEmpty ? "" : ", not line(s) \(missing.map { $0 + 1 }) (\(missing.map(reading).joined(separator: "; ")); an ellipsis on the screen: \(screen.contains("…") || screen.contains("...")); in front: \(UIApplication.shared.applicationState == .active), lines hidden there: \(review.hidesLines))"
+        check(review.stage == .waiting && !commitment.facts.isEmpty && (passes || fallback) && waited != nil && missing.isEmpty,
+              "before Face ID, the screen shows the sheet's words for \(commitment.facts.count) facts: \(passes ? "a text that passes the check" : fallback ? "the facts' own lines" : "a text that FAILS the check"), OCR read \(shown.count - missing.count) of its \(shown.count) lines\(alike.isEmpty ? "" : " (\(alike.joined(separator: "; ")))")\(scrolled ? " scrolling the sheet (its first screen \(shown.count - first.count))" : "")\(short); the sheet \(arrival)")
+        // Each site's sheet as it arrives, for the design review's contact sheet.
+        await shot("arrived-\(review.host)", say: say)
         let fromDefault = review.ask.fromDefault.count
         if review.carriesContent {
             // A visit (milestone 8, C5; DESIGN-Outline 8.2): the note word for word and the
             // summary's lines, made here from the journal, on the screen before Face ID.
             let content = await wait(seconds: 20, for: { review.content })
-            check(content?.map(\.kind) == review.ask.content && link.refusal(of: review.ask) == nil,
-                  "the phone made \(content?.count ?? 0) of the ask's \(review.ask.content?.count ?? 0) piece(s) of the person's own from the journal, and its check passes")
+            check(content?.map(\.kind) == review.ask.commitment.makes && link.refusal(of: review.ask) == nil,
+                  "the phone made \(content?.count ?? 0) of the ask's \(review.ask.commitment.makes.count) piece(s) of the person's own from the journal, and its check passes")
             // The sheet runs past the screen: scrolled half a page at a time, as the person scrolls.
             let shownNow = await scrolledText()
-            func letters(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
             let note = content?.first { $0.kind == .note }.map { letters(shownNow).contains(letters($0.text)) } ?? false
             let lines = content?.first { $0.kind == .summary }?.text.split(separator: "\n").dropFirst().map(String.init) ?? []
             let read = lines.filter { letters(shownNow).contains(letters($0)) }.count
             check(note && !lines.isEmpty && read == lines.count,
                   "before Face ID, the sheet shows the note word for word (\(note ? "read" : "NOT read")) and \(read) of the summary's \(lines.count) lines")
-            let book = shownNow.contains("bookwithface"), dont = shownNow.contains("tbook"), footer = shownNow.contains("neversawtheclinic")
-            check(book && dont && footer,
-                  "the sheet offers Book with Face ID (\(book ? "read" : "NOT read")) and Don't Book (\(dont ? "read" : "NOT read")), and says the agent never saw the clinic or the journal (\(footer ? "read" : "NOT read"))")
-            await shot("content-\(kind)", say: say)
+            let approve = shownNow.contains("approvewithface"), dont = shownNow.contains("tapprove"), footer = shownNow.contains("neversawthissite")
+            check(approve && dont && footer,
+                  "the sheet offers Approve with Face ID (\(approve ? "read" : "NOT read")) and Don't Approve (\(dont ? "read" : "NOT read")), and says the agent never saw the site or the journal (\(footer ? "read" : "NOT read"))")
+            await shot("content-\(review.host)", say: say)
         }
         if review.isSignIn {
             // A sign-in (milestone 8, C3): from the sign-ins compartment's entry for the site, its
@@ -471,10 +543,10 @@ enum AuthSim {
             check(entry?.origin == review.ask.endpoint && fromDefault == 0 && Set(review.ask.fields).isSubset(of: AutofillField.signIn)
                     && link.refusal(of: review.ask) == nil,
                   "the ask names the sign-ins entry for \(review.host), with \(review.ask.fields.count) of its fields, and this iPhone's check passes")
-            check(screen.contains("afterfaceid") && screen.contains("signinwithfaceid") && screen.contains("tsignin") && screen.contains("neverseesthissite"),
-                  "before Face ID, the sheet says the account comes after Face ID, offers Sign In with Face ID and Don't Sign In, and says the agent never sees the site")
+            check(squashed(screen).contains("afterfaceid") && squashed(screen).contains("approvewithfaceid") && squashed(screen).contains("tapprove") && squashed(screen).contains("neverseesthissite"),
+                  "before Face ID, the sheet says the account comes after Face ID, offers Approve with Face ID and Don't Approve, and says the agent never sees the site")
         } else {
-            check(review.ask.profile == studio && review.ask.label == "Studio" && (commitment.kind != .order || fromDefault == 5)
+            check(review.ask.profile == studio && review.ask.label == "Studio"
                     && Set(review.ask.fromDefault).isSubset(of: Set(review.ask.fields)) && link.refusal(of: review.ask) == nil,
                   "the ask names Studio, with \(fromDefault) field(s) from the default, and this iPhone's check of the split passes")
         }
@@ -482,8 +554,11 @@ enum AuthSim {
         // The card's draw line: how many stayed depends on what this Simulator's vault holds
         // (pair-sim's own entry may still be there when the context is read).
         let line = entry?.card?.draw
-        check(line?.profile == studio && (line?.stayed ?? 0) > 0 && entry?.contextRead != nil,
-              "the card's draw used Studio, \(line?.stayed ?? 0) stayed, and the phone kept when the context was read")
+        // The phone notes the read once its grant has gone, and the Mac can ask before that send
+        // returns: wait for it as the App Intent does.
+        let contextKept = await link.contextRead(of: review.ask.task, within: .seconds(5))
+        check(line?.profile == studio && (line?.stayed ?? 0) > 0 && contextKept,
+              "the card's draw used \(line?.profile == studio ? "Studio" : "another profile"), \(line?.stayed ?? 0) stayed, and the phone \(contextKept ? "kept" : "didn't keep") when the context was read")
         switch mode {
         case .approve:
             await shot("arrived", say: say)
@@ -492,7 +567,7 @@ enum AuthSim {
             await review.review()
             guard case .reviewing(let values) = review.stage else {
                 say("FAIL Face ID didn't show the values: \(review.stage)")
-                return
+                return .stopped
             }
             check(Set(values.map(\.field)) == Set(review.ask.fields), "Face ID matched, and the sheet shows a value for each field asked for")
             let card = values.first { $0.field == .ccNumber }.map { $0.value.shown(as: .ccNumber) }
@@ -505,14 +580,14 @@ enum AuthSim {
             await review.release()
             if review.stage == .ended(.sent) { await shot("sent", say: say) }
             check(review.stage == .ended(.sent) && review.prompts == 1,
-                  "Send signed and sent the values within the Face ID's \(Int(ReleaseWindow.reuse)) seconds, with \(review.prompts) Face ID in all")
+                  "Approve signed and sent the values within the Face ID's \(Int(ReleaseWindow.reuse)) seconds, with \(review.prompts) Face ID in all")
             let cleared = await wait(seconds: 20, for: { link.cleared?.request == review.id ? link.cleared : nil })
             check(cleared != nil, "the Mac checked the release and cleared it\(cleared.map { " after \($0.heldMilliseconds) ms" } ?? "")")
         case .send:
             say("AWAIT match")
             await review.release()
             check(review.stage == .ended(.sent) && review.prompts == 1,
-                  "Send with Face ID, one tap: \(review.prompts) Face ID, and the values were read, signed and sent without being shown\(review.stage == .ended(.sent) ? "" : " (the sheet: \(stageName(review.stage)))")")
+                  "Approve with Face ID, one tap: \(review.prompts) Face ID, and the values were read, signed and sent without being shown\(review.stage == .ended(.sent) ? "" : " (the sheet: \(stageName(review.stage)))")")
             if review.isSignIn {
                 // The account, said after Face ID; the value itself is never printed.
                 check(review.signedInAs != nil, "after Face ID, the sheet knows the account it signed in as")
@@ -525,13 +600,13 @@ enum AuthSim {
             await review.review()
             guard case .reviewing = review.stage else {
                 say("FAIL Face ID didn't show the values: \(review.stage)")
-                return
+                return .stopped
             }
             let inside = await screenText()
-            check(!inside.contains("sendwithfaceid"), "inside the \(Int(ReleaseWindow.reuse)) seconds, the button says Send, without Face ID")
+            check(!inside.contains("approvewithfaceid"), "inside the \(Int(ReleaseWindow.reuse)) seconds, the button says Approve, without Face ID")
             try? await Task.sleep(for: .seconds(ReleaseWindow.reuse + 1))
             let past = await screenText()
-            check(past.contains("sendwithfaceid"), "past them, it says Send with Face ID")
+            check(past.contains("approvewithfaceid"), "past them, it says Approve with Face ID")
             say("AWAIT match")
             await review.release()
             check(review.stage == .ended(.sent) && review.prompts == 2,
@@ -540,7 +615,7 @@ enum AuthSim {
             check(cleared != nil, "the Mac checked the release and cleared it\(cleared.map { " after \($0.heldMilliseconds) ms" } ?? "")")
         case .decline:
             await review.decline()
-            check(review.stage == .ended(.notSent), "Don't Send sent no, with nothing read or signed")
+            check(review.stage == .ended(.notSent), "Don't Approve sent no, with nothing read or signed")
         case .nomatch:
             say("AWAIT nomatch")
             let checking = Task { await review.review() }
@@ -551,11 +626,11 @@ enum AuthSim {
             await checking.value
             check(review.stage == .waiting, "stopping the prompt leaves the sheet at Review, with nothing read")
             await review.decline()
-            check(review.stage == .ended(.notSent), "Don't Send sent no after the failed Face ID")
-        case .pick:
+            check(review.stage == .ended(.notSent), "Don't Approve sent no after the failed Face ID")
+        case .pick, .sites:
             break
         }
-        try? await Task.sleep(for: .seconds(1))
+        return .done(review.id, site: review.site, words: shownAs)
     }
 
     /// A cinema's showtimes (C6): up to twelve rows, each from the cinema's own records; the
@@ -580,22 +655,22 @@ enum AuthSim {
         let might = marks.filter { $0.value.contains { $0.basis == .might } }.count
         check(!labels.isEmpty && journal == labels,
               "the phone's trigger check marked \(journal.count) of \(choice.options.count) rows Journal on this iPhone, the journal's labels' \(labels.count) exactly (\(might) Might)")
-        // What a mark's tap shows (the row's `why`): the cinema's own advisory, and the journal's
+        // What a mark's tap shows (the row's `why`): the site's own advisory, and the journal's
         // migraines in a count. The line names neither.
         let explained = marks.flatMap { id, marks in
             let advisories = choice.options.first { $0.id == id }?.showing?.advisories ?? []
-            return marks.map { String(AttributedString(localized: ShowingRow.why($0, advisories: advisories)).characters) }
+            return marks.map { String(AttributedString(localized: OptionRow.why($0, advisories: advisories)).characters) }
         }
         let named = explained.filter { line in
-            line.hasPrefix("The cinema notes ") && line.contains(" migraine") && (line.contains("flashing lights") || line.contains("3D") || line.contains("very loud sound"))
+            line.hasPrefix("The site notes ") && line.contains(" migraine") && (line.contains("flashing lights") || line.contains("3D") || line.contains("very loud sound"))
         }.count
         check(!explained.isEmpty && named == explained.count,
-              "each mark's tap explains it: \(named) of \(explained.count) explanation(s) name the cinema's advisory and count the journal's migraines")
+              "each mark's tap explains it: \(named) of \(explained.count) explanation(s) name the site's advisory and count the journal's migraines")
         check(link.prompt?.id == choice.request, "the sheet shows the choice")
         let screen = await scrolledText()
         let siteNames = Set(shows.map(\.site))
         let sites = siteNames.filter { screen.contains($0.lowercased().filter { !$0.isWhitespace }) }.count
-        check(sites == siteNames.count, "the sheet groups the rows under their sites: OCR read \(sites) of \(siteNames.count) site headers")
+        check(sites == siteNames.count, "each row shows its site, one of its facts (C2): OCR read \(sites) of \(siteNames.count) site names")
         check(screen.contains("journal"), "the sheet shows the marks' word, Journal, beside the marked rows")
         let fromJournal = screen.contains("markscomefromyourheadachejournal"), pickAlone = screen.contains("onlyyourpickgoestoyourmac")
         check(fromJournal && pickAlone,
@@ -611,8 +686,8 @@ enum AuthSim {
         check(link.choices.isEmpty && link.marks[choice.request] == nil, "the pick was sent alone, and the marks went with the choice, never sent")
         // As Text draws it: the inflection applied.
         let lines = GrantWords.lines(link.grantRecords(for: choice.task)).map { String(AttributedString(localized: $0).characters) }
-        check(lines == ["Your headache journal marked \(labels.count) showtimes. Nothing left your iPhone."],
-              "the card's journal line comes from this iPhone's own log: \(lines.count) line(s), the marked showtimes counted")
+        check(lines == ["Your headache journal marked \(labels.count) options. Nothing left your iPhone."],
+              "the card's journal line comes from this iPhone's own log: \(lines.count) line(s), the marked options counted")
     }
 
     /// Asks the script for a screenshot of the sheet as it is now (`SHOT <stage>`) and waits
@@ -646,18 +721,48 @@ enum AuthSim {
         }
     }
 
+    /// The controller on top: the presented sheet, or the window's root when none is up.
+    private static func presented() -> UIViewController? {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).filter { !$0.isHidden }
+        var presented = windows.compactMap(\.rootViewController).first
+        while let next = presented?.presentedViewController { presented = next }
+        return presented
+    }
+
+    /// The presented sheet's scroll view: its tallest that scrolls.
+    private static func presentedScroll() -> UIScrollView? {
+        func scrollViews(in view: UIView) -> [UIScrollView] {
+            ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews)
+        }
+        guard let view = presented()?.view else { return nil }
+        return scrollViews(in: view).filter { $0.isScrollEnabled && $0.window != nil }.max { $0.contentSize.height < $1.contentSize.height }
+    }
+
+    /// Whether the presented sheet is taller than the screen, so the person scrolls to read it.
+    private static func sheetScrolls() -> Bool {
+        guard let scroll = presentedScroll() else { return false }
+        return scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom > scroll.bounds.height + 1
+    }
+
+    /// Waits up to `seconds` for prompt `id`'s sheet to be up and still: the prompt, its sheet on
+    /// top, and no presentation or dismissal under way. The seconds it waited, or nil if it never was.
+    private static func settled(_ link: PhoneLink, _ id: UUID, seconds: Int) async -> Double? {
+        let started = ContinuousClock.now
+        let up = await wait(seconds: seconds) { () -> Bool? in
+            guard link.prompt?.id == id, let sheet = presented(), sheet.presentingViewController != nil,
+                  !sheet.isBeingPresented, !sheet.isBeingDismissed, sheet.transitionCoordinator == nil else { return nil }
+            return true
+        }
+        guard up != nil else { return nil }
+        let waited = started.duration(to: .now).components
+        return Double(waited.seconds) + Double(waited.attoseconds) / 1e18
+    }
+
     /// The text OCR reads on the presented sheet from its top to its end, half a page at a time,
     /// then scrolled back to its top: what the person reads scrolling it. The screen's alone when
     /// nothing scrolls.
     private static func scrolledText() async -> String {
-        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).filter { !$0.isHidden }
-        var presented = windows.compactMap(\.rootViewController).first
-        while let next = presented?.presentedViewController { presented = next }
-        func scrollViews(in view: UIView) -> [UIScrollView] {
-            ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews)
-        }
-        guard let view = presented?.view,
-              let scroll = scrollViews(in: view).filter({ $0.isScrollEnabled && $0.window != nil }).max(by: { $0.contentSize.height < $1.contentSize.height }) else {
+        guard let scroll = presentedScroll() else {
             return await screenText()
         }
         let top = -scroll.adjustedContentInset.top
@@ -678,14 +783,7 @@ enum AuthSim {
 
     /// Runs `body` with the presented sheet scrolled to its end, then scrolls it back to its top.
     private static func scrolledToEnd(_ body: () async -> Void) async {
-        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).filter { !$0.isHidden }
-        var presented = windows.compactMap(\.rootViewController).first
-        while let next = presented?.presentedViewController { presented = next }
-        func scrollViews(in view: UIView) -> [UIScrollView] {
-            ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews)
-        }
-        guard let view = presented?.view,
-              let scroll = scrollViews(in: view).filter({ $0.isScrollEnabled && $0.window != nil }).max(by: { $0.contentSize.height < $1.contentSize.height }) else {
+        guard let scroll = presentedScroll() else {
             return await body()
         }
         let top = -scroll.adjustedContentInset.top
@@ -781,11 +879,14 @@ enum TaskSim {
     /// An ask, and how its card should end: completed, refused at none of the site book's sites
     /// (milestone 8, B2: `"ends": "no-site"`), or stopped by the local layer's judgment
     /// (`"ends": "judged"`, C7). With `"pick": true`, a choice on its sheet is answered with its
-    /// first row, as the person picking one would; without, a choice fails the task.
+    /// first row, as the person picking one would; without, a choice fails the task. With
+    /// `"grant": "deny"` (every development site's, milestone 9, C2), a grant's sheet is answered
+    /// Don't Allow, and the task goes on without it; without, a grant fails the task.
     struct Ask: Decodable {
         var ask: String
         var ends: String?
         var pick: Bool?
+        var grant: String?
     }
 
     /// The asks: `THRESHOLD_TASK_SIM_ASKS` in the launch environment, a JSON list of them (for a
@@ -795,7 +896,9 @@ enum TaskSim {
         .flatMap { try? JSONDecoder().decode([Ask].self, from: Data($0.utf8)) }
         ?? ["Buy a plain white t-shirt, size M", "Buy a black t-shirt, size L"].map { Ask(ask: $0) }
     /// How long the whole sitting waits for the cards: a local agent's run takes minutes.
-    static let minutes = 25
+    /// `THRESHOLD_TASK_SIM_MINUTES` in the launch environment for more tasks (every development
+    /// site's, milestone 9, C2).
+    static let minutes = ProcessInfo.processInfo.environment["THRESHOLD_TASK_SIM_MINUTES"].flatMap(Int.init) ?? 25
 
     static var count: Int? { count(after: argument) }
 
@@ -812,7 +915,7 @@ enum TaskSim {
             say("\(passed ? "PASS" : "FAIL") \(line)")
         }
         var sent: [UUID] = []
-        var noSite: Set<UUID> = [], judged: Set<UUID> = [], picking: Set<UUID> = []
+        var noSite: Set<UUID> = [], judged: Set<UUID> = [], picking: Set<UUID> = [], denying: Set<UUID> = []
         for ask in asks.prefix(count) {
             let outcome = await link.send(ask.ask, source: .typed)
             guard case .sent(let id) = outcome else {
@@ -823,6 +926,7 @@ enum TaskSim {
             if ask.ends == "no-site" { noSite.insert(id) }
             if ask.ends == "judged" { judged.insert(id) }
             if ask.pick == true { picking.insert(id) }
+            if ask.grant == "deny" { denying.insert(id) }
         }
         check(true, "sent \(sent.count) task(s), and the Mac accepted each")
         func number(_ id: UUID) -> Int { (sent.firstIndex(of: id) ?? -1) + 1 }
@@ -830,7 +934,11 @@ enum TaskSim {
         var queuedWhileWorking = false
         var answered: Set<UUID> = []
         var released: Set<UUID> = []
+        var denied: Set<UUID> = []
         var picked = 0
+        // The sheet's words and the cards' (milestone 9, C2): Apple's model's text that passed
+        // C1's check, or the facts' own lines ("label: value"); never a text that fails it.
+        var sheet = WordsTally(), cards = WordsTally()
         let deadline = ContinuousClock.now + .seconds(minutes * 60)
         while ContinuousClock.now < deadline {
             let entries = link.tasks.filter { sent.contains($0.id) }
@@ -864,19 +972,30 @@ enum TaskSim {
                     continue
                 }
             }
-            if case .grant(let prompt)? = link.prompt, sent.contains(prompt.ask.task) {
-                say("FAIL task \(number(prompt.ask.task)): a grant came, and these asks need no date")
-                return
+            if case .grant(let prompt)? = link.prompt, sent.contains(prompt.ask.task), !denied.contains(prompt.id) {
+                guard denying.contains(prompt.ask.task) else {
+                    say("FAIL task \(number(prompt.ask.task)): a grant came, and these asks need no date")
+                    return
+                }
+                denied.insert(prompt.id)
+                await link.deny(prompt)
+                say("task \(number(prompt.ask.task)): Don't Allow on the grant's sheet, and the task goes on without it")
+                continue
             }
-            if let review = link.review, sent.contains(review.ask.task), !released.contains(review.id), review.stage == .waiting {
+            // Approved once the sheet shows its words, as the person can only then.
+            if let review = link.review, sent.contains(review.ask.task), !released.contains(review.id), review.stage == .waiting, let words = review.words {
                 released.insert(review.id)
                 check(link.refusal(of: review.ask) == nil, "task \(number(review.ask.task)): the ask came, for \(review.ask.fields.count) field(s), and this iPhone's check of it passes")
+                let request = PhoneWording.request(.approve, site: review.site, action: review.ask.commitment.action, facts: review.ask.commitment.facts)
+                sheet.count(Self.shown(words, request, moment: .approve), site: review.site)
+                check(Self.shown(words, request, moment: .approve) != nil,
+                      "task \(number(review.ask.task)): the sheet's words for its \(request.checked.count) facts are \(Self.what(words, request, moment: .approve))")
                 // The Mac tells the person on a device; the Simulator's script answers AWAIT.
                 say("Face ID now: task \(number(review.ask.task))")
                 say("AWAIT match")
                 await review.release()
                 check(review.stage == .ended(.sent) && review.prompts == 1,
-                      "task \(number(review.ask.task)): Send with Face ID, one tap: \(review.prompts) Face ID, the values read, signed and sent without being shown")
+                      "task \(number(review.ask.task)): Approve with Face ID, one tap: \(review.prompts) Face ID, the values read, signed and sent without being shown")
                 continue
             }
             if !entries.isEmpty, entries.count == sent.count, entries.allSatisfy(\.isFinal) { break }
@@ -900,10 +1019,27 @@ enum TaskSim {
                       "task \(number(id)): the card ended \(card.state.rawValue), \(card.reason?.rawValue ?? "no reason"), \(card.footprint == nil ? "without" : "with") a footprint")
                 continue
             }
-            // A committing kind's card holds its reference; an answer's, its rows (milestone 8, B3).
+            // The card's words (milestone 9, C2), written as its row writes them; the row may have
+            // started them, so up to 10 seconds for them to show.
+            if let words = CardWords(card) {
+                await link.wording.write(words.key, words.request)
+                var shown = link.wording.words(words.key, words.request)
+                for _ in 0..<40 where shown == nil {
+                    try? await Task.sleep(for: .milliseconds(250))
+                    shown = link.wording.words(words.key, words.request)
+                }
+                if let wording = shown {
+                    cards.count(Self.shown(wording, words.request, moment: words.key.moment), site: words.request.site ?? "no site")
+                    check(Self.shown(wording, words.request, moment: words.key.moment) != nil,
+                          "task \(number(id)): the card's words for its \(words.request.checked.count) facts are \(Self.what(wording, words.request, moment: words.key.moment))")
+                } else {
+                    say("FAIL task \(number(id)): the card's words didn't show within 10 seconds")
+                }
+            }
+            // A commitment's card holds its reference; an answer's, its facts (milestone 8, B3).
             let answer = card.footprint?.answer
             check(card.state == .completed && (card.result != nil || answer != nil) && card.footprint != nil,
-                  "task \(number(id)): the card ended \(card.state.rawValue)\(answer != nil ? ", with its answer's \(answer?.rows.count ?? 0) row(s)" : card.result == nil ? " without a result" : ", with what it committed to"), \(card.footprint == nil ? "without" : "with") a footprint, by \(card.provider ?? "no agent")\(card.detail.map { " (\($0))" } ?? "")")
+                  "task \(number(id)): the card ended \(card.state.rawValue)\(answer != nil ? ", with its answer's \(answer?.facts.count ?? 0) fact(s)" : card.result == nil ? " without a result" : ", with what it committed to"), \(card.footprint == nil ? "without" : "with") a footprint, by \(card.provider ?? "no agent")\(card.detail.map { " (\($0))" } ?? "")")
         }
         if let first = sent.first {
             check(!queued.contains(first), "task 1 started at once: its card never said it waits its turn")
@@ -912,6 +1048,49 @@ enum TaskSim {
             check(queued.contains(sent[1]) && queuedWhileWorking, "task 2's card said it waits its turn while task 1 ran")
         }
         say("asked \(answered.count) question(s), sent \(released.count) release(s), picked \(picked) row(s)")
+        // Per surface, counts and sites only (C2). The question sheet's and Siri's words are the
+        // app's own and name no fact, so there is nothing of a site's for the check there.
+        say("words, the sheet: \(sheet.line)")
+        say("words, the cards: \(cards.line)")
+        say("words, the question sheet: \(answered.count) shown, its own words, no fact of a site's")
+        say("words, Siri: not used by this run; its words are the app's own, no fact of a site's")
+    }
+
+    /// One surface's words over a run: how many passed C1's check, and the facts' own lines
+    /// shown instead, by site.
+    struct WordsTally {
+        var passed = 0
+        var failed = 0
+        var fellBack: [String: Int] = [:]
+
+        mutating func count(_ shown: Bool?, site: String) {
+            switch shown {
+            case true?: passed += 1
+            case false?: fellBack[site, default: 0] += 1
+            case nil: failed += 1
+            }
+        }
+
+        var line: String {
+            let back = fellBack.values.reduce(0, +)
+            let sites = fellBack.sorted { $0.key < $1.key }.map { "\($0.key) ×\($0.value)" }.joined(separator: ", ")
+            return "\(passed) written by Apple's model and passed the check, \(back) fell back to \"label: value\"\(sites.isEmpty ? "" : " (\(sites))"), \(failed) failed"
+        }
+    }
+
+    /// Whether `words` are a written text that passes C1's check (true), the facts' own lines
+    /// (false), or neither (nil: a failure).
+    static func shown(_ words: Wording, _ request: WordingRequest, moment: WordingRequest.Moment) -> Bool? {
+        if words == PhoneWording.fallback(request) { return false }
+        return WordingCheck.passes(words, facts: request.checked, allowed: request.allowed, others: request.others) ? true : nil
+    }
+
+    static func what(_ words: Wording, _ request: WordingRequest, moment: WordingRequest.Moment) -> String {
+        switch shown(words, request, moment: moment) {
+        case true?: "a text that passes the check"
+        case false?: "the facts' own lines"
+        case nil: "a text that FAILS the check"
+        }
     }
 }
 

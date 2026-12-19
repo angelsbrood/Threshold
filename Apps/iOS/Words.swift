@@ -1,5 +1,6 @@
 import Fields
 import Foundation
+import Link
 
 /// The words this iPhone says for what the Mac sends as types (milestone 6): why a task
 /// stopped, and each field's name. The Mac's own English stays in its log and the card's
@@ -19,19 +20,50 @@ extension StopReason {
         case .writerFailed: LocalizedStringResource("Your Mac stopped the task: it couldn't write what the agent would be told, so the agent was told nothing.", comment: "A card's line: the brief couldn't be written.")
         case .drawFailed: LocalizedStringResource("Your Mac stopped the task: what it chose from your notes didn't pass its check.", comment: "A card's line: the draw on the notes failed its check.")
         case .judged: LocalizedStringResource("Your Mac stopped the task after checking the site's page.", comment: "A card's line: the Mac's judgment of the page stopped the run.")
-        case .providerStopped: LocalizedStringResource("The agent stopped before there was anything to approve.", comment: "A card's line: the agent ended before the order, booking or message was ready for the person.")
+        case .providerStopped: LocalizedStringResource("The agent stopped before there was anything to approve.", comment: "A card's line: the agent ended before what the site would commit to was ready for the person.")
         case .stepLimit: LocalizedStringResource("The agent ran out of steps before there was anything to approve.", comment: "A card's line: the agent reached its step limit.")
         case .stoppedAtTheSignal: LocalizedStringResource("Stopped at the last step, before anything was sent.", comment: "A card's line: the run stopped where the person would approve, as it was set to.")
         case .providerFailed: LocalizedStringResource("Didn't finish: the agent ran into a problem.", comment: "A card's line: a step of the agent's failed.")
         case .formRefused: LocalizedStringResource("Stopped: the site's form asked for something Threshold won't fill in.", comment: "A card's line: the filler refused the site's form.")
         case .releaseCheckFailed: LocalizedStringResource("Your Mac couldn't verify what your iPhone sent, so none of it was used.", comment: "A card's line: the release failed the Mac's check.")
-        case .commitmentChanged: LocalizedStringResource("Stopped: the site changed what you approved, so nothing was sent.", comment: "A card's line: the site's order, booking or message wasn't the one approved.")
+        case .commitmentChanged: LocalizedStringResource("Stopped: the site changed what you approved, so nothing was sent.", comment: "A card's line: what the site would commit to wasn't what the person approved.")
         case .handoffFailed: LocalizedStringResource("Didn't finish: the last step on the site failed.", comment: "A card's line: the handoff to the site failed.")
-        case .checkFailed: LocalizedStringResource("Done, but one of Threshold's checks afterwards failed.", comment: "A card's line: the order, booking or message went through and a check failed.")
+        case .checkFailed: LocalizedStringResource("Done, but one of Threshold's checks afterwards failed.", comment: "A card's line: the site's commitment went through and a check failed.")
         case .notPaired: LocalizedStringResource("Your Mac has no iPhone paired.", comment: "A card's line: the Mac has no paired iPhone.")
         case .couldntStart: LocalizedStringResource("Your Mac couldn't start the task.", comment: "A card's line: the run couldn't start.")
         case .noEndState: LocalizedStringResource("Didn't finish: the run ended without saying why.", comment: "A card's line: the run ended with no end state.")
         case .other: LocalizedStringResource("Stopped.", comment: "A card's line: a reason this version doesn't know.")
+        }
+    }
+}
+
+extension Footprint.Stop {
+    /// The card's line for a task that stopped on a decided fact that didn't hold (milestone 9,
+    /// C2): fixed words for each relation, around the fact's label in the person's terms, never a
+    /// value and never a kind. A stop is the Mac's check, so it's never worded as the person's no.
+    /// The Mac fills it only for a paired fact whose site value fails its relation (the planner,
+    /// 2026-12-18), so the words never claim a value the site didn't show: any other stop keeps
+    /// the reason's own line.
+    var line: LocalizedStringResource {
+        switch relation {
+        case .equal:
+            LocalizedStringResource("Stopped: the site's \(label) wasn't what you asked for, so nothing was sent.",
+                                    comment: "A card's line: the site's value for a fact the person decided wasn't the one they said. The variable is the fact's label in the person's terms, such as Day.")
+        case .atMost:
+            LocalizedStringResource("Stopped: the site's \(label) was more than you allowed, so nothing was sent.",
+                                    comment: "A card's line: the site's value was over the most the person allowed. The variable is the fact's label in the person's terms, such as Maximum bid.")
+        case .atLeast:
+            LocalizedStringResource("Stopped: the site's \(label) was less than you asked for, so nothing was sent.",
+                                    comment: "A card's line: the site's value was under the least the person asked for. The variable is the fact's label in the person's terms, such as Seats.")
+        case .within:
+            LocalizedStringResource("Stopped: the site's \(label) was outside what you allowed, so nothing was sent.",
+                                    comment: "A card's line: the site's value was outside the window or range the person gave. The variable is the fact's label in the person's terms, such as Time.")
+        case .oneOf:
+            LocalizedStringResource("Stopped: the site's \(label) wasn't one of those you named, so nothing was sent.",
+                                    comment: "A card's line: the site's value wasn't any of the ones the person named. The variable is the fact's label in the person's terms, such as Size.")
+        case .noneOf:
+            LocalizedStringResource("Stopped: the site's \(label) was one you ruled out, so nothing was sent.",
+                                    comment: "A card's line: the site's value was one the person ruled out. The variable is the fact's label in the person's terms, such as Day.")
         }
     }
 }
@@ -68,7 +100,6 @@ extension AutofillField {
         }
     }
 
-    /// The field's name in the middle of a sentence: "your postal code".
     /// The order a sentence names fields in: who, where, how to reach them, then the card.
     static let sentenceOrder: [AutofillField] = [
         .name, .givenName, .familyName, .organization,
@@ -112,75 +143,34 @@ extension AutofillField {
     }
 }
 
-/// A kind's words on this iPhone, from its descriptor's templates (milestone 7, B4). Each
-/// template is its own localization key, with `%@` for each slot, as the string catalog holds
-/// the first kinds' ("Book at %@?"), so a kind added as data reads in the person's language
-/// once the catalog has its words, and in the descriptor's until then.
-enum KindWords {
-    /// `template`, each slot's value from `values`, as a resource; a slot with no value is empty.
-    static func resource(_ template: String, _ values: [String: String] = [:]) -> LocalizedStringResource {
-        let pieces = Template.pieces(template)
-        var interpolation = String.LocalizationValue.StringInterpolation(literalCapacity: template.count, interpolationCount: pieces.count)
-        for piece in pieces {
-            switch piece {
-            case .words(let words): interpolation.appendLiteral(words)
-            case .slot(let name, let fallback): interpolation.appendInterpolation(values[name] ?? fallback.flatMap { values[$0] } ?? "")
-            }
-        }
-        return LocalizedStringResource(String.LocalizationValue(stringInterpolation: interpolation))
-    }
-}
-
-extension Commitment {
-    /// Its parts' words by role, for a kind's templates: a recipient's name as `to`, a text as
-    /// `text`. The first part of each role.
-    var words: [String: String] {
-        var words: [String: String] = [:]
-        for part in parts where words[part.role] == nil {
-            if let text = part.value.words { words[part.role] = text }
-        }
-        return words
-    }
-}
-
-/// The words for which profile a task uses, by what its kind fills (milestone 8, B3): the
-/// question sheet's and Siri's.
-extension ProfileDetails {
+/// The profile question's words, the question sheet's and Siri's (milestone 9, C2): one question
+/// for any task, and under the profiles, the fields the site's page asks for, by name.
+enum ProfileQuestion {
     /// The question sheet's title, and Siri's question, when it asks which profile to use.
-    var question: LocalizedStringResource {
-        switch self {
-        case .delivery: LocalizedStringResource("Where should this go?", comment: "The question sheet's title and Siri's question when it asks which delivery profile an order uses.")
-        case .contact, .contactAndAddress: LocalizedStringResource("Whose details should this use?", comment: "The question sheet's title and Siri's question when it asks which profile's contact details a booking, a form or a change uses.")
-        case .none: LocalizedStringResource("Which profile should this use?", comment: "The question sheet's title and Siri's question when it asks which profile a task uses, and its kind fills nothing from one.")
-        }
-    }
+    static let question = LocalizedStringResource("Which profile should this use?",
+                                                  comment: "The question sheet's title and Siri's question when it asks which profile a task uses.")
 
     /// Siri's question when the vault also lacks a detail the task needs.
-    var questionGoingOn: LocalizedStringResource {
-        switch self {
-        case .delivery: LocalizedStringResource("Where should this go? Your notes don't have a detail this task needs, so it goes on without it.", comment: "Siri's question for an order's delivery profile, when the vault also lacks a detail the task needs.")
-        case .contact, .contactAndAddress: LocalizedStringResource("Whose details should this use? Your notes don't have a detail this task needs, so it goes on without it.", comment: "Siri's question for a booking's, a form's or a change's profile, when the vault also lacks a detail the task needs.")
-        case .none: LocalizedStringResource("Which profile should this use? Your notes don't have a detail this task needs, so it goes on without it.", comment: "Siri's question for a task's profile, when the vault also lacks a detail the task needs.")
-        }
-    }
+    static let questionGoingOn = LocalizedStringResource("Which profile should this use? Your notes don't have a detail this task needs, so it goes on without it.",
+                                                         comment: "Siri's question for a task's profile, when the vault also lacks a detail the task needs.")
 
     /// The profiles' heading, beside other questions on the sheet.
-    var heading: LocalizedStringResource {
-        switch self {
-        case .delivery: LocalizedStringResource("Where to", comment: "The question sheet's heading over an order's delivery profiles, beside other questions.")
-        case .contact, .contactAndAddress: LocalizedStringResource("Contact details", comment: "The question sheet's heading over the profiles whose contact details a booking, a form or a change uses, beside other questions.")
-        case .none: LocalizedStringResource("Profile", comment: "The question sheet's heading over the profiles, beside other questions, for a kind that fills nothing from one.")
-        }
-    }
+    static let heading = LocalizedStringResource("Profile", comment: "The question sheet's heading over the profiles, beside other questions.")
 
-    /// Under the profiles: what the one chosen gives, and that `fallback`, the default
-    /// profile's label, fills in the rest.
-    func footer(_ fallback: String) -> LocalizedStringResource {
-        switch self {
-        case .delivery: LocalizedStringResource("Your name and address come from the one you choose. \(fallback) fills in what it doesn't have.", comment: "Under an order's delivery profiles. The variable is the default profile's label.")
-        case .contact: LocalizedStringResource("Your name, email and phone number come from the one you choose. \(fallback) fills in what it doesn't have.", comment: "Under the profiles for a booking or a change. The variable is the default profile's label.")
-        case .contactAndAddress: LocalizedStringResource("Your name, contact details and address come from the one you choose. \(fallback) fills in what it doesn't have.", comment: "Under the profiles for a form. The variable is the default profile's label.")
-        case .none: LocalizedStringResource("Its details come from the one you choose. \(fallback) fills in what it doesn't have.", comment: "Under the profiles for a task whose kind fills nothing from one. The variable is the default profile's label.")
+    /// Under the profiles: the details the one chosen gives, by the fields the site asks for, and
+    /// that `fallback`, the default profile's label, fills in the rest.
+    static func footer(_ fields: [AutofillField]?, fallback: String) -> LocalizedStringResource {
+        let named = (fields ?? []).filter { !AutofillField.signIn.contains($0) }
+        switch named.count {
+        case 0:
+            return LocalizedStringResource("Its details come from the one you choose. \(fallback) fills in what it doesn't have.",
+                                           comment: "Under the profiles, when the site names no detail it asks for. The variable is the default profile's label.")
+        case 1:
+            return LocalizedStringResource("Your \(AutofillField.listed(named)) comes from the one you choose. \(fallback) fills it in if it doesn't have it.",
+                                           comment: "Under the profiles: the one detail the site asks for, such as email. The first variable names it; the second is the default profile's label.")
+        default:
+            return LocalizedStringResource("Your \(AutofillField.listed(named)) come from the one you choose. \(fallback) fills in what it doesn't have.",
+                                           comment: "Under the profiles: the details the site asks for, such as name, address, and card number. The first variable lists them; the second is the default profile's label.")
         }
     }
 }

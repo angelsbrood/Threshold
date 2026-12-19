@@ -1,0 +1,98 @@
+import Fields
+import Foundation
+import Observation
+import Wording
+
+/// The phone's words about a task (milestone 9, C1 and C2): a title and one to four lines,
+/// written on this iPhone by Apple's on-device model from the facts the ask or the card already
+/// carries, and checked by code (every fact shown once, nothing invented); a text that fails is
+/// never shown, the facts' "label: value" lines are. No model text crosses the link. A text is
+/// started as soon as its facts arrive, so it's usually ready when its sheet opens. A sheet waits
+/// for it up to `grace`, then shows the fallback, which is always right: the words appear once
+/// and never change under the person's eyes.
+@MainActor @Observable
+final class PhoneWording {
+    /// A text's place: the ask's request or the card's id, and the moment it words.
+    struct Key: Hashable, Sendable {
+        var id: UUID
+        var moment: WordingRequest.Moment
+    }
+
+    /// Each text worded so far, checked: the model's, or the fallback where it failed.
+    private(set) var worded: [Key: Worded] = [:]
+    /// The texts waited for past `grace`: they show the fallback, which stays.
+    private(set) var pastGrace: Set<Key> = []
+    @ObservationIgnored private var started: Set<Key> = []
+    @ObservationIgnored private let writer: (any WordingWriter)?
+
+    /// `writer` nil: every text is the fallback (a Simulator without Apple's model, or a test).
+    init(writer: (any WordingWriter)?) {
+        self.writer = writer
+    }
+
+    /// How long a text is waited for before the fallback shows: past P2's longest on the Mac
+    /// (1.92 s, its 90th percentile 1.69 s).
+    static let grace: Duration = .seconds(3)
+
+    /// The words to show for `request` now: the checked text once it's written, the fallback
+    /// past `grace` or with no writer, and nil while it's being written.
+    func words(_ key: Key, _ request: WordingRequest) -> Wording? {
+        if let written = worded[key]?.wording { return written }
+        guard writer == nil || pastGrace.contains(key) else { return nil }
+        return Self.fallback(request)
+    }
+
+    /// Writes `request`'s text once, for `key`, and ends its grace after `grace`.
+    func write(_ key: Key, _ request: WordingRequest) async {
+        guard started.insert(key).inserted else { return }
+        let grace = Task { [weak self] in
+            try? await Task.sleep(for: Self.grace)
+            self?.pastGrace.insert(key)
+        }
+        // Its own task: once started, a text is written to the end, though the row that started
+        // it scrolls away and its `.task` is cancelled.
+        let writer = writer
+        let moment = request.moment
+        let title: @Sendable (String?) -> String = { Self.fallbackTitle(moment, site: $0) }
+        let written = await Task { await PhoneWords.word(request, writer: writer, fallbackTitle: title) }.value
+        grace.cancel()
+        // Past its grace the fallback is on screen already, and it stays.
+        guard !pastGrace.contains(key) else { return }
+        worded[key] = written
+    }
+
+    /// The fallback's title, in fixed words that name no kind of task, and `site` where the
+    /// request holds it apart from the facts, so it's never a bare line (milestone 9, C2).
+    nonisolated static func fallbackTitle(_ moment: WordingRequest.Moment, site: String?) -> String {
+        switch (moment, site) {
+        case (.approve, let site?):
+            String(localized: "Approve this at \(site)?", comment: "The release sheet's title when Apple's on-device model's text isn't shown: the facts follow as \"label: value\" lines. The variable is the site's name or address.")
+        case (.approve, nil):
+            String(localized: "Approve this?", comment: "The release sheet's title when Apple's on-device model's text isn't shown: the facts follow as \"label: value\" lines.")
+        case (.done, let site?):
+            String(localized: "Done at \(site)", comment: "A task's title when it ended with a commitment and Apple's on-device model's text isn't shown. The variable is the site's name or address.")
+        case (.done, nil):
+            String(localized: "Done", comment: "A task's title when it ended with a commitment and Apple's on-device model's text isn't shown.")
+        case (.found, let site?):
+            String(localized: "Found at \(site)", comment: "A task's title when it ended with an answer and Apple's on-device model's text isn't shown. The variable is the site's name or address.")
+        case (.found, nil):
+            String(localized: "Found", comment: "A task's title when it ended with an answer and Apple's on-device model's text isn't shown.")
+        case (.stopped, let site?):
+            String(localized: "Stopped at \(site)", comment: "A task's title when it stopped and Apple's on-device model's text isn't shown. The variable is the site's name or address.")
+        case (.stopped, nil):
+            String(localized: "Stopped", comment: "A task's title when it stopped and Apple's on-device model's text isn't shown.")
+        }
+    }
+
+    /// What's shown when no written text passes: the facts' "label: value" lines under the
+    /// fixed title.
+    nonisolated static func fallback(_ request: WordingRequest) -> Wording {
+        request.fallback(title: { fallbackTitle(request.moment, site: $0) })
+    }
+
+    /// The facts as this iPhone shows them: in its locale and time zone, as of now.
+    nonisolated static func request(_ moment: WordingRequest.Moment, site: String?, action: String? = nil, facts: [Fact], others: [String] = [],
+                        reason: String? = nil) -> WordingRequest {
+        WordingRequest(moment: moment, site: site, action: action, facts: Rendering().shown(facts), others: others, reason: reason)
+    }
+}

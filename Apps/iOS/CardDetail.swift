@@ -2,6 +2,7 @@ import Fields
 import Household
 import Link
 import SwiftUI
+import Wording
 
 /// A task's card, opened (milestone 6, item 5; DESIGN-Moments 6.2): what you asked, what
 /// happened, and who learned what, by party, from the card's footprint. Every line is a fact
@@ -39,7 +40,14 @@ struct CardDetail: View {
                         Text(line)
                             .accessibilityIdentifier("detail.happened")
                     }
-                    if let replied = entry.card?.footprint?.replied {
+                    if let card = entry.card, let words = CardWords(card) {
+                        CardWorded(words: words, hidden: phase != .active)
+                    }
+                    ForEach(Array(ended(entry).enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .accessibilityIdentifier("detail.happened")
+                    }
+                    if let replied = Self.replied(in: entry.card?.footprint) {
                         // That the counterparty replied, and when, never its words (decision 4),
                         // with Reply beside it: the reply is a new task on this one's thread (A7).
                         // Beside the line, since a row that's only a button audits as clipped.
@@ -69,13 +77,18 @@ struct CardDetail: View {
         }
     }
 
-    /// The reply's row: who replied and when, from the message's recipient.
+    /// When a reply came: the site's "Replied" status fact (dialect 5), never the reply's words.
+    static func replied(in footprint: Footprint?) -> Date? {
+        footprint?.status?.lazy.compactMap { fact -> Date? in
+            guard fact.label == Footprint.repliedLabel, case .time(let date, _) = fact.value else { return nil }
+            return date
+        }.first
+    }
+
+    /// The reply's row: that a reply came, and when (milestone 9, C2: no recipient read from a
+    /// kind's part).
     static func replied(_ entry: TaskEntry, at date: Date) -> LocalizedStringResource {
         let time = date.formatted(date: .omitted, time: .shortened)
-        if let name = entry.card?.footprint?.committed.last?.commitment?.to {
-            return LocalizedStringResource("\(name) replied at \(time).",
-                                           comment: "A task's detail: the counterparty replied to the message it sent; the reply's words are never shown. The first variable is who, such as Ash; the second the time.")
-        }
         return LocalizedStringResource("A reply came at \(time).", comment: "A task's detail: a reply to the message it sent came; its words are never shown. The variable is the time.")
     }
 
@@ -87,7 +100,8 @@ struct CardDetail: View {
         return LocalizedStringResource("In reply to an earlier task.", comment: "A reply task's detail, under its words, when the task it went on isn't on this iPhone.")
     }
 
-    /// What happened, in order: the notes, the profile, the agent, the release, and the end.
+    /// What happened, in order: the notes, the profile, the agent and the release. The card's
+    /// words follow, then how it ended (`ended`).
     private func happened(_ entry: TaskEntry) -> [LocalizedStringResource] {
         guard let card = entry.card else {
             return [LocalizedStringResource("Sent to your Mac. Nothing has happened yet.", comment: "A task's detail, before the Mac answers.")]
@@ -128,7 +142,7 @@ struct CardDetail: View {
         // One row per agent; a task split between agents (milestone 7, A5) has one per role, and
         // the person's choice after the researcher's.
         for agent in footprint?.agents ?? [] {
-            lines.append(Self.row(agent, choice: footprint?.choice, ordered: card.state == .completed))
+            lines.append(Self.row(agent, choice: footprint?.choice, finished: card.state == .completed))
             if agent.role == "researcher", let choice = footprint?.choice {
                 lines += Self.rows(choice)
             }
@@ -139,7 +153,7 @@ struct CardDetail: View {
                                                  comment: "A task's detail on a site behind a sign-in: the agent saw each page only as an outline in a fixed list of words. The first variable names the agent, such as Claude; the second is a count."))
         }
         for release in footprint?.signIns ?? [] {
-            let site = release.commitment?.words[Commitment.Role.at] ?? URL(string: release.endpoint)?.host() ?? release.endpoint
+            let site = Self.site(release)
             lines.append(release.faceID
                 ? LocalizedStringResource("Signed in to \(site) with Face ID.", comment: "A task's detail: Threshold signed in to the site. The variable is the site's name.")
                 : LocalizedStringResource("Signed in to \(site).", comment: "A task's detail: Threshold signed in to the site without Face ID (a test stub). The variable is the site's name."))
@@ -147,7 +161,7 @@ struct CardDetail: View {
         for release in footprint?.committed ?? [] {
             // A visit's release (C5) carried the person's own note and headache summary.
             if release.content?.isEmpty == false {
-                let site = release.commitment?.words[Commitment.Role.at] ?? URL(string: release.endpoint)?.host() ?? release.endpoint
+                let site = Self.site(release)
                 lines.append(release.faceID
                     ? LocalizedStringResource("Your note and headache summary went to \(site) with Face ID.",
                                               comment: "A task's detail: a visit's release, with the note and the journal's summary. The variable is the clinic's name.")
@@ -159,54 +173,51 @@ struct CardDetail: View {
                 ? LocalizedStringResource("You sent your details with Face ID.", comment: "A task's detail: the release.")
                 : LocalizedStringResource("Your details were sent.", comment: "A task's detail: a release without Face ID (a test stub)."))
         }
+        return lines
+    }
+
+    /// How it ended, after the card's words: the site's confirmation, or why it stopped.
+    private func ended(_ entry: TaskEntry) -> [LocalizedStringResource] {
+        guard let card = entry.card else { return [] }
+        let footprint = card.footprint
+        // What the site's record holds after the commit (dialect 5); a reply's arrival has its own row.
+        let status = (footprint?.status ?? []).filter { $0.label != Footprint.repliedLabel }
+        var lines: [LocalizedStringResource] = []
         switch card.state {
         case .completed:
             if let result = card.result {
-                // Whoever made the commitment, by its address (milestone 8, B3): a shop, a clinic, a messenger.
-                // A visit (milestone 8, C5): what was booked, in the kind's words, before its reference.
-                if footprint?.committed.last?.content?.isEmpty == false, let booked = Self.completed(card, labels: link.vault.labels) {
-                    lines.append(booked)
-                }
-                if let endpoint = footprint?.committed.last?.endpoint {
-                    let name = URL(string: endpoint)?.host() ?? endpoint
-                    lines.append(LocalizedStringResource("\(name) confirmed it: reference \(result).", comment: "A task's detail: its end. The first variable is the site's address, the second its confirmation reference, such as an order's or a booking's number."))
+                // Whoever made the commitment, by its name or address (milestone 8, B3).
+                if let release = footprint?.committed.last {
+                    let name = Self.site(release)
+                    lines.append(LocalizedStringResource("\(name) confirmed it: reference \(result).", comment: "A task's detail: its end. The first variable is the site's name or address, the second its confirmation reference, such as an order's or a booking's number."))
                 } else {
                     lines.append(LocalizedStringResource("Confirmed: reference \(result).", comment: "A task's detail: its end. The variable is the site's confirmation reference, such as an order's or a booking's number."))
                 }
-            } else {
-                // As the card says it: "Done." alone repeats the title, and audits as unreadable.
-                lines.append(Self.completed(card, labels: link.vault.labels)
-                    ?? LocalizedStringResource("Done.", comment: "A task's detail: its end, with no order number."))
+            } else if CardWords(card) == nil, status.isEmpty {
+                // "Done." alone repeats the title, and audits as unreadable; the card's words, where
+                // it has them, say what it came to.
+                lines.append(LocalizedStringResource("Done.", comment: "A task's detail: its end, with no confirmation reference."))
+            }
+            for fact in status {
+                lines.append(LocalizedStringResource("\(fact.label): \(Rendering().shown(fact).shown)",
+                                                     comment: "A task's detail after it ended: a fact the site's record holds, under the site's own label, such as Status: Leading."))
             }
         case .refused, .failed, .cancelled:
-            if let reason = card.reason { lines.append(reason.line) }
+            if let line = link.line(of: card) { lines.append(line) }
         default:
             break
         }
         return lines
     }
 
-    /// A finished task's end in its kind's words, as its card's line says it (milestone 7, B4):
-    /// "Found “Direct debit”, from …", "Ordered 2 × Canvas tote bag, $36.00, to Home.", "Sent a
-    /// message to Ash.", or nil for a kind without them. Where the sentence runs on into the
-    /// site's phrase, its first letter is lowered (milestone 8, B4: "Booked new concern or
-    /// symptom, …"; `SiteWords`).
-    static func completed(_ card: LinkWire.Card, labels: [UUID: String]) -> LocalizedStringResource? {
-        if let answer = card.footprint?.answer, let completed = answer.kind.descriptor?.sheet.completed {
-            return KindWords.resource(completed, ["summary": SiteWords.phrase(answer.subject, for: "summary", in: completed), "host": answer.host])
-        }
-        if let release = card.footprint?.committed.last, let commitment = release.commitment,
-           let completed = commitment.kind.descriptor?.sheet(on: URL(string: release.endpoint)?.host() ?? release.endpoint).completed {
-            let label = labels[release.profile] ?? String(localized: "a profile not on this iPhone")
-            let summary = SiteWords.phrase(commitment.summary, for: "summary", in: completed)
-            return KindWords.resource(completed, commitment.words.merging(["summary": summary, "label": label]) { $1 })
-        }
-        return nil
+    /// The site a release went to: the name its commitment gives (dialect 5), else its host.
+    nonisolated static func site(_ release: Footprint.Release) -> String {
+        release.commitment?.site ?? URL(string: release.endpoint)?.host() ?? release.endpoint
     }
 
     /// An agent's row in What happened: what its part did, by its role and engine (milestone 7,
     /// A5: "Researcher (Claude) found 3 options up to $79.00."), or how long it worked.
-    static func row(_ agent: Footprint.Agent, choice: Footprint.Choice?, ordered: Bool) -> LocalizedStringResource {
+    static func row(_ agent: Footprint.Agent, choice: Footprint.Choice?, finished: Bool) -> LocalizedStringResource {
         let time = Duration.seconds(agent.seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2))
         let engine = Self.engine(of: agent)
         switch agent.role {
@@ -219,8 +230,8 @@ struct CardDetail: View {
             return LocalizedStringResource("Researcher (\(engine)) found ^[\(found) option](inflect: true).",
                                            comment: "A task's detail: the researcher's part. The first variable is its engine, such as Claude; the second a count.")
         case "buyer"?:
-            return ordered
-                ? LocalizedStringResource("Buyer (\(engine)) ordered the one you picked.", comment: "A task's detail: the buyer's part. The variable is its engine, such as Claude.")
+            return finished
+                ? LocalizedStringResource("Buyer (\(engine)) finished with the one you picked.", comment: "A task's detail: the buyer's part, which ended with a commitment. The variable is its engine, such as Claude.")
                 : LocalizedStringResource("Buyer (\(engine)) worked on the one you picked for \(time).",
                                           comment: "A task's detail: the buyer's part, which didn't order. The first variable is its engine, such as Claude; the second how long.")
         case let role? where role != "executor":
@@ -284,7 +295,7 @@ struct CardDetail: View {
     }
 }
 
-/// Who learned what, one block per party (DESIGN-Moments 6.2): the agent, the shop, the Mac,
+/// Who learned what, one block per party (DESIGN-Moments 6.2): the agent, the site, the Mac,
 /// Apple; the browser under How This Works, the last. Lines say only what the footprint says
 /// the Mac checked.
 private struct Footprints: View {
@@ -322,10 +333,10 @@ private struct Footprints: View {
         }
         ForEach(Array(footprint.committed.enumerated()), id: \.offset) { _, release in
             Section {
-                shop(release)
+                site(release)
             } header: {
-                let host = URL(string: release.endpoint)?.host() ?? release.endpoint
-                Label { Text(verbatim: host) } icon: { Image(systemName: "bag") }
+                let host = CardDetail.site(release)
+                Label { Text(verbatim: host) } icon: { Image(systemName: "globe") }
                     // A host alone reads as an identifier, not words (87, milestone 8, B4).
                     .accessibilityLabel(Text("Sent to \(host)", comment: "A card's block header, read aloud: the site the details went to, by its address."))
             }
@@ -350,12 +361,12 @@ private struct Footprints: View {
                 Text(verbatim: answer.subject)
                     .font(.headline)
                     .accessibilityIdentifier("detail.answer")
-                ForEach(Array(answer.rows.enumerated()), id: \.offset) { _, row in
+                ForEach(Array(answer.facts.enumerated()), id: \.offset) { _, fact in
                     LabeledContent {
-                        Text(verbatim: row.value)
+                        Text(verbatim: Rendering().shown(fact).shown)
                             .foregroundStyle(.primary)
                     } label: {
-                        Text(verbatim: row.label)
+                        Text(verbatim: fact.label)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("detail.answer.row")
@@ -393,7 +404,7 @@ private struct Footprints: View {
         }
         Section("How this works") {
             if footprint.roomErased {
-                Text("A fresh browser on your Mac did the shopping, and was erased when the task ended.", comment: "How this works: the room.")
+                Text("A fresh browser on your Mac visited the site, and was erased when the task ended.", comment: "How this works: the room.")
             }
             if footprint.checksPassed {
                 Text("Every check on the task passed.", comment: "How this works: the run's checks.")
@@ -472,27 +483,21 @@ private struct Footprints: View {
         return String(head[..<cut]) + "…"
     }
 
-    /// The shop's block: the release sheet's own words, in the past tense, from the signed
-    /// record (rule 7), and the commitment.
-    @ViewBuilder private func shop(_ release: Footprint.Release) -> some View {
+    /// The site's block: the details it got and from which profile, from the signed record
+    /// (rule 7). What it committed to is the card's words, above (milestone 9, C2).
+    @ViewBuilder private func site(_ release: Footprint.Release) -> some View {
         let fromDefault = Set(release.fromDefault)
         let named = release.fields.filter { !fromDefault.contains($0) }
         let label = link.vault.labels[release.profile] ?? String(localized: "a profile not on this iPhone")
         let fallback = link.vault.state.flatMap { link.vault.labels[$0.directory.defaultProfile] } ?? String(localized: "your default")
         if !named.isEmpty {
             Text("It got your \(AutofillField.listed(named)), from \(label).",
-                 comment: "The shop's block. The first variable lists the details, the second is a profile's label.")
+                 comment: "The site's block. The first variable lists the details, the second is a profile's label.")
         }
         if !release.fromDefault.isEmpty {
             Text(named.isEmpty ? "It got your \(AutofillField.listed(release.fromDefault)), from \(fallback), your default."
                                : "And your \(AutofillField.listed(release.fromDefault)), from \(fallback), your default.",
-                 comment: "The shop's block: details from the default profile. The first variable lists them, the second is the default's label.")
-        }
-        // What it committed to, in the kind's words (milestone 7, B4): "The order: …", or a
-        // message's words, hidden while Threshold isn't in front.
-        if let commitment = release.commitment, let sheet = commitment.kind.descriptor?.sheet(on: URL(string: release.endpoint)?.host() ?? release.endpoint) {
-            let block = hidden ? sheet.blockHidden ?? sheet.block : sheet.block
-            Text(KindWords.resource(block, commitment.words.merging(["summary": SiteWords.phrase(commitment.summary, for: "summary", in: block)]) { $1 }))
+                 comment: "The site's block: details from the default profile. The first variable lists them, the second is the default's label.")
         }
     }
 
@@ -528,36 +533,62 @@ private struct Footprints: View {
     }
 }
 
-extension Commitment {
-    /// The commitment in a phrase, in the endpoint's names as the release sheet shows them, so
-    /// no plural is made up, each part as its kind's descriptor phrases it (milestone 7, B4). An
-    /// order: "1 × Plain white t-shirt and 2 × Canvas tote bag, $54.00". A booking: "Haircut,
-    /// Dec 10, 2026, 9:00 – 9:30 AM, at Studio Fennick, $40.00". A message: "to Ash" (its text
-    /// is the person's words, shown where they may be).
-    var summary: String {
-        guard let kind = kind.descriptor else { return "" }
-        var segments: [String] = []
-        for slot in kind.slots {
-            let held = parts(slot.role)
-            switch slot.shown.phrase {
-            case .counted:
-                let lines = held.compactMap { part -> String? in
-                    guard case .line(let line) = part.value else { return nil }
-                    return "\(line.quantity ?? 1) × \(line.what)"
+/// A card's words (milestone 9, C1 and C2): what it found, as the answer's facts, or what it
+/// committed to, as the release's facts, written on this iPhone by Apple's on-device model and
+/// checked by code, else the facts' "label: value" lines. Nil for a card with neither.
+struct CardWords {
+    let key: PhoneWording.Key
+    let request: WordingRequest
+    /// Whether they hold words the person entered (a message's text): hidden while Threshold
+    /// isn't in front, as the task's words are.
+    let holdsEntered: Bool
+
+    init?(_ card: LinkWire.Card) {
+        if let answer = card.footprint?.answer {
+            // The page's subject under the phone's own label, then each row under the site's.
+            let facts = [Fact(String(localized: "About", comment: "A found answer's first line: what the page it came from is about, such as About: Direct debit."),
+                              .text(answer.subject), origin: .site)] + answer.facts
+            key = PhoneWording.Key(id: card.id, moment: .found)
+            request = PhoneWording.request(.found, site: answer.host, facts: facts)
+            holdsEntered = false
+        } else if card.state == .completed, let release = card.footprint?.committed.last, let commitment = release.commitment {
+            key = PhoneWording.Key(id: card.id, moment: .done)
+            request = PhoneWording.request(.done, site: CardDetail.site(release), action: commitment.action, facts: commitment.facts)
+            holdsEntered = commitment.facts.contains { $0.origin == .entered && $0.value.type == .text }
+        } else {
+            return nil
+        }
+    }
+}
+
+/// A card's words in its detail: the title, then the lines, each its own row; a spinner for
+/// the moment they're being written (they start as the card ends, so it's rarely seen).
+private struct CardWorded: View {
+    @Environment(PhoneLink.self) private var link
+    let words: CardWords
+    let hidden: Bool
+
+    var body: some View {
+        let wording = link.wording.words(words.key, words.request)
+        Group {
+            if wording == nil {
+                ProgressView()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel(Text("Writing what this task did", comment: "A task's detail, read aloud, for the moment its words are being written on this iPhone."))
+                    .accessibilityIdentifier("detail.writing")
+            }
+            ForEach(Array((wording.map { [$0.title] + $0.lines } ?? []).enumerated()), id: \.offset) { place, line in
+                Group {
+                    if hidden, words.holdsEntered {
+                        Text("Hidden")
+                    } else {
+                        Text(verbatim: line)
+                    }
                 }
-                if !lines.isEmpty { segments.append(lines.formatted()) }
-            case .named:
-                segments += held.compactMap { if case .line(let line) = $0.value { line.what } else { nil } }
-            case .time:
-                segments += held.compactMap { if case .time(let when) = $0.value { (when.start..<when.end).formatted(date: .abbreviated, time: .shortened) } else { nil } }
-            case .value:
-                segments += held.compactMap { $0.value.words }.map { String(localized: KindWords.resource(slot.shown.template ?? "{value}", ["value": $0])) }
-            case .amount:
-                segments += held.compactMap { if case .money(let total) = $0.value { total.shown() } else { nil } }
-            case .none:
-                break
+                .fontWeight(place == 0 ? .semibold : nil)
+                .accessibilityIdentifier("detail.worded.\(place)")
             }
         }
-        return segments.joined(separator: ", ")
+        .task(id: words.key) { await link.wording.write(words.key, words.request) }
     }
 }
