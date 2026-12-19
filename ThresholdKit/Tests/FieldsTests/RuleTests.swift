@@ -87,6 +87,33 @@ struct RuleTests {
         #expect(Rule.converted(1, from: "year", to: "months") == 12 && Rule.converted(2, from: "weeks", to: "months") == nil)
     }
 
+    @Test("Lengths on the clock convert exactly (the planner's 20:50 of 2026-12-18): minutes, hours, days and weeks, as quantities or against a written duration; a night, a month or a unit on one side only fail closed")
+    func lengths() {
+        func q(_ amount: Decimal, _ unit: String) -> Fact.Value { .quantity(amount, unit: unit) }
+        // A site's length in minutes against a decided length in hours, or days in hours.
+        #expect(Self.check(.equal, [q(1, "hour")], q(60, "minutes")) == .holds)
+        #expect(Self.check(.equal, [q(1, "hour")], q(61, "minutes")) == .fails, "the mutation: a minute more")
+        #expect(Self.check(.equal, [q(1.5, "hours")], q(90, "Minutes")) == .holds)
+        #expect(Self.check(.atMost, [q(2, "hours")], q(90, "minutes")) == .holds)
+        #expect(Self.check(.atLeast, [q(2, "hours")], q(90, "minutes")) == .fails)
+        #expect(Self.check(.equal, [q(1, "day")], q(24, "hours")) == .holds)
+        #expect(Self.check(.equal, [q(2, "weeks")], q(14, "days")) == .holds, "spans of days still convert")
+        // A written duration (seconds) against the site's quantity of minutes, either way round.
+        #expect(Self.check(.equal, [.duration(seconds: 5400)], q(90, "minutes")) == .holds)
+        #expect(Self.check(.equal, [.duration(seconds: 5400)], q(1.5, "hours")) == .holds)
+        #expect(Self.check(.equal, [.duration(seconds: 5400)], q(91, "minutes")) == .fails, "the mutation: a minute more")
+        #expect(Self.check(.atMost, [.duration(seconds: 3600)], q(45, "minutes")) == .holds)
+        #expect(Self.check(.equal, [q(90, "minutes")], .duration(seconds: 5400)) == .holds)
+        // No exact conversion: a night, a month, a unit the table doesn't hold, a bare number.
+        #expect(Self.check(.equal, [.duration(seconds: 86400)], q(1, "night")) == .incomparable)
+        #expect(Self.check(.equal, [.duration(seconds: 86400)], q(1, "month")) == .incomparable)
+        #expect(Self.check(.equal, [q(1, "hour")], q(1, "night")) == .incomparable)
+        #expect(Self.check(.equal, [.duration(seconds: 600)], q(10, "kg")) == .incomparable)
+        #expect(Self.check(.equal, [.duration(seconds: 600)], .number(10)) == .incomparable)
+        #expect(Self.check(.equal, [q(60, "minutes")], .count(60)) == .incomparable)
+        #expect(Rule.converted(90, from: "minutes", to: "hours") == 1.5 && Rule.converted(1, from: "hour", to: "nights") == nil)
+    }
+
     @Test("Within: a window holds a time or a window that starts in it; two days hold a time on either; a held window by its start")
     func within() {
         let window = Fact.Value.window(from: Self.at("2026-12-17T09:00:00"), to: Self.at("2026-12-17T11:00:00"), zone: Self.zone)

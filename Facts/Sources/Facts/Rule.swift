@@ -107,8 +107,9 @@ public enum Rule {
     /// that convert exactly (`converted`: "14 days" against "2 weeks"), never against a bare
     /// number or count, since a unit on one side only says nothing of the other's ("2 weeks"
     /// against a site's count under "For how many months?"); amounts in one currency, durations,
-    /// instants, days (a time read as its day in its own zone, against a date), yes or no. Nil
-    /// for words, and for values of two scales.
+    /// a duration against a quantity of time on the clock ("90" minutes written against a site's
+    /// "1.5 hours", by `seconds`), instants, days (a time read as its day in its own zone, against
+    /// a date), yes or no. Nil for words, and for values of two scales.
     static func compare(_ a: Fact.Value, _ b: Fact.Value) -> ComparisonResult? {
         if let x = numeric(a), let y = numeric(b) {
             switch (x.unit, y.unit) {
@@ -120,6 +121,8 @@ public enum Rule {
         switch (a, b) {
         case (.money(let x), .money(let y)): return x.currency == y.currency ? order(x.minorUnits, y.minorUnits) : nil
         case (.duration(let x), .duration(let y)): return order(x, y)
+        case (.duration(let x), .quantity(let amount, let unit)): return seconds(unit).map { order(Decimal(x), amount * $0) }
+        case (.quantity(let amount, let unit), .duration(let y)): return seconds(unit).map { order(amount * $0, Decimal(y)) }
         case (.time(let x, _), .time(let y, _)): return order(x, y)
         case (.date(let x), .date(let y)): return order(x, y)
         case (.date(let x), .time(let at, let zone)): return day(at, zone: zone).map { order(x, $0) }
@@ -130,11 +133,13 @@ public enum Rule {
     }
 
     /// Units of one scale that convert exactly, each as its scale and its size in the scale's
-    /// smallest: a week is 7 days, a year 12 months (milestone 9: spans are quantities). A night
-    /// counts alone, since a stay's nights aren't its days, and a month is no whole number of days
-    /// or weeks, so neither converts. Any other unit converts only to itself.
+    /// smallest: an hour is 60 minutes, a day 24 hours, a week 7 days (the clock's: a length of
+    /// time, milestone 9, the planner's 20:50 of 2026-12-18), a year 12 months (milestone 9: spans
+    /// are quantities). A night counts alone, since a stay's nights aren't its days, and a month is
+    /// no whole number of days or weeks, so neither converts. Any other unit converts only to itself.
     static let exact: [String: (scale: String, size: Decimal)] = [
-        "day": ("day", 1), "days": ("day", 1), "week": ("day", 7), "weeks": ("day", 7),
+        "minute": ("minute", 1), "minutes": ("minute", 1), "hour": ("minute", 60), "hours": ("minute", 60),
+        "day": ("minute", 1440), "days": ("minute", 1440), "week": ("minute", 10080), "weeks": ("minute", 10080),
         "night": ("night", 1), "nights": ("night", 1),
         "month": ("month", 1), "months": ("month", 1), "year": ("month", 12), "years": ("month", 12),
     ]
@@ -153,6 +158,12 @@ public enum Rule {
         if from == to { return (1, 1) }
         guard let a = exact[from], let b = exact[to], a.scale == b.scale else { return nil }
         return (a.size, b.size)
+    }
+
+    /// A unit of time on the clock (`exact`'s minutes to weeks) as seconds, so a duration compares
+    /// with a quantity in it; nil for any other unit, a night or a month among them.
+    static func seconds(_ unit: String) -> Decimal? {
+        exact[folded(unit)].flatMap { $0.scale == "minute" ? $0.size * 60 : nil }
     }
 
     /// A number, a count or a quantity as an amount and its unit.
