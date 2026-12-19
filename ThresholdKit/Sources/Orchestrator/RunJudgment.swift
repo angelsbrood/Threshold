@@ -245,6 +245,12 @@ final class RunJudgment {
     var rule: RunRule?
     /// The requests the rule made at the signal, for row 14 (milestone 9, C3).
     private(set) var ruleRequests = 0
+    /// The decided facts the rule at the signal marked "not on the site's page" (`RuleCheck.notOnPage`),
+    /// in the brief's order: the person's typed facts the page has no place for, which the handoff
+    /// carries to the phone's sheet (track C; the person's yes to C2's sheet question, 2026-12-18).
+    /// Empty without the rule, before the signal, and while `RunRule.goesOn` still stops a run on
+    /// any mark, at every handoff.
+    private(set) var notHeld: [DecidedFact] = []
     /// On an outlined site (milestone 8, C6), what Threshold's handlers decided on its pages, by
     /// the local layer, by code or by the person on the phone: the judge is told these with the
     /// brief, which, written by code, names none of them.
@@ -444,6 +450,7 @@ final class RunJudgment {
                                                       about: rule!.site?.about(held) ?? [], dropped: rule!.dropped,
                                                       picks: rule!.picks(), pairer: counted)
                 ruled = check
+                notHeld = rule!.notHeld(check)
                 decision = RunRule.goesOn(check) ? .goOn
                     : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: rule!.failed(check)))
             } catch {
@@ -709,6 +716,11 @@ struct RunRule {
     /// approves knowing it, or the run doesn't go on (the person's yes to C2's sheet question,
     /// 2026-12-18).
     static func goesOn(_ check: RuleCheck) -> Bool { check.holds && check.notOnPage == nil }
+
+    /// The decided facts `check` marked not on the site's page, in the brief's order.
+    func notHeld(_ check: RuleCheck) -> [DecidedFact] {
+        (check.notOnPage ?? []).filter(decided.indices.contains).map { decided[$0] }
+    }
 
     /// What a stop at the rule names: the failure's decided fact, by label and relation in words,
     /// else the first needed fact marked not on the site's page, by its label.

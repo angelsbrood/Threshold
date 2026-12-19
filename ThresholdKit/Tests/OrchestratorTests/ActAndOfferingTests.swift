@@ -401,6 +401,22 @@ extension RunJudgmentTests {
                 == .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: "Act, is")))
     }
 
+    @Test("At the signal, a repair page with no place for the device: the judgment keeps the marked fact for the handoff, and the run stops until the phone shows it; with a held text left unpaired, nothing is kept (the person's yes to C2's sheet question, 2026-12-18)")
+    func theMarkedFactAtTheSignal() async throws {
+        let out = try folder()
+        let frames = try frames(out)
+        let decided = [DecidedFact("Service", .equal, [.text("screen repair")], source: .ask), DecidedFact("Device", .equal, [.text("the old tablet")], source: .ask)]
+        let page = [Fact("Service", .text("Screen repair"), origin: .chosen, group: 1), Fact("Where", .party("Byteworth Repairs"), origin: .site)]
+        for (held, kept) in [(page, [decided[1]]), (page + [Fact("Notes", .text("Cracked"), origin: .entered)], [])] {
+            let judging = try makeJudgment(Fixed(Self.judgment(.ready)), brief: Brief(text: Self.fixture.text, count: nil), in: out)
+            judging.rule = RunRule(decided: decided, needed: [0, 1], pairer: ScriptedPairer())
+            let failed = kept.isEmpty ? "Device, is" : "Device, not on the site's page"
+            #expect(await judging.atSignal(report(out), screen: Still(Self.png()), frames: frames, step: 5, signal: Self.threshold(Commitment(facts: held)), settle: .zero)
+                    == .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: failed)))
+            #expect(judging.notHeld == kept)
+        }
+    }
+
     @Test("A needed fact marked \"not on the site's page\" stops the run at the signal until the handoff carries it to the phone; a stop names it by its label (the person's yes to C2's sheet question, 2026-12-18)")
     func notOnTheSitesPageStopsForNow() async throws {
         let decided = [DecidedFact("Service", .equal, [.text("screen repair")], source: .ask), DecidedFact("Device", .equal, [.text("the old tablet")], source: .ask)]
@@ -409,9 +425,10 @@ extension RunJudgmentTests {
         let marked = try await RuleCheck.check(decided, needed: [0, 1], held: held, pairer: ScriptedPairer())
         #expect(marked.holds && marked.notOnPage == [1])
         #expect(!RunRule.goesOn(marked) && rule.failed(marked) == "Device, not on the site's page")
+        #expect(rule.notHeld(marked) == [decided[1]], "the handoff's facts for the phone's sheet, as decided")
         let plain = try await RuleCheck.check(decided, needed: [0], held: held, pairer: ScriptedPairer())
-        #expect(RunRule.goesOn(plain) && rule.failed(plain) == nil)
+        #expect(RunRule.goesOn(plain) && rule.failed(plain) == nil && rule.notHeld(plain).isEmpty)
         let stopped = try await RuleCheck.check(decided, needed: [0, 1], held: held + [Fact("Notes", .text("Cracked"), origin: .entered)], pairer: ScriptedPairer())
-        #expect(!RunRule.goesOn(stopped) && rule.failed(stopped) == "Device, is")
+        #expect(!RunRule.goesOn(stopped) && rule.failed(stopped) == "Device, is" && rule.notHeld(stopped).isEmpty)
     }
 }
