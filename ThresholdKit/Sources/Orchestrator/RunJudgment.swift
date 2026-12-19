@@ -444,8 +444,8 @@ final class RunJudgment {
                                                       about: rule!.site?.about(held) ?? [], dropped: rule!.dropped,
                                                       picks: rule!.picks(), pairer: counted)
                 ruled = check
-                decision = check.holds ? .goOn
-                    : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: check.failure.flatMap(RunRule.named)))
+                decision = RunRule.goesOn(check) ? .goOn
+                    : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: rule!.failed(check)))
             } catch {
                 run.fail("the local layer paired the decided facts with the commitment's: \(String(describing: type(of: error)))")
                 decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged))
@@ -468,7 +468,9 @@ final class RunJudgment {
         if let ruled {
             run.note("     the rule at the signal: \(ruled.pairs.count) decided, \(ruled.pairs.filter { $0.held != nil }.count) paired with one of the commitment's \(signal?.commitment.facts.count ?? 0) facts, "
                      + "\(ruled.pairs.filter { $0.outcome == .holds }.count) met"
-                     + (ruled.pairs.contains(where: \.carried) ? ", \(ruled.pairs.filter { $0.carried && $0.held == nil }.count) carried and not checked" : "") + "; "
+                     + (ruled.pairs.contains(where: \.carried) ? ", \(ruled.pairs.filter { $0.carried && $0.held == nil }.count) carried and not checked" : "")
+                     + (ruled.notOnPage.map { marked in ", \(marked.count) needed and not on the site's page, every held fact paired or site-set ("
+                         + marked.map { index in "\"\(rule.flatMap { $0.decided.indices.contains(index) ? $0.decided[index].label : nil } ?? "")\"" }.joined(separator: ", ") + ")" } ?? "") + "; "
                      + (ruled.failure.map(RunRule.said) ?? "it holds"))
         } else {
             run.note("     the order's count at the signal: \(orderCount.map(String.init) ?? "none listed"); the brief's: \(count.map(String.init) ?? "none")"
@@ -699,6 +701,20 @@ struct RunRule {
             }
         }
         return person + local
+    }
+
+    /// Whether the run goes on at the signal by the rule's check: it holds, and no needed fact is
+    /// marked "not on the site's page" (`RuleCheck.notOnPage`). Until the handoff carries the marked
+    /// facts to the phone's sheet (track C), a marked fact stops the run as before: the person
+    /// approves knowing it, or the run doesn't go on (the person's yes to C2's sheet question,
+    /// 2026-12-18).
+    static func goesOn(_ check: RuleCheck) -> Bool { check.holds && check.notOnPage == nil }
+
+    /// What a stop at the rule names: the failure's decided fact, by label and relation in words,
+    /// else the first needed fact marked not on the site's page, by its label.
+    func failed(_ check: RuleCheck) -> String? {
+        check.failure.flatMap(Self.named)
+            ?? check.notOnPage?.first.flatMap { decided.indices.contains($0) ? "\(decided[$0].label), not on the site's page" : nil }
     }
 
     /// The run's picks from what `showtimes` recorded when the signal comes: the person's and the

@@ -57,6 +57,48 @@ struct RuleCheckTests {
         #expect(encoded.contains("Drop-off time") && !encoded.contains("11:59"))
     }
 
+    /// A repair booking's record at the signal: the service chosen, its time, the shop the site
+    /// set and its price. Nothing on it is a place for the device to be repaired.
+    static let repair = [Fact("Service", .text("Screen repair"), origin: .chosen, group: 1),
+                         Fact("When", .time(Self.at("2026-12-09T10:00:00"), zone: Self.zone), origin: .chosen),
+                         Fact("Where", .party("Byteworth Repairs"), origin: .site),
+                         Fact("Total", .money(Money(minorUnits: 8900, currency: "GBP")), origin: .site)]
+    static let repairDecided = [DecidedFact("Service", .equal, [.text("screen repair")], source: .ask),
+                                DecidedFact("When", .equal, [.time(Self.at("2026-12-09T10:00:00"), zone: Self.zone)], source: .ask),
+                                DecidedFact("Device", .equal, [.text("the old tablet")], source: .ask)]
+
+    @Test("A needed fact the page has no place for goes forward marked \"not on the site's page\" only when every held fact is paired or site-set; one held fact left unpaired, it fails closed (the person's yes to C2's sheet question, 2026-12-18)")
+    func notOnTheSitesPage() async throws {
+        let marked = try await RuleCheck.check(Self.repairDecided, needed: [0, 1, 2], held: Self.repair, pairer: ScriptedPairer())
+        #expect(marked.holds && marked.notOnPage == [2], "\(String(describing: marked.failure))")
+        #expect(marked.pairs[2].held == nil && !marked.pairs[2].stands, "the device pairs with nothing, and it isn't carried")
+        // The same page with a held text nothing decided pairs with: it may be where the device belonged.
+        let notes = try await RuleCheck.check(Self.repairDecided, needed: [0, 1, 2], held: Self.repair + [Fact("Notes for the technician", .text("Tablet, cracked"), origin: .entered)],
+                                              pairer: ScriptedPairer())
+        #expect(notes.failure == .decided(index: 2, label: "Device", relation: .equal, paired: false) && notes.notOnPage == nil)
+        // A count the pairing missed: the page's quantity, chosen and unpaired, is where it belongs.
+        let people = DecidedFact("People", .equal, [.count(2)], source: .ask)
+        let quantity = [Fact("Item", .text("Veg box"), origin: .chosen, group: 1), Fact("Quantity", .count(2), origin: .chosen, group: 1)]
+        let missed = try await RuleCheck.check([DecidedFact("Item", .equal, [.text("veg box")], source: .ask), people], needed: [0, 1], held: quantity, pairer: ScriptedPairer())
+        #expect(missed.failure == .decided(index: 1, label: "People", relation: .equal, paired: false) && missed.notOnPage == nil)
+        // Unchanged: a fact grounding dropped stops first; a needed fact paired and not met stops; not needed, no mark.
+        let dropped = try await RuleCheck.check(Self.repairDecided, needed: [0, 1, 2], held: Self.repair, dropped: [RuleCheck.Dropped(label: "Drop-off", type: "clock time")],
+                                                pairer: ScriptedPairer())
+        #expect(dropped.failure == .dropped(label: "Drop-off", type: "clock time") && dropped.holdsOnThePage)
+        var later = Self.repair
+        later[1].value = .time(Self.at("2026-12-10T10:00:00"), zone: Self.zone)
+        let wrongTime = try await RuleCheck.check(Self.repairDecided, needed: [0, 1, 2], held: later, pairer: ScriptedPairer())
+        #expect(wrongTime.failure == .decided(index: 1, label: "When", relation: .equal, paired: true))
+        let unneeded = try await RuleCheck.check(Self.repairDecided, needed: [0, 1], held: Self.repair, pairer: ScriptedPairer())
+        #expect(unneeded.holds && unneeded.notOnPage == nil)
+        // Read again by code, the condition is the rule's; a record from before it reads nil.
+        #expect(RuleCheck.rescored(marked, decided: Self.repairDecided, held: Self.repair).notOnPage == [2])
+        var old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(marked)) as! [String: Any]
+        old["notOnPage"] = nil
+        let decoded = try JSONDecoder().decode(RuleCheck.self, from: JSONSerialization.data(withJSONObject: old))
+        #expect(decoded.notOnPage == nil)
+    }
+
     @Test("The right page holds; an unneeded decided fact the site doesn't hold is no stop")
     func right() async throws {
         let check = try await Self.check(Self.right)
@@ -140,8 +182,12 @@ struct RuleCheckTests {
         let old = try JSONDecoder().decode(RuleCheck.Pair.self, from: Data(#"{"decided":1,"needed":true}"#.utf8))
         #expect(!old.carried && !old.stands)
         let recorded = RuleCheck(pairs: check.pairs.map { var pair = $0; pair.carried = false; return pair }, unpairedLines: [], failure: nil)
-        #expect(RuleCheck.rescored(recorded, decided: decided, held: held).failure == .decided(index: 1, label: "Day", relation: .equal, paired: false))
-        #expect(RuleCheck.rescored(recorded, decided: decided, held: held, carried: carried).holds)
+        // Rescored without carrying, every held fact paired or site-set: the day isn't on the
+        // site's page, so it goes forward marked (2026-12-18); carried, it isn't marked.
+        let uncarried = RuleCheck.rescored(recorded, decided: decided, held: held)
+        #expect(uncarried.holds && uncarried.notOnPage == [1])
+        let carriedAgain = RuleCheck.rescored(recorded, decided: decided, held: held, carried: carried)
+        #expect(carriedAgain.holds && carriedAgain.notOnPage == nil)
     }
 
     @Test("A carried fact pairs with a held text the judgment of meaning decides; a fact with a typed place never does (the planner's fix to (2))")
@@ -244,11 +290,19 @@ struct RuleCheckTests {
         #expect(check.pairs[3].held == nil && check.pairs[3].excludes && check.pairs[3].needed)
         #expect(check.holds, "\(String(describing: check.failure))")
         #expect(RuleCheck.rescored(check, decided: Self.decided + [day], held: Self.right).holds, "read again by code, the same")
-        // The control: the same fact as an is, unpaired and needed, still stops.
+        // The control: the same fact as an is, unpaired and needed, doesn't stand. On this page,
+        // every held fact paired or site-set, it goes forward marked "not on the site's page"; with
+        // a held fact nothing decided pairs with, it still stops (2026-12-18).
         var named = day
         named.relation = .equal
         let other = try await RuleCheck.check(Self.decided + [named], needed: [0, 1, 3], held: Self.right, pairer: ScriptedPairer())
-        #expect(other.failure == .decided(index: 3, label: "Day", relation: .equal, paired: false))
+        #expect(!other.pairs[3].stands && other.holds && other.notOnPage == [3])
+        let note = try await RuleCheck.check(Self.decided + [named], needed: [0, 1, 3], held: Self.right + [Fact("Note", .text("Collect after six"), origin: .entered)],
+                                             pairer: ScriptedPairer())
+        #expect(note.failure == .decided(index: 3, label: "Day", relation: .equal, paired: false))
+        let exclusion = try await RuleCheck.check(Self.decided + [day], needed: [0, 1, 3], held: Self.right + [Fact("Note", .text("Collect after six"), origin: .entered)],
+                                                  pairer: ScriptedPairer())
+        #expect(exclusion.holds && exclusion.notOnPage == nil, "the exclusion stands, unmarked, on either page")
     }
 
     static let excluded = DecidedFact("Fragrance", .noneOf, [.option("rose")], source: .ask)

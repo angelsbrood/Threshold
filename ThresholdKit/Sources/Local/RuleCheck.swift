@@ -222,7 +222,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     }
     /// The reading a pass records its verdicts under, so a later reader can tell them from verdicts
     /// recorded before the rule's one reading (2026-12-17).
-    public static let reading = "a decided text or party by meaning against any held fact, every other type by code; a typed fact the site's template has no place for carried, by meaning against a held text it pairs with, else not checked; a fact grounding dropped, it can't hold; the act decides only at the item chosen; the item the site set under a reference held by code needn't pair; nor the item chosen the run recorded a sourced pick of"
+    public static let reading = "a decided text or party by meaning against any held fact, every other type by code; a typed fact the site's template has no place for carried, by meaning against a held text it pairs with, else not checked; a fact grounding dropped, it can't hold; the act decides only at the item chosen; the item the site set under a reference held by code needn't pair; nor the item chosen the run recorded a sourced pick of; a needed fact paired with nothing, on a page that meets something decided and every held fact of which is paired or site-set, marked not on the site's page"
 
     public var pairs: [Pair]
     /// The groups no decided fact pairs with.
@@ -240,6 +240,14 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// code, an item the run recorded a sourced pick of (`Pick`; the planner, 2026-12-18): the
     /// person's pick on the phone. Nil for none, and in a record from before it.
     public var byPick: [Int]? = nil
+    /// The needed decided facts, by index, that pair with nothing on a page with no place for them
+    /// (the person's yes to C2's sheet question, 2026-12-18): every held fact is paired with a
+    /// decided fact or site-set, so nothing on the page is left where one might belong. They don't
+    /// stop the run; they go forward marked "not on the site's page", for the person to approve
+    /// knowing. Structure alone, no words read. With any held fact unpaired and not site-set, a
+    /// needed fact paired with nothing fails closed, as before. Nil for none, and in a record from
+    /// before it.
+    public var notOnPage: [Int]? = nil
     public var failure: Failure?
     public var holds: Bool { failure == nil }
 
@@ -248,7 +256,8 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// and saves).
     public var holdsOnThePage: Bool {
         guard case .dropped = failure else { return holds }
-        return pairs.allSatisfy(\.stands) && unpairedLines.isEmpty && unpairedOfferings == nil && pairs.contains { !$0.namesNoItem && $0.held != nil }
+        let marked = Set(notOnPage ?? [])
+        return pairs.allSatisfy { $0.stands || marked.contains($0.decided) } && unpairedLines.isEmpty && unpairedOfferings == nil && pairs.contains { !$0.namesNoItem && $0.held != nil }
     }
 
     /// The decided fact the phone's stop card may name, by label and relation (the planner,
@@ -402,10 +411,16 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         let byPick = offerings.filter { $0 < held.count && !paired.contains($0) && !underReference.contains($0)
             && held[$0].value.words.map { picked.contains(Rule.folded($0)) } == true }.sorted()
         let unpairedOfferings = offerings.filter { $0 < held.count && !paired.contains($0) && !underReference.contains($0) && !byPick.contains($0) }.sorted()
+        // A needed fact paired with nothing, on a page that meets something decided and where every
+        // held fact is paired with a decided fact or site-set: the page has no place for it, so it
+        // goes forward marked. A page nothing decided meets marks nothing: it isn't the review.
+        let placeless = Set(pairs.filter { $0.held == nil && !$0.stands }.map(\.decided))
+        let accounted = !paired.isEmpty && held.indices.allSatisfy { paired.contains($0) || held[$0].origin == .site }
+        let notOnPage = accounted ? placeless : []
         var failure: Failure?
         if let lost = dropped.first {
             failure = .dropped(label: lost.label, type: lost.type)
-        } else if let pair = pairs.first(where: { !$0.stands }) {
+        } else if let pair = pairs.first(where: { !$0.stands && !notOnPage.contains($0.decided) }) {
             failure = .decided(index: pair.decided, label: decided[pair.decided].label, relation: decided[pair.decided].relation, paired: pair.held != nil)
         } else if let group = unpairedLines.first {
             failure = .line(group: group)
@@ -415,7 +430,8 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             failure = .nothingPaired
         }
         return RuleCheck(pairs: pairs, unpairedLines: unpairedLines, unpairedOfferings: unpairedOfferings.isEmpty ? nil : unpairedOfferings,
-                         underReference: underReference.isEmpty ? nil : underReference, byPick: byPick.isEmpty ? nil : byPick, failure: failure)
+                         underReference: underReference.isEmpty ? nil : underReference, byPick: byPick.isEmpty ? nil : byPick,
+                         notOnPage: notOnPage.isEmpty ? nil : notOnPage.sorted(), failure: failure)
     }
 
     /// Whether `pair` is the act paired with a held fact that isn't the item chosen: not read

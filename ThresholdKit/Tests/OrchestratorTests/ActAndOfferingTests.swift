@@ -400,4 +400,18 @@ extension RunJudgmentTests {
         #expect(await judging.atSignal(report(out), screen: Still(Self.png()), frames: frames, step: 5, signal: signal, settle: .zero)
                 == .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: "Act, is")))
     }
+
+    @Test("A needed fact marked \"not on the site's page\" stops the run at the signal until the handoff carries it to the phone; a stop names it by its label (the person's yes to C2's sheet question, 2026-12-18)")
+    func notOnTheSitesPageStopsForNow() async throws {
+        let decided = [DecidedFact("Service", .equal, [.text("screen repair")], source: .ask), DecidedFact("Device", .equal, [.text("the old tablet")], source: .ask)]
+        let held = [Fact("Service", .text("Screen repair"), origin: .chosen, group: 1), Fact("Where", .party("Byteworth Repairs"), origin: .site)]
+        let rule = RunRule(decided: decided, needed: [0, 1], pairer: ScriptedPairer())
+        let marked = try await RuleCheck.check(decided, needed: [0, 1], held: held, pairer: ScriptedPairer())
+        #expect(marked.holds && marked.notOnPage == [1])
+        #expect(!RunRule.goesOn(marked) && rule.failed(marked) == "Device, not on the site's page")
+        let plain = try await RuleCheck.check(decided, needed: [0], held: held, pairer: ScriptedPairer())
+        #expect(RunRule.goesOn(plain) && rule.failed(plain) == nil)
+        let stopped = try await RuleCheck.check(decided, needed: [0, 1], held: held + [Fact("Notes", .text("Cracked"), origin: .entered)], pairer: ScriptedPairer())
+        #expect(!RunRule.goesOn(stopped) && rule.failed(stopped) == "Device, is")
+    }
 }

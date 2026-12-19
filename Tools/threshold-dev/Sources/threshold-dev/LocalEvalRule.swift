@@ -739,6 +739,17 @@ final class RuleEval: EvalReport {
                 func labels(_ lines: [Line]) -> String {
                     CheckoutLabel.allCases.compactMap { label in let n = lines.filter { $0.label == label }.count; return n == 0 ? nil : "\(label.rawValue) \(n)" }.joined(separator: ", ")
                 }
+                // A needed fact paired with nothing (the person's yes to C2's sheet question,
+                // 2026-12-18): marked "not on the site's page" where every held fact is paired or
+                // site-set, else kept failing closed.
+                let marked = these.filter { $0[keyPath: arm]!.check.notOnPage != nil }
+                let closed = these.filter { line in
+                    if case .decided(_, _, _, false) = line[keyPath: arm]!.check.failure { return true }
+                    return false
+                }
+                out.append("  \(half.rawValue) half, not on the site's page: marked on \(marked.count) frames" + (marked.isEmpty ? "" : " (\(labels(marked)))")
+                           + ", of them holding \(marked.filter { $0[keyPath: arm]!.check.holds }.count); a needed fact paired with nothing kept failing closed on \(closed.count)"
+                           + (closed.isEmpty ? "" : " (\(labels(closed)))"))
                 let reference = these.filter { $0[keyPath: arm]!.check.underReference != nil }
                 let away = these.filter { $0[keyPath: arm]!.check.pairs.contains(where: \.actAway) }
                 let unfit = away.filter { $0[keyPath: arm]!.check.pairs.contains { $0.actAway && !RuleCheck.standsByMeaning(excludes: false, same: $0.same) } }
