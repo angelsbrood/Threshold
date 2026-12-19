@@ -558,8 +558,7 @@ public enum ScenarioVersion1 {
                 for entry in run {
                     let value: JSON?
                     if let text = entry["text"] as? String {
-                        guard text == "{service.minutes} minutes" else { throw Refusal("a service's words \(text)") }
-                        value = minutes.map { ["text": "\($0) minutes"] as JSON }
+                        throw Refusal("a service's words \(text)")
                     } else if entry["from"] as? String == "service.minutes" {
                         // The service's length, a quantity in minutes, as the kit's record keeps it.
                         value = minutes.map { ["quantity": ["amount": "\($0)", "unit": "minutes"] as JSON] as JSON }

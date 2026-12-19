@@ -73,10 +73,10 @@
         "origin" : "chosen"
       },
       {
+        "from" : "service.minutes",
         "group" : "service",
-        "label" : "Detail",
-        "origin" : "chosen",
-        "text" : "{service.minutes} minutes"
+        "label" : "Length",
+        "origin" : "site"
       },
       {
         "from" : "time",

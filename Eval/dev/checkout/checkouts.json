@@ -663,9 +663,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -922,9 +925,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -991,9 +997,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "180 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "180",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -1060,9 +1069,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -1466,9 +1478,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "180 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "180",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -1535,9 +1550,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -1817,9 +1835,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "240 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "240",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -2075,9 +2096,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -2144,9 +2168,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -2214,9 +2241,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -2283,9 +2313,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -2353,9 +2386,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -2733,9 +2769,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -2802,9 +2841,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -2870,9 +2912,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "240 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "240",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -3141,9 +3186,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "1080 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "1080",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -3210,9 +3258,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "1080 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "1080",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -3280,9 +3331,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -3349,9 +3403,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -3419,9 +3476,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -3910,9 +3970,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -3979,9 +4042,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -4105,9 +4171,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -4174,9 +4243,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -4697,9 +4769,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -4766,9 +4841,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "240 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "240",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -4835,9 +4913,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "240 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "240",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -4905,9 +4986,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -4974,9 +5058,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -5262,9 +5349,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -5330,9 +5420,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -5400,9 +5493,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -5564,9 +5660,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -5633,9 +5732,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -5830,9 +5932,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "1080 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "1080",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -6038,9 +6143,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "180 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "180",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -6107,9 +6215,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -6177,9 +6288,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "240 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "240",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -6757,9 +6871,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -7074,9 +7191,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -7142,9 +7262,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -7211,9 +7334,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -7502,9 +7628,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -8579,9 +8708,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -8789,9 +8921,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -8858,9 +8993,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -9514,9 +9652,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "1080 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "1080",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -9826,9 +9967,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -9894,9 +10038,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -9964,9 +10111,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -10166,9 +10316,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "1080 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "1080",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -10831,9 +10984,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -10900,9 +11056,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -11385,9 +11544,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -11454,9 +11616,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -11716,9 +11881,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -11785,9 +11953,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -12278,9 +12449,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -12581,9 +12755,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -12650,9 +12827,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "1080 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "1080",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -13417,9 +13597,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "240 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "240",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -13550,9 +13733,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -13619,9 +13805,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -13689,9 +13878,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -13759,9 +13951,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -14196,9 +14391,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -14264,9 +14462,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -14334,9 +14535,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -14404,9 +14608,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "180 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "180",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -14473,9 +14680,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "180 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "180",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -14847,9 +15057,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -14916,9 +15129,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -14986,9 +15202,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -15089,9 +15308,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -15215,9 +15437,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -15284,9 +15509,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -15354,9 +15582,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -15489,9 +15720,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -15558,9 +15792,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -15722,9 +15959,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "240 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "240",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -17233,9 +17473,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -17493,9 +17736,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -17561,9 +17807,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "180 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "180",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -17630,9 +17879,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -18035,9 +18287,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "180 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "180",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -18104,9 +18359,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -18342,9 +18600,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "240 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "240",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -18600,9 +18861,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -18669,9 +18933,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -18738,9 +19005,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -18807,9 +19077,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -18877,9 +19150,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -19195,9 +19471,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -19264,9 +19543,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -19333,9 +19615,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "240 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "240",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -19516,9 +19801,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "1080 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "1080",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -19585,9 +19873,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "1080 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "1080",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -19655,9 +19946,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -19723,9 +20017,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -19793,9 +20090,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -20240,9 +20540,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -20309,9 +20612,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -20436,9 +20742,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -20505,9 +20814,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -21027,9 +21339,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -21096,9 +21411,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "240 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "240",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -21165,9 +21483,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "240 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "240",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -21235,9 +21556,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -21303,9 +21627,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -21547,9 +21874,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -21616,9 +21946,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -21686,9 +22019,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -21849,9 +22185,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -21918,9 +22257,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -22115,9 +22457,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "1080 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "1080",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -22370,9 +22715,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "180 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "180",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -22439,9 +22787,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -22509,9 +22860,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "240 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "240",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -23090,9 +23444,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -23159,9 +23516,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "1080 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "1080",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -23478,9 +23838,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -23546,9 +23909,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -23616,9 +23982,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -23899,9 +24268,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -24295,9 +24667,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -25177,9 +25552,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -25387,9 +25765,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -25455,9 +25836,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -26112,9 +26496,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "1080 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "1080",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -26371,9 +26758,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -26439,9 +26829,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -26640,9 +27033,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "1080 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "1080",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -27306,9 +27702,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -27375,9 +27774,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -27804,9 +28206,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -27873,9 +28278,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -28098,9 +28506,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -28167,9 +28578,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -28616,9 +29030,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -28763,9 +29180,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "60 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "60",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -28832,9 +29252,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "1080 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "1080",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -29373,9 +29796,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "240 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "240",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -29442,9 +29868,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -29511,9 +29940,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -29581,9 +30013,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -29651,9 +30086,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "50 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "50",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -30090,9 +30528,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -30159,9 +30600,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -30229,9 +30673,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -30299,9 +30746,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "180 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "180",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -30368,9 +30818,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "180 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "180",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -30672,9 +31125,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -30741,9 +31197,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -30811,9 +31270,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -30914,9 +31376,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "45 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "45",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -31040,9 +31505,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "20 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "20",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -31175,9 +31643,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -31243,9 +31714,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "30 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "30",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
@@ -31407,9 +31881,12 @@
         },
         {
           "group" : 1,
-          "label" : "Detail",
-          "origin" : "chosen",
-          "text" : "240 minutes"
+          "label" : "Length",
+          "origin" : "site",
+          "quantity" : {
+            "amount" : "240",
+            "unit" : "minutes"
+          }
         },
         {
           "label" : "When",
