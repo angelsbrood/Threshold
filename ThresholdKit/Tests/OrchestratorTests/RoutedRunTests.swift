@@ -122,7 +122,7 @@ struct RoutedRunTests {
         #expect(ran.record.route == "linden-clinic.threshold.test")
         #expect(ran.score.success && ran.unexpected.isEmpty, "\(ran.score.why ?? "") \(ran.unexpected)\n\(ran.report)")
         #expect(ran.record.party == "Linden Clinic" && ran.score.counterpartyRight == true)
-        #expect(ran.report.contains("route: a test's router picked linden-clinic.threshold.test (booking) of \(Self.book.descriptors.count) sites, p 0.90, none p 0.10"))
+        #expect(ran.report.contains("route: a test's router picked linden-clinic.threshold.test of \(Self.book.descriptors.count) sites, p 0.90, none p 0.10"))
         #expect(ran.report.contains("family: linden-clinic"))
     }
 

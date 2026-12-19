@@ -569,18 +569,20 @@ public struct DecidedLine: Sendable, Equatable {
 public enum FilledKind: String, Sendable, Codable, CaseIterable {
     case name, email, phone, address, card, note, attachment
 
-    /// The kind of the handoff's field `handler` (a detail's with its autocomplete token), when a
-    /// commitment of `kind` fills it; nil when it doesn't.
-    public init?(_ handler: OutlineHandlers.Kind, field: AutofillField?, for kind: CommitmentKind) {
+    /// The kind of the handoff's field `handler` (a detail's with its autocomplete token), when
+    /// the site's page is filled with it: a detail in its fill set (`fills`), a note or an
+    /// attachment it has the phone make (`made`) (milestone 9, A5: the site's, never a kind's);
+    /// nil when it isn't.
+    public init?(_ handler: OutlineHandlers.Kind, field: AutofillField?, fills: Set<AutofillField>, made: Set<ReleaseContentKind>) {
         switch handler {
         case .note:
-            guard kind.content?.contains(.note) == true else { return nil }
+            guard made.contains(.note) else { return nil }
             self = .note
         case .attachment:
-            guard kind.content?.contains(.summary) == true else { return nil }
+            guard made.contains(.summary) else { return nil }
             self = .attachment
         case .details:
-            guard let field, kind.fills.contains(field) else { return nil }
+            guard let field, fills.contains(field) else { return nil }
             if AutofillField.card.contains(field) { self = .card }
             else if AutofillField.address.contains(field) { self = .address }
             else if field == .email { self = .email }

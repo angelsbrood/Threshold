@@ -55,7 +55,7 @@ enum RunDisclosure {
             let name = URL(string: release.endpoint)?.host ?? release.endpoint
             var party = hosts[name] ?? DisclosureParty(kind: .host, name: name, roles: ["endpoint"])
             party.fields = DisclosureParty.union(party.fields, release.fields.map(\.rawValue))
-            party.commitment = release.commitment?.kind.rawValue ?? party.commitment
+            party.commitment = release.commitment.map { $0.action ?? "commitment" } ?? party.commitment
             // A visit's note and summary (C5), by kind.
             if let content = release.content, !content.isEmpty {
                 party.content = DisclosureParty.union(party.content ?? [], content.map(\.rawValue))

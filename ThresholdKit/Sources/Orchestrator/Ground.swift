@@ -1,4 +1,5 @@
 import Fields
+import Handoff
 import Foundation
 import Local
 import Loop
@@ -106,6 +107,9 @@ public struct GroundFamily: Sendable {
     /// The fields its standard commitment page asks for, sorted as an `AuthorizationRequest`
     /// sorts them: what one approval should name.
     public var asked: [AutofillField]
+    /// What its commitment page may be filled with: the groups of the fields it asks for
+    /// (milestone 9, A5: the site's, never a kind's).
+    public var fills: Set<AutofillField> { FieldCheck.fulfilment(asked: asked) }
     /// What a fill of the synthetic profile types into the endpoint's form, by its form's name:
     /// a fixture for the endpoint's own tests and the shop's dev command. Never a run's
     /// expectation: the handoff expects what the release carried (milestone 9), so a kit family
@@ -119,6 +123,14 @@ public struct GroundFamily: Sendable {
     public var walk: [ScriptedMove]
     /// Where the stand-in stops, and what it says.
     public var walls: [ScriptedWall]
+    /// Whether it commits to anything (milestone 9, A5: the site has a commitment page, its
+    /// review, never a kind's): a site with none, where a task only finds something out, ends
+    /// answered, and its judge is never asked whether a commitment is ready.
+    public var commits = true
+    /// What the phone makes for its commitment page and the form carries beside the details
+    /// (milestone 8, C5; milestone 9, A5: the site's review page's own `made`): a note, a
+    /// summary from a grant. None for most sites.
+    public var made: Set<ReleaseContentKind> = []
     /// Whether the site is behind a sign-in (milestone 8, C3/C5): every page of it holds private
     /// data, so a run on it is outlined.
     public var signsIn = false

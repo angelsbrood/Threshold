@@ -203,12 +203,12 @@ public final class Filler {
             }
         }
 
-        /// The endpoint holds `held` instead, in its kind's words (milestone 7, B4): "the
-        /// shop's cart isn't the order approved: it holds …".
+        /// The endpoint holds `held` instead (milestone 7, B4), in words of no kind (milestone 9,
+        /// A5): "the site's record isn't the one approved: it holds …", nothing when it holds no
+        /// fact the person chose or entered (an empty cart, its total alone).
         static func changed(_ held: Commitment) -> String {
-            let words = held.kind.descriptor?.words
-            let holding = held.parts.allSatisfy { $0.role == Commitment.Role.total } ? "nothing" : held.description
-            return "\(words?.holder ?? "the endpoint's") \(words?.holds ?? held.kind.rawValue) isn't \(words?.approved ?? "the one approved"): it holds \(holding)"
+            let holding = held.facts.allSatisfy { $0.origin == .site } ? "nothing" : held.description
+            return "the site's record isn't the one approved: it holds \(holding)"
         }
     }
 
@@ -226,8 +226,9 @@ public final class Filler {
     /// The release, once one is approved.
     private var release: Release?
 
-    /// What the commitment may be filled with: its kind's fields (an order's without one).
-    private var fulfilment: Set<AutofillField> { FieldCheck.fulfilment(for: commitment?.kind ?? .order) }
+    /// What the site's page may be filled with: the fields its spec asks for, by group
+    /// (`FieldCheck.fulfilment(asked:)`); empty where the person approves the act alone.
+    private let fulfilment: Set<AutofillField>
 
     /// `hold`, if given, runs once, right after the approval and before anything is filled: the
     /// endpoint's commitment as it is now (for an order, its cart), read where the room can't
@@ -240,6 +241,7 @@ public final class Filler {
     public init(
         endpoint: String,
         commitment: Commitment? = nil,
+        fulfilment: Set<AutofillField>,
         authorizer: any Authorizer,
         log: HandoffLog,
         answerTimeout: Duration = .seconds(30),
@@ -249,6 +251,7 @@ public final class Filler {
     ) {
         self.endpoint = endpoint
         self.commitment = commitment
+        self.fulfilment = fulfilment
         self.authorizer = authorizer
         self.log = log
         self.answerTimeout = answerTimeout
@@ -393,7 +396,7 @@ public final class Filler {
 
         let content = contentControls(form)
         do {
-            return try await authorizer.withRelease(plan.request(endpoint: endpoint, commitment: Self.making(commitment, content.map(\.kind)))) { release in
+            return try await authorizer.withRelease(plan.request(endpoint: endpoint, commitment: Self.making(commitment, content.map(\.kind)), approvalOnly: fulfilment.isEmpty)) { release in
                 self.release = release
                 var approved = entry(.authorization)
                 approved.fields = release.authorization.fields

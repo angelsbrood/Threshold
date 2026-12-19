@@ -106,12 +106,13 @@ final class RejudgeEval: EvalReport {
 
     /// The filler's check before the ask on a frame's page (`Filler.refusal`): its forms as the
     /// browser reads them, the fields a release could hold (`SyntheticProfile.fields`, the scripted
-    /// authorizer's: the set's frames have no phone profile behind them), and the commitment
-    /// kind's fill set, as a run's handoff reads them. Nil when the set has no page for the frame.
-    nonisolated static func beforeTheAsk(_ forms: [KitBrowser.Form]?, kind: Commitment.Kind) -> Line.BeforeTheAsk? {
+    /// authorizer's: the set's frames have no phone profile behind them), and the site's fill set
+    /// (milestone 9, A5: the groups of what its spec asks for), as a run's handoff reads them.
+    /// Nil when the set has no page for the frame.
+    nonisolated static func beforeTheAsk(_ forms: [KitBrowser.Form]?, fulfilment: Set<AutofillField>) -> Line.BeforeTheAsk? {
         guard let forms else { return nil }
         let refusal = Filler.refusal(forms.enumerated().map { PageForm($1, index: $0) }, answerable: SyntheticProfile.fields,
-                                     fulfilment: FieldCheck.fulfilment(for: kind))
+                                     fulfilment: fulfilment)
         return Line.BeforeTheAsk(refusal: refusal?.description)
     }
 
@@ -161,7 +162,7 @@ final class RejudgeEval: EvalReport {
     func run() async throws {
         let models = runModels
         var settings = ["sets": "checkout/checkouts.json",
-                        "beforeTheAsk": "Filler.refusal on the commitment page's forms as the kit serves them, SyntheticProfile's fields, the kind's fill set"]
+                        "beforeTheAsk": "Filler.refusal on the commitment page's forms as the kit serves them, SyntheticProfile's fields, the site's fill set (the groups of what its spec asks for)"]
         if let half { settings["half"] = half.rawValue }
         // The rule's verdicts at the signal, by frame: its written arm (B1's decided facts, needed as Clef judged).
         var held: [String: (holds: Bool, strictly: Bool)] = [:]
@@ -186,7 +187,9 @@ final class RejudgeEval: EvalReport {
         // The commitment page's forms by frame, as the kit serves them at the signal: no model.
         let pages = try await set.review(folder, logs: out.appending(path: "pages"))
         // Each item's day, from the scenario file the set keeps for its site.
-        let days = Dictionary(uniqueKeysWithValues: try ScenarioFolder.load(CheckoutSet.scenarios(folder)).map { ($0.id, ScenarioCheck.today($0)) })
+        let copies = try ScenarioFolder.load(CheckoutSet.scenarios(folder))
+        let days = Dictionary(uniqueKeysWithValues: copies.map { ($0.id, ScenarioCheck.today($0)) })
+        let fills = Dictionary(uniqueKeysWithValues: copies.map { ($0.id, FieldCheck.fulfilment(asked: $0.site.autofillFields)) })
         if connection != nil, let differs = CheckoutSet.judgeDiffers(set.judge, from: models) {
             note("this judge isn't the one the set's passes ran: \(differs)")
         }
@@ -229,7 +232,7 @@ final class RejudgeEval: EvalReport {
                 if item.point == .checkoutSignal {
                     // Ready goes on to the phone only where the filler's check passes on the page.
                     line.decided = line.wentOn
-                    line.beforeTheAsk = Self.beforeTheAsk(pages[item.id], kind: Commitment.Kind(rawValue: item.kind.rawValue))
+                    line.beforeTheAsk = Self.beforeTheAsk(pages[item.id], fulfilment: fills[item.site] ?? [])
                     line.wentOn = line.wentOn && line.beforeTheAsk?.refusal == nil
                 }
                 let wentOn = line.wentOn

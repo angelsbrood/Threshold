@@ -70,7 +70,7 @@ public struct RunRoute: Sendable {
 
     /// The report's line: the site by its host, its kind and how sure, never the ask.
     @MainActor func report(_ run: RoomCheck) {
-        run.note("route: \(router) picked \(family.host) (\(family.kind.rawValue)) of \(sites) sites, p \(String(format: "%.2f", route.confidence)), "
+        run.note("route: \(router) picked \(family.host) of \(sites) sites, p \(String(format: "%.2f", route.confidence)), "
                  + "none p \(String(format: "%.2f", route.none)), in \(took.brief), \(requests) request\(requests == 1 ? "" : "s") through the local wire")
         run.note("     \(book)")
     }

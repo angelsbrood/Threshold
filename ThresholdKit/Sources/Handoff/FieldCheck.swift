@@ -12,12 +12,19 @@ public enum FieldCheck {
     /// (`CommitmentKinds.order`).
     public static let fulfilment: Set<AutofillField> = AutofillField.fulfilment
 
-    /// What a commitment of `kind` may be filled with (milestone 6 breadth; its kind's fill set
-    /// since milestone 7, B4): an order's delivery and payment (`fulfilment`), a booking's name
-    /// and contact, a message's nothing (sending it is the act, and the person's approval is all
-    /// it needs). A kind with no descriptor is filled with nothing.
-    public static func fulfilment(for kind: Commitment.Kind) -> Set<AutofillField> {
-        kind.descriptor?.fills ?? []
+    /// The field groups an autofill form splits a detail across: contact details (a name, an
+    /// email, a phone, each in its parts), an address, a card.
+    public static let groups: [Set<AutofillField>] = [AutofillField.contact, AutofillField.address, AutofillField.card]
+
+    /// What a site's commitment page may be filled with (milestone 9, A5: from the site, never a
+    /// kind of task): every group one of the fields it asks for (`asked`, its spec's) falls in,
+    /// so a form may split a name, a phone or an address into its parts. A site that asks for a
+    /// name and an email is filled with contact details alone; one that asks for nothing, such as
+    /// a message's, with nothing (sending it is the act, and the person's approval is all it
+    /// needs). A field outside every group, such as a date of birth, is never in it.
+    public static func fulfilment(asked: some Sequence<AutofillField>) -> Set<AutofillField> {
+        let asked = Set(asked)
+        return groups.filter { !$0.isDisjoint(with: asked) }.reduce(into: []) { $0.formUnion($1) }
     }
 
     /// The shortest side, in CSS pixels, of a control the filler fills (probe 5's rule A).
@@ -56,10 +63,11 @@ extension FormControl {
 }
 
 extension AuthorizationRequest {
-    /// A request for no field, for a showable commitment whose kind fills nothing (a message):
-    /// the person approves the act itself, and nothing is released.
+    /// A request for no field, for a showable commitment on a site whose page is filled with
+    /// nothing (a message's), which the filler marks (`approvalOnly`): the person approves the
+    /// act itself, and nothing is released.
     public var asksOnlyForApproval: Bool {
-        guard fields.isEmpty, let commitment, commitment.isShowable else { return false }
-        return FieldCheck.fulfilment(for: commitment.kind).isEmpty
+        guard approvalOnly, fields.isEmpty, let commitment, commitment.isShowable else { return false }
+        return true
     }
 }

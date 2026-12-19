@@ -197,7 +197,7 @@ struct HandoffWalk {
         let log = try HandoffLog(url: run.out.appending(path: "handoff-\(name).jsonl"))
         let mark = shop.records.count
         let started = ContinuousClock.now
-        let outcome = try await Filler(endpoint: DemoShop.endpoint, authorizer: stub, log: log).run(DevToolsBrowser(cdp))
+        let outcome = try await Filler(endpoint: DemoShop.endpoint, fulfilment: GroundFamily.shop.fills, authorizer: stub, log: log).run(DevToolsBrowser(cdp))
         let took = started.duration(to: .now)
         let stages = log.entries.map { "\($0.stage.rawValue)\($0.milliseconds.map { " \($0) ms" } ?? "")" }
         run.note("     \(name): the filler took \(took.brief): \(stages.joined(separator: ", "))")

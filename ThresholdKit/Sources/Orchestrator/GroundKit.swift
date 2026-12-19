@@ -11,6 +11,14 @@ import Synchronization
 /// spec; the stand-in's walk is the kit's walk to the commitment holding the facts the scenario
 /// expects (or, for a scenario that stops, to the one its site would hold); its signal is the
 /// threshold. A new domain needs a site's file here, not code (milestone 9, A2).
+extension KitSpec {
+    /// The autofill fields its commitment page asks for, sorted as an `AuthorizationRequest`
+    /// sorts them: its family's `asked`, whose groups are what the page may be filled with.
+    public var autofillFields: [AutofillField] {
+        Array(Set(fields.compactMap { AutofillField(rawValue: Kit.fieldName($0)) })).sorted { $0.rawValue < $1.rawValue }
+    }
+}
+
 extension GroundFamily {
     /// `spec`'s family, its stand-in walking to the facts `expect` holds, with `variant`'s failure
     /// met on the way. Refuses a kind of commitment the phone has no descriptor for, and a walk
@@ -39,7 +47,7 @@ extension GroundFamily {
         } catch {
             throw Refusal(description: "\(error)")
         }
-        let asked = Array(Set(spec.fields.compactMap { AutofillField(rawValue: Kit.fieldName($0)) })).sorted { $0.rawValue < $1.rawValue }
+        let asked = spec.autofillFields
         let review = spec.path(.review)
         // The commitment's path, by the parts the site lists: the last choice or entry before its
         // review, then the review.
@@ -75,6 +83,8 @@ extension GroundFamily {
             }
         }
         family.fromKit = true
+        family.commits = spec.review != nil
+        family.made = Set((spec.review?.made?.things ?? []).compactMap { ReleaseContentKind(rawValue: $0.kind.rawValue) })
         family.signsIn = spec.account != nil
         family.showtimes = spec.listsShowtimes
         family.catalog = [spec.name, spec.host] + spec.items.flatMap { item in [item.id, item.name] + (item.services ?? []).flatMap { [$0.id, $0.name] } }

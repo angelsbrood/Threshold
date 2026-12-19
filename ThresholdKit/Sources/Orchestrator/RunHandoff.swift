@@ -43,9 +43,9 @@ struct RunHandoff {
     /// signs. Without a showable one, nothing is filled or asked.
     var commitment: Commitment? { signal?.commitment }
     /// Whether the handoff takes a local frame: only where the screen shows the page, and only
-    /// for a kind that fills something in. A message fills nothing, so its screen doesn't change
-    /// and text recognition has nothing to look for.
-    var takesLocalFrame: Bool { room.rendersPages && !FieldCheck.fulfilment(for: commitment?.kind ?? .order).isEmpty }
+    /// on a site whose page is filled with something. A message's is filled with nothing, so its
+    /// screen doesn't change and text recognition has nothing to look for.
+    var takesLocalFrame: Bool { room.rendersPages && !endpoint.family.fills.isEmpty }
     /// The family's endpoint, which holds the session's commitment after the approval
     /// (2026-12-08), in-process, where the room can't reach, and records its confirmation.
     let endpoint: GroundEndpoint
@@ -162,8 +162,8 @@ struct RunHandoff {
         // only where the screen shows the page, and something is filled in.
         var frame: (@MainActor ([AutofillField]) async throws -> LocalFrames)?
         if takesLocalFrame { frame = { @MainActor fields in try await localFrame(fields, browser) } }
-        let filler = Filler(endpoint: endpoint.origin, commitment: commitment, authorizer: witness, log: log,
-                            hold: { [endpoint] in endpoint.hold(session: session) ?? Commitment(kind: commitment.kind) },
+        let filler = Filler(endpoint: endpoint.origin, commitment: commitment, fulfilment: endpoint.family.fills, authorizer: witness, log: log,
+                            hold: { [endpoint] in endpoint.hold(session: session) ?? Commitment(facts: []) },
                             localFrame: frame)
         switch try await filler.run(browser) {
         case .refused(let refusal):

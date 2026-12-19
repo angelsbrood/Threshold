@@ -548,19 +548,23 @@ struct RunJudgmentTests {
         #expect(JudgeInputScreen(lines: ["How many: 2"], released: ["2"]).passed && JudgeInputScreen(lines: ["How many: 2"], released: ["2"]).values == 0)
     }
 
-    @Test("The kinds Threshold fills after Face ID: a visit's phone, note and attachment, an order's name and email; never a field the kind won't fill, so a date of birth stays asked for (C6, the planner's (c))")
+    @Test("The kinds Threshold fills after Face ID: a visit's phone, note and attachment, an order's name and email; never a field the site's page isn't filled with, so a date of birth stays asked for (C6, the planner's (c); the site's since milestone 9, A5)")
     func theFilledKinds() throws {
-        let visit = try #require(Commitment.Kind.visit.descriptor), order = try #require(Commitment.Kind.order.descriptor)
-        #expect(FilledKind(.details, field: .tel, for: visit) == .phone && FilledKind(.details, field: .telNational, for: visit) == .phone)
-        #expect(FilledKind(.note, field: nil, for: visit) == .note && FilledKind(.attachment, field: nil, for: visit) == .attachment)
-        #expect(FilledKind(.details, field: .name, for: order) == .name && FilledKind(.details, field: .email, for: order) == .email)
-        #expect(FilledKind(.details, field: .ccNumber, for: order) == .card && FilledKind(.details, field: .ccName, for: order) == .card)
-        #expect(FilledKind(.details, field: .postalCode, for: order) == .address)
-        // What the kind won't fill is never told as filled: a date of birth, a visit's card, an order's note or attachment.
-        #expect(FilledKind(.details, field: .bday, for: visit) == nil && FilledKind(.details, field: .bday, for: order) == nil)
-        #expect(FilledKind(.details, field: .ccNumber, for: visit) == nil && FilledKind(.details, field: .postalCode, for: visit) == nil)
-        #expect(FilledKind(.note, field: nil, for: order) == nil && FilledKind(.attachment, field: nil, for: order) == nil)
-        #expect(FilledKind(.details, field: nil, for: visit) == nil && FilledKind(.choice, field: nil, for: visit) == nil && FilledKind(.signIn, field: .username, for: visit) == nil)
+        struct Site { var fills: Set<AutofillField>; var made: Set<ReleaseContentKind> }
+        let visit = Site(fills: FieldCheck.fulfilment(asked: [.tel]), made: [.note, .summary]), order = Site(fills: FieldCheck.fulfilment, made: [])
+        func filled(_ handler: OutlineHandlers.Kind, field: AutofillField?, for site: Site) -> FilledKind? {
+            FilledKind(handler, field: field, fills: site.fills, made: site.made)
+        }
+        #expect(filled(.details, field: .tel, for: visit) == .phone && filled(.details, field: .telNational, for: visit) == .phone)
+        #expect(filled(.note, field: nil, for: visit) == .note && filled(.attachment, field: nil, for: visit) == .attachment)
+        #expect(filled(.details, field: .name, for: order) == .name && filled(.details, field: .email, for: order) == .email)
+        #expect(filled(.details, field: .ccNumber, for: order) == .card && filled(.details, field: .ccName, for: order) == .card)
+        #expect(filled(.details, field: .postalCode, for: order) == .address)
+        // What the page isn't filled with is never told as filled: a date of birth, a visit's card, an order's note or attachment.
+        #expect(filled(.details, field: .bday, for: visit) == nil && filled(.details, field: .bday, for: order) == nil)
+        #expect(filled(.details, field: .ccNumber, for: visit) == nil && filled(.details, field: .postalCode, for: visit) == nil)
+        #expect(filled(.note, field: nil, for: order) == nil && filled(.attachment, field: nil, for: order) == nil)
+        #expect(filled(.details, field: nil, for: visit) == nil && filled(.choice, field: nil, for: visit) == nil && filled(.signIn, field: .username, for: visit) == nil)
         #expect(FilledKind.line([]) == nil)
         #expect(FilledKind.line([.attachment, .phone, .note]) == "On this page, after the person's Face ID, Threshold fills in their phone number, a note and an attachment, and nothing else.")
         #expect(FilledKind.line([.email, .name]) == "On this page, after the person's Face ID, Threshold fills in their name and their email address, and nothing else.")

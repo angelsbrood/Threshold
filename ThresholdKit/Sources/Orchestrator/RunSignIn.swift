@@ -55,11 +55,12 @@ final class RunSignIn {
     static let standIn = SyntheticHousehold.clinicSignIn
 
     /// What the phone's sheet shows and the release signs: the site, and what Threshold
-    /// chooses there for the task, when known.
+    /// chooses there for the task, when known, as facts the site sets (milestone 9, A5: no kind;
+    /// a sign-in is told by its fields, `AutofillField.isSignIn`).
     var commitment: Commitment {
-        var parts = [Commitment.Part(Commitment.Role.at, .party(site))]
-        if let choices { parts.append(Commitment.Part(Commitment.Role.subject, .text(choices))) }
-        return Commitment(kind: .signIn, parts: parts)
+        var facts = [Fact("Site", .party(site), origin: .site)]
+        if let choices { facts.append(Fact("On this task", .text(choices), origin: .site)) }
+        return Commitment(facts: facts)
     }
 
     /// The sign-in handler's decider: the values of `fields`, released for `origin` alone, or nil

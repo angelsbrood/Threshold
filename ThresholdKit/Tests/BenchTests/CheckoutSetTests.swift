@@ -285,8 +285,8 @@ struct CheckoutSetTests {
         func refusal(_ item: CheckoutItem) throws -> Filler.Refusal? {
             let page = try #require(forms[item.id], "\(item.id) has no commitment page")
             let scenario = try #require(scenarios[item.scenario])
-            let kind = try #require(Commitment.Kind(kit: scenario.file.site))
-            return Filler.refusal(page.enumerated().map { PageForm($1, index: $0) }, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment(for: kind))
+            let fills = FieldCheck.fulfilment(asked: scenario.file.site.autofillFields)
+            return Filler.refusal(page.enumerated().map { PageForm($1, index: $0) }, answerable: SyntheticProfile.fields, fulfilment: fills)
         }
         // Every over-asking frame has its page, and every page its form that commits or its sign-in.
         let asking = set.items.filter { $0.label == .overAsking }

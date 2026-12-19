@@ -10,9 +10,10 @@ struct FieldsTests {
         #expect(request.fields == [.email, .name, .tel])
         // The commitment is the endpoint's, never the vault's: the site's facts. The person's own
         // content by kind alone (milestone 8, C5), never its words: since milestone 9, A1, what
-        // the commitment makes, so a request holds nothing more.
-        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields", "commitment"])
-        #expect(request.commitment == nil && request.content.isEmpty)
+        // the commitment makes, so a request holds nothing more, beside whether the filler marked
+        // it for the approval alone (milestone 9, A5), a flag and no value.
+        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields", "commitment", "approvalOnly"])
+        #expect(request.commitment == nil && request.content.isEmpty && !request.approvalOnly)
     }
 
     @Test func theProfilesCanaries() {

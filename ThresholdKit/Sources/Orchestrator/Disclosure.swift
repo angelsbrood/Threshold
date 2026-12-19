@@ -48,7 +48,8 @@ public struct DisclosureParty: Codable, Equatable, Sendable {
     public var briefed = false
     public var entries: [UUID] = []
     public var kept = 0
-    /// The fields released to it, by name, and the commitment's kind.
+    /// The fields released to it, by name, and the commitment a release to it signed: its
+    /// action, where the site names one, else "commitment" (milestone 9, A5: no kind).
     public var fields: [String] = []
     public var commitment: String?
     /// The frames an agent was sent.

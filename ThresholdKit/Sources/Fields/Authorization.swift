@@ -17,11 +17,16 @@ public struct AuthorizationRequest: Sendable, Equatable {
     public var content: [ReleaseContentKind] {
         Set(commitment?.made.map(\.made) ?? []).sorted()
     }
+    /// Whether the site's page is filled with nothing, so the person approves the act alone
+    /// (milestone 9, A5): marked by the filler, whose fill set is the site's, and only then may
+    /// the request name no field (`asksOnlyForApproval`).
+    public let approvalOnly: Bool
 
-    public init(endpoint: String, fields: some Sequence<AutofillField>, commitment: Commitment? = nil) {
+    public init(endpoint: String, fields: some Sequence<AutofillField>, commitment: Commitment? = nil, approvalOnly: Bool = false) {
         self.endpoint = endpoint
         self.fields = Set(fields).sorted()
         self.commitment = commitment
+        self.approvalOnly = approvalOnly
     }
 }
 

@@ -477,9 +477,9 @@ public enum Orchestrator {
         }
         // The task's family, from the ground: its kind is the local layer's register.
         let family = try options.ground.family(options.family)
-        // A kind that carries the person's own content on an outline (C5, a visit) chooses its
-        // time outside the journal's hours to avoid: asked when the phone offers Health.
-        if options.outline != nil, family.kind.descriptor?.content?.isEmpty == false { options.healthHours = true }
+        // A site whose page carries the person's own content, on an outline (C5, a visit), chooses
+        // its time outside the journal's hours to avoid: asked when the phone offers Health.
+        if options.outline != nil, !family.made.isEmpty { options.healthHours = true }
         guard let register = Register.of(family.kind) else {
             throw Refusal(description: "\(family.kind.article) has no register of words for the local layer")
         }
@@ -521,7 +521,7 @@ public enum Orchestrator {
         // A cinema's (C6) is its own: the shop's register stays as milestone 5 measured it.
         let byCode = options.outline != nil ? register.outlinedBrief ?? (family.showtimes ? RunShowtimes.brief : nil) : nil
         if byCode != nil, layer == nil {
-            throw Refusal(description: "\(family.kind.article) on an outline needs the local layer: its brief is by code and its judge is the layer's")
+            throw Refusal(description: "a site on an outline needs the local layer: its brief is by code and its judge is the layer's")
         }
         if let layer {
             // A refused brief from facts: which left-out facts it held, and where, by label (the run's report).
@@ -837,23 +837,23 @@ public enum Orchestrator {
             // a brief by code names none of it. The count is Threshold's (the tickets, by the local
             // layer from the ask), and the order's count at the signal is checked against it; a
             // showing is told from the cinema's own record. The provider gets none of it.
-            // The kinds of field the handoff fills after Face ID, only those the commitment's kind
-            // fills, are kept with a kept frame for C6's offline rejudge (the planner's (c)); the
+            // The kinds of field the handoff fills after Face ID, only those the site's page is
+            // filled with, are kept with a kept frame for C6's offline rejudge (the planner's (c)); the
             // judge isn't told them.
             if let judging = judgment, outlineDeciders != nil {
-                let kit = endpoint.kit, descriptor = family.kind.descriptor
+                let kit = endpoint.kit, fills = family.fills, made = family.made
                 judging.keepJudged = options.outline?.keepJudged
                 outlineDeciders = outlineDeciders?.reportingDecisions(typed: { choice, index in kit.flatMap { RunShowtimes.decided(choice, index, site: $0) } },
                                                                       handedOff: { kind, field in
-                    if let descriptor, let filled = FilledKind(kind, field: field, for: descriptor) { judging.fill(filled) }
+                    if let filled = FilledKind(kind, field: field, fills: fills, made: made) { judging.fill(filled) }
                 }) {
                     judging.decide($0)
                 }
             }
             defer { judgment?.close() }
             var expectation = options.expectation
-            // A kind that commits to nothing ends answered, unless the scenario stops.
-            if expectation.kit == nil, family.kind.descriptor?.commits == false { expectation.kit = .answered }
+            // A site with no commitment page ends answered, unless the scenario stops.
+            if expectation.kit == nil, !family.commits { expectation.kit = .answered }
 
             do {
                 let checked = try await RoomCheck.run("run", out: out, host: family.host, rooms: rooms, beforeDelete: { room in

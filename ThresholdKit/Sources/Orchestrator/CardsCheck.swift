@@ -109,14 +109,13 @@ public enum CardsCheck {
         // confirmed, whatever its kind.
         let confirming = releases.filter { $0.commitment?.description == confirmed.commitment }
         let release = confirming.count == 1 ? confirming.first : releases.last
-        let kind = release?.commitment?.kind.rawValue ?? "commitment"
         verdict.check(card.state == .completed && card.result == recorded,
                       "the card is \(card.state.rawValue), with the reference the \(confirmed.family) site's record holds")
         let withFaceID = releases.filter(\.faceID).count
         verdict.check(!releases.isEmpty && withFaceID == releases.count,
                       "the card holds \(releases.count) release\(releases.count == 1 ? "" : "s"), \(withFaceID) with Face ID")
         verdict.check(confirming.count == 1,
-                      "the card's \(kind) is the one the site's records confirmed\(confirming.count > 1 ? ", in \(confirming.count) releases" : ""): \(confirmed.commitment)")
+                      "the card's commitment is the one the site's records confirmed\(confirming.count > 1 ? ", in \(confirming.count) releases" : ""): \(confirmed.commitment)")
         let sentTo = release.flatMap { URL(string: $0.endpoint)?.host() }
         verdict.check(sentTo != nil && sentTo == host, "the card's release went to \(sentTo ?? "no host"), the site the run opened (\(host ?? "none named"))")
         return verdict

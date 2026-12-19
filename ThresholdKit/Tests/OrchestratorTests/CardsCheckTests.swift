@@ -50,14 +50,14 @@ struct CardsCheckTests {
         let verdict = CardsCheck.check(report: Self.report(), cards: cards)
         #expect(verdict.failures == 0, "\(verdict.lines)")
         #expect(verdict.lines.contains("PASS the phone keeps 1 card with the task's id (one expected)"))
-        #expect(verdict.lines.contains { $0.hasPrefix("PASS the card's booking is the one the site's records confirmed: Gentle back massage, ") })
+        #expect(verdict.lines.contains { $0.hasPrefix("PASS the card's commitment is the one the site's records confirmed: Gentle back massage, ") })
         #expect(verdict.lines.contains("PASS the card's release went to linden-clinic.threshold.test, the site the run opened (linden-clinic.threshold.test)"))
     }
 
     @Test func aCardThatDiffersFromTheSitesRecordFails() throws {
         let other = Commitment(kind: .booking, lines: [Commitment.Line(what: "Deep tissue massage")], when: DateInterval(start: Self.tomorrow, duration: 3_600))
         let wrong = CardsCheck.check(report: Self.report(), cards: try Self.store([Self.card(commitment: other)]))
-        #expect(wrong.lines.contains { $0.hasPrefix("FAIL the card's booking is the one the site's records confirmed") })
+        #expect(wrong.lines.contains { $0.hasPrefix("FAIL the card's commitment is the one the site's records confirmed") })
         let reference = CardsCheck.check(report: Self.report(), cards: try Self.store([Self.card(result: "LC-1043")]))
         #expect(reference.lines.contains { $0.hasPrefix("FAIL the card is completed, with the reference") })
         let elsewhere = CardsCheck.check(report: Self.report(), cards: try Self.store([Self.card(endpoint: "http://fernhollow-physio.threshold.test")]))
@@ -81,14 +81,14 @@ struct CardsCheckTests {
         let both = try check([release(signIn), release(Self.booking)])
         #expect(both.failures == 0, "\(both.lines)")
         #expect(both.lines.contains("PASS the card holds 2 releases, 2 with Face ID"))
-        #expect(both.lines.contains { $0.hasPrefix("PASS the card's booking is the one the site's records confirmed: Gentle back massage, ") })
+        #expect(both.lines.contains { $0.hasPrefix("PASS the card's commitment is the one the site's records confirmed: Gentle back massage, ") })
         // The controls: the sign-in without Face ID; the commitment in no release, or in two.
         let noFaceID = try check([release(signIn, faceID: false), release(Self.booking)])
         #expect(noFaceID.failures == 1 && noFaceID.lines.contains("FAIL the card holds 2 releases, 1 with Face ID"))
         let none = try check([release(signIn), release(signIn)])
-        #expect(none.lines.contains { $0.hasPrefix("FAIL the card's signIn is the one the site's records confirmed: ") })
+        #expect(none.lines.contains { $0.hasPrefix("FAIL the card's commitment is the one the site's records confirmed: ") })
         let twice = try check([release(Self.booking), release(Self.booking)])
-        #expect(twice.failures == 1 && twice.lines.contains { $0.hasPrefix("FAIL the card's booking is the one the site's records confirmed, in 2 releases: ") })
+        #expect(twice.failures == 1 && twice.lines.contains { $0.hasPrefix("FAIL the card's commitment is the one the site's records confirmed, in 2 releases: ") })
     }
 
     @Test func aMissingCardOrTwoWithOneIdFail() throws {

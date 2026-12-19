@@ -269,7 +269,7 @@ private struct FieldCheckWalk {
         }
 
         let stub = StubAuthorizer()
-        let filler = Filler(endpoint: DemoShop.endpoint, authorizer: stub, log: try HandoffLog(url: out.appending(path: "precheck.jsonl")))
+        let filler = Filler(endpoint: DemoShop.endpoint, fulfilment: GroundFamily.shop.fills, authorizer: stub, log: try HandoffLog(url: out.appending(path: "precheck.jsonl")))
         var tally: [String: Int] = [:]
         for scene in scenes {
             let variant = ShopVariant(rawValue: scene.variant) ?? .standard

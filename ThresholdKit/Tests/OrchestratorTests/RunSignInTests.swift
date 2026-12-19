@@ -29,7 +29,9 @@ struct RunSignInTests {
         let signIn = RunSignIn(origin: Self.origin, site: "Ferrowyn Clinic", choices: "a time") { request in
             try stub.authorizeSignIn(request, entry: RunSignIn.standIn, values: [.username: "u@example.test", .currentPassword: "p w"])
         }
-        #expect(signIn.commitment.kind == .signIn && signIn.commitment.isShowable)
+        // Facts the site sets, no kind (milestone 9, A5): the site and what Threshold chooses there.
+        #expect(signIn.commitment.facts == [Fact("Site", .party("Ferrowyn Clinic"), origin: .site), Fact("On this task", .text("a time"), origin: .site)])
+        #expect(signIn.commitment.isShowable && signIn.commitment.made.isEmpty)
         let credential = try #require(try await signIn.credential(origin: Self.origin, fields: [.username, .currentPassword]))
         #expect(credential.values == [.username: "u@example.test", .currentPassword: "p w"])
         #expect(signIn.approvals.count == 1 && signIn.approvals[0].fields == [.currentPassword, .username] && signIn.approvals[0].endpoint == Self.origin)
