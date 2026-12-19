@@ -2,6 +2,7 @@ import Fields
 import Foundation
 import Local
 import MockKit
+import Outlined
 import Testing
 @testable import Orchestrator
 
@@ -195,6 +196,65 @@ struct ActAndOfferingTests {
         let item = try #require(theatre.items.dropFirst().first)
         #expect(RunRule.picks(["day=2026-12-17", item.id, "Seat=Stalls"], site: theatre) == [RuleCheck.Pick(item: item.name, source: .person)])
         #expect(RunRule.picks([item.id], site: nil).isEmpty)
+    }
+
+    @Test("A row typed from the page that carries an item's id stands by the local layer's sourced pick; a row without one stops, one path by id (the planner, 2026-12-18, after track C's C3)")
+    func thePageTypedPick() async throws {
+        // Track C's fixture: the cinema, where a film shown more than once shares its name among items.
+        let (spec, _) = try RunShowtimesTests.scenario()
+        func sharing(_ name: String) -> Int { spec.items.filter { Rule.folded($0.name) == Rule.folded(name) }.count }
+        let unique = spec.items.filter { sharing($0.name) == 1 }
+        let item = try #require(unique.first), other = try #require(unique.dropFirst().first)
+        let shown = try #require(spec.items.first { sharing($0.name) > 1 })
+        let names = spec.items.map(\.name)
+        // The rows as track C types them from the page: the item's id when its name is exactly one item's.
+        let typed = RunShowtimes.SourcedPick(id: RunShowtimes.item(named: " " + item.name.uppercased(), in: spec), source: .ask)
+        let untyped = RunShowtimes.SourcedPick(id: RunShowtimes.item(named: shown.name, in: spec), source: .decided("Film"))
+        #expect(typed.id == item.id && untyped.id == nil)
+        let picks = RunRule.picks([], sourced: [typed], site: spec)
+        #expect(picks == [RuleCheck.Pick(item: item.name, source: .ask)])
+        let stands = try await RuleCheck.check([Self.two], needed: [0], held: Self.seats(item.name), offerings: [0], items: names, picks: picks, pairer: Naming())
+        #expect(stands.holds && stands.byPick == [0] && stands.unpairedOfferings == nil, "\(String(describing: stands.failure))")
+        // A row without an item's id is none: the item chosen stops as an offering nothing decided names.
+        #expect(RunRule.picks([], sourced: [untyped], site: spec).isEmpty)
+        let stops = try await RuleCheck.check([Self.two], needed: [0], held: Self.seats(shown.name), offerings: [0], items: names,
+                                              picks: RunRule.picks([], sourced: [untyped], site: spec), pairer: Naming())
+        #expect(stops.failure == .offering(label: "Item") && stops.byPick == nil)
+        // The page holds another item than the one picked: it stops.
+        let swapped = try await RuleCheck.check([Self.two], needed: [0], held: Self.seats(other.name), offerings: [0], items: names, picks: picks, pairer: Naming())
+        #expect(swapped.failure == .offering(label: "Item") && swapped.byPick == nil)
+        // By id only: a form answer's id is none; a decided fact's pick names its source; the person's come first.
+        let answer = RunShowtimes.SourcedPick(id: RunShowtimes.answerID("q1", item.name), source: .ask)
+        let decided = RunShowtimes.SourcedPick(id: other.id, source: .decided("Film"))
+        #expect(RunRule.picks([item.id], sourced: [answer, decided, untyped], site: spec)
+                == [RuleCheck.Pick(item: item.name, source: .person), RuleCheck.Pick(item: other.name, source: .decided)])
+        #expect(RunRule.picks([], sourced: [typed], site: nil).isEmpty)
+    }
+
+    @Test("The rule reads the local layer's pick as track C's RunShowtimes records it: a row typed from the page with one item's name stands by pick; one with a shared name is none")
+    func theRecordedLocalPick() async throws {
+        let (served, folder) = try RunShowtimesTests.served()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let site = served.site, spec = site.spec
+        func sharing(_ name: String) -> Int { spec.items.filter { Rule.folded($0.name) == Rule.folded(name) }.count }
+        let item = try #require(spec.items.first { sharing($0.name) == 1 })
+        let shown = try #require(spec.items.first { sharing($0.name) > 1 })
+        // A choice of items typed from the page (no links), the local layer picking the second from the ask.
+        func recorded(_ second: String) async throws -> RunShowtimes {
+            let choice = OutlineHandlers.Choice(kind: .choice, options: [shown.name, second, "Gift card"], whens: [nil, nil, nil], heading: "Film")
+            let local = RunChooser((chooser: SourcedPickTests.Fixed(SourcedPickTests.second(source: 0, of: 1)), wire: nil))
+            let made = RunShowtimes(chooser: ScriptedPhoneChooser(picks: [], now: RunShowtimesTests.today), site: site, task: "Two seats tonight")
+            #expect(try await made.wrapping { try await local.pick(ask: "Two seats tonight", $0) }(choice) == OutlineHandlers.Pick(index: 1, by: .localLayer, source: .ask))
+            return made
+        }
+        let named = try await recorded(item.name)
+        #expect(RunRule.picks(from: named, site: spec) == [RuleCheck.Pick(item: item.name, source: .ask)])
+        let stands = try await RuleCheck.check([Self.two], needed: [0], held: Self.seats(item.name), offerings: [0], items: spec.items.map(\.name),
+                                               picks: RunRule.picks(from: named, site: spec), pairer: Naming())
+        #expect(stands.holds && stands.byPick == [0], "\(String(describing: stands.failure))")
+        let shared = try await recorded(shown.name)
+        #expect(shared.sourcedPicks.count == 1 && RunRule.picks(from: shared, site: spec).isEmpty)
+        #expect(RunRule.picks(from: nil, site: spec).isEmpty)
     }
 
     @Test("The stop card names no act: \"Act\" isn't a label in the person's terms; a paired fact that fails by code names its label and relation (track C, 2026-12-18)")

@@ -827,9 +827,10 @@ public enum Orchestrator {
                                            today: options.today ?? startedAt)
                 if let facts = layer.facts, brief.factsDecided {
                     judgment?.rule = RunRule(decided: brief.decided, needed: brief.needed, carried: brief.carried, dropped: brief.droppedFacts, pairer: facts.pairer, site: endpoint.kit?.spec)
-                    // The person's picks of an item on the phone, read when the signal comes (the planner, 2026-12-18).
+                    // The run's picks of an item, read when the signal comes (the planner, 2026-12-18): the
+                    // person's on the phone, and the local layer's sourced ones on an outline (track C's C3).
                     let spec = endpoint.kit?.spec
-                    judgment?.rule?.picks = { [showtimes] in RunRule.picks(showtimes?.otherPicks ?? [], site: spec) }
+                    judgment?.rule?.picks = { [showtimes] in RunRule.picks(from: showtimes, site: spec) }
                 }
             }
             // On an outlined site what the handlers decide goes to the judge with the brief (C6):

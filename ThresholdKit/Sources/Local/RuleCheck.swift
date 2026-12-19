@@ -266,7 +266,9 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// site's record names it, and who picked it. A pick with no source is none: it goes to the
     /// person. A sourced pick of the local chooser at the brief is a decided fact already.
     public struct Pick: Sendable, Equatable {
-        public enum Source: String, Sendable, Equatable { case person }
+        /// What the pick follows from: the person, on the phone; or the local layer's pick on an
+        /// outline that names its source, the ask or a decided fact (track C's C3, 2026-12-18).
+        public enum Source: String, Sendable, Equatable { case person, ask, decided }
         public var item: String
         public var source: Source?
         public init(item: String, source: Source?) {

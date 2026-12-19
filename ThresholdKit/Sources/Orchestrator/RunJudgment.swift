@@ -678,14 +678,34 @@ struct RunRule {
     /// run's site isn't a kit's.
     var site: KitSpec? = nil
     /// The run's recorded picks of an item when the signal comes (the planner, 2026-12-18): the
-    /// person's on the phone. None by default.
+    /// person's on the phone, and the local layer's sourced ones on an outline. None by default.
     var picks: @MainActor () -> [RuleCheck.Pick] = { [] }
 
-    /// The person's picks on the phone that are the site's items, by its own item ids, named as
-    /// its record names them (track C, 2026-12-18): a time's or a form answer's id is none.
-    static func picks(_ ids: [String], site: KitSpec?) -> [RuleCheck.Pick] {
+    /// The run's picks that are the site's items, by its own item ids, named as its record names
+    /// them (track C, 2026-12-18): the person's on the phone, then the local layer's on an outline
+    /// that name what they follow from (`RunShowtimes.sourcedPicks`). One path, by id: a time's id,
+    /// a form answer's or none is none. A row typed from the page carries an item's id only when
+    /// its name is exactly one item's after folding (track C's side, the planner, 2026-12-18).
+    static func picks(_ ids: [String], sourced: [RunShowtimes.SourcedPick] = [], site: KitSpec?) -> [RuleCheck.Pick] {
         guard let site else { return [] }
-        return ids.compactMap { id in site.items.first { $0.id == id }.map { RuleCheck.Pick(item: $0.name, source: .person) } }
+        func named(_ id: String?) -> String? { id.flatMap { id in site.items.first { $0.id == id }?.name } }
+        let person = ids.compactMap { named($0).map { RuleCheck.Pick(item: $0, source: .person) } }
+        let local = sourced.compactMap { pick in
+            named(pick.id).map { item in
+                switch pick.source {
+                case .ask: RuleCheck.Pick(item: item, source: .ask)
+                case .decided: RuleCheck.Pick(item: item, source: .decided)
+                }
+            }
+        }
+        return person + local
+    }
+
+    /// The run's picks from what `showtimes` recorded when the signal comes: the person's and the
+    /// local layer's sourced ones, by id (`picks(_:sourced:site:)`).
+    @MainActor
+    static func picks(from showtimes: RunShowtimes?, site: KitSpec?) -> [RuleCheck.Pick] {
+        picks(showtimes?.otherPicks ?? [], sourced: showtimes?.sourcedPicks ?? [], site: site)
     }
 
     /// Why it didn't hold, in the report's words: a label and a relation (the plan's B4), never a
