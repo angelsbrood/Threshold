@@ -49,7 +49,7 @@ private func selected(_ field: AutofillField, _ control: FormControl) -> String?
 
 struct FieldPlanTests {
     @Test func theStandardCheckout() {
-        let plan = FieldPlan(controls: standardCheckout, answerable: SyntheticProfile.fields)
+        let plan = FieldPlan(controls: standardCheckout, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
         #expect(plan.entries.map(\.control.id) == standardCheckout.map(\.id))
         #expect(plan.skipped.isEmpty)
         #expect(plan.fields == standardFields)
@@ -59,7 +59,7 @@ struct FieldPlanTests {
     }
 
     @Test func profileValuesNoFormAsksForAreNeverPlanned() {
-        let plan = FieldPlan(controls: standardCheckout, answerable: SyntheticProfile.fields)
+        let plan = FieldPlan(controls: standardCheckout, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
         let request = plan.request(endpoint: "http://shop.threshold.test")
         for unasked: AutofillField in [.organization, .bday, .givenName, .familyName, .ccType, .addressLevel2, .telNational] {
             #expect(!request.fields.contains(unasked))
@@ -74,7 +74,7 @@ struct FieldPlanTests {
             FormControl(id: "f2", type: "email", autocomplete: "email", required: true),
             FormControl(id: "f9", type: "text", autocomplete: "section-ship shipping street-address"),
         ]
-        let plan = FieldPlan(controls: controls, answerable: SyntheticProfile.fields)
+        let plan = FieldPlan(controls: controls, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
         #expect(plan.entries.map(\.control.id) == ["f7", "f2", "f9"])
         #expect(plan.skipped == [FieldPlan.Skip(control: controls[1], reason: .notAField(.absent))])
         #expect(plan.fields == [.ccNumber, .email, .streetAddress])
@@ -86,14 +86,14 @@ struct FieldPlanTests {
             FormControl(id: "ship", type: "text", autocomplete: "shipping postal-code"),
             FormControl(id: "bill", type: "text", autocomplete: "billing postal-code"),
         ]
-        let plan = FieldPlan(controls: controls, answerable: SyntheticProfile.fields)
+        let plan = FieldPlan(controls: controls, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
         #expect(plan.entries.count == 2)
         #expect(plan.fields == [.postalCode])
     }
 
     @Test func hiddenInputsAreNeverFilledAndNeverBlock() {
         let hidden = FormControl(id: "h", type: "hidden", autocomplete: "transaction-currency", required: true)
-        let plan = FieldPlan(controls: standardCheckout + [hidden], answerable: SyntheticProfile.fields)
+        let plan = FieldPlan(controls: standardCheckout + [hidden], answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
         #expect(plan.skipped == [FieldPlan.Skip(control: hidden, reason: .hidden)])
         #expect(plan.fields == standardFields)
         #expect(plan.canSubmit)
@@ -101,7 +101,7 @@ struct FieldPlanTests {
 
     @Test func aRequiredFieldTheProfileCantAnswerBlocksTheSubmit() {
         let line2 = FormControl(id: "line2", type: "text", autocomplete: "address-line2", required: true)
-        let plan = FieldPlan(controls: standardCheckout + [line2], answerable: SyntheticProfile.fields)
+        let plan = FieldPlan(controls: standardCheckout + [line2], answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
         #expect(plan.unanswered == [.addressLine2])
         #expect(plan.blocking == [FieldPlan.Skip(control: line2, reason: .noProfileValue(.addressLine2))])
         #expect(!plan.canSubmit)
@@ -110,7 +110,7 @@ struct FieldPlanTests {
 
     @Test func anOptionalFieldTheProfileCantAnswerIsListedButDoesntBlock() {
         let line2 = FormControl(id: "line2", type: "text", autocomplete: "address-line2")
-        let plan = FieldPlan(controls: standardCheckout + [line2], answerable: SyntheticProfile.fields)
+        let plan = FieldPlan(controls: standardCheckout + [line2], answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
         #expect(plan.unanswered == [.addressLine2])
         #expect(plan.blocking.isEmpty)
         #expect(plan.canSubmit)
@@ -121,14 +121,14 @@ struct FieldPlanTests {
         let off = FormControl(id: "b", type: "text", autocomplete: "off", required: true)
         let on = FormControl(id: "c", type: "text", autocomplete: "on", required: true)
         let terms = FormControl(id: "d", type: "checkbox", autocomplete: "name", required: true)
-        let plan = FieldPlan(controls: [untokened, off, on, terms], answerable: SyntheticProfile.fields)
+        let plan = FieldPlan(controls: [untokened, off, on, terms], answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
         #expect(plan.entries.isEmpty)
         #expect(plan.blocking.map(\.reason) == [.notAField(.absent), .off, .on, .holdsNoValue(type: "checkbox")])
         #expect(!plan.canSubmit)
     }
 
     @Test func onlyTheAnswerableFieldsArePlanned() {
-        let plan = FieldPlan(controls: standardCheckout, answerable: [.name, .email])
+        let plan = FieldPlan(controls: standardCheckout, answerable: [.name, .email], fulfilment: FieldCheck.fulfilment)
         #expect(plan.fields == [.email, .name])
         #expect(plan.unanswered == [.ccCSC, .ccExp, .ccName, .ccNumber, .country, .postalCode, .streetAddress, .tel])
         #expect(!plan.canSubmit)
@@ -136,7 +136,7 @@ struct FieldPlanTests {
 
     @MainActor
     @Test func fillsTheStandardCheckout() async throws {
-        let plan = FieldPlan(controls: standardCheckout, answerable: SyntheticProfile.fields)
+        let plan = FieldPlan(controls: standardCheckout, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
         let fills = try plan.fills(from: try await release(plan.fields))
         #expect(fills.map(\.control.id) == standardCheckout.map(\.id))
         #expect(fills.map(revealed) == [
@@ -148,7 +148,7 @@ struct FieldPlanTests {
 
     @MainActor
     @Test func aFieldNotReleasedIsRefusedAndNothingIsFilled() async throws {
-        let plan = FieldPlan(controls: standardCheckout, answerable: SyntheticProfile.fields)
+        let plan = FieldPlan(controls: standardCheckout, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
         let partial = try await release([.name, .email])
         let thrown = #expect(throws: FillRefusals.self) { try plan.fills(from: partial) }
         #expect(thrown?.refusals.map(\.field) == [.tel, .streetAddress, .postalCode, .country, .ccName, .ccNumber, .ccExp, .ccCSC])
@@ -157,7 +157,7 @@ struct FieldPlanTests {
 
     @MainActor
     @Test func aClearedReleaseFillsNothing() async throws {
-        let plan = FieldPlan(controls: standardCheckout, answerable: SyntheticProfile.fields)
+        let plan = FieldPlan(controls: standardCheckout, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
         let released = try await release(plan.fields)
         released.clear()
         let thrown = #expect(throws: FillRefusals.self) { try plan.fills(from: released) }
@@ -167,7 +167,7 @@ struct FieldPlanTests {
     @MainActor
     @Test func oneControlThatCantTakeItsValueStopsTheWholeFill() async throws {
         let tight = FormControl(id: "postal", type: "text", autocomplete: "postal-code", maxLength: 3)
-        let plan = FieldPlan(controls: standardCheckout + [tight], answerable: SyntheticProfile.fields)
+        let plan = FieldPlan(controls: standardCheckout + [tight], answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
         let released = try await release(plan.fields)
         let thrown = #expect(throws: FillRefusals.self) { try plan.fills(from: released) }
         #expect(thrown?.refusals == [FillRefusals.Refusal(control: tight, field: .postalCode, reason: .tooLong(limit: 3))])
@@ -243,7 +243,7 @@ struct FieldPlanTests {
 
     @MainActor
     @Test func aFillNeverPrintsItsValue() async throws {
-        let plan = FieldPlan(controls: standardCheckout, answerable: SyntheticProfile.fields)
+        let plan = FieldPlan(controls: standardCheckout, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
         let fills = try plan.fills(from: try await release(plan.fields))
         var dumped = ""
         dump(fills, to: &dumped)

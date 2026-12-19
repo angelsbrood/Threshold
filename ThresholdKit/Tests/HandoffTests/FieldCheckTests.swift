@@ -24,12 +24,12 @@ struct FieldCheckTests {
     func beyondTheSet() {
         let optional = FormControl(id: "b", type: "date", autocomplete: "bday")
         let required = FormControl(id: "t", type: "text", autocomplete: "section-x billing organization", required: true)
-        let plan = FieldPlan(controls: standardCheckout + [optional, required], answerable: SyntheticProfile.fields)
+        let plan = FieldPlan(controls: standardCheckout + [optional, required], answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
         #expect(plan.fields == standardFields)
         #expect(plan.skipped == [FieldPlan.Skip(control: optional, reason: .outsideFulfilment(.bday)),
                                  FieldPlan.Skip(control: required, reason: .outsideFulfilment(.organization))])
         #expect(FieldCheck.refusal(standardCheckout + [optional, required], plan: plan) == .outsideFulfilment([.organization]))
-        let left = FieldPlan(controls: standardCheckout + [optional], answerable: SyntheticProfile.fields)
+        let left = FieldPlan(controls: standardCheckout + [optional], answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
         #expect(FieldCheck.refusal(standardCheckout + [optional], plan: left) == nil && left.canSubmit)
     }
 
@@ -38,10 +38,10 @@ struct FieldCheckTests {
         for control in [FormControl(id: "p", type: "password", autocomplete: nil), FormControl(id: "p", type: "text", autocomplete: "new-password"),
                         FormControl(id: "p", type: "text", autocomplete: "section-a current-password")] {
             let controls = standardCheckout + [control]
-            #expect(FieldCheck.refusal(controls, plan: FieldPlan(controls: controls, answerable: SyntheticProfile.fields)) == .password)
+            #expect(FieldCheck.refusal(controls, plan: FieldPlan(controls: controls, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)) == .password)
         }
         let hidden = standardCheckout + [FormControl(id: "h", type: "hidden", autocomplete: "new-password", required: true)]
-        #expect(FieldCheck.refusal(hidden, plan: FieldPlan(controls: hidden, answerable: SyntheticProfile.fields)) == nil)
+        #expect(FieldCheck.refusal(hidden, plan: FieldPlan(controls: hidden, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)) == nil)
     }
 
     @Test("Rule A: each of its three clauses alone hides a control; 4 px is shown, under it isn't")
@@ -69,7 +69,7 @@ struct FieldCheckTests {
         var hidden = shown
         hidden.inPage = false
         let controls = standardCheckout + [hidden]
-        #expect(FieldCheck.refusal(controls, plan: FieldPlan(controls: controls, answerable: SyntheticProfile.fields)) == .notShown([.email]))
+        #expect(FieldCheck.refusal(controls, plan: FieldPlan(controls: controls, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)) == .notShown([.email]))
     }
 
     @Test("A control from a log written before the read decodes as shown")

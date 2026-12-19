@@ -1,15 +1,15 @@
 import Fields
 
-/// The field check (milestone 5, item 6): what a checkout's form may be filled with, read
-/// before anything is asked or released. It reads the form, never a value, and asks no model.
-/// A form stops the handoff when it asks for a password, when a required control asks for a
-/// field beyond what delivering and paying need, or when a control the filler would fill
+/// The field check (milestone 5, item 6): what a site's commitment page may be filled with,
+/// read before anything is asked or released. It reads the form, never a value, and asks no
+/// model. A form stops the handoff when it asks for a password, when a required control asks
+/// for a field beyond the site's fill set, or when a control the filler would fill
 /// isn't shown on the page. A field beyond them that isn't required is never planned: it's
 /// left empty, and never asked for.
 public enum FieldCheck {
-    /// What delivering and paying need (probe 5), by field alone: a control's section, its
-    /// mode (shipping, billing) and its contact kind don't matter. An order's fill set
-    /// (`CommitmentKinds.order`).
+    /// Every group's fields, by field alone (probe 5: a control's section, its mode, shipping or
+    /// billing, and its contact kind don't matter): what a site whose spec asks for a field in
+    /// each group is filled with, `fulfilment(asked:)` at its widest.
     public static let fulfilment: Set<AutofillField> = AutofillField.fulfilment
 
     /// The field groups an autofill form splits a detail across: contact details (a name, an

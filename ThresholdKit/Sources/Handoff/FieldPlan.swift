@@ -78,17 +78,18 @@ public struct FieldPlan: Sendable, Equatable {
         case holdsNoValue(type: String)
         /// A field the profile can't answer.
         case noProfileValue(AutofillField)
-        /// A field beyond what delivering and paying need (`FieldCheck.fulfilment`), whatever
-        /// the profile holds: never filled, and never asked for (milestone 5, item 6).
+        /// A field beyond the site's fill set (`FieldCheck.fulfilment(asked:)`), whatever the
+        /// profile holds: never filled, and never asked for (milestone 5, item 6).
         case outsideFulfilment(AutofillField)
     }
 
     public let entries: [Entry]
     public let skipped: [Skip]
 
-    /// Builds the plan for `controls`, given the fields a release could hold and the fields
-    /// the commitment may be filled with (an order's, unless another kind's are given).
-    public init(controls: [FormControl], answerable: Set<AutofillField>, fulfilment: Set<AutofillField> = FieldCheck.fulfilment) {
+    /// Builds the plan for `controls`, given the fields a release could hold and the fields the
+    /// site's page may be filled with (`FieldCheck.fulfilment(asked:)`, milestone 9, A5: the
+    /// site's, with no default).
+    public init(controls: [FormControl], answerable: Set<AutofillField>, fulfilment: Set<AutofillField>) {
         var entries: [Entry] = []
         var skipped: [Skip] = []
         for control in controls {
