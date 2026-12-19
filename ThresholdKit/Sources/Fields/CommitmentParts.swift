@@ -209,6 +209,9 @@ enum CommitmentParts {
                 line.detailLabel = fact.label
             case .text(let words) where fact.label == Self.detail:
                 line.detail = words
+            case .quantity:
+                // A service's length (milestone 9: a quantity in minutes) is the line's detail as words.
+                line.detail = fact.value.shown
             case .text(let words) where !named:
                 line.what = words
                 named = true

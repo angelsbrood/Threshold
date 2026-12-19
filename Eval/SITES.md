@@ -138,7 +138,7 @@ A few keys are kept for files written before this format and aren't for new site
 | `label` | the fact's name, as the site's record and the person's phone show it |
 | `from` | where its value comes from (below) |
 | `text` | instead of `from`: words with sources in braces, such as `"{item.name}, {item.showing.time}"` |
-| `origin` | who gave the value: `"site"` (the site states it), `"chosen"` (picked on the way), `"entered"` (typed into the site) |
+| `origin` | who gave the value: `"site"` (the site states it), `"chosen"` (picked on the way), `"entered"` (typed into the site). An entry the site writes from its own record has origin `"site"`, such as a service's length (`{"label": "Length", "from": "service.minutes", "origin": "site"}`) or a line's price (`{"label": "Price each", "from": "line.price", "origin": "site", "group": "line"}`): no decided fact need pair with it. Code reads only the origin, so an entry the site writes marked `"chosen"` fails closed |
 | `as` | optional, for words: hold them as a `"party"`, `"reference"` or `"option"` rather than text. The first party is who the commitment is with: a run is checked against it. |
 | `group` | optional: `"line"` repeats the fact for each basket line; `"service"` keeps a service's facts together |
 
@@ -153,7 +153,8 @@ The sources:
 | `line.name`, `line.count`, `line.price` | a basket line's item name, count and unit price |
 | `line.option` | a basket line's option, labelled by the item's option label |
 | `lines.total` | the basket's total |
-| `service.name`, `service.minutes`, `service.price` | the chosen service's |
+| `service.name`, `service.price` | the chosen service's name and price |
+| `service.minutes` | the chosen service's length, a quantity in minutes; the site sets it, so its origin is `"site"`: `{"label": "Length", "from": "service.minutes", "origin": "site"}` |
 | `time` | the chosen time, as a window |
 | `text` | the words written in a message entry |
 | `answer:<id>` | the answer to that question, typed by its style: money for a money question, a count for a count, a quantity in its unit for a quantity, an option for a choice, else text |

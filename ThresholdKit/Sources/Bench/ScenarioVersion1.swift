@@ -146,7 +146,7 @@ public enum ScenarioVersion1 {
         case "booking" where visit:
             [
                 fact("Reason", "service.name", "chosen", group: "service"),
-                fact("Detail", nil, "chosen", group: "service", text: "{service.minutes} minutes"),
+                fact("Length", "service.minutes", "site", group: "service"),
                 fact("With", "item.name", "site"),
                 fact("Focus", "item.summary", "site"),
                 fact("When", "time", "chosen"),
@@ -155,7 +155,7 @@ public enum ScenarioVersion1 {
         case "booking":
             [
                 fact("Service", "service.name", "chosen", group: "service"),
-                fact("Detail", nil, "chosen", group: "service", text: "{service.minutes} minutes"),
+                fact("Length", "service.minutes", "site", group: "service"),
                 fact("When", "time", "chosen"),
                 fact("Where", "item.name", "site", as: "party"),
                 fact("Total", "service.price", "site"),
@@ -560,6 +560,9 @@ public enum ScenarioVersion1 {
                     if let text = entry["text"] as? String {
                         guard text == "{service.minutes} minutes" else { throw Refusal("a service's words \(text)") }
                         value = minutes.map { ["text": "\($0) minutes"] as JSON }
+                    } else if entry["from"] as? String == "service.minutes" {
+                        // The service's length, a quantity in minutes, as the kit's record keeps it.
+                        value = minutes.map { ["quantity": ["amount": "\($0)", "unit": "minutes"] as JSON] as JSON }
                     } else {
                         value = try source(entry["from"] as? String, entry)
                     }

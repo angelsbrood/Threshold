@@ -32,7 +32,7 @@ struct ActAndOfferingTests {
         let dimblefen = try Self.site("dimblefen-clinics")
         #expect(dimblefen.offerings(in: booking) == [2], "the clinic chosen among several")
         #expect(try Self.site("brightwell-garage").offerings(in: booking).isEmpty, "one item: nothing chosen among")
-        #expect(dimblefen.recordLabels == ["Service (text)", "Detail (text)", "When (window)", "Where (party)", "Total (money)"])
+        #expect(dimblefen.recordLabels == ["Service (text)", "Length (quantity)", "When (window)", "Where (party)", "Total (money)"])
         #expect(ardvane.recordLabels.prefix(2) == ["Form (text)", "To (party)"] && ardvane.recordLabels.count > 2, "its questions by their own labels")
     }
 

@@ -457,8 +457,8 @@ extension KitSpec {
     public var asked: [String] { Self.asked(commitment) }
 
     /// The choices its record says the person makes among its own options (milestone 9, B1): each
-    /// question with fixed answers whose answers it records, and each option its lines record, by
-    /// label, with the value the record holds for each. An option the record holds as another
+    /// question with fixed answers whose answers it records, each option its lines record, and its
+    /// services when it offers more than one, by label, with the value the record holds for each. An option the record holds as another
     /// type (a day for "Thursday") is left out: the ask names it by value, which code grounds. An
     /// item's option comes with the facts the item's page states, which the chooser reads with
     /// the ask ("Feeds: Small 1, Medium 2, Large 4"; the planner, 2026-12-17). A new site's
@@ -489,6 +489,12 @@ extension KitSpec {
                 add(label, question.choices ?? [])
             } else if source == "line.option" {
                 for item in items { if let option = item.option, option.held == nil { add(entry.label ?? option.label, option.values, facts: facts(item)) } }
+            } else if source == "service.name", let label = entry.label {
+                // The site's services, where it offers more than one (milestone 9, the planner,
+                // 2026-12-18): each item's, in order, each named once.
+                let all = items.flatMap { $0.services ?? [] }.map(\.name)
+                let names = all.enumerated().filter { !all[..<$0.offset].contains($0.element) }.map(\.element)
+                if names.count > 1 { add(label, names) }
             }
         }
         return choices
@@ -601,6 +607,7 @@ extension KitSpec {
         switch source {
         case "line.count": return [.count(0)]
         case "line.price", "lines.total", "service.price", "item.price": return [money]
+        case "service.minutes": return [.quantity(0, unit: "minutes")]
         case "time": return [.window(from: instant, to: instant.addingTimeInterval(3600), zone: "UTC")]
         case "answers": return questions.map(answer)
         case "line.option":

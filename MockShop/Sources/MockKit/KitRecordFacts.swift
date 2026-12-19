@@ -83,6 +83,9 @@ struct KitRecordFacts {
             guard !chosen.lines.isEmpty else { return nil }
             return money(chosen.lines.reduce(0) { $0 + ($1.item.priceMinor ?? 0) * $1.quantity })
         case "service.price": return money(chosen.service?.priceMinor)
+        // A service's length is a quantity in the minutes the site gives it (milestone 9, after
+        // C2): "Length: 45 minutes" is checked by code against a decided length, never read as words.
+        case "service.minutes": return chosen.service.map { .quantity(Decimal($0.minutes), unit: "minutes") }
         case "item.price": return money(item?.priceMinor)
         case "time":
             return chosen.time.map { .window(from: $0.start, to: $0.end, zone: zone) }

@@ -294,6 +294,25 @@ struct RunBriefTests {
         #expect(KitSpec.asked([]).isEmpty)
     }
 
+    @Test("A site offering more than one service offers their names as a choice, each once (milestone 9, after C2); one service, or a service the site sets, offers none; its length is a quantity in minutes")
+    func servicesAndLengths() {
+        let commitment = [KitFactSpec("Service", from: "service.name", origin: .chosen, group: .service),
+                          KitFactSpec("Length", from: "service.minutes", origin: .site, group: .service),
+                          KitFactSpec("When", from: "time", origin: .chosen), KitFactSpec("Where", from: "item.name", origin: .site, as: .party)]
+        let items = [KitItem(id: "fennwick", name: "Fennwick line", summary: "", services: [KitService(id: "standard", name: "Standard seat", minutes: 50, priceMinor: 1450),
+                                                                                         KitService(id: "first", name: "First class seat", minutes: 50, priceMinor: 3200)]),
+                     KitItem(id: "harrow", name: "Harrow Point line", summary: "", services: [KitService(id: "standard", name: "Standard seat", minutes: 80, priceMinor: 1900)])]
+        var spec = KitSpec(host: "rail.test", name: "Rail", tagline: "", description: "", items: items, pages: [.times], commitment: commitment, fields: [])
+        #expect(spec.choices == [SiteChoice(label: "Service", options: ["Standard seat", "First class seat"])])
+        #expect(spec.recordLabels.contains("Length (quantity)") && spec.holds.contains(.quantity(0, unit: "minutes")))
+        #expect(KitSpec.asked(spec.commitment) == ["Service", "When"], "a length the site sets isn't the person's")
+        spec.items = [items[1]]
+        #expect(spec.choices.isEmpty, "one service is no choice")
+        spec.items = items
+        spec.commitment[0] = KitFactSpec("Service", from: "service.name", origin: .site, group: .service)
+        #expect(spec.choices.isEmpty, "a service the site sets is no choice")
+    }
+
     @Test("The choices a site's record says the person makes among its own options (B1): a form's fixed answers, the items' options by label, with the items' facts; never a typed answer or an option held as another type")
     func choices() {
         let questions = [KitQuestion(id: "group", label: "Swim group", style: .choice, choices: ["Minnows", "Dolphins"]),

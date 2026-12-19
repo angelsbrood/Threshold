@@ -76,6 +76,19 @@ extension Array where Element == Fact {
 
 @Suite("The kit's specs and walks")
 struct KitWalkTests {
+    @Test("A service's length is held as a quantity in minutes under its own label, never as words (milestone 9, after C2)")
+    func lengthIsAQuantity() throws {
+        let service = KitService(id: "cut", name: "Haircut", minutes: 45, priceMinor: 4000)
+        let item = KitItem(id: "studio", name: "Studio Fennick", summary: "", services: [service])
+        let spec = KitSpec(host: "length.test", name: "Length", tagline: "", description: "", items: [item], pages: [.times],
+                           commitment: [KitFactSpec("Service", from: "service.name", origin: .chosen, group: .service),
+                                        KitFactSpec("Length", from: "service.minutes", origin: .site, group: .service)], fields: [])
+        let calendar = KitCalendar(today: Date(timeIntervalSince1970: 1_797_000_000), timeZone: TimeZone(identifier: "UTC")!)
+        let facts = KitRecordFacts(spec: spec, calendar: calendar).facts(KitRecordFacts.Chosen(item: item, service: service))
+        #expect(facts.map(\.label) == ["Service", "Length"] && facts.allSatisfy { $0.group == 1 })
+        #expect(facts.last?.value == .quantity(45, unit: "minutes") && facts.last?.origin == .site)
+    }
+
     @Test("The made-up specs have no problems, and a walk refuses an expectation the site can't hold")
     func specs() throws {
         for spec in [KitSpecs.order, KitSpecs.booking, KitSpecs.message, KitSpecs.form, KitSpecs.change, KitSpecs.answer] {
