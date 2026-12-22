@@ -45,6 +45,8 @@ extension LocalCommand.Eval {
         var rescore: String?
         @Flag(help: "Write for every ask of the development checkout set with a record at the signal (A2's set, version 2), from the scenario files the set keeps, for P4's rule (`local eval rule`).")
         var checkouts = false
+        @Option(name: .customLong("households"), help: "A household by path, beside the set's: a household spec, or a household file written by hand, its id its file's name, as the original sites' h1 is. Repeatable.")
+        var householdPaths: [String] = []
 
         func validate() throws {
             if options.sealed || options.split != .dev { throw ValidationError("decided is a development pass: the sealed families are the sealed gate's") }
@@ -61,9 +63,9 @@ extension LocalCommand.Eval {
 
         func run() async throws {
             let options = options, scenarios = URL(filePath: scenarios), effort = effort, heldBack = heldBack, rescore = rescore.map { URL(filePath: $0) }
-            let checkouts = checkouts
+            let checkouts = checkouts, households = householdPaths.map { URL(filePath: $0) }
             try await Interrupt.cancelling(tag: "eval") {
-                try await DecidedEval(options, scenarios: scenarios, effort: effort, heldBack: heldBack, rescore: rescore, checkouts: checkouts).run()
+                try await DecidedEval(options, scenarios: scenarios, effort: effort, heldBack: heldBack, rescore: rescore, checkouts: checkouts, households: households).run()
             }
         }
     }
@@ -113,13 +115,16 @@ final class DecidedEval: EvalReport {
     let heldBack: Bool
     let rescore: URL?
     let checkouts: Bool
+    /// Households by path, beside the set's; none unless they're given.
+    let households: [URL]
 
-    init(_ options: LocalCommand.Eval.Options, scenarios: URL, effort: String, heldBack: Bool = false, rescore: URL? = nil, checkouts: Bool = false) {
+    init(_ options: LocalCommand.Eval.Options, scenarios: URL, effort: String, heldBack: Bool = false, rescore: URL? = nil, checkouts: Bool = false, households: [URL] = []) {
         self.scenarios = scenarios
         self.effort = effort
         self.heldBack = heldBack
         self.rescore = rescore
         self.checkouts = checkouts
+        self.households = households
         super.init(options, kind: "decided-\(EvalSets.current.rawValue)")
         self.sets = .current
     }
@@ -183,9 +188,13 @@ final class DecidedEval: EvalReport {
             settings["writer"] = "replayed from \(rescore.lastPathComponent)"
             settings["asks"] = checkouts ? "\(chosen.count), replayed, the checkout set's" : "\(chosen.count) of \(wanted.count), replayed"
         }
+        if !households.isEmpty {
+            settings["households"] = households.map(\.lastPathComponent).joined(separator: ", ")
+                + " (\(Self.specHash(try households.map { try String(contentsOf: $0, encoding: .utf8) }).prefix(12)))"
+        }
         let configuration = Configuration(kind: "decided", local: local.rawValue, models: models, specHash: Self.specHash(texts), options: settings)
         let header = try open(configuration, files: ["households"])
-        let households = try ScenarioHouseholds.load(folder, split: options.split, ids: Set(chosen.map(\.file.household)), access: access)
+        let households = try ScenarioHouseholds.load(folder, split: options.split, ids: Set(chosen.map(\.file.household)), access: access, adding: self.households)
         let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
         note("decided: \(chosen.count) development asks, drawn by their labels" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
         for scenario in chosen where !results.done.contains(scenario.id) {

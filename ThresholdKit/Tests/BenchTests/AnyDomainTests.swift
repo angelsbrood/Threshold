@@ -67,6 +67,14 @@ struct AnyDomainTests {
         #expect(throws: ScenarioRunError.self) { try ScenarioHouseholds.byPath([Self.spec, Self.file], ids: ["p1"]) }
         #expect(try ScenarioHouseholds.byPath([Self.spec, Self.file], ids: ["h11"]).isEmpty)
         #expect(try ScenarioHouseholds.ids([Self.spec, Self.file]) == ["p1"])
+        // The original sites' h1 is a file no spec makes: refused from the set as before, read by its path, and
+        // the set's own household is the same with the path as without it.
+        let h1 = evalFolder.root.appending(path: "dev/households/h1.json")
+        #expect(throws: ScenarioRunError.self) { try ScenarioHouseholds.load(evalFolder, split: .dev, ids: ["h1"]) }
+        let without = try ScenarioHouseholds.load(evalFolder, split: .dev, ids: ["h11"])
+        #expect(throws: ScenarioRunError.self, "no path given is the load as it was") { try ScenarioHouseholds.load(evalFolder, split: .dev, ids: ["h1", "h11"], adding: []) }
+        let with = try ScenarioHouseholds.load(evalFolder, split: .dev, ids: ["h1", "h11"], adding: [h1])
+        #expect(Set(with.keys) == ["h1", "h11"] && with["h11"]?.file == without["h11"]?.file && with["h11"]?.never == without["h11"]?.never)
         // A file with the sealed split's mark is refused unread.
         let folder = FileManager.default.temporaryDirectory.appending(path: "threshold-any-domain-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
