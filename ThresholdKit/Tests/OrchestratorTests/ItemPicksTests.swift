@@ -49,7 +49,7 @@ struct ItemPicksTests {
         let place = try #require(scenario.rightItems.first)
         let chooser = Fixed(SourcedPickTests.second(source: 0, of: 1))
         let read = try await Self.read(scenario, [DecidedFact(label, .equal, [.party(site.items[place].name)], source: .ask)], chooser)
-        #expect(read.settled == .code && read.item == place && read.fromAsk == nil && read.verdict == "one" && read.left == 1 && read.recorded)
+        #expect(read.settled == .code && read.item == place && read.fromAsk == nil && read.verdict == "one" && read.left == 1 && read.recorded && read.namePaired)
         #expect(chooser.requests.isEmpty)
     }
 
@@ -58,7 +58,7 @@ struct ItemPicksTests {
         let scenario = try Self.named(), names = scenario.file.site.items.map(\.name)
         let chooser = Fixed(SourcedPickTests.second(source: 0, of: 1))
         let read = try await Self.read(scenario, [], chooser)
-        #expect(read.settled == .sourced && read.item == 1 && read.fromAsk == true && read.verdict == "unchecked" && read.left == names.count)
+        #expect(read.settled == .sourced && read.item == 1 && read.fromAsk == true && read.verdict == "unchecked" && read.left == names.count && !read.namePaired)
         #expect(chooser.requests.first?.options == names && chooser.requests.first?.ask == scenario.ask.ask)
         let none = try await Self.read(scenario, [])
         #expect(none.settled == .person && none.item == nil && none.fromAsk == nil && none.requests == 1)

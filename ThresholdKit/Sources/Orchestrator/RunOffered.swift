@@ -52,6 +52,8 @@ final class OfferedCheck {
     /// first seen, and whether it was read by code or left to meaning (milestone 9, C3; the
     /// planner, 2026-12-18): "Week → Appointment by code", "Availability → Appointment by meaning".
     private(set) var paired: [String] = []
+    /// The labels of the options' facts something decided paired with, across the groups.
+    private(set) var pairedLabels: Set<String> = []
 
     init(decided: [DecidedFact], pairer: any Pairer, spec: KitSpec, calendar: KitCalendar) {
         self.decided = decided
@@ -71,6 +73,7 @@ final class OfferedCheck {
         let scores = try await pairer.pair(decided, held: whole)
         let pairs = Self.pairs(decided, held: whole, scores: scores).filter { pair in held.contains { $0.label == pair.label } }
         guard !pairs.isEmpty else { return .unchecked }
+        pairedLabels.formUnion(pairs.map(\.label))
         var outcomes: [[Rule.Outcome?]] = facts.map { option in
             pairs.map { pair in option.first { $0.label == pair.label }.map { Rule.check(decided[pair.decided], against: $0.value) } }
         }

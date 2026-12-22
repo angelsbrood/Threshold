@@ -34,6 +34,8 @@ public enum ItemPicks {
         public var left: Int
         /// Whether the site's record types every item; else the check read the page's own words.
         public var recorded: Bool
+        /// Whether a decided fact paired with the fact the record takes from the item's name.
+        public var namePaired: Bool
         /// The decided fact no item holds, by its label and relation.
         public var unmet: String?
         /// The requests it took: the pairing's and the pick's.
@@ -53,7 +55,7 @@ public enum ItemPicks {
         let check = OfferedCheck(decided: decided, pairer: pairer, spec: spec, calendar: calendar)
         let local = RunChooser((chooser: chooser, wire: nil))
         var read = Read(settled: .person, verdict: "unchecked", left: choice.options.count,
-                        recorded: OfferedCheck.recorded(choice, spec: spec, calendar: calendar) != nil, requests: 0)
+                        recorded: OfferedCheck.recorded(choice, spec: spec, calendar: calendar) != nil, namePaired: false, requests: 0)
         var places = Array(choice.options.indices)
         var narrowed = false
         switch try await check.check(choice) {
@@ -64,6 +66,7 @@ public enum ItemPicks {
         case .unchecked: break
         }
         read.left = places.count
+        read.namePaired = spec.commitment.contains { ($0.from == "item.name" || $0.from == "line.name") && $0.label.map(check.pairedLabels.contains) == true }
         if read.settled == .person,
            let made = try await OutlineHandlers.pick(among: places, of: choice, narrowed: narrowed, by: { try await local.pick(ask: ask, decided: decided, $0) }) {
             (read.settled, read.item, read.fromAsk) = (.sourced, made.index, made.source == .ask)
