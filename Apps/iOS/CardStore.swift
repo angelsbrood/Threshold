@@ -69,12 +69,17 @@ struct CardStore: Sendable {
         CardStore(url: .applicationSupportDirectory.appending(path: "cards.json"))
     }
 
-    /// The tasks kept, newest first. A file that's missing is no cards; one that can't be
-    /// read is logged and treated the same, so the app still opens.
+    /// The tasks kept, newest first. A file that's missing is no cards; one that isn't
+    /// a list of them is logged and treated the same, so the app still opens. A card this version
+    /// can't read is left out, and the rest stay (`KeptCards`).
     func load() -> [TaskEntry] {
         guard let data = try? Data(contentsOf: url) else { return [] }
         do {
-            return try JSONDecoder().decode([Kept].self, from: data)
+            let read = try KeptCards.read(Kept.self, from: data)
+            if read.unread > 0 {
+                Logger(subsystem: "moon.Threshold", category: "cards").error("cards: \(read.unread, privacy: .public) of cards.json's cards can't be read, and are left out")
+            }
+            return read.kept
                 .map { TaskEntry(id: $0.card.id, seen: $0.seen, card: $0.card, contextRead: $0.contextRead) }
                 .sorted { $0.seen > $1.seen }
         } catch {

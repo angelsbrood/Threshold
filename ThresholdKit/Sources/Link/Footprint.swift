@@ -191,6 +191,19 @@ public struct Footprint: Sendable, Equatable, Codable {
             self.faceID = faceID
         }
 
+        /// As it's written. In a phone's kept file alone (`KeptCards`), a commitment this version
+        /// can't read is none, and the rest of the release stays.
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let commitment = Result { try container.decodeIfPresent(Commitment.self, forKey: .commitment) }
+            self.init(endpoint: try container.decode(String.self, forKey: .endpoint), profile: try container.decode(UUID.self, forKey: .profile),
+                      fields: try container.decode([AutofillField].self, forKey: .fields), fromDefault: try container.decode([AutofillField].self, forKey: .fromDefault),
+                      commitment: decoder.userInfo[KeptCards.key] == nil ? try commitment.get() : (try? commitment.get()) ?? nil,
+                      approvedAt: try container.decode(Date.self, forKey: .approvedAt), faceID: try container.decode(Bool.self, forKey: .faceID),
+                      content: try container.decodeIfPresent([ReleaseContentKind].self, forKey: .content),
+                      notHeld: try container.decodeIfPresent([DecidedFact].self, forKey: .notHeld))
+        }
+
         public init(_ approval: Authorization) {
             self.init(endpoint: approval.endpoint, profile: approval.profile, fields: approval.fields, fromDefault: approval.fromDefault,
                       commitment: approval.commitment, approvedAt: approval.approvedAt, faceID: approval.method == .faceID, content: approval.content,
