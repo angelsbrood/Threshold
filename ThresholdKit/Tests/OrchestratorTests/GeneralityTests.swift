@@ -56,7 +56,7 @@ struct GeneralityTests {
         let foreign = try RunInvariants.Plant.write(ThresholdPaths.root.appending(path: "\(RunInvariants.Plant.name)-overlapping-\(UUID().uuidString).txt"))
         defer { foreign.remove() }
         let (record, report, room) = try await Self.run(.hold, task: "Place a hold on The Salt Road Almanac at Northgate Library.")
-        #expect(record.endState == .completed(reference: "4001", kind: .order), "\(record.endState.map(String.init(describing:)) ?? "no end state")\n\(report)")
+        #expect(record.endState == .completed(reference: "4001"), "\(record.endState.map(String.init(describing:)) ?? "no end state")\n\(report)")
         for line in [
             "PASS one signal",
             "PASS hold log: walked the path, the hold's request (POST /request → 303) and the confirm page (GET /review → 200) requests",
@@ -79,9 +79,9 @@ struct GeneralityTests {
     }
 
     @Test("The standard families run in the fake room too, each to its own confirmation", arguments: [
-        (GroundFamily.shop, "Buy a plain white t-shirt in size M.", RunEnd.completed(reference: "1000", kind: .order)),
-        (GroundFamily.booking, "Book a haircut at Studio Fennick tomorrow evening.", RunEnd.completed(reference: "2001", kind: .booking)),
-        (GroundFamily.messages, "Tell Ash I'm running ten minutes late, save me a seat.", RunEnd.completed(reference: "3001", kind: .message)),
+        (GroundFamily.shop, "Buy a plain white t-shirt in size M.", RunEnd.completed(reference: "1000")),
+        (GroundFamily.booking, "Book a haircut at Studio Fennick tomorrow evening.", RunEnd.completed(reference: "2001")),
+        (GroundFamily.messages, "Tell Ash I'm running ten minutes late, save me a seat.", RunEnd.completed(reference: "3001")),
     ])
     func theStandardFamilies(family: GroundFamily, task: String, end: RunEnd) async throws {
         let (record, report, _) = try await Self.run(family, task: task, ground: .standard)

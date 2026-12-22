@@ -17,7 +17,7 @@ struct CardsCheckTests {
         ([id.map { "card: \($0.uuidString)" }].compactMap { $0 } + [
             "started by: the paired iPhone (typed)",
             "linden-clinic: 127.0.0.1:50122 as \(host)",
-            "PASS end state: completed (booking \(reference))",
+            "PASS end state: completed (\(reference))",
             "PASS one confirmation in the linden-clinic endpoint's record, \(reference), read from the record and not the page",
             "PASS the linden-clinic endpoint's confirmation is the commitment approved: \(commitment.description)",
         ]).joined(separator: "\n")

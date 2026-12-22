@@ -48,7 +48,7 @@ struct ChoiceTaskRunTests {
         #expect(chooser.asked.first?.map(\.id) == ["plain-white-t-shirt", "white-graphic-t-shirt", "white-long-sleeve-tee"])
         #expect(chooser.asked.first?.allSatisfy { $0.host == DemoShop.host && $0.priceCents != nil } == true)
         #expect(record.pick?.id == "white-graphic-t-shirt")
-        #expect(record.buyer?.endState == .completed(reference: "1000", kind: .order), "\(bought)")
+        #expect(record.buyer?.endState == .completed(reference: "1000"), "\(bought)")
         #expect(AgentRunTests.unexpected(bought).isEmpty, "\(AgentRunTests.unexpected(bought))")
         #expect(record.passed)
         for line in [
@@ -112,7 +112,7 @@ struct ChoiceTaskRunTests {
         #expect(chooser.asked.first?.map(\.id) == Listing.spec.items.map(\.id))
         #expect(chooser.asked.first?.allSatisfy { $0.host == DemoShop.host } == true, "each option where it's had, not the listing")
         #expect(record.pick?.id == "white-graphic-t-shirt")
-        #expect(record.buyer?.endState == .completed(reference: "1000", kind: .order), "\(bought)")
+        #expect(record.buyer?.endState == .completed(reference: "1000"), "\(bought)")
         #expect(AgentRunTests.unexpected(bought).isEmpty, "\(AgentRunTests.unexpected(bought))")
         let buyer = try #require(record.buyer?.footprint?.agents.first?.brief)
         #expect(buyer.contains("The browser is already open at http://\(DemoShop.host)/product/white-graphic-t-shirt."))
@@ -164,6 +164,6 @@ struct ChoiceTaskRunTests {
         let researched = Self.report(out.appending(path: "researcher"))
         #expect(record.researcher.endState == .proposed(3), "\(researched)")
         #expect(researched.contains("the run ended as the standard shop expects: with options put forward"))
-        #expect(record.buyer?.endState == .completed(reference: "1000", kind: .order))
+        #expect(record.buyer?.endState == .completed(reference: "1000"))
     }
 }

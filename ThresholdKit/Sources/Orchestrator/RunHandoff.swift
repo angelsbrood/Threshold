@@ -179,7 +179,7 @@ struct RunHandoff {
             let deadline = ContinuousClock.now + .seconds(2)
             while endpoint.confirmations.isEmpty, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
             guard let confirmed = endpoint.confirmations.last else { return .handoffFailed("the endpoint's record holds no confirmation") }
-            return .completed(reference: confirmed.reference, kind: commitment.kind)
+            return .completed(reference: confirmed.reference)
         }
     }
 
@@ -326,7 +326,7 @@ struct RunHandoff {
             reportChangedCart(end, entries)
             return
         }
-        guard case .completed(let reference, _) = end else {
+        guard case .completed(let reference) = end else {
             run.fail("end state: \(end)")
             return
         }

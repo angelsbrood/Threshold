@@ -32,7 +32,7 @@ struct SittingCheckTests {
         let judged = RunEnding(card: id, end: Self.judged, stop: nil, asExpected: false)
         #expect(judged.state == .refused && judged.stop == .judged && !judged.answered)
         #expect(judged.is(.stopped(.judged)) && !judged.is(.completed))
-        let completed = RunEnding(card: id, end: .completed(reference: "LC-1042", kind: .booking), stop: nil, asExpected: true)
+        let completed = RunEnding(card: id, end: .completed(reference: "LC-1042"), stop: nil, asExpected: true)
         #expect(completed.is(.completed) && !completed.is(.answered) && completed.stop == nil)
         let noSite = RunEnding(card: id, end: nil, stop: .noSite, asExpected: nil)
         #expect(noSite.state == .refused && noSite.is(.stopped(.noSite)))

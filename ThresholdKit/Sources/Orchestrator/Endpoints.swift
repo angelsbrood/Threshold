@@ -94,13 +94,30 @@ extension ThresholdSignal {
 extension Commitment {
     /// A booking as the site shows it, or holds it.
     public init(booking signal: BookingSignal) {
-        self.init(kind: .booking, lines: [Line(what: signal.serviceName, detail: "\(signal.minutes) minutes")],
-                  when: DateInterval(start: signal.start, end: signal.end), at: signal.providerName,
-                  total: Total(minorUnits: signal.priceCents, currency: "USD"), zone: signal.zone)
+        self.init(service: signal.serviceName, minutes: signal.minutes, start: signal.start, end: signal.end, provider: signal.providerName,
+                  priceCents: signal.priceCents, zone: signal.zone)
+    }
+
+    /// The booking site's facts (milestone 9, A5): the service and its length, the time in the
+    /// site's zone, the provider and the price. Its kind is a tag until the types go.
+    init(service: String, minutes: Int, start: Date, end: Date, provider: String, priceCents: Int, zone: String?) {
+        self.init(kind: .booking, facts: [
+            Fact("Service", .text(service), origin: .chosen, group: 1),
+            Fact("Detail", .text("\(minutes) minutes"), origin: .chosen, group: 1),
+            Fact("When", .window(from: start, to: end, zone: zone ?? "UTC"), origin: .chosen),
+            Fact("Where", .party(provider), origin: .site),
+            Fact("Total", .money(Money(minorUnits: priceCents, currency: "USD")), origin: .site),
+        ])
     }
 
     /// A message as the messenger shows it, or holds it.
     public init(message signal: MessageSignal) {
-        self.init(kind: .message, to: signal.toName, text: signal.text)
+        self.init(to: signal.toName, saying: signal.text)
+    }
+
+    /// The messenger's facts (milestone 9, A5): who it's to, and the words entered. Its kind is a
+    /// tag until the types go.
+    init(to recipient: String, saying text: String) {
+        self.init(kind: .message, facts: [Fact("To", .party(recipient), origin: .chosen), Fact("Text", .text(text), origin: .entered)])
     }
 }

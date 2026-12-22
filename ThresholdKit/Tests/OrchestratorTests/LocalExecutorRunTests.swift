@@ -59,7 +59,7 @@ struct LocalExecutorRunTests {
     func orchestratorDrivesWithALocalExecutor() async throws {
         let (record, report, out) = try await Self.run()
         defer { try? FileManager.default.removeItem(at: out) }
-        #expect(record.endState == .completed(reference: "1000", kind: .order), "\(report)")
+        #expect(record.endState == .completed(reference: "1000"), "\(report)")
         #expect(AgentRunTests.unexpected(report).isEmpty, "\(AgentRunTests.unexpected(report))")
         let requests = try RequestLog.read(out.appending(path: "requests.jsonl"))
         let firsts = requests.filter { $0.retry != true }
@@ -120,7 +120,7 @@ struct LocalExecutorRunTests {
     func orchestratorPlansWithALocalPlanner() async throws {
         let (record, report, out) = try await Self.planned()
         defer { try? FileManager.default.removeItem(at: out) }
-        #expect(record.endState == .completed(reference: "1000", kind: .order), "\(report)")
+        #expect(record.endState == .completed(reference: "1000"), "\(report)")
         #expect(AgentRunTests.unexpected(report).isEmpty, "\(AgentRunTests.unexpected(report))")
         let planned = try RequestLog.read(out.appending(path: RunAgent.requestLogName(.planner)))
         let executed = try RequestLog.read(out.appending(path: "requests.jsonl"))
@@ -146,7 +146,7 @@ struct LocalExecutorRunTests {
     func orchestratorOverseerStepsIn() async throws {
         let (record, report, out) = try await Self.planned(["STEP IN: Choose size M, then go to the checkout."], every: 2)
         defer { try? FileManager.default.removeItem(at: out) }
-        #expect(record.endState == .completed(reference: "1000", kind: .order), "\(report)")
+        #expect(record.endState == .completed(reference: "1000"), "\(report)")
         #expect(AgentRunTests.unexpected(report).isEmpty, "\(AgentRunTests.unexpected(report))")
         let executed = try RequestLog.read(out.appending(path: "requests.jsonl"))
         #expect(executed.allSatisfy { $0.carriesBrief == true }, "the request log expected the brief with the line from the step after it")
@@ -237,7 +237,7 @@ struct LocalExecutorRunTests {
     func orchestratorOverseerFailsAndGoesOn() async throws {
         let (record, report, out) = try await Self.planned(["500"], every: 2)
         defer { try? FileManager.default.removeItem(at: out) }
-        #expect(record.endState == .completed(reference: "1000", kind: .order), "\(report)")
+        #expect(record.endState == .completed(reference: "1000"), "\(report)")
         #expect(AgentRunTests.unexpected(report).isEmpty, "\(AgentRunTests.unexpected(report))")
         #expect(report.contains("gave no answer after step 2, and the run went on") && report.contains("; 1 failed, and the run went on"))
     }
@@ -246,7 +246,7 @@ struct LocalExecutorRunTests {
     func orchestratorClefOversees() async throws {
         let (record, report, out) = try await AgentRunTests.run("L·K·S") { $0.overseeEvery = 2 }
         defer { try? FileManager.default.removeItem(at: out) }
-        #expect(record.endState == .completed(reference: "1000", kind: .order), "\(report)")
+        #expect(record.endState == .completed(reference: "1000"), "\(report)")
         #expect(AgentRunTests.unexpected(report).isEmpty, "\(AgentRunTests.unexpected(report))")
         let executed = try RequestLog.read(out.appending(path: "requests.jsonl"))
         let lines = try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl"))

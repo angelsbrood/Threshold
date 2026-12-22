@@ -13,7 +13,7 @@ struct OrderRegisterTests {
     static let line = order.slot(Commitment.Role.line)!
     static let cinema = "ostlemere.threshold.test"
 
-    /// The demo shop's order as its signal names it (`Commitment.Line(cart:)`) and the moments'
+    /// The demo shop's order as its signal names it (`Commitment(cart:)`) and the moments'
     /// fixture asks it: two lines, each with its size under the shop's label.
     static let shopOrder = Commitment.order([Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800, detailLabel: DemoShop.sizeLabel),
                                              Commitment.Line(what: "Plain black t-shirt", detail: "L", quantity: 2, unitMinor: 1800, detailLabel: DemoShop.sizeLabel)],

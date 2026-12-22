@@ -1,3 +1,4 @@
+import Bench
 import Fields
 import Foundation
 import Loop
@@ -293,5 +294,14 @@ struct GroundKitTests {
         let cartKit = try #require(shopKit.site.loggedSignals.first)
         let (cartOnKit, cartOnOriginal) = (ThresholdSignal(kit: cartKit, site: shopKit.site.spec.name, as: .order).commitment, ThresholdSignal(shop: cart).commitment)
         #expect(alike(cartOnKit, cartOnOriginal), "\(cartOnKit) against \(cartOnOriginal)")
+    }
+
+    @Test("A run waits for a reply where the site's data holds a later status, whatever the site is for, and nowhere else (milestone 9, A5)")
+    @MainActor func repliesFromTheSitesData() throws {
+        for file in try ScenarioFolder.load(ScenarioRoomTests.eval.appending(path: "scenarios")) {
+            let family = try GroundFamily.kit(file.site, expect: file.scenarios.first?.ask.expects)
+            #expect(family.replies == file.site.items.contains { $0.status?.isEmpty == false }, "\(file.id)")
+        }
+        #expect(GroundFamily.messages.replies && !GroundFamily.shop.replies && !GroundFamily.booking.replies)
     }
 }

@@ -361,7 +361,7 @@ public struct PhoneTask {
         let ending = Ending(passed: passed, end: end, firstFailure: record.firstFailure)
         let failing = passed ? nil : "a check failed: \(record.firstFailure ?? "see the run's report")"
         switch record.endState {
-        case .completed(let reference, _)?: return (ending, .completed, reference, failing, passed ? nil : .checkFailed, footprint)
+        case .completed(let reference)?: return (ending, .completed, reference, failing, passed ? nil : .checkFailed, footprint)
         case let end?:
             // A judged stop is Refused with a fixed reason; the model's words stay in the report.
             let card = end.card

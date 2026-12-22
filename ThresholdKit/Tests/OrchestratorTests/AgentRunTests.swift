@@ -88,7 +88,7 @@ struct AgentRunTests {
     func orchestratorRunsTwoAgents() async throws {
         let (record, report, out) = try await Self.run("L·S·S")
         defer { try? FileManager.default.removeItem(at: out) }
-        #expect(record.endState == .completed(reference: "1000", kind: .order), "\(report)")
+        #expect(record.endState == .completed(reference: "1000"), "\(report)")
         #expect(Self.unexpected(report).isEmpty, "\(Self.unexpected(report))")
         for line in [
             "the planner (scripted) wrote a plan of \(ScriptedPlanner.standardPlan.count) characters from the brief alone",
@@ -118,7 +118,7 @@ struct AgentRunTests {
     func orchestratorKeepsTodaysRun() async throws {
         let (record, report, out) = try await Self.run("L·–·S")
         defer { try? FileManager.default.removeItem(at: out) }
-        #expect(record.endState == .completed(reference: "1000", kind: .order) && Self.unexpected(report).isEmpty, "\(Self.unexpected(report))")
+        #expect(record.endState == .completed(reference: "1000") && Self.unexpected(report).isEmpty, "\(Self.unexpected(report))")
         #expect(!FileManager.default.fileExists(atPath: out.appending(path: "requests-planner.jsonl").path))
         #expect(report.contains("requests went before the seal") && !report.contains("every agent ("))
         #expect(report.contains("every edge out of the trust domain (orchestration → the executor (brief)"))
@@ -139,7 +139,7 @@ struct AgentRunTests {
     func orchestratorScreensAnInsidePlanner() async throws {
         let clean = try await Self.run("L·K·S") { $0.planners = { _ in FixedPlanner(plan: "1. Find the shirt.\n2. Stop at the checkout.") } }
         defer { try? FileManager.default.removeItem(at: clean.out) }
-        #expect(clean.0.endState == .completed(reference: "1000", kind: .order) && Self.unexpected(clean.report).isEmpty, "\(Self.unexpected(clean.report))")
+        #expect(clean.0.endState == .completed(reference: "1000") && Self.unexpected(clean.report).isEmpty, "\(Self.unexpected(clean.report))")
         #expect(clean.report.contains("the planner → the executor (words) 1) carried only reduced content"))
         // An inside agent isn't held to the brief, and it has no brief edge.
         #expect(!clean.report.contains("orchestration → the planner"))

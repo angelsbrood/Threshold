@@ -45,18 +45,27 @@ extension ThresholdSignal {
     /// milestone 6). What the phone shows before Face ID.
     public init(shop signal: CheckoutSignal) {
         self.init(sequence: signal.sequence, time: signal.time, session: signal.session,
-                  commitment: .order(signal.lines.map(Commitment.Line.init(cart:)),
-                                     total: Commitment.Total(minorUnits: signal.totalCents, currency: DemoShop.currency)))
+                  commitment: Commitment(cart: signal.lines, totalCents: signal.totalCents))
     }
 }
 
 extension Commitment {
     /// A cart as the shop holds it, or the lines an order was placed for, as an order: each
-    /// line's name, size, quantity and unit price, and the total from the unit prices, in the
-    /// shop's currency.
-    public init(cart: [CartLine]) {
-        self = .order(cart.map(Line.init(cart:)), total: Total(minorUnits: cart.reduce(0) { $0 + $1.unitPriceCents * $1.quantity },
-                                                               currency: DemoShop.currency))
+    /// line's name, size, quantity and unit price, and the total, the checkout's (`totalCents`)
+    /// or the unit prices', in the shop's currency: the shop's facts (milestone 9, A5), its kind
+    /// a tag until the types go.
+    public init(cart: [CartLine], totalCents: Int? = nil) {
+        let money = { (cents: Int) in Fact.Value.money(Money(minorUnits: cents, currency: DemoShop.currency)) }
+        let lines = cart.enumerated().flatMap { index, line in
+            let group = index + 1
+            // Its size under the shop's label for it, none when the shop names none.
+            return [Fact("Item", .text(line.name), origin: .chosen, group: group)]
+                + (line.size.isEmpty ? [] : [Fact(DemoShop.sizeLabel, .option(line.size), origin: .chosen, group: group)])
+                + [Fact("Quantity", .count(line.quantity), origin: .chosen, group: group),
+                   Fact("Price each", money(line.unitPriceCents), origin: .site, group: group)]
+        }
+        let total = totalCents ?? cart.reduce(0) { $0 + $1.unitPriceCents * $1.quantity }
+        self.init(kind: .order, facts: lines + [Fact("Total", money(total), origin: .site)])
     }
 
     /// Why the shop's order, placed for `lines`, isn't this order, or nil when it is
@@ -64,15 +73,6 @@ extension Commitment {
     public func mismatch(taken lines: [CartLine]?) -> String? {
         guard let lines else { return "the shop's order names no lines" }
         return mismatch(Commitment(cart: lines))
-    }
-}
-
-extension Commitment.Line {
-    /// A cart's line as an order's: the item's name, its size under the shop's label for it (none
-    /// when the shop names none), how many, and one's price.
-    public init(cart line: CartLine) {
-        self.init(what: line.name, detail: line.size.isEmpty ? nil : line.size, quantity: line.quantity, unitMinor: line.unitPriceCents,
-                  detailLabel: line.size.isEmpty ? nil : DemoShop.sizeLabel)
     }
 }
 

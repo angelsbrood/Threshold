@@ -233,7 +233,7 @@ struct OrchestratorTests {
             "provider: scripted",
             "task: a task",
             "3 of 3 consecutive runs completed with every check passing",
-            "  run 1: passed, completed (order 1000) after 7 steps; time-to-ready 3.40 s; run time 11.00 s",
+            "  run 1: passed, completed (1000) after 7 steps; time-to-ready 3.40 s; run time 11.00 s",
         ])
         #expect(lines.contains("  steps per run: 7, 7, 7"))
         #expect(lines.contains("  run time: min 11.00 s, median 11.00 s, max 11.00 s"))
@@ -264,8 +264,7 @@ struct OrchestratorTests {
 
     @Test func endStates() {
         #expect(RunEnd.loop(.readyForAuthorization).description == "readyForAuthorization")
-        #expect(RunEnd.completed(reference: "1000").description == "completed (order 1000)")
-        #expect(RunEnd.completed(reference: "2001", kind: .booking).description == "completed (booking 2001)")
+        #expect(RunEnd.completed(reference: "1000").description == "completed (1000)")
         #expect(RunEnd.handoffRefused("no form").description == "handoffRefused (no form)")
     }
 
@@ -395,6 +394,13 @@ struct OrchestratorTests {
         // A line with no size has no detail, as the order had no size, and no label.
         let plain = Commitment(cart: try Self.lines([(name: "Canvas tote bag", size: "", quantity: 1, cents: 1800)])).lines[0]
         #expect(plain.detail == nil && plain.detailLabel == nil)
+        // The booking's and the message's facts are the ones their kinds' parts made (milestone 9, A5).
+        let start = Date(timeIntervalSince1970: 1_796_904_000)
+        let booked = Commitment(service: "Haircut", minutes: 30, start: start, end: start.addingTimeInterval(1800), provider: "Studio Fennick",
+                                priceCents: 4500, zone: "America/New_York")
+        #expect(booked == Commitment(kind: .booking, lines: [.init(what: "Haircut", detail: "30 minutes")], when: DateInterval(start: start, duration: 1800),
+                                     at: "Studio Fennick", total: .init(minorUnits: 4500, currency: "USD"), zone: "America/New_York"))
+        #expect(Commitment(to: "Ash", saying: "Running late.") == Commitment(kind: .message, to: "Ash", text: "Running late."))
         // A signal with nothing in it gives an order the phone can't show, so the run doesn't ask.
         #expect(!ThresholdSignal(shop: try Self.signal([], totalCents: 0)).commitment.admitted, "an order's descriptor wants a line")
     }

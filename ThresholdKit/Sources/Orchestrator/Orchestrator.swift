@@ -1202,13 +1202,14 @@ public enum Orchestrator {
                             run.note("the local judge's input on the outline: \(judging.decidedLines.count) lines decided on the site's pages; no release to screen them against")
                         }
                     }
-                    // A sent message's reply (A7): that it came and when, from the endpoint's log.
-                    if case .completed(_, .message)? = record.endState, let sent = endpoint.firstSignal {
+                    // A reply to what was made, where the site's record holds one later (A7): that it
+                    // came and when, from the endpoint's log.
+                    if case .completed? = record.endState, endpoint.family.replies, let sent = endpoint.firstSignal {
                         record.replied = await Replies.wait(in: endpoint.logURL, after: sent, window: options.replyWindow)
                         if let replied = record.replied, let at = endpoint.requests.first(where: { $0.seq == sent })?.time {
-                            run.note(String(format: "the messenger recorded the counterparty's reply %.1f s after the send: the card says that it came and when, never its words", replied.timeIntervalSince(at)))
+                            run.note(String(format: "the site recorded the counterparty's reply %.1f s after the commitment: the card says that it came and when, never its words", replied.timeIntervalSince(at)))
                         } else {
-                            run.note("no reply from the counterparty in the \(options.replyWindow) after the send")
+                            run.note("no reply from the counterparty in the \(options.replyWindow) after the commitment")
                         }
                     }
                     run.checkEgress(room)
@@ -1273,9 +1274,8 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
     /// The loop ended without the signal, or at it with `stopAtCheckout`.
     case loop(TaskLoop.EndState)
     /// The form was filled and submitted, and the endpoint confirmed the commitment: its
-    /// reference (an order's, a booking's or a message's number), from its own record, and
-    /// its kind.
-    case completed(reference: String, kind: Commitment.Kind = .order)
+    /// reference, from its own record.
+    case completed(reference: String)
     /// The filler wouldn't fill, and why: its words, and the reason in the person's terms.
     /// Nothing was submitted.
     case handoffRefused(String, stop: StopReason = .formRefused)
@@ -1291,7 +1291,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
     public var description: String {
         switch self {
         case .loop(let state): state.description
-        case .completed(let reference, let kind): "completed (\(kind.rawValue) \(reference))"
+        case .completed(let reference): "completed (\(reference))"
         case .handoffRefused(let why, _): "handoffRefused (\(why))"
         case .handoffFailed(let why): "handoffFailed (\(why))"
         case .judged(let judged): "judged (\(judged))"

@@ -206,11 +206,10 @@ struct KindAsDataTests {
         let family = try GroundFamily.kit(Self.site, expect: Self.expect)
         let (record, report, _) = try await GeneralityTests.run(family, task: "Give twenty a month to Harbour Shelter.",
                                                                ground: Ground.standard.adding(family))
-        guard case .completed(_, let kind)? = record.endState else {
+        guard case .completed? = record.endState else {
             Issue.record("the run didn't complete: \(String(describing: record.endState))\n\(report)")
             return
         }
-        #expect(kind == Self.kind)
         let unexpected = GeneralityTests.failures(report).filter { failure in !GeneralityTests.environment.contains { failure.hasPrefix($0) } }
         #expect(unexpected.isEmpty, "\(unexpected)")
         #expect(record.footprint?.releases.first?.commitment?.kind == Self.kind)

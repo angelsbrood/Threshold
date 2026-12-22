@@ -50,7 +50,7 @@ struct ReleasedValuesTests {
         // Gran's name isn't the default's, and the hold asks for it: the default's expectation fails here.
         #expect(SyntheticHousehold.gransValues[.name] != SyntheticProfile.values[.name] && GroundFamily.hold.asked.contains(.name))
         let (record, report) = try await Self.run(SplitRelease(SyntheticHousehold.gransValues))
-        #expect(record.endState == .completed(reference: "4001", kind: .order), "\(report)")
+        #expect(record.endState == .completed(reference: "4001"), "\(report)")
         #expect(report.contains("PASS the hold endpoint's confirmation holds exactly the released values for the 2 fields the form asked for"), "\(report)")
         // Field names in the report, never a value.
         #expect(!report.contains("Wilhelmina"))

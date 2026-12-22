@@ -70,8 +70,7 @@ extension GroundFamily {
             calendar.set(site.calendar)
             return GroundEndpoint(site, family: family, signal: { ThresholdSignal(kit: $0, site: spec.name, as: kind) }, answer: { site in
                 site.shown.map { item in
-                    Answer(kind: family.kind, host: site.host, subject: item.name,
-                           rows: site.stated(item).map { TypedRow(label: $0.label, value: $0.value) })
+                    Answer(host: site.host, subject: item.name, facts: site.stated(item).map { Fact($0.label, .text($0.value), origin: .site) })
                 }
             }) { site in
                 site.records.compactMap { record in
@@ -85,6 +84,7 @@ extension GroundFamily {
         family.fromKit = true
         family.commits = spec.review != nil
         family.made = Set((spec.review?.made?.things ?? []).compactMap { ReleaseContentKind(rawValue: $0.kind.rawValue) })
+        family.replies = spec.items.contains { !($0.status ?? []).isEmpty }
         family.signsIn = spec.account != nil
         family.showtimes = spec.listsShowtimes
         family.catalog = [spec.name, spec.host] + spec.items.flatMap { item in [item.id, item.name] + (item.services ?? []).flatMap { [$0.id, $0.name] } }

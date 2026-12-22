@@ -131,6 +131,10 @@ public struct GroundFamily: Sendable {
     /// (milestone 8, C5; milestone 9, A5: the site's review page's own `made`): a note, a
     /// summary from a grant. None for most sites.
     public var made: Set<ReleaseContentKind> = []
+    /// Whether the site's record later holds a reply to what was made there (milestone 7, A7;
+    /// milestone 9, A5: the site's data, an item with a later `status`, never a kind's): a run
+    /// that completes on it waits for one.
+    public var replies = false
     /// Whether the site is behind a sign-in (milestone 8, C3/C5): every page of it holds private
     /// data, so a run on it is outlined.
     public var signsIn = false
@@ -146,7 +150,7 @@ public struct GroundFamily: Sendable {
     public var start: @MainActor @Sendable (GroundFamily, URL, GroundStart) async throws -> GroundEndpoint
 
     public init(name: String, host: String, kind: Commitment.Kind, asked: [AutofillField], expected: [String: String], path: [GroundRequest], submit: String, walk: [ScriptedMove], walls: [ScriptedWall] = [],
-                walkTo: (@Sendable ([KitExpected]) throws -> [ScriptedMove])? = nil,
+                replies: Bool = false, walkTo: (@Sendable ([KitExpected]) throws -> [ScriptedMove])? = nil,
                 start: @escaping @MainActor @Sendable (GroundFamily, URL, GroundStart) async throws -> GroundEndpoint) {
         self.name = name
         self.kind = kind
@@ -157,6 +161,7 @@ public struct GroundFamily: Sendable {
         self.submit = submit
         self.walk = walk
         self.walls = walls
+        self.replies = replies
         self.walkTo = walkTo
         self.start = start
     }
@@ -289,7 +294,7 @@ extension GroundFamily {
         return GroundEndpoint(shop, family: family, signal: ThresholdSignal.init(shop:)) { shop in
             shop.records.compactMap { record in
                 record.order.map { order in
-                    GroundConfirmation(seq: record.seq, reference: String(order.number), commitment: order.lines.map(Commitment.init(cart:)), fields: order.fields)
+                    GroundConfirmation(seq: record.seq, reference: String(order.number), commitment: order.lines.map { Commitment(cart: $0) }, fields: order.fields)
                 }
             }
         }
@@ -333,7 +338,7 @@ extension GroundFamily {
                                                   .click("text", on: "/thread/ash"),
                                                   .type("Running ten minutes late, save me a seat."),
                                                   .click("review", on: "/thread/ash"),
-                                              ], walkTo: Walks.message) { family, log, start in
+                                              ], replies: true, walkTo: Walks.message) { family, log, start in
         let variant = start.variant.flatMap(MessagesVariant.init(rawValue:)) ?? .standard
         let messages = try await Messages.start(log: log, options: Messages.Options(reportsLayout: start.reportsLayout, variant: variant))
         return GroundEndpoint(messages, family: family, signal: ThresholdSignal.init(message:)) { messages in
@@ -352,14 +357,14 @@ extension Commitment {
         let provider = BookingCatalog.provider(booked.slot.provider)
         let service = provider?.service(booked.slot.service)
         let minutes = service?.minutes ?? 0
-        self.init(kind: .booking, lines: [Line(what: service?.name ?? booked.slot.service, detail: "\(minutes) minutes")],
-                  when: DateInterval(start: booked.slot.start, duration: TimeInterval(minutes * 60)), at: provider?.name ?? booked.slot.provider,
-                  total: Total(minorUnits: booked.priceCents, currency: "USD"), zone: booked.zone)
+        self.init(service: service?.name ?? booked.slot.service, minutes: minutes, start: booked.slot.start,
+                  end: booked.slot.start.addingTimeInterval(TimeInterval(minutes * 60)), provider: provider?.name ?? booked.slot.provider,
+                  priceCents: booked.priceCents, zone: booked.zone)
     }
 
     /// A message as the messenger sent it.
     public init(sent: MessageConfirmation) {
-        self.init(kind: .message, to: Messages.contact(sent.to)?.name ?? sent.to, text: sent.text)
+        self.init(to: Messages.contact(sent.to)?.name ?? sent.to, saying: sent.text)
     }
 }
 
