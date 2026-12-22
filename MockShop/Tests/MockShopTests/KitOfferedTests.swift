@@ -26,6 +26,20 @@ struct KitOfferedTests {
         #expect(byTime.first?.value == .window(from: start, to: start, zone: Self.calendar.timeZone.identifier))
     }
 
+    @Test("An item a basket holds as a line gives its line's name and price, never how many or what they come to")
+    func basket() throws {
+        let spec = KitSpecs.order
+        let sources = spec.commitment.compactMap(\.from)
+        #expect(sources.contains("line.count") && sources.contains("lines.total"))
+        let name = try #require(spec.commitment.first { $0.from == "line.name" }?.label)
+        let price = spec.commitment.first { $0.from == "line.price" }?.label
+        for item in spec.items {
+            let facts = spec.offered(.item(item), calendar: Self.calendar)
+            #expect(facts.first?.label == name && facts.first?.value.words == item.name)
+            #expect(facts.dropFirst().allSatisfy { $0.label == price })
+        }
+    }
+
     @Test("A time's own page restates the time machine-readably, as the slots page links it: the same datetime; another time's page states its own")
     func restatedTime() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "KitOfferedTests-\(UUID().uuidString)")

@@ -64,8 +64,12 @@ final class OfferedCheck {
         guard !decided.isEmpty, let facts = Self.typed(choice, spec: spec, calendar: calendar) else { return .unchecked }
         checked += 1
         let held = Self.labels(facts)
-        let scores = try await pairer.pair(decided, held: held)
-        let pairs = Self.pairs(decided, held: held, scores: scores)
+        // A basket's items are paired with the whole record in view, and only what is about the
+        // item itself is checked here; the rest is the rule's, at the signal.
+        let items = basketItems(choice)
+        let whole = Self.labels([held] + (items ?? []).map { spec.beside($0, calendar: calendar) })
+        let scores = try await pairer.pair(decided, held: whole)
+        let pairs = Self.pairs(decided, held: whole, scores: scores).filter { pair in held.contains { $0.label == pair.label } }
         guard !pairs.isEmpty else { return .unchecked }
         var outcomes: [[Rule.Outcome?]] = facts.map { option in
             pairs.map { pair in option.first { $0.label == pair.label }.map { Rule.check(decided[pair.decided], against: $0.value) } }
@@ -101,9 +105,29 @@ final class OfferedCheck {
             let line = "\(decided[pair.decided].label) → \(pair.label) " + (outcomes.indices.contains { byMeaning[$0][place] } ? "by meaning" : "by code")
             if !paired.contains(line) { paired.append(line) }
         }
-        let verdict = Self.verdict(outcomes, byMeaning: byMeaning, pairs: pairs.map { decided[$0.decided] })
+        var verdict = Self.verdict(outcomes, byMeaning: byMeaning, pairs: pairs.map { decided[$0.decided] })
+        if case .one(let place) = verdict, let items, named != [items[place].id] {
+            verdict = Self.verdict(outcomes, byMeaning: byMeaning, pairs: pairs.map { decided[$0.decided] }, proves: false)
+        }
         if case .narrowed(let open) = verdict { narrowed.append((open.count, facts.count)) }
         return verdict
+    }
+
+    /// The items a choice's options lead to, on a site whose record is a basket's lines; nil for
+    /// any other choice.
+    private func basketItems(_ choice: OutlineHandlers.Choice) -> [KitItem]? {
+        guard spec.holdsLines else { return nil }
+        let items = choice.targets.compactMap { target in spec.items.first { spec.path(.item, item: $0.id) == target } }
+        return items.count == choice.options.count ? items : nil
+    }
+
+    /// The site's items the decided facts name, by the rule's own comparison. Code proves a
+    /// basket's item only when they name it and no other (the planner, 2026-12-22): an ask for two
+    /// lines has no one item for its answer, and a price rules items out but never says which.
+    private var named: Set<String> {
+        Set(spec.items.filter { item in
+            decided.contains { ($0.relation == .equal || $0.relation == .oneOf) && Rule.check($0, against: .text(item.name)) == .holds }
+        }.map(\.id))
     }
 
     /// Each option's facts as the site's records type them, else as the page offers them (milestone
@@ -188,9 +212,10 @@ final class OfferedCheck {
     /// didn't rule out, for the chooser: never a code pick, never a stop. A decided fact can pair
     /// with whatever label a group has (ardvane's Duration with its form, a fact of words with a
     /// time), and the rule at the signal stays the authority (the planner, 2026-12-17). A group
-    /// nothing paired with never reaches here: it goes on unchecked.
-    static func verdict(_ outcomes: [[Rule.Outcome?]], byMeaning: [[Bool]], pairs: [DecidedFact]) -> OutlineHandlers.Offered {
-        let proven = outcomes.indices.filter { option in pairs.indices.allSatisfy { outcomes[option][$0] == .holds && !byMeaning[option][$0] } }
+    /// nothing paired with never reaches here: it goes on unchecked. `proves` false: what code
+    /// proved isn't the whole answer, so it only rules out.
+    static func verdict(_ outcomes: [[Rule.Outcome?]], byMeaning: [[Bool]], pairs: [DecidedFact], proves: Bool = true) -> OutlineHandlers.Offered {
+        let proven = !proves ? [] : outcomes.indices.filter { option in pairs.indices.allSatisfy { outcomes[option][$0] == .holds && !byMeaning[option][$0] } }
         switch proven.count {
         case 1: return .one(proven[0])
         case 2...: return .several(proven)
