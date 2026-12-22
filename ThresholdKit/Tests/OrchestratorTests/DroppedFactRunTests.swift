@@ -1,4 +1,6 @@
+import Fields
 import Foundation
+import Handoff
 import Link
 import Local
 @testable import Orchestrator
@@ -18,6 +20,20 @@ struct DroppedFactRunTests {
                           WrittenFact(label: "Size", relation: .equal, type: .option, value: "M")]
     /// A limit the task doesn't say: grounding drops it.
     static let unsaid = WrittenFact(label: "Delivery time", relation: .atMost, type: .clock, value: "11:59")
+
+    /// The stand-in's approvals, each request's facts the page has no place for noted.
+    final class Noting: Authorizer {
+        let stub = StubAuthorizer()
+        var notHeld: [[DecidedFact]] = []
+        var answerable: Set<AutofillField> { stub.answerable }
+        var asked: [Authorization.Asked] { stub.asked }
+        var releaseKey: Data? { stub.releaseKey }
+        func choose(_ choice: ReleaseChoice) throws { try stub.choose(choice) }
+        func authorize(_ request: AuthorizationRequest) async throws -> Release {
+            notHeld.append(request.notHeld)
+            return try await stub.authorize(request)
+        }
+    }
 
     static func run(_ facts: [WrittenFact]) async throws -> (lines: [RunJudgment.Line], report: String, stop: Footprint.Stop?) {
         let (record, report, out) = try await AgentRunTests.run("L·–·S") { options in
@@ -40,6 +56,32 @@ struct DroppedFactRunTests {
         #expect(nowhere.stop == nil)
         let dropped = try await Self.run(Self.written + [Self.unsaid])
         #expect(dropped.lines.compactMap(\.rule).last?.failure == .dropped(label: "Delivery time", type: "clock time") && dropped.stop == nil)
+    }
+
+    @Test("Orchestrator: a needed fact the page has no place for goes on to the approval, whose request carries it as decided, and the run completes; with a fact on the page nothing decided, the same fact stops the run before any approval (the person's yes to C2's sheet question, 2026-12-18)")
+    func orchestratorHandsOnAFactThePageHasNoPlaceFor() async throws {
+        // The task says how many, so the whole order's line is decided and grounded; the shop's page holds no colour.
+        let task = "Buy one plain white t-shirt, size M"
+        let colour = WrittenFact(label: "Colour", relation: .equal, type: .text, value: "white")
+        let quantity = WrittenFact(label: "Quantity", relation: .equal, type: .count, value: "1")
+        for (facts, goesOn) in [(Self.written + [quantity, colour], true), (Self.written + [colour], false)] {
+            let noting = Noting()
+            let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: noting) { options in
+                options.task = task
+                options.facts = .scripted(ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "buy", facts: facts)]))
+            }
+            defer { try? FileManager.default.removeItem(at: out) }
+            let check = try #require(try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl")).compactMap(\.rule).last)
+            #expect(check.holds == goesOn && (check.notOnPage != nil) == goesOn, "\(String(describing: check.failure))")
+            if goesOn {
+                #expect(noting.notHeld.map { $0.map(\.label) } == [["Colour"]], "one approval, told the one fact")
+                guard case .completed? = record.endState else { Issue.record("\(String(describing: record.endState))\n\(report)"); continue }
+                #expect(AgentRunTests.unexpected(report).isEmpty, "\(AgentRunTests.unexpected(report))")
+            } else {
+                #expect(noting.notHeld.isEmpty, "no approval was asked")
+                guard case .judged? = record.endState else { Issue.record("\(String(describing: record.endState))"); continue }
+            }
+        }
     }
 
     @Test("Orchestrator: the writer's fact grounding drops reaches the rule at the signal, which can't hold, naming its label and type; without it the rule holds")

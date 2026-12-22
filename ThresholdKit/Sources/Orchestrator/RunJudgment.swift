@@ -243,9 +243,8 @@ final class RunJudgment {
     private(set) var ruleRequests = 0
     /// The decided facts the rule at the signal marked "not on the site's page" (`RuleCheck.notOnPage`),
     /// in the brief's order: the person's typed facts the page has no place for, which the handoff
-    /// carries to the phone's sheet (track C; the person's yes to C2's sheet question, 2026-12-18).
-    /// Empty without the rule, before the signal, and while `RunRule.goesOn` still stops a run on
-    /// any mark, at every handoff.
+    /// carries to the phone's sheet (track C; the person's yes to C2's sheet question, 2026-12-18):
+    /// the person approves knowing each. Empty without the rule and before the signal.
     private(set) var notHeld: [DecidedFact] = []
     /// On an outlined site (milestone 8, C6), what Threshold's handlers decided on its pages, by
     /// the local layer, by code or by the person on the phone: the judge is told these with the
@@ -445,7 +444,7 @@ final class RunJudgment {
                                                       picks: rule!.picks(), pairer: counted)
                 ruled = check
                 notHeld = rule!.notHeld(check)
-                decision = RunRule.goesOn(check) ? .goOn
+                decision = check.holds ? .goOn
                     : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: rule!.failed(check)))
             } catch {
                 run.fail("the local layer paired the decided facts with the commitment's: \(String(describing: type(of: error)))")
@@ -687,24 +686,13 @@ struct RunRule {
         return person + local
     }
 
-    /// Whether the run goes on at the signal by the rule's check: it holds, and no needed fact is
-    /// marked "not on the site's page" (`RuleCheck.notOnPage`). Until the handoff carries the marked
-    /// facts to the phone's sheet (track C), a marked fact stops the run as before: the person
-    /// approves knowing it, or the run doesn't go on (the person's yes to C2's sheet question,
-    /// 2026-12-18).
-    static func goesOn(_ check: RuleCheck) -> Bool { check.holds && check.notOnPage == nil }
-
     /// The decided facts `check` marked not on the site's page, in the brief's order.
     func notHeld(_ check: RuleCheck) -> [DecidedFact] {
         (check.notOnPage ?? []).filter(decided.indices.contains).map { decided[$0] }
     }
 
-    /// What a stop at the rule names: the failure's decided fact, by label and relation in words,
-    /// else the first needed fact marked not on the site's page, by its label.
-    func failed(_ check: RuleCheck) -> String? {
-        check.failure.flatMap(Self.named)
-            ?? check.notOnPage?.first.flatMap { decided.indices.contains($0) ? "\(decided[$0].label), not on the site's page" : nil }
-    }
+    /// What a stop at the rule names: the failure's decided fact, by label and relation in words.
+    func failed(_ check: RuleCheck) -> String? { check.failure.flatMap(Self.named) }
 
     /// The run's picks from what `showtimes` recorded when the signal comes: the person's and the
     /// local layer's sourced ones, by id (`picks(_:sourced:site:)`).

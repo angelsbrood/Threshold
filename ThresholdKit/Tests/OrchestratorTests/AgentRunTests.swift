@@ -33,7 +33,8 @@ struct AgentRunTests {
     /// screen holds them.
     static let task = "Buy a plain white t-shirt, size M"
 
-    static func run(_ arrangement: String, configure: (inout Orchestrator.Options) -> Void = { _ in }) async throws -> (RunRecord, report: String, out: URL) {
+    static func run(_ arrangement: String, authorizer: any Authorizer = StubAuthorizer(),
+                    configure: (inout Orchestrator.Options) -> Void = { _ in }) async throws -> (RunRecord, report: String, out: URL) {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-agents-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         var options = Orchestrator.Options(task: task, execution: .scripted, out: out,
@@ -43,7 +44,7 @@ struct AgentRunTests {
         options.rooms = { FakeRooms(settings: $0) }
         configure(&options)
         try options.arrange(try Arrangement.parse(arrangement, layer: Engine.localStandIns))
-        let record = try await Orchestrator.run(options, authorizer: StubAuthorizer())
+        let record = try await Orchestrator.run(options, authorizer: authorizer)
         let report = (try? String(contentsOf: out.appending(path: "report.txt"), encoding: .utf8)) ?? ""
         return (record, report, out)
     }
