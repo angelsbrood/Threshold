@@ -10,12 +10,13 @@ struct KeptCardsTests {
         var seen: Date
     }
 
-    /// `card` as an older version kept it: its first release's commitment in a form this one can't read.
-    private static func older(_ card: LinkWire.Card, seen: Date) throws -> [String: Any] {
+    /// `card` as an older version kept it: its first release's commitment as `commitment`, by
+    /// default a form this version can't read.
+    private static func older(_ card: LinkWire.Card, seen: Date, commitment: [String: Any] = ["facts": [], "aFormFromBefore": true]) throws -> [String: Any] {
         var kept = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(Kept(card: card, seen: seen))) as? [String: Any])
         var body = try #require(kept["card"] as? [String: Any]), footprint = try #require(body["footprint"] as? [String: Any])
         var releases = try #require(footprint["releases"] as? [[String: Any]])
-        releases[0]["commitment"] = ["facts": [], "aFormFromBefore": true]
+        releases[0]["commitment"] = commitment
         footprint["releases"] = releases
         body["footprint"] = footprint
         kept["card"] = body
@@ -38,6 +39,25 @@ struct KeptCardsTests {
         // Control: read as one list, nothing is kept; and it isn't a list at all, so it throws.
         #expect(throws: DecodingError.self) { try JSONDecoder().decode([Kept].self, from: list) }
         #expect(throws: DecodingError.self) { try KeptCards.read(Kept.self, from: Data("{}".utf8)) }
+    }
+
+    @Test("A card kept in an earlier version's form still shows what it released: its commitment is read into the facts, with no kind")
+    func earlierForms() throws {
+        let seen = Date(timeIntervalSince1970: 1_800_000_000)
+        let card = FootprintTests.card(FootprintTests.footprint())
+        let line: [String: Any] = ["what": "Plain white t-shirt", "detail": "M", "quantity": 1], total: [String: Any] = ["currency": "USD", "minorUnits": 1800]
+        let forms: [[String: Any]] = [["kind": "order", "parts": [["role": "line", "line": line], ["role": "total", "money": total]]],
+                                      ["kind": "order", "lines": [line], "total": total],
+                                      ["kind": "order", "facts": [["label": "Item", "origin": "chosen", "text": "Plain white t-shirt"]]]]
+        let list = try forms.map { form in
+            try Self.older(card, seen: seen, commitment: form)
+        }
+        let read = try KeptCards.read(Kept.self, from: JSONSerialization.data(withJSONObject: list))
+        #expect(read.unread == 0)
+        let commitments = read.kept.compactMap { $0.card.footprint?.releases.first?.commitment }
+        try #require(commitments.count == 3)
+        #expect(commitments[0] == commitments[1] && commitments[0].facts.map(\.label) == ["Item", "Detail", "Quantity", "Total"])
+        #expect(commitments[2] == Commitment(facts: [Fact("Item", .text("Plain white t-shirt"), origin: .chosen)]))
     }
 
     @Test("On the wire a card whose release holds an unreadable commitment is refused, as before")

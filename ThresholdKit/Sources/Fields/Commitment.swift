@@ -415,8 +415,10 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
     /// Reads a commitment as dialect 5 writes it, its facts: any other key is refused with its
     /// path, and so is a released value, which only a site's record holds after the release. Or
     /// as earlier dialects wrote it, its kind and parts (milestone 7, B4) or its kind's fields
-    /// (milestone 6 breadth), into facts through the kind.
+    /// (milestone 6 breadth), into facts through the kind. A decoder that reads what was kept
+    /// (`CodingUserInfoKey.keptCommitments`) reads all three into facts alone, with no kind.
     public init(from decoder: Decoder) throws {
+        let kept = decoder.userInfo[.keptCommitments] as? Bool == true
         if try decoder.container(keyedBy: AnyKey.self).contains(AnyKey("facts")) {
             let container = try Strict.container(decoder, known: Self.keys)
             let facts = try container.decode([Fact].self, forKey: AnyKey("facts"))
@@ -427,7 +429,11 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
             self.init(site: try container.decodeIfPresent(String.self, forKey: AnyKey("site")),
                       action: try container.decodeIfPresent(String.self, forKey: AnyKey("action")), facts: facts,
                       made: try container.decodeIfPresent([Made].self, forKey: AnyKey("made")) ?? [])
-            kind = try container.decodeIfPresent(Kind.self, forKey: AnyKey("kind")) ?? .factsOnly
+            kind = kept ? .factsOnly : try container.decodeIfPresent(Kind.self, forKey: AnyKey("kind")) ?? .factsOnly
+            return
+        }
+        if kept {
+            self.init(facts: try KeptCommitment.facts(from: decoder))
             return
         }
         let container = try decoder.container(keyedBy: LegacyKeys.self)

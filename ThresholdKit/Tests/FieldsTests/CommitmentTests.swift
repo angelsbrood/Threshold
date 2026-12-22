@@ -287,6 +287,45 @@ struct CommitmentTests {
         #expect(lease.kind == "lease" && !lease.admitted && lease.isShowable && lease.count == nil)
     }
 
+    @Test("A commitment kept in any earlier form is read into its facts alone, with no kind, where the decoder reads what was kept")
+    func keptCommitments() throws {
+        let decoder = JSONDecoder()
+        decoder.userInfo[.keptCommitments] = true
+        func read(_ json: String) throws -> Commitment { try decoder.decode(Commitment.self, from: Data(json.utf8)) }
+        // Dialect 5's form with its kind, which is dropped; and with none.
+        let encoder = JSONEncoder()
+        for commitment in [Self.haircut, Self.note] {
+            let kept = try decoder.decode(Commitment.self, from: encoder.encode(commitment))
+            #expect(kept.kind == .factsOnly && kept.facts == commitment.facts && kept.isShowable)
+        }
+        // Its parts, and the first kinds' fields: the facts the kinds made of them.
+        let order = Commitment.order([Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1)], total: .init(minorUnits: 1800, currency: "USD"))
+        for json in [#"{"kind":"order","parts":[{"line":{"detail":"M","quantity":1,"what":"Plain white t-shirt"},"role":"line"},{"money":{"currency":"USD","minorUnits":1800},"role":"total"}]}"#,
+                     #"{"kind":"order","lines":[{"detail":"M","quantity":1,"what":"Plain white t-shirt"}],"total":{"currency":"USD","minorUnits":1800}}"#] {
+            let kept = try read(json)
+            #expect(kept.kind == .factsOnly && kept.facts == order.facts)
+        }
+        for json in [#"{"kind":"message","parts":[{"party":"Ash","role":"to"},{"role":"text","text":"Running ten minutes late."}]}"#,
+                     #"{"kind":"message","lines":[],"text":"Running ten minutes late.","to":"Ash"}"#] {
+            #expect(try read(json).facts == Self.note.facts)
+        }
+        // A role's fact goes by the role's words, or the part's own label; a time in UTC.
+        let start = Self.slot.start
+        let visit = try read(#"{"kind":"visit","parts":[{"role":"line","line":{"what":"New concern","unitMinor":4000}},{"role":"subject","text":"Dr. Ada Quillfeather"},{"role":"focus","text":"Migraine"},{"role":"when","time":{"start":\#(start.timeIntervalSinceReferenceDate),"duration":1800}},{"role":"at","party":"Ferrowyn Clinic"},{"role":"answer","label":"Reason","text":"Headaches"}]}"#)
+        #expect(visit.facts == [
+            Fact("Item", .text("New concern"), origin: .chosen, group: 1), Fact("Price each", .number(4000), origin: .site, group: 1),
+            Fact("About", .text("Dr. Ada Quillfeather"), origin: .site), Fact("Focus", .text("Migraine"), origin: .site),
+            Fact("When", .window(from: start, to: start.addingTimeInterval(1800), zone: "UTC"), origin: .chosen),
+            Fact("Where", .party("Ferrowyn Clinic"), origin: .site), Fact("Reason", .text("Headaches"), origin: .entered),
+        ])
+        #expect(visit.isShowable)
+        // A part with no value or two, and a key dialect 5 doesn't know, are still refused.
+        for json in [#"{"kind":"order","parts":[{"role":"line"}]}"#, #"{"kind":"message","parts":[{"role":"to","party":"Ash","text":"Ash"}]}"#,
+                     #"{"facts":[],"kind":"order","seller":"Ash"}"#] {
+            #expect(throws: DecodingError.self) { try read(json) }
+        }
+    }
+
     /// Two commitments of facts alone (milestone 9, A1) differ by the first fact either holds
     /// that the other doesn't, named by its label; a typed text by its length, never its words.
     @Test func factsAloneDifferByTheirFirstFact() {

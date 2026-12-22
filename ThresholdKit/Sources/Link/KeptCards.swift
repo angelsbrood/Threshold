@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 
 /// The cards a phone kept, read back by a later version of the app (milestone 9, A5): one at a
@@ -5,7 +6,8 @@ import Foundation
 /// commitment is in a form this version can't read keeps everything but the commitment. Only a
 /// kept file is read this way: on the wire a card either decodes whole or its frame is refused.
 public enum KeptCards {
-    static let key = CodingUserInfoKey(rawValue: "moon.threshold.kept")!
+    /// Fields' own, so a commitment kept in an earlier form is read into its facts too.
+    static let key = CodingUserInfoKey.keptCommitments
 
     /// The elements of `data`, a JSON list, that can be read, in order, and how many couldn't be.
     /// Throws when it isn't a list.
