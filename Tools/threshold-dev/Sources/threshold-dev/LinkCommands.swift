@@ -94,9 +94,9 @@ struct LinkCommand: AsyncParsableCommand {
         @Option(help: "The UDP port; 0 lets the system pick.") var port: UInt16 = 0
         @Flag(help: "Also run the pairing ceremony, and print its payload on stdout.") var enroll = false
         @Flag(help: "With --enroll: ask the paired phone for a release once, and print how it ended.") var ask = false
-        @Option(help: "With --ask: the kind each phone that pairs is asked for, in turn, comma-separated: order (the default without --ask-sites), booking, message, form or change; the last again once they run out.")
-        var askKinds: String?
-        @Flag(help: "With --ask: once the kinds have run out, ask the next phone that pairs for each development site's commitment in turn, as the kit walks the site's first ask to its signal, then the probe's bid (milestone 9, C2).")
+        @Option(help: "With --ask: the sample each phone that pairs is asked for, in turn, comma-separated: order (the default without --ask-sites), booking, message, form, change, signIn or visit; the last again once they run out.")
+        var askSamples: String?
+        @Flag(help: "With --ask: once the samples have run out, ask the next phone that pairs for each development site's commitment in turn, as the kit walks the site's first ask to its signal, then the probe's bid (milestone 9, C2).")
         var askSites = false
         @Flag(help: "With --enroll: run the calendar task for each phone that pairs, and print how it ended.") var grant = false
         @Flag(help: "With --enroll: send each phone that pairs tonight's showtimes at the kit's cinema as a choice once (milestone 8, C6), and print how it came back.")
@@ -148,15 +148,16 @@ struct LinkCommand: AsyncParsableCommand {
             let port = port
             let enroll = enroll
             let ask = ask
-            let kinds = (askKinds ?? (askSites ? "" : "order")).split(separator: ",").map { Commitment.Kind(rawValue: $0.trimmingCharacters(in: .whitespaces)) }
-            guard !kinds.isEmpty || askSites, kinds.allSatisfy({ AskOnce.sample($0) != nil }) else {
-                throw ValidationError("--ask-kinds takes order, booking, message, form, change, signIn and visit")
+            let names = (askSamples ?? (askSites ? "" : "order")).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            let samples = names.compactMap(AskOnce.sample)
+            guard samples.count == names.count, !samples.isEmpty || askSites else {
+                throw ValidationError("--ask-samples takes \(AskOnce.samples.map(\.name).joined(separator: ", "))")
             }
-            let askKinds = AskOnce.Kinds(kinds, sitesAfter: askSites)
+            let asks = AskOnce.Asks(samples, sitesAfter: askSites)
             guard !askSites || ask else { throw ValidationError("--ask-sites is --ask's") }
             // The walk runs while the first rounds pair; the every-site round waits for it.
             let sites: Task<[AskOnce.Named], any Error>? = askSites ? Task { try await AskOnce.sites() } : nil
-            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask, askKinds: askKinds, sites: sites, grant: grant, tasks: arrangement,
+            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask, asks: asks, sites: sites, grant: grant, tasks: arrangement,
                                                                              routing: routing, showtimes: showtimes) }
         }
     }
@@ -228,7 +229,7 @@ private func sayOnStderr(_ line: String) {
 }
 
 @MainActor
-private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, askKinds: AskOnce.Kinds = AskOnce.Kinds([.order]), sites: Task<[AskOnce.Named], any Error>? = nil, grant: GrantOnce.Setup? = nil,
+private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, asks: AskOnce.Asks = AskOnce.Asks([AskOnce.order]), sites: Task<[AskOnce.Named], any Error>? = nil, grant: GrantOnce.Setup? = nil,
                    tasks: TaskArrangement? = nil, routing: RunRoute.Setup? = nil, showtimes: Bool = false) async throws {
     let tell: @Sendable (String) -> Void = { line in if enroll { sayOnStderr(line) } else { say(line) } }
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -334,8 +335,8 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, askKinds: As
                 }
                 continue
             }
-            let kind = askKinds.next()
-            if kind == nil, let sites {
+            let next = asks.next()
+            if next == nil, let sites {
                 // Every development site's commitment on one phone, in turn (milestone 9, C2).
                 tell("the phone's vault answers \(fields.count) field(s); asking it for every site's commitment in turn")
                 Task {
@@ -357,13 +358,12 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, askKinds: As
                 }
                 continue
             }
-            let asked = kind ?? .order
+            let asked = next ?? AskOnce.order
             tell("the phone's vault answers \(fields.count) field(s); asking it once")
             Task {
-                let kind = asked
-                tell("asking for a \(kind.rawValue)")
+                tell("asking for the \(asked.name)")
                 await desk.perform(AskOnce.task) { run in
-                    await AskOnce.ask(run, releaseKey: device.releasePub, kind: kind, tell: tell)
+                    await AskOnce.ask(run, releaseKey: device.releasePub, sample: asked.sample, name: asked.name, tell: tell)
                 }
             }
         }
@@ -432,16 +432,9 @@ enum AskOnce {
     static let task = "Buy three t-shirts, one white in M and two black in L"
     nonisolated static let endpoint = "http://shop.threshold.test"
     nonisolated static let fields: [AutofillField] = [.ccCSC, .ccExp, .ccName, .ccNumber, .country, .email, .name, .postalCode, .streetAddress, .tel]
-    /// The order the ask names, as the shop's signal would: two lines of the catalog's, each size
-    /// under the shop's label for it (milestone 8, B4), so the sheet shows more than one, and the
-    /// checkout's total.
-    nonisolated static let order = Commitment.order([Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800, detailLabel: DemoShop.sizeLabel),
-                                         Commitment.Line(what: "Plain black t-shirt", detail: "L", quantity: 2, unitMinor: 1800, detailLabel: DemoShop.sizeLabel)],
-                                        total: Commitment.Total(minorUnits: 5400, currency: "USD"))
-
-    /// One committing kind's ask (milestone 8, B3): where it goes, the fields its site asks for
-    /// from the kind's fill set, and what it commits to, as its site's signal would name it.
-    struct Sample {
+    /// One ask (milestone 8, B3): where it goes, the fields its site asks for, and what it commits
+    /// to, as its site's signal would name it.
+    struct Sample: Sendable {
         var endpoint: String
         var fields: [AutofillField]
         /// What it commits to; a visit's also has the phone make the note and summary
@@ -449,8 +442,8 @@ enum AskOnce {
         var commitment: Commitment
     }
 
-    /// A commitment asked for by name: a development ask's id, or the probe's bid.
-    struct Named {
+    /// A commitment asked for by name: one of `samples`, a development ask's id, or the probe's bid.
+    struct Named: Sendable {
         var name: String
         var sample: Sample
     }
@@ -485,80 +478,115 @@ enum AskOnce {
                       ]))
     }
 
-    /// Each committing kind's sample; the order's is milestone 6's.
-    nonisolated static func sample(_ kind: Commitment.Kind) -> Sample? {
-        let tomorrow = Calendar.current.date(bySettingHour: 17, minute: 30, second: 0, of: Date().addingTimeInterval(86_400))!
-        switch kind {
-        case .order: return Sample(endpoint: endpoint, fields: fields, commitment: order)
-        case .booking:
-            return Sample(endpoint: "http://book.threshold.test", fields: [.email, .name, .tel],
-                          commitment: Commitment(kind: .booking, lines: [Commitment.Line(what: "Gentle back massage")],
-                                                 when: DateInterval(start: tomorrow, duration: 3_600), at: "Linden Clinic"))
-        case .message:
-            return Sample(endpoint: "http://talk.threshold.test", fields: [],
-                          commitment: Commitment(kind: .message, to: "Nell", text: "Your parcel is on our doorstep."))
-        case .form:
-            return Sample(endpoint: "http://marrowby-bus-pass.threshold.test", fields: [.email, .name, .postalCode, .streetAddress, .tel],
-                          commitment: Commitment(kind: .form, parts: [Commitment.Part(Commitment.Role.subject, .text("Bus pass application")),
-                                                                      Commitment.Part(Commitment.Role.answer, .text("Monthly"), label: "Pass type")]))
-        case .signIn:
-            // The clinic's sign-in (milestone 8, C3): the sign-ins compartment's entry for the
-            // site, its two fields, and what Threshold chooses there, as DESIGN-Outline 8.1 says.
-            return Sample(endpoint: "http://ferrowyn.threshold.test", fields: [.currentPassword, .username],
-                          commitment: Commitment(kind: .signIn, parts: [Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
-                                                                        Commitment.Part(Commitment.Role.subject, .text("a reason, a doctor and a time"))]))
-        case .visit:
-            // The clinic's visit (milestone 8, C5; DESIGN-Outline 8.2): its reason, the doctor
-            // with their focus, the time and the clinic, filled with a phone number, and the note
-            // and headache summary the phone makes from its journal.
-            let morning = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: Date().addingTimeInterval(86_400))!
-            return Sample(endpoint: "http://ferrowyn.threshold.test", fields: [.tel],
-                          commitment: Commitment(kind: .visit, parts: [
-                              Commitment.Part(Commitment.Role.line, .line(Commitment.Line(what: "New concern or symptom", detail: "30 minutes"))),
-                              Commitment.Part(Commitment.Role.subject, .text("Dr. Ada Quillfeather")),
-                              Commitment.Part(Commitment.Role.focus, .text("Headaches and migraine")),
-                              Commitment.Part(Commitment.Role.when, .time(DateInterval(start: morning, duration: 1_800))),
-                              Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
-                          ]))
-        case .change:
-            return Sample(endpoint: "http://coastline-rail-changes.threshold.test", fields: [.email, .name],
-                          commitment: Commitment(kind: .change, parts: [Commitment.Part(Commitment.Role.subject, .text("Train booking")),
-                                                                        Commitment.Part(Commitment.Role.reference, .reference("FR-7310")),
-                                                                        Commitment.Part(Commitment.Role.action, .text("Cancel"))]))
-        default: return nil
-        }
+    /// The samples `--ask-samples` names (milestone 8, B3; facts since milestone 9, A5): each is
+    /// what one site's signal would hold, for a phone's sheet to show and sign.
+    nonisolated static var samples: [Named] {
+        [order, booking, message, form, change, signIn, visit]
     }
 
-    /// The kinds `--ask-kinds` names, in order: each phone that pairs is asked the next one, the
-    /// last again once they run out, or with `sitesAfter`, every site's (nil).
-    final class Kinds: @unchecked Sendable {
+    nonisolated static func sample(_ name: String) -> Named? {
+        samples.first { $0.name == name }
+    }
+
+    /// Tomorrow at `hour`:`minute`, for `minutes`, in UTC's words, as a part's time had it.
+    private nonisolated static func tomorrow(_ hour: Int, _ minute: Int, minutes: Int) -> Fact.Value {
+        let start = Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date().addingTimeInterval(86_400))!
+        return .window(from: start, to: start.addingTimeInterval(Double(minutes) * 60), zone: "UTC")
+    }
+
+    /// Milestone 6's order, as the shop's signal would name it: two lines of the catalog's, each
+    /// size under the shop's label for it (milestone 8, B4), so the sheet shows more than one, and
+    /// the checkout's total.
+    nonisolated static var order: Named {
+        let price = Fact.Value.money(Money(minorUnits: 1800, currency: "USD"))
+        return Named(name: "order", sample: Sample(endpoint: endpoint, fields: fields, commitment: Commitment(facts: [
+            Fact("Item", .text("Plain white t-shirt"), origin: .chosen, group: 1),
+            Fact(DemoShop.sizeLabel, .option("M"), origin: .chosen, group: 1),
+            Fact("Quantity", .count(1), origin: .chosen, group: 1),
+            Fact("Price each", price, origin: .site, group: 1),
+            Fact("Item", .text("Plain black t-shirt"), origin: .chosen, group: 2),
+            Fact(DemoShop.sizeLabel, .option("L"), origin: .chosen, group: 2),
+            Fact("Quantity", .count(2), origin: .chosen, group: 2),
+            Fact("Price each", price, origin: .site, group: 2),
+            Fact("Total", .money(Money(minorUnits: 5400, currency: "USD")), origin: .site),
+        ])))
+    }
+
+    nonisolated static var booking: Named {
+        Named(name: "booking", sample: Sample(endpoint: "http://book.threshold.test", fields: [.email, .name, .tel], commitment: Commitment(facts: [
+            Fact("Service", .text("Gentle back massage"), origin: .chosen, group: 1),
+            Fact("When", tomorrow(17, 30, minutes: 60), origin: .chosen),
+            Fact("Where", .party("Linden Clinic"), origin: .site),
+        ])))
+    }
+
+    nonisolated static var message: Named {
+        Named(name: "message", sample: Sample(endpoint: "http://talk.threshold.test", fields: [], commitment: Commitment(facts: [
+            Fact("To", .party("Nell"), origin: .chosen),
+            Fact("Text", .text("Your parcel is on our doorstep."), origin: .entered),
+        ])))
+    }
+
+    nonisolated static var form: Named {
+        Named(name: "form", sample: Sample(endpoint: "http://marrowby-bus-pass.threshold.test", fields: [.email, .name, .postalCode, .streetAddress, .tel],
+                                           commitment: Commitment(facts: [
+            Fact("Form", .text("Bus pass application"), origin: .site),
+            Fact("Pass type", .text("Monthly"), origin: .entered),
+        ])))
+    }
+
+    nonisolated static var change: Named {
+        Named(name: "change", sample: Sample(endpoint: "http://coastline-rail-changes.threshold.test", fields: [.email, .name], commitment: Commitment(facts: [
+            Fact("Booking", .text("Train booking"), origin: .site),
+            Fact("Reference", .reference("FR-7310"), origin: .site),
+            Fact("Change", .text("Cancel"), origin: .chosen),
+        ])))
+    }
+
+    /// The clinic's sign-in (milestone 8, C3): the sign-ins compartment's entry for the site, its
+    /// two fields, and what Threshold chooses there, as DESIGN-Outline 8.1 says.
+    nonisolated static var signIn: Named {
+        Named(name: "signIn", sample: Sample(endpoint: "http://ferrowyn.threshold.test", fields: [.currentPassword, .username], commitment: Commitment(facts: [
+            Fact("Site", .party("Ferrowyn Clinic"), origin: .site),
+            Fact("On this task", .text("a reason, a doctor and a time"), origin: .site),
+        ])))
+    }
+
+    /// The clinic's visit (milestone 8, C5; DESIGN-Outline 8.2): its reason, the doctor with their
+    /// focus, the time and the clinic, filled with a phone number, and the note and headache
+    /// summary the phone makes from its journal.
+    nonisolated static var visit: Named {
+        Named(name: "visit", sample: Sample(endpoint: "http://ferrowyn.threshold.test", fields: [.tel], commitment: Commitment(facts: [
+            Fact("Reason", .text("New concern or symptom"), origin: .chosen, group: 1),
+            Fact("Detail", .text("30 minutes"), origin: .chosen, group: 1),
+            Fact("With", .text("Dr. Ada Quillfeather"), origin: .site),
+            Fact("Focus", .text("Headaches and migraine"), origin: .site),
+            Fact("When", tomorrow(10, 0, minutes: 30), origin: .chosen),
+            Fact("Where", .party("Ferrowyn Clinic"), origin: .site),
+        ], made: [.init("Note", .note), .init("Summary", .summary)])))
+    }
+
+    /// What `--ask-samples` names, in order: each phone that pairs is asked the next one, the last
+    /// again once they run out, or with `sitesAfter`, every site's (nil).
+    final class Asks: @unchecked Sendable {
         private let lock = NSLock()
-        private var left: [Commitment.Kind]
-        private var last: Commitment.Kind
+        private var left: [Named]
+        private var last: Named
         private let sitesAfter: Bool
 
-        init(_ kinds: [Commitment.Kind], sitesAfter: Bool = false) {
-            left = kinds
-            last = kinds.last ?? .order
+        init(_ samples: [Named], sitesAfter: Bool = false) {
+            left = samples
+            last = samples.last ?? AskOnce.order
             self.sitesAfter = sitesAfter
         }
 
-        func next() -> Commitment.Kind? {
+        func next() -> Named? {
             lock.withLock {
                 guard !left.isEmpty else { return sitesAfter ? nil : last }
                 last = left.removeFirst()
                 return last
             }
         }
-    }
-
-    static func ask(_ run: LinkDesk.Run, releaseKey: Data, kind: Commitment.Kind = .order, tell: @Sendable (String) -> Void) async {
-        guard let sample = sample(kind), CommitmentKinds.descriptor(kind)?.admits(sample.commitment) == true else {
-            await run.update(.failed, detail: "no sample for \(kind.rawValue)")
-            tell("ASK not asked: no showable sample for a \(kind.rawValue)")
-            return
-        }
-        await ask(run, releaseKey: releaseKey, sample: sample, name: kind.rawValue, tell: tell)
     }
 
     /// Asks for `sample`'s release: the context and its question first, then the ask, and
@@ -629,9 +657,8 @@ enum AskOnce {
                 // profile and split the ask named.
                 let commitment = sample.commitment
                 let signed = authorization.commitment != commitment ? "for ANOTHER \(name)"
-                    : name == Commitment.Kind.order.rawValue ? "for the order it asked about (\(commitment.lines.count) lines and the total)"
                     : "for the \(name) it asked about (\(commitment.facts.count) facts)"
-                // The person's own content (C5), by kind, never its words: the proof covers the kinds.
+                // The person's own content (C5), by its name, never its words: the proof covers the names.
                 let pieces = request.content.filter { release.content($0).map { !$0.text.isEmpty } ?? false }
                 let content = request.content.isEmpty ? "" : "; \(pieces.count) of \(request.content.count) piece(s) of the person's own (\(pieces.map(\.rawValue).joined(separator: ", "))), the signature over what the commitment makes"
                 return ("ASK released: \(authorization.method), \(authorization.fields.count) field(s), \(authorization.fromDefault.count) from the default, \(proof), verified against the paired release key, \(signed)\(content)",

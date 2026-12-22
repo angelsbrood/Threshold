@@ -243,7 +243,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     rounds=(${=AUTH_SIM_ROUNDS:-approve:order send:order late:order decline:order nomatch:order send:sites})
     kinds=${(j:,:)${${rounds[@]#*:}:#sites}}
     serving=(--ask)
-    [[ -n $kinds ]] && serving+=(--ask-kinds "$kinds")
+    [[ -n $kinds ]] && serving+=(--ask-samples "$kinds")
     others=(${rounds:#pick:showtimes})
     if (( ${#others} == 0 )); then
       serving=(--showtimes)
