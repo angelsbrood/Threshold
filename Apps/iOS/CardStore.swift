@@ -76,8 +76,14 @@ struct CardStore: Sendable {
         guard let data = try? Data(contentsOf: url) else { return [] }
         do {
             let read = try KeptCards.read(Kept.self, from: data)
-            if read.unread > 0 {
-                Logger(subsystem: "moon.Threshold", category: "cards").error("cards: \(read.unread, privacy: .public) of cards.json's cards can't be read, and are left out")
+            if !read.setAside.isEmpty {
+                Logger(subsystem: "moon.Threshold", category: "cards")
+                    .error("cards: \(read.unread, privacy: .public) kept cards can't be read and \(read.partly, privacy: .public) were read without a commitment; set aside as they were")
+                do {
+                    try setAside(read.setAside)
+                } catch {
+                    Logger(subsystem: "moon.Threshold", category: "cards").error("cards: not set aside: \(String(describing: error), privacy: .public)")
+                }
             }
             return read.kept
                 .map { TaskEntry(id: $0.card.id, seen: $0.seen, card: $0.card, contextRead: $0.contextRead) }
@@ -85,6 +91,28 @@ struct CardStore: Sendable {
         } catch {
             Logger(subsystem: "moon.Threshold", category: "cards").error("cards: cards.json can't be read: \(String(describing: error), privacy: .public)")
             return []
+        }
+    }
+
+    /// The cards this version couldn't read whole, as they were kept (milestone 9, A5):
+    /// `cards-unread.json` beside `cards.json`, written before anything is saved over them, for a
+    /// later version to read. Nothing shows them; one the person deletes goes from here too.
+    var setAsideURL: URL {
+        url.deletingLastPathComponent().appending(path: "cards-unread.json")
+    }
+
+    private func setAside(_ entries: [Data]) throws {
+        try KeptCards.settingAside(entries, in: try? Data(contentsOf: setAsideURL))
+            .write(to: setAsideURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    /// The card the person deleted, gone from what was set aside.
+    func forget(_ id: UUID) throws {
+        guard let file = try? Data(contentsOf: setAsideURL) else { return }
+        if let left = try KeptCards.forgetting(id, in: file) {
+            try left.write(to: setAsideURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } else {
+            try FileManager.default.removeItem(at: setAsideURL)
         }
     }
 

@@ -198,7 +198,7 @@ public struct Footprint: Sendable, Equatable, Codable {
             let commitment = Result { try container.decodeIfPresent(Commitment.self, forKey: .commitment) }
             self.init(endpoint: try container.decode(String.self, forKey: .endpoint), profile: try container.decode(UUID.self, forKey: .profile),
                       fields: try container.decode([AutofillField].self, forKey: .fields), fromDefault: try container.decode([AutofillField].self, forKey: .fromDefault),
-                      commitment: decoder.userInfo[KeptCards.key] == nil ? try commitment.get() : (try? commitment.get()) ?? nil,
+                      commitment: decoder.userInfo[KeptCards.without] == nil ? try commitment.get() : (try? commitment.get()) ?? nil,
                       approvedAt: try container.decode(Date.self, forKey: .approvedAt), faceID: try container.decode(Bool.self, forKey: .faceID),
                       content: try container.decodeIfPresent([ReleaseContentKind].self, forKey: .content),
                       notHeld: try container.decodeIfPresent([DecidedFact].self, forKey: .notHeld))

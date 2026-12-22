@@ -1152,6 +1152,7 @@ final class PhoneLink {
         keep()
         do {
             try store.saveDeleted(await desk.deletedCards)
+            try store.forget(id)
         } catch {
             log.error("cards: the deleted card's record couldn't be written: \(String(describing: error), privacy: .public)")
         }
