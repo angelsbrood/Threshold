@@ -431,7 +431,7 @@ public final class OutlineHandlers {
     /// The pick among `places` alone, by `pick`, as a place in the whole choice (milestone 9,
     /// C3: the options that hold what was decided, when several do); the whole choice when every
     /// option is among them.
-    static func pick(among places: [Int], of choice: Choice, narrowed byChooser: Bool = false,
+    public static func pick(among places: [Int], of choice: Choice, narrowed byChooser: Bool = false,
                      by pick: (@MainActor (Choice) async throws -> Pick?)?) async throws -> Pick? {
         guard let pick else { return nil }
         guard places.count < choice.options.count else {

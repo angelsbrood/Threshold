@@ -1,0 +1,74 @@
+import Fields
+import Foundation
+import Local
+import MockKit
+import Outlined
+
+/// A listing's items offered as one choice (milestone 9; the planner, 2026-12-22), measured before
+/// anything is built: on an outlined page the executor opens an item by its link, and a pick of
+/// its carries no source. This puts the site's items, as its record holds them, through what every
+/// other choice on an outline goes through, the check against the decided facts and then the
+/// sourced pick, with no page and no agent. Nothing in a run calls it. A new domain needs no code
+/// here: the options are the site's own items.
+public enum ItemPicks {
+    /// What settled the choice.
+    public enum Settled: String, Codable, Sendable, CaseIterable {
+        /// One item holds every decided fact, proven by code.
+        case code
+        /// The local layer picked it, naming what it follows from.
+        case sourced
+        /// Neither, so a run would ask the person.
+        case person
+        /// No item holds what the person decided: a run would stop.
+        case none
+    }
+
+    public struct Read: Codable, Sendable, Equatable {
+        public var settled: Settled
+        /// The item picked, by its place in the site's items.
+        public var item: Int?
+        /// Whether the pick's source is the ask; false for a decided fact, nil for no sourced pick.
+        public var fromAsk: Bool?
+        /// The check's verdict by name, and how many items it left to the pick.
+        public var verdict: String
+        public var left: Int
+        /// Whether the site's record types every item; else the check read the page's own words.
+        public var recorded: Bool
+        /// The decided fact no item holds, by its label and relation.
+        public var unmet: String?
+        /// The requests it took: the pairing's and the pick's.
+        public var requests: Int
+    }
+
+    /// The choice of `spec`'s items, its question the listing's title.
+    static func choice(_ spec: KitSpec) -> OutlineHandlers.Choice {
+        OutlineHandlers.Choice(kind: .choice, options: spec.items.map(\.name), whens: spec.items.map { _ in nil }, heading: spec.listing.title ?? spec.tagline,
+                               targets: spec.items.map { spec.path(.item, item: $0.id) })
+    }
+
+    @MainActor
+    public static func read(ask: String, decided: [DecidedFact], spec: KitSpec, calendar: KitCalendar, pairer: any Pairer,
+                            chooser: any OptionChooser) async throws -> Read {
+        let choice = choice(spec)
+        let check = OfferedCheck(decided: decided, pairer: pairer, spec: spec, calendar: calendar)
+        let local = RunChooser((chooser: chooser, wire: nil))
+        var read = Read(settled: .person, verdict: "unchecked", left: choice.options.count,
+                        recorded: OfferedCheck.recorded(choice, spec: spec, calendar: calendar) != nil, requests: 0)
+        var places = Array(choice.options.indices)
+        var narrowed = false
+        switch try await check.check(choice) {
+        case .one(let place): (read.settled, read.item, read.verdict, places) = (.code, place, "one", [place])
+        case .several(let holding): (read.verdict, places) = ("several", holding)
+        case .narrowed(let open): (read.verdict, places, narrowed) = ("narrowed", open, true)
+        case .none(let unmet): (read.settled, read.verdict, read.unmet, places) = (.none, "none", unmet, [])
+        case .unchecked: break
+        }
+        read.left = places.count
+        if read.settled == .person,
+           let made = try await OutlineHandlers.pick(among: places, of: choice, narrowed: narrowed, by: { try await local.pick(ask: ask, decided: decided, $0) }) {
+            (read.settled, read.item, read.fromAsk) = (.sourced, made.index, made.source == .ask)
+        }
+        read.requests = check.asked + local.asked
+        return read
+    }
+}
