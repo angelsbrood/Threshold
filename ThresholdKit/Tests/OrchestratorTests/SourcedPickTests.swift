@@ -135,6 +135,39 @@ struct SourcedPickTests {
         #expect(RunShowtimes.item(named: item.name, in: twice) == nil)
     }
 
+    @Test("A picked row whose words aren't exactly an item's name carries the id of the item its row was built from, the local layer's pick or the person's, and the rule reads it")
+    func itemByItsRow() async throws {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let file = try ScenarioFile.read(Data(contentsOf: root.appending(path: "Eval/scenarios/orchard-larder.json")))
+        let folder = FileManager.default.temporaryDirectory.appending(path: "SourcedPickTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let site = try KitInProcess.start(spec: file.site, log: folder.appending(path: "rows.jsonl"), options: KitSite.Options(today: RunShowtimesTests.today)).site
+        let spec = site.spec
+        let items = Array(spec.items.prefix(3))
+        try #require(items.count == 3)
+        // Each row is a link to its item, in words that are more than its name.
+        let words = items.map { "\($0.name), see more" }
+        #expect(words.allSatisfy { RunShowtimes.item(named: $0, in: spec) == nil }, "the control: the words name no item")
+        let choice = OutlineHandlers.Choice(kind: .choice, options: words, whens: [nil, nil, nil], heading: "Choose one",
+                                            targets: items.map { spec.path(.item, item: $0.id) })
+        let local = RunChooser((chooser: Fixed(Self.second(source: 0, of: 1)), wire: nil))
+        let byLocal = RunShowtimes(chooser: ScriptedPhoneChooser(picks: [], now: RunShowtimesTests.today), site: site, task: "")
+        #expect(try await byLocal.wrapping { try await local.pick(ask: "The second one", $0) }(choice) == OutlineHandlers.Pick(index: 1, by: .localLayer, source: .ask))
+        #expect(byLocal.sourcedPicks == [.init(id: items[1].id, source: .ask)])
+        #expect(RunRule.picks(from: byLocal, site: spec) == [RuleCheck.Pick(item: items[1].name, source: .ask)])
+        let byPerson = RunShowtimes(chooser: ScriptedPhoneChooser(picks: [items[2].id], now: RunShowtimesTests.today), site: site, task: "")
+        #expect(try await byPerson.wrapping { _ in nil }(choice) == OutlineHandlers.Pick(index: 2, by: .person))
+        #expect(byPerson.otherPicks == [items[2].id])
+        #expect(RunRule.picks(from: byPerson, site: spec) == [RuleCheck.Pick(item: items[2].name, source: .person)])
+        // Control: the same words with no link to an item carry no id, and the rule reads no pick.
+        var bare = choice
+        bare.targets = [nil, nil, nil]
+        let unlinked = RunShowtimes(chooser: ScriptedPhoneChooser(picks: [], now: RunShowtimesTests.today), site: site, task: "")
+        _ = try await unlinked.wrapping { try await local.pick(ask: "The second one", $0) }(bare)
+        #expect(unlinked.sourcedPicks == [.init(id: nil, source: .ask)] && RunRule.picks(from: unlinked, site: spec).isEmpty)
+    }
+
     @Test("Options the site's records don't type are typed from the page as \"question: option\", and the rule checks the decided facts against them")
     func typedFromThePage() async throws {
         let file = try RunOfferedTests.clinic()
