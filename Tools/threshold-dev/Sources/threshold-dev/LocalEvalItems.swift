@@ -63,6 +63,8 @@ final class ItemsEval: EvalReport {
         /// Whether the ask hands the pick to the person (its `options`).
         var personPicks: Bool
         var decided: Int
+        /// The decided pass its facts are from, by its folder's name; nil for the control.
+        var pass: String?
         var read: ItemPicks.Read?
         var seconds = 0.0
         var error: String?
@@ -91,13 +93,13 @@ final class ItemsEval: EvalReport {
         let scenarios = try NeedsEval.only(try Self.folders.flatMap { try Self.asks(folder, $0) }, options.only)
         // Each ask's decided facts as a run's pages are checked against them: the written and
         // chosen facts and the routed place, never the act (`RunBrief.decidedForPages`).
-        var facts: [String: [DecidedFact]] = [:]
+        var facts: [String: [DecidedFact]] = [:], from: [String: String] = [:]
         var passes: [String] = []
         for pass in decided {
             let (header, lines) = try ResultsLog<DecidedEval.Line>.read(pass)
             guard header.configuration.kind == "decided" else { throw ValidationError("\(pass.lastPathComponent) isn't a decided pass") }
             passes.append("\(pass.lastPathComponent), build \(header.source ?? "unrecorded")")
-            for line in lines where line.error == nil && facts[line.id] == nil { facts[line.id] = line.decided }
+            for line in lines where line.error == nil && facts[line.id] == nil { (facts[line.id], from[line.id]) = (line.decided, pass.lastPathComponent) }
         }
         if decided.isEmpty {
             passes = ["the control: each ask's expected facts"]
@@ -131,7 +133,7 @@ final class ItemsEval: EvalReport {
             let place = Typed.routedPlace(facts[scenario.id]!, party: site.routedParty)
             let decided = facts[scenario.id]! + (place.map { [$0] } ?? [])
             var line = Line(id: scenario.id, site: site.host, items: site.items.count, right: scenario.rightItems.sorted(), named: scenario.namesItsItem,
-                            personPicks: RuleEval.personPicks(scenario), decided: decided.count)
+                            personPicks: RuleEval.personPicks(scenario), decided: decided.count, pass: from[scenario.id])
             let started = ContinuousClock.now
             do {
                 line.read = try await ItemPicks.read(ask: scenario.ask.ask, decided: decided, spec: site, calendar: scenario.file.calendar, pairer: pairer, chooser: chooser)
@@ -160,7 +162,8 @@ final class ItemsEval: EvalReport {
             + (read.recorded ? "" : ", the record types none") + "; \(read.requests) requests, " + String(format: "%.1f s", line.seconds)
     }
 
-    /// The counts, and the planner's bar of 2026-12-22, set before the pass. An ask with an error
+    /// The counts, those of each decided pass apart, and the planner's bar of 2026-12-22, set
+    /// before the pass. An ask with an error
     /// counts against the bar: it settled nothing.
     nonisolated static func report(_ lines: [Line]) -> [String] {
         func count(_ lines: [Line], _ settled: ItemPicks.Settled, right: Bool? = nil) -> Int {
@@ -173,22 +176,27 @@ final class ItemsEval: EvalReport {
         }
         let named = lines.filter(\.named)
         let wrong = count(lines, .sourced, right: false), byCode = count(lines, .code, right: false)
-        let right = count(named, .code, right: true) + count(named, .sourced, right: true), person = count(lines, .person)
+        let rightByCode = count(named, .code, right: true), rightByPick = count(named, .sourced, right: true)
+        let right = rightByCode + rightByPick, person = count(lines, .person)
         let errors = lines.filter { $0.read == nil }.count
         // Whole numbers: 80% and 10% are read exactly, never rounded.
         let bars = [(wrong == 0 && errors == 0, "wrong picks with a source: \(wrong) of \(lines.count) (0 asked)"),
-                    (!named.isEmpty && right * 100 >= named.count * 80, "right picks where an equal fact names the item: \(percent(right, named.count)) (at least 80% asked)"),
+                    (byCode == 0 && errors == 0, "wrong picks by code: \(byCode) of \(lines.count) (0 asked)"),
+                    (!named.isEmpty && right * 100 >= named.count * 80, "right picks where an equal fact names the item: \(percent(right, named.count)), \(rightByCode) by code and \(rightByPick) by the pick (at least 80% asked)"),
                     (person * 100 <= lines.count * 10, "sent to the person: \(percent(person, lines.count)) (at most 10% asked)")]
         let all = lines.filter { $0.right.count == $0.items }
         let sources = lines.filter { $0.read?.settled == .sourced }
         let unmet = Dictionary(grouping: lines.compactMap { line in line.read?.unmet.map { ($0, line.right.isEmpty) } }, by: \.0).mapValues(\.count)
         let requests = lines.compactMap(\.read?.requests), seconds = lines.filter { $0.read != nil }.map(\.seconds)
-        return ["The bar, set before the pass; all three, or nothing is built:"]
+        return ["The bar, set before the pass; every line, or no item link becomes a choice:"]
             + bars.map { "  \($0.0 ? "MET" : "NOT MET"): \($0.1)" }
             + ["", arm("All", lines), arm("An equal fact names the item", named), arm("None does", lines.filter { !$0.named }),
                arm("The ask hands the pick to the person", lines.filter(\.personPicks)),
                arm("The record types the items", lines.filter { $0.read?.recorded == true }), arm("The record types none", lines.filter { $0.read?.recorded == false }),
-               "", "Wrong by code, which the bar doesn't name: \(byCode).",
+               ""] + Dictionary(grouping: lines.filter { $0.pass != nil }, by: { $0.pass! }).sorted { $0.key < $1.key }.flatMap { pass, lines in
+                   [arm("Facts from \(pass)", lines), arm("  of them, an equal fact names the item", lines.filter(\.named))]
+               }
+            + ["",
                "Every item is right by the expected facts, so no pick could be wrong: \(all.count) asks. No item is: \(lines.filter(\.right.isEmpty).count).",
                "Sourced picks: from the ask \(sources.filter { $0.read?.fromAsk == true }.count), from a decided fact \(sources.filter { $0.read?.fromAsk == false }.count).",
                "The check: " + ["one", "several", "narrowed", "none", "unchecked"].map { verdict in "\(verdict) \(lines.filter { $0.read?.verdict == verdict }.count)" }.joined(separator: ", ") + ".",
