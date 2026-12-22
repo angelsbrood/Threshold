@@ -55,6 +55,8 @@ enum MemoryAnswers {
     static let inkling = "Inkling-2-Mini-oQ4e-mtp"
     static let cannotLoad = Data(#"{"error":{"message":"Cannot load Inkling-2-Mini-oQ4e-mtp: projected memory 61.2 GB exceeds the dynamic ceiling 55.0 GB","type":"server_error","param":null,"code":null}}"#.utf8)
     static let memoryGuard = Data(#"{"error":{"message":"oMLX prefill memory guard rejected this prompt: Prefill would require ~36.17 GB peak but the prefill limit is 35.85 GB.","type":"invalid_request_error","param":null,"code":"prefill_memory_exceeded","omlx_code":"prefill_memory_exceeded"},"type":"error"}"#.utf8)
+    /// 0.8.7's other 507, from its source (server.py, 2026-12-22): it names no model it can't load.
+    static let pressure = Data(#"{"error":{"message":"Request aborted before scheduling because process memory pressure requested this model to unload. Retry with a shorter context or after memory pressure drops.","type":"server_error","param":null,"code":null}}"#.utf8)
     static let invalidCall = Data(#"{"error": {"message": "Model output contains an unrecoverable tool call.", "type": "server_error", "param": null, "code": "invalid_tool_call"}}"#.utf8)
     static let otherServerError = Data(#"{"error":{"message":"The model is busy.","type":"server_error"}}"#.utf8)
 }
@@ -78,7 +80,8 @@ struct MemoryRetryTests {
 
     @Test("A step oMLX refuses for memory: the wire unloads the other models, sends the same bytes once more, and the step's record names the retry")
     func aStepSentAgain() async throws {
-        for (answer, status, refusal) in [(MemoryAnswers.memoryGuard, 400, LocalWire.MemoryRefusal.memoryGuard), (Self.cannotLoad, 507, .cannotLoad)] {
+        for (answer, status, refusal) in [(MemoryAnswers.memoryGuard, 400, LocalWire.MemoryRefusal.memoryGuard), (Self.cannotLoad, 507, .cannotLoad),
+                                         (MemoryAnswers.pressure, 507, .cannotLoad)] {
             let fake = ResidentOMLX(loaded: [Self.clef, Self.inkling], answers: [(answer, status), (ExecutorTests.inklingCall, 200)])
             let (executor, log) = try Self.executor(fake)
             let reply = try await executor.step(ExecutorTests.request(step: 3), log: log)
@@ -117,9 +120,9 @@ struct MemoryRetryTests {
         _ = try await executor.step(ExecutorTests.request(step: 1), log: log)
         #expect(alone.admin.withLock { $0 } == ["status"] && executor.wire.records.only?.unloaded == [])
 
-        let busy = ResidentOMLX(loaded: [Self.clef, Self.inkling], answers: [(Self.otherServerError, 507)])
+        let busy = ResidentOMLX(loaded: [Self.clef, Self.inkling], answers: [(Self.otherServerError, 503)])
         let (other, otherLog) = try Self.executor(busy)
-        await #expect(throws: OMLXExecutor.Failure.status(507)) { try await other.step(ExecutorTests.request(step: 1), log: otherLog) }
+        await #expect(throws: OMLXExecutor.Failure.status(503)) { try await other.step(ExecutorTests.request(step: 1), log: otherLog) }
         #expect(busy.admin.withLock { $0 }.isEmpty && busy.bodies.withLock(\.count) == 1 && other.records.first?.retried == [])
         #expect(other.wire.records.only?.retried == nil)
     }
@@ -168,7 +171,7 @@ struct LayerMemoryRetryTests {
         #expect(LocalWire.MemoryRefusal(status: 507, answer: MemoryAnswers.cannotLoad) == .cannotLoad)
         #expect(LocalWire.MemoryRefusal(status: 400, answer: MemoryAnswers.memoryGuard) == .memoryGuard)
         #expect(LocalWire.MemoryRefusal(status: 400, answer: Data(#"{"error":{"message":"oMLX prefill memory guard rejected this prompt"}}"#.utf8)) == .memoryGuard)
-        #expect(LocalWire.MemoryRefusal(status: 507, answer: MemoryAnswers.otherServerError) == nil)
+        #expect(LocalWire.MemoryRefusal(status: 507, answer: MemoryAnswers.otherServerError) == .cannotLoad, "any 507, whatever its words")
         #expect(LocalWire.MemoryRefusal(status: 500, answer: MemoryAnswers.cannotLoad) == nil)
         #expect(LocalWire.MemoryRefusal(status: 400, answer: MemoryAnswers.invalidCall) == nil)
         #expect(LocalWire.MemoryRefusal.cannotLoad.status == 507 && LocalWire.MemoryRefusal.memoryGuard.status == 400)

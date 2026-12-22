@@ -17,8 +17,10 @@ import Synchronization
 /// its hash.
 ///
 /// When oMLX refuses a request for want of memory, the wire unloads every other model and sends
-/// the same bytes once more (decision 2, 2026-12-12): oMLX 0.8.5 answers 507 "Cannot load"
-/// rather than evict a resident model, and 400 when its memory guard refuses a prompt. The
+/// the same bytes once more (decision 2, 2026-12-12): oMLX answers 507 when it has no room for a
+/// model or a request, and 400 when its memory guard refuses a prompt. With another model
+/// resident, 0.8.5 was seen to answer 507 "Cannot load"; 0.8.7 unloaded one of them instead, and
+/// its source has a second 507, for memory pressure, so the status alone says it. The
 /// unloads go to oMLX's admin routes, each checked as a request is, so none goes after the
 /// close; the request stays one record, which says so (`retried`, `unloaded`).
 public final class LocalWire: Sendable {
@@ -51,8 +53,8 @@ public final class LocalWire: Sendable {
         public var unloaded: [String]?
     }
 
-    /// oMLX refusing a request for want of memory: its 507 "Cannot load" (projected memory over
-    /// its ceiling, with other models resident) or its memory guard's 400.
+    /// oMLX refusing a request for want of memory: any 507 (a model it can't load, or memory
+    /// pressure, whatever its words) or its memory guard's 400.
     public enum MemoryRefusal: String, Codable, Sendable {
         case cannotLoad
         case memoryGuard
@@ -60,7 +62,7 @@ public final class LocalWire: Sendable {
         /// The refusal in oMLX's answer, or nil for any other.
         public init?(status: Int, answer: Data) {
             let text = String(decoding: answer.prefix(4000), as: UTF8.self)
-            if status == 507, text.contains("Cannot load") {
+            if status == 507 {
                 self = .cannotLoad
             } else if status == 400, text.contains("prefill_memory_exceeded") || text.contains("memory guard") {
                 self = .memoryGuard

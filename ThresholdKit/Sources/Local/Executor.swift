@@ -16,13 +16,13 @@ import Providers
 /// recorded in probe 1: when oMLX finds the reply's tool call unreadable, the same request again;
 /// when the model writes a call as text, the request with one fixed sentence more.
 ///
-/// When oMLX refuses a step for want of memory (its 507 "Cannot load" or its memory guard's
-/// 400), the wire unloads every other model and sends the step once more, as the person decided
+/// When oMLX refuses a step for want of memory (a 507, or its memory guard's 400), the wire unloads every other model and sends the step once more, as the person decided
 /// (decision 2, 2026-12-12: "Clef + Inkling", Inkling executing at thinking minimal); the step's
-/// record names the retry, and a second refusal ends the run. On oMLX 0.8.5 a model doesn't load
-/// past its dynamic ceiling while others are resident, and oMLX refuses rather than evict them:
+/// record names the retry, and a second refusal ends the run. On oMLX 0.8.5 a model didn't load
+/// past its dynamic ceiling while others were resident, and oMLX refused rather than evict them:
 /// Qwen4 (34.44 GiB) beside Clef and Inkling (about 25.5 GiB) did so even with the ceiling at
-/// 55 GiB. Clef and Inkling together, about 36 GB with Inkling executing, need no unload.
+/// 55 GiB. oMLX 0.8.7 evicted one for a third model (2026-12-22). Clef and Inkling together,
+/// about 36 GB with Inkling executing, need no unload.
 @MainActor
 public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
     public struct Settings: Sendable, Equatable {
