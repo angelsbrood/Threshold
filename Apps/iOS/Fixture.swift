@@ -468,9 +468,8 @@ final class Fixture {
         try? await Task.sleep(for: .milliseconds(400))
         // As the kit cinema's checkout names the line: the showing whole, and the ticket type under
         // its label (milestone 8, B4).
-        let tickets = Commitment.Line(what: "\(row.name), \(showing.startsAt.formatted(date: .omitted, time: .shortened)) at \(showing.site)",
-                                      detail: "Adult", quantity: 2, unitMinor: row.priceCents ?? 0, detailLabel: "Ticket")
-        let order = Commitment.order([tickets], total: Commitment.Total(minorUnits: 2 * (row.priceCents ?? 0), currency: "USD"))
+        let order = Self.shopOrder([("\(row.name), \(showing.startsAt.formatted(date: .omitted, time: .shortened)) at \(showing.site)",
+                                 (label: "Ticket", words: "Adult"), 2, row.priceCents ?? 0)])
         let endpoint = "http://\(row.host)"
         var release = Footprint.Release(endpoint: endpoint, profile: profile, fields: [.name, .email], fromDefault: [],
                                         commitment: order, approvedAt: Date(), faceID: true)
@@ -553,9 +552,8 @@ final class Fixture {
         try? await Task.sleep(for: .milliseconds(400))
         footprint.agents.append(.init(provider: "scripted", brief: "Buy one \(option.name) (\(option.price ?? "")) from its page on \(option.host). Stop at the checkout form: Threshold fills it in.",
                                       wroteBrief: true, sawNoValue: true, steps: 5, seconds: 31, role: "buyer", engine: "scripted"))
-        let line = Commitment.Line(what: option.name, detail: nil, quantity: 1, unitMinor: option.priceCents ?? 0)
         footprint.releases = [Footprint.Release(endpoint: "http://\(option.host)", profile: profile, fields: [.name, .streetAddress, .postalCode, .tel, .email],
-                                                fromDefault: fromDefault ? [.email] : [], commitment: .order([line], total: Commitment.Total(minorUnits: option.priceCents ?? 0, currency: "USD")),
+                                                fromDefault: fromDefault ? [.email] : [], commitment: Self.shopOrder([(option.name, nil, 1, option.priceCents ?? 0)]),
                                                 approvedAt: Date(), faceID: true)]
         footprint.pushes = [.authorization]
         footprint.held = text.contains("two shops") ? ["address-and-browsing"] : []
@@ -616,9 +614,23 @@ final class Fixture {
 
     /// The shop's checkout fields (the mock shop's form), and the order its signal names.
     nonisolated static let shopFields: [AutofillField] = [.name, .email, .tel, .streetAddress, .postalCode, .country, .ccName, .ccNumber, .ccExp, .ccCSC]
-    nonisolated static let order = Commitment.order([Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800, detailLabel: "Size"),
-                                                     Commitment.Line(what: "Canvas tote bag", detail: nil, quantity: 2, unitMinor: 1800)],
-                                                    total: Commitment.Total(minorUnits: 5400, currency: "USD"))
+    nonisolated static let order = shopOrder([("Plain white t-shirt", (label: "Size", words: "M"), 1, 1800), ("Canvas tote bag", nil, 2, 1800)])
+
+    /// An order's facts, as a shop's record holds them: each line's item, option, quantity and
+    /// price under one group, and the total, in US cents.
+    nonisolated static func shopOrder(_ lines: [(item: String, option: (label: String, words: String)?, quantity: Int, eachCents: Int)]) -> Commitment {
+        func usd(_ cents: Int) -> Fact.Value { .money(Money(minorUnits: cents, currency: "USD")) }
+        var facts: [Fact] = []
+        for (place, line) in lines.enumerated() {
+            let group = place + 1
+            facts.append(Fact("Item", .text(line.item), origin: .chosen, group: group))
+            if let option = line.option { facts.append(Fact(option.label, .option(option.words), origin: .chosen, group: group)) }
+            facts.append(Fact("Quantity", .count(line.quantity), origin: .chosen, group: group))
+            facts.append(Fact("Price each", usd(line.eachCents), origin: .site, group: group))
+        }
+        facts.append(Fact("Total", usd(lines.reduce(0) { $0 + $1.quantity * $1.eachCents }), origin: .site))
+        return Commitment(facts: facts)
+    }
 
     /// The clinic behind a sign-in (milestone 8, C3 and C5), as `threshold-dev link serve --ask`'s
     /// samples ask for it: its site, the sign-in with what Threshold chooses there, and the visit
@@ -654,25 +666,31 @@ final class Fixture {
         text.contains(" repair") ? [DecidedFact("Issue", .equal, [.text("Cracked glass")], source: .ask)] : []
     }
 
-    nonisolated static let clinicSignIn = Commitment(kind: .signIn, parts: [Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
-                                                                         Commitment.Part(Commitment.Role.subject, .text("a reason, a doctor and a time"))])
+    nonisolated static let clinicSignIn = Commitment(facts: [
+        Fact("Site", .party("Ferrowyn Clinic"), origin: .site),
+        Fact("On this task", .text("a reason, a doctor and a time"), origin: .site),
+    ])
     nonisolated static var visit: Commitment {
         let morning = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 10)) ?? Date(timeIntervalSince1970: 1_797_501_600)
-        return Commitment(kind: .visit, parts: [
-            Commitment.Part(Commitment.Role.line, .line(Commitment.Line(what: "New concern or symptom", detail: "30 minutes"))),
-            Commitment.Part(Commitment.Role.subject, .text("Dr. Ada Quillfeather")),
-            Commitment.Part(Commitment.Role.focus, .text("Headaches and migraine")),
-            Commitment.Part(Commitment.Role.when, .time(DateInterval(start: morning, duration: 1_800))),
-            Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
-        ])
+        return Commitment(facts: [
+            Fact("Reason", .text("New concern or symptom"), origin: .chosen, group: 1),
+            Fact("Detail", .text("30 minutes"), origin: .chosen, group: 1),
+            Fact("With", .text("Dr. Ada Quillfeather"), origin: .site),
+            Fact("Focus", .text("Headaches and migraine"), origin: .site),
+            Fact("When", window(morning, minutes: 30), origin: .chosen),
+            Fact("Where", .party("Ferrowyn Clinic"), origin: .site),
+        ], made: [Commitment.Made("Note", .note), Commitment.Made("Summary", .summary)])
+    }
+
+    /// A time held from `start` for `minutes`.
+    nonisolated static func window(_ start: Date, minutes: Double) -> Fact.Value {
+        .window(from: start, to: start.addingTimeInterval(minutes * 60), zone: "UTC")
     }
 
     /// The endpoint a checkout task's words pick, lowercased (milestone 6 breadth): the clinic's
     /// sign-in ("sign in") or visit ("visit"), a form's (" form"), a change's (starting "move "),
     /// a booking's ("booking"), a message's ("message", which asks for no detail), or the shop's.
     nonisolated static func endpoint(for text: String) -> (url: String, fields: [AutofillField], commitment: Commitment) {
-        typealias Part = Commitment.Part
-        typealias Role = Commitment.Role
         if let given = givenCheckout {
             return (given.url, given.fields, given.commitment)
         }
@@ -689,26 +707,27 @@ final class Fixture {
             return (clinic, [.tel], visit)
         }
         if text.contains(" form") {
-            let form = Commitment(kind: .form, parts: [Part(Role.subject, .text("Ask for a payment break")), Part(Role.to, .party("Brook Energy")),
-                                                       Part(Role.answer, .text("Change in income"), label: "What's changed?"),
-                                                       Part(Role.answer, .text("3"), label: "For how many months?")])
+            let form = Commitment(facts: [Fact("Form", .text("Ask for a payment break"), origin: .site), Fact("To", .party("Brook Energy"), origin: .chosen),
+                                          Fact("What's changed?", .text("Change in income"), origin: .entered),
+                                          Fact("For how many months?", .text("3"), origin: .entered)])
             return ("http://brook-energy.threshold.test", [.name, .email], form)
         }
         if text.hasPrefix("move ") {
             let start = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 14)) ?? Date(timeIntervalSince1970: 1_796_997_600)
-            let change = Commitment(kind: .change, parts: [Part(Role.subject, .text("Saturday 08:00 to Fennwick")), Part(Role.reference, .reference("FR-4821")),
-                                                           Part(Role.action, .text("Move it")), Part(Role.when, .time(DateInterval(start: start, duration: 50 * 60)))])
+            let change = Commitment(facts: [Fact("Booking", .text("Saturday 08:00 to Fennwick"), origin: .site), Fact("Reference", .reference("FR-4821"), origin: .site),
+                                            Fact("Change", .text("Move it"), origin: .chosen), Fact("New time", window(start, minutes: 50), origin: .chosen)])
             return ("http://rail-changes.threshold.test", [.email], change)
         }
         if text.contains("booking") {
             let start = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: 9)) ?? Date(timeIntervalSince1970: 1_796_893_200)
-            let booking = Commitment(kind: .booking, lines: [Commitment.Line(what: "Haircut", detail: "30 minutes")],
-                                     when: DateInterval(start: start, duration: 30 * 60), at: "Studio Fennick",
-                                     total: Commitment.Total(minorUnits: 4000, currency: "USD"))
+            let booking = Commitment(facts: [Fact("Service", .text("Haircut"), origin: .chosen, group: 1), Fact("Detail", .text("30 minutes"), origin: .chosen, group: 1),
+                                             Fact("When", window(start, minutes: 30), origin: .chosen), Fact("Where", .party("Studio Fennick"), origin: .site),
+                                             Fact("Total", .money(Money(minorUnits: 4000, currency: "USD")), origin: .site)])
             return ("http://book.threshold.test", [.name, .email, .tel], booking)
         }
         if text.contains("message") {
-            return ("http://talk.threshold.test", [], Commitment(kind: .message, to: "Ash", text: "Running ten minutes late, save me a seat."))
+            return ("http://talk.threshold.test", [], Commitment(facts: [Fact("To", .party("Ash"), origin: .chosen),
+                                                                             Fact("Text", .text("Running ten minutes late, save me a seat."), origin: .entered)]))
         }
         return ("http://shop.threshold.test", shopFields, order)
     }

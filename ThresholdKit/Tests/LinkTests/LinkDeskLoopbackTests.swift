@@ -135,7 +135,7 @@ final class FakeMac: Sendable {
                                         profile: released.profile, nonce: released.ask.nonce, endpoint: released.ask.endpoint,
                                         fields: released.ask.fields, fromDefault: released.fromDefault, commitment: commitment, approvedAt: released.approvedAt)
                 }
-                let another = Commitment.order([.init(what: "Plain white t-shirt", detail: "L", quantity: 1)], total: Commitment.shirt.total)
+                let another = Commitment.shirt("L")
                 outcomes.add("released \(released.values.count) from \(released.profile == studio ? "Studio" : "another"), \(released.fromDefault.count) from the default, verified: \(verified(released.ask.commitment)), over another commitment: \(verified(another))")
                 await run.update(.completed, result: "1000")
             } catch {

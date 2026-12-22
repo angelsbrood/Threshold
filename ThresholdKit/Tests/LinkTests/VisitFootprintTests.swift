@@ -6,12 +6,12 @@ import Testing
 /// Milestone 8, C5: the card of a visit behind a sign-in says how many pages the agent saw as
 /// outlines, and which kinds of the person's own content the release carried, never the words.
 struct VisitFootprintTests {
-    static let visit = Commitment(kind: .visit, parts: [
-        Commitment.Part(Commitment.Role.line, .line(Commitment.Line(what: "New concern or symptom"))),
-        Commitment.Part(Commitment.Role.subject, .text("Dr. Ada Quillfeather")),
-        Commitment.Part(Commitment.Role.when, .time(DateInterval(start: Date(timeIntervalSince1970: 1_800_000_000), duration: 1_800))),
-        Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
-    ])
+    static let visit = Commitment(facts: [
+        Fact("Reason", .text("New concern or symptom"), origin: .chosen),
+        Fact("Provider", .text("Dr. Ada Quillfeather"), origin: .site),
+        Fact("When", .window(from: Date(timeIntervalSince1970: 1_800_000_000), to: Date(timeIntervalSince1970: 1_800_001_800), zone: "UTC"), origin: .chosen),
+        Fact("Clinic", .party("Ferrowyn Clinic"), origin: .site),
+    ], made: [Commitment.Made("Note", .note), Commitment.Made("Summary", .summary)])
 
     @Test("The pages outlined and a release's content kinds ride on the card, only when there are some; a card from before decodes without them")
     func pagesAndContentKinds() throws {

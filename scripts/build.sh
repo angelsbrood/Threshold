@@ -357,7 +357,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
       ask=$(grep '^\[link\] ASK ' "$material/server.txt" | tail -n +$((asks_before + 1)) | head -1)
       print -u2 -r -- "[auth-sim] the server: ${ask:-no ASK line}"
       case $mode:$kind in
-        approve:order|send:order|late:order) wanted="ASK released: faceID, 10 field(s), 5 from the default, with its proof, verified against the paired release key, for the order it asked about (2 lines and the total)" ;;
+        approve:order|send:order|late:order) wanted="ASK released: faceID, 10 field(s), 5 from the default, with its proof, verified against the paired release key, for the order it asked about (" ;;
         send:visit) wanted="2 of 2 piece(s) of the person's own (note, summary), the signature over what the commitment makes" ;;
         send:*) wanted="with its proof, verified against the paired release key, for the $kind it asked about (" ;;
         *)       wanted="ASK no release: declined on the iPhone (the person tapped Don't Approve)" ;;

@@ -11,8 +11,7 @@ struct FootprintTests {
     static let two = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
     static var canary: String { SyntheticProfile.canaries[0] }
 
-    static let order = Commitment.order([.init(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800)],
-                                     total: .init(minorUnits: 1800, currency: "USD"))
+    static let order = Commitment.shirt
 
     static func footprint(brief: String = "Buy a plain white t-shirt in size M.", provider: String = "scripted") -> Footprint {
         Footprint(agents: [.init(provider: provider, brief: brief, wroteBrief: true, sawNoValue: true, steps: 4, seconds: 31)],

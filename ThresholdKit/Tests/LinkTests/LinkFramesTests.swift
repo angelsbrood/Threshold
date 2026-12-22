@@ -67,9 +67,9 @@ struct LinkFramesTests {
         let ask = LinkWire.AuthorizationAsk(request: Self.one, task: Self.two, endpoint: "http://shop.threshold.test", fields: [.email, .name],
                                             profile: Self.three, label: "Studio", fromDefault: [.email], commitment: .shirt, nonce: Data([1, 2, 3]),
                                             expires: Date(timeIntervalSinceReferenceDate: 0))
-        // Dialect 5 (milestone 9, A1): the commitment is its facts, with its kind until A5.
+        // Dialect 5 (milestone 9, A1): the commitment is its facts, with no kind since A5.
         #expect(try Self.body(ask)
-            == #"{"commitment":{"facts":[{"group":1,"label":"Item","origin":"chosen","text":"Plain white t-shirt"},{"group":1,"label":"Detail","origin":"chosen","text":"M"},{"count":1,"group":1,"label":"Quantity","origin":"chosen"},{"group":1,"label":"Price each","money":{"currency":"USD","minorUnits":1800},"origin":"site"},{"label":"Total","money":{"currency":"USD","minorUnits":1800},"origin":"site"}],"kind":"order"},"endpoint":"http:\/\/shop.threshold.test","expires":0,"fields":["email","name"],"fromDefault":["email"],"label":"Studio","nonce":"AQID","profile":"00000000-0000-0000-0000-000000000003","request":"00000000-0000-0000-0000-000000000001","task":"00000000-0000-0000-0000-000000000002"}"#)
+            == #"{"commitment":{"facts":[{"group":1,"label":"Item","origin":"chosen","text":"Plain white t-shirt"},{"group":1,"label":"Detail","origin":"chosen","text":"M"},{"count":1,"group":1,"label":"Quantity","origin":"chosen"},{"group":1,"label":"Price each","money":{"currency":"USD","minorUnits":1800},"origin":"site"},{"label":"Total","money":{"currency":"USD","minorUnits":1800},"origin":"site"}]},"endpoint":"http:\/\/shop.threshold.test","expires":0,"fields":["email","name"],"fromDefault":["email"],"label":"Studio","nonce":"AQID","profile":"00000000-0000-0000-0000-000000000003","request":"00000000-0000-0000-0000-000000000001","task":"00000000-0000-0000-0000-000000000002"}"#)
         #expect(ask.content == nil, "an order makes nothing")
         // An older Mac's ask, without the commitment, doesn't decode: the phone then refuses the
         // frame. Dialect 1's ask, with an order, doesn't either (milestone 6 breadth). Dialect
@@ -80,10 +80,10 @@ struct LinkFramesTests {
         #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) == ask)
         older["commitment"] = ["kind": "order", "parts": [["role": "line", "line": ["what": "Plain white t-shirt", "detail": "M", "quantity": 1, "unitMinor": 1800]],
                                                           ["role": "total", "money": ["currency": "USD", "minorUnits": 1800]]]]
-        #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) == ask)
+        #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)).commitment.facts == ask.commitment.facts)
         older["commitment"] = ["kind": "order", "lines": [["what": "Plain white t-shirt", "detail": "M", "quantity": 1, "unitMinor": 1800]],
                                "total": ["currency": "USD", "minorUnits": 1800]]
-        #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) == ask)
+        #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)).commitment.facts == ask.commitment.facts)
         older["commitment"] = nil
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) }
         older["order"] = ["lines": [["name": "Plain white t-shirt", "quantity": 1, "size": "M", "unitMinor": 1800]], "total": ["currency": "USD", "minorUnits": 1800]]

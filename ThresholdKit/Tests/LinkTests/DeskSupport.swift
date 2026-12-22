@@ -92,8 +92,19 @@ enum Desks {
 
 extension Commitment {
     /// The scripted walk's commitment: one plain white t-shirt in M, $18.00.
-    static let shirt = Commitment.order([Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800)],
-                                     total: Total(minorUnits: 1800, currency: "USD"))
+    static let shirt = shirt("M")
+
+    /// The shirt in `size`, as facts: a line under one group, and the total.
+    static func shirt(_ size: String) -> Commitment {
+        let price = Fact.Value.money(Money(minorUnits: 1800, currency: "USD"))
+        return Commitment(facts: [
+            Fact("Item", .text("Plain white t-shirt"), origin: .chosen, group: 1),
+            Fact("Detail", .text(size), origin: .chosen, group: 1),
+            Fact("Quantity", .count(1), origin: .chosen, group: 1),
+            Fact("Price each", price, origin: .site, group: 1),
+            Fact("Total", price, origin: .site),
+        ])
+    }
 }
 
 extension LinkDesk.Run {
