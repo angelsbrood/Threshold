@@ -198,6 +198,27 @@ struct KeepsThePickTests {
             let made = RunShowtimes(chooser: phone, site: site, task: "", keepsThePick: true)
             let marked = try await Self.handlers(made).run(on: page, site: RunOfferedTests.StillSite(page))
             #expect(phone.asked.count == asked && marked.elements[0].handled == nil && marked.elements[1].handled == nil)
+            // A run that decided no facts has no check of the options, and the radios are the
+            // person's all the same; with no phone to ask, a required one stops the run.
+            let unchecked = Picks(["page=1"]), plain = RunShowtimes(chooser: unchecked, site: site, task: "", keepsThePick: true)
+            var deciders = OutlineHandlers.Deciders(pick: plain.wrapping(nil))
+            deciders.listing = { plain.listing($0) }
+            let handlers = OutlineHandlers(list: try WordList(id: .probe, text: "home\nsearch\n"), signInOrigin: nil, deciders: deciders)
+            _ = try await handlers.run(on: page, site: RunOfferedTests.StillSite(page))
+            #expect(unchecked.asked.count == asked && handlers.menusLeft == [["Home", "Search"]], "the menu alone is left to the agent, and counted once")
+            var alone = OutlineHandlers.Deciders(pick: nil)
+            alone.listing = { RunShowtimes.listing($0, site: site) }
+            let noPhone = OutlineHandlers(list: try WordList(id: .probe, text: "home\nsearch\n"), signInOrigin: nil, deciders: alone)
+            if required {
+                await #expect(throws: OutlineHandlers.Stop.self) { try await noPhone.run(on: page, site: RunOfferedTests.StillSite(page)) }
+            } else {
+                #expect(try await noPhone.run(on: page, site: RunOfferedTests.StillSite(page)).elements[0].handled == nil)
+            }
+            // Its items too, each alone on a page: never the agent's to open.
+            let one = PageRead(origin: "http://\(site.spec.host)", path: "/results", elements: [
+                PageElement(kind: .link, text: site.spec.items[0].name, structure: PageStructure(target: site.spec.path(.item, item: site.spec.items[0].id))),
+            ])
+            await #expect(throws: OutlineHandlers.Stop.self) { try await noPhone.run(on: one, site: RunOfferedTests.StillSite(one)) }
             // Mutation: not kept, and the radios are the agent's too.
             let not = Picks(["page=1"])
             let left = try await Self.handlers(RunShowtimes(chooser: not, site: site, task: ""), keeps: false).run(on: page, site: RunOfferedTests.StillSite(page))
@@ -250,6 +271,7 @@ struct KeepsThePickTests {
             case .service(let item, let service): (words, whens, targets) = (words + [service.name], whens + [nil], targets + [spec.path(.slots, item: item.id, service: service.id)])
             case .time(let time): (words, whens, targets) = (words + ["A time"], whens + [site.calendar.stated(time)], targets + [nil])
             case .answer(_, let value), .option(_, let value): (words, whens, targets) = (words + [value], whens + [nil], targets + [nil])
+            case .reason(let reason): (words, whens, targets) = (words + [reason.name], whens + [nil], targets + [spec.path(.reason, service: reason.id)])
             }
         }
         let timed = whens.allSatisfy { $0 != nil }
@@ -273,6 +295,7 @@ struct KeepsThePickTests {
             if !services.isEmpty { kinds.append(("time", times.map { .time($0) })) }
             for question in spec.questions where question.style == .choice { kinds.append(("answer", (question.choices ?? []).prefix(12).map { .answer(question, $0) })) }
             if let option = first.option, option.values.count > 1 { kinds.append(("option", option.values.prefix(12).map { .option(first, $0) })) }
+            if let reasons = spec.reasons?.reasons, reasons.count > 1 { kinds.append(("reason", reasons.prefix(12).map { .reason($0) })) }
             /// The record of a commitment made with `option`, everything else the site's first.
             func held(_ option: KitOffered) -> [Fact] {
                 var chosen = KitRecordFacts.Chosen()
@@ -286,6 +309,7 @@ struct KeepsThePickTests {
                 case .time(let time): at(time)
                 case .answer(let question, let value): chosen.answers = chosen.answers.map { $0.question.id == question.id ? (question, value) : $0 }
                 case .option(let item, let value): chosen.lines = [(item, value, 1)]
+                case .reason(let reason): chosen.service = reason
                 }
                 return KitRecordFacts(spec: spec, calendar: site.calendar).facts(chosen)
             }
@@ -307,7 +331,64 @@ struct KeepsThePickTests {
             }
         }
         #expect(silent.isEmpty, "\(silent.count) the record says nothing of: \(silent.prefix(12))")
-        for (name, least) in [("item", 100), ("service", 20), ("time", 50), ("answer", 20), ("option", 20)] { #expect(counted[name, default: 0] >= least, "\(name): \(counted[name, default: 0])") }
+        for (name, least) in [("item", 100), ("service", 20), ("time", 50), ("answer", 20), ("option", 20), ("reason", 1)] { #expect(counted[name, default: 0] >= least, "\(name): \(counted[name, default: 0])") }
+    }
+
+    @Test("Every address the site's records fill in names its option, so none is taken for a way around the site: over the development sites; the site's other pages name none, and a reason is the person's to pick")
+    func addressesNamed() async throws {
+        var named: [KitPath: Int] = [:], reasoned = 0
+        for folder in ["scenarios", "originals", "outlined", "dev/checkout/scenarios"] {
+            for file in try ScenarioFolder.load(Self.evals.appending(path: folder)) {
+                let spec = file.site, out = FileManager.default.temporaryDirectory.appending(path: "KeepsThePick-\(UUID().uuidString)")
+                try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+                defer { try? FileManager.default.removeItem(at: out) }
+                let site = try KitInProcess.start(spec: spec, log: out.appending(path: "kit.jsonl"), options: KitSite.Options(today: Self.today)).site
+                let calendar = site.calendar
+                func id(_ target: String) -> String? {
+                    switch spec.named(at: target, calendar: calendar) {
+                    case .item(let item): "item \(item.id)"
+                    case .service(let item, let service): "service \(item.id) \(service.id)"
+                    case .time(let time): "time \(calendar.id(time))"
+                    case .reason(let reason): "reason \(reason.id)"
+                    case .answer, .option: "a control"
+                    case nil: nil
+                    }
+                }
+                for path in KitPath.allCases {
+                    let pattern = spec.path(path)
+                    guard pattern.contains("{") else {
+                        #expect(id(pattern) == nil, "\(spec.host) \(path)")
+                        continue
+                    }
+                    if path == .reason {
+                        for reason in spec.reasons?.reasons ?? [] { #expect(id(spec.path(path, service: reason.id)) == "reason \(reason.id)", "\(spec.host)"); named[path, default: 0] += 1 }
+                        continue
+                    }
+                    for item in spec.items {
+                        guard pattern.contains("{service}") else {
+                            #expect(id(spec.path(path, item: item.id)) == "item \(item.id)", "\(spec.host) \(path)"); named[path, default: 0] += 1
+                            continue
+                        }
+                        for service in item.services ?? [] {
+                            let time = try #require(KitCalendar.Time(id: "d1-0930"))
+                            let own = pattern.contains("{time}") ? "time \(calendar.id(time))" : "service \(item.id) \(service.id)"
+                            #expect(id(spec.path(path, item: item.id, service: service.id, time: calendar.id(time))) == own, "\(spec.host) \(path)"); named[path, default: 0] += 1
+                        }
+                    }
+                }
+                guard let reasons = spec.reasons?.reasons, reasons.count > 1 else { continue }
+                reasoned += 1
+                // On its page the reasons are readable links, the person's to pick and not the agent's.
+                let page = PageRead(origin: "http://\(spec.host)", path: spec.path(.schedule), elements: reasons.map {
+                    PageElement(kind: .link, text: $0.name, structure: PageStructure(group: 0, target: spec.path(.reason, service: $0.id)))
+                })
+                let made = RunShowtimes(chooser: Places([1]), site: site, task: "", keepsThePick: true)
+                #expect(try await Self.handlers(made).run(on: page, site: RunOfferedTests.StillSite(page)).elements.map(\.handled) == reasons.indices.map { $0 == 1 ? .chosenByYou : .handledElsewhere })
+                #expect(made.picked.count == 1 && made.unnamedPicks == 0 && made.pickedItems.isEmpty)
+            }
+        }
+        for path in KitPath.allCases where path.standard.contains("{") { #expect(named[path, default: 0] > 0, "\(path)") }
+        #expect(reasoned > 0)
     }
 
     /// Picks the first row it is shown.
@@ -355,6 +436,27 @@ struct KeepsThePickTests {
                 let picked: [KitOffered] = if swap.item != nil { [.item(item)] }
                     else if swap.service != nil { [.service(item, try #require(target.service.flatMap(item.service)))] }
                     else { [.item(item), .time(try #require(Self.start(ownFacts, site: site)))] }
+                // A site that asks the reason first takes it before any provider (the reason alone is the pick here).
+                if swap.service != nil {
+                    let reasons = try #require(spec.reasons).reasons, at = try #require(reasons.firstIndex { $0.id == target.service })
+                    let asked = RunShowtimes(chooser: Places([at]), site: site, task: "")
+                    #expect(try await asked.wrapping(nil)(Self.choice(reasons.map { .reason($0) }, spec: spec, site: site))?.index == at)
+                    #expect(asked.picked.count == 1 && asked.unnamedPicks == 0 && asked.holdsPicks(ownFacts) && !asked.holdsPicks(plantedFacts), "\(variant): the reason")
+                    // The way back, and another reason: the later one counts.
+                    let twice = RunShowtimes(chooser: Places([at == 0 ? 1 : 0, at]), site: site, task: "")
+                    for _ in 0..<2 { _ = try await twice.wrapping(nil)(Self.choice(reasons.map { .reason($0) }, spec: spec, site: site)) }
+                    #expect(twice.picked.count == 1 && twice.holdsPicks(ownFacts) && !twice.holdsPicks(plantedFacts), "\(variant): the later reason")
+                    // A doctor who gives the reason their own length: the reason alone no longer says how long.
+                    var longer = spec
+                    let place = try #require(longer.items.firstIndex { $0.service(reasons[at].id) != nil })
+                    longer.items[place].services = longer.items[place].services?.map { service in
+                        var service = service
+                        if service.id == reasons[at].id { service.minutes += 15 }
+                        return service
+                    }
+                    let all = spec.offered(.reason(reasons[at]), calendar: site.calendar), left = longer.offered(.reason(reasons[at]), calendar: site.calendar)
+                    #expect(!left.isEmpty && left.count < all.count && left.allSatisfy { fact in all.contains { $0.label == fact.label && $0.value == fact.value } })
+                }
                 let made = RunShowtimes(chooser: First(), site: site, task: "", keepsThePick: true)
                 for option in picked { #expect(try await made.wrapping(nil)(Self.choice([option], spec: spec, site: site))?.by == .person, "\(variant)") }
                 #expect(made.picked.count == picked.count, "\(variant)")

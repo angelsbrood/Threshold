@@ -769,8 +769,10 @@ public enum Orchestrator {
                     outlineDeciders?.pick = made.wrapping(decided)
                 }
             } else if keepsThePick {
-                // No phone to ask: nothing picks in their place, and a choice left open stops the run.
+                // No phone to ask: nothing picks in their place, the agent neither, and a choice
+                // left open stops the run.
                 outlineDeciders?.pick = nil
+                outlineDeciders?.listing = { choice in endpoint.kit.flatMap { RunShowtimes.listing(choice, site: $0) } }
             }
             // On a model's run with the decided facts (milestone 9, C3; the planner, 2026-12-17):
             // Threshold checks the options a page offers against them, on its side of the outline,

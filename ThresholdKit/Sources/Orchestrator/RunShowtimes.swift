@@ -102,23 +102,27 @@ final class RunShowtimes {
         }
     }
 
-    /// The site's items `choice` offers, each a link to its page or to a message to it, or, for
-    /// several, to its own times (a clinic's doctors, each to theirs); nil when a link is to
+    /// The site's items `choice` offers, each a link to its page, its form or a message to it, or,
+    /// for several, to its own times (a clinic's doctors, each to theirs); nil when a link is to
     /// anything else or an item is there twice.
-    static func items(_ choice: OutlineHandlers.Choice, spec: KitSpec) -> [KitItem]? {
-        var items = choice.targets.compactMap { target in
-            target.flatMap { target in spec.items.first { spec.path(.item, item: $0.id) == target || spec.path(.compose, item: $0.id) == target } }
-        }
-        if items.isEmpty, choice.options.count > 1 { items = choice.targets.compactMap { $0.flatMap { OfferedCheck.service($0, spec: spec)?.item } } }
-        return choice.kind == .choice && !items.isEmpty && items.count == choice.options.count && Set(items.map(\.id)).count == items.count ? items : nil
+    static func items(_ choice: OutlineHandlers.Choice, site: KitSite) -> [KitItem]? {
+        guard choice.kind == .choice, !choice.options.isEmpty, choice.targets.count == choice.options.count else { return nil }
+        let named = choice.targets.map { $0.flatMap { site.spec.named(at: $0, calendar: site.calendar) } }
+        var items = named.compactMap { if case .item(let item)? = $0 { item } else { nil } }
+        if items.isEmpty, named.count > 1 { items = named.compactMap { if case .service(let item, _)? = $0 { item } else { nil } } }
+        return items.count == named.count && Set(items.map(\.id)).count == items.count ? items : nil
     }
 
-    /// What the site's records make of a group, for the handlers in a run that keeps the pick.
+    /// What the site's records make of a group, for the handlers in a run that keeps the pick:
+    /// before any pick, and with no phone to ask, when a choice left open stops the run.
+    static func listing(_ choice: OutlineHandlers.Choice, site: KitSite) -> OutlineHandlers.Listing? {
+        if items(choice, site: site) != nil { return .items }
+        return choice.options.indices.allSatisfy { offered(choice, at: $0, site: site) != nil } ? .typed : nil
+    }
+
+    /// The same once the person may have picked an item.
     func listing(_ choice: OutlineHandlers.Choice) -> OutlineHandlers.Listing? {
-        guard let items = Self.items(choice, spec: site.spec) else {
-            return OfferedCheck.recorded(choice, spec: site.spec, calendar: site.calendar) == nil ? nil : .typed
-        }
-        guard let picked = pickedItems.first else { return .items }
+        guard let picked = pickedItems.first, let items = Self.items(choice, site: site) else { return Self.listing(choice, site: site) }
         return .picked(items.firstIndex { $0.id == picked.id })
     }
 
@@ -162,13 +166,15 @@ final class RunShowtimes {
         picked.append(pick)
     }
 
-    /// What the site's records call an option: what `OfferedCheck` types it as, an item a link to
-    /// a message is for or its words name, or a value of an item's own option (a size, a ticket).
+    /// What the site's records call an option: what `OfferedCheck` types it as, what the address it
+    /// links to is of, an item its words name, or a value of an item's own option (a size, a ticket).
     static func offered(_ choice: OutlineHandlers.Choice, at index: Int, site: KitSite) -> KitOffered? {
         let spec = site.spec
         guard choice.options.indices.contains(index) else { return nil }
         if let option = OfferedCheck.option(choice, at: index, spec: spec, calendar: site.calendar) { return option }
-        if let items = items(choice, spec: spec) { return .item(items[index]) }
+        if let target = choice.targets.indices.contains(index) ? choice.targets[index] : nil {
+            if let named = spec.named(at: target, calendar: site.calendar) { return named }
+        }
         let words = choice.options[index]
         if let id = item(named: words, in: spec), let item = spec.item(id) { return .item(item) }
         return spec.items.first { item in item.option.map { Set(choice.options).isSubset(of: $0.values) } ?? false }.map { .option($0, words) }
@@ -176,7 +182,7 @@ final class RunShowtimes {
 
     private static func sameKind(_ a: KitOffered, _ b: KitOffered) -> Bool {
         switch (a, b) {
-        case (.item, .item), (.service, .service), (.time, .time), (.option, .option): true
+        case (.item, .item), (.service, .service), (.time, .time), (.option, .option), (.reason, .reason): true
         case (.answer(let first, _), .answer(let second, _)): first.id == second.id
         default: false
         }
@@ -212,7 +218,7 @@ final class RunShowtimes {
     static func recordRows(_ choice: OutlineHandlers.Choice, site: KitSite, atLeast: Int = 2) -> [ChoiceOption]? {
         let spec = site.spec
         guard choice.kind == .choice, (atLeast...LinkWire.ChoiceAsk.most).contains(choice.options.count) else { return nil }
-        if let items = items(choice, spec: spec) { return items.map { row($0, site: site) } }
+        if let items = items(choice, site: site) { return items.map { row($0, site: site) } }
         let services = choice.targets.compactMap { $0.flatMap { OfferedCheck.service($0, spec: spec) }?.service }
         if services.count == choice.options.count, Set(services.map(\.id)).count == services.count {
             return services.map { ChoiceOption(id: $0.id, host: spec.host, facts: named($0.name, price: $0.priceMinor, spec: spec)) }

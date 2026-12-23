@@ -318,6 +318,10 @@ public final class OutlineHandlers {
     /// The groups the agent can read that the offered options' check left to it, by the same
     /// key, so a page read again isn't checked again.
     private var leftToAgent: Set<String> = []
+    /// The menus left to the agent where the person keeps the pick, once a page: several links in
+    /// one group, each of listed words alone, that no record of the site's names. The report counts
+    /// them and gives those words, so a choice that only looks like a menu shows.
+    public private(set) var menusLeft: [[String]] = []
 
     public init(list: WordList, signInOrigin: String?, deciders: Deciders) {
         self.list = list
@@ -443,9 +447,10 @@ public final class OutlineHandlers {
                 take(.count, holder, options: options)
             } else if !options.allSatisfy({ readable(elements[$0].text) }) {
                 take(.choice, holder, options: options)
-            } else if deciders.offered != nil {
+            } else if deciders.offered != nil || deciders.listing != nil {
                 // The agent can read them, and the check may still tell the one the person
-                // decided (milestone 9, C3: a provider by its name).
+                // decided (milestone 9, C3: a provider by its name), or the person keeps the pick,
+                // whether or not the run decided any facts to check.
                 take(.choice, holder, options: options, readable: true)
             }
         }
@@ -635,6 +640,7 @@ public final class OutlineHandlers {
                     let asksThem = deciders.listing != nil && (listing != nil || item.options.allSatisfy { page.elements[$0].kind == .option })
                     if item.readable, checked == nil, !asksThem {
                         leftToAgent.insert(key)
+                        if deciders.listing != nil { menusLeft.append(choice.options.map { $0.trimmingCharacters(in: .whitespaces) }) }
                         continue
                     }
                     if checked == nil, places.isEmpty {

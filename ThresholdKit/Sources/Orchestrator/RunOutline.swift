@@ -172,6 +172,11 @@ public final class RunOutline {
         if let handlers = screen.handlers {
             let fired = handlers.fired.map { "\($0.kind.rawValue) (\($0.elements) elements, by \($0.source), the site learns it \($0.disclosure.rawValue))" }
             run.note("outline: the handlers fired \(fired.count) time\(fired.count == 1 ? "" : "s")" + (fired.isEmpty ? "" : ": " + fired.joined(separator: "; ")))
+            if !handlers.menusLeft.isEmpty {
+                let count = handlers.menusLeft.count, menus = Set(handlers.menusLeft.map { $0.joined(separator: ", ") }).sorted()
+                run.note("outline: \(count) group\(count == 1 ? "" : "s") of links in listed words alone, that no record of the site's names, left to the agent as menus (counted once a page): "
+                         + menus.joined(separator: "; "))
+            }
             if !handlers.restated.isEmpty {
                 let restated = handlers.restated.map { "a \(Self.named($0.value)) on page \($0.page)" }
                 run.note("outline: \(restated.count) restatement\(restated.count == 1 ? "" : "s") of a value Threshold chose and checked, chipped as chosen: "

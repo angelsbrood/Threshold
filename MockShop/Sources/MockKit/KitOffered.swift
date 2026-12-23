@@ -2,14 +2,16 @@ import Facts
 import Foundation
 
 /// One option a site's page offers, as its own records name it: an item, an item's service, a
-/// time on its calendar, one of a form question's choices, or a value of an item's own option (milestone 9, C3: Threshold checks
-/// offered options against what the person decided, the planner 2026-12-17).
+/// time on its calendar, a reason asked before an item, one of a form question's choices, or a
+/// value of an item's own option (milestone 9, C3: Threshold checks offered options against what
+/// the person decided, the planner 2026-12-17).
 public enum KitOffered: Sendable {
     case item(KitItem)
     case service(KitItem, KitService)
     case time(KitCalendar.Time)
     case answer(KitQuestion, String)
     case option(KitItem, String)
+    case reason(KitService)
 }
 
 extension KitSpec {
@@ -39,12 +41,34 @@ extension KitSpec {
             chosen.answers = [(question, value)]
         case .option(let item, let value):
             chosen.lines = [(item, value, 1)]
+        case .reason(let reason):
+            chosen.service = reason
         }
         var without = KitRecordFacts.Chosen()
         // An item's option alone: its line's other facts are the item's.
         if case .option(let item, _) = option { without.lines = [(item, nil, 1)] }
         let shared = Set(records.facts(without).map { Pair($0) })
-        return records.facts(chosen).filter { !shared.contains(Pair($0)) }
+        let own = records.facts(chosen).filter { !shared.contains(Pair($0)) }
+        guard case .reason(let reason) = option else { return own }
+        // A reason is chosen before the item that sees it, whose own length or price stands.
+        let seen = items.compactMap { item in item.service(reason.id).map { Set(offered(.service(item, $0), calendar: calendar).map { Pair($0) }) } }
+        return own.filter { fact in seen.allSatisfy { $0.contains(Pair(fact)) } }
+    }
+
+    /// What the site's records call the address `target`: the item whose page, message or form it
+    /// is, the item's service whose times it lists, one of those times, or a reason's items: every
+    /// address they fill in. Nil for any other, which only moves between the site's pages.
+    public func named(at target: String, calendar: KitCalendar) -> KitOffered? {
+        for item in items {
+            if [KitPath.item, .compose, .form].contains(where: { path($0, item: item.id) == target }) { return .item(item) }
+            for service in item.services ?? [] {
+                if path(.slots, item: item.id, service: service.id) == target { return .service(item, service) }
+                let slot = path(.slot, item: item.id, service: service.id).components(separatedBy: "{time}")
+                if slot.count == 2, target.count > slot[0].count + slot[1].count, target.hasPrefix(slot[0]), target.hasSuffix(slot[1]),
+                   let time = calendar.time(id: String(target.dropFirst(slot[0].count).dropLast(slot[1].count))) { return .time(time) }
+            }
+        }
+        return reasons?.reasons.first { path(.reason, service: $0.id) == target }.map { .reason($0) }
     }
 
     /// Whether the site's record holds what's chosen as a basket's lines.
