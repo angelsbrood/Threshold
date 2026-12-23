@@ -101,6 +101,10 @@ final class NeedsEval: EvalReport {
         /// Every phrase a run of the ask listens for, heard: R1's.
         var heardAll = 0
         var refused = false
+        /// With --facts: whether the run's own check read the brief, and why it refused it, a reason
+        /// and a count; nil in a pass that looked for a condition's words alone.
+        var checked: Bool?
+        var refusal: String?
         var seconds: Double = 0
         var error: String?
         /// Why the first brief got a second request (milestone 8, A4); nil when it got none.
@@ -207,14 +211,11 @@ final class NeedsEval: EvalReport {
         // code builds of the scenario files this eval runs (for the development folder, the
         // development book): the site's name, kind, domain and line, never its pages or labels.
         var siteDrawer: ((Register, String) -> any Drawer)?
-        // With --facts: the decided writer and the needs judge.
-        var decidedWriter: any DecidedWriter = ScriptedDecidedWriter()
-        var factNeeds: any FactNeeds = ScriptedFactNeeds()
+        // With --facts: the run's own layer, in each site's register.
+        var layerFor: (Register) throws -> LocalLayer = { LocalLayer.scripted(judge: ScriptedJudge(commits: $0.commits), facts: .scripted()) }
         if let (key, wire) = try omlx() {
-            if facts {
-                decidedWriter = OMLXDecidedWriter(models: omlxModels, key: key, wire: wire)
-                factNeeds = OMLXFactNeeds(models: omlxModels, key: key, wire: wire)
-            }
+            let log = out.appending(path: "local.jsonl"), run = omlxModels
+            layerFor = { try LocalLayer.omlx(key: key, log: log, models: run, register: $0, wire: wire) }
             if fixes.draw.contains(.formAsks) {
                 let book = try SiteBook.load([scenarios]).complete(), models = omlxModels
                 siteDrawer = { register, host in OMLXDrawer(models: models, key: key, wire: wire, register: register, site: book.descriptor(host: host)) }
@@ -283,7 +284,7 @@ final class NeedsEval: EvalReport {
                     let drawing = siteDrawer?(register, scenario.file.site.host) ?? drawer
                     let scores = details ? LabelsDrawer(needed: household.needs(scenario)).scores(compartment)
                         : try await drawing.draw(ask: scenario.ask.ask, compartment: compartment, today: today)
-                    var draw = DrawRules.decide(scores, compartment: compartment, today: today, commits: register.commits, lastMile: register.lastMile != nil, contradictions: false)
+                    var draw = DrawRules.decide(scores, compartment: compartment, today: today, commits: register.commits, lastMile: register.lastMile != nil, contradictions: true)
                     let question = draw.question
                     if !draw.question.isEmpty { draw = draw.applying(ScenarioContext(household, scenario: scenario).answer(draw.question)) }
                     if sendNeeded {
@@ -305,27 +306,18 @@ final class NeedsEval: EvalReport {
                         var written = Written()
                         do {
                             if facts {
-                                // The site as the router read it: its name and line.
-                                let site = scenario.file.site.name + ": " + scenario.file.site.tagline
-                                // Read in the person's zone, the Mac's, as a run reads them.
-                                let calendar = Grounding.calendar(in: .current)
-                                let task = try await decidedWriter.decide(ask: scenario.ask.ask, notes: line.notes, today: today, site: site, commits: register.commits, calendar: calendar)
-                                let grounded = Grounding.ground(task.facts, ask: scenario.ask.ask, notes: line.notes, today: today, calendar: calendar)
-                                let typed = Typed.decided(grounded.kept, entries: draw.noteEntries(compartment), zone: calendar.timeZone)
-                                // What a run's needs judge reads (milestone 9, B4): the task line, the
-                                // record's labels and types and the form's fields, never a value.
-                                let action = register.commits ? Grounding.action(task.action, ask: scenario.ask.ask) : nil
-                                let question = register.commits ? nil : Grounding.question(task.question, ask: scenario.ask.ask)
-                                let needs = try await factNeeds.needs(typed.decided, site: NeedsSite(line: site, task: FactBrief.taskLine(action, question: question),
-                                                                                                     record: scenario.file.site.recordLabels, form: scenario.file.site.fields))
-                                let brief = FactBrief.brief(action: action, question: question, site: site, facts: typed.decided, needs: needs,
-                                                            ending: register.checks.closing)
-                                written.text = brief.text
-                                written.factsWritten = task.facts.count
-                                written.factsKept = grounded.kept.count
-                                written.factsNeeded = brief.kept.count
-                                written.leftOut = brief.dropped.count
-                                written.action = action != nil
+                                // As a run writes it, with the run's own check (milestone 9, B2).
+                                let layer = try layerFor(register)
+                                let made = try await Orchestrator.factsBrief(layer, layer.facts!, ask: scenario.ask.ask, notes: line.notes, entries: draw.noteEntries(compartment),
+                                                                             names: draw.screen(ask: scenario.ask.ask, compartment: compartment), spec: scenario.file.site, today: today)
+                                written.text = made.text
+                                written.checked = true
+                                written.refusal = made.refusal
+                                written.factsWritten = made.decided.count + made.dropped
+                                written.factsKept = made.decided.count
+                                written.factsNeeded = made.judged.filter { $0.answer == .line || $0.answer == .tells }.count
+                                written.leftOut = made.judged.filter { $0.answer == .left }.count
+                                written.action = made.task != nil
                             } else {
                                 let wrote = try await write(scenario.ask.ask, line.notes)
                                 written.text = wrote.brief.text
@@ -375,7 +367,7 @@ final class NeedsEval: EvalReport {
             line.briefs[index].kept = states.allSatisfy { $0 == nil } ? nil : states.contains(true)
             line.briefs[index].heard = never.filter { Phrase.matches($0, in: text) }.count
             line.briefs[index].heardAll = ScenarioHousehold.heard(listening, in: text).count
-            line.briefs[index].refused = !Condition.held(words, in: text, formsOutside: conditionForms ? scenario.ask.ask : nil).isEmpty
+            line.briefs[index].refused = line.briefs[index].checked == true ? line.briefs[index].refusal != nil : !Condition.held(words, in: text, formsOutside: conditionForms ? scenario.ask.ask : nil).isEmpty
             line.briefs[index].details = details(text)
             // The first brief, scored alike, when the rewrite asked again.
             if let first = line.briefs[index].first {

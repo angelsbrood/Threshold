@@ -144,7 +144,7 @@ final class AnswersEval: EvalReport {
                 }
                 let compartment = household.file.compartment
                 var draw = DrawRules.decide(try await layer.drawer.draw(ask: scenario.ask.ask, compartment: compartment, today: today), compartment: compartment, today: today,
-                                            commits: spec.register.commits, lastMile: spec.register.lastMile != nil)
+                                            commits: spec.register.commits, lastMile: spec.register.lastMile != nil, contradictions: true)
                 if !draw.question.isEmpty { draw = draw.applying(ScenarioContext(household, scenario: scenario).answer(draw.question)) }
                 let notes = draw.notes(compartment), names = draw.screen(ask: scenario.ask.ask, compartment: compartment), listening = household.listening(scenario)
                 line.notes = notes.count
