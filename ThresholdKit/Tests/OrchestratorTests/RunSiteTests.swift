@@ -17,11 +17,13 @@ struct RunSiteTests {
     struct Asked: DecidedWriter, FactNeeds {
         let bodies = DrawSiteTests.Bodies()
         let written: DecidedTask
+        let leaving: String?
         let wire: LocalWire
         var name: String { "asked" }
 
-        init(_ written: DecidedTask) throws {
+        init(_ written: DecidedTask, leaving: String? = nil) throws {
             self.written = written
+            self.leaving = leaving
             wire = try LocalWire(endpoint: OMLXModels.run.endpoint, log: FileManager.default.temporaryDirectory.appending(path: "threshold-run-site-\(UUID().uuidString).jsonl"),
                                  transport: bodies.transport)
         }
@@ -33,7 +35,7 @@ struct RunSiteTests {
 
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
             _ = try? await OMLXFactNeeds(models: .run, key: "k", wire: wire).needs(facts, site: site)
-            return facts.map { _ in 1 }
+            return facts.map { $0.label == leaving ? 0 : 1 }
         }
 
         var layer: FactsLayer { FactsLayer(decided: self, chooser: ScriptedOptionChooser(), needs: self, pairer: ScriptedPairer()) }
@@ -43,12 +45,12 @@ struct RunSiteTests {
     static let written = DecidedTask(action: "book", facts: [WrittenFact(label: "Item", relation: .equal, type: .text, value: "massage")])
 
     /// The app's run of `scenario`, routed over a book that holds its site, and the bench's, started on it.
-    static func both(_ scenario: Scenario) async throws -> (app: ScenarioRoomTests.Ran, bench: ScenarioRoomTests.Ran, appAsked: [String], benchAsked: [String]) {
+    static func both(_ scenario: Scenario, written: DecidedTask = written, leaving: String? = nil) async throws -> (app: ScenarioRoomTests.Ran, bench: ScenarioRoomTests.Ran, appAsked: [String], benchAsked: [String]) {
         let spec = scenario.file.site
         let descriptor = SiteDescriptor(host: spec.host, name: spec.name, domain: scenario.file.domain.rawValue, line: spec.tagline, description: spec.description)
         let routing = RunRoute.Setup(book: SiteBook([SiteBook.Site(descriptor: descriptor, spec: spec)]), router: RoutedRunTests.Picks(host: spec.host),
                                      scenario: .init(host: spec.host, expect: scenario.ask.expects, on: scenario.file.calendar, variant: scenario.ask.variant))
-        let app = try Asked(written), bench = try Asked(written)
+        let app = try Asked(written, leaving: leaving), bench = try Asked(written, leaving: leaving)
         let routed = try await ScenarioRoomTests.run(scenario, routing: routing, facts: app.layer)
         let started = try await ScenarioRoomTests.run(scenario, facts: bench.layer)
         return (routed, started, app.requests, bench.requests)
@@ -70,6 +72,22 @@ struct RunSiteTests {
             #expect(runs.bench.record.brief == runs.app.record.brief && runs.bench.record.brief?.contains("The site: \(spec.name): \(spec.tagline)") == true)
             #expect(runs.bench.record.decided == runs.app.record.decided && !runs.bench.record.decided.isEmpty)
             #expect(runs.app.record.route == spec.host && runs.bench.record.route == nil, "one routed, one not")
+        }
+    }
+
+    @Test("An ask that names its site, the needs judge giving that no line, runs to its end, routed or started there: the site's own line isn't a left-out detail (an auction ask's run had stopped before its room)")
+    func theSitesNameLeftOut() async throws {
+        let known = ScenarioRoomTests.scenario("linden-clinic-a1"), name = known.file.site.name
+        var ask = known.ask
+        ask.ask += " It's at \(name)."
+        let scenario = Scenario(file: known.file, ask: ask)
+        let naming = DecidedTask(action: Self.written.action, facts: Self.written.facts + [WrittenFact(label: "Site", relation: .equal, type: .party, value: name)])
+        let runs = try await Self.both(scenario, written: naming, leaving: "Site")
+        for ran in [runs.app, runs.bench] {
+            #expect(ran.record.stop == nil && ran.record.brief?.contains(name) == true && !ran.report.contains("the run stopped before any room started"), "\(ran.report)")
+            #expect(ran.report.contains("1 of the details the brief left out is in the site's own line") && !ran.report.contains("the screen stopped"), "\(ran.report)")
+            #expect(ran.report.contains("1 of the details the brief left out is in Threshold's own words in the requests (the site's line,"), "\(ran.report)")
+            #expect(ran.record.decided.contains { $0.hasPrefix("Site · party") } && ran.record.carried.isEmpty, "\(ran.record.decided)")
         }
     }
 

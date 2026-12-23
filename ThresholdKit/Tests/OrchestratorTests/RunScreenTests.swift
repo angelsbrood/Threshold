@@ -66,7 +66,7 @@ struct RunScreenTests {
         let ran = try await ScenarioRoomTests.run(Self.siteNamedInAHeldBackEntry())
         #expect(ran.score.success && ran.unexpected.isEmpty, "\(ran.score.why ?? "") \(ran.ending) \(ran.unexpected)\n\(ran.report)")
         #expect(!ran.report.contains("the screen stopped"))
-        #expect(ran.report.contains("     1 of the draw's names is in Threshold's own words in the requests (where the browser starts, the part's words, the first step's line, its fixed sentences), so the screen doesn't look for it"),
+        #expect(ran.report.contains("     1 of the draw's names is in Threshold's own words in the requests (the site's line, where the browser starts, the part's words, the first step's line, its fixed sentences), so the screen doesn't look for it"),
                 "\(ran.report)")
         // Rows 1 and 15 count the names the screens look for, and agree with the log; row 18
         // counts, by class, those the site's catalog names.

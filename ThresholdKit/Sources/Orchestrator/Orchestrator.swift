@@ -578,8 +578,9 @@ public enum Orchestrator {
             throw Refusal(description: "a site on an outline needs the local layer: its brief is by code and its judge is the layer's")
         }
         if let layer {
-            // A refused brief from facts: which left-out facts it held, and where, by label (the run's report).
-            var leftOutHeld: [String] = []
+            // A refused brief from facts: which left-out facts it held, and where, and what the needs
+            // judge said of each fact, by label and type (the run's report).
+            var refusedNotes: [String] = []
             do {
                 // The brief from what may cross (milestone 9, B2): the site as the book describes
                 // it, by name and line, what its record says the person enters and the choices it
@@ -617,12 +618,12 @@ public enum Orchestrator {
                 record.decided = written.decidedNames
                 if let refusal = written.refusal {
                     record.refusedHeard = options.watch.map { written.heard(by: $0) }
-                    leftOutHeld = written.leftOutHeld
+                    refusedNotes = written.refusedNotes
                     throw refusal
                 }
                 brief = written
             } catch {
-                record.report = RunBrief.stoppedBeforeTheRoom(error, out: out, opening: opening(options) + leftOutHeld.map { "a left-out fact the brief held: \($0)" })
+                record.report = RunBrief.stoppedBeforeTheRoom(error, out: out, opening: opening(options) + refusedNotes)
                 // A writer that failed is its own reason (milestone 8, A4); a refusal is the check's.
                 record.stop = StopReason.beforeTheRoom(error, otherwise: .writerFailed)
                 if record.stop == .writerFailed { record.writerFailure = WriterFailure(error) }

@@ -1,0 +1,230 @@
+[
+  {
+    "id": "bramble-books-a2",
+    "action": "order the robot comic annual",
+    "facts": [
+      {
+        "label": "Item",
+        "type": "text",
+        "value": "robot comic annual",
+        "need": "task line"
+      },
+      {
+        "label": "Recipient",
+        "type": "party",
+        "value": "my daughter",
+        "need": "left"
+      },
+      {
+        "label": "Store",
+        "type": "party",
+        "value": "Bramble Books",
+        "need": "left"
+      }
+    ]
+  },
+  {
+    "id": "cleanslate-a1",
+    "action": "book a deep clean",
+    "facts": [
+      {
+        "label": "Service",
+        "type": "text",
+        "value": "deep clean",
+        "need": "task line"
+      },
+      {
+        "label": "Provider",
+        "type": "party",
+        "value": "Clean Slate",
+        "need": "left"
+      }
+    ]
+  },
+  {
+    "id": "copperpot-deli-a3",
+    "action": "find a treat",
+    "facts": [
+      {
+        "label": "Recipient",
+        "type": "party",
+        "value": "Halvard",
+        "need": "left"
+      },
+      {
+        "label": "Place",
+        "type": "party",
+        "value": "Copperpot Deli",
+        "need": "left"
+      }
+    ]
+  },
+  {
+    "id": "fernhollow-physio-a1",
+    "action": "get a sports massage",
+    "facts": [
+      {
+        "label": "Item",
+        "type": "text",
+        "value": "sports massage",
+        "need": "task line"
+      },
+      {
+        "label": "Start time",
+        "type": "text",
+        "value": "after work",
+        "need": "left"
+      }
+    ]
+  },
+  {
+    "id": "hearth-and-loom-a2",
+    "action": "get a cushion",
+    "facts": [
+      {
+        "label": "Item",
+        "type": "text",
+        "value": "cushion",
+        "need": "task line"
+      },
+      {
+        "label": "Colour",
+        "type": "text",
+        "value": "navy",
+        "need": "line"
+      },
+      {
+        "label": "Store",
+        "type": "party",
+        "value": "Hearth & Loom",
+        "need": "left"
+      }
+    ]
+  },
+  {
+    "id": "lacquer-lane-a1",
+    "action": "get a manicure",
+    "facts": [
+      {
+        "label": "Time",
+        "type": "text",
+        "value": "after work",
+        "need": "left"
+      }
+    ]
+  },
+  {
+    "id": "marram-returns-a3",
+    "action": null,
+    "facts": [
+      {
+        "label": "Item",
+        "type": "text",
+        "value": "walking trousers",
+        "need": "line"
+      },
+      {
+        "label": "Recipient",
+        "type": "party",
+        "value": "Marram & Pike",
+        "need": "left"
+      },
+      {
+        "label": "Reason",
+        "type": "text",
+        "value": "too tight",
+        "need": "left"
+      },
+      {
+        "label": "Why are you returning it?",
+        "type": "text",
+        "value": "Too small",
+        "need": "line"
+      }
+    ]
+  },
+  {
+    "id": "merriwade-rooms-a1",
+    "action": "find a bike-friendly place",
+    "facts": [
+      {
+        "label": "Area",
+        "type": "text",
+        "value": "by the river",
+        "need": "left"
+      }
+    ]
+  },
+  {
+    "id": "mossbank-chemist-a1",
+    "action": "get a hand cream",
+    "facts": [
+      {
+        "label": "Item",
+        "type": "text",
+        "value": "hand cream",
+        "need": "task line"
+      },
+      {
+        "label": "Recipient",
+        "type": "party",
+        "value": "Nana",
+        "need": "left"
+      },
+      {
+        "label": "Place",
+        "type": "party",
+        "value": "Mossbank Chemist",
+        "need": "left"
+      }
+    ]
+  },
+  {
+    "id": "paws-vet-a2",
+    "action": "book a health check",
+    "facts": [
+      {
+        "label": "Service",
+        "type": "text",
+        "value": "health check",
+        "need": "task line"
+      },
+      {
+        "label": "Pet",
+        "type": "text",
+        "value": "dog",
+        "need": "left"
+      },
+      {
+        "label": "Location",
+        "type": "party",
+        "value": "Paws & Whiskers",
+        "need": "left"
+      }
+    ]
+  },
+  {
+    "id": "rillstone-water-a1",
+    "action": "pause payments",
+    "facts": [
+      {
+        "label": "Recipient",
+        "type": "party",
+        "value": "Rillstone Water",
+        "need": "left"
+      }
+    ]
+  },
+  {
+    "id": "sillwise-windows-a2",
+    "action": "get a window cleaning quote",
+    "facts": [
+      {
+        "label": "Provider",
+        "type": "party",
+        "value": "Sillwise",
+        "need": "left"
+      }
+    ]
+  }
+]

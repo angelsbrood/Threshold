@@ -68,20 +68,20 @@ struct RunScreen: Equatable {
     @MainActor
     init(brief: RunBrief?, draw: RunDraw? = nil, part: TaskPart? = nil, startURL: String?, register: Register = .general, catalog: [String] = []) {
         self.init(leftOut: brief?.screen ?? [], drawn: draw?.names ?? [], others: part?.others ?? [],
-                  own: Self.own(startURL: startURL, part: part?.words, register: register), catalog: catalog)
+                  own: Self.own(startURL: startURL, part: part?.words, siteLine: brief?.siteLine, register: register), catalog: catalog)
     }
 
     /// Threshold's own words in the text a screen reads, for a run that starts at `startURL` with
-    /// `part`'s words: every line Threshold writes there itself. The brief's frame (the part's
-    /// words, where the browser starts, the plan's and an overseer's headings, and the sentences
+    /// `part`'s words: every line Threshold writes there itself. The brief's line on the site
+    /// (`siteLine`, its site book's words), its frame (the part's words, where the browser starts, the plan's and an overseer's headings, and the sentences
     /// the brief may carry after it), the history's first line and its answers to an action and
     /// a screenshot, and the local planner's headings. Not its answer to a refused call or to
     /// `propose`, which repeats or counts that call.
     @MainActor
-    static func own(startURL: String?, part: String?, register: Register) -> String {
+    static func own(startURL: String?, part: String?, siteLine: String? = nil, register: Register) -> String {
         var frame = TaskLoop.Settings(task: "", startURL: startURL)
         frame.part = part
-        return [frame.brief, TaskLoop.Settings.planHeading, TaskLoop.Settings.noteHeading, Spec.BriefFixWords.unshown, RunJudgment.goOn(register),
+        return [siteLine ?? "", frame.brief, TaskLoop.Settings.planHeading, TaskLoop.Settings.noteHeading, Spec.BriefFixWords.unshown, RunJudgment.goOn(register),
                 StepRequest.firstStep, TaskLoop.actionDone, TaskLoop.screenshotDone, PlanSpec.briefHeading, PlanSpec.notesHeading]
             .joined(separator: "\n")
     }
@@ -97,7 +97,7 @@ struct RunScreen: Equatable {
             .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
         guard !counted.isEmpty else { return }
         let one = setAside.total == 1
-        run.note("     \(counted.joined(separator: " and ")) \(one ? "is" : "are") in Threshold's own words in the requests (where the browser starts, the part's words, "
+        run.note("     \(counted.joined(separator: " and ")) \(one ? "is" : "are") in Threshold's own words in the requests (the site's line, where the browser starts, the part's words, "
                  + "the first step's line, its fixed sentences), so the screen doesn't look for \(one ? "it" : "them")")
     }
 }

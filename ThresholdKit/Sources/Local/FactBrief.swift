@@ -123,6 +123,11 @@ public enum FactBrief {
         action.map { "Task: \($0)." }
     }
 
+    /// The brief's line on the site, the book's words: the same whatever the person said, so
+    /// nothing in it is a detail the brief let out.
+    public static func siteLine(_ site: String) -> String { "\(siteLabel) \(site)" }
+    public static let siteLabel = "The site:"
+
     /// A fact the task line carries has no line of its own and isn't left out (B4; the planner,
     /// 2026-12-18): only a fact truly left out arms the screens.
     public static func brief(action: String?, site: String?, facts: [DecidedFact], needs: [Need], ending: String? = nil) -> Brief {
@@ -130,7 +135,7 @@ public enum FactBrief {
         let left = zip(facts, needs).filter { $0.1.answer == .left }.map(\.0)
         var lines: [String] = []
         if let task = taskLine(action) { lines.append(task) }
-        if let site { lines.append("The site: \(site)") }
+        if let site { lines.append(siteLine(site)) }
         lines += needed.map(FactLines.line)
         if let ending = ending?.trimmingCharacters(in: .whitespaces), !ending.isEmpty { lines.append(ending) }
         // A left-out fact's words are what the screen looks for; a number or a day alone isn't
