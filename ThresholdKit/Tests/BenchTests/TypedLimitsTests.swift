@@ -80,11 +80,11 @@ struct TypedLimitsTests {
         let folder = FileManager.default.temporaryDirectory.appending(path: "TypedLimitsTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let expect = [KitExpected(page.held[0].label, page.held[0].value)] + page.held.filter { $0.origin == .entered }.map { KitExpected($0.label, $0.value) }
-        let run = try await KitSelfCheck.run(file.site, expect: expect, commit: false, folder: folder, today: try Date(file.today + "T20:00:00Z", strategy: .iso8601),
-                                             timeZone: try #require(TimeZone(identifier: "America/Los_Angeles")))
+        let calendar = KitCalendar(today: try Date(file.today + "T20:00:00Z", strategy: .iso8601), timeZone: try #require(TimeZone(identifier: "America/Los_Angeles")))
+        let run = try await KitSelfCheck.run(file.site, expect: expect, commit: false, folder: folder, today: calendar.today, timeZone: calendar.timeZone)
         #expect(run.problems.isEmpty, "\(run.problems)")
         #expect(try #require(run.signalled).facts == page.held)
-        #expect(page.about == file.site.about(page.held))
+        #expect(page.about == file.site.about(page.held, calendar: calendar))
     }
 
     @Test("The kit's own expected facts read a typed amount as the rule does, so a run's success and its stop can't disagree")

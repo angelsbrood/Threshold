@@ -337,13 +337,14 @@ struct RunBriefTests {
         placed.items[0].address = "1 Reed Shore"
         let held = [Fact("Item", .text("vitamin d"), origin: .chosen, group: 1), Fact("Fee", .money(Money(minorUnits: 900, currency: "USD")), origin: .site, group: 1),
                     Fact("Item", .text("Fish oil"), origin: .chosen, group: 2)]
-        #expect(placed.about(held) == [["Address: 1 Reed Shore", "Lasts: 60 capsules 2 months, 120 capsules 4 months"], [], []], "an empty summary and a calendar time left out")
+        let calendar = KitCalendar(today: RunShowtimesTests.today, timeZone: .gmt)
+        #expect(placed.about(held, calendar: calendar) == [["Address: 1 Reed Shore", "Lasts: 60 capsules 2 months, 120 capsules 4 months"], [], []], "an empty summary and a calendar time left out")
         // The site's party: its name, tagline and description.
         placed.party = "Choicewell"
         placed.tagline = "Vitamins by post"
         placed.description = "Vitamins and minerals, delivered monthly."
         placed.commitment.append(KitFactSpec("To", from: "site.party", origin: .site))
-        #expect(placed.about([Fact("To", .party("choicewell"), origin: .site), Fact("To", .party("Elsewhere"), origin: .site)])
+        #expect(placed.about([Fact("To", .party("choicewell"), origin: .site), Fact("To", .party("Elsewhere"), origin: .site)], calendar: calendar)
                 == [["Choices", "Vitamins by post", "Vitamins and minerals, delivered monthly."], []])
         #expect(spec.choices[0].values == [.option("60 capsules"), .option("120 capsules"), .option("240 capsules")])
         var one = spec

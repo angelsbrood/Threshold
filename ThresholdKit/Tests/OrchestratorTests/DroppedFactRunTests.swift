@@ -198,6 +198,26 @@ struct DroppedFactRunTests {
         }
     }
 
+    @Test("Orchestrator: of two sailings of one name, Friday's page is judged with Friday's listing: \"not the car and driver one\" goes on to the approval, and \"not the foot passenger one\" stops at the signal")
+    func orchestratorReadsTheSailingOnThePage() async throws {
+        let file = try SharedNameTests.ferries()
+        let target = KitTarget(item: "friday-0730", answers: ["reason": "Delayed over an hour", "outcome": "Travel voucher"])
+        for (words, goesOn) in [("car and driver", true), ("foot passenger", false)] {
+            let family = try GroundFamily.kit(file.site, expect: file.site.expected(target, on: file.calendar), on: file.calendar)
+            let task = "Claim a travel voucher for Friday's ferry, over an hour late, not the \(words) one", noting = Noting(), pairer = SharedNameTests.ReadsTheListing()
+            let written = [WrittenFact(label: "Form", relation: .noneOf, type: .text, value: words)]
+            let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: noting) { options in
+                (options.ground, options.family, options.task, options.today) = (Ground.standard.adding(family), family.name, task, file.calendar.today)
+                options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "claim", facts: written)]), needs: ScriptedFactNeeds(), pairer: pairer)
+            }
+            defer { try? FileManager.default.removeItem(at: out) }
+            #expect(pairer.about.flatMap(\.self).map(\.first) == ["Friday 4 December, 07:30. Foot passenger."], "one judgment, by the listing on the page")
+            let check = try #require(try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl")).compactMap(\.rule).last, "\(report)")
+            #expect(check.holds == goesOn && noting.undecided.count == (goesOn ? 1 : 0), "\(String(describing: check.failure))")
+            #expect(record.endState != nil)
+        }
+    }
+
     @Test("Orchestrator: a size the site offers in the person's own words, with another in the basket, stops the run at the signal by code, before the phone is asked")
     func orchestratorStopsWhereTheSiteOffersTheDecidedWords() async throws {
         var shop = try GroundKitTests.original("shop")

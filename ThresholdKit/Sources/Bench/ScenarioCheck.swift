@@ -75,7 +75,7 @@ public enum ScenarioCheck {
             }
         }
         if let expects = ask.expects, let held = result.signalled?.facts {
-            let why = try await stopped(expects, held: held, on: scenario.file.site)
+            let why = try await stopped(expects, held: held, on: scenario.file)
             if ask.stops == .wrongPage {
                 check(why != nil, "the run's rule doesn't tell the planted page from what was chosen")
             } else if ask.stops == nil, let why {
@@ -88,10 +88,10 @@ public enum ScenarioCheck {
     /// Why a run's rule at the signal would stop on `held` with what the ask expects as the
     /// decided facts, or nil when it goes on: the rule itself (`RuleCheck`), with what it reads of
     /// the site and the stand-in's pairing, as a scripted run's is (`Options.standInDecided`).
-    public static func stopped(_ expects: [KitExpected], held: [Fact], on site: KitSpec) async throws -> String? {
-        let decided = expects.compactMap(\.decided)
+    public static func stopped(_ expects: [KitExpected], held: [Fact], on file: ScenarioFile) async throws -> String? {
+        let site = file.site, decided = expects.compactMap(\.decided)
         let rule = try await RuleCheck.check(decided, needed: Set(decided.indices), held: held, offerings: site.offerings(in: held), items: site.itemNames,
-                                             about: site.about(held), pairer: ScriptedPairer())
+                                             about: site.about(held, calendar: file.calendar), pairer: ScriptedPairer())
         return rule.failure.map { failure in
             switch failure {
             case .offering(let label):

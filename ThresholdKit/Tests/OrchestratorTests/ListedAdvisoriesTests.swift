@@ -75,7 +75,7 @@ struct ListedAdvisoriesTests {
         #expect(rows.allSatisfy { $0.facts.map(\.label) == ["Name", "Price", "Doors", "Room"] })
         #expect(made.pick == "brass" && made.pickedItems.map(\.id) == ["brass"] && made.others.isEmpty)
         // The rule is told whose pick it was, and the commitment must hold that night.
-        #expect(RunRule.picks(from: made, site: spec) == [RuleCheck.Pick(item: "Home", source: .person)])
+        #expect(RunRule.picks(from: made, site: spec, held: []) == [RuleCheck.Pick(item: "Home", source: .person)])
         #expect(made.holdsPicks(spec.offered(.item(spec.items[1]), calendar: site.calendar)) && !made.holdsPicks(spec.offered(.item(spec.items[2]), calendar: site.calendar)))
 
         // One night left by what was decided: still the person's, one row.

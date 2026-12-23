@@ -155,17 +155,17 @@ struct SourcedPickTests {
         let byLocal = RunShowtimes(chooser: ScriptedPhoneChooser(picks: [], now: RunShowtimesTests.today), site: site, task: "")
         #expect(try await byLocal.wrapping { try await local.pick(ask: "The second one", $0) }(choice) == OutlineHandlers.Pick(index: 1, by: .localLayer, source: .ask))
         #expect(byLocal.sourcedPicks == [.init(id: items[1].id, source: .ask)])
-        #expect(RunRule.picks(from: byLocal, site: spec) == [RuleCheck.Pick(item: items[1].name, source: .ask)])
+        #expect(RunRule.picks(from: byLocal, site: spec, held: []) == [RuleCheck.Pick(item: items[1].name, source: .ask)])
         let byPerson = RunShowtimes(chooser: ScriptedPhoneChooser(picks: [items[2].id], now: RunShowtimesTests.today), site: site, task: "")
         #expect(try await byPerson.wrapping { _ in nil }(choice) == OutlineHandlers.Pick(index: 2, by: .person))
         #expect(byPerson.otherPicks == [items[2].id])
-        #expect(RunRule.picks(from: byPerson, site: spec) == [RuleCheck.Pick(item: items[2].name, source: .person)])
+        #expect(RunRule.picks(from: byPerson, site: spec, held: []) == [RuleCheck.Pick(item: items[2].name, source: .person)])
         // Control: the same words with no link to an item carry no id, and the rule reads no pick.
         var bare = choice
         bare.targets = [nil, nil, nil]
         let unlinked = RunShowtimes(chooser: ScriptedPhoneChooser(picks: [], now: RunShowtimesTests.today), site: site, task: "")
         _ = try await unlinked.wrapping { try await local.pick(ask: "The second one", $0) }(bare)
-        #expect(unlinked.sourcedPicks == [.init(id: nil, source: .ask)] && RunRule.picks(from: unlinked, site: spec).isEmpty)
+        #expect(unlinked.sourcedPicks == [.init(id: nil, source: .ask)] && RunRule.picks(from: unlinked, site: spec, held: []).isEmpty)
     }
 
     @Test("Options the site's records don't type are typed from the page as \"question: option\", and the rule checks the decided facts against them")

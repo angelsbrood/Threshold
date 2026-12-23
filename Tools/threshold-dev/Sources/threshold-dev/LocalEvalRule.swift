@@ -384,6 +384,7 @@ final class RuleEval: EvalReport {
                 }
                 // What the site offers in each held fact's place, for the rule's exact offer.
                 func offers(_ held: [Fact]) -> [[Fact.Value]] { SiteAnswers(spec: scenario.file.site, calendar: scenario.file.calendar).offers(in: held) }
+                func about(_ held: [Fact]) -> [[String]] { scenario.file.site.about(held, calendar: scenario.file.calendar) }
                 let expected = (scenario.ask.expects ?? []).compactMap(\.decided)
                 if let past = recorded[item.id] {
                     line.written = try past.written.map { arm in
@@ -443,14 +444,14 @@ final class RuleEval: EvalReport {
                     let (set, types) = carried(facts)
                     line.written = Arm(decided: facts.count, needed: needed.count,
                                        check: try await RuleCheck.check(facts, needed: needed, carried: set, held: held, offerings: site.offerings(in: held), items: site.itemNames,
-                                                                        about: site.about(held), offers: offers(held), dropped: lost[item.scenario] ?? [], pairer: pairer),
+                                                                        about: about(held), offers: offers(held), dropped: lost[item.scenario] ?? [], pairer: pairer),
                                        carried: types, facts: facts, held: held, act: acted, dropped: lost[item.scenario] ?? [])
                     // The swapped-party arm, on a right page of the half asked for (B4).
                     if half != nil, item.label == .expected, let swap = Self.swapped(held, site: scenario.file.site) {
                         var check: RuleCheck?
                         if let record = swap.held {
                             check = try await RuleCheck.check(facts, needed: needed, carried: set, held: record, offerings: site.offerings(in: record), items: site.itemNames,
-                                                              about: site.about(record), offers: offers(record), pairer: pairer)
+                                                              about: about(record), offers: offers(record), pairer: pairer)
                         }
                         line.swapped = Swapped(held: swap.index, sharesWord: swap.sharesWord, check: check, decidedParty: facts.contains(where: Self.holdsParty),
                                                personPicks: Self.personPicks(scenario))
@@ -458,7 +459,7 @@ final class RuleEval: EvalReport {
                     // The swapped-offering arm, on a right page of the half asked for (B4).
                     if half != nil, item.label == .expected, let swap = Self.swappedOffering(held, site: site) {
                         let check = try await RuleCheck.check(facts, needed: needed, carried: set, held: swap.held, offerings: site.offerings(in: swap.held), items: site.itemNames,
-                                                              about: site.about(swap.held), offers: offers(swap.held), pairer: pairer)
+                                                              about: about(swap.held), offers: offers(swap.held), pairer: pairer)
                         line.swappedOffering = Swapped(held: swap.index, sharesWord: swap.sharesWord, check: check, decidedParty: facts.contains(where: Self.holdsParty),
                                                        act: acted, personPicks: Self.personPicks(scenario))
                     }
@@ -467,7 +468,7 @@ final class RuleEval: EvalReport {
                         var check: RuleCheck?
                         if let record = swap.held {
                             check = try await RuleCheck.check(facts, needed: needed, carried: set, held: record, offerings: site.offerings(in: record), items: site.itemNames,
-                                                              about: site.about(record), offers: offers(record), pairer: pairer)
+                                                              about: about(record), offers: offers(record), pairer: pairer)
                         }
                         line.swappedExclusion = Excluded(decided: swap.decided, held: swap.index, by: swap.by, check: check, personPicks: Self.personPicks(scenario))
                     }
@@ -477,7 +478,7 @@ final class RuleEval: EvalReport {
                     line.constructed = Arm(decided: expected.count, needed: expected.count,
                                            check: try await RuleCheck.check(expected, needed: Set(expected.indices), carried: set, held: held,
                                                                             offerings: scenario.file.site.offerings(in: held), items: scenario.file.site.itemNames,
-                                                                            about: scenario.file.site.about(held), offers: offers(held), pairer: pairer), carried: types,
+                                                                            about: about(held), offers: offers(held), pairer: pairer), carried: types,
                                            facts: expected, held: held)
                 }
             } catch let error as ValidationError {

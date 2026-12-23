@@ -248,13 +248,13 @@ struct ActAndOfferingTests {
             return made
         }
         let named = try await recorded(item.name)
-        #expect(RunRule.picks(from: named, site: spec) == [RuleCheck.Pick(item: item.name, source: .ask)])
+        #expect(RunRule.picks(from: named, site: spec, held: []) == [RuleCheck.Pick(item: item.name, source: .ask)])
         let stands = try await RuleCheck.check([Self.two], needed: [0], held: Self.seats(item.name), offerings: [0], items: spec.items.map(\.name),
-                                               picks: RunRule.picks(from: named, site: spec), pairer: Naming())
+                                               picks: RunRule.picks(from: named, site: spec, held: []), pairer: Naming())
         #expect(stands.holds && stands.byPick == [0], "\(String(describing: stands.failure))")
         let shared = try await recorded(shown.name)
-        #expect(shared.sourcedPicks.count == 1 && RunRule.picks(from: shared, site: spec).isEmpty)
-        #expect(RunRule.picks(from: nil, site: spec).isEmpty)
+        #expect(shared.sourcedPicks.count == 1 && RunRule.picks(from: shared, site: spec, held: []).isEmpty)
+        #expect(RunRule.picks(from: nil, site: spec, held: []).isEmpty)
     }
 
     @Test("The stop card names no act: \"Act\" isn't a label in the person's terms; a paired fact that fails by code names its label and relation (track C, 2026-12-18)")

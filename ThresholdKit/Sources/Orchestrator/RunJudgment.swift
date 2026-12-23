@@ -506,8 +506,8 @@ final class RunJudgment {
                 let held = signal?.commitment.facts ?? []
                 let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, carried: rule!.carried, held: held,
                                                       offerings: rule!.site?.offerings(in: held) ?? [], items: rule!.site?.itemNames ?? [],
-                                                      about: rule!.site?.about(held) ?? [], offers: readsOffers?(held) ?? [], dropped: rule!.dropped,
-                                                      picks: rule!.picks(), picked: rule!.picked(held), notes: rule!.notes, pairer: counted)
+                                                      about: rule!.about(held), offers: readsOffers?(held) ?? [], dropped: rule!.dropped,
+                                                      picks: rule!.picks(held), picked: rule!.picked(held), notes: rule!.notes, pairer: counted)
                 ruled = check
                 notHeld = rule!.notHeld(check)
                 if check.holds, let marks = findsMarks?(check.pairs, rule!.decided, held) { (undecided, noted) = marks }
@@ -763,12 +763,15 @@ struct RunRule {
     /// The facts grounding dropped, by label and type: with any, the rule can't hold (the planner, 2026-12-18).
     var dropped: [RuleCheck.Dropped] = []
     var pairer: any Pairer
-    /// The routed site's record, for what it says of a held value (`KitSpec.about`); nil when the
-    /// run's site isn't a kit's.
+    /// The routed site's record, for its items and which held facts name them; nil when the run's
+    /// site isn't a kit's.
     var site: KitSpec? = nil
+    /// What that record says of each of the commitment's facts (`KitSpec.about`). Nothing by default.
+    var about: @MainActor ([Fact]) -> [[String]] = { _ in [] }
     /// The run's recorded picks of an item when the signal comes (the planner, 2026-12-18): the
-    /// person's on the phone, and the local layer's sourced ones on an outline. None by default.
-    var picks: @MainActor () -> [RuleCheck.Pick] = { [] }
+    /// person's on the phone, and the local layer's sourced ones on an outline, read against the
+    /// commitment's facts where two items share a name. None by default.
+    var picks: @MainActor ([Fact]) -> [RuleCheck.Pick] = { _ in [] }
     /// How many of what a stand-in's run is to commit to the rule doesn't take
     /// (`Options.standInDecided`), for the report.
     var leftOut = 0
@@ -840,10 +843,33 @@ struct RunRule {
 
     /// The run's picks from what `showtimes` recorded when the signal comes: the person's, of a
     /// site's items where it lists advisories and of any other choice, and the local layer's
-    /// sourced ones, by id (`picks(_:sourced:site:)`).
+    /// sourced ones, by id (`picks(_:sourced:site:)`). The rule meets a pick by its item's name, so
+    /// one whose name another item shares counts only where `held` has that item's own facts (the
+    /// planner, 2026-12-23): Friday's sailing picked isn't Monday's on the page.
     @MainActor
-    static func picks(from showtimes: RunShowtimes?, site: KitSpec?) -> [RuleCheck.Pick] {
-        picks([showtimes?.pick].compactMap(\.self) + (showtimes?.otherPicks ?? []), sourced: showtimes?.sourcedPicks ?? [], site: site)
+    static func picks(from showtimes: RunShowtimes?, site: KitSpec?, held: [Fact]) -> [RuleCheck.Pick] {
+        guard let showtimes, let site else { return [] }
+        func counts(_ id: String) -> Bool {
+            guard let item = site.item(id), site.sharesName(item) else { return true }
+            return site.holds(item, in: held, calendar: showtimes.site.calendar)
+        }
+        return picks(([showtimes.pick].compactMap(\.self) + showtimes.otherPicks).filter(counts),
+                     sourced: showtimes.sourcedPicks.filter { $0.id.map(counts) != false }, site: site)
+    }
+
+    /// The picks `showtimes` records from here on, read when the signal comes against the commitment
+    /// it's asked with.
+    @MainActor
+    mutating func readPicks(from showtimes: RunShowtimes?, site: KitSpec?) {
+        picks = { Self.picks(from: showtimes, site: site, held: $0) }
+    }
+
+    /// What `site`'s record says of each of `held` (`KitSpec.about`): of two items with one name, the
+    /// page's own, else the one of them the run recorded a pick of.
+    @MainActor
+    static func about(_ held: [Fact], on site: KitSite, showtimes: RunShowtimes?) -> [[String]] {
+        let picked = showtimes.map { [$0.pick].compactMap(\.self) + $0.otherPicks + $0.sourcedPicks.compactMap(\.id) } ?? []
+        return site.spec.about(held, calendar: site.calendar, picked: Set(picked))
     }
 
     /// Why it didn't hold, in the report's words: a label and a relation (the plan's B4), never a

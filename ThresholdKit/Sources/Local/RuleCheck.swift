@@ -106,7 +106,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         /// The held value's index among the site's items, when `itemChosen`; nil when it's none of them.
         public var item: Int?
         /// The choice's scores, when `itemChosen` and no decided value is an item's name: each of the
-        /// site's items, in order, then none.
+        /// site's items, in order, then none; items of one name as one, at the first (`byName`).
         public var named: [Double]?
         /// Whether it's the act paired with a held fact that isn't the item chosen (the planner,
         /// 2026-12-18): there its judgment of meaning is recorded and doesn't decide. The act decides
@@ -240,6 +240,21 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             total += scores[index]
         }
         return total >= OptionChoice.least ? Set(taken) : []
+    }
+
+    /// The choice's scores by name (the planner, 2026-12-23): it's shown the items' names and nothing
+    /// else of them, so what it gives several of one name it gives that name, all at the first, where
+    /// `itemReading` finds it. Which of them it is, the page's other facts say, each checked by its type.
+    static func byName(_ scores: [Double], items: [String]) -> [Double] {
+        guard scores.count == items.count + 1 else { return scores }
+        let names = items.map(Rule.folded)
+        var read = scores
+        for index in items.indices {
+            guard let first = names.firstIndex(of: names[index]), first < index else { continue }
+            read[first] += read[index]
+            read[index] = 0
+        }
+        return read
     }
 
     /// For a pair whose held fact is the item chosen: the held value's index among the site's
@@ -453,7 +468,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         }
         if !choosing.isEmpty {
             let scores = try await pairer.named(choosing.map { decided[pairs[$0].decided] }, items: items)
-            for (index, row) in zip(choosing, scores) { pairs[index].named = row }
+            for (index, row) in zip(choosing, scores) { pairs[index].named = byName(row, items: items) }
         }
         for index in pairs.indices {
             pairs[index].actAway = actAway(pairs[index], decided: decided, offerings: offerings)
@@ -495,7 +510,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             pair.itemChosen = reading != nil
             pair.item = reading?.item
             if let byCode = reading?.byCode { pair.outcome = byCode }
-            if !pair.itemChosen || pair.outcome != .textDiffers { pair.named = nil }
+            pair.named = pair.itemChosen && pair.outcome == .textDiffers ? pair.named.map { byName($0, items: items) } : nil
             if pair.outcome != .textDiffers || pair.itemChosen { pair.same = nil }
             // A judgment recorded for the other reading doesn't stand: it fails closed.
             if pair.excludes != (decided[pair.decided].relation == .noneOf) { pair.same = nil }

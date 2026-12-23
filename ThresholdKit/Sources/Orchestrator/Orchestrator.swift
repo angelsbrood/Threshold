@@ -939,7 +939,7 @@ public enum Orchestrator {
                     // person's on the phone, and the local layer's sourced ones on an outline (track C's C3).
                     let spec = endpoint.kit?.spec
                     judgment?.rule?.notes = RuleCheck.Notes(given: brief.given ?? [nil], plain: Set((draw?.compartment.entries ?? []).filter { !$0.sensitive }.map(\.id)))
-                    judgment?.rule?.picks = { [showtimes] in RunRule.picks(from: showtimes, site: spec) }
+                    judgment?.rule?.readPicks(from: showtimes, site: spec)
                     judgment?.rule?.picked = { [showtimes] in showtimes?.pickedFacts(in: $0) ?? [] }
                 } else if case let held = options.standInDecided(family), !held.facts.isEmpty {
                     // The stand-ins' layer decides nothing from the ask: the rule holds the site's
@@ -948,6 +948,8 @@ public enum Orchestrator {
                     judgment?.rule = RunRule(decided: held.facts, needed: Set(held.facts.indices), pairer: ScriptedPairer(), site: endpoint.kit?.spec, leftOut: held.leftOut)
                 }
                 if let showtimes { judgment?.holdsPicks = { showtimes.holdsPicks($0) } }
+                // What the site says of what its page holds, for the judgment of meaning.
+                if let kit = endpoint.kit { judgment?.rule?.about = { [showtimes] in RunRule.about($0, on: kit, showtimes: showtimes) } }
                 // What the site offers beside what its page holds, for the rule: an exact offer beats a
                 // match by meaning (milestone 9; the planner, 2026-12-23).
                 if let kit = endpoint.kit { judgment?.readsOffers = { SiteAnswers(spec: kit.spec, calendar: kit.calendar).offers(in: $0) } }

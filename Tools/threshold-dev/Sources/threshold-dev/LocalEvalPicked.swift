@@ -143,7 +143,7 @@ final class PickedEval: EvalReport {
                     let spec = site.spec, offerings = spec.offerings(in: page), carried = RuleCheck.carried(facts, template: spec.holds)
                     let offers = SiteAnswers(spec: spec, calendar: site.calendar).offers(in: page)
                     let check = try await RuleCheck.check(facts, needed: Set(recorded.pairs.filter(\.needed).map(\.decided)), carried: carried, held: page, offerings: offerings,
-                                                          items: spec.itemNames, about: spec.about(page), offers: offers, pairer: pairer)
+                                                          items: spec.itemNames, about: spec.about(page, calendar: site.calendar), offers: offers, pairer: pairer)
                     /// The same scores with the picks. Every note counts as plain here, the loosest
                     /// reading; `askFirst` is the strictest.
                     func read(_ picks: [PickedFacts.Pick], _ facts: [DecidedFact], _ notes: RuleCheck.Notes) -> Reading {
