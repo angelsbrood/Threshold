@@ -221,8 +221,10 @@ struct RunJudgmentTests {
         let ended = Self.outcome(.modelEnded("Found it."), last: Self.png())
         func judging(_ standing: Standing) throws -> RunJudgment {
             // For an answer, "order matches" is the register's "the page has the answer".
-            try RunJudgment(LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: Fixed(Self.judgment(standing)), wire: nil),
-                            brief: Self.fixture, log: try folder().appending(path: "judgment.jsonl"), commits: false)
+            let judging = try RunJudgment(LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: Fixed(Self.judgment(standing)), wire: nil),
+                                          brief: Self.fixture, log: try folder().appending(path: "judgment.jsonl"), commits: false)
+            judging.answerCheck = Self.answerCheck(ScriptedAnswerReader())
+            return judging
         }
         #expect(await try judging(.ready).atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5)
             == .stop(Judged(point: .modelEnded, verdict: .ready, reason: .answered)))

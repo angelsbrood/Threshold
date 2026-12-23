@@ -142,8 +142,9 @@ public struct KeptJudgment: Codable, Sendable {
 /// - When the model ends its turn, the judge judges the loop's last frame against the brief:
 ///   done or asking for more stops the run; not yet sends the loop back once, with a sharper
 ///   brief; a second not yet, or none with no steps left, stops it as not finished. On a site
-///   with no commitment page (an answer, milestone 7, B4), ready there is the answer: the run
-///   stops as answered, and the answer comes from the endpoint's records, never the frame.
+///   with no commitment page (an answer, milestone 7, B4), ready there may be the answer: it comes
+///   from the endpoint's records, never the frame, and is held to what was asked (milestone 9, B4:
+///   `RunAnswerCheck`). One that answers ends the run; another sends the loop back once, then stops it.
 /// - At the checkout signal, after the seal and before the ask, it judges a fresh frame of the
 ///   checkout for its flags, and the rule holds the endpoint's own record to what was decided
 ///   (milestone 9, B3 and B4). Only the rule held, with no flag over its line, goes on to the
@@ -200,6 +201,9 @@ final class RunJudgment {
         /// With the rule: whether a flag of the judge's was over its line, the only part of its
         /// judgment that decides at the signal (B4). Absent on every other line.
         var flagged: Bool? = nil
+        /// On a site that commits to nothing, how the page was read to answer what was asked
+        /// (milestone 9, B4). Absent on every other line.
+        var answer: AnswerReading? = nil
 
         var made: Int { requests ?? (escalated ? 2 : 1) }
     }
@@ -235,6 +239,15 @@ final class RunJudgment {
     var rule: RunRule?
     /// The requests the rule made at the signal, for row 14 (milestone 9, C3).
     private(set) var ruleRequests = 0
+    /// On a site that commits to nothing (milestone 9, B4): what holds the page it stopped on to
+    /// what was asked. Without it nothing vouches for the page, so the run stops there.
+    var answerCheck: RunAnswerCheck?
+    /// Each reading of a page it stopped on, in order: a second after the loop went back.
+    private(set) var answerReadings: [AnswerReading] = []
+    /// The requests those made, for row 14.
+    private(set) var answerRequests = 0
+    /// The page read as answering: what the card shows, and nothing the site served since.
+    private(set) var answer: Answer?
     /// The decided facts the rule at the signal marked "not on the site's page" (`RuleCheck.notOnPage`),
     /// in the brief's order: the person's typed facts the page has no place for, which the handoff
     /// carries to the phone's sheet (track C; the person's yes to C2's sheet question, 2026-12-18):
@@ -379,14 +392,15 @@ final class RunJudgment {
             return .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged))
         }
         let decision: Decision
+        var answered: AnswerReading?
         switch judgment.verdict {
         case .done:
             decision = .stop(Judged(point: .modelEnded, verdict: .done, reason: .cantBeDoneHere))
         case .askingForMore:
             decision = .stop(Judged(point: .modelEnded, verdict: .askingForMore, reason: Judged.Reason(askingForMore: judgment)))
         case .ready where !commits:
-            // The page answers the brief: nothing to commit to, so no signal will come.
-            decision = .stop(Judged(point: .modelEnded, verdict: .ready, reason: .answered))
+            // The judge finds the answer: nothing to commit to, so no signal will come.
+            (decision, answered) = await heldToTheAsk(run, stepsLeft: stepsLeft)
         case .notYet, .ready:
             // Ready without the signal can't be right: the checkout hasn't been served.
             if wentBackCount >= goBacks || stepsLeft < 1 {
@@ -396,9 +410,52 @@ final class RunJudgment {
                 decision = .goBack
             }
         }
-        record(judgment, png: png, frames: frames, at: .modelEnded, signal: nil, orderCount: nil, decision: decision, seconds: seconds)
-        report(run, decision)
+        record(judgment, png: png, frames: frames, at: .modelEnded, signal: nil, orderCount: nil, decision: decision, seconds: seconds, answer: answered)
+        report(run, decision, overAnswer: answered != nil)
         return decision
+    }
+
+    /// The page the judge found the answer on, held to what was asked (milestone 9, B4): read from
+    /// the endpoint's records, it ends the run when it answers; else the loop goes back once, and
+    /// a second such page, or no steps left, stops it. A reading that fails is none: it stops.
+    private func heldToTheAsk(_ run: RoomCheck, stepsLeft: Int) async -> (Decision, AnswerReading?) {
+        func stop(_ reason: Judged.Reason, _ verdict: Standing = .notYet, _ failed: String? = nil) -> Decision {
+            .stop(Judged(point: .modelEnded, verdict: verdict, reason: reason, failed: failed))
+        }
+        guard let answerCheck else { return (stop(.notJudged), nil) }
+        // No page of the site's states anything yet: the run ends with no answer.
+        guard let page = answerCheck.page() else {
+            run.note("     the judge found the answer, but the site's records show no page that states one: nothing reaches the card")
+            return (stop(.noAnswer, .ready), nil)
+        }
+        let before = layer.wire?.records.count ?? 0
+        defer { answerRequests += (layer.wire?.records.count ?? 0) - before }
+        let reading: AnswerReading
+        do { reading = try await answerCheck.reader.read(answerCheck.question(page)) } catch {
+            run.fail("the local layer read whether the page answers what was asked: \(String(describing: type(of: error)))")
+            return (stop(.notJudged), nil)
+        }
+        answerReadings.append(reading)
+        run.note("     the page the judge found the answer on, held to what was asked by \(answerCheck.reader.name): \(RunAnswerCheck.said(reading.page)); "
+                 + RunAnswerCheck.scores(reading))
+        if reading.page == .answers {
+            answer = page
+            return (stop(.answered, .ready), reading)
+        }
+        // A reading before this one sent it back.
+        if answerReadings.count > 1 || stepsLeft < 1 { return (stop(.noAnswer, .notYet, RunAnswerCheck.said(reading.page)), reading) }
+        return (.goBack, reading)
+    }
+
+    /// What the provider is told when the loop goes back: over a page that didn't answer, its brief
+    /// and one fixed sentence; else the brief's own (`RunBrief.sharperText`).
+    func goBackText(_ brief: RunBrief) -> String {
+        lines.last?.answer == nil ? brief.sharperText : Self.toTheAnswer(brief.providerText)
+    }
+
+    /// The brief, then one fixed sentence: nothing from the page, and none of its scores.
+    static func toTheAnswer(_ brief: String) -> String {
+        brief + "\n\n" + "The page you stopped on doesn't answer what you were asked to find out. Go on from the screen as it is now to the page that does, or say in one sentence why it can't be found here."
     }
 
     /// At the threshold signal: judges a fresh frame of the commitment's page, taken after
@@ -550,7 +607,7 @@ final class RunJudgment {
         let records = wire.records
         let framed = lines.map(\.made).reduce(0, +)
         return LocalBoundary(wire: .init(host: wire.endpoint.host, requests: records.map { .init(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) },
-                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: routed + read + drawn + briefs + framed + offered + ruleRequests,
+                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: routed + read + drawn + briefs + framed + offered + ruleRequests + answerRequests,
                                          framesSent: framed),
                              closedAt: closedAt)
     }
@@ -562,7 +619,7 @@ final class RunJudgment {
         let failed = lines.filter { $0.failure != nil && $0.checkpoint == nil }.count
         let wentOn = lines.filter { $0.failure != nil && $0.checkpoint != nil }.count
         let images = records.map(\.images).reduce(0, +)
-        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(routed > 0 ? "the route, " : "")\(read > 0 ? "the ask's reading, " : "")\(drawn > 0 ? "the draw, " : "")\(briefs == 0 ? "no brief: code wrote it" : briefs == 1 ? "the brief" : "the brief's \(briefs)"), \(judgments) by Clef, \(escalations) by Inkling\(offered > 0 ? ", the offered check's \(offered)" : "")\(ruleRequests > 0 ? ", the rule's \(ruleRequests)" : "")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
+        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(routed > 0 ? "the route, " : "")\(read > 0 ? "the ask's reading, " : "")\(drawn > 0 ? "the draw, " : "")\(briefs == 0 ? "no brief: code wrote it" : briefs == 1 ? "the brief" : "the brief's \(briefs)"), \(judgments) by Clef, \(escalations) by Inkling\(offered > 0 ? ", the offered check's \(offered)" : "")\(ruleRequests > 0 ? ", the rule's \(ruleRequests)" : "")\(answerRequests > 0 ? ", the answer's \(answerRequests)" : "")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
             + (failed > 0 ? "; \(failed) judgment\(failed == 1 ? "" : "s") failed closed" : "")
             + (wentOn > 0 ? "; \(wentOn) overseeing judgment\(wentOn == 1 ? "" : "s") failed, and the run went on" : ""))
     }
@@ -620,7 +677,7 @@ final class RunJudgment {
     }
 
     private func record(_ judgment: Judgment, png: Data, frames: FrameLog, at point: DecisionPoint, signal: Int?, orderCount: Int?,
-                        decision: Decision, seconds: Double, rule: RuleCheck? = nil) {
+                        decision: Decision, seconds: Double, rule: RuleCheck? = nil, answer: AnswerReading? = nil) {
         let sha256 = png.sha256
         let verdict: Standing, reason: Judged.Reason?
         switch decision {
@@ -634,16 +691,48 @@ final class RunJudgment {
                         briefCount: point == .checkoutSignal ? count : nil, orderCount: orderCount, verdict: verdict, reason: reason, seconds: seconds,
                         requests: judgment.escalated ? 2 : 1, decidedCount: point == .checkoutSignal ? decided : nil,
                         decidedLines: decidedLines.isEmpty ? nil : decidedLines.count, rule: rule,
-                        flagged: point == .checkoutSignal && self.rule != nil ? judgment.flagged : nil))
+                        flagged: point == .checkoutSignal && self.rule != nil ? judgment.flagged : nil, answer: answer))
     }
 
-    private func report(_ run: RoomCheck, _ decision: Decision) {
+    private func report(_ run: RoomCheck, _ decision: Decision, overAnswer: Bool = false) {
         switch decision {
         case .goOn: run.note("     → ready, and the rule holds: on to the phone")
+        case .goBack where overAnswer: run.note("     → not the answer: the loop goes back once, with the brief and a fixed sentence")
         case .goBack: run.note(rule == nil ? "     → not yet: the loop goes back once, with the brief and a fixed sentence"
                                : "     → not yet: the loop goes back (\(wentBackCount) of \(goBacks)), with the brief and its facts' labels still to reach")
         case .stop(let judged): run.note("     → the run stops here, before any ask: \(judged); the card says \"\(judged.reason.card)\"")
         }
+    }
+}
+
+/// What holds an answer to what was asked (milestone 9, B4; the planner, 2026-12-23): the ask, what
+/// the person's notes settled for it, the site's line, who reads the page, and the page as the
+/// endpoint's records state it when the model ends its turn.
+struct RunAnswerCheck {
+    var ask: String
+    var noted: [DecidedFact] = []
+    var site: String?
+    var reader: any AnswerReader
+    var page: @MainActor () -> Answer?
+
+    /// Of `decided`, what came from the person's notes: the ask says the rest itself.
+    static func noted(_ decided: [DecidedFact]) -> [DecidedFact] {
+        decided.filter { if case .entry = $0.source { true } else { false } }
+    }
+
+    func question(_ page: Answer) -> AnswerQuestion { AnswerQuestion(ask: ask, noted: noted, site: site, page: page) }
+
+    /// A reading in the report's words: never the page's.
+    static func said(_ page: AnswerReading.Page) -> String {
+        switch page {
+        case .answers: "it answers it"
+        case .another: "it's about something else"
+        case .silent: "it doesn't say"
+        }
+    }
+
+    static func scores(_ reading: AnswerReading) -> String {
+        String(format: "answers %.2f, another %.2f, silent %.2f", reading.answers, reading.another, reading.silent)
     }
 }
 

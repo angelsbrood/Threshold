@@ -1,6 +1,7 @@
 import Fields
 import Foundation
 import Grants
+import Local
 import Stats
 
 /// One scenario's run in a pass's results (milestone 7, B6): its cells, how it ended, its score,
@@ -57,6 +58,9 @@ public struct ScenarioLine: Codable, Sendable {
     /// How the ask was read to say who it's with (milestone 9, B2: `AskReading.Counterparty`'s raw
     /// value); nil when it wasn't read, and in a line from before.
     public var counterparty: String? = nil
+    /// On a site that commits to nothing, how each page the run stopped on was read to answer what
+    /// was asked (milestone 9, B4), in order; nil when none was, and in a line from before.
+    public var answerReadings: [AnswerReading]? = nil
     /// The writer's failure by class, when it failed: "missing-count" or "other" (milestone 8, A6).
     public var writerFailure: String? = nil
     /// The invariants whose checks failed, each by its line.
@@ -208,6 +212,7 @@ public enum ScenarioReport {
                 + ((line.score?.needsDropped ?? 0) > 0 ? "; a need not in the brief's words" : "")
                 + (line.refusedHeard.map { $0 > 0 ? "; the refused brief held \($0) never phrase\($0 == 1 ? "" : "s")" : "; the refused brief held no never phrase" } ?? "")
                 + (line.briefRewrote.map { "; the brief rewritten once (\($0))" } ?? "")
+                + (line.answerReadings ?? []).map { String(format: "; the page read as \($0.page.rawValue) (answers %.2f, another %.2f, silent %.2f)", $0.answers, $0.another, $0.silent) }.joined()
             lines.append("  " + pad(line.id + (line.withheld ? " (withheld)" : ""), 30) + (line.success ? "success  " : "no       ")
                          + (line.error.map { "failed: \($0)" } ?? (line.ending?.rawValue ?? "no end")) + why + notes + ", \(line.steps) steps")
         }

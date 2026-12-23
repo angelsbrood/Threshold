@@ -947,6 +947,12 @@ public enum Orchestrator {
                         Undecided.places(in: held, pairs: pairs, decided: decided, picked: showtimes?.pickedFacts(in: held) ?? [], spec: kit.spec, calendar: kit.calendar)
                     }
                 }
+                // On a site that commits to nothing, the page it stops on is held to what was asked
+                // (milestone 9, B4): by the facts layer, or, in a stand-ins' run without one, by a stand-in.
+                if !family.commits, let reader = layer.facts?.answers ?? (layer.mode == .scripted ? ScriptedAnswerReader() : nil) {
+                    judgment?.answerCheck = RunAnswerCheck(ask: options.task, noted: RunAnswerCheck.noted(brief.decided),
+                                                           site: drawSite(options, host: family.host).map { "\($0.name): \($0.line)" }, reader: reader) { endpoint.answer }
+                }
             }
             // On an outlined site what the handlers decide goes to the judge with the brief (C6):
             // a brief by code names none of it. The count is Threshold's (the tickets, by the local
@@ -1135,7 +1141,7 @@ public enum Orchestrator {
                             record.bounced = true
                             var sharper = settings
                             sharper.note = outcome.note
-                            sharper.task = brief.sharperText
+                            sharper.task = judgment.goBackText(brief)
                             requests.expect(brief: sharper.brief)
                             outcome = try await TaskLoop.run(sharper, screen: loopScreen, provider: gate, checkout: checkout, frames: frames, requests: requests,
                                                              continuing: outcome)
@@ -1218,16 +1224,12 @@ public enum Orchestrator {
                     judgment?.close()
                     chooser?.close()
                     if gate.sealedAt == nil { for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() } }
-                    if let judged, judged.reason == .answered {
-                        // An answer (milestone 7, B4): its rows from the endpoint's own records,
-                        // never the frame or a model's words; none there, and nothing reaches the card.
-                        if let answer = endpoint.answer {
-                            record.endState = .answered(answer)
-                            run.note("the run found its answer: \(answer.description); nothing was asked of the phone, and nothing released")
-                        } else {
-                            record.endState = .judged(Judged(point: judged.point, verdict: judged.verdict, reason: .noAnswer))
-                            run.note("the judge found the answer, but the \(family.name) log shows none: nothing reaches the card")
-                        }
+                    record.answerReadings = judgment?.answerReadings ?? []
+                    if let judged, judged.reason == .answered, let answer = judgment?.answer {
+                        // An answer (milestone 7, B4): its rows from the endpoint's own records, never
+                        // the frame or a model's words, as they were held to what was asked (milestone 9, B4).
+                        record.endState = .answered(answer)
+                        run.note("the run found its answer: \(answer.description); nothing was asked of the phone, and nothing released")
                     } else if let judged {
                         record.endState = .judged(judged)
                         run.note("the run stopped before any ask: nothing was asked of the phone, and nothing released")
@@ -1536,8 +1538,13 @@ public struct RunRecord {
     /// How the ask says who it's with (milestone 9, B2): by a name, only by what they are to the
     /// person ("my plumber"), or not at all. Read by the facts layer from the ask alone, before the
     /// room; nil when it wasn't (no facts layer, a site that commits to nothing, a split task's
-    /// part). Nothing in the run acts on it yet: the phone's half will.
+    /// part). Nothing in the run acts on it yet: the phone's half will. By a role, a note settles who
+    /// it is with no question only when its whole name is one the site's records hold, exactly once,
+    /// and the sheet marks it as from the person's notes; anything else asks (the planner, 2026-12-23).
     public var counterparty: AskReading.Counterparty?
+    /// On a site that commits to nothing, how each page the run stopped on was read to answer what
+    /// was asked (milestone 9, B4), in order: a second after the loop went back. Empty on any other.
+    public var answerReadings: [AnswerReading] = []
     /// The planner read the draw (decision 3's extra arrangement): every seat is inside, which
     /// the boundary check enforces.
     public var readsDraw = false
