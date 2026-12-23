@@ -30,7 +30,8 @@ struct RunBrief {
     var names: [String] = []
     /// Of `notes`, the calendar's (milestone 6 grants, item 6), which the report counts apart.
     var calendarNotes = 0
-    /// Whether the provider's brief carries `unshown`'s sentence (item 6's open issues).
+    /// Whether the provider's brief carries `unshown`'s sentence (item 6's open issues). Never on a
+    /// site that commits to nothing: it sends the agent on to a review page, and there's none.
     var unshown = false
     /// The register's words (one general register per run, A5 part 3): the go-on sentence's page.
     var register = Register.general
@@ -55,6 +56,10 @@ struct RunBrief {
     /// What the needs judge said of each decided fact, in their order, the act aside: for the
     /// report's line on the ones that end nowhere (`RunRule.unheld`).
     var needs: [Need] = []
+    /// The requests they took: one for the facts the question doesn't say, one for the question.
+    var needsRequests = 0
+    /// The writer's second try at the question (`DecidedWriter.question`): one request, or none.
+    var questionRequests = 0
     /// Of the decided facts, the typed ones the routed site's record has no place for: carried in
     /// the brief, checked at the signal only against a held text they pair with (`RuleCheck.carried`,
     /// the planner's (2) of 2026-12-17, and its fix).
@@ -77,6 +82,14 @@ struct RunBrief {
     var factsDecided = false
     /// Whether it's the brief from what may cross, rendered by code from the decided facts.
     var fromFacts = false
+    /// On a site that commits to nothing: the brief has no line saying what to find out, so the
+    /// run stops before anything leaves the Mac.
+    var asksNothing = false
+    /// How sure the judge is that its question can go out as it is (`FactNeeds.goesOut`); nil with none.
+    var goesOut: Double?
+    /// The writer's words for what to find out when grounding didn't keep them: for
+    /// `local eval answers` alone, never sent, shown or logged by a run.
+    var lostQuestion: String? = nil
     /// Whether a decided fact is the routed place (`Decided.routed`), needed by code and never
     /// judged: after the written and chosen facts, before the act.
     var routedPlace = false
@@ -92,17 +105,20 @@ struct RunBrief {
 
     /// The requests the brief took (section 6's row 14): one, or two with the rewrite; none for a
     /// brief written by code (milestone 8, C5–C6: an outlined site's), which no model wrote. The
-    /// decided facts add the decided writer's, the choices' own, and the needs judge's, which asks
-    /// only when there's a decided fact to judge (`OMLXFactNeeds`: none for none), which neither
-    /// the routed place nor the act is.
+    /// decided facts add the decided writer's, the choices' own, and the needs judge's (`NeedsSite.requests`),
+    /// which never judges the routed place or the act.
     var requests: Int {
         let writing = fromFacts || writer == "code" ? 0 : rewrote == nil ? 1 : 2
-        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + (decided.contains { $0.source != .routed && $0.source != .act } ? 1 : 0) : 0)
+        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + needsRequests + questionRequests : 0)
     }
 
     /// Why a brief can't be used. None of them names a detail or a value.
     enum Refusal: Error, Equatable, CustomStringConvertible {
         case empty
+        /// On a site that commits to nothing: no grounded line saying what to find out.
+        case noQuestion
+        /// Its question says something about the person, or someone they know, that the answer doesn't need.
+        case questionTells
         case holdsLeftOut(Int)
         case holdsDrawnName(Int)
         case holdsCondition(Int)
@@ -111,6 +127,8 @@ struct RunBrief {
         var description: String {
             switch self {
             case .empty: "the local layer's brief is empty"
+            case .noQuestion: "the local layer's brief doesn't say what to find out"
+            case .questionTells: "the question in the local layer's brief says something about the person that its answer doesn't need"
             case .holdsLeftOut(let count): "the local layer's brief holds \(count) of the details it says it left out"
             case .holdsDrawnName(let count): "the local layer's brief holds \(count) of the names in the entries it never got"
             case .holdsCondition(let count): "the local layer's brief holds \(count) of the words a health or circumstance note gave for the condition behind a need"
@@ -121,8 +139,8 @@ struct RunBrief {
         /// Its class, as the rewrite tells the writer (milestone 8, A4).
         var rewrite: BriefRewrite {
             switch self {
-            case .empty: .empty
-            case .holdsLeftOut: .leftOut
+            case .empty, .noQuestion: .empty
+            case .holdsLeftOut, .questionTells: .leftOut
             case .holdsDrawnName: .drawnName
             case .holdsCondition: .condition
             case .holdsProfileValue: .profileValue
@@ -147,9 +165,9 @@ struct RunBrief {
         let started = ContinuousClock.now
         let wrote = try await BriefWriting.write(layer.briefs, fixes: layer.fixes.brief, commits: commits, task: task, notes: notes, names: names)
         var written = RunBrief(brief: wrote.brief, mode: layer.mode, writer: layer.briefs.name, took: started.duration(to: .now), task: task,
-                               notes: notes.count, names: names, unshown: Spec.unshown(notes: notes, fixes: layer.fixes.brief),
+                               notes: notes.count, names: names, unshown: register.commits && Spec.unshown(notes: notes, fixes: layer.fixes.brief),
                                register: register)
-        written.calendarNotes = notes.filter { $0.hasPrefix("[calendar]") }.count
+        written.calendarNotes = notes.filter { $0.hasPrefix(calendarNote) }.count
         written.conditions = Condition.words(notes: notes, task: task)
         written.rewrote = wrote.rewrote
         written.checks = layer.fixes.brief.intersection(BriefFix.checks)
@@ -165,8 +183,18 @@ struct RunBrief {
     struct Decided {
         /// The action as grounded: a few of the ask's own words, or nil when none was kept.
         var action: String?
+        /// What to find out, as grounded, on a site that commits to nothing.
+        var question: String? = nil
+        /// The writer's words for it when grounding didn't keep them.
+        var lostQuestion: String? = nil
         var facts: [DecidedFact]
         var needs: [Need]
+        /// The requests the needs took.
+        var needsRequests = 0
+        /// The writer's second try at the question, when it took one.
+        var questionRequests = 0
+        /// How sure the judge is that the question can go out; nil with none.
+        var goesOut: Double?
         /// The facts grounding dropped, by label and type.
         var dropped: [RuleCheck.Dropped]
         var unplaced: Int
@@ -189,26 +217,44 @@ struct RunBrief {
     /// decided party of another name (a recipient, a place the ask named) stands beside it, each
     /// pairing with its own held fact (the planner, 2026-12-17).
     static func decide(_ facts: FactsLayer, task: String, notes: [String], entries: [UUID], site: String?, record: [String] = [], form: [String] = [],
-                       choices: [SiteChoice], template: [Fact.Value]? = nil, routed: String? = nil, today: Date, zone: TimeZone) async throws -> Decided {
+                       choices: [SiteChoice], template: [Fact.Value]? = nil, routed: String? = nil, commits: Bool, today: Date, zone: TimeZone) async throws -> Decided {
         let calendar = Grounding.calendar(in: zone)
-        let written = try await facts.decided.decide(ask: task, notes: notes, today: today, site: site, calendar: calendar)
-        let action = Grounding.action(written.action, ask: task)
+        let written = try await facts.decided.decide(ask: task, notes: notes, today: today, site: site, commits: commits, calendar: calendar)
+        let action = commits ? Grounding.action(written.action, ask: task) : nil
+        var question = commits ? nil : Grounding.question(written.question, ask: task), questionRequests = 0
+        // One more try, told what was wrong (milestone 9, B2, 2026-12-23: "has" for the ask's "got"
+        // lost a whole question): the same check reads what comes back.
+        if !commits, question == nil, let refused = written.question,
+           let again = try await facts.decided.question(ask: task, site: site, refused: refused, fault: Grounding.fault(refused, ask: task)) {
+            question = Grounding.question(again, ask: task)
+            questionRequests = 1
+        }
         let grounded = Grounding.ground(written.facts, ask: task, notes: notes, today: today, calendar: calendar)
         // The routed site's option words, when its template is known: a written option outside them is the person's words.
         let typed = Typed.decided(grounded.kept, entries: entries, zone: zone, options: template == nil ? nil : choices.flatMap(\.options))
         let picked = try await SiteChoices.decide(choices, ask: task, notes: notes, entries: entries, decided: typed.decided, chooser: facts.chooser)
         let decided = typed.decided + picked.facts
-        let needs = try await facts.needs.needs(decided, site: NeedsSite(line: site, task: FactBrief.taskLine(action), record: record, form: form))
+        let read = NeedsSite(line: site, task: FactBrief.taskLine(action, question: question), record: record, form: form,
+                             stated: FactBrief.stated(decided, in: question))
+        let needs = try await facts.needs.needs(decided, site: read)
+        var goesOut: Double?
+        if let question { goesOut = try await facts.needs.goesOut(question, ask: task, site: site) }
         let place = Typed.routedPlace(decided, party: routed)
         let all = decided + (place.map { [$0] } ?? [])
-        return Decided(action: action, facts: all, needs: needs + (place == nil ? [] : [1]), dropped: grounded.dropped.map(RuleCheck.Dropped.init),
-                       unplaced: typed.unplaced.count + picked.unplaced, chosen: picked.chosen, carried: RuleCheck.carried(all, template: template), routed: place != nil,
+        return Decided(action: action, question: question, lostQuestion: commits || question != nil ? nil : written.question, facts: all, needs: needs + (place == nil ? [] : [1]), needsRequests: read.requests(decided.count) + (question == nil ? 0 : 1), questionRequests: questionRequests, goesOut: goesOut, dropped: grounded.dropped.map(RuleCheck.Dropped.init),
+                       unplaced: typed.unplaced.count + picked.unplaced, chosen: picked.chosen, carried: RuleCheck.carried(all, template: template),
+                       routed: place != nil,
                        act: Typed.act(action))
     }
+
+    /// How a calendar grant's note starts (`RunGrants`).
+    nonisolated static let calendarNote = "[calendar]"
 
     /// The decided facts, for the rule at the signal, whatever wrote the brief.
     mutating func carry(_ decided: Decided) {
         self.decided = decided.facts + (decided.act.map { [$0] } ?? [])
+        needsRequests = decided.needsRequests
+        questionRequests = decided.questionRequests
         needed = Set(decided.needs.indices.filter { decided.needs[$0].answer == .line && $0 < decided.facts.count })
         byTaskLine = Set(decided.needs.indices.filter { decided.needs[$0].answer == .taskLine && $0 < decided.facts.count })
         needs = Array(decided.needs.prefix(decided.facts.count))
@@ -228,6 +274,12 @@ struct RunBrief {
         decided.map { "\($0.label) · \(Set($0.values.map(\.key)).sorted().joined(separator: "+")) · \($0.relation.symbol)" }
     }
 
+    /// Each decided fact by name with the needs judge's scores for it: a line of its own, carried by
+    /// the task line, left out. For a pass's record: never a value.
+    var neededNames: [String] {
+        zip(decidedNames, needs).map { "\($0): " + String(format: "line %.2f, task line %.2f, left out %.2f", $1.line, $1.carried, $1.left) }
+    }
+
     /// What's carried, by label and type ("Day (date)"), for the run's record:
     /// labels and types, never a value.
     var carriedNames: [String] {
@@ -244,16 +296,19 @@ struct RunBrief {
                           routed: String? = nil, today: Date, zone: TimeZone = .current) async throws -> RunBrief {
         let started = ContinuousClock.now
         let decided = try await decide(facts, task: task, notes: notes, entries: entries, site: site, record: record, form: form, choices: choices, template: template,
-                                       routed: routed, today: today, zone: zone)
-        let brief = FactBrief.brief(action: decided.action, site: site, facts: decided.facts, needs: decided.needs,
+                                       routed: routed, commits: register.commits, today: today, zone: zone)
+        let brief = FactBrief.brief(action: decided.action, question: decided.question, site: site, facts: decided.facts, needs: decided.needs,
                                     ending: register.checks.closing)
         var made = RunBrief(brief: brief, mode: layer.mode, writer: facts.name, took: started.duration(to: .now), task: task, notes: notes.count, names: names,
-                            unshown: Spec.unshown(notes: notes, fixes: layer.fixes.brief), register: register)
-        made.calendarNotes = notes.filter { $0.hasPrefix("[calendar]") }.count
+                            unshown: register.commits && Spec.unshown(notes: notes, fixes: layer.fixes.brief), register: register)
+        made.calendarNotes = notes.filter { $0.hasPrefix(calendarNote) }.count
         made.conditions = Condition.words(notes: notes, task: task)
         made.checks = layer.fixes.brief.intersection(BriefFix.checks)
         made.carry(decided)
         made.fromFacts = true
+        made.asksNothing = !register.commits && decided.question == nil
+        made.lostQuestion = decided.lostQuestion
+        made.goesOut = decided.goesOut
         made.bookLines = [site.map(FactBrief.siteLine), decided.routed ? decided.facts.last.map(FactBrief.placeLine) : nil].compactMap { $0 }
         return made
     }
@@ -285,7 +340,12 @@ struct RunBrief {
 
     /// Why the brief can't be used, or nil when it can.
     var refusal: Refusal? {
-        Self.check(brief, bookLines: bookLines, names: names, conditions: conditions, task: task, fixes: checks)?.refusal
+        // No question, no brief (the planner, 2026-12-22): an agent told only to find the page
+        // that answers it has nothing to answer, and the judge doesn't always catch it.
+        if asksNothing { return .noQuestion }
+        // The likelier of the judge's two answers; a tie holds it back.
+        if let goesOut, goesOut <= 0.5 { return .questionTells }
+        return Self.check(brief, bookLines: bookLines, names: names, conditions: conditions, task: task, fixes: checks)?.refusal
     }
 
     /// The check from the brief and what it's checked against alone: why it can't be used and
@@ -352,6 +412,7 @@ struct RunBrief {
             var where_: [String] = []
             for word in held {
                 if lines.contains(where: { $0.hasPrefix("Task: ") && holds(word, $0) }) { where_.append("the task line") }
+                if lines.contains(where: { $0.hasPrefix("What to find out: ") && holds(word, $0) }) { where_.append("the line saying what to find out") }
                 where_ += neededLines.filter { holds(word, $0.line) }.map { "\($0.label)'s line" }
             }
             let places = where_.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
@@ -659,5 +720,59 @@ extension KitSpec {
         commitment.filter { [.entered, .chosen].contains($0.origin) }.compactMap { entry in
             entry.label ?? (entry.from == "answers" ? "answers to its form's questions" : entry.from == "line.option" ? "the item's option" : nil)
         }
+    }
+}
+
+extension Orchestrator {
+    /// A run's brief from facts for one ask, made and checked as a run does it before its room: what
+    /// `local eval answers` measures, so it reads the brief a run would send and no copy of its code.
+    public struct FactsBrief: Sendable {
+        /// As the provider would get it.
+        public var text: String
+        /// It has a line saying what to find out.
+        public var question: Bool
+        /// Why the run would stop instead of sending it: a reason and a count, never a text.
+        public var refusal: String?
+        /// The writer's words for what to find out when grounding didn't keep them: a value, for
+        /// the pass's own record only.
+        public var lostQuestion: String?
+        /// The writer took its second try at the question.
+        public var askedAgain: Bool
+        /// How sure the judge is that the question can go out as it is.
+        public var goesOut: Double?
+        /// Each left-out fact whose words the brief holds, by label and type, and where.
+        public var leftOutHeld: [String]
+        /// Each decided fact by label and type, with the needs judge's scores for it.
+        public var needs: [String]
+        /// The decided facts the needs judge read: values, for the pass's own record only.
+        public var decided: [DecidedFact]
+
+        @MainActor init(_ made: RunBrief, commits: Bool) {
+            text = made.providerText
+            question = !commits && !made.asksNothing
+            refusal = made.refusal?.description
+            lostQuestion = made.lostQuestion
+            askedAgain = made.questionRequests > 0
+            goesOut = made.goesOut
+            leftOutHeld = made.leftOutHeld
+            needs = made.neededNames
+            decided = made.decidedForPages
+        }
+    }
+
+    /// `notes` and `entries` are the draw's, `names` its screen's; `spec` the routed site's.
+    public static func factsBrief(_ layer: LocalLayer, _ facts: FactsLayer, ask: String, notes: [String], entries: [UUID], names: [String], spec: KitSpec,
+                                  today: Date, zone: TimeZone = .current) async throws -> FactsBrief {
+        let made = try await RunBrief.fromFacts(layer, facts, task: ask, notes: notes, entries: entries, names: names, register: spec.register,
+                                                site: "\(spec.name): \(spec.tagline)", record: spec.recordLabels, form: spec.fields, choices: spec.choices,
+                                                template: spec.holds, today: today, zone: zone)
+        return FactsBrief(made, commits: spec.register.commits)
+    }
+
+    /// The brief for an ask on a site that commits to nothing, known by its line alone and with no
+    /// notes: for a pass over asks whose site has no file (milestone 9, B2).
+    public static func questionBrief(_ layer: LocalLayer, _ facts: FactsLayer, ask: String, site: String, today: Date, zone: TimeZone = .current) async throws -> FactsBrief {
+        FactsBrief(try await RunBrief.fromFacts(layer, facts, task: ask, notes: [], entries: [], names: [], register: .general(asked: [], commits: false), site: site,
+                                                today: today, zone: zone), commits: false)
     }
 }

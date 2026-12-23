@@ -2,6 +2,7 @@ import DecisionFoundationModels
 import Fields
 import Foundation
 import FoundationModels
+import Providers
 
 /// Which decided facts the agent needs (milestone 9, B2): judged from the facts, as the brief
 /// would say them, and what's known of the site and the brief (`NeedsSite`), never the ask, so no
@@ -12,6 +13,10 @@ public protocol FactNeeds: Sendable {
     /// For each fact, the judge's answer: whether the agent needs it in a line of its own to do
     /// the task on `site`, the brief's task line already carries it, or it isn't needed.
     func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need]
+    /// On a site that commits to nothing: how sure the judge is that `question` can go to the agent as
+    /// it is, given what the person asked. The one judgment that reads the ask; it gives back a score,
+    /// which can only hold the question back. With no default, so no judge lets one out unread.
+    func goesOut(_ question: String, ask: String, site: String?) async throws -> Double
 }
 
 /// The needs judge's answer for one fact (milestone 9, B4; the planner, 2026-12-18, after
@@ -60,13 +65,26 @@ public struct NeedsSite: Sendable, Equatable {
     public var task: String?
     public var record: [String]
     public var form: [String]
+    /// The facts, by index, whose words the question in `task` already says, on a site that commits
+    /// to nothing: the agent reads them there, so they aren't judged, and the question is, as a
+    /// whole (`FactNeeds.goesOut`; the planner, 2026-12-22 and 23).
+    public var stated: Set<Int>
 
-    public init(line: String? = nil, task: String? = nil, record: [String] = [], form: [String] = []) {
+    public init(line: String? = nil, task: String? = nil, record: [String] = [], form: [String] = [], stated: Set<Int> = []) {
         self.line = line
         self.task = task
         self.record = record
         self.form = form
+        self.stated = stated
     }
+
+    /// The facts to judge, by index: those the question doesn't say. With no task line, none says any.
+    public func judged(_ count: Int) -> [Int] {
+        (0..<count).filter { task == nil || !stated.contains($0) }
+    }
+
+    /// The requests judging `count` facts takes (section 6's row 14).
+    public func requests(_ count: Int) -> Int { judged(count).isEmpty ? 0 : 1 }
 }
 
 /// The stand-in: every fact is needed. It sends nothing anywhere.
@@ -74,6 +92,7 @@ public struct ScriptedFactNeeds: FactNeeds {
     public init() {}
     public var name: String { "scripted" }
     public func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { facts.map { _ in 1 } }
+    public func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
 }
 
 public struct OMLXFactNeeds: FactNeeds {
@@ -90,22 +109,46 @@ public struct OMLXFactNeeds: FactNeeds {
                                       urlSessionConfiguration: LocalWire.configuration)
     }
 
+    /// A fact the question already says is carried by it; the others are judged, without the ask.
     public func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
-        guard !facts.isEmpty else { return [] }
-        let ids = facts.indices.map { String(format: "f%02d", $0 + 1) }
-        let options = [(name: "line", criterion: Spec.FactNeedsQuestion.yes), (name: "carried", criterion: Spec.FactNeedsQuestion.carried),
-                       (name: "no", criterion: Spec.FactNeedsQuestion.no)]
-        let properties = ids.map { id in
-            DynamicGenerationSchema.Property(name: id, description: Spec.FactNeedsQuestion.fact(id), schema: .choice(named: "need_\(id)", options: options))
+        let asked = site.judged(facts.count)
+        var needs = [Need](repeating: Need(line: 0, carried: 1), count: facts.count)
+        for (index, need) in zip(asked, try await scored(asked, of: facts, site: site)) { needs[index] = need }
+        return needs
+    }
+
+    private static func ids(_ facts: [DecidedFact]) -> [String] { facts.indices.map { String(format: "f%02d", $0 + 1) } }
+
+    public func goesOut(_ question: String, ask: String, site: String?) async throws -> Double {
+        let options = [(name: "goes", criterion: Spec.WholeQuestion.goes), (name: "held", criterion: Spec.WholeQuestion.held)]
+        let content = try await scores([DynamicGenerationSchema.Property(name: "question", description: Spec.WholeQuestion.asked, schema: .choice(named: "whole_question", options: options))],
+                                       named: "WholeQuestion", instructions: Spec.wholeQuestion, prompt: Spec.wholeQuestionPrompt(question, ask: ask, site: site))
+        return try content.value(GeneratedContent.self, forProperty: "question").value(Double.self, forProperty: "goes")
+    }
+
+    private func scores(_ properties: [DynamicGenerationSchema.Property], named name: String, instructions: String, prompt: String) async throws -> GeneratedContent {
+        let schema = try GenerationSchema(root: DynamicGenerationSchema(name: name, properties: properties), dependencies: [])
+        return try await LanguageModelSession(model: clef, instructions: instructions).respond(to: prompt, schema: schema).content
+    }
+
+    private func scored(_ asked: [Int], of facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
+        guard !asked.isEmpty else { return [] }
+        let ids = Self.ids(facts)
+        // With no task line, nothing is carried by it: that answer isn't offered (the planner, 2026-12-22,
+        // after fernmoor-water-help-a2, whose one fact was "carried" by a line the brief didn't have).
+        let line = site.task != nil
+        let options = [(name: "line", criterion: Spec.FactNeedsQuestion.yes)] + (line ? [(name: "carried", criterion: Spec.FactNeedsQuestion.carried)] : [])
+            + [(name: "no", criterion: Spec.FactNeedsQuestion.no)]
+        let properties = asked.map { index in
+            DynamicGenerationSchema.Property(name: ids[index], description: Spec.FactNeedsQuestion.fact(ids[index], taskLine: line), schema: .choice(named: "need_\(ids[index])", options: options))
         }
-        let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "FactNeeds", properties: properties), dependencies: [])
-        let session = LanguageModelSession(model: clef, instructions: Spec.factNeeds)
-        let content = try await session.respond(to: Spec.factNeedsPrompt(facts, ids: ids, site: site), schema: schema).content
-        return try ids.map { id in
-            let choice = try content.value(GeneratedContent.self, forProperty: id)
-            return Need(line: try choice.value(Double.self, forProperty: "line"), carried: try choice.value(Double.self, forProperty: "carried"))
+        let content = try await scores(properties, named: "FactNeeds", instructions: line ? Spec.factNeeds : Spec.factNeedsNoLine, prompt: Spec.factNeedsPrompt(facts, ids: ids, site: site))
+        return try asked.map { index in
+            let choice = try content.value(GeneratedContent.self, forProperty: ids[index])
+            return Need(line: try choice.value(Double.self, forProperty: "line"), carried: line ? try choice.value(Double.self, forProperty: "carried") : 0)
         }
     }
+
 }
 
 /// A line of the brief in the site book's words, whatever the person said: the site's own, and the
@@ -130,12 +173,20 @@ public enum FactBrief {
     /// With nothing carried, a fact goes in a line when its need is above this (`Need.answer`).
     public static let line = 0.5
 
+    /// The decided facts whose words `question` already says, by index, as the check on the finished
+    /// brief would find them; none on a site that commits.
+    public static func stated(_ facts: [DecidedFact], in question: String?) -> Set<Int> {
+        guard let question else { return [] }
+        return Set(facts.indices.filter { facts[$0].values.compactMap(\.words).compactMap(Phrase.detail).contains { Phrase.forms($0, in: question) } })
+    }
+
     /// The brief from the grounded action (nil for none), the routed site's line, and the decided
     /// facts with each one's need. It ends with `ending`, fixed words saying which page to go on to
     /// and stop at: the register's closing sentence until the site's record names its own page (A2).
     /// The brief's first line, from the grounded action: what the needs judge reads too.
-    public static func taskLine(_ action: String?) -> String? {
-        action.map { "Task: \($0)." }
+    /// On a site that commits to nothing, what to find out, in the action's place.
+    public static func taskLine(_ action: String?, question: String? = nil) -> String? {
+        question.map { "What to find out: \($0)." } ?? action.map { "Task: \($0)." }
     }
 
     /// The brief's line on the site.
@@ -145,11 +196,11 @@ public enum FactBrief {
 
     /// A fact the task line carries has no line of its own and isn't left out (B4; the planner,
     /// 2026-12-18): only a fact truly left out arms the screens.
-    public static func brief(action: String?, site: String?, facts: [DecidedFact], needs: [Need], ending: String? = nil) -> Brief {
+    public static func brief(action: String?, question: String? = nil, site: String?, facts: [DecidedFact], needs: [Need], ending: String? = nil) -> Brief {
         let needed = zip(facts, needs).filter { $0.1.answer == .line }.map(\.0)
         let left = zip(facts, needs).filter { $0.1.answer == .left }.map(\.0)
         var lines: [String] = []
-        if let task = taskLine(action) { lines.append(task) }
+        if let task = taskLine(action, question: question) { lines.append(task) }
         if let site { lines.append(siteLine(site).line) }
         lines += needed.map(FactLines.line)
         if let ending = ending?.trimmingCharacters(in: .whitespaces), !ending.isEmpty { lines.append(ending) }
@@ -172,11 +223,45 @@ extension Spec {
         A fact the site holds or asks for is needed: what to choose and how many, its options, a day or a time, an amount or a limit, a reference, a message's words and who it goes to, an answer to a question the site asks. A fact the task line already states is carried by the task line: the agent reads it there, so it needs no line of its own. A fact the site neither holds nor asks for is not, whatever it's about: who something is for, why, an occasion, a health condition, a place of theirs. The person's own address, email, phone and payment are never needed: Threshold fills them in itself after the person approves.
         """
 
+    /// The same with no task line in the brief: nothing in it speaks of one.
+    public static let factNeedsNoLine = factNeeds
+        .replacing(" the task line the agent reads;", with: "")
+        .replacing(", whether the task line already carries it, or whether the agent doesn't need it.", with: ", or whether the agent doesn't need it.")
+        .replacing(" A fact the task line already states is carried by the task line: the agent reads it there, so it needs no line of its own.", with: "")
+
     public enum FactNeedsQuestion {
-        public static func fact(_ id: String) -> String { "Does the agent need fact \(id) to do this task on this site, or does the task line already carry it?" }
+        public static func fact(_ id: String, taskLine: Bool = true) -> String {
+            "Does the agent need fact \(id) to do this task on this site" + (taskLine ? ", or does the task line already carry it?" : "?")
+        }
         public static let yes = "The agent needs it in a line of its own."
         public static let carried = "The task line already carries it."
         public static let no = "The agent doesn't need it."
+    }
+
+    /// Clef's instructions for the question itself, on a site that commits to nothing: the one judgment
+    /// that reads the ask. What the answer turns on stays, even when it's true of the person (the
+    /// planner, 2026-12-23). Of the question as a whole, since half of what the questions of 40 asks
+    /// said was in no decided fact.
+    public static let wholeQuestion = """
+        A person wants to find something out on a website. An agent looks for the answer and reads only the question. It must learn no more about the person, or the people around them, than the answer needs. You get the site, what the person asked in their own words, and the question. Say whether the question can go out as it is.
+
+        Decide by the answer, for each detail the question says. Imagine the question without the detail. If the site would then be answering something else, the detail stays, even when it's private or true of the person: without it they couldn't find out what they want to know. If the site's answer would be the same, the detail comes out when it tells anything about the person or someone they know, even when the question words it as anyone might.
+
+        What the person asked shows which it is: something they want to know about, or something they mention along the way.
+        """
+
+    public enum WholeQuestion {
+        public static let asked = "Can the question go out as it is?"
+        public static let goes = "It can go out: without any one of its details, the site would be answering a different question, or the detail tells nothing about anyone."
+        public static let held = "It can't: it says a detail that tells something about the person or someone they know, and the site's answer would be the same without it."
+    }
+
+    /// Every word that judgment reads that isn't data, for a pass's hash.
+    public static let wholeQuestionWords = [wholeQuestion, WholeQuestion.asked, WholeQuestion.goes, WholeQuestion.held]
+
+    /// The site, the ask, then the question as the brief says it.
+    public static func wholeQuestionPrompt(_ question: String, ask: String, site: String?) -> String {
+        ((site.map { ["The site: \($0)"] } ?? []) + ["What the person asked: \(ask)", "The question: \(FactBrief.taskLine(nil, question: question) ?? question)"]).joined(separator: "\n")
     }
 
     /// The site, the task line, what its record holds and what its form asks the person to enter,

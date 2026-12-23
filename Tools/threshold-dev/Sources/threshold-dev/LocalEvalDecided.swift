@@ -78,6 +78,10 @@ final class DecidedEval: EvalReport {
         /// The action as written, and as grounded (nil when it isn't the ask's, in at most five words).
         var action: String?
         var actionKept: String?
+        /// On a site that commits to nothing, in the action's place: what to find out, as written
+        /// and as grounded (nil when it isn't the ask's, in at most twenty-four words).
+        var question: String?
+        var questionKept: String?
         var written: [WrittenFact] = []
         var kept: [Grounding.Kept] = []
         var dropped: [Grounding.Dropped] = []
@@ -105,6 +109,7 @@ final class DecidedEval: EvalReport {
     struct Written: Decodable {
         var id: String
         var action: String?
+        var question: String?
         var written: [WrittenFact]?
         var seconds: Double?
         var error: String?
@@ -146,7 +151,8 @@ final class DecidedEval: EvalReport {
         if checkouts {
             // Every ask with a record at the signal, those that expect no commitment too (a variant
             // that over-asks or signs in): a run writes their facts all the same. They score no labels.
-            let asks = Set(try CheckoutSet.load(folder).items.filter { $0.held != nil }.map(\.scenario))
+            // And every ask of an answer page, whose question the brief must say (milestone 9, before G2).
+            let asks = Set(try CheckoutSet.load(folder).items.filter { $0.held != nil || $0.label == .answers }.map(\.scenario))
             wanted = files.flatMap(\.scenarios).filter { asks.contains($0.id) }
         }
         // The tuning sample: P3's 60. Held back, the asks it leaves out.
@@ -165,7 +171,7 @@ final class DecidedEval: EvalReport {
         var models: [String] = []
         let connection = try omlx()
         if rescore != nil {
-            writer = ScriptedDecidedWriter(fixtures: Dictionary(chosen.map { ($0.ask.ask, DecidedTask(action: replayed[$0.id]!.action, facts: replayed[$0.id]!.written!)) },
+            writer = ScriptedDecidedWriter(fixtures: Dictionary(chosen.map { ($0.ask.ask, DecidedTask(action: replayed[$0.id]!.action, question: replayed[$0.id]!.question, facts: replayed[$0.id]!.written!)) },
                                                                 uniquingKeysWith: { first, _ in first }))
         } else if let (key, wire) = connection {
             writer = OMLXDecidedWriter(models: omlxModels, key: key, wire: wire, effort: level)
@@ -179,7 +185,7 @@ final class DecidedEval: EvalReport {
         } else {
             chooser = ScriptedOptionChooser()
         }
-        let texts = [Spec.decided, Spec.decidedForms, Spec.decidedPrompt(ask: "", notes: [], today: Date(timeIntervalSince1970: 0), site: nil),
+        let texts = [Spec.decided, Spec.decidedQuestion, Spec.decidedForms, Spec.decidedPrompt(ask: "", notes: [], today: Date(timeIntervalSince1970: 0), site: nil),
                      OptionSpec.instructions, OptionSpec.question, OptionSpec.none]
             + (try files.map { try String(decoding: EvalFolder.encoder.encode($0), as: UTF8.self) })
         var settings = ["draw": "the labels'", "writer": local == .omlx ? "inkling" : "none", "effort": effort, "zone": TimeZone.current.identifier, "chooser": chooser.name,
@@ -214,10 +220,12 @@ final class DecidedEval: EvalReport {
                 let started = ContinuousClock.now
                 // The person's words read in their zone, the Mac's, as a run reads them.
                 let calendar = Grounding.calendar(in: .current)
-                let task = try await writer.decide(ask: scenario.ask.ask, notes: notes, today: today, site: site, calendar: calendar)
+                let task = try await writer.decide(ask: scenario.ask.ask, notes: notes, today: today, site: site, commits: scenario.file.site.commits, calendar: calendar)
                 line.written = task.facts
                 line.action = task.action
                 line.actionKept = Grounding.action(task.action, ask: scenario.ask.ask)
+                line.question = task.question
+                line.questionKept = Grounding.question(task.question, ask: scenario.ask.ask)
                 line.seconds = replayed[scenario.id]?.seconds ?? Self.seconds(started.duration(to: .now))
                 let grounded = Grounding.ground(line.written, ask: scenario.ask.ask, notes: notes, today: today, calendar: calendar)
                 line.kept = grounded.kept
@@ -286,6 +294,7 @@ final class DecidedEval: EvalReport {
             "As A1's DecidedFact: \(done.map(\.decided.count).reduce(0, +)) of \(kept) kept facts; \(done.map(\.unplaced.count).reduce(0, +)) couldn't be typed (a note with no entry behind it, or a value A1 refuses); a time of day with no single day is a decided clock time; "
                 + "written options typed as text, none of the site's option words: \(done.map { $0.optionsAsText ?? 0 }.reduce(0, +)) on \(done.filter { ($0.optionsAsText ?? 0) > 0 }.count) asks.",
             "Action: written in \(done.filter { $0.action?.isEmpty == false }.count) of \(done.count) asks, kept (the ask's words, at most five) in \(done.filter { $0.actionKept != nil }.count).",
+            "What to find out, on sites that commit to nothing: kept (the ask's words, at most twenty-four) in \(done.filter { $0.questionKept != nil }.count) of \(done.filter { $0.question != nil }.count).",
             "Choices (the site's own options, B1; one call): \(chosen.count) asked on \(done.filter { $0.chosen?.isEmpty == false }.count) asks; picked "
                 + "\(chosen.filter { $0.from == "ask" }.count) from the ask, \(chosen.filter { $0.from == "note" }.count) from a note, "
                 + "\(chosen.filter { $0.from == "site fact" }.count) from a site fact; none \(chosen.filter { $0.picked == nil }.count) "

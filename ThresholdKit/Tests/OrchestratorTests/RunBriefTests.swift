@@ -446,6 +446,84 @@ struct RunBriefTests {
         #expect(actingAlone.providerText == withWish.providerText && actingAlone.checks == withWish.checks && actingAlone.decided == withWish.decided)
     }
 
+    /// On a site that commits to nothing the brief says what to find out, through the same screens
+    /// as any fact, and with no such line there's no brief to send (the planner, 2026-12-22).
+    @Test func onAnAnswerSiteTheBriefSaysWhatToFindOutOrDoesNotGo() async throws {
+        let task = "My sister's hurt her knee, so find out whether the jetty has a ramp on Sundays"
+        /// Leaves every fact out, and keeps the task line it read.
+        final class LeavesOut: FactNeeds, @unchecked Sendable {
+            let name = "leaves out"
+            var line: String?
+            var stated: Set<Int> = []
+            var need: Need = 0
+            /// What it was asked about the question, and what it answers.
+            var asked: [String] = []
+            var goes = 1.0
+            func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
+                line = site.task
+                stated = site.stated
+                return facts.indices.map { stated.contains($0) ? Need(line: 0, carried: 1) : need }
+            }
+            func goesOut(_ question: String, ask: String, site: String?) async throws -> Double {
+                asked = [question, ask, site ?? ""]
+                return goes
+            }
+        }
+        let leaving = LeavesOut()
+        func made(_ question: String?, commits: Bool = false, facts written: [WrittenFact] = [], notes: [String] = [], names: [String] = []) async throws -> RunBrief {
+            let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "find the ramp", question: question, facts: written)]),
+                                   chooser: ScriptedOptionChooser(), needs: leaving, pairer: ScriptedPairer())
+            let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
+            return try await RunBrief.fromFacts(layer, facts, task: task, notes: notes, entries: [], names: names, register: .general(asked: [], commits: commits),
+                                                site: "Boats: a museum", today: Date(timeIntervalSince1970: 1_797_163_200))
+        }
+        let question = "whether the jetty has a ramp on Sundays"
+        let said = try await made(question)
+        #expect(said.refusal == nil && said.brief.text.hasPrefix("What to find out: \(question).\n"))
+        #expect(leaving.line == "What to find out: \(question).", "the needs judge reads the line the agent reads")
+        #expect(!said.brief.text.contains("find the ramp"), "an action has no place on such a site")
+        for none in [nil, "", "whether the jetty is step-free"] {
+            let missing = try await made(none)
+            #expect(missing.refusal == .noQuestion && StopReason.beforeTheRoom(missing.refusal!, otherwise: .writerFailed) != .writerFailed)
+            #expect(missing.lostQuestion == none && !missing.providerText.contains("step-free"), "kept for the pass's record, never sent")
+        }
+        #expect(said.lostQuestion == nil)
+        // No review page, so nothing sends the agent on to one, whatever the draw sent.
+        let wish = ["[preference] A quiet place to sit."]
+        let wishing = try await made(question, notes: wish)
+        #expect(!wishing.unshown && wishing.providerText == wishing.brief.text && !wishing.providerText.contains("review page"))
+        #expect(try await made(question, commits: true, notes: wish).unshown, "a site that commits keeps the sentence")
+        // The question itself is judged, beside the ask, whether a decided fact holds what it says or not.
+        let knee = WrittenFact(label: "Reason", relation: .equal, type: .text, value: "hurt her knee")
+        let telling = "whether the jetty has a ramp, sister's hurt her knee"
+        let kept = try await made(telling, facts: [knee])
+        #expect(kept.refusal == nil && kept.brief.text.hasPrefix("What to find out: \(telling).\n") && leaving.stated == [0])
+        #expect(leaving.asked == [telling, task, "Boats: a museum"])
+        // Of what that judge answers, only the score is used, and only to hold the question back: let out, the brief is the same whatever the score.
+        leaving.goes = 0.51
+        #expect(try await made(telling, facts: [knee]).providerText == kept.providerText)
+        for goes in [0.5, 0] {
+            leaving.goes = goes
+            for written in [[knee], []] {
+                let held = try await made(telling, facts: written)
+                #expect(held.refusal == .questionTells && StopReason.beforeTheRoom(held.refusal!, otherwise: .writerFailed) == .briefRefused, "\(goes): a tie holds it back, with a decided fact and with none")
+            }
+        }
+        #expect(!"\(RunBrief.Refusal.questionTells)".contains("knee"))
+        leaving.goes = 1
+        // The writer's request, the question's, and one for the facts the question doesn't say, when there are any.
+        let ramp = WrittenFact(label: "Item", relation: .equal, type: .text, value: "ramp")
+        for (written, requests) in [([], 2), ([knee], 3), ([ramp], 2), ([knee, ramp], 3)] { #expect(try await made(question, facts: written).requests == requests) }
+        #expect(try await made(question, facts: [knee]).refusal == nil)
+        #expect(leaving.stated.isEmpty)
+        #expect(try await made(question, names: ["jetty"]).refusal == .holdsDrawnName(1))
+        // A site that commits keeps its action, and no question is asked of it.
+        (leaving.need, leaving.asked, leaving.goes) = (1, [], 0)
+        let committing = try await made(question, commits: true, facts: [ramp])
+        #expect(leaving.asked.isEmpty && leaving.stated.isEmpty && committing.requests == 2, "an action is never judged beside the ask")
+        #expect(committing.refusal == nil && committing.brief.text.hasPrefix("Task: find the ramp.\n") && !committing.brief.text.contains("What to find out"))
+    }
+
     /// B5 (milestone 9): going back, the brief from facts tells the provider what's still to reach
     /// by its own kept labels, never the writer's path's fixed sentence and no per-site hint.
     @Test func goingBackTheBriefFromFactsNamesItsKeptLabels() async throws {
@@ -487,6 +565,7 @@ struct RunBriefTests {
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
             facts.map { byTaskLine.contains($0.label) ? Need(line: 0.1, carried: 0.8) : unneeded.contains($0.label) ? 0 : 1 }
         }
+        func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
     }
 
     @Test("A fact the needs judge answers the task line carries has no line of its own and isn't left out, so the brief goes (brightwell-garage-a1's shape); the same fact left out, in the task line, still refuses it")

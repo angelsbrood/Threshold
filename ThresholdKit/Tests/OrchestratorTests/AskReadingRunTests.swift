@@ -45,7 +45,7 @@ struct AskReadingRunTests {
         // Everything read here is settled before the first step.
         options.maxSteps = 1
         if let asks {
-            let written = ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: "book", facts: [])])
+            let written = ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: "book", question: ask, facts: [])])
             options.facts = FactsLayer(decided: written, needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), asks: asks)
         }
         configure(&options)

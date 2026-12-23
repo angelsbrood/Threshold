@@ -112,13 +112,49 @@ public enum Grounding {
 
     /// The action, when every one of its words is the ask's and there are at most five; nil when
     /// it isn't (the brief then names none). Never a note's: what's done is the ask's alone.
-    public static func action(_ action: String?, ask: String) -> String? {
-        guard let action else { return nil }
-        let said = action.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let content = words(possessive(said)).filter { !articles.contains($0) }
-        let asked = Set(words(possessive(ask)).flatMap(stems))
-        guard (1...5).contains(content.count), content.allSatisfy({ !asked.isDisjoint(with: stems($0)) }) else { return nil }
+    public static func action(_ action: String?, ask: String) -> String? { said(action, ask: ask, atMost: 5) }
+
+    /// What to find out on a site that commits to nothing, under the action's rule with room for a
+    /// question: every one of its words the ask's, and at most `longest`; nil when it isn't, and then
+    /// there's no brief to send (milestone 9, before G2; the planner, 2026-12-22). Its own closing
+    /// mark is dropped: the brief's line ends it.
+    public static func question(_ question: String?, ask: String) -> String? {
+        said(question.map(unmarked), ask: ask, atMost: longest)
+    }
+
+    /// The most words a question may have, articles apart: room for an ask of two parts, since a
+    /// shorter one loses one of them (the planner, 2026-12-23; twelve before).
+    static let longest = 24
+
+    private static func unmarked(_ question: String) -> String { question.trimmingCharacters(in: CharacterSet(charactersIn: " \n\t?.!")) }
+
+    /// Why `question` wasn't kept, for the writer's second try: its words the ask doesn't say, as
+    /// folded, and how many it has.
+    public struct QuestionFault: Sendable, Equatable {
+        public var foreign: [String]
+        public var words: Int
+    }
+
+    public static func fault(_ question: String, ask: String) -> QuestionFault {
+        let content = content(unmarked(question))
+        return QuestionFault(foreign: foreign(content, ask: ask), words: content.count)
+    }
+
+    /// `text` on one line, when it has one to `limit` words, articles apart, and every one is the ask's.
+    private static func said(_ text: String?, ask: String, atMost limit: Int) -> String? {
+        guard let text else { return nil }
+        let said = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let content = content(said)
+        guard (1...limit).contains(content.count), foreign(content, ask: ask).isEmpty else { return nil }
         return said
+    }
+
+    private static func content(_ text: String) -> [String] { words(possessive(text)).filter { !articles.contains($0) } }
+
+    /// Of `content`, the words that are none of the ask's.
+    private static func foreign(_ content: [String], ask: String) -> [String] {
+        let asked = Set(words(possessive(ask)).flatMap(stems))
+        return content.filter { asked.isDisjoint(with: stems($0)) }
     }
 
     /// Words an action may add that say nothing: they neither count nor need grounding.

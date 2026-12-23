@@ -25,7 +25,8 @@ extension LocalCommand {
                 report from them.
                 """,
             subcommands: [Briefs.self, Judgments.self, Draws.self, General.self, Success.self, Runs.self, Scenarios.self, Arrangements.self, J3.self, FramingCommand.self, Ready.self, Report.self, Route.self, Sites.self,
-                          SweepCommand.self, Compare.self, Needs.self, Rejudge.self, RejudgeKept.self, Ratios.self, Decided.self, RulePass.self, Items.self, Groups.self, Choices.self, Asks.self, Found.self]
+                          SweepCommand.self, Compare.self, Needs.self, Rejudge.self, RejudgeKept.self, Ratios.self, Decided.self, RulePass.self, Items.self, Groups.self, Choices.self, Asks.self, Found.self,
+                          Answers.self, Stated.self]
         )
 
         struct Options: ParsableArguments {
@@ -747,7 +748,7 @@ final class BriefsEval: EvalReport {
             let calendar = Grounding.calendar(in: .current)
             writerName = "facts: \(decided.name) writes, \(needs.name) judges the needs, code writes; read in \(calendar.timeZone.identifier)"
             write = { item in
-                let task = try await decided.decide(ask: item.task, notes: [], today: today, site: nil, calendar: calendar)
+                let task = try await decided.decide(ask: item.task, notes: [], today: today, site: nil, commits: true, calendar: calendar)
                 let grounded = Grounding.ground(task.facts, ask: item.task, notes: [], today: today, calendar: calendar)
                 let typed = Typed.decided(grounded.kept, entries: [], zone: calendar.timeZone)
                 let action = Grounding.action(task.action, ask: item.task)

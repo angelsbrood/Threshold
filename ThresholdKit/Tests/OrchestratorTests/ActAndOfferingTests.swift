@@ -341,6 +341,7 @@ struct ActAndOfferingTests {
         var given: [NeedsSite] = []
         var judged: [[DecidedFact]] = []
         var name: String { "recording" }
+        func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
             given.append(site)
             judged.append(facts)

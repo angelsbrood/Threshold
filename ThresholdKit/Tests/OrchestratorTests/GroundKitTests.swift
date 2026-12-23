@@ -237,6 +237,26 @@ struct GroundKitTests {
         #expect(unexpected.isEmpty, "\(unexpected)")
     }
 
+    @Test("With the brief from facts, an answer's run goes with its question, and with none it stops before the room, by code")
+    @MainActor
+    func answerNeedsItsQuestion() async throws {
+        let family = try GroundFamily.kit(Self.help, expect: Self.expect(Self.help, KitTarget(item: "direct-debit", fact: "day", value: "The 1st of each month")))
+        let task = "Find out which day Brook Energy takes the direct debit."
+        for question in ["which day Brook Energy takes the direct debit", nil] {
+            let (record, report, _) = try await GeneralityTests.run(family, task: task, ground: Ground.standard.adding(family)) {
+                $0.local = .scripted
+                $0.facts = .scripted(ScriptedDecidedWriter(fixtures: [task: DecidedTask(question: question)]))
+            }
+            if let question {
+                #expect(record.brief?.hasPrefix("What to find out: \(question).") == true)
+                #expect(record.endState?.answer != nil, "\(report)")
+            } else {
+                #expect(record.brief == nil && record.endState == nil && record.stop != nil)
+                #expect(record.report.contains { $0.contains("doesn't say what to find out") })
+            }
+        }
+    }
+
     // MARK: The three endpoints re-expressed (B3)
 
     static func original(_ name: String) throws -> KitSpec {

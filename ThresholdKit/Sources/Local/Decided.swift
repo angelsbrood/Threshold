@@ -50,10 +50,14 @@ public struct WrittenFact: Sendable, Equatable, Hashable, Codable {
 /// and the decided facts, before code grounds either.
 public struct DecidedTask: Sendable, Equatable, Codable {
     public var action: String?
+    /// On a site that commits to nothing: what the person wants to find out, in the ask's own
+    /// words, in the action's place.
+    public var question: String?
     public var facts: [WrittenFact]
 
-    public init(action: String? = nil, facts: [WrittenFact] = []) {
+    public init(action: String? = nil, question: String? = nil, facts: [WrittenFact] = []) {
         self.action = action
+        self.question = question
         self.facts = facts
     }
 }
@@ -63,14 +67,20 @@ public protocol DecidedWriter: Sendable {
     var name: String { get }
     /// The action and the facts `ask` and the draw's `notes` decide, read on `today` in
     /// `calendar`'s zone (the person's), for the routed site `site` (its name and line, as the
-    /// router read it), when there is one.
-    func decide(ask: String, notes: [String], today: Date, site: String?, calendar: Calendar) async throws -> DecidedTask
+    /// router read it), when there is one. A site that commits to nothing (`commits` false) gets
+    /// the question in the action's place: with no default, so no caller forgets which it is.
+    func decide(ask: String, notes: [String], today: Date, site: String?, commits: Bool, calendar: Calendar) async throws -> DecidedTask
+    /// One more try at a question code didn't keep, told why: one request, or nil from a writer
+    /// that makes none. Code checks what comes back as it did the first.
+    func question(ask: String, site: String?, refused: String, fault: Grounding.QuestionFault) async throws -> String?
 }
 
 extension DecidedWriter {
+    public func question(ask: String, site: String?, refused: String, fault: Grounding.QuestionFault) async throws -> String? { nil }
+
     /// Read in UTC, a scenario's own zone (its day is noon, UTC).
-    public func decide(ask: String, notes: [String], today: Date, site: String?) async throws -> DecidedTask {
-        try await decide(ask: ask, notes: notes, today: today, site: site, calendar: Grounding.calendar)
+    public func decide(ask: String, notes: [String], today: Date, site: String?, commits: Bool) async throws -> DecidedTask {
+        try await decide(ask: ask, notes: notes, today: today, site: site, commits: commits, calendar: Grounding.calendar)
     }
 }
 
@@ -85,7 +95,7 @@ public struct ScriptedDecidedWriter: DecidedWriter {
 
     public var name: String { "scripted" }
 
-    public func decide(ask: String, notes: [String], today: Date, site: String?, calendar: Calendar) async throws -> DecidedTask {
+    public func decide(ask: String, notes: [String], today: Date, site: String?, commits: Bool, calendar: Calendar) async throws -> DecidedTask {
         fixtures[ask] ?? DecidedTask()
     }
 }
@@ -106,12 +116,13 @@ public struct OMLXDecidedWriter: DecidedWriter {
                                   structuredOutput: .afterReasoning, urlSessionConfiguration: LocalWire.configuration)
     }
 
-    public func decide(ask: String, notes: [String], today: Date, site: String?, calendar: Calendar) async throws -> DecidedTask {
-        let session = LanguageModelSession(model: model, instructions: Spec.decided)
+    public func decide(ask: String, notes: [String], today: Date, site: String?, commits: Bool, calendar: Calendar) async throws -> DecidedTask {
+        let session = LanguageModelSession(model: model, instructions: commits ? Spec.decided : Spec.decidedQuestion)
         let prompt = Spec.decidedPrompt(ask: ask, notes: notes, today: today, site: site, calendar: calendar)
-        let answer = try await session.respond(to: prompt, schema: try Self.schema(), contextOptions: ContextOptions(reasoningLevel: effort)).content
-        let action = try answer.value(String.self, forProperty: "action")
-        return DecidedTask(action: action, facts: try answer.value([GeneratedContent].self, forProperty: "facts").map { fact in
+        let answer = try await session.respond(to: prompt, schema: try Self.schema(commits: commits), contextOptions: ContextOptions(reasoningLevel: effort)).content
+        let action = commits ? try answer.value(String.self, forProperty: "action") : nil
+        let question = commits ? nil : try answer.value(String.self, forProperty: "question")
+        return DecidedTask(action: action, question: question, facts: try answer.value([GeneratedContent].self, forProperty: "facts").map { fact in
             WrittenFact(label: try fact.value(String.self, forProperty: "label"),
                         relation: WrittenFact.Relation(rawValue: try fact.value(String.self, forProperty: "relation")) ?? .equal,
                         type: WrittenFact.ValueType(rawValue: try fact.value(String.self, forProperty: "type")) ?? .text,
@@ -120,8 +131,18 @@ public struct OMLXDecidedWriter: DecidedWriter {
         })
     }
 
-    /// The answer's schema: a list of facts, each with its relation and type from the closed sets.
-    static func schema() throws -> GenerationSchema {
+    public func question(ask: String, site: String?, refused: String, fault: Grounding.QuestionFault) async throws -> String? {
+        let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Question", properties: [
+            .init(name: "question", description: Spec.DecidedField.question, schema: DynamicGenerationSchema(type: String.self)),
+        ]), dependencies: [])
+        return try await LanguageModelSession(model: model, instructions: Spec.questionAgain)
+            .respond(to: Spec.questionAgainPrompt(ask: ask, site: site, refused: refused, fault: fault), schema: schema, contextOptions: ContextOptions(reasoningLevel: effort))
+            .content.value(String.self, forProperty: "question")
+    }
+
+    /// The answer's schema: the action, or on a site that commits to nothing the question, then a
+    /// list of facts, each with its relation and type from the closed sets.
+    static func schema(commits: Bool) throws -> GenerationSchema {
         let string = DynamicGenerationSchema(type: String.self)
         let fact = DynamicGenerationSchema(name: "DecidedFact", properties: [
             .init(name: "label", description: Spec.DecidedField.label, schema: string),
@@ -133,7 +154,8 @@ public struct OMLXDecidedWriter: DecidedWriter {
             .init(name: "source", description: Spec.DecidedField.source, schema: string),
         ])
         let root = DynamicGenerationSchema(name: "DecidedFacts", properties: [
-            .init(name: "action", description: Spec.DecidedField.action, schema: string),
+            commits ? .init(name: "action", description: Spec.DecidedField.action, schema: string)
+                : .init(name: "question", description: Spec.DecidedField.question, schema: string),
             .init(name: "facts", description: Spec.DecidedField.facts, schema: DynamicGenerationSchema(arrayOf: fact)),
         ])
         return try GenerationSchema(root: root, dependencies: [])
@@ -164,6 +186,46 @@ extension Spec {
         For "Tell Ana: I'll bring the tent": the action is "tell"; Recipient is party "Ana"; Message is text "I'll bring the tent".
         """
 
+    /// The same instructions for a site that commits to nothing (milestone 9, before G2; the
+    /// planner, 2026-12-22): the question in the action's place, and examples of its own. The
+    /// facts' own rules are `decided`'s, word for word.
+    public static let decidedQuestion: String = {
+        let parts = decided.components(separatedBy: "\n\n")
+        // The opening, the action, then every rule of the facts, then the examples.
+        return ([decidedQuestionOpening, decidedQuestionFirst] + parts.dropFirst(2).dropLast() + [decidedQuestionExamples]).joined(separator: "\n\n")
+    }()
+
+    static let decidedQuestionOpening = """
+        You read what a person asked an agent to find out on a website, and write down the question and what they decided, each thing as a typed fact. An agent working in a web browser looks for the page that answers it and stops there, and reads only the question and the facts you write, never the person's own message.
+        """
+
+    static let decidedQuestionFirst = """
+        First the question: everything the person wants to find out, in at most twenty-four words. Take the ask's own words, in the ask's order, and leave parts out; never change a word, add one or turn a question round: a question the ask opens with "does", "is" or "how" keeps that word, and one it opens with "find out whether" or "check if" starts at the "whether" or the "if", whichever the ask says. When the ask wants more than one thing found out, keep every one. Someone who never saw the ask should know the whole answer when they see it, so keep the thing asked about and whatever else the answer turns on, such as how many, a day or a place on the way. Leave out everything about the person and anyone they know that the answer doesn't turn on: who it's for, why they ask, a health condition, an occasion, a relative or a friend, money trouble. A detail about the person stays only when the site would answer something else without it. A reason for asking is never part of the question.
+        """
+
+    /// The writer's instructions for its second try at the question alone, in the first's words.
+    public static let questionAgain = [
+        decidedQuestionOpening.replacing("write down the question and what they decided, each thing as a typed fact.", with: "write down the question.")
+            .replacing("reads only the question and the facts you write", with: "reads only the question you write"),
+        decidedQuestionFirst.replacing("First the question: ", with: "The question is "),
+    ].joined(separator: "\n\n")
+
+    /// What was wrong is code's to say: a word that isn't the ask's, or too many of them.
+    public static func questionAgainPrompt(ask: String, site: String?, refused: String, fault: Grounding.QuestionFault) -> String {
+        var wrong: [String] = []
+        if !fault.foreign.isEmpty { wrong.append("the ask never says " + fault.foreign.map { "\"\($0)\"" }.joined(separator: " or ")) }
+        if fault.words > Grounding.longest { wrong.append("it has \(fault.words) words, not counting \"a\" and \"the\", and twenty-four is the most") }
+        let why = wrong.isEmpty ? "" : " It can't be used: " + wrong.joined(separator: ", and ") + "."
+        return ((site.map { ["The site: \($0)", ""] } ?? []) + ["Ask: \(ask)", "", "You wrote the question \"\(refused)\".\(why) Write it again, in the ask's own words alone."]).joined(separator: "\n")
+    }
+
+    static let decidedQuestionExamples = """
+        For "My son's just had his cast off, so find out whether the boathouse hires out a two-person kayak on Sunday, any colour but yellow", with Sunday the 20th: the question is "whether the boathouse hires out a two-person kayak on Sunday"; Item is text "kayak"; Seats is count 2; Day is date for the 20th; Colour none of option "yellow". The son and the cast are left out, and are no facts.
+        For "How much is it to moor a boat overnight? I'm short this month": the question is "How much is it to moor a boat overnight"; Item is text "moor a boat overnight". Being short of money is left out, and is no fact.
+        For "Loud noises upset my nephew, so check if the karting track lends out ear defenders": the question is "if the karting track lends out ear defenders", with the ask's own "if"; Item is text "ear defenders". The nephew and what upsets him are left out, and are no facts.
+        For "I'm left-handed and my brother's bought me a lesson for my birthday. Does the archery club lend bows, and what do they cost to hire?": the question is "I'm left-handed. Does the archery club lend bows, and what do they cost to hire"; Item is text "bows"; Hand is text "left-handed". Both things asked are kept, and being left-handed too, since it decides which bows would do. The brother, the lesson and the birthday are left out, and are no facts.
+        """
+
     /// Each type's written form, as `Grounding.read` reads it.
     public static let decidedForms = """
         - text, party (a person, a business or a place), reference (a booking or order number), option (one of a site's choices, such as a size, even one named as a range, "age 7–8"): the words as the ask or the note says them;
@@ -182,6 +244,7 @@ extension Spec {
     /// The decided facts' fields, described in the schema.
     public enum DecidedField {
         public static let action = "What the person wants done: a verb with the thing it acts on when the ask names one, in at most five of the ask's words, with no person or place."
+        public static let question = "Everything the person wants to find out, in at most twenty-four of the ask's own words: enough to know the whole answer when it's seen, with nothing about the person or anyone they know that the answer doesn't turn on."
         public static let facts = "Every fact the ask and the notes decide, each on its own."
         public static let label = "A short name for what the fact is about, in the person's terms, never its relation."
         public static let relation = "How the site's value must stand to this one."

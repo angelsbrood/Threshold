@@ -155,7 +155,7 @@ struct AnswerCheckRunTests {
                 return made
             }
             $0.local = .scripted
-            $0.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "find out the day", facts: [])]), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(),
+            $0.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "find out the day", question: task, facts: [])]), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(),
                                   answers: reader)
         }
         return (record, report, hears?.briefs ?? [])

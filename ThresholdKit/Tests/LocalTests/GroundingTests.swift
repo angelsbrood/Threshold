@@ -164,9 +164,9 @@ struct GroundingTests {
         #expect(Spec.decidedPrompt(ask: "x", notes: [], today: Self.today, site: nil) == "Today: Wednesday 9 December 2026.\n\nAsk: x")
         let fixture = DecidedTask(action: "bid", facts: [Self.fact(.count, "2")])
         let writer = ScriptedDecidedWriter(fixtures: ["x": fixture])
-        #expect(try await writer.decide(ask: "x", notes: [], today: Self.today, site: nil) == fixture)
-        #expect(try await writer.decide(ask: "y", notes: [], today: Self.today, site: nil) == DecidedTask())
-        _ = try OMLXDecidedWriter.schema()
+        #expect(try await writer.decide(ask: "x", notes: [], today: Self.today, site: nil, commits: true) == fixture)
+        #expect(try await writer.decide(ask: "y", notes: [], today: Self.today, site: nil, commits: true) == DecidedTask())
+        for commits in [true, false] { _ = try OMLXDecidedWriter.schema(commits: commits) }
     }
 
     @Test("The action stands when every word but an article is the ask's, in any of its forms, and there are at most five; else there's none")

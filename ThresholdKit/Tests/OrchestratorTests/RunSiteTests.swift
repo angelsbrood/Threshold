@@ -29,14 +29,19 @@ struct RunSiteTests {
                                  transport: bodies.transport)
         }
 
-        func decide(ask: String, notes: [String], today: Date, site: String?, calendar: Calendar) async throws -> DecidedTask {
-            _ = try? await OMLXDecidedWriter(models: .run, key: "k", wire: wire).decide(ask: ask, notes: notes, today: today, site: site, calendar: calendar)
+        func decide(ask: String, notes: [String], today: Date, site: String?, commits: Bool, calendar: Calendar) async throws -> DecidedTask {
+            _ = try? await OMLXDecidedWriter(models: .run, key: "k", wire: wire).decide(ask: ask, notes: notes, today: today, site: site, commits: commits, calendar: calendar)
             return written
         }
 
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
             _ = try? await OMLXFactNeeds(models: .run, key: "k", wire: wire).needs(facts, site: site)
             return try await answers.needs(facts, site: site)
+        }
+
+        func goesOut(_ question: String, ask: String, site: String?) async throws -> Double {
+            _ = try? await OMLXFactNeeds(models: .run, key: "k", wire: wire).goesOut(question, ask: ask, site: site)
+            return try await answers.goesOut(question, ask: ask, site: site)
         }
 
         var layer: FactsLayer { FactsLayer(decided: self, chooser: ScriptedOptionChooser(), needs: self, pairer: ScriptedPairer()) }

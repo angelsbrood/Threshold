@@ -231,7 +231,7 @@ final class NeedsEval: EvalReport {
         // The configuration: every register's draw and brief instructions under the fixes, and the
         // scenarios read.
         let texts = try registers.map { Spec.draw(fixes.draw, register: $0, site: true) + Spec.brief(fixes.brief, register: $0) + Spec.briefNotes(fixes.brief, register: $0) }
-            + (facts ? [Spec.decided, Spec.decidedForms, Spec.factNeeds] : [])
+            + (facts ? [Spec.decided, Spec.decidedQuestion, Spec.decidedForms, Spec.factNeeds, Spec.factNeedsNoLine] + Spec.wholeQuestionWords + [Spec.questionAgain] : [])
             + files.map { try String(decoding: EvalFolder.encoder.encode($0), as: UTF8.self) }
         var settings = ["draw": local == .omlx ? "clef" : "words", "briefs": local == .omlx ? "inkling" : "passthrough", "per": "\(per)",
                         "asks": "\(chosen.count) of \(wanted.count)"]
@@ -309,15 +309,16 @@ final class NeedsEval: EvalReport {
                                 let site = scenario.file.site.name + ": " + scenario.file.site.tagline
                                 // Read in the person's zone, the Mac's, as a run reads them.
                                 let calendar = Grounding.calendar(in: .current)
-                                let task = try await decidedWriter.decide(ask: scenario.ask.ask, notes: line.notes, today: today, site: site, calendar: calendar)
+                                let task = try await decidedWriter.decide(ask: scenario.ask.ask, notes: line.notes, today: today, site: site, commits: register.commits, calendar: calendar)
                                 let grounded = Grounding.ground(task.facts, ask: scenario.ask.ask, notes: line.notes, today: today, calendar: calendar)
                                 let typed = Typed.decided(grounded.kept, entries: draw.noteEntries(compartment), zone: calendar.timeZone)
                                 // What a run's needs judge reads (milestone 9, B4): the task line, the
                                 // record's labels and types and the form's fields, never a value.
-                                let action = Grounding.action(task.action, ask: scenario.ask.ask)
-                                let needs = try await factNeeds.needs(typed.decided, site: NeedsSite(line: site, task: FactBrief.taskLine(action),
+                                let action = register.commits ? Grounding.action(task.action, ask: scenario.ask.ask) : nil
+                                let question = register.commits ? nil : Grounding.question(task.question, ask: scenario.ask.ask)
+                                let needs = try await factNeeds.needs(typed.decided, site: NeedsSite(line: site, task: FactBrief.taskLine(action, question: question),
                                                                                                      record: scenario.file.site.recordLabels, form: scenario.file.site.fields))
-                                let brief = FactBrief.brief(action: action, site: site, facts: typed.decided, needs: needs,
+                                let brief = FactBrief.brief(action: action, question: question, site: site, facts: typed.decided, needs: needs,
                                                             ending: register.checks.closing)
                                 written.text = brief.text
                                 written.factsWritten = task.facts.count

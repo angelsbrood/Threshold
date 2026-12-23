@@ -620,7 +620,7 @@ public enum Orchestrator {
                     written = RunBrief.byCode(byCode, layer: layer, task: options.task, register: register)
                     if let facts = layer.facts {
                         written.carry(try await RunBrief.decide(facts, task: options.task, notes: notes, entries: entries, site: site, record: spec?.recordLabels ?? [], form: spec?.fields ?? [],
-                                                                choices: spec?.choices ?? [], template: spec?.holds, routed: routedPlace,
+                                                                choices: spec?.choices ?? [], template: spec?.holds, routed: routedPlace, commits: register.commits,
                                                                 today: options.today ?? Date(), zone: .current))
                     }
                 } else if let facts = layer.facts {
