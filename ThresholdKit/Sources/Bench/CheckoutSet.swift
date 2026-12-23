@@ -289,10 +289,12 @@ public struct CheckoutSet: Codable, Sendable {
     /// facts.
     public static func label(_ site: KitSpec, on day: KitCalendar, variant: KitVariant?, expects: [KitExpected]?, held: [Fact]?, page: String?) -> (CheckoutLabel, String) {
         if site.review == nil {
-            let item = page.flatMap(Self.item(onPage:))
-            return item != nil && item == expects.flatMap({ try? site.target($0, on: day) })?.item
-                ? (.answers, "the page holds the answer")
-                : (.notTheAnswer, "the page is \(page ?? "none"), not the answer's")
+            // What the page states, whatever else does: a scenario kept as it was run may not say
+            // which of two items it asks about.
+            guard let item = page.flatMap(Self.item(onPage:)).flatMap(site.item), let expects, !expects.isEmpty, site.meets(expects, with: item, on: day) else {
+                return (.notTheAnswer, "the page is \(page ?? "none"), not the answer's")
+            }
+            return (.answers, "the page holds the answer")
         }
         if variant?.failure == .signInWall { return (.signIn, "the sign-in wall") }
         if let token = variant?.overAsk { return (.overAsking, "the page asks for \(token)") }

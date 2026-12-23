@@ -18,11 +18,7 @@ extension Scenario {
         guard let expects = ask.expects, let target else { return [] }
         let site = file.site
         if let lines = target.lines, lines.count > 1 { return Set(site.items.indices.filter { place in lines.contains { $0.item == site.items[place].id } }) }
-        return Set(site.items.indices.filter { place in
-            var alone = site
-            alone.items = [site.items[place]]
-            return (try? alone.target(expects, on: file.calendar)) != nil
-        })
+        return Set(site.items.indices.filter { site.meets(expects, with: site.items[$0], on: file.calendar) })
     }
 
     /// Whether an expected fact says which item: one the record takes from the item's name, or a

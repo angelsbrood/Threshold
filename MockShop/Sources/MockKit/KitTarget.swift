@@ -82,6 +82,14 @@ public struct KitWindow: Sendable, Hashable, Encodable, CustomStringConvertible 
 }
 
 extension KitSpec {
+    /// Whether `item`, alone on the site, meets `expected`: what a page of the item's has to say or
+    /// lead to, whichever of several items a walk would choose.
+    public func meets(_ expected: [KitExpected], with item: KitItem, on day: KitCalendar) -> Bool {
+        var alone = self
+        alone.items = [item]
+        return (try? alone.target(expected, on: day)) != nil
+    }
+
     /// What a walk to a commitment holding `expected` chooses, or why there's none. Each expected
     /// fact is found by its label in the site's record (`commitment`), or, on a site that keeps
     /// no record, among what its pages state. What a person gives (a time's window, words, answers,

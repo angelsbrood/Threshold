@@ -40,6 +40,14 @@ struct KitAnswerTests {
         }
     }
 
+    @Test("Whether an item's page meets what's expected is that item's alone: either's that states it, or only the one named")
+    func atAnItem() throws {
+        let both = Self.passes.items.map { Self.passes.meets(Self.fee(), with: $0, on: KitSpecs.calendar) }
+        #expect(both == [true, true])
+        #expect(Self.passes.items.map { Self.passes.meets(Self.fee("annual"), with: $0, on: KitSpecs.calendar) } == Self.passes.items.map { $0.id == "annual" })
+        #expect(Self.passes.items.filter { Self.passes.meets([KitExpected("Price", .equal, [.held(.text("$390 a year"))])], with: $0, on: KitSpecs.calendar) }.map(\.id) == ["annual"])
+    }
+
     @Test("What only one item states needs no name; a name that's wrong, or on a site that keeps a record, is refused")
     func others() throws {
         let price = [KitExpected("Price", .equal, [.held(.text("$390 a year"))])]
