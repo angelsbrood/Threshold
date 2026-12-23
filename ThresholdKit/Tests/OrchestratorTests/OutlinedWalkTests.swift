@@ -153,7 +153,10 @@ struct OutlinedWalkTests {
                 browser.fill(["username": account.username, "password": account.password])
                 try await browser.click("account-sign-in")
             }
-            for (to, from) in spec.linkedFrom {
+            let linked = spec.linkedFrom
+            for (to, from) in linked {
+                // From the start page on, by links alone, but for a booking's page.
+                #expect(from == spec.path(.home) || linked[from] != nil || spec.listing.style == .lookup, "\(file.id): no page leads to \(from), said to lead to \(to)")
                 // A booking's own page waits for its reference.
                 if spec.listing.style == .lookup {
                     let held = try #require(spec.items.first { spec.path(.item, item: $0.id) == from })
