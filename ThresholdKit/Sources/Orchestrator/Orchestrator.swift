@@ -444,6 +444,12 @@ public enum Orchestrator {
         (options.routing?.book ?? options.siteBook)?.descriptor(host: host)
     }
 
+    /// The run's site, "Name: line": as the book describes it, or in a run given no book, as an
+    /// eval's whole run, as its family's own site does.
+    static func siteLine(_ options: Options, _ family: GroundFamily) -> String? {
+        drawSite(options, host: family.host).map { "\($0.name): \($0.line)" } ?? family.site.map { "\($0.name): \($0.tagline)" }
+    }
+
     /// One run in a fresh room, with its own shop and logs in `options.out`, the authorizer
     /// answering the handoff's request. Failed checks are reported in the record; errors before
     /// the room, such as the shop not starting, are thrown.
@@ -604,7 +610,7 @@ public enum Orchestrator {
                 // A run given no book, as an eval's whole run, reads its family's own site the same way
                 // (the planner, 2026-12-23: 80 of the bench's briefs had been written without one), so
                 // it needs no folder that lists it. The draw reads the books alone (`drawSite`).
-                let site = drawSite(options, host: family.host).map { "\($0.name): \($0.line)" } ?? family.site.map { "\($0.name): \($0.tagline)" }
+                let site = siteLine(options, family)
                 let spec = (options.routing?.book ?? options.siteBook)?.sites.first { $0.descriptor.host == family.host }?.spec ?? family.site
                 // The routed place (the planner, 2026-12-17): the party of the site the run is on,
                 // whether routing chose it or the run was started there.
@@ -951,7 +957,7 @@ public enum Orchestrator {
                 // (milestone 9, B4): by the facts layer, or, in a stand-ins' run without one, by a stand-in.
                 if !family.commits, let reader = layer.facts?.answers ?? (layer.mode == .scripted ? ScriptedAnswerReader() : nil) {
                     judgment?.answerCheck = RunAnswerCheck(ask: options.task, noted: RunAnswerCheck.noted(brief.decided),
-                                                           site: drawSite(options, host: family.host).map { "\($0.name): \($0.line)" },
+                                                           site: siteLine(options, family),
                                                            pages: endpoint.kit?.spec.itemNames ?? [], reader: reader) { endpoint.answer }
                 }
             }

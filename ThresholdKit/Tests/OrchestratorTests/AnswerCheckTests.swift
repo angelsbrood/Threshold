@@ -185,13 +185,14 @@ struct AnswerCheckRunTests {
         }
     }
 
-    @Test("Orchestrator: the question holds the ask, the page it stopped on and its site's pages by name; nothing another page states")
+    @Test("Orchestrator: the question holds the ask, the site's line, which a run given no book has from the site itself, the page it stopped on and its site's pages by name; nothing another page states")
     func orchestratorNamesThePages() async throws {
         let keeps = Keeps()
         _ = try await Self.run(keeps)
         let asked = keeps.asked.withLock { $0 }, names = GroundKitTests.help.items.map(\.name)
         #expect(asked.count == 1 && asked.first?.page == GroundKitTests.directDebit && asked.first?.pages == names && names.count > 1)
         #expect(asked.first?.ask == "Find out which day Brook Energy takes the direct debit.")
+        #expect(asked.first?.site == "\(GroundKitTests.help.name): \(GroundKitTests.help.tagline)")
     }
 
     @Test("Orchestrator: a reading that fails stops the run as not judged, and nothing reaches the card")
