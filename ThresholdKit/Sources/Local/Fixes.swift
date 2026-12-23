@@ -71,12 +71,18 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// count, day and recipient checks. It replaces the writer's request, so the other writer
     /// fixes change nothing with it. In `chosen` since milestone 9 (the planner, 2026-12-17).
     case facts
+    /// Milestone 9's (B2, notes first, then ask; the planner, 2026-12-22): a choice the site offers
+    /// that the first read leaves open is asked on the phone before the run, with the answer a note
+    /// left at home points to marked (`SiteChoices.marks`). The person's tap decides, never the note.
+    /// Only with `facts`, and only on a site that commits. The requests there were stay as they are.
+    /// In `chosen` since 2026-12-23 (the planner).
+    case homeNotes = "home-notes"
 
     /// The fixes that change only the run's check of a brief.
     public static let checks: Set<BriefFix> = [.leftOutForms, .conditionForms]
 
     /// Whether it changes the writer's request.
-    public var changesTheWriter: Bool { self != .unshown && !Self.checks.contains(self) }
+    public var changesTheWriter: Bool { self != .unshown && self != .homeNotes && !Self.checks.contains(self) }
 
     /// Whether it has no effect with `facts` (milestone 9): a fix that changes only the writer's
     /// request, which `facts` replaces (the decided writer keeps its own effort). `unshown` still
@@ -125,8 +131,8 @@ public struct LocalFixes: Sendable, Hashable, CustomStringConvertible {
     /// the signal, in every run, the suite's and the Mac app's (`Leader.fixes`) included. With
     /// it, wishes, deadline and effort-low have no effect (`BriefFix.inertWithFacts`); they stay
     /// so the set G1 freezes reads as logged. Milestone 5's pass D measured the set
-    /// without `facts`.
-    public static let chosen = LocalFixes(judge: [.overAsks, .ids], brief: [.wishes, .deadline, .unshown, .effortLow, .facts], draw: [.owner])
+    /// without `facts`. `homeNotes` joined on 2026-12-23 (the planner): the question before the run.
+    public static let chosen = LocalFixes(judge: [.overAsks, .ids], brief: [.wishes, .deadline, .unshown, .effortLow, .facts, .homeNotes], draw: [.owner])
 
     /// Every fix's name, the judge's, the brief's and the draw's, in that order.
     public static let names = JudgeFix.allCases.map(\.rawValue) + BriefFix.allCases.map(\.rawValue) + DrawFix.allCases.map(\.rawValue)

@@ -21,7 +21,7 @@ struct PhoneTaskTests {
     @Test func theLeadersModelsAreTheSuitesAndARunsStayPassDs() throws {
         let models = Leader.models, run = OMLXModels.run
         // The set G1 freezes, as logged (milestone 9): "chosen", facts included.
-        let named = try LocalFixes("over-asks,ids,wishes,deadline,unshown,effort-low,owner,facts")
+        let named = try LocalFixes("over-asks,ids,wishes,deadline,unshown,effort-low,owner,facts,home-notes")
         #expect(Leader.fixes == named)
         #expect(models.fixes == Leader.fixes && models.deliberationEffort == .minimal)
         #expect(models.escalationCap == run.escalationCap && models.deliberationTokens == run.deliberationTokens
@@ -38,8 +38,8 @@ struct PhoneTaskTests {
     /// at the signal. Of its brief fixes, those with no effect with facts are named, so nobody
     /// reads them as tuned.
     @Test func everyDefaultIsChosenWithFacts() throws {
-        let logged = try LocalFixes("over-asks,ids,wishes,deadline,unshown,effort-low,owner,facts")
-        #expect(LocalFixes.chosen == logged && LocalFixes.chosen.brief.contains(.facts))
+        let logged = try LocalFixes("over-asks,ids,wishes,deadline,unshown,effort-low,owner,facts,home-notes")
+        #expect(LocalFixes.chosen == logged && LocalFixes.chosen.brief.contains(.facts) && LocalFixes.chosen.brief.contains(.homeNotes))
         #expect(try LocalFixes(Leader.fixes.name) == .chosen, "the suite's")
         var options = Self.options()
         try TaskArrangement.leader.apply(to: &options, key: { "not-a-key" })

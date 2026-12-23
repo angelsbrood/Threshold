@@ -437,6 +437,17 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         picked.contains(index) ? fact : Rule.asHeld(fact, by: held[index])
     }
 
+    /// The person's answer to one of the site's own questions, paired by its label with what the page
+    /// holds under it, and met only by the same words: another answer fails by code, whatever a
+    /// judgment of meaning would say (milestone 9, B2; the planner, 2026-12-22). Of several held facts
+    /// so labelled, one that says otherwise comes first.
+    static func answered(_ fact: DecidedFact, at index: Int, held: [Fact], needed: Bool, carried: Bool) -> Pair {
+        let same = held.indices.filter { Rule.folded(held[$0].label) == Rule.folded(fact.label) }
+        let other = same.first { Rule.check(fact, against: held[$0].value) != .holds }
+        guard let place = other ?? same.first else { return Pair(decided: index, held: nil, outcome: nil, needed: needed, carried: carried) }
+        return Pair(decided: index, held: place, outcome: other == nil ? .holds : .fails, needed: needed, carried: carried)
+    }
+
     /// Pairs `decided` (the brief carried those in `needed`; those in `carried` the site's record
     /// has no place for) with `held`, and checks each pair. `offerings` are the held facts naming
     /// the offering chosen, which must pair as a line must (`KitSpec.offerings`), and `items` the
@@ -450,8 +461,13 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     public static func check(_ decided: [DecidedFact], needed: Set<Int>, carried: Set<Int> = [], held: [Fact], offerings: Set<Int> = [], items: [String] = [],
                              about: [[String]] = [], offers: [[Fact.Value]] = [], dropped: [Dropped] = [], picks: [Pick] = [],
                              picked: Set<Int> = [], notes: Notes = .unknown, pairer: any Pairer) async throws -> RuleCheck {
-        let scores = try await pairer.pair(decided, held: held)
+        // The person's answer to one of the site's own questions is paired by code (`answered`): the
+        // pairer reads the rest.
+        let read = decided.indices.filter { decided[$0].source != .person }
+        let rows = try await pairer.pair(read.map { decided[$0] }, held: held)
+        let scores = decided.indices.map { index in read.firstIndex(of: index).flatMap { rows.indices.contains($0) ? rows[$0] : nil } ?? [] }
         var pairs = decided.indices.map { index -> Pair in
+            if decided[index].source == .person { return answered(decided[index], at: index, held: held, needed: needed.contains(index), carried: carried.contains(index)) }
             let row = scores.indices.contains(index) ? scores[index] : []
             let best = row.indices.filter { $0 < held.count && candidate(decided[index], held[$0].value, carried: carried.contains(index)) }.max { row[$0] < row[$1] }
             let chosen = best.flatMap { row[$0] > pairLine ? $0 : nil }

@@ -97,6 +97,12 @@ public enum SiteChoices {
         /// Picks from a note with no vault entry behind it: dropped, as `Typed` drops such a fact.
         public var unplaced = 0
         public var requests: Int { chosen.map(\.requests).reduce(0, +) }
+
+        public init(facts: [DecidedFact] = [], chosen: [Chosen] = [], unplaced: Int = 0) {
+            self.facts = facts
+            self.chosen = chosen
+            self.unplaced = unplaced
+        }
     }
 
     /// Whether a decided fact already names one of `choice`'s options by its words, folded. Words
@@ -104,12 +110,32 @@ public enum SiteChoices {
     /// option of the choice whose label the fact has, and of no other: one yes never answers both
     /// (the planner, 2026-12-23).
     static func named(_ choice: SiteChoice, by decided: [DecidedFact], among choices: [SiteChoice]) -> Bool {
+        decided.contains { !options(of: choice, namedBy: $0, among: choices).isEmpty }
+    }
+
+    /// The options of `choice` that `fact` names, by place (`named`).
+    public static func options(of choice: SiteChoice, namedBy fact: DecidedFact, among choices: [SiteChoice]) -> [Int] {
         func offers(_ choice: SiteChoice, _ words: String) -> Bool { choice.options.contains { Rule.folded($0) == words } }
-        return decided.contains { fact in
-            fact.values.contains { value in
-                guard case .held(let held) = value, let words = held.words.map(Rule.folded), offers(choice, words) else { return false }
-                return choices.count { offers($0, words) } == 1 || Rule.folded(fact.label) == Rule.folded(choice.label)
-            }
+        let words = Set(fact.values.compactMap { value in if case .held(let held) = value { held.words.map(Rule.folded) } else { nil } })
+        return choice.options.indices.filter { index in
+            let option = Rule.folded(choice.options[index])
+            return words.contains(option) && (choices.count { offers($0, option) } == 1 || Rule.folded(fact.label) == Rule.folded(choice.label))
+        }
+    }
+
+    /// `decided`, each fact in no words that says exactly one of its own choice's options held as the
+    /// site's record holds that option: a size the writer wrote as a number is the site's own "42", not
+    /// a second fact beside a pick of it, which only words are seen to name (milestone 9, B2, after kestrel-run-a2, where the brief left
+    /// out one of the two and was refused for holding the other). Its own choice is the one with its
+    /// label, and saying is its line's words (`FactLines`), both equal after folding.
+    public static func asOffered(_ decided: [DecidedFact], by choices: [SiteChoice]) -> [DecidedFact] {
+        decided.map { fact in
+            guard fact.relation == .equal, fact.values.compactMap(\.words).isEmpty, let choice = choices.first(where: { Rule.folded($0.label) == Rule.folded(fact.label) }),
+                  choice.options.count == choice.values.count,
+                  let place = choice.options.firstIndex(where: { Rule.folded($0) == Rule.folded(FactLines.said(fact)) }) else { return fact }
+            var fact = fact
+            fact.values = [.held(choice.values[place])]
+            return fact
         }
     }
 

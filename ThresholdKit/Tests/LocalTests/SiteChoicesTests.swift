@@ -50,6 +50,29 @@ struct SiteChoicesTests {
         #expect(made.chosen.first?.from == "ask" && made.chosen.first?.path == nil)
     }
 
+    @Test("A size written as a number is the site's own option, one fact and no question; another choice's, another relation's and one the site hasn't stay as written")
+    func heldAsOffered() async throws {
+        let shoe = SiteChoice(label: "Size", options: ["41", "42"]), entry = UUID()
+        let written = DecidedFact("size", .equal, [.number(42)], source: .entry(entry))
+        let held = SiteChoices.asOffered([written], by: [Self.access, shoe])
+        #expect(held == [DecidedFact("size", .equal, [.option("42")], source: .entry(entry))])
+        // As it was written nothing sees it names an option, so the choice was read and decided again.
+        let twice = try await SiteChoices.decide([shoe], ask: "Get me the trail shoes in 42", notes: [], entries: [], decided: [written], chooser: Reading())
+        #expect(twice.facts.count == 1)
+        let once = try await SiteChoices.decide([shoe], ask: "Get me the trail shoes in 42", notes: [], entries: [], decided: held, chooser: Reading())
+        #expect(once.facts.isEmpty && once.chosen.isEmpty)
+        let others = [DecidedFact("Quantity", .equal, [.number(42)], source: .ask), DecidedFact("Size", .atMost, [.number(42)], source: .ask),
+                      DecidedFact("Size", .equal, [.number(43)], source: .ask)]
+        #expect(SiteChoices.asOffered(others, by: [Self.access, shoe]) == others)
+        // Words stay as the writer typed them: they name the option as they are.
+        let words = DecidedFact("Size", .equal, [.text("42")], source: .ask)
+        #expect(SiteChoices.asOffered([words], by: [shoe]) == [words])
+        // Held as the record holds it, whatever that is: a yes as an answer in words, a number as a count.
+        let bus = SiteChoice(label: "Bus after", options: ["No", "Yes"]), seats = SiteChoice(label: "Seats", options: ["1", "2"], values: [.count(1), .count(2)])
+        let typed = SiteChoices.asOffered([DecidedFact("Bus after", .equal, [.yesNo(true)], source: .ask), DecidedFact("Seats", .equal, [.number(2)], source: .ask)], by: [bus, seats])
+        #expect(typed.map(\.values) == [[.held(.option("Yes"))], [.held(.count(2))]])
+    }
+
     @Test("A note the pick follows from, in the same one call: its vault entry is the source, or the pick is dropped with no entry")
     func fromANote() async throws {
         let entry = UUID()

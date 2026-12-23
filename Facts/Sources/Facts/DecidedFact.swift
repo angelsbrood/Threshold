@@ -9,7 +9,7 @@ import Foundation
 ///
 /// JSON: `{"label", "relation", "values": [value, …], "source"}`, each value an object with
 /// exactly one type's key, as a fact's, or `{"clock": "16:00"}`; the source `"ask"` or
-/// `{"entry": id}`. Any other key is refused, at every level, as a fact's are.
+/// `{"entry": id}`, among others. Any other key is refused, at every level, as a fact's are.
 public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible {
     /// In the person's terms: "Maximum bid", "Time".
     public var label: String
@@ -133,6 +133,10 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
         /// The act the person asked for (milestone 9, B4), made by code from the ask's own words:
         /// marked by a source of its own, so what mustn't read it drops it by type, not by place.
         case act
+        /// The person's own answer, tapped on the phone before the run, to a question the site's record
+        /// asks and nothing they said or noted decides (milestone 9, B2; the planner, 2026-12-22). The
+        /// ask never says it, so it has a source of its own.
+        case person
 
         public init(from decoder: any Decoder) throws {
             if let word = try? decoder.singleValueContainer().decode(String.self) {
@@ -140,8 +144,9 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
                 case "ask": self = .ask
                 case "routed": self = .routed
                 case "act": self = .act
+                case "person": self = .person
                 default:
-                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "a source is \"ask\", \"routed\", \"act\" or {\"entry\": id}"))
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "a source is \"ask\", \"routed\", \"act\", \"person\" or {\"entry\": id}"))
                 }
                 return
             }
@@ -160,6 +165,9 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
             case .act:
                 var container = encoder.singleValueContainer()
                 try container.encode("act")
+            case .person:
+                var container = encoder.singleValueContainer()
+                try container.encode("person")
             case .entry(let id):
                 var container = encoder.container(keyedBy: AnyKey.self)
                 try container.encode(id, forKey: AnyKey("entry"))
@@ -171,6 +179,7 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
             case .ask: "the ask"
             case .routed: "the routed site"
             case .act: "the act asked for"
+            case .person: "the person's answer"
             case .entry(let id): "entry \(id.uuidString.prefix(8))"
             }
         }

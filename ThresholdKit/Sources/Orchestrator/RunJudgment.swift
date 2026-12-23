@@ -828,6 +828,7 @@ struct RunRule {
             case .ask: "from the ask"
             case .entry: "from a note"
             case .routed: "from the routing"
+            case .person: "from the person's answer"
             case .act: "what's asked for, in the task line"
             }
             let said = needs.indices.contains(pair.decided) && fact.source != .act ? {

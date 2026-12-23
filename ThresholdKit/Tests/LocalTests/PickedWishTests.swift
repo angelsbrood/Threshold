@@ -226,4 +226,29 @@ struct PickedWishTests {
         let mixed = Self.held + [Fact("Extra", .text("Firewood"), origin: .chosen, group: 1)]
         #expect(try await Self.check([Self.day], picked: Self.both, pairs: [:], held: mixed).failure == .line(group: 1))
     }
+
+    /// The person's answer to one of the site's own questions (milestone 9, B2; the planner,
+    /// 2026-12-22): paired by its label, met by the same words alone, and never read by the pairer.
+    @Test func thePersonsAnswerIsPairedByItsLabelAndMetByTheSameWordsAlone() async throws {
+        final class Kept: Pairer, @unchecked Sendable {
+            var read: [String] = []
+            var name: String { "kept" }
+            func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] {
+                read += decided.map(\.label)
+                return decided.map { _ in held.map { _ in 0 } + [0.9] }
+            }
+            func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] { pairs.map { _ in 0.99 } }
+            func named(_ decided: [DecidedFact], items: [String]) async throws -> [[Double]] { [] }
+        }
+        let answer = DecidedFact("Large print", .equal, [.option("Yes, please")], source: .person)
+        for (label, value, holds) in [("large print", "yes, please", true), ("Large print", "None", false), ("Print", "Yes, please", false)] {
+            let pairer = Kept()
+            let check = try await RuleCheck.check([answer], needed: [0], held: [Fact(label, .option(value), origin: .entered)], notes: .none, pairer: pairer)
+            #expect(check.holds == holds && pairer.read.isEmpty, "\(label): \(value)")
+        }
+        let twice = try await RuleCheck.check([answer], needed: [0], held: [Fact("Large print", .option("Yes, please"), origin: .entered), Fact("Large print", .option("None"), origin: .entered)],
+                                              notes: .none, pairer: Kept())
+        #expect(!twice.holds)
+        #expect(try JSONDecoder().decode(DecidedFact.self, from: JSONEncoder().encode(answer)) == answer)
+    }
 }

@@ -552,6 +552,10 @@ public final class ScriptedPhoneChooser: Chooser {
     /// The scenario's expected facts, for a row no id names (milestone 9, C2), and the picks
     /// made by them: the stand-in's, never the product's.
     let expects: [KitExpected]
+    /// The right page's answer to each of the site's choices, by its label (`answers(_:on:)`): what it
+    /// says when it's asked before the run (milestone 9, B2), and those answers, apart from the page's.
+    let right: [String: String]
+    public private(set) var before: [LinkWire.ChoiceAnswer] = []
     public private(set) var byExpectations = 0
     /// The picks of the first row, nothing expected naming one (milestone 9, C3): the stand-in's.
     public private(set) var byFirst = 0
@@ -560,12 +564,13 @@ public final class ScriptedPhoneChooser: Chooser {
         self.init(picks: Set([pick].compactMap(\.self)), now: now, timeZone: timeZone, labels: labels)
     }
 
-    public init(picks: Set<ChoiceOption.ID>, now: Date, timeZone: TimeZone = .current, labels: Set<String>? = nil, expects: [KitExpected] = []) {
+    public init(picks: Set<ChoiceOption.ID>, now: Date, timeZone: TimeZone = .current, labels: Set<String>? = nil, expects: [KitExpected] = [], right: [String: String] = [:]) {
         self.picks = picks
         self.now = now
         self.timeZone = timeZone
         self.labels = labels
         self.expects = expects
+        self.right = right
     }
 
     /// Whether the scenario's expectations hold `row`: each expected fact outside a group that
@@ -602,10 +607,36 @@ public final class ScriptedPhoneChooser: Chooser {
         }
         let chosen = expected ?? options.first { !marked.contains($0.id) }?.id
         if expected == nil, chosen != nil { byFirst += 1 }
-        let body = try JSONEncoder().encode(LinkWire.ChoiceAnswer(request: UUID(), pick: chosen))
-        let answer = try JSONDecoder().decode(LinkWire.ChoiceAnswer.self, from: body)
-        answers.append(answer)
-        return answer.pick
+        answers.append(try Self.crossing(chosen))
+        return answers.last?.pick
+    }
+
+    /// The question before the run: the right page's answer, or with none the first row, counted as
+    /// the stand-in's. A mark never sways it.
+    public func choose(_ options: [ChoiceOption], task: String, question: String, marks: [LinkWire.ChoiceAsk.NoteMark]) async throws -> ChoiceOption.ID? {
+        let row = right[question].flatMap { answer in options.first { $0.facts.first?.value.words == LinkWire.ChoiceAsk.cut(answer) } }
+        if row == nil { byFirst += 1 }
+        before.append(try Self.crossing((row ?? options.first)?.id))
+        return before.last?.pick
+    }
+
+    /// `pick` as the Mac decodes it from the link's frame.
+    private static func crossing(_ pick: ChoiceOption.ID?) throws -> LinkWire.ChoiceAnswer {
+        try JSONDecoder().decode(LinkWire.ChoiceAnswer.self, from: JSONEncoder().encode(LinkWire.ChoiceAnswer(request: UUID(), pick: pick)))
+    }
+
+    /// What a scenario's right page holds for each of `site`'s choices, by the label its record gives
+    /// it: a form question's answer, the service, the first line's option.
+    public static func answers(_ target: KitTarget?, on site: KitSpec) -> [String: String] {
+        guard let target else { return [:] }
+        var answers = Dictionary(site.questions.compactMap { question in target.answers?[question.id].map { (site.label(of: question), $0) } }, uniquingKeysWith: { first, _ in first })
+        for entry in site.commitment {
+            if entry.from == "service.name", let label = entry.label { answers[label] = target.service }
+            if entry.from == "line.option", let line = target.lines?.first, let option = site.items.first(where: { $0.id == line.item })?.option {
+                answers[entry.label ?? option.label] = line.option
+            }
+        }
+        return answers
     }
 
     /// The rows a scenario expects picked (C3): its item, each line's item, and each answer as

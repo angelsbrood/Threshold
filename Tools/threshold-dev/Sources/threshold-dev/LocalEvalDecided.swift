@@ -241,8 +241,9 @@ final class DecidedEval: EvalReport {
                 line.labels = DecidedLabel.labels(scenario.ask.expects ?? [], commitment: scenario.file.site.commitment, ask: scenario.ask.ask,
                                                   needed: neededTexts, today: today)
                 line.score = DecidedScore(labels: line.labels, kept: line.kept.map(\.fact))
-                let typed = Typed.decided(line.kept, entries: draw.noteEntries(compartment), zone: calendar.timeZone,
+                var typed = Typed.decided(line.kept, entries: draw.noteEntries(compartment), zone: calendar.timeZone,
                                           options: scenario.file.site.choices.flatMap(\.options))
+                typed.decided = SiteChoices.asOffered(typed.decided, by: scenario.file.site.choices)
                 let picked = try await SiteChoices.decide(scenario.file.site.choices, ask: scenario.ask.ask, notes: notes, entries: draw.noteEntries(compartment),
                                                           decided: typed.decided, chooser: chooser)
                 line.decided = typed.decided + picked.facts

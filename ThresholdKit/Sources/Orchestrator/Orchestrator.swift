@@ -615,22 +615,32 @@ public enum Orchestrator {
                 // The routed place (the planner, 2026-12-17): the party of the site the run is on,
                 // whether routing chose it or the run was started there.
                 let routedPlace = spec?.routedParty
+                // Notes first, then ask (milestone 9, B2), on a site with something to fill in. A run
+                // that keeps the pick asks on the page itself, and a researcher's half asks nothing.
+                let home = layer.fixes.brief.contains(.homeNotes) && register.commits ? spec.flatMap { spec in
+                    draw.map { HomeRead(notes: $0.draw.home($0.compartment), spec: spec, calendar: KitCalendar(today: options.today ?? Date(), timeZone: .current)) }
+                } : nil
                 var written: RunBrief
                 if let byCode {
                     written = RunBrief.byCode(byCode, layer: layer, task: options.task, register: register)
                     if let facts = layer.facts {
                         written.carry(try await RunBrief.decide(facts, task: options.task, notes: notes, entries: entries, site: site, record: spec?.recordLabels ?? [], form: spec?.fields ?? [],
-                                                                choices: spec?.choices ?? [], template: spec?.holds, routed: routedPlace, commits: register.commits,
+                                                                choices: spec?.choices ?? [], home: home, template: spec?.holds, routed: routedPlace, commits: register.commits,
                                                                 today: options.today ?? Date(), zone: .current))
                     }
                 } else if let facts = layer.facts {
                     written = try await RunBrief.fromFacts(layer, facts, task: options.task, notes: notes, entries: entries, names: draw?.names ?? [], register: register,
-                                                           site: site, record: spec?.recordLabels ?? [], form: spec?.fields ?? [], choices: spec?.choices ?? [], template: spec?.holds,
+                                                           site: site, record: spec?.recordLabels ?? [], form: spec?.fields ?? [], choices: spec?.choices ?? [], home: home, template: spec?.holds,
                                                            routed: routedPlace, today: options.today ?? Date())
                 } else {
                     written = try await RunBrief.written(layer, task: options.task, notes: notes, names: draw?.names ?? [], register: register,
                                                          commits: family.commits)
                 }
+                if let home, let facts = layer.facts, !keepsThePick, options.part != .researcher {
+                    try await written.askOpen(home, facts: facts, chooser: options.chooser)
+                }
+                record.home = written.home
+                record.draw?.allowed += written.usedFromHome
                 record.briefRewrote = written.rewrote
                 record.carried = written.carriedNames
                 record.decided = written.decidedNames
@@ -1035,7 +1045,7 @@ public enum Orchestrator {
                     record.heard = agents.flatMap(\.requests.heard).reduce(into: []) { heard, found in if !heard.contains(found) { heard.append(found) } }
                     record.heardBySeat = Dictionary(agents.map { ($0.role.rawValue, SeatHeard(requests: $0.requests.heardRequests, of: $0.requests.records.count)) }) { first, _ in first }
                     record.readsDraw = options.plannerReadsDraw
-                    record.footprint = Footprint(agents: cards, draw: draw?.footprint, grants: grants?.footprint,
+                    record.footprint = Footprint(agents: cards, draw: record.draw, grants: grants?.footprint,
                                                  releases: ((signIn?.approvals ?? []) + (handoff?.approvals ?? [])).map(Footprint.Release.init),
                                                  roomErased: room.removed == true && room.isStopped, checksPassed: false, answer: record.endState?.answer)
                     // A reply's card says which task it answers, and a sent message's card when its
@@ -1537,6 +1547,8 @@ public struct RunRecord {
     /// listens for it held, by R1's matcher (`RunBrief.heard`), so a refusal reads as a leak
     /// prevented (one or more) or stricter than R1 (none), with no brief kept. Nil for a brief
     /// that went, a run with no brief, or no watch.
+    /// What was read of the notes left at home and asked before the run, under `home-notes`.
+    public var home: HomeChoices?
     public var refusedHeard: Int?
     /// How many details the brief left out the site's own catalog names, looked for by the run's
     /// screens or not (`screenCatalog`): what a screen that knew the catalog would set aside

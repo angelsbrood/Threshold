@@ -164,4 +164,12 @@ struct SiteLineTests {
             }
         }
     }
+
+    @Test("A form's question that names a condition stops the brief, though the site asks everyone: its answer, a plain yes, would tell the condition and hold none of the note's words")
+    func aQuestionNamingACondition() {
+        let task = "Book Agnes on the pottery course", conditions = Condition.words(notes: ["[health] Agnes uses a wheelchair, so stairs are out for her"], task: task)
+        func refusal(_ line: String) -> RunBrief.Refusal? { RunBrief.check(Brief(text: "Task: Book one place.\n" + line), names: [], conditions: conditions, task: task)?.refusal }
+        #expect(refusal("Do you use a wheelchair?: Yes") == .holdsCondition(1))
+        #expect(refusal("Yes") == nil)
+    }
 }

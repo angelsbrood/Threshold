@@ -138,7 +138,8 @@ public struct ScenarioSetup {
             // The phone's "Which one?" sheet: its trigger check marks rows from the demo journal on
             // its own side, and the person's stand-in picks the scenario's item, or the first row
             // the scenario's expectations hold, counted as its own (milestone 9, C2).
-            options.chooser = ScriptedPhoneChooser(picks: ScriptedPhoneChooser.expected(target), now: today, labels: marked.map(Set.init), expects: expects ?? [])
+            options.chooser = ScriptedPhoneChooser(picks: ScriptedPhoneChooser.expected(target), now: today, labels: marked.map(Set.init), expects: expects ?? [],
+                                                   right: ScriptedPhoneChooser.answers(target, on: site))
         }
         return options
     }

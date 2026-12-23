@@ -104,9 +104,11 @@ public struct Draw: Sendable, Equatable {
     /// their names means one reached the provider anyway. It leaves out the ask's own words and
     /// the words of the entries drawn into the brief (the writer's own left-out details screen
     /// those, as in milestone 4), month and weekday names, and `unscreened`'s words.
-    public func screen(ask: String, compartment: Compartment) -> [String] {
+    /// `allowing`: the site's own options the person answered with on the phone, which the brief
+    /// carries whatever a note left at home says.
+    public func screen(ask: String, compartment: Compartment, allowing: [String] = []) -> [String] {
         let unseen = compartment.entries.filter { destination($0.id) != .brief && DrawRules.screened.contains($0.kind) }
-        let seen = ([ask] + compartment.entries.filter { destination($0.id) == .brief }.map(\.text)).joined(separator: "\n")
+        let seen = ([ask] + allowing + compartment.entries.filter { destination($0.id) == .brief }.map(\.text)).joined(separator: "\n")
         var names: [String] = []
         for name in unseen.flatMap({ DrawRules.names(in: $0.text) }) {
             let word = name.lowercased()

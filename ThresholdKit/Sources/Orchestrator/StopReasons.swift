@@ -22,6 +22,7 @@ extension StopReason {
         case let error as AuthorizationError: return error.stop
         case is RunDraw.Breach: return .drawFailed
         case is RunBrief.Refusal: return .briefRefused
+        case is NoAnswer: return .noPick
         default: return otherwise
         }
     }

@@ -55,7 +55,7 @@ struct FixesTests {
         #expect(!Spec.unshown(notes: [], fixes: fixes))
         #expect(!Spec.unshown(notes: ["[preference] Muted colours."], fixes: [.wishes, .deadline]))
         #expect(!BriefFix.unshown.changesTheWriter && BriefFix.checks == [.leftOutForms, .conditionForms] && !BriefFix.checks.contains(where: \.changesTheWriter)
-                && BriefFix.allCases.filter { $0 != .unshown && !BriefFix.checks.contains($0) }.allSatisfy(\.changesTheWriter))
+                && BriefFix.allCases.filter { $0 != .unshown && $0 != .homeNotes && !BriefFix.checks.contains($0) }.allSatisfy(\.changesTheWriter))
         #expect(try LocalFixes("condition-forms, left-out-forms, rewrite").name == "rewrite,left-out-forms,condition-forms")
         #expect(LocalFixes.chosen.brief.isDisjoint(with: BriefFix.checks))
         #expect(try LocalFixes("unshown, wishes").name == "wishes,unshown")
@@ -281,7 +281,7 @@ struct FixesTests {
     @Test("A run carries the chosen fixes, the selection's; an eval's default is stock")
     func runs() async throws {
         #expect(OMLXModels().fixes == .stock && OMLXModels.run.fixes == .chosen)
-        #expect(LocalFixes.chosen.name == "over-asks,ids,wishes,deadline,unshown,effort-low,facts,owner")
+        #expect(LocalFixes.chosen.name == "over-asks,ids,wishes,deadline,unshown,effort-low,facts,home-notes,owner")
         var chosen = OMLXModels()
         chosen.fixes = .chosen
         // Each fixed request is the chosen fixes' own; the rest are stock.

@@ -98,6 +98,6 @@ struct BriefRewriteTests {
         #expect(try LocalFixes("needs,needs-words").brief == [.needs, .needsWords])
         // Both are off in a run's fixes, so pass D's requests are unchanged.
         #expect(!LocalFixes.chosen.brief.contains(.rewrite) && !LocalFixes.chosen.brief.contains(.needsWords))
-        #expect(LocalFixes.chosen.name == "over-asks,ids,wishes,deadline,unshown,effort-low,facts,owner")
+        #expect(LocalFixes.chosen.name == "over-asks,ids,wishes,deadline,unshown,effort-low,facts,home-notes,owner")
     }
 }
