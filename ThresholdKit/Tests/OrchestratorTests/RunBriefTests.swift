@@ -446,6 +446,24 @@ struct RunBriefTests {
         #expect(actingAlone.providerText == withWish.providerText && actingAlone.checks == withWish.checks && actingAlone.decided == withWish.decided)
     }
 
+    /// The rule is told each note the writer was given, by its entry, and one with no entry as such:
+    /// a health grant's, which nobody marked plain. A calendar grant's only says when (milestone 9, C3).
+    @Test func theBriefKeepsWhichNotesTheWriterWasGiven() async throws {
+        let ask = "Book me an aisle seat to Leeds", quiet = UUID(), plain = UUID()
+        let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: "book", facts: [])]), chooser: ScriptedOptionChooser(),
+                               needs: ScriptedFactNeeds(), pairer: ScriptedPairer())
+        func given(_ notes: [String], _ entries: [UUID]) async throws -> RuleCheck.Notes {
+            let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
+            let made = try await RunBrief.fromFacts(layer, facts, task: ask, notes: notes, entries: entries, names: [], register: .general(asked: [], commits: true),
+                                                    site: "Rail: tickets", today: Date(timeIntervalSince1970: 1_797_163_200))
+            return RuleCheck.Notes(given: try #require(made.given), plain: [plain])
+        }
+        let notes = ["[note] Leeds is where Ros lives.", "[health] An aisle seat for my knee."], calendar = "[calendar] Friday: free from 14:00."
+        for (sent, entries, askFirst) in [([], [], false), ([notes[0], calendar], [plain], false), ([calendar, notes[1]], [], true), ([notes[0]], [plain], false), (notes, [plain, quiet], true), (notes, [plain], true)] as [([String], [UUID], Bool)] {
+            #expect(try await given(sent, entries).askFirst == askFirst, "\(sent.count) notes, \(entries.count) entries")
+        }
+    }
+
     /// On a site that commits to nothing the brief says what to find out, through the same screens
     /// as any fact, and with no such line there's no brief to send (the planner, 2026-12-22).
     @Test func onAnAnswerSiteTheBriefSaysWhatToFindOutOrDoesNotGo() async throws {

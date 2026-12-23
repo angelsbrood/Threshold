@@ -498,7 +498,7 @@ final class RunJudgment {
                 let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, carried: rule!.carried, held: held,
                                                       offerings: rule!.site?.offerings(in: held) ?? [], items: rule!.site?.itemNames ?? [],
                                                       about: rule!.site?.about(held) ?? [], dropped: rule!.dropped,
-                                                      picks: rule!.picks(), pairer: counted)
+                                                      picks: rule!.picks(), picked: rule!.picked(held), notes: rule!.notes, pairer: counted)
                 ruled = check
                 notHeld = rule!.notHeld(check)
                 if check.holds { undecided = findsUndecided?(check.pairs, rule!.decided, held) ?? [] }
@@ -528,7 +528,8 @@ final class RunJudgment {
             run.note("     the rule at the signal: \(ruled.pairs.count) decided, \(ruled.pairs.filter { $0.held != nil }.count) paired with one of the commitment's \(signal?.commitment.facts.count ?? 0) facts, "
                      + "\(ruled.pairs.filter { $0.outcome == .holds }.count) met"
                      + (ruled.pairs.contains(where: \.carried) ? ", \(ruled.pairs.filter { $0.carried && $0.held == nil }.count) carried and not checked" : "")
-                     + (ruled.notOnPage.map { marked in ", \(marked.count) needed and not on the site's page, every held fact paired or site-set ("
+                     + (ruled.notOnPage.map { marked in ", \(marked.count) " + (ruled.onlyPicks == true ? "the page didn't meet, where the pick alone accounts for an item or a line" : "needed and not on the site's page, every held fact paired, site-set or the person's pick")
+                         + (ruled.excused.map { ", \($0.count) of them about what the person picked" } ?? "") + " ("
                          + marked.map { index in "\"\(rule.flatMap { $0.decided.indices.contains(index) ? $0.decided[index].label : nil } ?? "")\"" }.joined(separator: ", ") + ")" } ?? "") + "; "
                      + (ruled.failure.map(RunRule.said) ?? "it holds")
                      + (undecided.isEmpty ? "" : "; chosen with nothing deciding it, marked on the sheet: "
@@ -758,6 +759,13 @@ struct RunRule {
     var leftOut = 0
     /// What the needs judge said of each decided fact, in their order (`RunBrief.needs`).
     var needs: [Need] = []
+    /// Which of the commitment's facts the person's own picks on the phone put there, by index, from
+    /// the site's records (milestone 9, C3; the planner, 2026-12-22): never the local layer's picks.
+    /// None by default, so a run where the person picked nothing is judged as before.
+    var picked: @MainActor ([Fact]) -> Set<Int> = { _ in [] }
+    /// The notes the writer was given (the planner, 2026-12-23): with an ask-first one among them the
+    /// picks answer nothing, nor by default, when nobody said.
+    var notes = RuleCheck.Notes.unknown
 
     /// The run's picks that are the site's items, by its own item ids, named as its record names
     /// them (track C, 2026-12-18): the person's on the phone, then the local layer's on an outline

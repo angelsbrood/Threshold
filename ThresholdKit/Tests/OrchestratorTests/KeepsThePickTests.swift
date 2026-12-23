@@ -553,4 +553,67 @@ extension RunJudgmentTests {
             }
         }
     }
+
+    @Test("At the signal, a wish the page has no place for goes on, listed, where the room picked on the phone brings its one service; not when the service or the room is another, nor when nobody picked")
+    func aWishAboutThePick() async throws {
+        let out = try folder()
+        let frames = try frames(out)
+        let (site, folder) = try KeepsThePickTests.rooms()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let items = site.spec.items, service = try #require(items[1].services?.first)
+        let made = RunShowtimes(chooser: KeepsThePickTests.Places([1]), site: site, task: "", keepsThePick: true)
+        _ = try await made.wrapping(nil)(KeepsThePickTests.choice(items.map { .item($0) }, spec: site.spec, site: site))
+        try #require(made.pickedItems.map(\.id) == [items[1].id])
+        let right = PickedFactsTests.held(site, item: items[1], service: service), picked = made.pickedFacts(in: right)
+        // The ask decided the day, which the person didn't pick, and a wish the page has no place for.
+        let unpicked = right.indices.filter { right[$0].origin != .site && !picked.contains($0) }
+        try #require(unpicked.count == 1)
+        let when = right[unpicked[0]], day = RunOfferedTests.day(1, on: site.calendar)
+        let wish = DecidedFact("Quiet", .equal, values: [.held(.text("on the quiet side"))], source: .ask)
+        let decided = [DecidedFact(when.label, .equal, values: [.held(.date(day))], source: .ask), wish]
+        try #require(right.contains { $0.group != nil && $0.origin != .site })
+        func decide(_ held: [Fact], _ record: RunShowtimes?, _ facts: [DecidedFact]? = nil, _ notes: RuleCheck.Notes = .none) async throws -> (decision: RunJudgment.Decision, listed: [DecidedFact]) {
+            let decided = facts ?? decided
+            let judging = try makeJudgment(Fixed(Self.judgment(.ready)), brief: Brief(text: Self.fixture.text, count: 1), in: out)
+            judging.rule = RunRule(decided: decided, needed: Set(decided.indices), pairer: ScriptedPairer())
+            if let record { judging.rule?.picked = { record.pickedFacts(in: $0) } }
+            judging.rule?.notes = notes
+            judging.holdsPicks = { made.holdsPicks($0) }
+            let decision = await judging.atSignal(report(out), screen: Still(Self.png()), frames: frames, step: 5, signal: Self.threshold(Commitment(facts: held)), settle: .zero)
+            return (decision, judging.notHeld)
+        }
+        let on = try await decide(right, made)
+        #expect(on.decision == .goOn && on.listed == [wish])
+        var other = service
+        other.name += " Plus"
+        let nobody = RunShowtimes(chooser: KeepsThePickTests.Places([]), site: site, task: "")
+        for (held, record) in [(right, nil), (right, nobody), (PickedFactsTests.held(site, item: items[1], service: other), made),
+                               (PickedFactsTests.held(site, item: items[0], service: items[0].services?.first), made)] as [([Fact], RunShowtimes?)] {
+            let stopped = try await decide(held, record)
+            #expect(stopped.decision != .goOn && stopped.listed.isEmpty)
+        }
+        // The same wish written from the ask, a note or both, whichever of them the writer names: the
+        // pick answers it only in a run given no ask-first note (the planner, 2026-12-23). Once
+        // for a wish the page has no place for, and once for one it reads against the room's service.
+        let words = "on the quiet side", ask = "Book a room for tomorrow", note = UUID(), served = try #require(right.first { $0.group != nil && $0.origin != .site })
+        var (went, stops) = (0, 0)
+        for label in ["Quiet", served.label] {
+            for (inAsk, inNote) in [(true, false), (false, true), (true, true)] {
+                for plain in [true, false] {
+                    for named in ["ask", "note 1"] {
+                        let written = WrittenFact(label: label, relation: .equal, type: .text, value: words, source: named)
+                        let kept = Grounding.ground([written], ask: ask + (inAsk ? ", \(words)" : ""), notes: [inNote ? "Always \(words)" : "Likes tea"], today: KeepsThePickTests.today).kept
+                        let typed = Typed.decided(kept, entries: [note], zone: site.calendar.timeZone)
+                        let wished = try #require(typed.decided.first, "\(label), ask \(inAsk), note \(inNote), named \(named)")
+                        // The day is decided after it, so the wish keeps its place among what grounding typed.
+                        let run = try await decide(right, made, [wished, decided[0]], .init(given: [note], plain: plain ? [note] : []))
+                        #expect(run.decision == .goOn ? plain && run.listed == [wished] : !plain && run.listed.isEmpty,
+                                "\(label), in the ask \(inAsk), in the note \(inNote), the note plain \(plain), named \(named)")
+                        if run.decision == .goOn { went += 1 } else { stops += 1 }
+                    }
+                }
+            }
+        }
+        #expect(went == 12 && stops == 12)
+    }
 }

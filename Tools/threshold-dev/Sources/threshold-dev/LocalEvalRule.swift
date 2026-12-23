@@ -285,6 +285,14 @@ final class RuleEval: EvalReport {
         return "paired, the choice " + said + String(format: " (none %.2f)", pair.named?.last ?? 0)
     }
 
+    /// Each ask's decided facts as a run decides them, from a decided pass's lines.
+    nonisolated static func written(_ lines: [DecidedEval.Line], scenarios: [String: Scenario]) -> [String: [DecidedFact]] {
+        Dictionary(lines.filter { $0.error == nil }.map { line -> (String, [DecidedFact]) in
+            let place = Typed.routedPlace(line.decided, party: scenarios[line.id]?.file.site.routedParty)
+            return (line.id, line.decided + (place.map { [$0] } ?? []) + (Typed.act(line.actionKept).map { [$0] } ?? []))
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
     let decided: URL
     let rescore: URL?
     let half: CheckoutHalf?
@@ -315,10 +323,7 @@ final class RuleEval: EvalReport {
         // run's brief carries needed by code, then the act (`Typed.act`: the action as kept), which
         // the brief says in its task line. The needs judge reads neither.
         let kept = decidedLines.filter { $0.error == nil }
-        let written = Dictionary(kept.map { line -> (String, [DecidedFact]) in
-            let place = Typed.routedPlace(line.decided, party: scenarios[line.id]?.file.site.routedParty)
-            return (line.id, line.decided + (place.map { [$0] } ?? []) + (Typed.act(line.actionKept).map { [$0] } ?? []))
-        }, uniquingKeysWith: { first, _ in first })
+        let written = Self.written(decidedLines, scenarios: scenarios)
         let actions = Dictionary(kept.compactMap { line in line.actionKept.map { (line.id, $0) } }, uniquingKeysWith: { first, _ in first })
         // The facts grounding dropped, by label and type: the written arm can't hold with any (the
         // planner, 2026-12-18). The arms read the page alone, and the scenario's expected facts drop none.

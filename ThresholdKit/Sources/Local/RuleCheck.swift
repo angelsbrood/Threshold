@@ -38,7 +38,45 @@ import Foundation
 /// needn't pair while a decided reference holds by code against the page's: a booking the ask
 /// names only by its reference is the site's record of it (`underReference`). An item line the
 /// agent enters or picks still needs a decided fact.
+///
+/// And a wish about what the person picked themself doesn't stop the run (milestone 9, C3; the
+/// planner, 2026-12-22 and 23): `picked` are the held facts the site's own records say the person's
+/// picks on the phone put on the page, never the local layer's. A decided text judged by meaning not
+/// to fit one of them, and a wish paired with nothing, go to the approval sheet as what the page has
+/// no place for does (`notOnPage`), on a page where every other held fact is paired, site-set or
+/// picked. What code decides still stops, and so do a party, the act, an exclusion and a fact
+/// grounding dropped. Where the picks alone account for an item or a line, every fact the page
+/// didn't meet is listed (`onlyPicks`), and one from an ask-first note stops. In a run given an
+/// ask-first note the picks answer nothing (`Notes`). That the page holds the pick itself is checked
+/// apart, by the site's records.
 public struct RuleCheck: Sendable, Equatable, Codable {
+    /// The notes the writer was given beside the ask, for what the person's own picks may answer
+    /// (milestone 9, C3; the planner, 2026-12-23): in a run given an ask-first note they answer
+    /// nothing, since its words needn't match the ask's to be about the same thing, and no reading
+    /// of words decides that.
+    public struct Notes: Sendable, Equatable {
+        /// The household's notes that aren't ask-first, by entry.
+        public var plain: Set<UUID>
+        /// Whether the writer was given one that isn't among them, or one with no entry behind it.
+        public var askFirst: Bool
+
+        /// `given`: each note the writer was given, by its entry, nil for one with none.
+        public init(given: [UUID?], plain: Set<UUID>) {
+            self.plain = plain
+            askFirst = given.contains { $0.map(plain.contains) != true }
+        }
+
+        /// The ask alone.
+        public static let none = Notes(given: [], plain: [])
+        /// Nobody said which notes were given: the picks answer nothing.
+        public static let unknown = Notes(given: [nil], plain: [])
+
+        /// Of `decided`, the facts from a note that isn't plain, by index.
+        func askFirst(in decided: [DecidedFact]) -> Set<Int> {
+            Set(decided.indices.filter { if case .entry(let entry) = decided[$0].source { !plain.contains(entry) } else { false } })
+        }
+    }
+
     public struct Pair: Sendable, Equatable, Codable {
         public var decided: Int
         /// The held fact chosen, or nil for none.
@@ -248,6 +286,22 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// needed fact paired with nothing fails closed, as before. Nil for none, and in a record from
     /// before it.
     public var notOnPage: [Int]? = nil
+    /// The held facts the person's own picks put on the page, by index, as the run gave them
+    /// (`check`'s `picked`). Nil for none, and in a record from before it.
+    public var picked: [Int]? = nil
+    /// The decided facts from an ask-first note, by index, or from one nobody vouched for. Nil for
+    /// none, and in a record from before it.
+    public var askFirst: [Int]? = nil
+    /// Of `notOnPage`, the decided texts paired with one of `picked` and judged not to fit it. Nil
+    /// for none.
+    public var excused: [Int]? = nil
+    /// Whether an item or a line is accounted for by the picks alone, nothing decided meeting it:
+    /// `notOnPage` then has every decided fact the page didn't meet, those left out of the brief, those
+    /// its record has no place for and exclusions among them. Nil when none is, and in a record from before.
+    public var onlyPicks: Bool? = nil
+    /// Whether the act then paired with nothing: neither listed nor a stop, counted (the planner,
+    /// 2026-12-23). Nil when it paired, and on any other page.
+    public var actUnpaired: Bool? = nil
     public var failure: Failure?
     public var holds: Bool { failure == nil }
 
@@ -331,9 +385,12 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// names of the site's items, which a pair with one of them is read against. `about[i]` is
     /// what the site's record says of held fact i, which the judgment of meaning reads beside its value.
     /// `dropped`, the facts the writer wrote that grounding dropped: with any, it can't hold, the
-    /// first named; the pairs are still made and recorded.
+    /// first named; the pairs are still made and recorded. `picked`, the held facts the person's own
+    /// picks put on the page, by index. `notes`, where the
+    /// decided facts come from: with none given, the picks answer only the ask's own facts.
     public static func check(_ decided: [DecidedFact], needed: Set<Int>, carried: Set<Int> = [], held: [Fact], offerings: Set<Int> = [], items: [String] = [],
-                             about: [[String]] = [], dropped: [Dropped] = [], picks: [Pick] = [], pairer: any Pairer) async throws -> RuleCheck {
+                             about: [[String]] = [], dropped: [Dropped] = [], picks: [Pick] = [], picked: Set<Int> = [],
+                             notes: Notes = .unknown, pairer: any Pairer) async throws -> RuleCheck {
         let scores = try await pairer.pair(decided, held: held)
         var pairs = decided.indices.map { index -> Pair in
             let row = scores.indices.contains(index) ? scores[index] : []
@@ -361,7 +418,9 @@ public struct RuleCheck: Sendable, Equatable, Codable {
                                              about: differ.map { about.indices.contains(pairs[$0].held!) ? about[pairs[$0].held!] : [] })
             for (index, score) in zip(differ, same) { pairs[index].same = score }
         }
-        return judged(pairs, decided: decided, held: held, offerings: offerings, dropped: dropped, picks: picks)
+        let askFirst = notes.askFirst(in: decided)
+        return judged(pairs, decided: decided, held: held, offerings: offerings, dropped: dropped, picks: picks,
+                      picked: notes.askFirst || !askFirst.isEmpty ? [] : picked, askFirst: askFirst)
     }
 
     /// A recorded check again by code, from its pairings and judgments of meaning, asking no model:
@@ -371,9 +430,12 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// are the recorded pass's: a candidate it wasn't offered stays unpaired. With `offerings`, the
     /// held facts naming the offering are read again too; without, the recorded ones. `items`, the
     /// site's item names: without them a pair with the item chosen is read by meaning, and with no
-    /// judgment recorded it fails closed. `dropped`, as `check`'s: given again, never read from the record.
+    /// judgment recorded it fails closed. `dropped`, as `check`'s: given again, never read from the
+    /// record. `picked` and `notes`, as `check`'s; without them, the recorded ones; picks
+    /// given with no notes answer nothing.
     public static func rescored(_ recorded: RuleCheck, decided: [DecidedFact], held: [Fact], carried: Set<Int>? = nil,
-                                offerings: Set<Int>? = nil, items: [String] = [], dropped: [Dropped] = [], picks: [Pick] = []) -> RuleCheck {
+                                offerings: Set<Int>? = nil, items: [String] = [], dropped: [Dropped] = [], picks: [Pick] = [],
+                                picked: Set<Int>? = nil, notes: Notes? = nil) -> RuleCheck {
         let offered = offerings ?? Set(recorded.unpairedOfferings ?? []).union(recorded.underReference ?? []).union(recorded.byPick ?? [])
             .union(recorded.pairs.filter(\.itemChosen).compactMap(\.held))
         let pairs = recorded.pairs.map { old -> Pair in
@@ -393,35 +455,73 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             pair.actAway = actAway(pair, decided: decided, offerings: offered)
             return pair
         }
-        return judged(pairs, decided: decided, held: held, offerings: offered, dropped: dropped, picks: picks)
+        // With no notes given and none recorded, no fact of a note's is vouched for.
+        let askFirst = notes?.askFirst(in: decided) ?? recorded.askFirst.map(Set.init) ?? (recorded.picked == nil ? Notes.none.askFirst(in: decided) : [])
+        let answers = askFirst.isEmpty && (notes.map { !$0.askFirst } ?? (picked == nil))
+        return judged(pairs, decided: decided, held: held, offerings: offered, dropped: dropped, picks: picks,
+                      picked: answers ? picked ?? Set(recorded.picked ?? []) : [], askFirst: askFirst)
     }
 
     /// The verdict on checked pairs: a fact grounding dropped, else the first pair that doesn't
     /// stand, else a line nothing pairs with, else an offering nothing pairs with, else nothing
     /// paired at all.
-    static func judged(_ pairs: [Pair], decided: [DecidedFact], held: [Fact], offerings: Set<Int> = [], dropped: [Dropped] = [], picks: [Pick] = []) -> RuleCheck {
-        let paired = Set(pairs.filter { !$0.namesNoItem }.compactMap(\.held))
+    static func judged(_ pairs: [Pair], decided: [DecidedFact], held: [Fact], offerings: Set<Int> = [], dropped: [Dropped] = [], picks: [Pick] = [],
+                       picked: Set<Int> = [], askFirst: Set<Int> = []) -> RuleCheck {
+        let picked = picked.filter(held.indices.contains)
+        /// Whether every held fact is met by `paired`, the site's own, or the person's pick.
+        func accounted(_ paired: Set<Int>, _ picked: Set<Int> = []) -> Bool {
+            held.indices.allSatisfy { paired.contains($0) || held[$0].origin == .site || picked.contains($0) }
+        }
+        func met(_ excused: Set<Int>) -> Set<Int> { Set(pairs.filter { !$0.namesNoItem && !excused.contains($0.decided) }.compactMap(\.held)) }
+        // A text judged by meaning not to fit what the person picked themself, on a page with nothing
+        // else unaccounted for: listed, not a stop, and it meets nothing on the page.
+        var excused = Set(pairs.filter { pair in
+            !pair.stands && pair.outcome == .textDiffers && !pair.excludes && (pair.same != nil || pair.named != nil)
+                && pair.held.map(picked.contains) == true && isWish(decided[pair.decided])
+        }.map(\.decided))
+        if !accounted(met(excused), picked) { excused = [] }
+        let paired = met(excused)
         let groups = Set(held.compactMap(\.group))
-        let unpairedLines = groups.filter { group in !held.indices.contains { held[$0].group == group && paired.contains($0) } }.sorted()
+        // A line is the person's own when their picks put on it everything the site didn't.
+        let unpairedLines = groups.filter { group in
+            let line = held.indices.filter { held[$0].group == group }, chosen = line.filter { held[$0].origin != .site }
+            return !line.contains(where: paired.contains) && (chosen.isEmpty || !chosen.allSatisfy(picked.contains))
+        }.sorted()
         let underReference = referenceHeld(pairs, decided: decided, held: held)
             ? offerings.filter { $0 < held.count && !paired.contains($0) && held[$0].origin == .site }.sorted() : []
         // The item chosen the run recorded a sourced pick of, equal by code after folding; a pick
         // with no source is none.
-        let picked = Set(picks.filter { $0.source != nil }.map { Rule.folded($0.item) })
+        let named = Set(picks.filter { $0.source != nil }.map { Rule.folded($0.item) })
         let byPick = offerings.filter { $0 < held.count && !paired.contains($0) && !underReference.contains($0)
-            && held[$0].value.words.map { picked.contains(Rule.folded($0)) } == true }.sorted()
+            && (picked.contains($0) || held[$0].value.words.map { named.contains(Rule.folded($0)) } == true) }.sorted()
         let unpairedOfferings = offerings.filter { $0 < held.count && !paired.contains($0) && !underReference.contains($0) && !byPick.contains($0) }.sorted()
         // A needed fact paired with nothing, on a page that meets something decided and where every
         // held fact is paired with a decided fact or site-set: the page has no place for it, so it
-        // goes forward marked. A page nothing decided meets marks nothing: it isn't the review.
-        let placeless = Set(pairs.filter { $0.held == nil && !$0.stands }.map(\.decided))
-        let accounted = !paired.isEmpty && held.indices.allSatisfy { paired.contains($0) || held[$0].origin == .site }
-        let notOnPage = accounted ? placeless : []
+        // goes forward marked, unless a held fact of its type contradicts it (the planner, 2026-12-23).
+        // A page nothing decided meets marks nothing: it isn't the review. What the person picked
+        // accounts for a held fact too, for a wish, and for any other only where no picked one could
+        // answer it (a party, by any) without meeting it: the pairing may have missed what would stop it.
+        let placeless = Set(pairs.filter { pair in
+            let fact = decided[pair.decided]
+            guard pair.held == nil, !pair.stands, !paired.isEmpty, !contradicted(fact, held) else { return false }
+            return accounted(paired) || (accounted(paired, picked) && (isWish(fact) || picked.allSatisfy { !compares(fact, held[$0].value) || Rule.check(fact, against: held[$0].value) == .holds }))
+        }.map(\.decided))
+        // Where the picks alone account for an item or a line, nothing goes unsaid: every fact the page
+        // didn't meet is listed, needed or not; one from an ask-first note stops, and one a held fact
+        // contradicts. The act is neither, and counted.
+        let onlyPicks = !byPick.isEmpty || groups.contains { group in !unpairedLines.contains(group) && !held.indices.contains { held[$0].group == group && paired.contains($0) } }
+        let alone = onlyPicks ? pairs.filter { $0.held == nil || $0.namesNoItem } : []
+        let unmet = Set(alone.map(\.decided).filter { decided[$0].source != .act })
+        let unsaid = unmet.filter { askFirst.contains($0) || contradicted(decided[$0], held) }
+        let marked = placeless.union(excused)
+        let notOnPage = marked.union(alone.filter { $0.stands && unmet.contains($0.decided) }.map(\.decided)).subtracting(unsaid)
         var failure: Failure?
         if let lost = dropped.first {
             failure = .dropped(label: lost.label, type: lost.type)
-        } else if let pair = pairs.first(where: { !$0.stands && !notOnPage.contains($0.decided) }) {
+        } else if let pair = pairs.first(where: { !$0.stands && !marked.contains($0.decided) }) {
             failure = .decided(index: pair.decided, label: decided[pair.decided].label, relation: decided[pair.decided].relation, paired: pair.held != nil)
+        } else if let unsaid = unsaid.min() {
+            failure = .decided(index: unsaid, label: decided[unsaid].label, relation: decided[unsaid].relation, paired: false)
         } else if let group = unpairedLines.first {
             failure = .line(group: group)
         } else if let offering = unpairedOfferings.first {
@@ -431,7 +531,23 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         }
         return RuleCheck(pairs: pairs, unpairedLines: unpairedLines, unpairedOfferings: unpairedOfferings.isEmpty ? nil : unpairedOfferings,
                          underReference: underReference.isEmpty ? nil : underReference, byPick: byPick.isEmpty ? nil : byPick,
-                         notOnPage: notOnPage.isEmpty ? nil : notOnPage.sorted(), failure: failure)
+                         notOnPage: notOnPage.isEmpty ? nil : notOnPage.sorted(), picked: picked.isEmpty ? nil : picked.sorted(),
+                         askFirst: askFirst.isEmpty ? nil : askFirst.sorted(), excused: excused.isEmpty ? nil : excused.sorted(),
+                         onlyPicks: onlyPicks ? true : nil, actUnpaired: alone.contains { decided[$0.decided].source == .act } ? true : nil, failure: failure)
+    }
+
+    /// Whether a held fact contradicts `fact` by code, by its type, and none meets it: a Friday, on a
+    /// page that says Saturday. A held text or party is no value of a type: differing from one is
+    /// nothing code can judge. For an exclusion, whether a held value is one it rules out.
+    static func contradicted(_ fact: DecidedFact, _ held: [Fact]) -> Bool {
+        let outcomes = held.map { (typed: ![.text, .party].contains($0.value.type), outcome: Rule.check(fact, against: $0.value)) }
+        if fact.relation == .noneOf { return outcomes.contains { $0.outcome == .fails } }
+        return outcomes.contains { $0.typed && $0.outcome == .fails } && !outcomes.contains { $0.outcome == .holds }
+    }
+
+    /// Whether `fact` is a wish in the person's words: every value a text, and not the act.
+    static func isWish(_ fact: DecidedFact) -> Bool {
+        fact.source != .act && fact.problem == nil && !fact.values.isEmpty && fact.values.allSatisfy { if case .held(.text) = $0 { true } else { false } }
     }
 
     /// Whether `pair` is the act paired with a held fact that isn't the item chosen: not read

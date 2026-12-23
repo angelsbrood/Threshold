@@ -60,6 +60,9 @@ struct RunBrief {
     var needsRequests = 0
     /// The writer's second try at the question (`DecidedWriter.question`): one request, or none.
     var questionRequests = 0
+    /// The notes the writer was given, each by its entry, nil for one with none: for the rule. Nil
+    /// where no facts were decided.
+    var given: [UUID?]?
     /// Of the decided facts, the typed ones the routed site's record has no place for: carried in
     /// the brief, checked at the signal only against a held text they pair with (`RuleCheck.carried`,
     /// the planner's (2) of 2026-12-17, and its fix).
@@ -188,6 +191,8 @@ struct RunBrief {
         /// The writer's words for it when grounding didn't keep them.
         var lostQuestion: String? = nil
         var facts: [DecidedFact]
+        /// The notes the writer was given, each by its entry, nil for one with none (`given`).
+        var given: [UUID?] = []
         var needs: [Need]
         /// The requests the needs took.
         var needsRequests = 0
@@ -241,10 +246,20 @@ struct RunBrief {
         if let question { goesOut = try await facts.needs.goesOut(question, ask: task, site: site) }
         let place = Typed.routedPlace(decided, party: routed)
         let all = decided + (place.map { [$0] } ?? [])
-        return Decided(action: action, question: question, lostQuestion: commits || question != nil ? nil : written.question, facts: all, needs: needs + (place == nil ? [] : [1]), needsRequests: read.requests(decided.count) + (question == nil ? 0 : 1), questionRequests: questionRequests, goesOut: goesOut, dropped: grounded.dropped.map(RuleCheck.Dropped.init),
+        return Decided(action: action, question: question, lostQuestion: commits || question != nil ? nil : written.question, facts: all, given: given(notes, entries: entries), needs: needs + (place == nil ? [] : [1]), needsRequests: read.requests(decided.count) + (question == nil ? 0 : 1), questionRequests: questionRequests, goesOut: goesOut, dropped: grounded.dropped.map(RuleCheck.Dropped.init),
                        unplaced: typed.unplaced.count + picked.unplaced, chosen: picked.chosen, carried: RuleCheck.carried(all, template: template),
                        routed: place != nil,
                        act: Typed.act(action))
+    }
+
+    /// The notes the writer was given, each by its entry, nil for one with none. A calendar grant's
+    /// has none and is left out, as plain: it only ever says when, and a day or a time still stops by
+    /// code (the planner, 2026-12-23). A health grant's has none either, and counts as ask-first.
+    nonisolated static func given(_ notes: [String], entries: [UUID]) -> [UUID?] {
+        notes.indices.compactMap { index -> UUID?? in
+            if entries.indices.contains(index) { return .some(entries[index]) }
+            return notes[index].hasPrefix(calendarNote) ? nil : .some(nil)
+        }
     }
 
     /// How a calendar grant's note starts (`RunGrants`).
@@ -255,6 +270,7 @@ struct RunBrief {
         self.decided = decided.facts + (decided.act.map { [$0] } ?? [])
         needsRequests = decided.needsRequests
         questionRequests = decided.questionRequests
+        given = decided.given
         needed = Set(decided.needs.indices.filter { decided.needs[$0].answer == .line && $0 < decided.facts.count })
         byTaskLine = Set(decided.needs.indices.filter { decided.needs[$0].answer == .taskLine && $0 < decided.facts.count })
         needs = Array(decided.needs.prefix(decided.facts.count))

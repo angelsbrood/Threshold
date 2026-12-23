@@ -938,7 +938,9 @@ public enum Orchestrator {
                     // The run's picks of an item, read when the signal comes (the planner, 2026-12-18): the
                     // person's on the phone, and the local layer's sourced ones on an outline (track C's C3).
                     let spec = endpoint.kit?.spec
+                    judgment?.rule?.notes = RuleCheck.Notes(given: brief.given ?? [nil], plain: Set((draw?.compartment.entries ?? []).filter { !$0.sensitive }.map(\.id)))
                     judgment?.rule?.picks = { [showtimes] in RunRule.picks(from: showtimes, site: spec) }
+                    judgment?.rule?.picked = { [showtimes] in showtimes?.pickedFacts(in: $0) ?? [] }
                 } else if case let held = options.standInDecided(family), !held.facts.isEmpty {
                     // The stand-ins' layer decides nothing from the ask: the rule holds the site's
                     // record to what the stand-in is to commit to (milestone 9, DoD 3), so its run
