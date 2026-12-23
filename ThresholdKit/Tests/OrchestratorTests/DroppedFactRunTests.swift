@@ -3,6 +3,7 @@ import Foundation
 import Handoff
 import Link
 import Local
+import MockKit
 @testable import Orchestrator
 import Providers
 import Testing
@@ -25,12 +26,15 @@ struct DroppedFactRunTests {
     final class Noting: Authorizer {
         let stub = StubAuthorizer()
         var notHeld: [[DecidedFact]] = []
+        /// The facts each request marks as chosen with nothing deciding them, by label.
+        var undecided: [[String]] = []
         var answerable: Set<AutofillField> { stub.answerable }
         var asked: [Authorization.Asked] { stub.asked }
         var releaseKey: Data? { stub.releaseKey }
         func choose(_ choice: ReleaseChoice) throws { try stub.choose(choice) }
         func authorize(_ request: AuthorizationRequest) async throws -> Release {
             notHeld.append(request.notHeld)
+            undecided.append(request.undecided.compactMap { request.commitment?.facts[$0].label })
             return try await stub.authorize(request)
         }
     }
@@ -100,6 +104,25 @@ struct DroppedFactRunTests {
                 #expect(noting.notHeld.isEmpty, "no approval was asked")
                 guard case .judged? = record.endState else { Issue.record("\(String(describing: record.endState))"); continue }
             }
+        }
+    }
+
+    @Test("Orchestrator: a size nobody named goes on to the approval, whose request marks it as chosen, and the run completes; named in the task, nothing is marked")
+    func orchestratorMarksWhatNobodyDecided() async throws {
+        var shop = try GroundKitTests.original("shop")
+        shop.host = "shirts.threshold.test"
+        let family = try GroundFamily.kit(shop, expect: GroundKitTests.expect(shop, KitTarget(lines: [KitLine(item: "plain-white-t-shirt", option: "M", quantity: 1)])))
+        for (facts, marked) in [([Self.written[0]], ["Size"]), (Self.written, [])] {
+            let noting = Noting()
+            let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: noting) { options in
+                (options.ground, options.family) = (Ground.standard.adding(family), family.name)
+                options.facts = .scripted(ScriptedDecidedWriter(fixtures: [AgentRunTests.task: DecidedTask(action: "buy", facts: facts)]))
+            }
+            defer { try? FileManager.default.removeItem(at: out) }
+            #expect(noting.undecided == [marked], "one approval, and its marks")
+            #expect(report.contains("marked on the sheet: \"Size\"") == !marked.isEmpty, "the report names it by label")
+            guard case .completed? = record.endState else { Issue.record("\(String(describing: record.endState))\n\(report)"); continue }
+            #expect(AgentRunTests.unexpected(report).isEmpty, "\(AgentRunTests.unexpected(report))")
         }
     }
 

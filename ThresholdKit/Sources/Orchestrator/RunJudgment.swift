@@ -240,6 +240,13 @@ final class RunJudgment {
     /// carries to the phone's sheet (track C; the person's yes to C2's sheet question, 2026-12-18):
     /// the person approves knowing each. Empty without the rule and before the signal.
     private(set) var notHeld: [DecidedFact] = []
+    /// The places of the signal's chosen facts nobody decided (milestone 9, C3; `Undecided`), where
+    /// the rule held: the handoff carries them to the phone's sheet, which marks each. Empty without
+    /// the rule, before the signal, and at a site whose record Threshold doesn't hold.
+    private(set) var undecided: [Int] = []
+    /// Finds them, from the rule's pairs, the decided facts and what the site holds: set where the
+    /// site's own record says what else it offered.
+    var findsUndecided: (@MainActor ([RuleCheck.Pair], [DecidedFact], [Fact]) -> [Int])?
     /// On an outlined site (milestone 8, C6), what Threshold's handlers decided on its pages, by
     /// the local layer, by code or by the person on the phone: the judge is told these with the
     /// brief, which, written by code, names none of them.
@@ -437,6 +444,7 @@ final class RunJudgment {
                                                       picks: rule!.picks(), pairer: counted)
                 ruled = check
                 notHeld = rule!.notHeld(check)
+                if check.holds { undecided = findsUndecided?(check.pairs, rule!.decided, held) ?? [] }
                 decision = check.holds ? .goOn
                     : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: rule!.failed(check)))
             } catch {
@@ -466,6 +474,8 @@ final class RunJudgment {
                      + (ruled.notOnPage.map { marked in ", \(marked.count) needed and not on the site's page, every held fact paired or site-set ("
                          + marked.map { index in "\"\(rule.flatMap { $0.decided.indices.contains(index) ? $0.decided[index].label : nil } ?? "")\"" }.joined(separator: ", ") + ")" } ?? "") + "; "
                      + (ruled.failure.map(RunRule.said) ?? "it holds")
+                     + (undecided.isEmpty ? "" : "; chosen with nothing deciding it, marked on the sheet: "
+                         + undecided.compactMap { place in signal.map { "\"\($0.commitment.facts[place].label)\"" } }.joined(separator: ", "))
                      + (rule.map { $0.leftOut > 0 ? "; \($0.leftOut) more, on a text's words, the rule doesn't check" : "" } ?? ""))
             if let unheld = rule?.unheld(ruled), !unheld.isEmpty {
                 run.note("     decided, and nothing held the site to \(unheld.count == 1 ? "it" : "them"): " + unheld.joined(separator: "; "))

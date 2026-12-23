@@ -925,6 +925,13 @@ public enum Orchestrator {
                     judgment?.rule = RunRule(decided: held.facts, needed: Set(held.facts.indices), pairer: ScriptedPairer(), site: endpoint.kit?.spec, leftOut: held.leftOut)
                 }
                 if let showtimes { judgment?.holdsPicks = { showtimes.holdsPicks($0) } }
+                // What nobody decided, for the sheet's marks (milestone 9, C3): from the site's own
+                // record, whatever kind of site it is, and never what the person picked on the phone.
+                if let kit = endpoint.kit {
+                    judgment?.findsUndecided = { [showtimes] pairs, decided, held in
+                        Undecided.places(in: held, pairs: pairs, decided: decided, picked: showtimes?.pickedFacts(in: held) ?? [], spec: kit.spec, calendar: kit.calendar)
+                    }
+                }
             }
             // On an outlined site what the handlers decide goes to the judge with the brief (C6):
             // a brief by code names none of it. The count is Threshold's (the tickets, by the local
@@ -1214,7 +1221,7 @@ public enum Orchestrator {
                         outline?.close()
                         let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: checkout, signal: atSignal, endpoint: endpoint,
                                                      claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition,
-                                                     notHeld: judgment?.notHeld ?? [])
+                                                     notHeld: judgment?.notHeld ?? [], undecided: judgment?.undecided ?? [])
                         handoff = started
                         // The lines the judge was told on the outline, screened against the release
                         // as it's approved (C6): none of its values may be in them.
