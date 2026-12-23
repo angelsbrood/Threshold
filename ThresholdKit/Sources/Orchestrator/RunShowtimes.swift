@@ -168,7 +168,11 @@ final class RunShowtimes {
             return .answer(question, words)
         }
         if let id = item(named: words, in: spec), let item = spec.item(id) { return .item(item) }
-        return spec.items.first { item in item.option.map { Set(choice.options).isSubset(of: $0.values) } ?? false }.map { .option($0, words) }
+        // Two items may offer the same words under questions of their own ("Size", "Fit"): the
+        // page's legend says which, as it does for a form's questions.
+        let offering = spec.items.compactMap { item in item.option.flatMap { Set(choice.options).isSubset(of: $0.values) ? (item: item, label: Rule.folded($0.label)) : nil } }
+        let own = offering.first { $0.label == Rule.folded(choice.heading) } ?? (Set(offering.map(\.label)).count == 1 ? offering[0] : nil)
+        return own.map { .option($0.item, words) }
     }
 
     private static func sameKind(_ a: KitOffered, _ b: KitOffered) -> Bool {
@@ -221,7 +225,7 @@ final class RunShowtimes {
         if services.count == choice.options.count, Set(services.map(\.service.id)).count == services.count {
             return services.map { SiteRows.row($0.service, of: $0.item, spec: spec, calendar: site.calendar) }
         }
-        guard let question = spec.questions.first(where: { $0.style == .choice && $0.choices == choice.options }) else { return nil }
+        guard let question = OfferedCheck.question(choice, spec: spec) else { return nil }
         return choice.options.map { ChoiceOption(id: answerID(question.id, $0), name: $0, host: spec.host) }
     }
 
@@ -254,7 +258,7 @@ final class RunShowtimes {
            let item = spec.items.first(where: { spec.path(.item, item: $0.id) == target }) {
             return item.id
         }
-        if let question = spec.questions.first(where: { $0.style == .choice && $0.choices == choice.options }) {
+        if let question = OfferedCheck.question(choice, spec: spec) {
             return answerID(question.id, choice.options[index])
         }
         return item(named: choice.options[index], in: spec)

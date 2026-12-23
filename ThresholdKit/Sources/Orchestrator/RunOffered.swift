@@ -176,7 +176,19 @@ final class OfferedCheck {
             if let item = spec.items.first(where: { spec.path(.item, item: $0.id) == target }) { return .item(item) }
             if let found = service(target, spec: spec) { return .service(found.item, found.service) }
         }
-        return spec.questions.first { $0.style == .choice && $0.choices == choice.options }.map { .answer($0, choice.options[place]) }
+        return question(choice, spec: spec).map { .answer($0, choice.options[place]) }
+    }
+
+    /// The form question a choice is of (the planner, 2026-12-23): the one with these choices. Where
+    /// the page's legend is a question's own label, by equality with the site's data after folding,
+    /// it's that question or none: a form may ask yes or no twice, and the options one question has
+    /// left may be all of another's. Nil for none or several: no record names the choice, and it
+    /// goes on in the page's words.
+    static func question(_ choice: OutlineHandlers.Choice, spec: KitSpec) -> KitQuestion? {
+        let legend = Rule.folded(choice.heading)
+        let labelled = spec.questions.filter { $0.style == .choice && Rule.folded($0.label) == legend }
+        let asking = (labelled.isEmpty ? spec.questions : labelled).filter { $0.style == .choice && $0.choices == choice.options }
+        return asking.count == 1 ? asking[0] : nil
     }
 
     /// The item and service a link to a service's times is for.
