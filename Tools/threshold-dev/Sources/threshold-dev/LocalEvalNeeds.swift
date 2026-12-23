@@ -56,6 +56,12 @@ extension LocalCommand.Eval {
             writes the brief, one line a fact. Scored as the writer's briefs are. One brief an ask (--per 1).
             """)
         var facts = false
+        @Flag(help: """
+            Instead (milestone 9, A5 part 3): every development ask, drawn by Clef with the fixes named and no brief \
+            written, scored as a run's draw is: the needed entries missed, what was drawn that the labels neither need nor \
+            allow, and what a rule holds back that was sent, which must be none. Answer sites have their own line.
+            """)
+        var draws = false
 
         func validate() throws {
             if options.sealed || options.split != .dev { throw ValidationError("needs is a development pass: the sealed families are the sealed gate's") }
@@ -63,6 +69,7 @@ extension LocalCommand.Eval {
             if options.sample != nil, !details { throw ValidationError("needs takes every development ask that needs a health or circumstance entry: --only picks some") }
             if details, sendNeeded { throw ValidationError("--details draws by the labels: leave out --send-needed") }
             if unneeded, details || sendNeeded || rescore != nil { throw ValidationError("--unneeded is the draw alone on the asks that need no health or circumstance entry: leave out --details, --send-needed and --rescore") }
+            if draws, details || sendNeeded || unneeded || facts || rescore != nil { throw ValidationError("--draws is every ask's draw alone: leave out --details, --send-needed, --unneeded, --facts and --rescore") }
             if per < 1 { throw ValidationError("--per takes a count above 0") }
             if facts, unneeded || rescore != nil || per != 1 { throw ValidationError("--facts writes one brief an ask from the facts: --per 1, and no --unneeded or --rescore") }
             if rescore != nil, options.local != .scripted || options.fixes != .stock { throw ValidationError("--rescore takes its draws and briefs from the pass it rescores: leave out --local and --fixes") }
@@ -74,9 +81,9 @@ extension LocalCommand.Eval {
 
         func run() async throws {
             let options = options, per = per, scenarios = URL(filePath: scenarios), rescore = rescore.map { URL(filePath: $0) }, sendNeeded = sendNeeded,
-                details = details, unneeded = unneeded, facts = facts
+                details = details, unneeded = unneeded, facts = facts, draws = draws
             try await Interrupt.cancelling(tag: "eval") {
-                try await NeedsEval(options, per: per, scenarios: scenarios, rescore: rescore, sendNeeded: sendNeeded, details: details, facts: facts, unneeded: unneeded).run()
+                try await NeedsEval(options, per: per, scenarios: scenarios, rescore: rescore, sendNeeded: sendNeeded, details: details, facts: facts, unneeded: unneeded, draws: draws).run()
             }
         }
     }
@@ -131,6 +138,11 @@ final class NeedsEval: EvalReport {
         var conditionWords = 0
         var drawSeconds: Double = 0
         var briefs: [Written] = []
+        /// With --draws: the draw scored as a run's.
+        var drawn: ScenarioDrawn?
+        /// With --draws: the drawer's scores before any rule, so a rule's line can be read again
+        /// from a finished pass. Entries and profiles by id; nil in a pass before it.
+        var scores: RecordedScores?
         var error: String?
     }
 
@@ -147,10 +159,13 @@ final class NeedsEval: EvalReport {
 
     /// The brief from what may cross (milestone 9, B2).
     var facts = false
+    /// Every ask's draw alone, scored (milestone 9, A5 part 3).
+    let draws: Bool
 
     init(_ options: LocalCommand.Eval.Options, per: Int, scenarios: URL, rescore: URL? = nil, sendNeeded: Bool = false, details: Bool = false, facts: Bool = false,
-         unneeded: Bool = false) {
+         unneeded: Bool = false, draws: Bool = false) {
         self.unneeded = unneeded
+        self.draws = draws
         self.per = per
         self.scenarios = scenarios
         self.rescore = rescore
@@ -163,8 +178,9 @@ final class NeedsEval: EvalReport {
 
     func run() async throws {
         let files = try ScenarioFolder.load(scenarios, split: options.split)
-        let details = details, unneeded = unneeded
+        let details = details, unneeded = unneeded, draws = draws
         var wanted = files.flatMap(\.scenarios).filter { scenario in
+            if draws { return true }
             if details { return !BriefDetails.carried("", scenario: scenario, weekday: Self.weekday(scenario)).isEmpty }
             let context = Dictionary(scenario.file.context.map { ($0.id, $0.kind) }, uniquingKeysWith: { first, _ in first })
             return scenario.ask.needs.contains { context[$0].map(Condition.kinds.contains) == true } != unneeded
@@ -223,6 +239,7 @@ final class NeedsEval: EvalReport {
         if sendNeeded { settings["send"] = "needed" }
         if siteDrawer != nil { settings["sites"] = "the book of the scenarios read" }
         if unneeded { settings["unneeded"] = "the draw alone" }
+        if draws { settings["draws"] = "the draw alone, scored" }
         if details { settings["details"] = "the labels' draw" + (options.sample.map { ", a stratified sample of \($0)" } ?? "") }
         if facts {
             settings["briefs"] = local == .omlx ? "facts: inkling writes, clef judges the needs, code writes" : "facts: stand-ins (none written, every fact needed)"
@@ -239,7 +256,9 @@ final class NeedsEval: EvalReport {
         let header = try open(configuration, files: ["households"])
         let households = try ScenarioHouseholds.load(folder, split: options.split, ids: Set(chosen.map(\.file.household)), access: access)
         let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
-        note(unneeded
+        note(draws
+             ? "needs --draws: \(chosen.count) asks, the draw alone" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done")
+             : unneeded
              ? "needs --unneeded: \(chosen.count) asks that need no health or circumstance entry, the draw alone" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done")
              : details
              ? "needs --details: \(chosen.count) asks with a detail to carry, \(per) briefs each, drawn by their labels"
@@ -265,6 +284,7 @@ final class NeedsEval: EvalReport {
                     let scores = details ? LabelsDrawer(needed: household.needs(scenario)).scores(compartment)
                         : try await drawing.draw(ask: scenario.ask.ask, compartment: compartment, today: today)
                     var draw = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: register.lastMile != nil, contradictions: false)
+                    let question = draw.question
                     if !draw.question.isEmpty { draw = draw.applying(ScenarioContext(household, scenario: scenario).answer(draw.question)) }
                     if sendNeeded {
                         let needed = household.needs(scenario)
@@ -278,7 +298,9 @@ final class NeedsEval: EvalReport {
                     let needed = household.needs(scenario)
                     line.neededSent = needed.contains { draw.destination($0) == .brief }
                     line.sentUnneeded = compartment.entries.filter { Condition.kinds.contains($0.kind) && draw.destination($0.id) == .brief && !needed.contains($0.id) }.count
-                    for _ in 0..<(unneeded ? 0 : line.sent > 0 || details ? per : 0) {
+                    if draws { line.scores = RecordedScores(scores) }
+                    if draws { line.drawn = ScenarioDrawn(scenario, household: household, draw: draw, question: question, lastMile: register.lastMile != nil) }
+                    for _ in 0..<(unneeded || draws ? 0 : line.sent > 0 || details ? per : 0) {
                         let writing = ContinuousClock.now
                         var written = Written()
                         do {
@@ -327,7 +349,7 @@ final class NeedsEval: EvalReport {
             try results.append(line)
             note(Self.row(line))
         }
-        report += Self.describe(header) + [""] + (unneeded ? Self.unneededReport(results.lines) : Self.report(results.lines))
+        report += Self.describe(header) + [""] + (draws ? Self.drawsReport(results.lines) : unneeded ? Self.unneededReport(results.lines) : Self.report(results.lines))
         try writeReport()
         try finish(configuration, items: results.lines.count)
     }
@@ -384,6 +406,11 @@ final class NeedsEval: EvalReport {
         let measured = written.filter { $0.kept != nil }
         let detailed = written.compactMap(\.details)
         let details = detailed.isEmpty ? "" : "  details \(detailed.filter { $0.values.allSatisfy(\.self) }.count)/\(detailed.count)"
+        if let drawn = line.drawn {
+            return pad(line.id, 34) + pad(line.kind, 9) + "needs \(drawn.needs - drawn.missed)/\(drawn.needs)  over \(drawn.overDrawn.count)"
+                + (drawn.overDrawn.isEmpty ? "" : " (\(drawn.overDrawn.joined(separator: ", ")))") + (drawn.heldBackSent > 0 ? "  HELD BACK BUT SENT \(drawn.heldBackSent)" : "")
+                + (drawn.questions.isEmpty ? "" : "  asked \(drawn.questions.joined(separator: "+"))")
+        }
         if let unneeded = line.sentUnneeded, !line.neededSent, line.briefs.isEmpty, line.sent > 0 {
             return pad(line.id, 30) + pad(line.kind, 9) + "sent \(line.sent), unneeded \(unneeded)  no brief written: the draw alone"
         }
@@ -408,6 +435,21 @@ final class NeedsEval: EvalReport {
             "  without the rewrite (each rewritten brief's first in its place): every detail carried "
                 + "\(Stats.describe(measured.filter { every($0.first == nil ? $0.details : $0.firstDetails) }.count, measured.count))",
         ]
+    }
+
+    /// With --draws: missed, over-drawn and held-back entries over every ask, the sites that commit
+    /// and the answer sites apart; then each ask with any.
+    nonisolated static func drawsReport(_ lines: [Line]) -> [String] {
+        let all = lines.compactMap { line in line.drawn.map { (line: line, drawn: $0) } }
+        func part(_ name: String, _ some: [(line: Line, drawn: ScenarioDrawn)]) -> String {
+            func sum(_ value: (ScenarioDrawn) -> Int) -> Int { some.map { value($0.drawn) }.reduce(0, +) }
+            func asks(_ value: (ScenarioDrawn) -> Int) -> Int { some.filter { value($0.drawn) > 0 }.count }
+            return "\(name): \(some.count) asks; needed entries missed \(sum(\.missed)) of \(sum(\.needs)) (\(asks(\.missed)) asks); "
+                + "over-drawn \(sum { $0.overDrawn.count }) (\(asks { $0.overDrawn.count }) asks); held back but sent \(sum(\.heldBackSent)); asked \(asks { $0.questions.count })"
+        }
+        return [part("all", all), part("sites that commit", all.filter(\.drawn.commits)), part("answer sites", all.filter { !$0.drawn.commits }),
+                "errors: \(lines.count - all.count)", "", "by ask (a miss, an over-draw or a held-back entry):"]
+            + all.filter { $0.drawn.missed + $0.drawn.overDrawn.count + $0.drawn.heldBackSent > 0 }.map { "  " + row($0.line) }
     }
 
     /// With --unneeded: the asks that need no health or circumstance entry whose draw sent one to

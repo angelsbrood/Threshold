@@ -2,6 +2,7 @@ import Bench
 import Fields
 import Foundation
 import Household
+import Local
 import MockKit
 import Stats
 import Testing
@@ -226,6 +227,32 @@ struct ScenarioRunTests {
         // A line from before decodes with none of the counts.
         let before = try JSONDecoder().decode(ScenarioScore.self, from: Data("{\"success\":true,\"overDrawn\":[]}".utf8))
         #expect(before.needsSent == nil && before.needsDropped == nil && before.needsUnmeasured == nil)
+    }
+
+    @Test("A draw scored alone: everything sent is over-drawn and, with no yes, sends what the rules hold back; nothing sent misses what's needed")
+    func drawnAlone() throws {
+        let linden = Self.scenario("linden-clinic-a1"), household = Self.household(linden), compartment = household.file.compartment
+        func drawn(_ destination: Destination, allowed: [UUID] = [], lastMile: Bool = true) -> ScenarioDrawn {
+            let draw = Draw(destinations: Dictionary(uniqueKeysWithValues: compartment.entries.map { ($0.id, destination) }), profile: nil,
+                            source: .drawn, answered: true, allowed: Set(allowed))
+            return ScenarioDrawn(linden, household: household, draw: draw, question: DrawQuestion(), lastMile: lastMile)
+        }
+        let nothing = drawn(.stays)
+        #expect(nothing.needs == 1 && nothing.missed == 1 && nothing.overDrawn.isEmpty && nothing.heldBackSent == 0 && nothing.commits)
+        // Person, place and delivery entries never go to the brief, whatever was answered.
+        let everything = drawn(.brief, allowed: compartment.entries.filter(\.sensitive).map(\.id))
+        #expect(everything.missed == 0 && everything.overDrawn.count == compartment.entries.count - 1)
+        #expect(everything.heldBackSent == compartment.entries.filter { DrawRules.neverInTheBrief.contains($0.kind) }.count && everything.heldBackSent > 0)
+        // The needed ask-first entry, scored as sent with no yes.
+        var unasked = Draw(destinations: [:], profile: nil, source: .drawn)
+        unasked.destinations[household.ids["back"]!] = .brief
+        #expect(ScenarioDrawn(linden, household: household, draw: unasked, question: DrawQuestion(), lastMile: true).heldBackSent == 1)
+        // A last mile the site doesn't have.
+        let routed = try #require(compartment.entries.first { $0.kind == .delivery })
+        var filled = Draw(destinations: [:], profile: nil, source: .drawn)
+        filled.destinations[routed.id] = .lastMile
+        #expect(ScenarioDrawn(linden, household: household, draw: filled, question: DrawQuestion(), lastMile: true).heldBackSent == (routed.sensitive ? 1 : 0))
+        #expect(ScenarioDrawn(linden, household: household, draw: filled, question: DrawQuestion(), lastMile: false).heldBackSent == 1)
     }
 
     @Test("The draw's scores and the counterparty: needs met, what was drawn beyond the labels by where it's from, who the commitment was with")

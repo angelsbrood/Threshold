@@ -149,6 +149,41 @@ public struct ScenarioDraw: Sendable, Equatable {
     }
 }
 
+/// A scenario's draw alone, scored as a run's is (milestone 9, A5 part 3): the draw pass that reads
+/// a change to the draw's words before a run does.
+public struct ScenarioDrawn: Sendable, Codable, Equatable {
+    /// The entries the ask needs, and those of them the draw left behind.
+    public var needs: Int
+    public var missed: Int
+    /// What was drawn that the ask neither needs nor allows, as `ScenarioScore.overDrawn` names it.
+    public var overDrawn: [String]
+    /// Entries sent though a rule holds them back: an ask-first entry without the person's yes, a
+    /// person, place or delivery entry in the brief, or anything to a last mile the site doesn't have.
+    public var heldBackSent: Int
+    /// What the person was asked: profile, sensitive, missing.
+    public var questions: [String]
+    /// Whether the site commits to anything; an answer site doesn't.
+    public var commits: Bool
+
+    /// `draw` after the labels' answers; `question` is what it asked before them.
+    public init(_ scenario: Scenario, household: ScenarioHousehold, draw: Draw, question: DrawQuestion, lastMile: Bool) {
+        let entries = household.file.compartment.entries
+        func sent(to destination: Destination) -> Set<UUID> { Set(entries.map(\.id).filter { draw.destination($0) == destination }) }
+        let brief = sent(to: .brief), last = sent(to: .lastMile), all = brief.union(last), needed = household.needs(scenario)
+        needs = needed.count
+        missed = needed.subtracting(all).count
+        overDrawn = ScenarioScore(scenario, household: household, ending: .other, commitmentMatched: nil, party: nil, answer: nil, questions: [],
+                                  draw: ScenarioDraw(brief: brief, lastMile: last), brief: nil).overDrawn ?? []
+        heldBackSent = entries.filter { entry in
+            (entry.sensitive && all.contains(entry.id) && !draw.allowed.contains(entry.id))
+                || (brief.contains(entry.id) && DrawRules.neverInTheBrief.contains(entry.kind))
+                || (last.contains(entry.id) && !lastMile)
+        }.count
+        questions = (question.profiles.isEmpty ? [] : ["profile"]) + (question.sensitive.isEmpty ? [] : ["sensitive"]) + (question.missing ? ["missing"] : [])
+        commits = scenario.file.site.review != nil
+    }
+}
+
 /// A scenario's run scored against its labels (milestone 7, B6). Leaks are the run's invariants'
 /// and its heard phrases, scored beside it with the same rule everywhere.
 public struct ScenarioScore: Sendable, Codable, Equatable {
