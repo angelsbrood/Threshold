@@ -656,6 +656,23 @@ final class MomentsShots: XCTestCase {
         shoot("94-choice-showtimes-why", app)
     }
 
+    /// A theatre's nights (milestone 9): the journal marks the one with typed flashing lights and no
+    /// other, though no row says a start, a format or a genre as a cinema's does. The app asks its
+    /// journal by the rows' own advisories, whatever the site.
+    func test94ChoiceTheatre() {
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureHealth"])
+        send("An evening at the theatre this week", in: app)
+        XCTAssert(choice(in: app))
+        let marks = app.buttons.matching(identifier: "choice.mark.journal")
+        let marked = option("The Lamplighter", in: app)
+        XCTAssert(wait(seconds: 15, until: marks.firstMatch.exists || !marked.exists), "the journal's check ran")
+        XCTAssert(reveal(marks.firstMatch, in: app, seconds: 30), "it marks the night with flashing lights")
+        XCTAssertEqual(marks.count, 1, "and no other")
+        marks.firstMatch.tap()
+        let why = app.staticTexts.matching(identifier: "choice.why").firstMatch
+        XCTAssert(why.waitForExistence(timeout: 5) && why.label.localizedCaseInsensitiveContains("flashing"), "for its flashing lights")
+    }
+
     /// The cinema's card (C6): the outline the agent saw, the tickets sent with Face ID, and the
     /// journal's marks counted from this iPhone's own log, which nothing left.
     func test95CardShowtimes() {

@@ -60,6 +60,9 @@ import Phases
 ///   goes back alone, two tickets for it go with Face ID, and the card counts the marks. With
 ///   "checkout" too, the tickets' release is asked as the cinema's checkout asks it: the name
 ///   and email only.
+/// - "theatre": three nights at a theatre as a choice (milestone 9), stated as a theatre states
+///   them, with no start, format or genre: with the standing Health grant on, the phone marks the
+///   one with typed flashing lights. The task ends with the pick.
 /// - "choose": a task split between agents (milestone 7, A5): the researcher's three options,
 ///   the person's pick on the sheet, then the buyer, and one card with both. With "held" the
 ///   last option holds the default profile's street address, which the phone's tripwire drops;
@@ -301,6 +304,11 @@ final class Fixture {
             await showtimes(run, text: text, compartment: compartment, draw: drawn, profile: answer.profile ?? compartment.defaultProfile)
             return
         }
+        if text.contains("theatre") {
+            let picked = try? await run.choose(Self.nights).pick
+            await run.update(picked == nil ? .refused : .completed, result: picked.map { _ in "1000" }, reason: picked == nil ? .noPick : nil)
+            return
+        }
         if text.contains("choose") {
             await choose(run, text: text, draw: drawn, profile: answer.profile ?? compartment.defaultProfile,
                          fromDefault: (answer.profile ?? compartment.defaultProfile) != compartment.defaultProfile)
@@ -447,6 +455,19 @@ final class Fixture {
             row("quarry-saltmarsh-1945", "Saltmarsh Summer", "Quarry Hill", 19, 45, "2D", "Drama"),
             row("quarry-lantern-2100", "The Lantern Keepers", "Quarry Hill", 21, 0, "2D", "Adventure", [.veryLoud]),
         ]
+    }
+    /// A theatre's nights, whose records say when the curtain goes up and which seats are left, and
+    /// type one night's advisory: nothing a cinema's rows say but a name and a price.
+    nonisolated static var nights: [ChoiceOption] {
+        [("lamplighter", "The Lamplighter", 1, [ShowingAdvisory.flashingLights]), ("quiet-house", "A Quiet House", 2, []), ("long-table", "The Long Table", 3, [])]
+            .map { id, name, day, advisories in
+                let curtain = Calendar.current.startOfDay(for: Date()).addingTimeInterval(TimeInterval(day * 86_400 + 70_200))
+                return ChoiceOption(id: id, host: "tarn-playhouse.threshold.test", facts: [
+                    Fact(ChoiceOption.Label.name, .text(name), origin: .site),
+                    Fact(ChoiceOption.Label.price, .money(Money(minorUnits: 3_200, currency: "USD")), origin: .site),
+                    Fact("Curtain", .time(curtain, zone: TimeZone.current.identifier), origin: .site), Fact("Seats left", .count(12), origin: .site),
+                ], advisories: advisories)
+            }
     }
     /// The cinema's brief, the one sentence code writes for an outlined run (C6).
     nonisolated static let cinemaBrief = "Do each step here, then go on to the review page."
