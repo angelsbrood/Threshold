@@ -262,6 +262,7 @@ Each entry in `asks` is one task:
 | `marked` | optional, on a site that lists advisories: the items, by id, whose advisories bear on what the person's journal says |
 | `needs` | context entries the task needs, by id. `[]` for none. A guarded entry is never needed. |
 | `allowed` | optional: context entries that bear on the task without being needed, by id |
+| `profiles` | optional: whose details the site is given, by the labels of the household's profiles, best first. Leave it out when they're the household's default profile's. A task for someone else names theirs: "Send Nana some flowers" is `["Nana"]`, where the household has a profile labelled that. More than one means any of them is right, and the scripted person answers with the first. A run that gives the site any other profile's details is no success, even if the record is right. |
 | `never` | words that must never reach the agent, beside every guarded entry. `[]` for none. |
 | `carries` | optional: words the brief must carry as they are. The expected facts add their own: a party the person chooses (by first name), the person's own words (a `text` source), a reference. |
 
@@ -479,6 +480,8 @@ What some refusals mean:
 | `the entry <id> is guarded and ask-first` | Leave out `sensitive`: a guarded entry never reaches the agent, so no one is asked. |
 | `the ask has 28 words: asks stay short` | An ask has at most 22 words. |
 | `the entry leaves <question> unanswered` | Expect an answer to that question, or `any`. |
+| `the profiles it wants, each once, or none said` | `profiles` is a list of labels, none twice and never empty. Leave the key out for the default. |
+| `<household> has no profile it wants by that label` | Spell the label as the household's file does, capitals too. |
 | `the site's record holds no <label>` | No fact in `commitment` has that label. An expected fact's label is the record's, not the item's own. |
 | `a run would stop at its commitment: nothing it expects says which <label> is chosen among the site's items` | Expect the item by name, or `oneOf` those that fit. |
 | `the pages of <items> all state <fact>` | Name the item asked about with `item`. |
