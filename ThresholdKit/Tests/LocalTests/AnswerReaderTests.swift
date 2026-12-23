@@ -8,10 +8,11 @@ import Testing
 struct AnswerReaderTests {
     static let page = Answer(host: "tidewell.threshold.test", subject: "Evening  swim", facts: [Fact("Lanes", .text("Two,\nfrom seven"), origin: .site), Fact("Price", .text("$4"), origin: .site)])
 
-    @Test("A page answers from the line, whatever the other two hold; under it the likelier of them says why not")
+    @Test("A page answers from a score of 0.59, whatever the other two hold; under it the likelier of them says why not")
     func read() {
         func page(_ answers: Double, _ another: Double, _ silent: Double) -> AnswerReading.Page { AnswerReading(answers: answers, another: another, silent: silent).page }
-        let line = AnswerSpec.line, under = line - 0.01, rest = 1 - under
+        // The line the fresh pages were read at.
+        let line = 0.59, under = 0.58, rest = 1 - under
         #expect(page(line, 1 - line, 0) == .answers && page(line, 0, 1 - line) == .answers && page(1, 0, 0) == .answers)
         #expect(page(under, rest, 0) == .another && page(under, 0, rest) == .silent)
         #expect(page(0.3, 0.35, 0.35) == .another && page(0, 0, 1) == .silent)
@@ -32,7 +33,7 @@ struct AnswerReaderTests {
         #expect(AnswerQuestion(ask: "Lanes?", page: Answer(host: "h", subject: "Swim", facts: [])).text == "Ask: Lanes?\nThe page: Swim")
         // The site's other pages by name, in its order; nothing when this is the only one.
         func beside(_ pages: [String]) -> String { AnswerQuestion(ask: "Lanes?", site: "Tidewell", page: Answer(host: "h", subject: "Swim", facts: []), pages: pages).text }
-        #expect(beside(["Early\nswim", "Swim", "Sauna"]) == "Ask: Lanes?\nThe site: Tidewell\nThe site's other pages: Early swim; Sauna\nThe page: Swim")
+        #expect(beside(["Sauna", "Swim", "Early\nswim"]) == "Ask: Lanes?\nThe site: Tidewell\nThe site's other pages: Sauna; Early swim\nThe page: Swim")
         #expect(beside(["Swim"]) == "Ask: Lanes?\nThe site: Tidewell\nThe page: Swim")
     }
 

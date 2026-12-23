@@ -33,6 +33,8 @@ struct AnswerSetTests {
                 }
             }
         }
+        // What each is scored on names them too.
+        #expect(cases.allSatisfy { $0.pages != nil && $0.question.pages == $0.pages })
         // The asks turned round: on both pages of a site, the other one answering.
         let apart = cases.filter { $0.group?.hasPrefix("new: ") == true }
         let turned = Dictionary(grouping: cases.filter { !asked.contains($0.ask) && !apart.contains($0) }, by: \.ask)
