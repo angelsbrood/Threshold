@@ -24,16 +24,16 @@ public enum Undecided {
     /// already holds the item to a decided fact.
     public static func places(in held: [Fact], pairs: [RuleCheck.Pair], decided: [DecidedFact], picked: Set<Int> = [], spec: KitSpec, calendar: KitCalendar) -> [Int] {
         let pairs = pairs.filter { $0.held != nil && $0.stands && decided.indices.contains($0.decided) && decided[$0.decided].source != .act }
-        let record = Record(spec: spec, calendar: calendar)
+        let record = SiteAnswers(spec: spec, calendar: calendar)
         // What the record takes from the item, the site or the action, which are no answer of a form.
-        let given = Set(spec.commitment.filter { !$0.sources.isEmpty && $0.sources.allSatisfy(Record.isGiven) }.compactMap(\.label))
+        let given = Set(spec.commitment.filter { !$0.sources.isEmpty && $0.sources.allSatisfy(SiteAnswers.isGiven) }.compactMap(\.label))
 
         /// Whether `answer`, the facts one answer puts in the record, is left open by what was decided
         /// about, and picked for, the facts at `places` it stands in for.
         func isLeft(_ answer: [Fact], for places: [Int]) -> Bool {
             answer.allSatisfy { fact in
                 places.filter { held[$0].label == fact.label }.allSatisfy { place in
-                    let alike = Record.alike(fact.value, held[place].value)
+                    let alike = SiteAnswers.alike(fact.value, held[place].value)
                     guard !picked.contains(place) else { return alike }
                     return pairs.filter { $0.held == place }.allSatisfy { pair in
                         let outcome = Rule.check(decided[pair.decided], against: fact.value)
@@ -46,51 +46,13 @@ public enum Undecided {
         return held.indices.filter { place in
             let fact = held[place]
             guard fact.origin == .chosen || fact.origin == .entered, !given.contains(fact.label), !picked.contains(place), fact.value != .count(1) else { return false }
-            // A basket's line is read alone; any other record is one choice's.
-            let beside = held.indices.filter { !spec.holdsLines || held[$0].group == fact.group }
+            let beside = record.beside(place, in: held)
             guard let answers = record.choices(for: beside.map { held[$0] }).first(where: { $0.contains { $0.contains { $0.label == fact.label } } }) else {
                 return !pairs.contains { $0.held == place && !$0.excludes }
             }
             return answers.contains { answer in
-                answer.contains { $0.label == fact.label && !Record.alike($0.value, fact.value) } && isLeft(answer, for: beside)
+                answer.contains { $0.label == fact.label && !SiteAnswers.alike($0.value, fact.value) } && isLeft(answer, for: beside)
             }
-        }
-    }
-
-    /// The site's record, read for the answers it offers.
-    private struct Record {
-        let spec: KitSpec
-        let calendar: KitCalendar
-
-        func facts(_ offered: KitOffered) -> [Fact] { spec.offered(offered, calendar: calendar) }
-
-        /// Each choice the site offers for the items `held` names (every item where it names none),
-        /// as its answers' facts.
-        func choices(for held: [Fact]) -> [[[Fact]]] {
-            func holds(_ offered: KitOffered) -> Bool {
-                let own = facts(offered)
-                return !own.isEmpty && own.allSatisfy { fact in held.contains { $0.label == fact.label && Self.alike(fact.value, $0.value) } }
-            }
-            let named = spec.items.filter { holds(.item($0)) }, items = named.isEmpty ? spec.items : named
-            let services = items.flatMap { item in (item.services ?? []).map { (item: item, service: $0) } }
-            let chosen = services.filter { holds(.service($0.item, $0.service)) }
-            let times = (chosen.isEmpty ? services : chosen).flatMap { item, service in
-                (item.hours.map { hours in calendar.times(hours, minutes: service.minutes).filter { !calendar.takenAlready($0, item: item.id, service: service.id, hours: hours) } }) ?? []
-            }
-            let offered: [[KitOffered]] = [services.map { .service($0.item, $0.service) }, items.flatMap { item in (item.option?.values ?? []).map { .option(item, $0) } },
-                                           times.map { .time($0) }, (spec.reasons?.reasons ?? []).map { .reason($0) }]
-                + spec.questions.map { question in (question.choices ?? []).map { .answer(question, $0) } }
-            return offered.map { $0.map(facts) }
-        }
-
-        /// Whether a source of the record's is the item, the site or the action.
-        static func isGiven(_ source: String) -> Bool {
-            source == "action" || source.hasPrefix("item.") || source.hasPrefix("site.") || ["line.name", "line.price", "lines.total"].contains(source)
-        }
-
-        /// Whether two values are one answer: a time stands as its start, as the record offers it.
-        static func alike(_ a: Fact.Value, _ b: Fact.Value) -> Bool {
-            if case .window(let from, _, _) = a, case .window(let other, _, _) = b { from == other } else { a == b }
         }
     }
 }

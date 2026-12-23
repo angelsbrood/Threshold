@@ -948,6 +948,9 @@ public enum Orchestrator {
                     judgment?.rule = RunRule(decided: held.facts, needed: Set(held.facts.indices), pairer: ScriptedPairer(), site: endpoint.kit?.spec, leftOut: held.leftOut)
                 }
                 if let showtimes { judgment?.holdsPicks = { showtimes.holdsPicks($0) } }
+                // What the site offers beside what its page holds, for the rule: an exact offer beats a
+                // match by meaning (milestone 9; the planner, 2026-12-23).
+                if let kit = endpoint.kit { judgment?.readsOffers = { SiteAnswers(spec: kit.spec, calendar: kit.calendar).offers(in: $0) } }
                 // What nobody decided, for the sheet's marks (milestone 9, C3): from the site's own
                 // record, whatever kind of site it is, and never what the person picked on the phone.
                 if let kit = endpoint.kit {

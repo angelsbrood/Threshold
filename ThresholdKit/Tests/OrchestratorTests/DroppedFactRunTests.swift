@@ -126,6 +126,24 @@ struct DroppedFactRunTests {
         }
     }
 
+    @Test("Orchestrator: a size the site offers in the person's own words, with another in the basket, stops the run at the signal by code, before the phone is asked")
+    func orchestratorStopsWhereTheSiteOffersTheDecidedWords() async throws {
+        var shop = try GroundKitTests.original("shop")
+        shop.host = "shirts.threshold.test"
+        let family = try GroundFamily.kit(shop, expect: GroundKitTests.expect(shop, KitTarget(lines: [KitLine(item: "plain-white-t-shirt", option: "M", quantity: 1)])))
+        let task = "Buy a plain white t-shirt, size L", noting = Noting()
+        let size = WrittenFact(label: "Size", relation: .equal, type: .text, value: "L")
+        let (record, _, out) = try await AgentRunTests.run("L·–·S", authorizer: noting) { options in
+            (options.ground, options.family, options.task) = (Ground.standard.adding(family), family.name, task)
+            options.facts = .scripted(ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "buy", facts: [Self.written[0], size])]))
+        }
+        defer { try? FileManager.default.removeItem(at: out) }
+        let check = try #require(try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl")).compactMap(\.rule).last, "the rule acted at the signal")
+        #expect(check.failure == .decided(index: 1, label: "Size", relation: .equal, paired: true))
+        #expect(check.pairs.filter(\.offered).map(\.decided) == [1] && check.pairs[1].same == nil, "by the site's own record, no judgment asked")
+        #expect(noting.undecided.isEmpty && record.footprint?.stop == Footprint.Stop(label: "Size", relation: .equal))
+    }
+
     @Test("Orchestrator: the writer's fact grounding drops reaches the rule at the signal, which can't hold, naming its label and type; without it the rule holds")
     func orchestratorStopsTheRuleOnADroppedFact() async throws {
         let plain = try await Self.run(Self.written)

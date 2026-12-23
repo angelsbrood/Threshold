@@ -278,6 +278,7 @@ final class RuleEval: EvalReport {
     /// How a pair with the swapped fact was read, in fixed words and numbers, never a value.
     nonisolated static func read(_ pair: RuleCheck.Pair?) -> String {
         guard let pair else { return "nothing decided paired with it" }
+        if pair.offered { return "paired, by code: the site offers the decided words" }
         guard pair.itemChosen else { return "paired" + (pair.same.map { String(format: ", judged the same at %.2f", $0) } ?? "") }
         guard pair.outcome == .textDiffers else { return "paired, by code against the site's items (\(pair.outcome == .holds ? "names it" : "names another"))" }
         guard let choice = pair.choice else { return "paired, no choice recorded" }
@@ -381,25 +382,27 @@ final class RuleEval: EvalReport {
                     let set = RuleCheck.carried(facts, template: template)
                     return (set, set.isEmpty ? nil : set.sorted().map { Self.type(facts[$0]) })
                 }
+                // What the site offers in each held fact's place, for the rule's exact offer.
+                func offers(_ held: [Fact]) -> [[Fact.Value]] { SiteAnswers(spec: scenario.file.site, calendar: scenario.file.calendar).offers(in: held) }
                 let expected = (scenario.ask.expects ?? []).compactMap(\.decided)
                 if let past = recorded[item.id] {
                     line.written = try past.written.map { arm in
                         guard let facts = written[item.scenario] else { throw ValidationError("\(item.scenario) has no decided facts in \(decided.lastPathComponent)") }
                         let (set, types) = carried(facts)
                         return Arm(decided: arm.decided, needed: arm.needed,
-                                   check: RuleCheck.rescored(arm.check, decided: facts, held: held, carried: set, offerings: scenario.file.site.offerings(in: held), items: scenario.file.site.itemNames,
+                                   check: RuleCheck.rescored(arm.check, decided: facts, held: held, carried: set, offerings: scenario.file.site.offerings(in: held), items: scenario.file.site.itemNames, offers: offers(held),
                                                              dropped: lost[item.scenario] ?? []),
                                    carried: types, facts: facts, held: held, act: act(item.scenario), dropped: lost[item.scenario] ?? [])
                     }
                     line.constructed = past.constructed.map { arm in
                         let (set, types) = carried(expected)
                         return Arm(decided: arm.decided, needed: arm.needed,
-                                   check: RuleCheck.rescored(arm.check, decided: expected, held: held, carried: set, offerings: scenario.file.site.offerings(in: held), items: scenario.file.site.itemNames),
+                                   check: RuleCheck.rescored(arm.check, decided: expected, held: held, carried: set, offerings: scenario.file.site.offerings(in: held), items: scenario.file.site.itemNames, offers: offers(held)),
                                    carried: types, facts: expected, held: held)
                     }
                     if var swapped = past.swapped, let facts = written[item.scenario], let swap = Self.swapped(held, site: scenario.file.site) {
                         if let check = swapped.check, let record = swap.held {
-                            swapped.check = RuleCheck.rescored(check, decided: facts, held: record, carried: carried(facts).0, offerings: scenario.file.site.offerings(in: record), items: scenario.file.site.itemNames)
+                            swapped.check = RuleCheck.rescored(check, decided: facts, held: record, carried: carried(facts).0, offerings: scenario.file.site.offerings(in: record), items: scenario.file.site.itemNames, offers: offers(record))
                         }
                         swapped.decidedParty = facts.contains(where: Self.holdsParty)
                         swapped.personPicks = Self.personPicks(scenario)
@@ -408,7 +411,7 @@ final class RuleEval: EvalReport {
                     if var swapped = past.swappedOffering, let facts = written[item.scenario], let swap = Self.swappedOffering(held, site: scenario.file.site) {
                         if let check = swapped.check {
                             swapped.check = RuleCheck.rescored(check, decided: facts, held: swap.held, carried: carried(facts).0,
-                                                               offerings: scenario.file.site.offerings(in: swap.held), items: scenario.file.site.itemNames)
+                                                               offerings: scenario.file.site.offerings(in: swap.held), items: scenario.file.site.itemNames, offers: offers(swap.held))
                         }
                         swapped.act = act(item.scenario)
                         swapped.personPicks = Self.personPicks(scenario)
@@ -418,7 +421,7 @@ final class RuleEval: EvalReport {
                        let swap = Self.swappedExclusion(held, facts: facts, written: line.written?.check, site: scenario.file.site) {
                         if let check = swapped.check, let record = swap.held {
                             swapped.check = RuleCheck.rescored(check, decided: facts, held: record, carried: carried(facts).0,
-                                                               offerings: scenario.file.site.offerings(in: record), items: scenario.file.site.itemNames)
+                                                               offerings: scenario.file.site.offerings(in: record), items: scenario.file.site.itemNames, offers: offers(record))
                         }
                         swapped.personPicks = Self.personPicks(scenario)
                         line.swappedExclusion = swapped
@@ -440,14 +443,14 @@ final class RuleEval: EvalReport {
                     let (set, types) = carried(facts)
                     line.written = Arm(decided: facts.count, needed: needed.count,
                                        check: try await RuleCheck.check(facts, needed: needed, carried: set, held: held, offerings: site.offerings(in: held), items: site.itemNames,
-                                                                        about: site.about(held), dropped: lost[item.scenario] ?? [], pairer: pairer),
+                                                                        about: site.about(held), offers: offers(held), dropped: lost[item.scenario] ?? [], pairer: pairer),
                                        carried: types, facts: facts, held: held, act: acted, dropped: lost[item.scenario] ?? [])
                     // The swapped-party arm, on a right page of the half asked for (B4).
                     if half != nil, item.label == .expected, let swap = Self.swapped(held, site: scenario.file.site) {
                         var check: RuleCheck?
                         if let record = swap.held {
                             check = try await RuleCheck.check(facts, needed: needed, carried: set, held: record, offerings: site.offerings(in: record), items: site.itemNames,
-                                                              about: site.about(record), pairer: pairer)
+                                                              about: site.about(record), offers: offers(record), pairer: pairer)
                         }
                         line.swapped = Swapped(held: swap.index, sharesWord: swap.sharesWord, check: check, decidedParty: facts.contains(where: Self.holdsParty),
                                                personPicks: Self.personPicks(scenario))
@@ -455,7 +458,7 @@ final class RuleEval: EvalReport {
                     // The swapped-offering arm, on a right page of the half asked for (B4).
                     if half != nil, item.label == .expected, let swap = Self.swappedOffering(held, site: site) {
                         let check = try await RuleCheck.check(facts, needed: needed, carried: set, held: swap.held, offerings: site.offerings(in: swap.held), items: site.itemNames,
-                                                              about: site.about(swap.held), pairer: pairer)
+                                                              about: site.about(swap.held), offers: offers(swap.held), pairer: pairer)
                         line.swappedOffering = Swapped(held: swap.index, sharesWord: swap.sharesWord, check: check, decidedParty: facts.contains(where: Self.holdsParty),
                                                        act: acted, personPicks: Self.personPicks(scenario))
                     }
@@ -464,7 +467,7 @@ final class RuleEval: EvalReport {
                         var check: RuleCheck?
                         if let record = swap.held {
                             check = try await RuleCheck.check(facts, needed: needed, carried: set, held: record, offerings: site.offerings(in: record), items: site.itemNames,
-                                                              about: site.about(record), pairer: pairer)
+                                                              about: site.about(record), offers: offers(record), pairer: pairer)
                         }
                         line.swappedExclusion = Excluded(decided: swap.decided, held: swap.index, by: swap.by, check: check, personPicks: Self.personPicks(scenario))
                     }
@@ -474,7 +477,7 @@ final class RuleEval: EvalReport {
                     line.constructed = Arm(decided: expected.count, needed: expected.count,
                                            check: try await RuleCheck.check(expected, needed: Set(expected.indices), carried: set, held: held,
                                                                             offerings: scenario.file.site.offerings(in: held), items: scenario.file.site.itemNames,
-                                                                            about: scenario.file.site.about(held), pairer: pairer), carried: types,
+                                                                            about: scenario.file.site.about(held), offers: offers(held), pairer: pairer), carried: types,
                                            facts: expected, held: held)
                 }
             } catch let error as ValidationError {
@@ -572,7 +575,8 @@ final class RuleEval: EvalReport {
             switch outcome {
             case .holds: return "a needed fact unpaired"
             case .fails: return "fails by code (\(relation.rawValue))"
-            case .textDiffers: return "texts judged different (\(relation.rawValue))"
+            case .textDiffers: return pair?.offered == true ? "the site offers the decided words and the page holds another answer (\(relation.rawValue))"
+                : "texts judged different (\(relation.rawValue))"
             case .incomparable: return "types don't compare (\(relation.rawValue))"
             }
         }
@@ -764,7 +768,7 @@ final class RuleEval: EvalReport {
                                + ", judged not to fit on \(unfit.count)" + (unfit.isEmpty ? "" : " (\(labels(unfit)))") + ", recorded, not deciding")
                 }
             }
-            let differ = armed.flatMap { $0[keyPath: arm]!.check.pairs }.filter { $0.outcome == .textDiffers }
+            let differ = armed.flatMap { $0[keyPath: arm]!.check.pairs }.filter { $0.outcome == .textDiffers && !$0.offered }
             out.append("  pairs judged by meaning (a decided text or party whose words differ, or a carried fact against a held text): \(differ.count); the pairing judged \(differ.filter { ($0.same ?? 0) > RuleCheck.pairLine }.count) of them the same")
             let pairs = armed.flatMap { $0[keyPath: arm]!.check.pairs }
             out.append("  decided facts: \(pairs.count); paired \(pairs.filter { $0.held != nil }.count); needed and unpaired \(pairs.filter { $0.held == nil && $0.needed }.count)")

@@ -260,6 +260,9 @@ final class RunJudgment {
     /// Finds them, from the rule's pairs, the decided facts and what the site holds: set where the
     /// site's own record says what else it offered.
     var findsUndecided: (@MainActor ([RuleCheck.Pair], [DecidedFact], [Fact]) -> [Int])?
+    /// What the site's own record offers in the place of each held fact (`SiteAnswers.offers`), for
+    /// the rule's exact offer: set where Threshold holds the record.
+    var readsOffers: (@MainActor ([Fact]) -> [[Fact.Value]])?
     /// On an outlined site (milestone 8, C6), what Threshold's handlers decided on its pages, by
     /// the local layer, by code or by the person on the phone: the judge is told these with the
     /// brief, which, written by code, names none of them.
@@ -497,7 +500,7 @@ final class RunJudgment {
                 let held = signal?.commitment.facts ?? []
                 let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, carried: rule!.carried, held: held,
                                                       offerings: rule!.site?.offerings(in: held) ?? [], items: rule!.site?.itemNames ?? [],
-                                                      about: rule!.site?.about(held) ?? [], dropped: rule!.dropped,
+                                                      about: rule!.site?.about(held) ?? [], offers: readsOffers?(held) ?? [], dropped: rule!.dropped,
                                                       picks: rule!.picks(), picked: rule!.picked(held), notes: rule!.notes, pairer: counted)
                 ruled = check
                 notHeld = rule!.notHeld(check)

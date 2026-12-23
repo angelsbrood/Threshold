@@ -280,6 +280,111 @@ struct RuleCheckTests {
         #expect(small.pairs[0].outcome == .fails && small.pairs[0].same == nil && !small.holds)
     }
 
+    // MARK: - An exact offer beats a match by meaning (the planner, 2026-12-23)
+
+    /// Pairs by label, says every pair it's asked about is the same, and keeps which were asked.
+    final class Agreeing: Pairer, @unchecked Sendable {
+        private(set) var asked: [String] = []
+        var name: String { "agreeing" }
+        func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] {
+            decided.map { fact in held.map { Rule.folded($0.label) == Rule.folded(fact.label) || fact.source == .act ? 0.9 : 0 } + [0] }
+        }
+        func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] {
+            asked += pairs.map(\.decided.label)
+            return pairs.map { _ in 0.9 }
+        }
+    }
+
+    static let classes: [Fact.Value] = [.text("Bread basics"), .text("Sourdough day")]
+
+    /// `fact` against a page holding "Sourdough day" at a site offering `offers` there.
+    static func booked(_ fact: DecidedFact, offers: [Fact.Value] = classes, holding: Fact.Value = .text("Sourdough day"),
+                       offerings: Set<Int> = []) async throws -> (check: RuleCheck, asked: [String]) {
+        let pairer = Agreeing()
+        let check = try await RuleCheck.check([fact], needed: [0], held: [Fact("Class", holding, origin: .chosen)], offerings: offerings, offers: [offers], pairer: pairer)
+        return (check, pairer.asked)
+    }
+
+    @Test("The site offers the decided words and the page holds another answer: it fails there and no judgment is asked; with no such offer, the judgment decides as before")
+    func anExactOffer() async throws {
+        for words in ["Bread basics", "bread  BASICS"] {
+            let (check, asked) = try await Self.booked(DecidedFact("Class", .equal, [.text(words)], source: .ask))
+            #expect(check.failure == .decided(index: 0, label: "Class", relation: .equal, paired: true) && check.pairs[0].offered)
+            #expect(check.pairs[0].same == nil && asked.isEmpty, "nothing is asked of a model")
+        }
+        for (words, offers) in [("A bread class", Self.classes), ("Bread basics", []), ("Bread basics", [.text("Sourdough day")])] {
+            let (check, asked) = try await Self.booked(DecidedFact("Class", .equal, [.text(words)], source: .ask), offers: offers)
+            #expect(check.holds && !check.pairs[0].offered && check.pairs[0].same == 0.9 && asked == ["Class"])
+        }
+        let noted = try await Self.booked(DecidedFact("Class", .equal, [.text("Bread basics")], source: .entry(UUID())))
+        #expect(!noted.check.holds && noted.check.pairs[0].offered, "a note's words count as the ask's do")
+    }
+
+    @Test("Two offers with the same words, one of them held: it holds by code, and nothing is asked")
+    func twoOffersOfOneName() async throws {
+        let twice: [Fact.Value] = [.text("Bread basics"), .text("Bread Basics"), .text("Sourdough day")]
+        let (check, asked) = try await Self.booked(DecidedFact("Class", .equal, [.text("Bread basics")], source: .ask), offers: twice, holding: .text("Bread Basics"))
+        #expect(check.holds && check.pairs[0].outcome == .holds && !check.pairs[0].offered && asked.isEmpty)
+    }
+
+    @Test("An exclusion the site offers exactly is met by another answer: the judgment is asked, as before")
+    func anExcludedOffer() async throws {
+        let (check, asked) = try await Self.booked(DecidedFact("Class", .noneOf, [.text("Bread basics")], source: .ask))
+        #expect(!check.pairs[0].offered && asked == ["Class"])
+        #expect(!check.holds, "this judge says it's one of the ruled out")
+    }
+
+    @Test("One of several: it fails by code only when the site offers every one of them in those words")
+    func oneOfSeveral() async throws {
+        let three = Self.classes + [.text("Pastry evening")]
+        let every = try await Self.booked(DecidedFact("Class", .oneOf, [.text("Bread basics"), .text("Pastry evening")], source: .ask), offers: three)
+        #expect(!every.check.holds && every.check.pairs[0].offered && every.asked.isEmpty)
+        let some = try await Self.booked(DecidedFact("Class", .oneOf, [.text("Bread basics"), .text("the all-day one")], source: .ask), offers: three)
+        #expect(some.check.holds && !some.check.pairs[0].offered && some.asked == ["Class"], "the page may hold the one said differently")
+    }
+
+    @Test("The held answer is the person's own pick on the phone: the wish the site offers in its own words goes on the approval sheet, not a stop; the local layer's pick, or an ask-first note, and it stops")
+    func pickedOnThePhone() async throws {
+        let decided = [DecidedFact("Class", .equal, [.text("Bread basics")], source: .ask), DecidedFact("Places", .equal, [.count(2)], source: .ask)]
+        let held = [Fact("Class", .text("Sourdough day"), origin: .chosen), Fact("Places", .count(2), origin: .chosen)]
+        func check(_ picked: Set<Int>, _ notes: RuleCheck.Notes = .none) async throws -> RuleCheck {
+            let pairer = Agreeing()
+            let check = try await RuleCheck.check(decided, needed: [0, 1], held: held, offers: [Self.classes, []], picked: picked, notes: notes, pairer: pairer)
+            #expect(check.pairs[0].offered && pairer.asked.isEmpty)
+            return check
+        }
+        let theirs = try await check([0])
+        #expect(theirs.holds && theirs.excused == [0] && theirs.notOnPage == [0], "listed on the sheet")
+        #expect(RuleCheck.rescored(theirs, decided: decided, held: held) == theirs)
+        for stopped in [try await check([]), try await check([1]), try await check([0], .unknown)] {
+            #expect(stopped.failure == .decided(index: 0, label: "Class", relation: .equal, paired: true) && stopped.excused == nil)
+        }
+    }
+
+    @Test("The act paired away from the item chosen decides nothing, whatever the site offers there")
+    func theActAway() async throws {
+        let (check, asked) = try await Self.booked(DecidedFact("Act", .equal, [.text("Bread basics")], source: .act))
+        #expect(check.holds && check.pairs[0].actAway && !check.pairs[0].offered && asked == ["Act"], "recorded, not deciding")
+        let item = try await Self.booked(DecidedFact("Act", .equal, [.text("Bread basics")], source: .act), offerings: [0])
+        #expect(!item.check.holds && item.check.pairs[0].offered, "paired with the item chosen it decides, as before")
+    }
+
+    @Test("A recorded check read again: with what the site offers, a match by meaning gives way to the exact offer; without, a pair stays as recorded, and a page that now holds by code isn't kept back")
+    func anExactOfferReadAgain() async throws {
+        let decided = [DecidedFact("Class", .equal, [.text("Bread basics")], source: .ask)], held = [Fact("Class", .text("Sourdough day"), origin: .chosen)]
+        let old = try await RuleCheck.check(decided, needed: [0], held: held, pairer: Agreeing())
+        #expect(old.holds && old.pairs[0].same == 0.9)
+        #expect(!String(decoding: try JSONEncoder().encode(old), as: UTF8.self).contains("offered"), "a record without one reads as before")
+        let now = RuleCheck.rescored(old, decided: decided, held: held, offers: [Self.classes])
+        #expect(!now.holds && now.pairs[0].offered && now.pairs[0].same == nil)
+        let read = try JSONDecoder().decode(RuleCheck.self, from: JSONEncoder().encode(now))
+        #expect(read == now, "the record keeps why")
+        #expect(RuleCheck.rescored(read, decided: decided, held: held) == now)
+        #expect(!RuleCheck.rescored(read, decided: decided, held: held, offers: []).holds, "no judgment was recorded, so it still fails closed")
+        let right = RuleCheck.rescored(read, decided: decided, held: [Fact("Class", .text("Bread basics"), origin: .chosen)])
+        #expect(right.holds && !right.pairs[0].offered, "a page that holds the words has nothing offered beside it")
+    }
+
     @Test("The judgment of meaning reads each held value with what the site says of it; the prompt carries it after the value")
     func about() async throws {
         final class Reading: Pairer, @unchecked Sendable {
