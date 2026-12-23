@@ -138,22 +138,7 @@ final class RunShowtimes {
     /// nothing of theirs either.
     func holdsPicks(_ held: [Fact]) -> Bool {
         if keepsThePick || site.spec.listsAdvisories, site.spec.items.count > 1, pickedItems.isEmpty { return false }
-        return picked.allSatisfy { holds($0, in: held) }
-    }
-
-    /// Whether `held` has every fact the site's own template takes from `pick` alone, by label and
-    /// value; a time, which stands as its start, by the start of the window held. A template that
-    /// takes nothing from a pick can't show it, so it isn't held.
-    func holds(_ pick: KitOffered, in held: [Fact]) -> Bool {
-        let own = site.spec.offered(pick, calendar: site.calendar)
-        return !own.isEmpty && own.allSatisfy { fact in
-            held.contains { $0.label == fact.label && Self.same(fact.value, $0.value) }
-        }
-    }
-
-    private static func same(_ own: Fact.Value, _ held: Fact.Value) -> Bool {
-        if case .window(let start, let end, _) = own, start == end, case .window(let from, _, _) = held { return from == start }
-        return own == held
+        return PickedFacts.held(picked, in: held, site: site)
     }
 
     /// Remembers the person's pick of `choice`'s option at `index` as the site's records name it.
@@ -460,7 +445,7 @@ extension RunShowtimes {
                      + "\(asked) question\(asked == 1 ? "" : "s") went to the phone, and \(showtimes.pickedItems.isEmpty ? "none was the site's items" : "the person picked the site's item")")
         }
         if !showtimes.picked.isEmpty || showtimes.unnamedPicks > 0 {
-            let held = signalled.map { signal in showtimes.picked.filter { showtimes.holds($0, in: signal.facts) }.count }
+            let held = signalled.map { signal in showtimes.picked.filter { PickedFacts.held([$0], in: signal.facts, site: showtimes.site) }.count }
             run.note("the picks on the phone against the commitment, by the site's own records: "
                      + (held.map { "\($0) of \(showtimes.picked.count) held at the signal" } ?? "\(showtimes.picked.count) made, and no signal came")
                      + (showtimes.unnamedPicks > 0 ? "; \(showtimes.unnamedPicks) no record names, so not compared" : ""))
