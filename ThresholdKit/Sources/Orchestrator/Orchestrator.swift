@@ -487,9 +487,13 @@ public enum Orchestrator {
         // from the ask before anything else; a reading that fails is no reading, and the run stops.
         // A site that commits to nothing has nothing to pick for.
         var keepsThePick = false
+        var outlinedForThePick = false
         if family.commits, let reads = options.keepsThePick {
             do { keepsThePick = try await reads(options.task) } catch { return stopped(error, otherwise: .couldntStart) }
-            if keepsThePick, options.outline == nil { options.outline = OutlineOptions(list: .run, kindChips: true) }
+            if keepsThePick, options.outline == nil {
+                options.outline = OutlineOptions(list: .run, kindChips: true)
+                outlinedForThePick = true
+            }
         }
         // A site whose page carries the person's own content, on an outline (C5, a visit), chooses
         // its time outside the journal's hours to avoid: asked when the phone offers Health.
@@ -754,10 +758,12 @@ public enum Orchestrator {
                     outlineDeciders?.listing = { made.listing($0) }
                     // A scripted run decides no facts, so its walk's count stands in for one.
                     let walk = options.execution == .scripted ? outlineDeciders?.pick : nil
-                    outlineDeciders?.pick = made.wrapping { choice in
+                    var free: [DateInterval]?
+                    if case .free(let intervals)? = grants?.reply?.outcome { free = intervals }
+                    outlineDeciders?.pick = made.keeping(free: free, avoid: grants?.health?.hours, made.wrapping { choice in
                         if let settled = RunShowtimes.byCode(choice, decided: decided) { return settled }
                         return choice.kind == .count ? try await walk?(choice) : nil
-                    }
+                    })
                 } else {
                     let decided = outlineDeciders?.pick
                     outlineDeciders?.pick = made.wrapping(decided)
@@ -1218,6 +1224,7 @@ public enum Orchestrator {
                                      + "\(down.stepsAfter) step\(down.stepsAfter == 1 ? "" : "s") after, \(down.claudeRequestsAfter) Claude request\(down.claudeRequestsAfter == 1 ? "" : "s")")
                         }
                     }
+                    if outlinedForThePick { run.note("the run went on the outline because the ask keeps the pick for the person (milestone 9, C3)") }
                     // A cinema's showtimes (C6): to the phone once as the cinema's own rows, the
                     // pick alone back, selected on the real page, and the order made for it.
                     if let showtimes {

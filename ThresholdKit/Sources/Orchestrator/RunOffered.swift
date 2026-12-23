@@ -158,27 +158,25 @@ final class OfferedCheck {
     /// Each option's facts as the site's records type them, or nil when they don't type every
     /// option, or one types to nothing the record holds.
     static func recorded(_ choice: OutlineHandlers.Choice, spec: KitSpec, calendar: KitCalendar) -> [[Fact]]? {
-        let question = spec.questions.first { $0.style == .choice && $0.choices == choice.options }
         var all: [[Fact]] = []
         for place in choice.options.indices {
-            let target = choice.targets.indices.contains(place) ? choice.targets[place] : nil
-            let option: KitOffered
-            if let when = choice.whens.indices.contains(place) ? choice.whens[place] : nil, let time = calendar.time(stated: when) {
-                option = .time(time)
-            } else if let target, let item = spec.items.first(where: { spec.path(.item, item: $0.id) == target }) {
-                option = .item(item)
-            } else if let target, let found = Self.service(target, spec: spec) {
-                option = .service(found.item, found.service)
-            } else if let question {
-                option = .answer(question, choice.options[place])
-            } else {
-                return nil
-            }
+            guard let option = option(choice, at: place, spec: spec, calendar: calendar) else { return nil }
             let facts = spec.offered(option, calendar: calendar)
             guard !facts.isEmpty else { return nil }
             all.append(facts)
         }
         return all.isEmpty ? nil : all
+    }
+
+    /// What the site's records call the option at `place`: the time it states, the item or the
+    /// service it links to, or an answer to the form question whose choices these are; nil for none.
+    static func option(_ choice: OutlineHandlers.Choice, at place: Int, spec: KitSpec, calendar: KitCalendar) -> KitOffered? {
+        if let when = choice.whens.indices.contains(place) ? choice.whens[place] : nil, let time = calendar.time(stated: when) { return .time(time) }
+        if let target = choice.targets.indices.contains(place) ? choice.targets[place] : nil {
+            if let item = spec.items.first(where: { spec.path(.item, item: $0.id) == target }) { return .item(item) }
+            if let found = service(target, spec: spec) { return .service(found.item, found.service) }
+        }
+        return spec.questions.first { $0.style == .choice && $0.choices == choice.options }.map { .answer($0, choice.options[place]) }
     }
 
     /// The item and service a link to a service's times is for.

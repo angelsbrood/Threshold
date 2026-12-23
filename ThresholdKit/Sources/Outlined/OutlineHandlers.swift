@@ -410,21 +410,26 @@ public final class OutlineHandlers {
             }
         }
         // The person keeps the pick: the links the site's records name as its items are one choice,
-        // however the page lays them out, each item once. One the run has been on, alone, is the
-        // way back to it.
+        // however the page lays them out, each item once. One alone is the way back to it, and the
+        // agent's, when it's the one the person picked, or when the page offers times: they're
+        // that item's.
         if let listing = deciders.listing {
+            func made(_ index: Int) -> Listing? { listing(Self.choice(Found(kind: .choice, elements: [], options: [index]), on: page)) }
             func isItem(_ index: Int) -> Bool {
-                switch listing(Self.choice(Found(kind: .choice, elements: [], options: [index]), on: page)) {
+                switch made(index) {
                 case .items?, .picked?: true
                 case .typed?, nil: false
                 }
+            }
+            func isWayBack(_ index: Int) -> Bool {
+                made(index) == .picked(0) || elements.contains { $0.structure.when != nil }
             }
             let links = elements.indices.filter {
                 !taken.contains($0) && elements[$0].kind == .link && elements[$0].structure.target != nil && elements[$0].structure.group == nil && isItem($0)
             }
             var seen = Set<String>()
             let items = links.filter { seen.insert(elements[$0].structure.target!).inserted }
-            if items.count > 1 || seen.contains(where: { !visited.contains(Self.path($0, on: page)) }) { take(.choice, links.filter { !items.contains($0) }, options: items) }
+            if items.count > 1 || items.contains(where: { !isWayBack($0) }) { take(.choice, links.filter { !items.contains($0) }, options: items) }
         }
         let groups = Dictionary(grouping: elements.indices.filter { !taken.contains($0) && elements[$0].structure.group != nil }) { elements[$0].structure.group! }
         for group in groups.keys.sorted() {

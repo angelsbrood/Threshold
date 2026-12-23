@@ -2,13 +2,14 @@ import Facts
 import Foundation
 
 /// One option a site's page offers, as its own records name it: an item, an item's service, a
-/// time on its calendar, or one of a form question's choices (milestone 9, C3: Threshold checks
+/// time on its calendar, one of a form question's choices, or a value of an item's own option (milestone 9, C3: Threshold checks
 /// offered options against what the person decided, the planner 2026-12-17).
 public enum KitOffered: Sendable {
     case item(KitItem)
     case service(KitItem, KitService)
     case time(KitCalendar.Time)
     case answer(KitQuestion, String)
+    case option(KitItem, String)
 }
 
 extension KitSpec {
@@ -36,8 +37,13 @@ extension KitSpec {
             chosen.time = (start, start)
         case .answer(let question, let value):
             chosen.answers = [(question, value)]
+        case .option(let item, let value):
+            chosen.lines = [(item, value, 1)]
         }
-        let shared = Set(records.facts(KitRecordFacts.Chosen()).map { Pair($0) })
+        var without = KitRecordFacts.Chosen()
+        // An item's option alone: its line's other facts are the item's.
+        if case .option(let item, _) = option { without.lines = [(item, nil, 1)] }
+        let shared = Set(records.facts(without).map { Pair($0) })
         return records.facts(chosen).filter { !shared.contains(Pair($0)) }
     }
 

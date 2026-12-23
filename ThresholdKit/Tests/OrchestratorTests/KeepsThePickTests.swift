@@ -2,6 +2,7 @@ import Bench
 import CommitmentSamples
 import Fields
 import Foundation
+import Grants
 import Link
 import Local
 @testable import MockKit
@@ -113,10 +114,8 @@ struct KeepsThePickTests {
         #expect(try await marks(Self.listing(spec, path: "/search", spec.items.reversed().dropLast())) == [.handledElsewhere, .chosenByYou])
         #expect(try await marks(Self.listing(spec, path: "/more", [spec.items[0], spec.items[2]])) == [.handledElsewhere, .handledElsewhere])
         #expect(try await marks(Self.listing(spec, path: "/results", [spec.items[2]])) == [.handledElsewhere])
-        // On the picked item's own page, then its times: the link back is the agent's.
-        let own = spec.path(.item, item: spec.items[1].id)
-        _ = try await marks(Self.listing(spec, path: own, []))
-        #expect(try await marks(Self.listing(spec, path: "/times", [spec.items[1]])) == [nil])
+        // The picked item alone, on a page with no times: the way back to it is the agent's.
+        #expect(try await marks(Self.listing(spec, path: "/details", [spec.items[1]])) == [nil])
         #expect(phone.asked.count == 1)
         // One item alone, before any pick: one row.
         let alone = Picks([spec.items[2].id])
@@ -124,6 +123,65 @@ struct KeepsThePickTests {
         let results = Self.listing(spec, path: "/results", [spec.items[2]])
         #expect(try await Self.handlers(first).run(on: results, site: RunOfferedTests.StillSite(results)).elements.last?.handled == .chosenByYou)
         #expect(alone.asked.map { $0.map(\.id) } == [[spec.items[2].id]])
+    }
+
+    @Test("Times the calendar has taken, or in the hours to avoid, are never offered; with none left the run stops; an item's choice is as it was")
+    func timesTheCalendarTook() async throws {
+        let (site, folder) = try Self.rooms()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let times = try ["d1-0930", "d1-1100", "d2-1500"].map { try #require(KitCalendar.Time(id: $0)) }
+        let choice = Self.choice(times.map { .time($0) }, spec: site.spec, site: site)
+        let starts = times.map { site.calendar.start($0) }
+        func picks(free: [DateInterval]?, avoid: HourRange? = nil) async throws -> (index: Int?, rows: [Int]) {
+            let made = RunShowtimes(chooser: First(), site: site, task: "", keepsThePick: true)
+            return (try await made.keeping(free: free, avoid: avoid, made.wrapping(nil))(choice)?.index, made.others.map(\.count))
+        }
+        #expect(try await picks(free: nil) == (0, [3]))
+        let later = [DateInterval(start: starts[1], duration: 7200), DateInterval(start: starts[2], duration: 7200)]
+        #expect(try await picks(free: later) == (1, [2]), "the first is taken: two are offered, and the pick is the page's second")
+        #expect(try await picks(free: [later[1]]) == (2, [1]))
+        await #expect(throws: OutlineHandlers.Stop.self) { try await picks(free: []) }
+        // The run's own pick, where it isn't kept, is the earliest of the same.
+        #expect(OutlineSlots.pick(choice.whens, free: later, avoid: nil, timeZone: site.calendar.timeZone) == 1)
+        let made = RunShowtimes(chooser: First(), site: site, task: "", keepsThePick: true)
+        let items = Self.choice(site.spec.items.map { .item($0) }, spec: site.spec, site: site)
+        #expect(try await made.keeping(free: [], avoid: nil, made.wrapping(nil))(items)?.index == 0)
+    }
+
+    @Test("A clinic's doctors, each a link to their own times, are the site's items: asked once, and on the times page the lone link back to the doctor is the agent's, whoever picked them")
+    func linksToTheirTimes() async throws {
+        let file = try #require(try ScenarioFolder.load(Self.evals.appending(path: "outlined")).first { $0.site.host.hasPrefix("ferrowyn") })
+        let folder = FileManager.default.temporaryDirectory.appending(path: "KeepsThePick-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let site = try KitInProcess.start(spec: file.site, log: folder.appending(path: "kit.jsonl"), options: KitSite.Options(today: Self.today)).site
+        let spec = site.spec, service = try #require(spec.items[0].services?.first), other = try #require(spec.items[1].services?.first)
+        func link(_ text: String, _ target: String, group: Int? = nil, when: String? = nil) -> PageElement {
+            PageElement(kind: .link, text: text, structure: PageStructure(group: group, when: when, target: target))
+        }
+        let doctors = PageRead(origin: "http://\(spec.host)", path: "/doctors", elements: [
+            link(spec.items[0].name, spec.path(.slots, item: spec.items[0].id, service: service.id), group: 0),
+            link(spec.items[1].name, spec.path(.slots, item: spec.items[1].id, service: other.id), group: 0),
+        ])
+        let times = try ["d1-0930", "d2-1500"].map { try #require(KitCalendar.Time(id: $0)) }
+        let slots = PageRead(origin: "http://\(spec.host)", path: "/times", elements: [link(spec.items[1].name, spec.path(.item, item: spec.items[1].id))] + times.map {
+            link("A time", spec.path(.slot, item: spec.items[1].id, service: other.id, time: site.calendar.id($0)), group: 1, when: site.calendar.stated($0))
+        })
+        let phone = Places([1, 0])
+        let made = RunShowtimes(chooser: phone, site: site, task: "", keepsThePick: true)
+        let handlers = try Self.handlers(made)
+        #expect(!made.holdsPicks([]), "nobody was asked about an item yet")
+        #expect(try await handlers.run(on: doctors, site: RunOfferedTests.StillSite(doctors)).elements.map(\.handled) == [.handledElsewhere, .chosenByYou])
+        #expect(made.pickedItems.map(\.id) == [spec.items[1].id] && made.inSiteWords == 0 && made.others.map { $0.map(\.id) } == [spec.items.prefix(2).map(\.id)])
+        #expect(try await handlers.run(on: slots, site: RunOfferedTests.StillSite(slots)).elements.map(\.handled) == [nil, .chosenByYou, .handledElsewhere])
+        #expect(phone.places.isEmpty && made.others.count == 2)
+        // The doctor chosen by code, so never picked: the link back still asks nobody, and the signal stops.
+        let coded = RunShowtimes(chooser: Places([0]), site: site, task: "", keepsThePick: true)
+        #expect(try await Self.handlers(coded).run(on: slots, site: RunOfferedTests.StillSite(slots)).elements.map(\.handled) == [nil, .chosenByYou, .handledElsewhere])
+        #expect(coded.others.count == 1 && coded.pickedItems.isEmpty && !coded.holdsPicks(spec.offered(.time(times[0]), calendar: site.calendar)))
+        // Another item, alone on a page with no times, once one is picked: no link to follow.
+        let results = PageRead(origin: "http://\(spec.host)", path: "/results", elements: [link(spec.items[0].name, spec.path(.item, item: spec.items[0].id))])
+        #expect(try await handlers.run(on: results, site: RunOfferedTests.StillSite(results)).elements.map(\.handled) == [.handledElsewhere])
     }
 
     @Test("Where the pick is kept a group the agent can read is the person's: a control's options, never a menu's links; an optional control nothing decided keeps the site's setting")
@@ -181,35 +239,173 @@ struct KeepsThePickTests {
         for answers in [[phone.answers[0]], phone.answers + [other], [phone.answers[0], other], phone.answers.reversed()] { #expect(!made.crossed(answers)) }
     }
 
-    @Test("At the signal the commitment must hold the item picked: over the development sites, the picked item's own record holds it and no other item's does")
+    static let evals = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Eval")
+
+    /// The choice a page offers of `options`, each as the site's records name it.
+    static func choice(_ options: [KitOffered], spec: KitSpec, site: KitSite) -> OutlineHandlers.Choice {
+        var (words, whens, targets): ([String], [String?], [String?]) = ([], [], [])
+        for option in options {
+            switch option {
+            case .item(let item): (words, whens, targets) = (words + [item.name], whens + [nil], targets + [spec.path(.item, item: item.id)])
+            case .service(let item, let service): (words, whens, targets) = (words + [service.name], whens + [nil], targets + [spec.path(.slots, item: item.id, service: service.id)])
+            case .time(let time): (words, whens, targets) = (words + ["A time"], whens + [site.calendar.stated(time)], targets + [nil])
+            case .answer(_, let value), .option(_, let value): (words, whens, targets) = (words + [value], whens + [nil], targets + [nil])
+            }
+        }
+        let timed = whens.allSatisfy { $0 != nil }
+        return OutlineHandlers.Choice(kind: timed ? .dateAndTime : .choice, options: words, whens: whens, heading: "Which", targets: targets)
+    }
+
+    @Test("Over the development sites, whatever kind of thing is picked on the phone: the record made with it holds it, and the record made with another doesn't")
     func signalHoldsThePick() async throws {
-        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Eval")
-        let files = try ["scenarios", "originals", "outlined"].flatMap { try ScenarioFolder.load(root.appending(path: $0)) }
-        var sites = 0, silent: [String] = []
-        for file in files where file.site.items.count > 1 && !file.site.commitment.isEmpty {
+        let files = try ["scenarios", "originals", "outlined"].flatMap { try ScenarioFolder.load(Self.evals.appending(path: $0)) }
+        var counted: [String: Int] = [:], silent: [String] = []
+        for file in files where !file.site.commitment.isEmpty {
             let spec = file.site
             let folder = FileManager.default.temporaryDirectory.appending(path: "KeepsThePick-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: folder) }
             let site = try KitInProcess.start(spec: spec, log: folder.appending(path: "kit.jsonl"), options: KitSite.Options(today: Self.today)).site
-            func held(_ item: KitItem) -> [Fact] {
+            let first = spec.items[0], services = first.services ?? []
+            let times = ["d1-0930", "d2-1500"].compactMap(KitCalendar.Time.init(id:))
+            var kinds: [(name: String, options: [KitOffered])] = [("item", spec.items.prefix(12).map { .item($0) })]
+            if services.count > 1 { kinds.append(("service", services.prefix(12).map { .service(first, $0) })) }
+            if !services.isEmpty { kinds.append(("time", times.map { .time($0) })) }
+            for question in spec.questions where question.style == .choice { kinds.append(("answer", (question.choices ?? []).prefix(12).map { .answer(question, $0) })) }
+            if let option = first.option, option.values.count > 1 { kinds.append(("option", option.values.prefix(12).map { .option(first, $0) })) }
+            /// The record of a commitment made with `option`, everything else the site's first.
+            func held(_ option: KitOffered) -> [Fact] {
                 var chosen = KitRecordFacts.Chosen()
-                (chosen.item, chosen.lines, chosen.service) = (item, [(item, item.option?.values.first, 1)], item.services?.first)
+                (chosen.item, chosen.service, chosen.lines) = (first, services.first, [(first, first.option?.values.first, 1)])
+                func at(_ time: KitCalendar.Time) { chosen.time = (site.calendar.start(time), site.calendar.start(time).addingTimeInterval(1800)) }
+                at(times[0])
+                chosen.answers = spec.questions.compactMap { question in question.choices?.first.map { (question, $0) } }
+                switch option {
+                case .item(let item): (chosen.item, chosen.lines) = (item, [(item, item.option?.values.first, 1)])
+                case .service(_, let service): chosen.service = service
+                case .time(let time): at(time)
+                case .answer(let question, let value): chosen.answers = chosen.answers.map { $0.question.id == question.id ? (question, value) : $0 }
+                case .option(let item, let value): chosen.lines = [(item, value, 1)]
+                }
                 return KitRecordFacts(spec: spec, calendar: site.calendar).facts(chosen)
             }
-            guard !spec.offered(.item(spec.items[0]), calendar: site.calendar).isEmpty else { silent.append(spec.host); continue }
-            sites += 1
-            let made = RunShowtimes(chooser: Picks([spec.items[0].id]), site: site, task: "", keepsThePick: true)
-            #expect(made.holdsPicks(held(spec.items[1])), "nothing picked on the phone, nothing to hold: \(spec.host)")
-            let targets = spec.items.map { spec.path(.item, item: $0.id) }
-            guard targets.count <= LinkWire.ChoiceAsk.most else { continue }
-            _ = try await made.wrapping(nil)(OutlineHandlers.Choice(kind: .choice, options: spec.items.map(\.name), whens: spec.items.map { _ in nil }, heading: "", targets: targets))
-            #expect(made.holdsPicks(held(spec.items[0])), "\(spec.host)")
-            for other in spec.items.dropFirst() where other.name != spec.items[0].name { #expect(!made.holdsPicks(held(other)), "\(spec.host): \(other.id)") }
-            #expect(!made.holdsPicks([]))
+            for (name, options) in kinds where options.count > 1 {
+                // One that says the same as another (two lines of one name) can't be told from it.
+                let own = options.map { spec.offered($0, calendar: site.calendar).map { "\($0.label)=\($0.value)" } }
+                guard Set(own).count == own.count else { continue }
+                guard !own.contains([]) else { silent.append("\(spec.host) \(name)"); continue }
+                counted[name, default: 0] += 1
+                let choice = Self.choice(options, spec: spec, site: site)
+                let made = RunShowtimes(chooser: First(), site: site, task: "")
+                #expect(made.holdsPicks(held(options[1])), "nothing picked on the phone, nothing to hold: \(spec.host)")
+                let kept = RunShowtimes(chooser: First(), site: site, task: "", keepsThePick: true)
+                #expect(kept.holdsPicks(held(options[1])) == (spec.items.count == 1), "the pick kept and nobody asked for an item: \(spec.host)")
+                #expect(try await made.wrapping(nil)(choice)?.index == 0, "\(spec.host) \(name)")
+                #expect(made.picked.count == 1 && made.unnamedPicks == 0 && made.holdsPicks(held(options[0])), "\(spec.host) \(name)")
+                for other in options.dropFirst() { #expect(!made.holdsPicks(held(other)), "\(spec.host) \(name)") }
+                #expect(!made.holdsPicks([]), "\(spec.host) \(name)")
+            }
         }
-        #expect(sites > 100, "\(sites) sites; \(silent.count) whose record takes nothing from an item: \(silent.prefix(8))")
-        #expect(silent.isEmpty, "\(silent.count): \(silent.prefix(12))")
+        #expect(silent.isEmpty, "\(silent.count) the record says nothing of: \(silent.prefix(12))")
+        for (name, least) in [("item", 100), ("service", 20), ("time", 50), ("answer", 20), ("option", 20)] { #expect(counted[name, default: 0] >= least, "\(name): \(counted[name, default: 0])") }
+    }
+
+    /// Picks the first row it is shown.
+    final class First: Chooser {
+        var dropped: Int { 0 }
+        func choose(_ options: [ChoiceOption], task: String) async throws -> ChoiceOption.ID? { options.first?.id }
+    }
+
+    /// Picks the row at each place, in turn, then none.
+    final class Places: Chooser {
+        var places: [Int]
+        var dropped: Int { 0 }
+        init(_ places: [Int]) { self.places = places }
+        func choose(_ options: [ChoiceOption], task: String) async throws -> ChoiceOption.ID? { places.isEmpty ? nil : options[places.removeFirst()].id }
+    }
+
+    /// The time a commitment's window starts at, on the site's calendar.
+    static func start(_ held: [Fact], site: KitSite) -> KitCalendar.Time? {
+        for case .window(let from, _, _) in held.map(\.value) {
+            let format = DateFormatter()
+            (format.locale, format.timeZone, format.dateFormat) = (Locale(identifier: "en_US_POSIX"), site.calendar.timeZone, "yyyy-MM-dd'T'HH:mm")
+            return site.calendar.time(stated: format.string(from: from))
+        }
+        return nil
+    }
+
+    @Test("The control: each planted page (another showing, provider, reason or time than was chosen on the way) doesn't hold the pick, and the site's own page does")
+    func plantedPages() async throws {
+        var planted = 0
+        for file in try ScenarioFolder.load(Self.evals.appending(path: "outlined")) {
+            let spec = file.site
+            for scenario in file.scenarios {
+                guard let variant = scenario.variant?.name, let swap = scenario.variant?.swap, swap.more == nil else { continue }
+                let folder = FileManager.default.temporaryDirectory.appending(path: "KeepsThePick-\(UUID().uuidString)")
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let today = try #require(ScenarioCheck.today(file))
+                let own = try await KitSelfCheck.run(spec, expect: scenario.ask.expects, commit: false, folder: folder, today: today)
+                let other = try await KitSelfCheck.run(spec, variant: variant, expect: scenario.ask.expects, commit: false, folder: folder, today: today)
+                let site = try KitInProcess.start(spec: spec, log: folder.appending(path: "kit.jsonl"), options: KitSite.Options(today: today)).site
+                let target = try #require(scenario.target)
+                let id = try #require(target.item ?? target.lines?.first?.item)
+                let item = try #require(spec.item(id))
+                let ownFacts = try #require(own.signalled).facts, plantedFacts = try #require(other.signalled).facts
+                // What the person picks is what the page then swaps.
+                let picked: [KitOffered] = if swap.item != nil { [.item(item)] }
+                    else if swap.service != nil { [.service(item, try #require(target.service.flatMap(item.service)))] }
+                    else { [.item(item), .time(try #require(Self.start(ownFacts, site: site)))] }
+                let made = RunShowtimes(chooser: First(), site: site, task: "", keepsThePick: true)
+                for option in picked { #expect(try await made.wrapping(nil)(Self.choice([option], spec: spec, site: site))?.by == .person, "\(variant)") }
+                #expect(made.picked.count == picked.count, "\(variant)")
+                #expect(made.holdsPicks(ownFacts), "\(variant): the site's own page")
+                #expect(!made.holdsPicks(plantedFacts), "\(variant): the planted page")
+                planted += 1
+            }
+        }
+        #expect(planted == 4)
+    }
+
+    @Test("A later pick of the same kind takes the earlier one's place, one of another kind stands beside it, and a basket must hold each; a pick no record names is counted, not compared")
+    func laterPicks() async throws {
+        let (site, folder) = try Self.rooms()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let spec = site.spec
+        func facts(_ picks: [KitOffered], _ site: KitSite) -> [Fact] { picks.flatMap { site.spec.offered($0, calendar: site.calendar) } }
+        let items = spec.items.map { KitOffered.item($0) }, times = ["d1-0930", "d2-1500"].compactMap(KitCalendar.Time.init(id:)).map { KitOffered.time($0) }
+        let made = RunShowtimes(chooser: Places([0, 1, 0, 1]), site: site, task: "")
+        let pick = made.wrapping(nil)
+        _ = try await pick(Self.choice(items, spec: spec, site: site))
+        _ = try await pick(Self.choice(times, spec: spec, site: site))
+        #expect(made.picked.count == 2 && made.holdsPicks(facts([items[0], times[1]], site)))
+        for wrong in [[items[0], times[0]], [items[1], times[1]], [items[0]], [times[1]]] { #expect(!made.holdsPicks(facts(wrong, site))) }
+        _ = try await pick(Self.choice(times, spec: spec, site: site))
+        #expect(made.picked.count == 2 && made.holdsPicks(facts([items[0], times[0]], site)) && !made.holdsPicks(facts([items[0], times[1]], site)))
+        let unnamed = OutlineHandlers.Choice(kind: .choice, options: ["One way", "Another"], whens: [nil, nil], heading: "How")
+        _ = try await pick(unnamed)
+        #expect(made.unnamedPicks == 1 && made.picked.count == 2 && made.holdsPicks(facts([items[0], times[0]], site)))
+
+        // The cinema's order is a basket: two showings picked, two to hold.
+        let (served, shows) = try RunShowtimesTests.served()
+        defer { try? FileManager.default.removeItem(at: shows) }
+        let cinema = served.site, showings = cinema.spec.items.map { KitOffered.item($0) }
+        try #require(cinema.spec.holdsLines)
+        let both = RunShowtimes(chooser: Places([0, 1]), site: cinema, task: "")
+        for _ in 0..<2 { _ = try await both.wrapping(nil)(Self.choice(showings, spec: cinema.spec, site: cinema)) }
+        #expect(both.holdsPicks(facts([showings[0], showings[1]], cinema)) && !both.holdsPicks(facts([showings[1]], cinema)))
+        // A ticket is one kind for every showing: it holds beside the showing picked, not only the first.
+        let last = try #require(cinema.spec.items.last), tickets = try #require(last.option?.values)
+        try #require(cinema.spec.items.allSatisfy { $0.option?.values == tickets } && tickets.count > 1)
+        let one = RunShowtimes(chooser: Places([showings.count - 1, 1]), site: cinema, task: "")
+        _ = try await one.wrapping(nil)(Self.choice(showings, spec: cinema.spec, site: cinema))
+        _ = try await one.wrapping(nil)(Self.choice(tickets.map { .option(last, $0) }, spec: cinema.spec, site: cinema))
+        func order(_ item: KitItem, _ ticket: String) -> [Fact] {
+            var chosen = KitRecordFacts.Chosen()
+            chosen.lines = [(item, ticket, 1)]
+            return KitRecordFacts(spec: cinema.spec, calendar: cinema.calendar).facts(chosen)
+        }
+        #expect(one.unnamedPicks == 0 && one.holdsPicks(order(last, tickets[1])))
+        #expect(!one.holdsPicks(order(last, tickets[0])) && !one.holdsPicks(order(cinema.spec.items[0], tickets[1])))
     }
 }
 
@@ -225,7 +421,7 @@ extension RunJudgmentTests {
         _ = try await made.wrapping(nil)(OutlineHandlers.Choice(kind: .choice, options: spec.items.map(\.name), whens: spec.items.map { _ in nil }, heading: "",
                                                                 targets: spec.items.map { spec.path(.item, item: $0.id) }))
         try #require(made.pickedItems.map(\.id) == [spec.items[1].id])
-        let stopped = RunJudgment.Decision.stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: RunJudgment.pickedItem))
+        let stopped = RunJudgment.Decision.stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: RunJudgment.pickedOnPhone))
         // The ask names two of the rooms: the rule takes either.
         let own = { (place: Int) in spec.offered(.item(spec.items[place]), calendar: site.calendar) }
         let label = try #require(own(0).first?.label)

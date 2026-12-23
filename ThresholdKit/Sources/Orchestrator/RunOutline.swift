@@ -451,6 +451,12 @@ final class RunChooser {
 public enum OutlineSlots {
     /// The slots' times as their page states them (`2026-12-18T09:30`), read in `timeZone`.
     public static func pick(_ whens: [String?], free: [DateInterval]?, avoid: HourRange?, timeZone: TimeZone, minutes: Int = 30) -> Int? {
+        open(whens, free: free, avoid: avoid, timeZone: timeZone, minutes: minutes).min { $0.start < $1.start }?.place
+    }
+
+    /// Every slot code doesn't rule out: `pick` takes the earliest, and where the person keeps
+    /// the pick (milestone 9, C3) they're asked about these alone.
+    public static func open(_ whens: [String?], free: [DateInterval]?, avoid: HourRange?, timeZone: TimeZone, minutes: Int = 30) -> [(place: Int, start: Date)] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let format = DateFormatter()
@@ -458,14 +464,13 @@ public enum OutlineSlots {
         format.timeZone = timeZone
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd'T'HH:mm"
-        let starts = whens.enumerated().compactMap { place, when in when.flatMap(format.date(from:)).map { (place, $0) } }
-        let fitting = starts.filter { _, start in
+        let starts = whens.enumerated().compactMap { place, when in when.flatMap(format.date(from:)).map { (place: place, start: $0) } }
+        return starts.filter { _, start in
             let slot = DateInterval(start: start, duration: TimeInterval(minutes * 60))
             if let avoid, avoid.overlaps(slot, calendar: calendar) { return false }
             guard let free else { return true }
             return free.contains { $0.start <= slot.start && slot.end <= $0.end }
         }
-        return fitting.min { $0.1 < $1.1 }?.0
     }
 }
 

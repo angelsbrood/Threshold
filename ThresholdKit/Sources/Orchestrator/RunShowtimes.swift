@@ -25,9 +25,22 @@ final class RunShowtimes {
     /// Whether the ask keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22):
     /// the local layer picks nothing then, and the site's items are asked about even when one is left.
     let keepsThePick: Bool
-    /// The site's items the person picked, in order: the first is chosen wherever the site lists
-    /// its items again in a run that keeps the pick, and each must be in the commitment.
-    private(set) var pickedItems: [KitItem] = []
+    /// What the person picked on the phone, as the site's records name it, in order: each must be
+    /// in the commitment (`holdsPicks`). A later pick of the same kind takes an earlier one's
+    /// place, except in a basket, which holds each.
+    private(set) var picked: [KitOffered] = []
+    /// The picks no record of the site's names, which nothing can compare.
+    private(set) var unnamedPicks = 0
+    /// The site's items among them, a service's or a listing's link to its times included: the
+    /// first is chosen wherever the site lists its items again in a run that keeps the pick.
+    var pickedItems: [KitItem] {
+        picked.compactMap { pick in
+            switch pick {
+            case .item(let item), .service(let item, _): item
+            default: nil
+            }
+        }
+    }
     /// Every answer the phone gave, in order, by the row's id; nil for one turned down.
     private(set) var answered: [ChoiceOption.ID?] = []
     /// The showtimes' rows the phone was sent, by the choice they were for.
@@ -76,12 +89,27 @@ final class RunShowtimes {
         return OutlineHandlers.Pick(index: place, by: .code, rule: .holds)
     }
 
-    /// The site's items `choice` offers, each a link to its page or to a message to it, or nil
-    /// when a link is to anything else or one is there twice.
+    /// `pick` where the person keeps the pick, on the run's grants: a time the calendar has taken or
+    /// in the hours to avoid is ruled out by code, as in every run, and never offered. With none
+    /// left the run stops.
+    func keeping(free: [DateInterval]?, avoid: HourRange?, _ pick: @escaping @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?)
+        -> @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? {
+        { [site] choice in
+            guard choice.kind == .dateAndTime, free != nil || avoid != nil, choice.whens.contains(where: { $0 != nil }) else { return try await pick(choice) }
+            let open = OutlineSlots.open(choice.whens, free: free, avoid: avoid, timeZone: site.calendar.timeZone).map(\.place)
+            guard !open.isEmpty else { throw OutlineHandlers.Stop(description: "the person keeps the pick, and none of the page's times is free on the calendar") }
+            return try await OutlineHandlers.pick(among: open, of: choice, by: pick)
+        }
+    }
+
+    /// The site's items `choice` offers, each a link to its page or to a message to it, or, for
+    /// several, to its own times (a clinic's doctors, each to theirs); nil when a link is to
+    /// anything else or an item is there twice.
     static func items(_ choice: OutlineHandlers.Choice, spec: KitSpec) -> [KitItem]? {
-        let items = choice.targets.compactMap { target in
+        var items = choice.targets.compactMap { target in
             target.flatMap { target in spec.items.first { spec.path(.item, item: $0.id) == target || spec.path(.compose, item: $0.id) == target } }
         }
+        if items.isEmpty, choice.options.count > 1 { items = choice.targets.compactMap { $0.flatMap { OfferedCheck.service($0, spec: spec)?.item } } }
         return choice.kind == .choice && !items.isEmpty && items.count == choice.options.count && Set(items.map(\.id)).count == items.count ? items : nil
     }
 
@@ -100,14 +128,57 @@ final class RunShowtimes {
         !answers.isEmpty && answers.map(\.pick) == answered && answered.contains(pick)
     }
 
-    /// Whether the commitment's record holds each item the person picked on the phone: every fact
-    /// the site's own template takes from the item alone, by label and value. By code, whatever the
-    /// rule found: an ask that names two items leaves the pick to the person, and the rule would
-    /// take either. A template that takes nothing from an item can't show it, and none is held.
+    /// Whether the commitment's record holds everything the person picked on the phone, by code,
+    /// whatever the rule found (the planner, 2026-12-22): an ask that names two items leaves the
+    /// pick to the person, and the rule would take either. Where the ask keeps the pick, a site of
+    /// several items whose item the person was never asked about holds nothing of theirs either.
     func holdsPicks(_ held: [Fact]) -> Bool {
-        pickedItems.allSatisfy { item in
-            let own = site.spec.offered(.item(item), calendar: site.calendar)
-            return !own.isEmpty && own.allSatisfy { fact in held.contains { $0.label == fact.label && $0.value == fact.value } }
+        if keepsThePick, site.spec.items.count > 1, pickedItems.isEmpty { return false }
+        return picked.allSatisfy { holds($0, in: held) }
+    }
+
+    /// Whether `held` has every fact the site's own template takes from `pick` alone, by label and
+    /// value; a time, which stands as its start, by the start of the window held. A template that
+    /// takes nothing from a pick can't show it, so it isn't held.
+    func holds(_ pick: KitOffered, in held: [Fact]) -> Bool {
+        let own = site.spec.offered(pick, calendar: site.calendar)
+        return !own.isEmpty && own.allSatisfy { fact in
+            held.contains { $0.label == fact.label && Self.same(fact.value, $0.value) }
+        }
+    }
+
+    private static func same(_ own: Fact.Value, _ held: Fact.Value) -> Bool {
+        if case .window(let start, let end, _) = own, start == end, case .window(let from, _, _) = held { return from == start }
+        return own == held
+    }
+
+    /// Remembers the person's pick of `choice`'s option at `index` as the site's records name it.
+    private func remember(_ choice: OutlineHandlers.Choice, at index: Int) {
+        guard let pick = Self.offered(choice, at: index, site: site) else {
+            unnamedPicks += 1
+            return
+        }
+        if !site.spec.holdsLines { picked.removeAll { Self.sameKind($0, pick) } }
+        picked.append(pick)
+    }
+
+    /// What the site's records call an option: what `OfferedCheck` types it as, an item a link to
+    /// a message is for or its words name, or a value of an item's own option (a size, a ticket).
+    static func offered(_ choice: OutlineHandlers.Choice, at index: Int, site: KitSite) -> KitOffered? {
+        let spec = site.spec
+        guard choice.options.indices.contains(index) else { return nil }
+        if let option = OfferedCheck.option(choice, at: index, spec: spec, calendar: site.calendar) { return option }
+        if let items = items(choice, spec: spec) { return .item(items[index]) }
+        let words = choice.options[index]
+        if let id = item(named: words, in: spec), let item = spec.item(id) { return .item(item) }
+        return spec.items.first { item in item.option.map { Set(choice.options).isSubset(of: $0.values) } ?? false }.map { .option($0, words) }
+    }
+
+    private static func sameKind(_ a: KitOffered, _ b: KitOffered) -> Bool {
+        switch (a, b) {
+        case (.item, .item), (.service, .service), (.time, .time), (.option, .option): true
+        case (.answer(let first, _), .answer(let second, _)): first.id == second.id
+        default: false
         }
     }
 
@@ -223,7 +294,7 @@ final class RunShowtimes {
                 asked.append(rows)
                 guard let index = try await person(rows) else { return nil }
                 pick = rows[index].id
-                pickedItems += site.spec.items.filter { $0.id == rows[index].id }
+                remember(choice, at: index)
                 return OutlineHandlers.Pick(index: index, by: .person)
             }
             if let picked = try await decided?(choice) {
@@ -234,12 +305,16 @@ final class RunShowtimes {
             }
             // Nothing decided it: the site's option stays, or an optional control is left (C3).
             if choice.keepsThePage { return nil }
-            if let times = Self.timeRows(choice, site: site) { return try await pickTime(times) }
+            if let times = Self.timeRows(choice, site: site) {
+                let made = try await pickTime(times)
+                if let made { remember(choice, at: made.index) }
+                return made
+            }
             if let rows = Self.recordRows(choice, site: site, atLeast: least) {
                 others.append(rows)
                 guard let index = try await person(rows) else { return nil }
                 otherPicks.append(rows[index].id)
-                if let items = Self.items(choice, spec: site.spec) { pickedItems.append(items[index]) }
+                remember(choice, at: index)
                 return OutlineHandlers.Pick(index: index, by: .person)
             }
             // No record types it (question 5): the person picks in the site's own words, and the
@@ -251,7 +326,7 @@ final class RunShowtimes {
             answered.append(answer)
             guard let id = answer, let index = page.rows.firstIndex(where: { $0.id == id }) else { return nil }
             otherPicks.append(id)
-            pickedItems += site.spec.items.filter { $0.id == id }
+            remember(choice, at: index)
             return OutlineHandlers.Pick(index: index, by: .person)
         }
     }
@@ -391,8 +466,14 @@ extension RunShowtimes {
     static func report(_ showtimes: RunShowtimes, signalled: KitSignal?, into run: RoomCheck) {
         if showtimes.keepsThePick {
             let asked = showtimes.asked.count + showtimes.others.count
-            run.note("the ask keeps the pick for the person (milestone 9, C3): the run is on the outline, the local layer picked \(showtimes.sourcedPicks.count), "
+            run.note("the ask keeps the pick for the person (milestone 9, C3): the local layer picked \(showtimes.sourcedPicks.count), "
                      + "\(asked) question\(asked == 1 ? "" : "s") went to the phone, and \(showtimes.pickedItems.isEmpty ? "none was the site's items" : "the person picked the site's item")")
+        }
+        if !showtimes.picked.isEmpty || showtimes.unnamedPicks > 0 {
+            let held = signalled.map { signal in showtimes.picked.filter { showtimes.holds($0, in: signal.facts) }.count }
+            run.note("the picks on the phone against the commitment, by the site's own records: "
+                     + (held.map { "\($0) of \(showtimes.picked.count) held at the signal" } ?? "\(showtimes.picked.count) made, and no signal came")
+                     + (showtimes.unnamedPicks > 0 ? "; \(showtimes.unnamedPicks) no record names, so not compared" : ""))
         }
         if !showtimes.others.isEmpty {
             let rows = showtimes.others.map(\.count)
