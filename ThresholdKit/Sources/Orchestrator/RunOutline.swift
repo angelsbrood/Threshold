@@ -738,6 +738,8 @@ extension OutlineHandlers.Deciders {
                 return made
             }
         }
+        // A limit's own number, once the page takes it (milestone 9, B3).
+        deciders.limited = { kind, words in decided(DecidedLine(kind, value: words)) }
         return deciders
     }
 }

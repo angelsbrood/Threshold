@@ -227,6 +227,22 @@ struct RunShowtimesTests {
         #expect(RunShowtimes.pageRows(blank, site: site) == nil && RunShowtimes.pageRows(count, site: site) == nil)
     }
 
+    @Test("Counts only the person may pick from (milestone 9, B3) go to the phone whatever the local layer would pick, even one alone; any other count stays the local layer's")
+    func countsForThePerson() async throws {
+        let (served, folder) = try Self.served()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let phone = Asking(pick: 0)
+        let made = RunShowtimes(chooser: phone, site: served.site, task: "")
+        let layer = made.wrapping { _ in OutlineHandlers.Pick(index: 0, by: .localLayer) }
+        var count = OutlineHandlers.Choice(kind: .count, options: ["2", "3"], whens: [nil, nil], heading: "How many")
+        #expect(try await layer(count)?.by == .localLayer && phone.questions.isEmpty)
+        count.forPerson = true
+        #expect(try await layer(count)?.by == .person && phone.questions.count == 1)
+        count.options = ["2"]
+        count.whens = [nil]
+        #expect(try await layer(count)?.by == .person && phone.questions.count == 2)
+    }
+
     @Test("The stand-in's trigger check marks the journal's labels exactly: the 3D and flashing-lights rows, not the very loud one")
     func marksMatchTheLabels() async throws {
         let (served, folder) = try Self.served()
@@ -350,6 +366,14 @@ struct RunShowtimesTests {
         #expect(told.lines.map(\.text) == ["How many: 2", "Tonight: typed 1", "Ticket: Adult", "How many: two"])
         #expect(told.lines.map(\.count) == [2, nil, nil, nil])
         #expect(try await deciders.value?(.count, .number, "How many") == .fill(" 3 "))
+        // A limit's own number is told when the page takes it, never as it's offered (milestone 9, B3).
+        let limited = OutlineHandlers.Deciders(value: { _, _, _ in .limit(.init(number: 4, atMost: true, named: "Tickets ≤")) }).reportingDecisions { told.lines.append($0) }
+        let before = told.lines.count
+        _ = try await limited.value?(.count, .number, "How many")
+        #expect(told.lines.count == before)
+        limited.limited?(.count, "4")
+        #expect(told.lines.count == before + 1 && told.lines.last?.count == 4)
+        told.lines.removeLast()
         _ = try await deciders.value?(.dateAndTime, .date, "When")
         #expect(told.lines.suffix(2).map(\.text) == ["How many: 3", "When: Friday 18 December, 14:00"] && told.lines.last?.count == nil)
         // No pick, nothing told; deciders with none keep none.

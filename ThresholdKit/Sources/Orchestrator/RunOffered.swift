@@ -252,20 +252,30 @@ final class OfferedCheck {
 /// Threshold's side, its options their labels, and none, at C3's bar (at least 0.5 and above
 /// none, so two close scores are none, not a guess). None that fits, or none picked: nil, and the
 /// page keeps the site's value or the run stops there. Then by code: "=" with one value of a type
-/// the field takes fills it; a count bounded at most, within or one of a few goes down the choice
-/// path; anything else stops, naming the decided fact's label and relation and the field's type.
+/// the field takes fills it; "at most" or "at least" one number fills that number, a count's and
+/// an amount's alike, as nobody gave another (the planner, 2026-12-23), where the site's record would
+/// hold it and the chooser picks its label for the field's, alone or among several; a count within
+/// two or one of a few goes down the choice path; anything else stops, naming the decided fact's
+/// label and relation and the field's type.
 /// A new domain needs no code here: types only, no words.
 enum FreeFields {
     /// The most options a bounded count sends down the choice path.
     static let most = 20
 
-    static func decider(decided: [DecidedFact], ask: String, chooser: RunChooser, zone: TimeZone)
+    static func decider(decided: [DecidedFact], ask: String, chooser: RunChooser, spec: KitSpec, calendar: KitCalendar)
         -> @MainActor (OutlineHandlers.Kind, OutlineFieldKind, String) async throws -> OutlineHandlers.FreeValue? {
         { _, field, label in
-            let fitting = decided.filter { fits($0, field: field) }
-            guard fitting.count > 1 else { return try fitting.first.map { try value($0, field: field, zone: zone) } }
-            guard let index = try await chooser.choose(ask: ask, question: label, options: fitting.map(\.label)), fitting.indices.contains(index) else { return nil }
-            return try value(fitting[index], field: field, zone: zone)
+            let zone = calendar.timeZone
+            let fitting = decided.compactMap { fact -> (fact: DecidedFact, limit: OutlineHandlers.Limit?)? in
+                guard limit(fact, field: field) != nil else { return fits(fact, field: field) ? (fact, nil) : nil }
+                return limit(fact, field: field, label: label, spec: spec, calendar: calendar).map { (fact, $0) }
+            }
+            var picked = fitting.first
+            if fitting.count > 1 || picked?.limit != nil {
+                let index = try await chooser.choose(ask: ask, question: label, options: fitting.map(\.fact.label))
+                picked = index.flatMap { fitting.indices.contains($0) ? fitting[$0] : nil }
+            }
+            return try picked.map { try $0.limit.map(OutlineHandlers.FreeValue.limit) ?? value($0.fact, field: field, zone: zone) }
         }
     }
 
@@ -295,14 +305,58 @@ enum FreeFields {
         return .choose(options)
     }
 
-    /// A bounded count's options, in order: at most n from 1, within two counts, one of a few;
-    /// nil for an open bound, one too wide, or any other type.
+    /// "At most" or "at least" one number, in a number field; nil for any other fact, and for a
+    /// limit of nothing.
+    static func limit(_ fact: DecidedFact, field: OutlineFieldKind) -> OutlineHandlers.Limit? {
+        guard field == .number, fact.relation == .atMost || fact.relation == .atLeast, fact.values.count == 1, case .held(let value) = fact.values[0] else { return nil }
+        let number: Decimal, digits: Int
+        switch value {
+        case .count(let count): (number, digits) = (Decimal(count), 0)
+        case .number(let held), .quantity(let held, _): (number, digits) = (held, 0)
+        case .money(let money):
+            guard let held = Decimal(string: amount(money), locale: Locale(identifier: "en_US_POSIX")) else { return nil }
+            (number, digits) = (held, self.digits(money.currency))
+        default: return nil
+        }
+        return number > 0 ? .init(number: number, atMost: fact.relation == .atMost, digits: digits, named: OfferedCheck.named(fact)) : nil
+    }
+
+    /// `fact`'s limit for the number field `label` names, its number in the field's own unit where
+    /// the two convert exactly ("a year" for "how many months?"): only where the site's record
+    /// would hold that number to the fact, by the rule's own comparison, so a price's limit is
+    /// never a count's and a unit never another's. A number field no question of the site's names is
+    /// a count's (an item's "How many").
+    static func limit(_ fact: DecidedFact, field: OutlineFieldKind, label: String, spec: KitSpec, calendar: KitCalendar) -> OutlineHandlers.Limit? {
+        guard var limit = limit(fact, field: field) else { return nil }
+        let question = spec.questions.first { $0.label == label }
+        if let unit = question?.unit, case .held(.quantity(let amount, let own))? = fact.values.first, let number = Rule.converted(amount, from: own, to: unit) {
+            limit.number = number
+        }
+        let words = limit.written(limit.number)
+        let held: Fact.Value? = if let question { spec.offered(.answer(question, words), calendar: calendar).first?.value } else { Int(words).map(Fact.Value.count) }
+        return held.map { Rule.check(fact, against: $0) == .holds } == true ? limit : nil
+    }
+
+    /// The limit for a field the agent can read or a group of counts, by its label, for
+    /// `OutlineHandlers.Deciders.limit`; nil when the person decided none.
+    static func limits(decided: [DecidedFact], ask: String, chooser: RunChooser, spec: KitSpec, calendar: KitCalendar)
+        -> (@MainActor (OutlineHandlers.Kind, OutlineFieldKind, String) async throws -> OutlineHandlers.Limit?)? {
+        guard decided.contains(where: { limit($0, field: .number) != nil }) else { return nil }
+        let decide = decider(decided: decided, ask: ask, chooser: chooser, spec: spec, calendar: calendar)
+        return { kind, field, label in
+            guard decided.contains(where: { limit($0, field: field, label: label, spec: spec, calendar: calendar) != nil }),
+                  case .limit(let limit)? = try await decide(kind, field, label) else { return nil }
+            return limit
+        }
+    }
+
+    /// A bounded count's options, in order: within two counts, one of a few; nil for one too wide
+    /// or any other type.
     static func bounded(_ fact: DecidedFact) -> [String]? {
         let counts = fact.values.compactMap { value -> Int? in if case .held(.count(let count)) = value { count } else { nil } }
         guard counts.count == fact.values.count, !counts.isEmpty else { return nil }
         let options: [Int]
         switch fact.relation {
-        case .atMost where counts.count == 1 && counts[0] >= 1: options = Array(1...counts[0])
         case .within where counts.count == 2 && 0 <= counts[0] && counts[0] <= counts[1]: options = Array(counts[0]...counts[1])
         case .oneOf: options = counts
         default: return nil
@@ -334,10 +388,7 @@ enum FreeFields {
 
     /// An amount as a form's field takes it: its currency's digits after the point, no symbol.
     static func amount(_ money: Money) -> String {
-        let format = NumberFormatter()
-        format.numberStyle = .currency
-        format.currencyCode = money.currency
-        let digits = format.maximumFractionDigits
+        let digits = digits(money.currency)
         let plain = NumberFormatter()
         plain.locale = Locale(identifier: "en_US_POSIX")
         plain.numberStyle = .decimal
@@ -346,6 +397,14 @@ enum FreeFields {
         plain.maximumFractionDigits = digits
         let number = Decimal(money.minorUnits) / pow(Decimal(10), digits)
         return plain.string(from: number as NSDecimalNumber) ?? "\(number)"
+    }
+
+    /// A currency's digits after the point.
+    static func digits(_ currency: String) -> Int {
+        let format = NumberFormatter()
+        format.numberStyle = .currency
+        format.currencyCode = currency
+        return format.maximumFractionDigits
     }
 
     static func stated(_ instant: Date, zone: TimeZone, format: String) -> String {

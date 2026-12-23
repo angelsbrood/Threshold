@@ -1,3 +1,4 @@
+import Foundation
 @testable import Outline
 import Testing
 
@@ -61,5 +62,22 @@ struct OutlineBuilderTests {
         let many = Array(repeating: PageElement(kind: .text, text: "next"), count: 30)
         #expect(try OutlineBuilder.build(many, list: list, typed: [], firstID: 0, window: 5).outline.window == 5)
         #expect(try OutlineBuilder.build(many, list: list, typed: [], firstID: 0, window: 99).outline.window == 13)
+    }
+
+    @Test("The numbers a number field takes, by its own attributes: its least, its most, and steps from its least, else from the site's value (milestone 9, B3)")
+    func numbersTaken() {
+        let counted = NumbersTaken(min: "1", max: "6", step: nil, value: "1")
+        #expect([1, 4, 6].allSatisfy { counted.contains($0) } && ![0, 7, 2.5].contains { counted.contains($0) })
+        let fives = NumbersTaken(min: "10", max: nil, step: "5", value: nil)
+        #expect(fives.contains(10) && fives.contains(60) && !fives.contains(62) && !fives.contains(5))
+        let cents = NumbersTaken(min: nil, max: nil, step: "0.01", value: nil)
+        #expect(cents.contains(Decimal(string: "59.99")!) && !cents.contains(Decimal(string: "59.995")!))
+        // With no least, the steps start at the value the site set.
+        let odd = NumbersTaken(min: nil, max: nil, step: "2", value: "3")
+        #expect(odd.contains(5) && odd.contains(1) && !odd.contains(4))
+        // Any number; and an unreadable or empty step or bound is as if it weren't there.
+        #expect(NumbersTaken(min: "0", max: nil, step: "any", value: nil).contains(Decimal(string: "2.75")!))
+        let plain = NumbersTaken(min: "", max: "many", step: "0", value: "")
+        #expect(plain.contains(1000) && !plain.contains(Decimal(string: "0.5")!))
     }
 }

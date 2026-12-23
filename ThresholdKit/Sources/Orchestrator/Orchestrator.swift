@@ -830,7 +830,8 @@ public enum Orchestrator {
                 offered = check
                 outlineDeciders?.offered = { try await check.check($0) }
                 if let chooser {
-                    outlineDeciders?.value = FreeFields.decider(decided: brief.decidedForPages, ask: options.task, chooser: chooser, zone: site.calendar.timeZone)
+                    outlineDeciders?.value = FreeFields.decider(decided: brief.decidedForPages, ask: options.task, chooser: chooser, spec: site.spec, calendar: site.calendar)
+                    outlineDeciders?.limit = FreeFields.limits(decided: brief.decidedForPages, ask: options.task, chooser: chooser, spec: site.spec, calendar: site.calendar)
                 }
             }
             // The site's sign-in (C3): the iPhone's sign-ins entry for it, with Face ID, or a kit

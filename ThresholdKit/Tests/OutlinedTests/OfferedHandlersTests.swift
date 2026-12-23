@@ -191,4 +191,94 @@ struct OfferedHandlersTests {
             try await unpicked.run(on: T.page(form), site: T.Site(T.page(form)))
         }
     }
+
+    /// A number box labelled `label`, taking what its attributes say.
+    static func box(_ label: String, value: String = "", takes: NumbersTaken? = nil) -> [PageElement] {
+        [PageElement(kind: .field(.number), text: label, value: .text(value), structure: PageStructure(control: "number", required: true, form: 0, takes: takes))]
+    }
+
+    static func most(_ number: Decimal, digits: Int = 0) -> OutlineHandlers.Limit { .init(number: number, atMost: true, digits: digits, named: "Tickets ≤") }
+
+    @Test("A limit fills its own number, whether or not the agent can read the field; where the page's field doesn't take it, the person picks among those it does, and nobody else does (milestone 9, B3)")
+    func limits() async throws {
+        final class Told {
+            var choices: [OutlineHandlers.Choice] = []
+            var filled: [String] = []
+        }
+        let told = Told()
+        func run(_ form: [PageElement], _ limit: OutlineHandlers.Limit?, picks: OutlineHandlers.Pick? = nil) async throws -> (value: PageElement.Value, handled: PageElement.Handling?, by: [OutlineHandlers.Decider]) {
+            var deciders = OutlineHandlers.Deciders(pick: { choice in
+                told.choices.append(choice)
+                return picks
+            }, value: { _, _, _ in limit.map(OutlineHandlers.FreeValue.limit) })
+            deciders.limit = { _, _, _ in limit }
+            deciders.limited = { _, words in told.filled.append(words) }
+            let handlers = try T.handlers(deciders: deciders)
+            let site = T.Site(T.page(form))
+            let marked = try await handlers.run(on: site.page, site: site)
+            return (site.page.elements[0].value, marked.elements[0].handled, handlers.fired.map(\.decidedBy))
+        }
+        // "Quillon" the agent can't read, "Tickets" it can; the site's own 1 is filled over.
+        for label in ["Quillon", "Tickets"] {
+            let made = try await run(Self.box(label, value: "1", takes: .init(least: 1, most: 9)), Self.most(4))
+            #expect(made.value == .text("4") && made.handled == .filledByThreshold && made.by == [.localLayer])
+        }
+        #expect(try await run(Self.box("Tickets"), Self.most(60, digits: 2)).value == .text("60.00"))
+        #expect(told.choices.isEmpty, "the limit's own number asks no one")
+        #expect(told.filled == ["4", "4", "60.00"])
+
+        // The field takes up to 3, or whole fives: the person's among those within the limit.
+        let person = OutlineHandlers.Pick(index: 1, by: .person)
+        let fewer = try await run(Self.box("Tickets", takes: .init(least: 1, most: 3)), Self.most(4), picks: person)
+        #expect(fewer.value == .text("2") && fewer.by == [.person])
+        #expect(told.choices.last?.options == ["1", "2", "3"] && told.choices.last?.forPerson == true && told.choices.last?.heading == "Tickets")
+        let fives = try await run(Self.box("Tickets", takes: .init(least: 50, step: 5)), Self.most(62, digits: 2), picks: person)
+        #expect(fives.value == .text("55.00") && told.choices.last?.options == ["50.00", "55.00", "60.00"])
+        #expect(told.filled.count == 3, "the person's pick is the pick's to tell")
+
+        // Mutations: a pick of the local layer's or none, and nothing within the limit to offer.
+        for picks in [OutlineHandlers.Pick(index: 1, by: .localLayer), nil] {
+            await #expect(throws: OutlineHandlers.Stop(description: "the site doesn't take the number of the decided Tickets ≤, and the person picked no other")) {
+                _ = try await run(Self.box("Tickets", takes: .init(least: 1, most: 3)), Self.most(4), picks: picks)
+            }
+        }
+        await #expect(throws: OutlineHandlers.Stop(description: "the site doesn't take the number of the decided Tickets ≤, nor any within it")) {
+            _ = try await run(Self.box("Tickets", takes: .init(least: 6)), Self.most(4), picks: person)
+        }
+        // A field the agent can read that no limit is for stays the agent's, untouched.
+        let left = try await run(Self.box("Tickets", value: "1"), nil)
+        #expect(left.value == .text("1") && left.handled == nil && left.by.isEmpty)
+    }
+
+    @Test("A group of counts under a limit: its own number is chosen; one the page doesn't have is the person's pick of those within it; where they keep the pick they're asked about the whole group (milestone 9, B3)")
+    func limitedGroups() async throws {
+        final class Told { var choices: [OutlineHandlers.Choice] = [] }
+        let told = Told()
+        let counts = (1...6).map { T.option("\($0)", group: 2, required: true) }
+        func run(_ limit: OutlineHandlers.Limit?, among group: [PageElement]? = nil, keeps: Bool = false, pick: OutlineHandlers.Pick) async throws -> [Int] {
+            var deciders = OutlineHandlers.Deciders(pick: { choice in
+                told.choices.append(choice)
+                return pick
+            })
+            if keeps { deciders.listing = { _ in nil } }
+            deciders.limit = { _, _, _ in limit }
+            let handlers = try T.handlers(deciders: deciders)
+            let site = T.Site(T.page(group ?? counts))
+            _ = try await handlers.run(on: site.page, site: site)
+            return site.page.elements.indices.filter { site.page.elements[$0].value == .selected(true) }
+        }
+        #expect(try await run(Self.most(4), pick: .init(index: 0, by: .localLayer)) == [3] && told.choices.isEmpty)
+        #expect(try await run(Self.most(8), pick: .init(index: 1, by: .person)) == [1])
+        #expect(told.choices.last?.options == ["1", "2", "3", "4", "5", "6"] && told.choices.last?.forPerson == true)
+        // A page that skips the limit's own number: only those within it are offered, at most or at least.
+        let skipped = [1, 2, 3, 5, 6].map { T.option("\($0)", group: 2, required: true) }
+        #expect(try await run(Self.most(4), among: skipped, pick: .init(index: 2, by: .person)) == [2] && told.choices.last?.options == ["1", "2", "3"])
+        let least = OutlineHandlers.Limit(number: 4, atMost: false, named: "Tickets ≥")
+        #expect(try await run(least, among: skipped, pick: .init(index: 0, by: .person)) == [3] && told.choices.last?.options == ["5", "6"])
+        // Theirs to keep: the whole group, as before; and with no limit, the local layer's pick.
+        #expect(try await run(Self.most(4), keeps: true, pick: .init(index: 1, by: .person)) == [1] && told.choices.last?.forPerson == false)
+        #expect(try await run(nil, pick: .init(index: 2, by: .localLayer)) == [2])
+        // Mutation: the local layer's pick where only the person may.
+        await #expect(throws: OutlineHandlers.Stop.self) { _ = try await run(Self.most(8), pick: .init(index: 1, by: .localLayer)) }
+    }
 }

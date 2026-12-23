@@ -1,3 +1,5 @@
+import Foundation
+
 /// One element of the real page as Threshold reads it (DESIGN-Outline, section 4, stage 4). Its
 /// text stays on Threshold's side: the builder turns it into word numbers and chips, and only
 /// the outline goes on.
@@ -72,9 +74,12 @@ public struct PageStructure: Sendable, Equatable {
     /// fieldset legend, or a select's label, for the local layer's question on Threshold's side
     /// ("How many"); nil for anything else. Never in an outline.
     public var legend: String?
+    /// The numbers a number field takes, as the page states them (milestone 9, B3), for filling a
+    /// limit's own number on Threshold's side; nil for anything else. Never in an outline.
+    public var takes: NumbersTaken?
 
     public init(autocomplete: [String] = [], control: String = "", required: Bool = false, form: Int? = nil, group: Int? = nil, when: String? = nil,
-                target: String? = nil, legend: String? = nil) {
+                target: String? = nil, legend: String? = nil, takes: NumbersTaken? = nil) {
         self.autocomplete = autocomplete
         self.control = control
         self.required = required
@@ -83,6 +88,42 @@ public struct PageStructure: Sendable, Equatable {
         self.when = when
         self.target = target
         self.legend = legend
+        self.takes = takes
+    }
+}
+
+/// The numbers a page's number field takes, by its own attributes (HTML's rules): from its least to
+/// its most, in steps from its base.
+public struct NumbersTaken: Sendable, Equatable {
+    public var least: Decimal?
+    public var most: Decimal?
+    /// Nil for any number ("any").
+    public var step: Decimal?
+    /// Where the steps start.
+    public var base: Decimal
+
+    public init(least: Decimal? = nil, most: Decimal? = nil, step: Decimal? = 1, base: Decimal? = nil) {
+        self.least = least
+        self.most = most
+        self.step = step
+        self.base = base ?? least ?? 0
+    }
+
+    /// From the attributes as the page writes them: a missing or unreadable step is 1, and the
+    /// steps start at the least number, else at the value the page set, else at 0.
+    public init(min: String?, max: String?, step: String?, value: String?) {
+        func number(_ words: String?) -> Decimal? { words.flatMap { Decimal(string: $0.trimmingCharacters(in: .whitespaces), locale: Locale(identifier: "en_US_POSIX")) } }
+        let steps = number(step).flatMap { $0 > 0 ? $0 : nil } ?? 1
+        self.init(least: number(min), most: number(max), step: step?.trimmingCharacters(in: .whitespaces).lowercased() == "any" ? nil : steps, base: number(min) ?? number(value))
+    }
+
+    public func contains(_ number: Decimal) -> Bool {
+        if let least, number < least { return false }
+        if let most, number > most { return false }
+        guard let step else { return true }
+        var steps = (number - base) / step, whole = Decimal()
+        NSDecimalRound(&whole, &steps, 0, .plain)
+        return whole * step == number - base
     }
 }
 

@@ -157,9 +157,12 @@ public final class OutlineHandlers {
         /// in view when the check pairs what was decided with this one, so an answer to another of
         /// the page's questions is never read as about it. The pick never sees them.
         public var beside: [Choice]
+        /// Whether only the person may pick (milestone 9, B3): the site doesn't take a limit's own
+        /// number, and no other was given.
+        public var forPerson: Bool
 
         public init(kind: Kind, options: [String], whens: [String?], heading: String, targets: [String?]? = nil, narrowed: Bool = false,
-                    preset: Int? = nil, required: Bool = true, beside: [Choice] = []) {
+                    preset: Int? = nil, required: Bool = true, beside: [Choice] = [], forPerson: Bool = false) {
             self.kind = kind
             self.options = options
             self.whens = whens
@@ -169,6 +172,7 @@ public final class OutlineHandlers {
             self.preset = preset
             self.required = required
             self.beside = beside
+            self.forPerson = forPerson
         }
 
         /// Whether nothing decided leaves it as the page has it: an option the site set, or no
@@ -244,6 +248,62 @@ public final class OutlineHandlers {
     public enum FreeValue: Sendable, Equatable {
         case fill(String)
         case choose([String])
+        /// A limit, "at most" or "at least" one number (milestone 9, B3; the planner, 2026-12-23): its
+        /// own number is filled, as nobody gave any other; where the field doesn't take it, the
+        /// counts the field does take within it are the person's to pick from.
+        case limit(Limit)
+    }
+
+    /// "At most" or "at least" one number, in a number field or a group of counts.
+    public struct Limit: Sendable, Equatable {
+        /// The most numbers the person is offered: what one ask to the phone holds.
+        public static let offered = 12
+        public var number: Decimal
+        /// At most the number; at least it when false.
+        public var atMost: Bool
+        /// The digits after the point a field takes it with: an amount's, none for a count.
+        public var digits: Int
+        /// The decided fact's label and relation, for a stop's words.
+        public var named: String
+
+        public init(number: Decimal, atMost: Bool, digits: Int = 0, named: String) {
+            self.number = number
+            self.atMost = atMost
+            self.digits = digits
+            self.named = named
+        }
+
+        /// A number as the field takes it, with no symbol: "4", "60.00".
+        public func written(_ number: Decimal) -> String {
+            let format = NumberFormatter()
+            format.locale = Locale(identifier: "en_US_POSIX")
+            format.numberStyle = .decimal
+            format.usesGroupingSeparator = false
+            format.minimumFractionDigits = digits
+            format.maximumFractionDigits = max(digits, -number.exponent)
+            return format.string(from: number as NSDecimalNumber) ?? "\(number)"
+        }
+
+        public func holds(_ other: Decimal) -> Bool { atMost ? other <= number : other >= number }
+
+        /// Of `numbers`, those within the limit, the nearest it when there are more than one ask
+        /// holds, in order.
+        public func nearest(_ numbers: [Decimal]) -> [Decimal] {
+            let within = numbers.filter { $0 > 0 && holds($0) }.sorted()
+            return Array(atMost ? within.suffix(Self.offered) : within.prefix(Self.offered))
+        }
+
+        /// The numbers within the limit a field taking `taken` takes, the nearest it, in order.
+        public func others(_ taken: NumbersTaken) -> [Decimal] {
+            let step = taken.step ?? 1
+            let end = atMost ? min(number, taken.most ?? number) : max(number, taken.least ?? number)
+            var steps = (end - taken.base) / step
+            var first = Decimal()
+            NSDecimalRound(&first, &steps, 0, atMost ? .down : .up)
+            let start = taken.base + first * step
+            let inward = atMost ? -step : step
+            return nearest((0..<Self.offered).map { start + Decimal($0) * inward }.filter { taken.contains($0) })
+        }
     }
 
     /// The account's sign-in for the site's own page, released by the sign-in's Face ID: the
@@ -271,6 +331,14 @@ public final class OutlineHandlers {
         /// A free date, time, count or amount field's value, given its label as the page writes
         /// it, on Threshold's side; nil: none.
         public var value: (@MainActor (Kind, OutlineFieldKind, String) async throws -> FreeValue?)?
+        /// Set where the person decided a limit (milestone 9, B3; the planner, 2026-12-23): the limit
+        /// for a number field the agent can read, or for a group of counts, by its label. One it
+        /// gives none for is as in any run; without it the agent, or the local layer, would give a
+        /// number nobody did. A field the agent can't read has its limit from `value`.
+        public var limit: (@MainActor (Kind, OutlineFieldKind, String) async throws -> Limit?)?
+        /// Told once of each limit's own number filled in a field or chosen in a group, as the page
+        /// has it: only here is it known that the page takes it. A pick of the person's is `pick`'s.
+        public var limited: (@MainActor (Kind, String) -> Void)?
         /// The check of a group's offered options against the person's decided facts, before
         /// any pick (milestone 9, C3); nil: none, as before.
         public var offered: (@MainActor (Choice) async throws -> Offered)?
@@ -466,9 +534,11 @@ public final class OutlineHandlers {
                 taken.insert(index)
             }
         }
-        // A number field the agent can't read is a count's.
-        for index in fields where !taken.contains(index) && elements[index].kind == .field(.number) && !readable(elements[index].text) {
-            take(.count, [index])
+        // A number field the agent can't read is a count's; one it can read is looked at only
+        // where a limit was decided (`Deciders.limit`).
+        for index in fields where !taken.contains(index) && elements[index].kind == .field(.number) {
+            let read = readable(elements[index].text)
+            if !read || deciders.limit != nil { take(.count, [index], readable: read) }
         }
 
         // Fail closed: a required field the agent can't read, that no handler fills.
@@ -552,7 +622,7 @@ public final class OutlineHandlers {
             case .choice, .dateAndTime, .count:
                 if item.options.isEmpty {
                     // A free field: a value of its kind.
-                    guard let index = item.elements.first, case .field(let field) = page.elements[index].kind else { continue }
+                    guard let index = item.elements.first, case .field(let field) = page.elements[index].kind, !leftToAgent.contains(key) else { continue }
                     marks[index] = decided[key]?.by == .site ? .handledElsewhere : .filledByThreshold
                     guard decided[key] == nil else { continue }
                     // The field's label as the page writes it, on Threshold's side (milestone 9,
@@ -560,7 +630,18 @@ public final class OutlineHandlers {
                     let label = page.elements[index].text
                     let words: String
                     let by: Decider
-                    switch try await deciders.value?(item.kind, field, label) {
+                    let value: FreeValue?
+                    if item.readable {
+                        value = try await deciders.limit?(item.kind, field, label).map(FreeValue.limit)
+                    } else {
+                        value = try await deciders.value?(item.kind, field, label)
+                    }
+                    if item.readable, value == nil {
+                        leftToAgent.insert(key)
+                        marks[index] = nil
+                        continue
+                    }
+                    switch value {
                     case .fill(let made)?:
                         (words, by) = (made, .localLayer)
                     case .choose(let options)?:
@@ -570,6 +651,15 @@ public final class OutlineHandlers {
                             throw Stop(description: "nothing picked a count the agent can't fill")
                         }
                         (words, by) = (options[made.index], made.by)
+                    case .limit(let limit)?:
+                        // The limit's own number, the only one given; where the page says its field
+                        // doesn't take it, another is the person's to pick, never the local layer's.
+                        if let taken = page.elements[index].structure.takes, !taken.contains(limit.number) {
+                            (words, by) = (limit.written(try await other(limit.others(taken), than: limit, heading: label)), .person)
+                        } else {
+                            (words, by) = (limit.written(limit.number), .localLayer)
+                            deciders.limited?(item.kind, words)
+                        }
                     case nil:
                         // Nothing decided pairs with it (milestone 9, C3): a value the site set
                         // stays, and an optional field is left empty; a required empty one stops.
@@ -637,6 +727,21 @@ public final class OutlineHandlers {
                         if item.options.allSatisfy({ page.elements[$0].kind == .option }) {
                             choice.preset = item.options.firstIndex { page.elements[$0].value == .selected(true) }
                             choice.required = (item.elements + item.options).contains { page.elements[$0].structure.required }
+                        }
+                    }
+                    // A limit's own number (milestone 9, B3), where a group of counts has it, else
+                    // the person's pick of those within it. Where they keep the pick, they're asked
+                    // about the whole group.
+                    if checked == nil, item.kind == .count, deciders.listing == nil || !deciders.asksTheRest,
+                       let limit = try await deciders.limit?(.count, .number, choice.heading) {
+                        let numbers = choice.options.map { Decimal(string: $0.trimmingCharacters(in: .whitespaces), locale: Locale(identifier: "en_US_POSIX")) }
+                        if let place = numbers.firstIndex(of: limit.number) {
+                            checked = Pick(index: place, by: .localLayer)
+                            deciders.limited?(item.kind, choice.options[place])
+                        } else {
+                            let within = limit.nearest(numbers.compactMap(\.self))
+                            let made = try await other(within, than: limit, heading: choice.heading)
+                            checked = numbers.firstIndex(of: made).map { Pick(index: $0, by: .person) }
                         }
                     }
                     // A group the agent can read is the person's too where they keep the pick: a
@@ -719,6 +824,18 @@ public final class OutlineHandlers {
         }
         for (index, mark) in marks where marked.elements.indices.contains(index) { marked.elements[index].handled = mark }
         return marked
+    }
+
+    /// The person's pick of `numbers`, those a site takes within a limit whose own number it doesn't
+    /// (milestone 9, B3). Theirs alone: with none to offer, or none picked, the run stops.
+    private func other(_ numbers: [Decimal], than limit: Limit, heading: String) async throws -> Decimal {
+        guard !numbers.isEmpty else { throw Stop(description: "the site doesn't take the number of the decided \(limit.named), nor any within it") }
+        let options = numbers.map { limit.written($0) }
+        guard let made = try await deciders.pick?(Choice(kind: .count, options: options, whens: options.map { _ in nil }, heading: heading, forPerson: true)),
+              made.by == .person, numbers.indices.contains(made.index) else {
+            throw Stop(description: "the site doesn't take the number of the decided \(limit.named), and the person picked no other")
+        }
+        return numbers[made.index]
     }
 
     /// Lone links (milestone 9, C3; the planner's (i), 2026-12-17): each a group of one for the
