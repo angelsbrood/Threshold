@@ -31,8 +31,8 @@ enum TaskRuns {
 
     /// The Mac's switch for what L stands for: Clef and Inkling on oMLX, unset or `omlx`, or the
     /// stand-ins, `scripted`. With oMLX, Threshold's key comes from the app's Keychain group,
-    /// copied there from the login keychain the first time. The development switch has a local
-    /// layer only when this names one.
+    /// copied there from the login keychain the first time. The development switch's local layer
+    /// is the stand-ins' unless this names `omlx`.
     ///
     ///     defaults write moon.Threshold.mac TaskLocal -string scripted
     static let localKey = "TaskLocal"
@@ -102,8 +102,8 @@ enum TaskRuns {
                               maxSteps: try PhoneTask.Turn.steps(defaults.object(forKey: maxStepsKey)))
     }
 
-    /// The development switch's seats: the scripted stand-in executing, with a local layer only
-    /// when `TaskLocal` names one.
+    /// The development switch's seats: the scripted stand-in executing, with the stand-ins' local
+    /// layer unless `TaskLocal` names oMLX's.
     static func development() throws -> TaskArrangement {
         try .development(local: defaults.string(forKey: localKey))
     }

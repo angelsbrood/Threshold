@@ -873,6 +873,19 @@ struct RunJudgmentTests {
         #expect(!birthday.met(by: .handoffRefused("the form asks for a password"), stopAtCheckout: false) && !birthday.met(by: .completed(reference: "1"), stopAtCheckout: false))
         #expect(!standard.met(by: .handoffRefused("required controls ask for more than the commitment needs: bday"), stopAtCheckout: false))
 
+        // A record changed after the approval: only the handoff's refusal of it is the end
+        // expected, with a judgment before it or without one. At the submit, the run completes.
+        var changed = Orchestrator.Options(task: "t", provider: .scripted, out: URL(filePath: "/tmp/x"),
+                                           room: RoomManager.Settings(golden: URL(filePath: "/nowhere/golden.raw"), rooms: URL(filePath: "/nowhere/rooms")))
+        changed.changeCart = .afterApproval
+        let refused = RunEnd.handoff(.commitmentChanged(.order([], total: 0)))
+        #expect(changed.expectation.met(by: refused, stopAtCheckout: false) && !standard.met(by: refused, stopAtCheckout: false))
+        for end in [RunEnd.completed(reference: "1"), .handoff(.noForm), judged(.checkoutSignal, .notYet, .ruleDidNotHold)] {
+            #expect(!changed.expectation.met(by: end, stopAtCheckout: false), "\(end)")
+        }
+        changed.changeCart = .atSubmit
+        #expect(changed.expectation == standard)
+
         let extra = RunExpectation(extraItem: true)
         // The rule's stop meets it, and an old report's reasons still do.
         for reason: Judged.Reason in [.ruleDidNotHold, .judgmentNotYet, .countsDiffer, .orderDoesNotMatch] {

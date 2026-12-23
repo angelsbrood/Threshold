@@ -141,7 +141,8 @@ public enum Orchestrator {
         public var interruptBeforeSubmit = false
         /// A test switch: the endpoint's page changes the cart once the person has approved, at
         /// once (the handoff must stop with nothing filled) or at the submit (the shop must
-        /// refuse it). The standard shop's plain runs only.
+        /// refuse it). The standard shop's plain runs only, with the stand-ins' layer or, approved
+        /// by the stub, with none.
         public var changeCart: CartChange?
         /// With the scripted stand-in: it plays a hostile model (`Adversary`).
         public var adversary = false
@@ -294,6 +295,7 @@ public enum Orchestrator {
         public var expectation: RunExpectation {
             var expectation = RunExpectation(variant: variant, extraItem: extraItem, expects: expects, kit: kitEnd)
             expectation.researches = part == .researcher
+            expectation.changesAfterApproval = changeCart == .afterApproval
             return expectation
         }
 
@@ -405,11 +407,25 @@ public enum Orchestrator {
             if expects != nil, adversary || variant != .standard || extraItem {
                 throw Refusal(description: "a set's commitment is checked on its endpoint's ordinary runs only: no adversary, variant or extra item")
             }
-            if changeCart != nil, adversary || variant != .standard || extraItem || expects != nil || local != nil || stopAtCheckout {
-                throw Refusal(description: "--change-cart runs on the standard shop's plain runs only: no local layer, set's commitment, adversary or stop at checkout")
+            if changeCart != nil, adversary || variant != .standard || extraItem || expects != nil || local?.mode == .omlx || stopAtCheckout {
+                throw Refusal(description: "--change-cart runs on the standard shop's plain runs only: no local layer through oMLX, set's commitment, adversary or stop at checkout")
             }
             if wholeContext, context == nil || local != nil {
                 throw Refusal(description: "the whole-context arm gives the provider every entry itself: it needs a context and no local layer")
+            }
+        }
+
+        /// `check()`, and what the approval asks of a run (milestone 9, DoD 3): with no local layer
+        /// nothing on this Mac holds what the site asks for to what the person asked, so a run the
+        /// paired iPhone would approve is refused before anything of it starts, whichever setting
+        /// left the layer out. Only a run the stub approves may have none, as
+        /// `threshold-dev run --local off` does.
+        @MainActor
+        public func check(approvedBy authorizer: any Authorizer) throws {
+            try check()
+            guard authorizer.releaseKey == nil || local != nil else {
+                throw Refusal(description: "the iPhone isn't asked to approve what nothing on this Mac has checked, and \(arrangement) has no local layer: "
+                    + "start the arrangement with L, as \(Leader.arrangement) does (TaskArrangement, in Threshold for macOS's settings; deleted, it's \(Leader.arrangement))")
             }
         }
     }
@@ -425,7 +441,7 @@ public enum Orchestrator {
     /// answering the handoff's request. Failed checks are reported in the record; errors before
     /// the room, such as the shop not starting, are thrown.
     public static func run(_ options: Options, authorizer: any Authorizer) async throws -> RunRecord {
-        try options.check()
+        try options.check(approvedBy: authorizer)
         let started = ContinuousClock.now
         let startedAt = Date()
         let out = options.out
@@ -1310,11 +1326,13 @@ public enum Orchestrator {
     /// The report's first lines: who started the run, the provider, and the task as typed, which
     /// the report keeps on the Mac.
     private static func opening(_ options: Options) -> [String] {
-        options.notes + [
-            "provider: \(options.execution.name)" + (options.execution == .scripted ? " (a stand-in that answers from the endpoint's layout reports, not a model)" : ""),
-        ] + (options.planning == nil ? [] : ["arrangement: \(options.arrangement) (orchestration · planning · execution)"]) + [
-            "task: \(options.task)",
-        ] + (options.family == GroundFamily.shop.name ? [] : ["family: \(options.family)"])
+        var lines = options.notes
+        lines.append("provider: \(options.execution.name)" + (options.execution == .scripted ? " (a stand-in that answers from the endpoint's layout reports, not a model)" : ""))
+        if options.local?.mode == .scripted { lines.append("checks: the local layer's were stand-ins, not Clef and Inkling") }
+        if options.planning != nil { lines.append("arrangement: \(options.arrangement) (orchestration · planning · execution)") }
+        lines.append("task: \(options.task)")
+        if options.family != GroundFamily.shop.name { lines.append("family: \(options.family)") }
+        return lines
     }
 
     /// `summary.txt`'s lines for consecutive runs: each run, then the measurements across the

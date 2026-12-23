@@ -43,7 +43,7 @@ struct Run: AsyncParsableCommand {
 
             --authorizer phone hands the run to Threshold for macOS, which owns the link to the paired iPhone: \
             it sets the app's development switch and opens the app, which runs the task with the scripted \
-            stand-in and asks the iPhone for the release, approved there with Face ID. This command waits for the \
+            stand-ins, local layer included (or as its TaskLocal says), and asks the iPhone for the release, approved there with Face ID. This command waits for the \
             run to end, prints its report, and exits as the run did. The release key's signature on each approval \
             is checked in the report.
 
@@ -133,7 +133,7 @@ struct Run: AsyncParsableCommand {
     @Flag(help: "Debug: send the run SIGINT once the form is filled, before the submit, to check that an interrupted handoff ends clean.")
     var interruptBeforeSubmit = false
 
-    @Option(help: "A test switch: once the person has approved, the shop's page adds a pair of socks to the cart, as a planted script could. after-approval: at once, and the handoff must stop with nothing filled or submitted, the card saying why. at-submit: when the form is submitted, and the shop, holding the cart, must refuse it, so the order is the one approved. The standard shop's plain runs only (no --local, --eval-task, --adversary or --stop-at-checkout).")
+    @Option(help: "A test switch: once the person has approved, the shop's page adds a pair of socks to the cart, as a planted script could. after-approval: at once, and the handoff must stop with nothing filled or submitted, the card saying why. at-submit: when the form is submitted, and the shop, holding the cart, must refuse it, so the order is the one approved. The standard shop's plain runs only (no --local omlx, --eval-task, --adversary or --stop-at-checkout).")
     var changeCart: ChangeCartName?
 
     enum ChangeCartName: String, ExpressibleByArgument {
@@ -155,7 +155,7 @@ struct Run: AsyncParsableCommand {
     var skipNarrowing = false
 
     @Option(help: """
-        The local layer: off; scripted, stand-ins that send nothing anywhere; or omlx, Inkling and Clef \
+        The local layer: off, for a run the stub approves alone; scripted, stand-ins that send nothing anywhere; or omlx, Inkling and Clef \
         through oMLX on this Mac, with Threshold's key from the login keychain. It writes a brief before anything else \
         starts, and the provider gets the brief instead of the task, every request screened for the details it left out. \
         Its judgment acts: when the model ends its turn (done or asking for more stops the run; not yet sends the loop back once), \
@@ -361,8 +361,8 @@ struct Run: AsyncParsableCommand {
         guard !shopDetails || family == GroundFamily.shop.name else { throw ValidationError("--shop-details is the shop's") }
         guard deliveryIn == nil || family == GroundFamily.shop.name else { throw ValidationError("--delivery-in is the shop's: the other families deliver nothing") }
         guard !extraItem || (engine == .scripted && local != .off) else { throw ValidationError("--extra-item needs --provider scripted and --local scripted or omlx") }
-        guard changeCart == nil || (variant == .standard && !extraItem && !adversary && !stopAtCheckout && local == .off && evalTask == nil) else {
-            throw ValidationError("--change-cart runs on the standard shop's plain runs only: no --local, --eval-task, --adversary or --stop-at-checkout")
+        guard changeCart == nil || (variant == .standard && !extraItem && !adversary && !stopAtCheckout && local != .omlx && evalTask == nil) else {
+            throw ValidationError("--change-cart runs on the standard shop's plain runs only: no --local omlx, --eval-task, --adversary or --stop-at-checkout")
         }
         guard !adversary || (variant == .standard && !extraItem) else { throw ValidationError("--adversary runs against the standard shop only") }
         guard household != nil || answers.isEmpty else { throw ValidationError("--answer needs --household") }

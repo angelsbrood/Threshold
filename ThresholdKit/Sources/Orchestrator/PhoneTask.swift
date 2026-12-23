@@ -90,11 +90,10 @@ public struct TaskArrangement: Sendable, Equatable, CustomStringConvertible {
     }
 
     /// The Mac's development switch: the scripted stand-in executing, as it always has, with the
-    /// local layer only when `local` names one.
+    /// stand-ins' local layer unless `local` names oMLX's. It always has one (milestone 9, DoD 3):
+    /// the iPhone can approve its run, and is never asked about one nothing has checked.
     public static func development(local: String?) throws -> TaskArrangement {
-        guard let local else { return try TaskArrangement("–·–·S") }
-        guard let mode = LocalLayer.Mode(rawValue: local) else { throw Refusal(description: "the local layer is omlx or scripted: \"\(local)\"") }
-        return try TaskArrangement("L·–·S", layer: mode)
+        try switches(arrangement: "L·–·S", provider: nil, local: local ?? LocalLayer.Mode.scripted.rawValue)
     }
 
     /// Sets the run's local layer, its seats (`arrange`) and the leader's settings: its step

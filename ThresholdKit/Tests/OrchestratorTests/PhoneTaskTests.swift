@@ -1,5 +1,6 @@
 import CleanRoom
 import Foundation
+@testable import Handoff
 import Link
 import Local
 @testable import Orchestrator
@@ -63,9 +64,10 @@ struct PhoneTaskTests {
         #expect(try TaskArrangement.switches(arrangement: "L·K·I", provider: nil, local: "omlx").seats.planning == .local(Engine.clef))
         let none = try TaskArrangement.switches(arrangement: "–·–·S", provider: nil, local: nil)
         #expect(none.seats.orchestration == nil && none.seats.execution == .scripted)
-        // The development switch: the stand-in executing, a local layer only when named.
-        #expect(try TaskArrangement.development(local: nil).seats.description == "–·–·S")
-        #expect(try TaskArrangement.development(local: "scripted").seats.orchestration == Engine.localStandIns)
+        // The development switch: the stand-in executing, on the stand-ins' layer unless oMLX's
+        // is named, so it's never without one.
+        #expect(try TaskArrangement.development(local: nil) == TaskArrangement("L·–·S", layer: .scripted))
+        #expect(try TaskArrangement.development(local: "scripted") == TaskArrangement.development(local: nil))
         #expect(try TaskArrangement.development(local: "omlx").seats.description == "L·–·S")
     }
 
@@ -112,6 +114,69 @@ struct PhoneTaskTests {
         var overseen = Self.options()
         try TaskArrangement("L·K·I").apply(to: &overseen, key: key)
         #expect(overseen.plannerEffort == nil, "Clef oversees through the judgment, and writes no plan")
+    }
+
+    /// The iPhone's approval, as a run gets it: an ask fails the test, since every run here is
+    /// refused before one.
+    @MainActor
+    private static func iPhone() -> PhoneAuthorizer {
+        PhoneAuthorizer(releaseKey: Data([4]), ask: { _, _, _, _, _, _ in
+            Issue.record("the iPhone was asked")
+            throw CancellationError()
+        }, cleared: { _, _ in })
+    }
+
+    /// Nothing asks the iPhone with nothing checked (milestone 9, DoD 3): whatever the options,
+    /// with no local layer the iPhone's approval refuses them and the stub's doesn't, so a new
+    /// way to leave the layer out is refused too. The same options with the stand-ins' layer pass.
+    @Test @MainActor func noRunWithoutALocalLayerIsTheIPhones() throws {
+        let ways: [(String, (inout Orchestrator.Options) throws -> Void)] = [
+            ("a plain run", { _ in }),
+            ("the cart changed after the approval", { $0.changeCart = .afterApproval }),
+            ("the cart changed at the submit", { $0.changeCart = .atSubmit }),
+            ("a stop at the checkout", { $0.stopAtCheckout = true }),
+            ("the adversary", { $0.adversary = true }),
+            ("another site", { $0.family = GroundFamily.booking.name }),
+            ("a planner that writes", { $0.planning = .scripted }),
+            ("a local executor", { $0.execution = .local(Engine.inkling) }),
+            ("a split task's researcher", { $0.part = .researcher }),
+            ("the person's context whole", { $0.context = try Answering(); $0.wholeContext = true }),
+            ("a booking's calendar", { $0.contradictions = true; $0.notes = ["a note"] }),
+        ]
+        for (name, change) in ways {
+            var options = Self.options()
+            try change(&options)
+            #expect(options.local == nil)
+            #expect(throws: Never.self, "\(name), the stub's") { try options.check(approvedBy: StubAuthorizer()) }
+            #expect(throws: Refusal.self, "\(name), the iPhone's") { try options.check(approvedBy: Self.iPhone()) }
+            // The whole-context arm takes no layer at all, so the iPhone never approves it.
+            guard !options.wholeContext else { continue }
+            options.local = .scripted
+            #expect(throws: Never.self, "\(name), the iPhone's with the stand-ins' layer") { try options.check(approvedBy: Self.iPhone()) }
+        }
+    }
+
+    /// The two ways found (2026-12-22): an arrangement switch with no L is refused before the run
+    /// has a folder, let alone a room, and says which switch; the Mac's development run, which had
+    /// no layer when `TaskLocal` was unset, now has the stand-ins' and isn't.
+    @Test @MainActor func aTaskWithNoLocalLayerNeverStarts() async throws {
+        let out = FileManager.default.temporaryDirectory.appending(path: "phone-task-unchecked-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: out) }
+        let task = PhoneTask(queue: RunQueue(), room: Self.room, ledger: nil, servesTheLink: true, key: { "not-a-key" }, notice: { _ in }, error: { _ in })
+        for text in ["–·–·S", "–·–·I"] {
+            var options = task.options(task: "a task", out: out, notes: [])
+            try PhoneTask.Turn(arrangement: try .switches(arrangement: text, provider: nil, local: nil), out: out).apply(to: &options, key: { "not-a-key" })
+            options.rooms = { _ in Issue.record("a room was made"); return FakeRooms(settings: Self.room) }
+            let outcome = await task.run(options, authorizer: Self.iPhone())
+            #expect(!outcome.ending.passed && outcome.state == .failed && outcome.reason == .couldntStart)
+            #expect(outcome.ending.end.hasPrefix("not started") && outcome.ending.end.contains("TaskArrangement"), "\(outcome.ending.end)")
+            #expect(!FileManager.default.fileExists(atPath: out.path), "nothing of the run was made")
+        }
+        var development = task.options(task: "a task", out: out, notes: [])
+        try TaskArrangement.development(local: nil).apply(to: &development, key: { "not-a-key" })
+        try development.check(approvedBy: Self.iPhone())
+        development.changeCart = .afterApproval
+        try development.check(approvedBy: Self.iPhone())
     }
 
     /// With the Claude switch on, the task starts only with the current milestone's budget, as every

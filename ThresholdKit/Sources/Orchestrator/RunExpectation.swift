@@ -31,6 +31,10 @@ public struct RunExpectation: Equatable, Sendable {
     /// before any commitment, so its run ends proposed, with no signal.
     public var researches = false
 
+    /// `--change-cart after-approval`: the site's record changes once the person has approved, so
+    /// the handoff must refuse it, whatever judged the page before.
+    public var changesAfterApproval = false
+
     public init(variant: ShopVariant = .standard, extraItem: Bool = false, expects: [KitExpected]? = nil, kit: KitEnd? = nil) {
         self.variant = variant
         self.extraItem = extraItem
@@ -94,6 +98,7 @@ public struct RunExpectation: Equatable, Sendable {
             guard case .proposed(let count)? = end else { return false }
             return count >= 1
         }
+        if changesAfterApproval { return end?.stop == .commitmentChanged }
         switch kit {
         case .answered?: if case .answered? = end { return true } else { return false }
         case .stopped?: return Self.decisions.contains { $0 == end?.stop }
@@ -111,6 +116,8 @@ public struct RunExpectation: Equatable, Sendable {
         let expected: String
         if researches {
             expected = "with options put forward, before any commitment"
+        } else if changesAfterApproval {
+            expected = "refused with nothing filled, its record no longer the one approved"
         } else if let kit {
             expected = switch kit {
             case .answered: "answered, at no signal"
