@@ -30,7 +30,8 @@ public struct ChoiceOption: Sendable, Codable, Equatable, Hashable, Identifiable
         self.advisories = advisories
     }
 
-    /// The labels the transitional readers use (until C2 reads the facts, and A5).
+    /// The labels Threshold gives a row's name and price, and the ones the transitional readers
+    /// use; Format and Genre are also what a row must say to be judged (`judgedFacts`).
     public enum Label {
         public static let name = "Name"
         public static let price = "Price"

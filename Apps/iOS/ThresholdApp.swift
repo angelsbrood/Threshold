@@ -643,9 +643,9 @@ enum AuthSim {
             say("FAIL no choice came within a minute")
             return
         }
-        let shows = choice.options.compactMap(\.showing)
-        check(link.healthGrant?.isOn == true && shows.count == choice.options.count && choice.options.count > 3,
-              "the choice came, more than dialect 3's three rows: \(choice.options.count) showtimes across \(Set(shows.map(\.site)).count) sites, \(shows.filter { !$0.advisories.isEmpty }.count) with advisories, the standing Health grant on")
+        let advised = choice.options.filter { !$0.advisories.isEmpty }.count
+        check(link.healthGrant?.isOn == true && advised > 0 && choice.options.count > 3,
+              "the choice came, more than dialect 3's three rows: \(choice.options.count) rows, \(advised) with advisories, the standing Health grant on")
         guard let marks = await wait(seconds: 30, for: { link.marks[choice.request] }) else {
             say("FAIL the journal's trigger check didn't finish within 30 seconds")
             return
@@ -658,7 +658,7 @@ enum AuthSim {
         // What a mark's tap shows (the row's `why`): the site's own advisory, and the journal's
         // migraines in a count. The line names neither.
         let explained = marks.flatMap { id, marks in
-            let advisories = choice.options.first { $0.id == id }?.showing?.advisories ?? []
+            let advisories = choice.options.first { $0.id == id }?.advisories ?? []
             return marks.map { String(AttributedString(localized: OptionRow.why($0, advisories: advisories)).characters) }
         }
         let named = explained.filter { line in
@@ -668,9 +668,11 @@ enum AuthSim {
               "each mark's tap explains it: \(named) of \(explained.count) explanation(s) name the site's advisory and count the journal's migraines")
         check(link.prompt?.id == choice.request, "the sheet shows the choice")
         let screen = await scrolledText()
-        let siteNames = Set(shows.map(\.site))
-        let sites = siteNames.filter { screen.contains($0.lowercased().filter { !$0.isWhitespace }) }.count
-        check(sites == siteNames.count, "each row shows its site, one of its facts (C2): OCR read \(sites) of \(siteNames.count) site names")
+        // What the rows say in words beside their names (a cinema's site and genre), longer than
+        // three letters: OCR misreads a "2D".
+        let said = Set(choice.options.flatMap { $0.facts.dropFirst().compactMap(\.value.words) }.filter { $0.count > 3 })
+        let read = said.filter { screen.contains($0.lowercased().filter { !$0.isWhitespace }) }.count
+        check(!said.isEmpty && read == said.count, "each row shows what its facts say in words (C2): OCR read \(read) of \(said.count)")
         check(screen.contains("journal"), "the sheet shows the marks' word, Journal, beside the marked rows")
         let fromJournal = screen.contains("markscomefromyourheadachejournal"), pickAlone = screen.contains("onlyyourpickgoestoyourmac")
         check(fromJournal && pickAlone,

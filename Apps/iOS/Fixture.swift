@@ -429,8 +429,12 @@ final class Fixture {
         func row(_ id: String, _ film: String, _ site: String, _ hour: Int, _ minute: Int, _ format: String, _ genre: String,
                  _ advisories: [ShowingAdvisory] = []) -> ChoiceOption {
             let starts = Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
-            return ChoiceOption(id: id, name: film, priceCents: 1_450, host: "ostlemere.threshold.test",
-                                showing: ChoiceShowing(site: "Ostlemere \(site)", startsAt: starts, format: format, genre: genre, advisories: advisories))
+            return ChoiceOption(id: id, host: "ostlemere.threshold.test", facts: [
+                Fact(ChoiceOption.Label.name, .text(film), origin: .site),
+                Fact(ChoiceOption.Label.price, .money(Money(minorUnits: 1_450, currency: "USD")), origin: .site),
+                Fact("Cinema", .text("Ostlemere \(site)"), origin: .site), Fact("Starts", .time(starts, zone: TimeZone.current.identifier), origin: .site),
+                Fact("Format", .text(format), origin: .site), Fact("Genre", .text(genre), origin: .site),
+            ], advisories: advisories)
         }
         return [
             row("harbour-lantern-1840", "The Lantern Keepers", "Harbour Street", 18, 40, "2D", "Adventure"),
@@ -460,7 +464,8 @@ final class Fixture {
             if !(error is CancellationError) { await run.update(.failed, detail: "\(error)", reason: .withdrawn) }
             return
         }
-        guard let row = rows.first(where: { $0.id == reply.pick }), let showing = row.showing else {
+        guard let row = rows.first(where: { $0.id == reply.pick }), case .time(let starts, _)? = row.facts.first(where: { $0.label == "Starts" })?.value,
+              let cinema = row.facts.first(where: { $0.label == "Cinema" })?.value.words else {
             await run.update(footprint: Self.footprint(cinemaBrief, draw: draw, releases: [], checksPassed: true))
             await run.update(.refused, detail: "no showing was picked", reason: .noPick)
             return
@@ -468,7 +473,7 @@ final class Fixture {
         try? await Task.sleep(for: .milliseconds(400))
         // As the kit cinema's checkout names the line: the showing whole, and the ticket type under
         // its label (milestone 8, B4).
-        let order = Self.shopOrder([("\(row.name), \(showing.startsAt.formatted(date: .omitted, time: .shortened)) at \(showing.site)",
+        let order = Self.shopOrder([("\(row.name), \(starts.formatted(date: .omitted, time: .shortened)) at \(cinema)",
                                  (label: "Ticket", words: "Adult"), 2, row.priceCents ?? 0)])
         let endpoint = "http://\(row.host)"
         var release = Footprint.Release(endpoint: endpoint, profile: profile, fields: [.name, .email], fromDefault: [],

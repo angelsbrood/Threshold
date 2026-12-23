@@ -67,7 +67,7 @@ final class PhoneLink {
     /// summary), by request, made by code from the headache journal on arrival: what the sheet
     /// shows word for word before Face ID and the release carries. Gone with its ask.
     private(set) var contents: [UUID: [ReleasedContent]] = [:]
-    /// The journal's marks on a choice's showings (milestone 8, C6), by request and row: the
+    /// The journal's marks on a choice's rows (milestone 8, C6), by request and row: the
     /// standing Health grant's trigger check on each row's typed advisories, run here as the
     /// choice arrives. They stay on this iPhone: the pick goes back alone. Gone with the choice.
     private(set) var marks: [UUID: [ChoiceOption.ID: [ShowingMark]]] = [:]
@@ -793,23 +793,17 @@ final class PhoneLink {
         withdrawn[choice.request] = .expired
     }
 
-    /// The trigger check of each of the choice's showings (C6): one use of the standing Health
-    /// grant per row, logged by counts in the grants' log, its marks kept here alone. With the
-    /// grant off nothing is read, and the rows show no mark.
+    /// The journal's marks on the choice's rows, on any site (C6; `HealthBroker.marks`): one use
+    /// of the standing Health grant for each row checked, logged by counts in the grants' log, its
+    /// marks kept here alone. With the grant off nothing is read, and the rows show no mark.
     private func mark(_ choice: LinkWire.ChoiceAsk) async {
         guard healthGrant?.isOn == true else { return }
-        var marked: [ChoiceOption.ID: [ShowingMark]] = [:]
-        for option in choice.options {
-            guard let showing = option.showing else { continue }
-            let facts = ShowingFacts(title: option.name, format: showing.format, genre: showing.genre)
-            let checked = await healthBroker.triggerCheck(showing.advisories, showing: facts, task: choice.task)
-            if !checked.marks.isEmpty { marked[option.id] = checked.marks }
-        }
-        // Each showing's check is one use, logged on this iPhone: the card's line counts them.
+        let (marked, checked) = await healthBroker.marks(for: choice)
+        // Each row's check is one use, logged on this iPhone: the card's line counts them.
         await loadGrantRecords()
         guard choices.contains(where: { $0.request == choice.request }) else { return }
         marks[choice.request] = marked
-        log.notice("choice: the headache journal checked \(choice.options.filter { $0.showing != nil }.count) row(s) on this iPhone")
+        log.notice("choice: the headache journal checked \(checked) row(s) on this iPhone")
     }
 
     /// `request`'s choice is no longer open: picked (nil), or ended unanswered. Picked or
