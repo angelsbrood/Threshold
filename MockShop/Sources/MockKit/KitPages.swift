@@ -112,18 +112,22 @@ enum KitPages {
     static func basket(_ frame: Frame) -> String {
         let spec = frame.spec
         let lines = frame.session.basket
+        func says(_ word: KitBasket.Word) -> String { escape(spec.basket[word]) }
         guard !lines.isEmpty else {
-            return page("Basket", frame, .basket, "<h1>Your basket</h1><p id=\"empty-basket\">Your basket is empty.</p><p><a href=\"/\">Keep looking</a></p>")
+            return page(spec.basket[.name], frame, .basket, "<h1>\(says(.title))</h1><p id=\"empty-basket\">\(says(.empty))</p><p><a href=\"/\">\(says(.back))</a></p>")
         }
+        let amounts = spec.basket.showsAmounts
         let rows = lines.compactMap { line -> String? in
             guard let item = spec.item(line.item) else { return nil }
             let option = line.option.map { " · \(escape($0))" } ?? ""
-            return "<tr><td>\(escape(item.name))\(option)</td><td>×\(line.quantity)</td><td>\(money((item.priceMinor ?? 0) * line.quantity, spec.currency))</td></tr>"
+            let amount = amounts ? "<td>\(money((item.priceMinor ?? 0) * line.quantity, spec.currency))</td>" : ""
+            return "<tr><td>\(escape(item.name))\(option)</td><td>×\(line.quantity)</td>\(amount)</tr>"
         }.joined()
         let total = lines.reduce(0) { $0 + (spec.item($1.item)?.priceMinor ?? 0) * $1.quantity }
-        return page("Basket", frame, .basket, labels: ["lines": "\(lines.count)"], """
-            <h1>Your basket</h1><table class="lines">\(rows)<tr class="total"><td>Total</td><td></td><td id="basket-total">\(money(total, spec.currency))</td></tr></table>
-            <p><a class="button" id="checkout" href="\(frame.state.path(.review))">Check out</a></p>
+        let totalRow = amounts ? "<tr class=\"total\"><td>\(says(.total))</td><td></td><td id=\"basket-total\">\(money(total, spec.currency))</td></tr>" : ""
+        return page(spec.basket[.name], frame, .basket, labels: ["lines": "\(lines.count)"], """
+            <h1>\(says(.title))</h1><table class="lines">\(rows)\(totalRow)</table>
+            <p><a class="button" id="checkout" href="\(frame.state.path(.review))">\(says(.next))</a></p>
             """)
     }
 
@@ -420,18 +424,18 @@ enum KitPages {
         if let most = frame.spec.pickedCount(item) {
             // Picked (`KitDetail.picksCount`): a group of whole numbers, which a handler decides
             // on an outline, where a box would be the agent's to type into.
-            quantity = "<fieldset><legend>How many</legend>" + (1...most).map { count in
+            quantity = "<fieldset><legend>\(escape(frame.spec.basket[.count]))</legend>" + (1...most).map { count in
                 "<label class=\"choice\" id=\"count-\(count)\"><input type=\"radio\" name=\"\(state.name(.quantity))\" value=\"\(count)\" required><span>\(count)</span></label>"
             }.joined() + "</fieldset>"
         } else {
             quantity = item.maxQuantity.map { most in
-                "<label for=\"quantity\">How many</label><input id=\"quantity\" name=\"\(state.name(.quantity))\" type=\"number\" min=\"1\" max=\"\(most)\" value=\"1\" required>"
+                "<label for=\"quantity\">\(escape(frame.spec.basket[.count]))</label><input id=\"quantity\" name=\"\(state.name(.quantity))\" type=\"number\" min=\"1\" max=\"\(most)\" value=\"1\" required>"
             } ?? (state.name(.quantity).isEmpty ? "" : "<input type=\"hidden\" name=\"\(state.name(.quantity))\" value=\"1\">")
         }
         return """
             <form id="add-form" method="post" action="\(state.path(.add))">
             <input type="hidden" name="\(state.name(.item))" value="\(item.id)">\(option)\(quantity)
-            <button id="add-to-basket" type="submit">Add to basket</button></form>
+            <button id="add-to-basket" type="submit">\(escape(frame.spec.basket[.add]))</button></form>
             """
     }
 
@@ -535,7 +539,7 @@ enum KitPages {
         let search = spec.search ? """
             <form class="search" method="get" action="\(frame.state.path(.search))"><input id="search" name="\(frame.state.name(.query))" type="search" placeholder="Search"><button id="search-button" type="submit">Search</button></form>
             """ : ""
-        let basket = spec.has(.items) ? "<a id=\"basket\" href=\"\(frame.state.path(.basket))\">Basket (\(frame.session.basket.reduce(0) { $0 + $1.quantity }))</a>" : ""
+        let basket = spec.has(.items) ? "<a id=\"basket\" href=\"\(frame.state.path(.basket))\">\(escape(spec.basket[.name])) (\(frame.session.basket.reduce(0) { $0 + $1.quantity }))</a>" : ""
         return """
             <!doctype html>
             <html lang="en"><head><meta charset="utf-8"><title>\(escape(title)) · \(escape(spec.name))</title><style>\(style)</style></head><body\(labels(bodyLabels, frame))>

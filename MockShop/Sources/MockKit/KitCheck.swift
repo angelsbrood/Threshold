@@ -44,6 +44,8 @@ extension KitSpec {
             check(items.contains { $0.facts?.contains { $0.key != nil } == true }, "a site with no commitment page states no fact on an item's page")
         }
         check(!has(.items) || has(.detail), "a choice of items is made on the items' own pages")
+        check(KitBasket.Word.allCases.allSatisfy { $0 == .total || !basket[$0].isEmpty }, "one of the basket's words is empty; only its total may be, which leaves the amounts out")
+        check(basket.showsAmounts || !commitment.contains { ["line.price", "lines.total"].contains($0.from ?? "") }, "the record holds an amount the basket leaves out")
         check(!has(.questions) || has(.detail), "an entry of answers starts from the item's page")
         check(!has(.questions) || !questions.isEmpty, "an entry of answers asks no questions")
         check(!has(.message) || !(message ?? "").isEmpty, "an entry of words needs its box's label")

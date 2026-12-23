@@ -143,6 +143,11 @@ public struct KitSpec: Sendable, Codable, Equatable {
         reasons?.reasons.first { $0.id == id }
     }
 
+    /// What it calls the basket its choice of items gathers in.
+    public var basket: KitBasket {
+        pages.lazy.compactMap { if case .gathered(let basket) = $0 { basket } else { nil } }.first ?? KitBasket()
+    }
+
     /// The questions an entry asks, or none.
     public var questions: [KitQuestion] {
         pages.lazy.compactMap { if case .questions(let questions) = $0 { questions } else { nil } }.first ?? []
@@ -222,8 +227,8 @@ public enum KitPage: Sendable, Equatable, Codable {
     case listing(KitListing)
     /// An item's own page: what it is, its facts, and the way to the next part.
     case detail(KitDetail)
-    /// A choice of items, each with a count, gathered in a basket.
-    case items
+    /// A choice of items, each with a count, gathered in a basket, in the site's words for one.
+    case gathered(KitBasket)
     /// A choice of a time, from an item's hours, for one of its services.
     case times
     /// A choice of a reason, then of an item that sees it (a portal's, C5).
@@ -236,6 +241,9 @@ public enum KitPage: Sendable, Equatable, Codable {
     case review(KitReview)
     /// The page after the commitment, with its number; its title.
     case confirmation(title: String)
+
+    /// A choice of items in a shop's words.
+    public static let items = KitPage.gathered(KitBasket())
 
     /// The parts, as a spec names them.
     public enum Part: String, Sendable, Codable, CaseIterable {
@@ -252,7 +260,7 @@ public enum KitPage: Sendable, Equatable, Codable {
         case .signIn: .signIn
         case .listing: .listing
         case .detail: .detail
-        case .items, .times, .reasons: .choice
+        case .gathered, .times, .reasons: .choice
         case .message, .questions: .entry
         case .review: .review
         case .confirmation: .confirmation
@@ -261,7 +269,7 @@ public enum KitPage: Sendable, Equatable, Codable {
 
     public var of: Of? {
         switch self {
-        case .items: .items
+        case .gathered: .items
         case .times: .times
         case .reasons: .reasons
         case .message: .message
@@ -285,8 +293,7 @@ public enum KitPage: Sendable, Equatable, Codable {
             let of = try keys.decode(Of.self, forKey: AnyKey("of"))
             switch (part, of) {
             case (.choice, .items):
-                _ = try Strict.container(decoder, known: ["part", "of"])
-                self = .items
+                self = .gathered(try Strict.container(decoder, known: ["part", "of", "basket"]).maybe("basket") ?? KitBasket())
             case (.choice, .times):
                 _ = try Strict.container(decoder, known: ["part", "of"])
                 self = .times
@@ -312,7 +319,8 @@ public enum KitPage: Sendable, Equatable, Codable {
         try container.encode(part, forKey: AnyKey("part"))
         try container.encodeIfPresent(of, forKey: AnyKey("of"))
         switch self {
-        case .signIn, .items, .times: break
+        case .signIn, .times: break
+        case .gathered(let basket): if basket != KitBasket() { try container.encode(basket, forKey: AnyKey("basket")) }
         case .listing(let listing): try listing.encode(to: encoder)
         case .detail(let detail): try detail.encode(to: encoder)
         case .reasons(let reasons): try reasons.encode(to: encoder)
@@ -321,6 +329,57 @@ public enum KitPage: Sendable, Equatable, Codable {
         case .review(let review): try review.encode(to: encoder)
         case .confirmation(let title): try container.encode(title, forKey: AnyKey("title"))
         }
+    }
+}
+
+/// A site's words for the basket a choice of items gathers in, and for its way there and on: a
+/// ballot, a pledge. JSON: an object of the words that aren't a shop's, each under its key.
+public struct KitBasket: Sendable, Equatable, Codable {
+    public enum Word: String, Sendable, CaseIterable {
+        /// Its name, in the header beside how many it holds, and as its page's title in the tab.
+        case name
+        /// Its page's heading, and its line when it holds nothing.
+        case title, empty
+        /// The item page's button that puts an item in it, and the question of how many.
+        case add, count
+        /// Its page's link back to the start when it's empty, its total's row, and its button on.
+        case back, total, next
+
+        public var standard: String {
+            switch self {
+            case .name: "Basket"
+            case .title: "Your basket"
+            case .empty: "Your basket is empty."
+            case .add: "Add to basket"
+            case .count: "How many"
+            case .back: "Keep looking"
+            case .total: "Total"
+            case .next: "Check out"
+            }
+        }
+    }
+
+    private var own: [Word: String] = [:]
+
+    public init(_ own: [Word: String] = [:]) {
+        self.own = own.filter { $0.key.standard != $0.value }
+    }
+
+    public subscript(word: Word) -> String { own[word] ?? word.standard }
+
+    /// Whether it shows amounts: an empty total leaves them out, where nothing has a price.
+    public var showsAmounts: Bool { !self[.total].isEmpty }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: Set(Word.allCases.map(\.rawValue)))
+        var own: [Word: String] = [:]
+        for word in Word.allCases { own[word] = try c.maybe(word.rawValue) }
+        self.init(own)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: AnyKey.self)
+        for (word, words) in own { try container.encode(words, forKey: AnyKey(word.rawValue)) }
     }
 }
 
