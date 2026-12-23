@@ -8,11 +8,12 @@ import Testing
 struct AnswerReaderTests {
     static let page = Answer(host: "tidewell.threshold.test", subject: "Evening  swim", facts: [Fact("Lanes", .text("Two,\nfrom seven"), origin: .site), Fact("Price", .text("$4"), origin: .site)])
 
-    @Test("A page answers from a score of 0.5, whatever the other two hold; under it the likelier of them says why not")
+    @Test("A page answers from the line, whatever the other two hold; under it the likelier of them says why not")
     func read() {
         func page(_ answers: Double, _ another: Double, _ silent: Double) -> AnswerReading.Page { AnswerReading(answers: answers, another: another, silent: silent).page }
-        #expect(page(0.5, 0.5, 0) == .answers && page(0.5, 0, 0.5) == .answers && page(1, 0, 0) == .answers)
-        #expect(page(0.49, 0.41, 0.1) == .another && page(0.49, 0.1, 0.41) == .silent)
+        let line = AnswerSpec.line, under = line - 0.01, rest = 1 - under
+        #expect(page(line, 1 - line, 0) == .answers && page(line, 0, 1 - line) == .answers && page(1, 0, 0) == .answers)
+        #expect(page(under, rest, 0) == .another && page(under, 0, rest) == .silent)
         #expect(page(0.3, 0.35, 0.35) == .another && page(0, 0, 1) == .silent)
     }
 
@@ -29,6 +30,10 @@ struct AnswerReaderTests {
             Price: $4
             """)
         #expect(AnswerQuestion(ask: "Lanes?", page: Answer(host: "h", subject: "Swim", facts: [])).text == "Ask: Lanes?\nThe page: Swim")
+        // The site's other pages by name, in its order; nothing when this is the only one.
+        func beside(_ pages: [String]) -> String { AnswerQuestion(ask: "Lanes?", site: "Tidewell", page: Answer(host: "h", subject: "Swim", facts: []), pages: pages).text }
+        #expect(beside(["Early\nswim", "Swim", "Sauna"]) == "Ask: Lanes?\nThe site: Tidewell\nThe site's other pages: Early swim; Sauna\nThe page: Swim")
+        #expect(beside(["Swim"]) == "Ask: Lanes?\nThe site: Tidewell\nThe page: Swim")
     }
 
     static let answer = #"{"model":"clef-oQ4e","answers":{"page":{"type":"choice","choice":"another","confidence":0.7,"probabilities":{"answers":0.2,"another":0.7,"silent":0.1}}}}"#
@@ -46,8 +51,9 @@ struct AnswerReaderTests {
         let models = OMLXModels()
         let wire = try LocalWire(endpoint: models.endpoint, log: folder.appending(path: "local.jsonl"), transport: transport)
         defer { wire.close() }
-        let question = AnswerQuestion(ask: "Are lanes set aside?", site: "Tidewell: Swim by the bay", page: Self.page)
-        #expect(try await OMLXAnswerReader(models: models, key: "k", wire: wire).read(question) == AnswerReading(answers: 0.2, another: 0.7, silent: 0.1))
+        let question = AnswerQuestion(ask: "Are lanes set aside?", site: "Tidewell: Swim by the bay", page: Self.page, pages: ["Evening  swim", "Sauna"])
+        let reader = OMLXAnswerReader(models: models, key: "k", wire: wire)
+        #expect(try await reader.read(question) == AnswerReading(answers: 0.2, another: 0.7, silent: 0.1))
         #expect(wire.records.count == 1)
         struct Sent: Decodable {
             struct State: Decodable { var instructions: String; var prompt: String }
@@ -55,10 +61,17 @@ struct AnswerReaderTests {
             var state: State
             var questions: [String: Question]
         }
+        // Alone on its site, a page can't be the wrong one for another there, and isn't said to be.
+        var alone = question
+        alone.pages = []
+        _ = try await reader.read(alone)
+        let single = try JSONDecoder().decode(Sent.self, from: try #require(bodies.withLock { $0 }.last))
+        #expect(single.questions["page"]?.criteria["another"] == AnswerSpec.criterion(.another, beside: false) && !single.state.prompt.contains("other pages"))
+        #expect(AnswerSpec.criterion(.another, beside: false) != AnswerSpec.criterion(.another, beside: true))
         let sent = try JSONDecoder().decode(Sent.self, from: try #require(bodies.withLock { $0 }.first))
         #expect(sent.state.instructions == AnswerSpec.instructions && sent.state.prompt == question.text && Array(sent.questions.keys) == ["page"])
         #expect(sent.questions["page"]?.instructions == AnswerSpec.question)
-        #expect(sent.questions["page"]?.criteria == Dictionary(uniqueKeysWithValues: AnswerReading.Page.allCases.map { ($0.rawValue, AnswerSpec.criterion($0)) }))
+        #expect(sent.questions["page"]?.criteria == Dictionary(uniqueKeysWithValues: AnswerReading.Page.allCases.map { ($0.rawValue, AnswerSpec.criterion($0, beside: true)) }))
     }
 
     @Test("The words name no kind of site and nothing the development pages are about")

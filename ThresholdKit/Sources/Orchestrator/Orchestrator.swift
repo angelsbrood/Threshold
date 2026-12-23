@@ -951,7 +951,8 @@ public enum Orchestrator {
                 // (milestone 9, B4): by the facts layer, or, in a stand-ins' run without one, by a stand-in.
                 if !family.commits, let reader = layer.facts?.answers ?? (layer.mode == .scripted ? ScriptedAnswerReader() : nil) {
                     judgment?.answerCheck = RunAnswerCheck(ask: options.task, noted: RunAnswerCheck.noted(brief.decided),
-                                                           site: drawSite(options, host: family.host).map { "\($0.name): \($0.line)" }, reader: reader) { endpoint.answer }
+                                                           site: drawSite(options, host: family.host).map { "\($0.name): \($0.line)" },
+                                                           pages: endpoint.kit?.spec.itemNames ?? [], reader: reader) { endpoint.answer }
                 }
             }
             // On an outlined site what the handlers decide goes to the judge with the brief (C6):

@@ -712,6 +712,8 @@ struct RunAnswerCheck {
     var ask: String
     var noted: [DecidedFact] = []
     var site: String?
+    /// The names of the site's pages, from its records.
+    var pages: [String] = []
     var reader: any AnswerReader
     var page: @MainActor () -> Answer?
 
@@ -720,7 +722,7 @@ struct RunAnswerCheck {
         decided.filter { if case .entry = $0.source { true } else { false } }
     }
 
-    func question(_ page: Answer) -> AnswerQuestion { AnswerQuestion(ask: ask, noted: noted, site: site, page: page) }
+    func question(_ page: Answer) -> AnswerQuestion { AnswerQuestion(ask: ask, noted: noted, site: site, page: page, pages: pages) }
 
     /// A reading in the report's words: never the page's.
     static func said(_ page: AnswerReading.Page) -> String {

@@ -47,19 +47,27 @@ public struct AnswerQuestion: Sendable, Equatable {
     /// "Name: line".
     public var site: String?
     public var page: Answer
+    /// The names of all the site's pages, as its records list them, this one among them. Never what
+    /// another page states: that would answer from the site's own data.
+    public var pages: [String]
 
-    public init(ask: String, noted: [DecidedFact] = [], site: String? = nil, page: Answer) {
+    public init(ask: String, noted: [DecidedFact] = [], site: String? = nil, page: Answer, pages: [String] = []) {
         self.ask = ask
         self.noted = noted
         self.site = site
         self.page = page
+        self.pages = pages
     }
+
+    /// The names of the pages beside this one.
+    var others: [String] { pages.filter { $0 != page.subject } }
 
     /// The request's text: a line each, whatever breaks the values hold.
     public var text: String {
         func line(_ words: String) -> String { words.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
         return ([line("Ask: \(ask)")] + (noted.isEmpty ? [] : [line("From the person's notes: " + noted.map(FactLines.line).joined(separator: "; "))])
-            + (site.map { [line("The site: \($0)")] } ?? []) + [line("The page: \(page.subject)")]
+            + (site.map { [line("The site: \($0)")] } ?? [])
+            + (others.isEmpty ? [] : [line("The site's other pages: " + others.joined(separator: "; "))]) + [line("The page: \(page.subject)")]
             + page.facts.map { line("\($0.label): \($0.value.shown)") }).joined(separator: "\n")
     }
 }
@@ -73,18 +81,23 @@ public protocol AnswerReader: Sendable {
 /// The reader's words. They name no trade, no kind of site and nothing a page states.
 public enum AnswerSpec {
     /// The probability from which the page answers.
-    public static let line = 0.5
+    public static let line = 0.59
 
     public static let instructions = """
         A person asked their assistant to find something out on a website, and the assistant stopped on one of its pages. \
         Go by what the page states, never by what's likely.
         """
     public static let question = "Does the page tell the person what they asked?"
-    public static func criterion(_ page: AnswerReading.Page) -> String {
+    /// `beside`: whether the case names the site's other pages, so one of them can be the one meant.
+    public static func criterion(_ page: AnswerReading.Page, beside: Bool) -> String {
         switch page {
         case .answers: """
             Yes: it states what was asked, or something that settles it, for the very thing the person asked about. No, none \
             or never is an answer too.
+            """
+        case .another where beside: """
+            It's the wrong page: it's about something else, or about another one of the same kind, and another of the \
+            site's pages is the one the person asked about.
             """
         case .another: "It's the wrong page: it's about something else, or about another one of the same kind."
         case .silent: "It doesn't say: it's about the right thing, and nothing it states settles what was asked."
@@ -92,7 +105,8 @@ public enum AnswerSpec {
     }
 
     /// Every word the request carries but the case's, and the line: what a pass's configuration names.
-    public static let words = [instructions, question] + AnswerReading.Page.allCases.map { "\($0.rawValue): \(criterion($0))" } + ["\(line)"]
+    public static let words = [instructions, question] + AnswerReading.Page.allCases.map { "\($0.rawValue): \(criterion($0, beside: true))" }
+        + ["another, alone: \(criterion(.another, beside: false))", "\(line)"]
 }
 
 /// Clef, through the local layer's wire: one `/v1/systemone` request.
@@ -111,7 +125,7 @@ public struct OMLXAnswerReader: AnswerReader {
     }
 
     public func read(_ question: AnswerQuestion) async throws -> AnswerReading {
-        let ways = AnswerReading.Page.allCases.map { (name: $0.rawValue, criterion: AnswerSpec.criterion($0)) }
+        let ways = AnswerReading.Page.allCases.map { (name: $0.rawValue, criterion: AnswerSpec.criterion($0, beside: !question.others.isEmpty)) }
         let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Page", properties: [
             .init(name: "page", description: AnswerSpec.question, schema: .choice(named: "page_choice", options: ways)),
         ]), dependencies: [])

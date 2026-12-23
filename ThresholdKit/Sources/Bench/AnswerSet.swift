@@ -28,7 +28,7 @@ public struct AnswerCase: Codable, Sendable, Equatable {
     public var group: String?
 
     public var question: AnswerQuestion {
-        AnswerQuestion(ask: ask, site: site, page: Answer(host: "", subject: page.name, facts: page.facts.map { Fact($0.label, .text($0.value), origin: .site) }))
+        AnswerQuestion(ask: ask, site: site, page: Answer(host: "", subject: page.name, facts: page.facts.map { Fact($0.label, .text($0.value), origin: .site) }), pages: pages ?? [])
     }
 
     /// The set in `data`: a list of cases, or a file whose `cases` is one; no id in it twice, and no

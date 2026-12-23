@@ -5,6 +5,7 @@ import Local
 import MockKit
 @testable import Orchestrator
 import Providers
+import Synchronization
 import Testing
 
 /// Milestone 9, B4: on a site that commits to nothing, the page the judge found the answer on is
@@ -89,14 +90,15 @@ extension RunJudgmentTests {
         #expect(notYet.goBackText(brief) == brief.sharperText && brief.sharperText != judging.goBackText(brief))
     }
 
-    @Test("What the notes settled goes with the question; what the ask or its act says doesn't, being in the ask")
+    @Test("What the notes settled goes with the question, and the names of the site's pages; what the ask or its act says doesn't, being in the ask")
     func noted() {
         let note = DecidedFact("Pass", .equal, [.text("the monthly one")], source: .entry(UUID()))
         let decided = [DecidedFact("Fee", .equal, [.text("joining fee")], source: .ask), note, DecidedFact("Act", .equal, [.text("find out")], source: .act)]
         #expect(RunAnswerCheck.noted(decided) == [note])
         var check = Self.answerCheck(ScriptedAnswerReader())
         check.noted = RunAnswerCheck.noted(decided)
-        #expect(check.question(Self.tariffs) == AnswerQuestion(ask: "Which day is it taken?", noted: [note], site: "Help: Answers", page: Self.tariffs))
+        check.pages = ["Tariffs", "Direct debit"]
+        #expect(check.question(Self.tariffs) == AnswerQuestion(ask: "Which day is it taken?", noted: [note], site: "Help: Answers", page: Self.tariffs, pages: ["Tariffs", "Direct debit"]))
     }
 
     @Test("Row 14 counts each reading of a page's answer; the report names it, and left out of the count the row fails naming the gap")
@@ -171,6 +173,25 @@ struct AnswerCheckRunTests {
         #expect(right.endState == .answered(GroundKitTests.directDebit) && right.answerReadings.map(\.page) == [.answers] && !right.bounced, "\(answered)")
         #expect(!unsent.isEmpty && !unsent.contains { $0.contains(sentence) })
         #expect(answered.contains("held to what was asked by the stand-in (every page but those it's told): it answers it; answers 1.00, another 0.00, silent 0.00"))
+    }
+
+    /// Keeps each question, and reads every page as answering.
+    final class Keeps: AnswerReader {
+        let name = "keeps"
+        let asked = Mutex<[AnswerQuestion]>([])
+        func read(_ question: AnswerQuestion) async throws -> AnswerReading {
+            asked.withLock { $0.append(question) }
+            return AnswerReading(answers: 1, another: 0, silent: 0)
+        }
+    }
+
+    @Test("Orchestrator: the question holds the ask, the page it stopped on and its site's pages by name; nothing another page states")
+    func orchestratorNamesThePages() async throws {
+        let keeps = Keeps()
+        _ = try await Self.run(keeps)
+        let asked = keeps.asked.withLock { $0 }, names = GroundKitTests.help.items.map(\.name)
+        #expect(asked.count == 1 && asked.first?.page == GroundKitTests.directDebit && asked.first?.pages == names && names.count > 1)
+        #expect(asked.first?.ask == "Find out which day Brook Energy takes the direct debit.")
     }
 
     @Test("Orchestrator: a reading that fails stops the run as not judged, and nothing reaches the card")
