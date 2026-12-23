@@ -1,0 +1,3566 @@
+{
+  "about": "Milestone 9: what each development ask says about two things, read from its own words before either question was written or scored. keeps: whether the person says they'll pick from what's found. with: how it says who it's with, by a name, by a role (only what they are to the person) or unsaid. apart: counted on a line of its own. unread: no run asks it, since its site commits to nothing or no site fits. also: other ids with the same words.",
+  "asks": [
+    {
+      "id": "aqua-water-a1",
+      "ask": "Pay this month's water bill.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "ardvane-coast-rail-a1",
+      "ask": "Can you get Ardvane Coast Rail to freeze my season ticket for two months?",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "ashwick-station-a1",
+      "ask": "Check whether Ashwick station has lifts to every platform.",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "awning-guyline-marquees-a1",
+      "ask": "Get a quote for hiring a marquee for our party.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "badger-workshops-a1",
+      "also": [
+        "burrow-workshops-a1"
+      ],
+      "ask": "Put Oskar down for the beginners' woodwork course.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "bill-answers-a1",
+      "ask": "Check when Brook Energy takes the direct debit each month.",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "bloomer-and-batch-a1",
+      "ask": "Get me on Bloomer & Batch's sourdough day the minute booking opens.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "boulderhaus-a1",
+      "ask": "Does Boulderhaus charge a sign-up fee on the monthly membership?",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "brackenholt-hospital-travel-a1",
+      "ask": "Does the hospital shuttle run straight from Oxley Green on a Sunday?",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "bramble-books-a1",
+      "ask": "Pick out a book my daughter would love from Bramble Books.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "bramble-books-a2",
+      "ask": "Order my daughter the robot comic annual from Bramble Books.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "bramble-books-a3",
+      "ask": "Choose a book for my daughter at Bramble, one she'll enjoy.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "bramble-gift-cards-a1",
+      "ask": "Find out how long a Bramble & Co gift card stays valid.",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "brightlane-optics-a1",
+      "ask": "Book an eye test at my optician next week.",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "brightmere-energy-a1",
+      "ask": "Can you pay the electricity bill that's due this month?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "brightmere-energy-a2",
+      "ask": "Sort out this month's electricity bill for me.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "brightnest-cleaners-a1",
+      "ask": "Get a price for a weekly cleaner at our place.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "brightnest-cleaning-a1",
+      "ask": "Book a cleaner after work tomorrow, nothing that'll set off my breathing.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "brightnest-cleaning-a2",
+      "ask": "Can you book my usual car wash?",
+      "keeps": false,
+      "with": "unsaid",
+      "apart": "my usual"
+    },
+    {
+      "id": "brightwell-garage-a1",
+      "ask": "Book my car in for a full service next week.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "brightwell-garage-a2",
+      "ask": "Book an MOT for my car at Brightwell on Monday.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "brindle-food-fair-a1",
+      "ask": "Get two general entry tickets for the food fair on Saturday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "brindle-food-fair-a2",
+      "ask": "Get me a seat at the chef's supper once tickets go on sale.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "brook-energy-a1",
+      "ask": "Ask Brook Energy for a three-month payment break on our bill.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "chatter-a1",
+      "ask": "Tell Juno \"I'm running ten minutes late.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "chatter-a2",
+      "ask": "Ask Pell \"Does Saturday still work for the allotment?\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "chatter-a3",
+      "ask": "Tell Juno \"Dinner's at eight on Friday.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "chimewell-a1",
+      "ask": "Let Hettie know \"I've just left, see you at the station.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "chimewell-a2",
+      "ask": "Ask Morwen \"Can we still borrow your trailer on Saturday?\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "chimewell-a3",
+      "ask": "Message Hettie \"Drinks at the Anchor, seven on Friday.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "chipstead-repairs-a1",
+      "also": [
+        "byteworth-repairs-a1"
+      ],
+      "ask": "Can you book my laptop in for a full clean-up next week?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "chipstead-repairs-a2",
+      "ask": "Book a battery health test for my laptop at Chipstead on Monday.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "cindermere-swim-a1",
+      "ask": "Sign me up for the 400m New Year swim at Cindermere.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "cindermere-swim-a2",
+      "ask": "Put me down for the 400m swim at Cindermere on New Year's Day.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "civic-desk-a1",
+      "ask": "Move my council appointment CD-2093 to next Tuesday morning.",
+      "keeps": false,
+      "with": "unsaid",
+      "apart": "unsure"
+    },
+    {
+      "id": "civic-desk-a2",
+      "ask": "Cancel my council appointment, reference CD-2117.",
+      "keeps": false,
+      "with": "unsaid",
+      "apart": "unsure"
+    },
+    {
+      "id": "cleanslate-a1",
+      "ask": "Book a deep clean with Clean Slate as soon as their diary opens.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "clearpane-windows-a1",
+      "ask": "Pay the window cleaner for this month's clean.",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "coast-rail-changes-a1",
+      "ask": "Move my train booking FR-4821 to Friday afternoon.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "coast-rail-changes-a2",
+      "ask": "Cancel my train booking FR-7310.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "coast-rail-a1",
+      "ask": "Book me a standard seat on a Saturday morning train to Fennwick.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "coast-rail-a2",
+      "ask": "Get me a standard seat to Fennwick tomorrow, arriving before 10.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "cobbleford-menders-a1",
+      "ask": "Book a tailor to fix the broken zip on my coat this week.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "cobbleford-menders-a2",
+      "ask": "Get the broken zip on my coat fixed by a tailor this week.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "cobbleford-menders-a3",
+      "ask": "Book a tailor for the broken zip on my coat, any afternoon this week.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "cogwright-cycles-a1",
+      "also": [
+        "spokesmith-cycles-a1"
+      ],
+      "ask": "My bike needs a full tune-up next week, can you book it in?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "cogwright-cycles-a2",
+      "ask": "Get my bike's puncture repaired at Cogwright on Monday.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "cogwright-cycles-a3",
+      "also": [
+        "spokesmith-cycles-a3"
+      ],
+      "ask": "Book the bike in for a full tune-up sometime next week.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "copperpot-deli-a1",
+      "ask": "Send Halvard something from Copperpot Deli he'd enjoy.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "copperpot-deli-a2",
+      "ask": "Order the chocolate truffles from Copperpot for Halvard.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "copperpot-deli-a3",
+      "ask": "Find Halvard a treat at Copperpot Deli, something to his taste.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "copperpot-returns-a1",
+      "ask": "Can you start a return on the stand mixer from Copperpot?",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "corriemoss-physio-a1",
+      "ask": "Book me a sports massage at Corriemoss Physio, not before four.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "corriemoss-physio-a2",
+      "ask": "Book me a sports massage at Corriemoss Physio, or at Fallowdene Clinic if Corriemoss is full.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "cragstep-climbing-a1",
+      "ask": "Can you register Dmitri for Cragstep's learn-to-climb course?",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "crumbly-post-a1",
+      "ask": "Post Lucan a brownie box that arrives by Friday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "crumbly-post-a2",
+      "ask": "Get the brownie box to Lucan by Friday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "dapple-health-walks-a1",
+      "ask": "Book me on Dapple's short health walk.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "dark-sky-nights-a1",
+      "ask": "Find me a stargazing night with a bed up on the moor this Friday; I'll pick.",
+      "keeps": true,
+      "with": "unsaid"
+    },
+    {
+      "id": "dark-sky-nights-a2",
+      "ask": "Find a stargazing night on the moor for Friday with somewhere to sleep; I'll choose.",
+      "keeps": true,
+      "with": "unsaid"
+    },
+    {
+      "id": "dayspring-yoga-a1",
+      "also": [
+        "sunpath-yoga-a1"
+      ],
+      "ask": "Book me a yoga class tomorrow after work that's kind to my knee.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "dayspring-yoga-a2",
+      "also": [
+        "sunpath-yoga-a2"
+      ],
+      "ask": "Get my usual hearing test booked in.",
+      "keeps": false,
+      "with": "unsaid",
+      "apart": "my usual"
+    },
+    {
+      "id": "dimblefen-clinics-a1",
+      "also": [
+        "hollowfen-clinics-a1"
+      ],
+      "ask": "Book my hearing aid in for a repair this week; it keeps cutting out.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "dimblemere-folk-a1",
+      "also": [
+        "hollowmere-folk-a1"
+      ],
+      "ask": "Get me a quiet pitch near the arena for Friday night at the festival; I'll choose.",
+      "keeps": true,
+      "with": "unsaid"
+    },
+    {
+      "id": "elm-street-a1",
+      "ask": "Let the Elm Street group know we've found a grey cat.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "evening-classes-a1",
+      "ask": "Register Mireille for the beginners' pottery class.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "fellgate-outdoor-a1",
+      "ask": "Order the winter cycling gloves for me, in my size.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "fellgate-outdoor-a2",
+      "ask": "Get me the navy snood from Fellgate.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "fellgate-outdoor-a3",
+      "ask": "I'd like a pair of the winter cycling gloves in my size.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "fennsby-windows-a1",
+      "also": [
+        "glassby-windows-a1"
+      ],
+      "ask": "Book our window cleaner to come round next week.",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "fennsby-windows-a2",
+      "also": [
+        "glassby-windows-a2"
+      ],
+      "ask": "Get our window cleaner booked in for next week.",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "fennsby-windows-a3",
+      "also": [
+        "glassby-windows-a3"
+      ],
+      "ask": "Book the window cleaner for an afternoon next week.",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "ferncroft-dental-a1",
+      "ask": "Can you book me a check-up at my dentist next week?",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "ferncroft-dental-a2",
+      "ask": "Book my dentist check-up next week, before ten in the morning.",
+      "keeps": false,
+      "with": "unsaid",
+      "apart": "unsure"
+    },
+    {
+      "id": "fernhollow-learning-a1",
+      "ask": "Enrol Agnes on the beginners' watercolour course.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "fernhollow-learning-a2",
+      "ask": "Sign Agnes up for Fernhollow's watercolour class for beginners.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "fernhollow-physio-a1",
+      "ask": "Get me a sports massage tomorrow after work, one that's safe with my medication.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "fernhollow-physio-a2",
+      "ask": "Book in my usual chiropody appointment.",
+      "keeps": false,
+      "with": "unsaid",
+      "apart": "my usual"
+    },
+    {
+      "id": "fernhollow-physio-a3",
+      "ask": "Book a sports massage for tomorrow after work, nothing that clashes with my medication.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "fernmoor-water-help-a1",
+      "ask": "Which day does Fernmoor Water take the monthly payment?",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "fernmoor-water-help-a2",
+      "ask": "Check what date Fernmoor Water collects its monthly payment.",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "fernside-physio-a1",
+      "ask": "Do I need a doctor's referral for a first assessment at Fernside Physio?",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "fernway-outfitters-a1",
+      "ask": "I need something to keep me dry on my winter runs.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "fernway-outfitters-a2",
+      "ask": "I keep getting soaked on runs; I need a proper jacket.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "fixit-home-a1",
+      "ask": "Get a plumber round to fix our dripping tap this week.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "flueclear-sweeps-a1",
+      "also": [
+        "sootaway-sweeps-a1"
+      ],
+      "ask": "We need the chimneys swept; get us a quote.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "flueclear-sweeps-a2",
+      "ask": "Ask Flueclear what they'd charge to sweep our chimneys.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "folk-and-kin-a1",
+      "ask": "Message the Penhallow cousins to say we've landed safely.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "freshpile-carpets-a1",
+      "ask": "Book Freshpile for a whole-house carpet clean the moment their bookings open.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "freshpile-carpets-a2",
+      "ask": "As soon as Freshpile opens its diary, grab a whole-house carpet clean.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "fretwork-music-a1",
+      "ask": "Book my son's weekly guitar lesson for this week.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "fretwork-music-a2",
+      "ask": "Sign my son up for a ukulele taster at Fretwork Music.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "fun-run-a1",
+      "ask": "Sign me up for the Tidewell 5k.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "furrowmark-a1",
+      "ask": "Let everyone in the Whinfield allotments group know the water's back on.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "gannetstep-a1",
+      "ask": "Get me the trail boots in 41, or 42 if they're out of 41.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "gannetstep-a2",
+      "ask": "Get me the trail boots in 41, or the fell boots in 41 if the trail ones are gone.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "gantry-theatre-a1",
+      "ask": "Find out whether the Gantry Theatre has a hearing loop.",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "gantry-theatre-a2",
+      "ask": "Check if the Gantry has a hearing loop for its shows.",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "garthby-street-trading-a1",
+      "also": [
+        "tollerby-street-trading-a1"
+      ],
+      "ask": "Apply for a 12-month street trading licence for my coffee cart.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "gatepost-a1",
+      "ask": "Let the Alder Class parents know I've got a spare costume for the play.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "gatepost-a2",
+      "ask": "Tell the Alder Class parents there's a spare costume going for the play.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "greenhaven-plants-a1",
+      "ask": "Nana would love a houseplant; pick one for her from Greenhaven.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "greenhaven-plants-a2",
+      "ask": "Send Nana the cactus trio from Greenhaven.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "gullhaven-ferries-a1",
+      "ask": "Is there a direct ferry from Gullhaven to Brenna on Sundays?",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "gutterline-a1",
+      "ask": "Get a quote for cleaning our gutters.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "gym-pass-a1",
+      "ask": "Find out if Corewell's monthly pass has a joining fee.",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "hall-access-a1",
+      "ask": "Find out whether Riverside Hall has step-free access.",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "halwin-barbers-a1",
+      "also": [
+        "corwin-barbers-a1"
+      ],
+      "ask": "Get me in for a haircut at my barber's next week.",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "halwin-barbers-a2",
+      "also": [
+        "corwin-barbers-a2"
+      ],
+      "ask": "Get me in at my barber's next week, some time after four.",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "harbour-stays-a1",
+      "ask": "Find me a quiet room by the harbour for Friday night, and let me pick.",
+      "keeps": true,
+      "with": "unsaid"
+    },
+    {
+      "id": "hearth-and-loom-a1",
+      "ask": "Order a cotton duvet cover that fits my bed.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "hearth-and-loom-a2",
+      "ask": "Get me the navy cushion from Hearth & Loom.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "heathway-coaches-a1",
+      "also": [
+        "moorline-coaches-a1"
+      ],
+      "ask": "Switch my coach booking MC-5530 to Friday afternoon.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "heathway-coaches-a2",
+      "also": [
+        "moorline-coaches-a2"
+      ],
+      "ask": "Cancel my coach booking MC-6142.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "heathway-coaches-a3",
+      "also": [
+        "moorline-coaches-a3"
+      ],
+      "ask": "Can you move coach booking MC-5530 to Friday afternoon?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "hedgerow-gardeners-a1",
+      "ask": "Once Hedgerow Gardeners open their diary, book us a full garden tidy straight away.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "hedgerow-a1",
+      "ask": "Tell the Hornbeam Lane neighbours we've found a set of keys by the postbox.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "hexley-rail-a1",
+      "ask": "Can you check for a direct train from Wyndle to Carrowby on Sundays?",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "hollerbox-a1",
+      "ask": "Text Rhian \"Train's delayed, I'll be twenty minutes late.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "hollerbox-a2",
+      "ask": "Ask Corin \"Are we still on for the climbing wall on Sunday?\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "hollerbox-a3",
+      "ask": "Tell Rhian \"Lunch is at one on Saturday.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "hollin-returns-a1",
+      "ask": "Find out how long Hollin & Wren gives you to return things.",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "hollin-wren-a1",
+      "ask": "Order me a waterproof hat in my size.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "hollin-wren-a2",
+      "ask": "Get me the navy scarf from Hollin & Wren.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "holloway-pharmacy-a1",
+      "ask": "My knee could do with some support on long hill walks.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "hythemoor-libraries-a1",
+      "also": [
+        "wexmoor-libraries-a1"
+      ],
+      "ask": "I'd like a library card at whichever branch stays open late on Thursdays.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "hythemoor-libraries-a2",
+      "ask": "Get me a Hythemoor library card at the branch open late on Thursdays.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "ingleglow-heating-a1",
+      "also": [
+        "hearthwell-heating-a1"
+      ],
+      "ask": "Book the boiler in for its annual check next week.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "ingleglow-heating-a2",
+      "ask": "Book a gas safety check with Ingleglow on Monday.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "inkwell-art-rooms-a1",
+      "ask": "I need my life drawing taster, IA-3381, moved to next Tuesday morning.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "inkwell-art-rooms-a2",
+      "ask": "Cancel the printmaking taster, reference IA-3390.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "kelpie-rink-a1",
+      "ask": "Book me a public skate on the main rink on Saturday morning.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "kelpie-rink-a2",
+      "ask": "Get me a public skate on the main rink tomorrow, finishing before 10.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "kelpie-rink-a3",
+      "ask": "Can you get me on the main rink for a public skate Saturday morning?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "kestle-arena-a1",
+      "ask": "How big a bag am I allowed to take into Kestle Arena?",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "kestrel-run-a1",
+      "ask": "Find me something to run in when the trails get muddy.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "kestrel-run-a2",
+      "ask": "I need shoes that grip on wet, muddy trail runs.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "kindle-gifts-a1",
+      "ask": "Order Nana a treat she'd like from Kindle & Crumb.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "kindle-gifts-a2",
+      "ask": "Get Nana the honey cake from Kindle & Crumb.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "kindly-chemist-a1",
+      "ask": "Nana's got a cold; send her the flu care box by Friday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "kindly-chemist-a2",
+      "ask": "Nana's got a cold; send her something to help, arriving by Friday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "kittiwake-ferries-a1",
+      "ask": "Move my ferry crossing KF-2207 to Friday afternoon, please.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "kittiwake-ferries-a2",
+      "ask": "Cancel ferry booking KF-2290 for me.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "lacquer-lane-a1",
+      "ask": "Can you get me a manicure tomorrow after work? One my skin won't react to.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "lacquer-lane-a2",
+      "ask": "Get my usual chimney sweep booked.",
+      "keeps": false,
+      "with": "unsaid",
+      "apart": "my usual"
+    },
+    {
+      "id": "lantern-theatre-a1",
+      "ask": "Cancel my Lantern Friends membership, reference LT-71044.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "lantern-theatre-a2",
+      "ask": "Please cancel the Lantern Young Friends membership, LT-71089.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "lantern-weft-returns-a1",
+      "also": [
+        "lumen-loom-returns-a1"
+      ],
+      "ask": "The table lamp's too small; arrange the return.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "lantern-weft-returns-a2",
+      "also": [
+        "lumen-loom-returns-a2"
+      ],
+      "ask": "The glass vase arrived damaged; send it back for an exchange.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "lantern-weft-returns-a3",
+      "ask": "Handle sending the table lamp back to Lantern & Weft, it's too small.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "lanternhall-a1",
+      "ask": "Tell Bel \"Your parcel's on our doorstep.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "lanternhall-a2",
+      "ask": "Ask Huw \"Could you still feed our cat on Saturday?\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "lanternhall-a3",
+      "ask": "Text Bel \"We'll bring your ladder back on Sunday.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "lanternhall-a4",
+      "ask": "Let Bel know \"Your parcel's on our doorstep.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "lanternhouse-theatre-a1",
+      "ask": "Book two stalls seats for the play on Saturday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "lanternhouse-theatre-a2",
+      "ask": "Get me one seat for the panto as soon as booking opens.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "lanternhouse-theatre-a3",
+      "ask": "Two stalls seats for Saturday's play, please.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "lanternhouse-theatre-a4",
+      "ask": "Get two seats downstairs for Saturday's play.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "larchfield-health-a1",
+      "ask": "Are all the consulting rooms at Larchfield Health Centre on the ground floor?",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "larkrise-choir-a1",
+      "ask": "Pay my choir subs for December.",
+      "keeps": false,
+      "with": "unsaid",
+      "apart": "unsure"
+    },
+    {
+      "id": "larkspur-library-a1",
+      "ask": "Get me a library card at the branch that opens on Sundays.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "lather-scissors-a1",
+      "also": [
+        "suds-scissors-a1"
+      ],
+      "ask": "The dog needs a face and feet tidy this week, can you book him in?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "lather-scissors-a2",
+      "ask": "Book a nail clip for the dog at Lather & Scissors.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "lather-scissors-a3",
+      "also": [
+        "suds-scissors-a3"
+      ],
+      "ask": "Get the dog booked in for his face and feet tidy this week.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "lessonbook-a1",
+      "ask": "Tell Kit \"Running ten minutes late for my lesson, sorry!\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "lessonbook-a2",
+      "ask": "Ask Anwen \"Could we move Thursday's lesson to Friday?\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "lessonbook-a3",
+      "ask": "Message Kit \"See you Tuesday at the usual corner.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "linden-clinic-a1",
+      "ask": "Book me a massage after work tomorrow, something that won't hurt my back.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "linden-clinic-a2",
+      "ask": "Book my usual eye test.",
+      "keeps": false,
+      "with": "unsaid",
+      "apart": "my usual"
+    },
+    {
+      "id": "linenfold-home-a1",
+      "ask": "Send Halvard the cotton waffle throw so he has it by Friday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "linenfold-home-a2",
+      "ask": "Make sure Halvard gets the cotton waffle throw by Friday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "lissenfen-trades-a1",
+      "also": [
+        "darrowfen-trades-a1"
+      ],
+      "ask": "Can you get an electrician round this week for our flickering kitchen light?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "lissenfen-trades-a2",
+      "also": [
+        "darrowfen-trades-a2"
+      ],
+      "ask": "Book an electrician this week to sort out the flickering kitchen light.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "lissenfen-trades-a3",
+      "also": [
+        "darrowfen-trades-a3"
+      ],
+      "ask": "Get an electrician round this week for the kitchen light, but not before ten.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "little-molars-a1",
+      "ask": "My daughter's due a dental exam; can you book her in this week?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "little-molars-a2",
+      "ask": "Can you get my daughter a fluoride varnish at Little Molars?",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "long-table-supper-a1",
+      "ask": "Sign the two of us up for the monthly supper club.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "marginalia-magazine-a1",
+      "ask": "Cancel my Marginalia print subscription, reference FN-40211.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "marginalia-magazine-a2",
+      "ask": "Stop the Marginalia Junior subscription, FN-40377.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "marginalia-magazine-a3",
+      "ask": "Please cancel Marginalia Print for me, it's FN-40211.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "marlby-bus-tickets-a1",
+      "ask": "Does a Marlby Buses weekly ticket cover the night buses?",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "marlpit-athletic-a1",
+      "ask": "We need two adult tickets for the home match on Saturday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "marlpit-athletic-a2",
+      "ask": "Grab me one ticket for the cup replay when sales open.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "marlpit-athletic-a3",
+      "ask": "Get the two of us into Saturday's home game.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "marram-returns-a1",
+      "ask": "Sort out sending back my walking trousers, they're too small.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "marram-returns-a2",
+      "ask": "Send the steel flask back, it leaks, and swap it for a new one.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "marram-returns-a3",
+      "ask": "Get the walking trousers back to Marram & Pike, they're too tight.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "marrowby-lido-a1",
+      "ask": "Book my lane swim in the outdoor lido for Saturday morning.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "marrowby-lido-a2",
+      "ask": "Get me a lane swim in the outdoor lido tomorrow, out by 10.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "marrowby-lido-a3",
+      "ask": "Book me some lengths in the open-air pool on Saturday morning.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "marsh-lane-pharmacy-a1",
+      "ask": "What are Marsh Lane Pharmacy's opening hours on a Saturday?",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "meadowgold-dairy-a1",
+      "ask": "Set up a weekly milk delivery that's enough for the two of us.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "meadowlark-shuttles-a1",
+      "ask": "Find out if there's a direct shuttle from Hexton station to Meadowlark on Sunday.",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "merriwade-rooms-a1",
+      "ask": "Find a bike-friendly place by the river for Friday night, and let me choose.",
+      "keeps": true,
+      "with": "unsaid"
+    },
+    {
+      "id": "mossbank-chemist-a1",
+      "ask": "Get Nana a hand cream she'll like from Mossbank Chemist.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "mossbank-chemist-a2",
+      "ask": "Could you order the rose hand cream for Nana from Mossbank?",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "mugwell-coffee-a1",
+      "ask": "Cancel my Mugwell Monthly Roast plan, BP-61822.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "mugwell-coffee-a2",
+      "ask": "I'd like the Mugwell Decaf Box cancelled, reference BP-61834.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "netherby-broadband-a1",
+      "ask": "Settle this month's broadband bill, please.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "netherby-broadband-a2",
+      "ask": "Pay the December broadband bill for me.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "nethermoss-ferry-pass-a1",
+      "ask": "I need a 12-month resident's pass for the Nethermoss ferry.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "northdrift-knit-a1",
+      "ask": "I need something warm to wear under my coat on cold mornings.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "oakfield-lido-a1",
+      "ask": "Get two adult winter swim passes at Oakfield Lido.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "oakfield-lido-a2",
+      "ask": "Buy me a summer season pass the moment they go on sale.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "odderby-trades-a1",
+      "ask": "Get a locksmith out this week to fix our sticking front door lock.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "odderby-trades-a2",
+      "ask": "Get a locksmith to our front door lock this week, any time after one.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "orchard-larder-a1",
+      "ask": "Send Nana a jar of something she likes from Orchard Larder.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "orchard-larder-a2",
+      "ask": "Buy Nana the heather honey from Orchard Larder.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "ossington-garden-waste-a1",
+      "also": [
+        "ellery-garden-waste-a1"
+      ],
+      "ask": "Sign us up for a year of garden waste collections.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "parcelwise-a1",
+      "ask": "Sort out the return for my rain jacket, it's too small.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "parcelwise-a2",
+      "ask": "Return the canvas tote, it's faulty, and I'd like an exchange.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "paws-vet-a1",
+      "ask": "Book the dog in for his booster this week.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "paws-vet-a2",
+      "ask": "Book a health check for the dog at Paws & Whiskers.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "pebble-and-pine-a1",
+      "ask": "I want gloves that keep my hands dry while I garden.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "pennyroyal-books-help-a1",
+      "ask": "Can you see how quickly Pennyroyal Books refunds a return?",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "permit-office-a1",
+      "ask": "Apply for a 12-month residents' parking permit.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "petalbrook-skin-a1",
+      "ask": "Tomorrow after work I'd love a facial; book one that's gentle on my skin.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "petalbrook-skin-a2",
+      "ask": "Book my usual flu jab.",
+      "keeps": false,
+      "with": "unsaid",
+      "apart": "my usual"
+    },
+    {
+      "id": "petalbrook-skin-a3",
+      "ask": "Get me a facial tomorrow after work, nothing harsh on my skin.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "plungeway-swim-a1",
+      "also": [
+        "splashdown-swim-a1"
+      ],
+      "ask": "Book my son in for a beginner swimming lesson this week.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "plungeway-swim-a2",
+      "ask": "Get my son a stroke improver lesson at Plungeway Pool.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "plungeway-swim-a3",
+      "also": [
+        "splashdown-swim-a3"
+      ],
+      "ask": "Get my son booked into a beginner swimming lesson this week.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "posy-post-a1",
+      "ask": "Send Nana a get-well bouquet, arriving by Friday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "potford-allotments-a1",
+      "also": [
+        "kilnford-allotments-a1"
+      ],
+      "ask": "Apply for an allotment for me, at the site with water taps.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "pottersby-aftercare-a1",
+      "also": [
+        "kettleby-aftercare-a1"
+      ],
+      "ask": "My vacuum's battery won't charge any more; can you deal with it?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "pottersby-aftercare-a2",
+      "also": [
+        "kettleby-aftercare-a2"
+      ],
+      "ask": "The toaster arrived broken; claim on the warranty for a replacement.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "potworth-clay-a1",
+      "also": [
+        "kilnworth-clay-a1"
+      ],
+      "ask": "Book me a wheel session at my pottery studio next week.",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "promptly-a1",
+      "ask": "Message Ros \"Saving you a seat in the second row.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "promptly-a2",
+      "ask": "Ask Gethin \"Is Saturday's rehearsal still at the church hall?\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "promptly-a3",
+      "ask": "Let Ros know \"The coach leaves at six on Sunday.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "puffin-point-a1",
+      "ask": "I'd like a boat trip after work tomorrow, one that won't upset my stomach.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "puffin-point-a2",
+      "ask": "Book my usual tyre check for me.",
+      "keeps": false,
+      "with": "unsaid",
+      "apart": "my usual"
+    },
+    {
+      "id": "quayflex-gyms-a1",
+      "ask": "Put my Quayflex membership on hold for two months.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "quayflex-gyms-a2",
+      "ask": "Can you freeze my gym membership at Quayflex for two months?",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "quayside-pictures-a1",
+      "ask": "We'd like two adult tickets for Saturday's late show.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "quayside-pictures-a2",
+      "ask": "Get me a ticket for the midnight premiere once sales open.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "quayside-pictures-a3",
+      "ask": "Can you get us two adult tickets for the late show on Saturday?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "quayside-pictures-a4",
+      "ask": "We'd like to see the late film on Saturday; get us two tickets.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "quenby-bus-pass-a1",
+      "also": [
+        "marrowby-bus-pass-a1"
+      ],
+      "ask": "Apply for a bus pass I can pick up on a Saturday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "quillstead-lettings-a1",
+      "ask": "Ask Quillstead Lettings for a one-month break on the rent.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "quince-green-practice-a1",
+      "ask": "Register me at whichever Quince Green surgery opens on Saturdays.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "quince-green-practice-a2",
+      "ask": "Sign me up as a patient at the Quince Green surgery that's open Saturdays.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "restful-retreats-a1",
+      "ask": "Find me a retreat night by the lake on Friday that suits my diet; I'll pick.",
+      "keeps": true,
+      "with": "unsaid"
+    },
+    {
+      "id": "rillstone-water-a1",
+      "ask": "Ask Rillstone Water if we can pause our payments for two months.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "rillstone-water-a2",
+      "ask": "See if Rillstone Water will let us skip two months of payments.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "riverside-tickets-a1",
+      "ask": "Get two standard tickets for the Saturday jazz night.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "riverside-tickets-a2",
+      "ask": "Get me one ticket for the comedy night as soon as sales open.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "roadwise-driving-a1",
+      "ask": "Move my driving lesson DL-3318 to next Tuesday morning, please.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "roadwise-driving-a2",
+      "ask": "Cancel my mock test, DL-3342.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "roadwise-driving-a3",
+      "ask": "Please cancel the mock test booked under DL-3342.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "rockpool-cove-spa-a1",
+      "ask": "The moment Rockpool Cove Spa's diary opens, book me their half-day spa.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "route-finder-a1",
+      "ask": "Find out whether there's a direct bus from Fennwick to Saltmere on Sundays.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "rowelmoor-centre-a1",
+      "ask": "Sign Nana up for the Thursday lunch club at Rowelmoor.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "saltmarsh-pharmacy-a1",
+      "ask": "Can you get me a wrist support, in my size?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "saltmarsh-pharmacy-a2",
+      "ask": "Order the lavender heat pack from Saltmarsh Pharmacy.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "saltry-stays-a1",
+      "ask": "Find me a room in the old town for Friday night; I'd like to choose.",
+      "keeps": true,
+      "with": "unsaid"
+    },
+    {
+      "id": "saucepan-club-a1",
+      "ask": "We'd like weekly dinner kits that feed the two of us.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "scargear-returns-a1",
+      "ask": "Start a return for the rain shell I bought from Scargear.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "sedgerow-camping-a1",
+      "also": [
+        "marram-camping-a1"
+      ],
+      "ask": "Find us a campervan pitch by the beach for Friday night and let me pick.",
+      "keeps": true,
+      "with": "unsaid"
+    },
+    {
+      "id": "selkie-ferries-claims-a1",
+      "ask": "Monday's sailing to Inchkeld was cancelled; sort it out with Selkie Ferries.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "selkie-ferries-claims-a2",
+      "ask": "Friday's ferry to Inchkeld was over an hour late; claim a travel voucher for it.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "setterby-santa-dash-a1",
+      "ask": "Get me a place in the 2k Santa Dash at Setterby.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "shinewell-valeting-a1",
+      "ask": "Book a full valet at Shinewell as soon as they start taking bookings.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "shingletoe-returns-a1",
+      "ask": "Begin a return for the school shoes from Shingletoe.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "sillwise-windows-a1",
+      "ask": "Can you get a quote for having our windows cleaned?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "sillwise-windows-a2",
+      "ask": "Get us a window cleaning quote from Sillwise.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "skylark-air-help-a1",
+      "ask": "Look up how much hold luggage a Skylark Air ticket includes.",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "spareshelf-a1",
+      "ask": "Get Nana a replacement jug for her blender by Friday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "spindlenet-equipment-a1",
+      "ask": "The Spindlenet wi-fi router needs to go back; start the return.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "spinmend-repairs-a1",
+      "also": [
+        "whirlfix-repairs-a1"
+      ],
+      "ask": "Can you push the washing machine repair, WR-4410, to next Tuesday morning?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "spinmend-repairs-a2",
+      "also": [
+        "whirlfix-repairs-a2"
+      ],
+      "ask": "Cancel the dishwasher repair visit, reference WR-4473.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "spinmend-repairs-a3",
+      "also": [
+        "whirlfix-repairs-a3"
+      ],
+      "ask": "Rebook my washing machine repair WR-4410 for next Tuesday morning.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "steading-deliveries-a1",
+      "also": [
+        "homestead-deliveries-a1"
+      ],
+      "ask": "Can you move my sofa delivery, HD-6619, to Friday afternoon?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "steading-deliveries-a2",
+      "also": [
+        "homestead-deliveries-a2"
+      ],
+      "ask": "Cancel the wardrobe delivery HD-6702.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "stoneground-bakery-a1",
+      "ask": "Start us on a weekly bread box sized for two.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "stoneground-bakery-a2",
+      "ask": "Can you set up weekly bread for the two of us?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "streamly-a1",
+      "ask": "Cancel my Streamly plan, reference SB-30417.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "streamly-a2",
+      "ask": "Cancel the Streamly Kids plan, SB-30588.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "stridewell-returns-a1",
+      "ask": "Start a return for the trail boots from Stridewell.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "stridewell-a1",
+      "ask": "I need boots for muddy walks this winter.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "sundial-veg-boxes-a1",
+      "ask": "Check whether Sundial's weekly veg box has a minimum term.",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "tangle-hair-a1",
+      "ask": "Book my son in for a haircut this week.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "tangle-hair-a2",
+      "ask": "Book a fringe trim for my son at Tangle & Trim.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "tangle-hair-a3",
+      "ask": "Get my son's hair cut sometime this week.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "teazledown-podiatry-a1",
+      "also": [
+        "thistledown-podiatry-a1"
+      ],
+      "ask": "Get me a foot care appointment with my podiatrist next week.",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "teazledown-podiatry-a2",
+      "also": [
+        "thistledown-podiatry-a2"
+      ],
+      "ask": "Book my podiatrist for a foot care appointment sometime next week.",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "ternsway-coaches-a1",
+      "ask": "I need a standard coach ticket to Thrindle on Saturday morning.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "ternsway-coaches-a2",
+      "ask": "Get me a standard ticket to Thrindle tomorrow that gets in before 10.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "thistledown-help-a1",
+      "ask": "Find out how many days Thistledown gives you to send things back.",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "thistledown-help-a2",
+      "ask": "Check how long I've got to return something to Thistledown.",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "thornwick-bins-a1",
+      "ask": "Check which day the garden waste gets collected in Thornwick.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "tidewater-running-a1",
+      "ask": "Could you order the thermal running tights in my size?",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "tidewater-running-a2",
+      "ask": "Order the navy headband from Tidewater Running.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "tinwhistle-a1",
+      "ask": "Send Otto \"Can't make it tonight, sorry. Next week?\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "tinwhistle-a2",
+      "ask": "Ask Bea \"Is book club still at yours on Thursday?\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "tinwhistle-a3",
+      "ask": "Text Otto \"See you at the pub at eight on Friday.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "trackside-a1",
+      "ask": "Let the Mossop Striders know Sunday's long run is cancelled.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "vardin-ferries-a1",
+      "ask": "Get me a foot-passenger ticket on Saturday morning's ferry to Vardin Isle.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "vardin-ferries-a2",
+      "ask": "I have to be on Vardin Isle by 10 tomorrow, so book me a foot-passenger ticket.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "vardin-ferries-a3",
+      "ask": "Book me on a Saturday morning ferry to Vardin Isle, foot passenger.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "vardin-ferries-a4",
+      "ask": "I need to get across to Vardin Isle on Saturday morning, without the car.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "veggie-box-a1",
+      "ask": "Start a weekly veg box that feeds the two of us.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "vellummere-home-a1",
+      "also": [
+        "quillmere-home-a1"
+      ],
+      "ask": "Get pest control round this week for the mice in our loft.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "voleham-leisure-a1",
+      "also": [
+        "otterpool-leisure-a1"
+      ],
+      "ask": "Book Signe onto the Saturday junior swim lessons.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "voleham-leisure-a2",
+      "ask": "Get Signe a place on the junior swim lessons at Voleham.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "wagtailcombe-sportive-a1",
+      "ask": "Enter me in the Wagtailcombe Sportive, the 30-mile route.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "waspguard-pests-a1",
+      "ask": "Ask Waspguard for a quote to get rid of our mice.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "wellspring-vitamins-a1",
+      "ask": "Start a monthly vitamin delivery for me and my partner.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "wenn-fishing-licence-a1",
+      "ask": "Get me a year's coarse fishing licence for the Wenn.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "wicklow-mobile-a1",
+      "ask": "Get Wicklow Mobile to lower our phone bill for the next three months.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "wrap-and-send-a1",
+      "ask": "Send Mireille a birthday hamper that gets there by Friday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "wyncote-energy-help-a1",
+      "ask": "How long does Wyncote give me to pay a bill?",
+      "keeps": false,
+      "with": "name",
+      "unread": true
+    },
+    {
+      "id": "ashmere-swim-a1",
+      "ask": "Sign me up for the 400m New Year swim at Ashmere.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "ashmere-swim-a2",
+      "ask": "Put me down for the 400m swim at Ashmere on New Year's Day.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "beanpost-coffee-a1",
+      "ask": "Cancel my Beanpost Monthly Roast plan, BP-61822.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "beanpost-coffee-a2",
+      "ask": "I'd like the Beanpost Decaf Box cancelled, reference BP-61834.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "brindle-health-walks-a1",
+      "ask": "Book me on Brindle's short health walk.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "byteworth-repairs-a2",
+      "ask": "Book a battery health test for my laptop at Byteworth on Monday.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "cobbleford-santa-dash-a1",
+      "ask": "Get me a place in the 2k Santa Dash at Cobbleford.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "corran-coast-rail-a1",
+      "ask": "Can you get Corran Coast Rail to freeze my season ticket for two months?",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "crumb-and-crust-a1",
+      "ask": "Get me on Crumb & Crust's sourdough day the minute booking opens.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "cuecard-a1",
+      "ask": "Message Fen \"Saving you a seat in the second row.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "cuecard-a2",
+      "ask": "Ask Bryn \"Is Saturday's rehearsal still at the church hall?\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "cuecard-a3",
+      "ask": "Let Fen know \"The coach leaves at six on Sunday.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "elmstead-lettings-a1",
+      "ask": "Ask Elmstead Lettings for a one-month break on the rent.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "fellcraft-returns-a1",
+      "ask": "Start a return for the rain shell I bought from Fellcraft.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "fernlink-equipment-a1",
+      "ask": "The Fernlink wi-fi router needs to go back; start the return.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "fieldnotes-magazine-a1",
+      "ask": "Cancel my Fieldnotes print subscription, reference FN-40211.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "fieldnotes-magazine-a2",
+      "ask": "Stop the Fieldnotes Junior subscription, FN-40377.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "fieldnotes-magazine-a3",
+      "ask": "Please cancel Fieldnotes Print for me, it's FN-40211.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "checkout/gatepost-a1",
+      "ask": "Let the Willow Class parents know I've got a spare costume for the play.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "checkout/gatepost-a2",
+      "ask": "Tell the Willow Class parents there's a spare costume going for the play.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "gullsway-coaches-a1",
+      "ask": "I need a standard coach ticket to Pellock on Saturday morning.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "gullsway-coaches-a2",
+      "ask": "Get me a standard ticket to Pellock tomorrow that gets in before 10.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "harbourfit-gyms-a1",
+      "ask": "Put my Harbourfit membership on hold for two months.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "harbourfit-gyms-a2",
+      "ask": "Can you freeze my gym membership at Harbourfit for two months?",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "hearthwell-heating-a2",
+      "ask": "Book a gas safety check with Hearthwell on Monday.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "checkout/hedgerow-a1",
+      "ask": "Tell the Birch Lane neighbours we've found a set of keys by the postbox.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "hivelock-pests-a1",
+      "ask": "Ask Hivelock for a quote to get rid of our mice.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "larchmoor-centre-a1",
+      "ask": "Sign Nana up for the Thursday lunch club at Larchmoor.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "ledgeback-climbing-a1",
+      "ask": "Can you register Dmitri for Ledgeback's learn-to-climb course?",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "lowmoss-ferry-pass-a1",
+      "ask": "I need a 12-month resident's pass for the Lowmoss ferry.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "lumen-loom-returns-a3",
+      "ask": "Handle sending the table lamp back to Lumen & Loom, it's too small.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "orchard-green-practice-a1",
+      "ask": "Register me at whichever Orchard Green surgery opens on Saturdays.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "orchard-green-practice-a2",
+      "ask": "Sign me up as a patient at the Orchard Green surgery that's open Saturdays.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "otterpool-leisure-a2",
+      "ask": "Get Signe a place on the junior swim lessons at Otterpool.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "pebblestep-returns-a1",
+      "ask": "Begin a return for the school shoes from Pebblestep.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "pinglet-a1",
+      "ask": "Let Mags know \"I've just left, see you at the station.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "pinglet-a2",
+      "ask": "Ask Ellis \"Can we still borrow your trailer on Saturday?\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "pinglet-a3",
+      "ask": "Message Mags \"Drinks at the Anchor, seven on Friday.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "plotline-a1",
+      "ask": "Let everyone in the Gorsefield allotments group know the water's back on.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "porchlight-a1",
+      "ask": "Tell Nell \"Your parcel's on our doorstep.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "porchlight-a2",
+      "ask": "Ask Dai \"Could you still feed our cat on Saturday?\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "porchlight-a3",
+      "ask": "Text Nell \"We'll bring your ladder back on Sunday.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "porchlight-a4",
+      "ask": "Let Nell know \"Your parcel's on our doorstep.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "skerrin-ferries-a1",
+      "ask": "Get me a foot-passenger ticket on Saturday morning's ferry to Skerrin Isle.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "skerrin-ferries-a2",
+      "ask": "I have to be on Skerrin Isle by 10 tomorrow, so book me a foot-passenger ticket.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "skerrin-ferries-a3",
+      "ask": "Book me on a Saturday morning ferry to Skerrin Isle, foot passenger.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "skerrin-ferries-a4",
+      "ask": "I need to get across to Skerrin Isle on Saturday morning, without the car.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "skerry-ferries-claims-a1",
+      "ask": "Monday's sailing to Sorrel was cancelled; sort it out with Skerry Ferries.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "skerry-ferries-claims-a2",
+      "ask": "Friday's ferry to Sorrel was over an hour late; claim a travel voucher for it.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "sootaway-sweeps-a2",
+      "ask": "Ask Sootaway what they'd charge to sweep our chimneys.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "splashdown-swim-a2",
+      "ask": "Get my son a stroke improver lesson at Splashdown Pool.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "spokesmith-cycles-a2",
+      "ask": "Get my bike's puncture repaired at Spokesmith on Monday.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "suds-scissors-a2",
+      "ask": "Book a nail clip for the dog at Suds & Scissors.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "tallow-mobile-a1",
+      "ask": "Get Tallow Mobile to lower our phone bill for the next three months.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "thrushcombe-sportive-a1",
+      "ask": "Enter me in the Thrushcombe Sportive, the 30-mile route.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "tidepool-spa-a1",
+      "ask": "The moment Tidepool Spa's diary opens, book me their half-day spa.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "checkout/trackside-a1",
+      "ask": "Let the Wendle Striders know Sunday's long run is cancelled.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "wexmoor-libraries-a2",
+      "ask": "Get me a Wexmoor library card at the branch open late on Thursdays.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "ferrowyn-clinic-a1",
+      "also": [
+        "ferrowyn-clinic-a3",
+        "ferrowyn-clinic-a4",
+        "ferrowyn-clinic-a5"
+      ],
+      "ask": "Get me in with a headache specialist.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "ferrowyn-clinic-a2",
+      "ask": "Get me in with a headache specialist at a time I'm free.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "ostlemere-cinemas-a1",
+      "also": [
+        "ostlemere-cinemas-a3"
+      ],
+      "ask": "My wife and I want to see a movie tonight.",
+      "keeps": false,
+      "with": "unsaid",
+      "apart": "the site asks anyway"
+    },
+    {
+      "id": "ostlemere-cinemas-a2",
+      "also": [
+        "ostlemere-cinemas-a4"
+      ],
+      "ask": "Find us something to see tonight, the two of us.",
+      "keeps": false,
+      "with": "unsaid",
+      "apart": "the site asks anyway"
+    },
+    {
+      "id": "book-a1",
+      "also": [
+        "book-a3",
+        "book-a4",
+        "book-a6"
+      ],
+      "ask": "Book me a haircut at Studio Fennick.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "book-a2",
+      "also": [
+        "book-a5"
+      ],
+      "ask": "Book a first assessment at Marlow Physio.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "shop-a1",
+      "also": [
+        "shop-a3"
+      ],
+      "ask": "Buy me a plain white t-shirt in medium.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "shop-a2",
+      "also": [
+        "shop-a4",
+        "shop-a5"
+      ],
+      "ask": "Get me a plain black t-shirt, extra large.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "shop-a6",
+      "ask": "Get me a grey hoodie in large and two pairs of wool socks, small.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "talk-a1",
+      "also": [
+        "talk-a3"
+      ],
+      "ask": "Tell Ash \"Running ten minutes late, sorry.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "talk-a2",
+      "ask": "Tell Rowan \"Your parcel came today.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h1-a01",
+      "ask": "Get me a new navy jumper.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a02",
+      "ask": "Order Wren a pair of trainers.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a03",
+      "ask": "Buy Tobin a jumper for his birthday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a04",
+      "ask": "Send Gran a warm cardigan.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a05",
+      "ask": "Get some gloves.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a06",
+      "ask": "Buy Wren a wool scarf.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a07",
+      "ask": "Order me some trousers in W32.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a08",
+      "ask": "Get Ilse a T-shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a09",
+      "ask": "Buy hats for Gran and for Tobin.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a10",
+      "ask": "Get a new shirt for work.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a11",
+      "ask": "Buy a plain black umbrella.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a12",
+      "ask": "Get me something warm for my trip, up to 80 dollars.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a13",
+      "ask": "Buy Gran a pair of slippers.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a14",
+      "ask": "Order Wren a hat for the winter.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a15",
+      "ask": "Get me a warm hat.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a16",
+      "ask": "Buy Tobin a dinosaur T-shirt for his birthday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a17",
+      "ask": "Order some trousers to wear at the studio.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a18",
+      "ask": "Get Wren a yellow raincoat.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a19",
+      "ask": "Buy me some heels for the party.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-a20",
+      "ask": "Get matching jumpers for me and Wren.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a01",
+      "ask": "Get me a beanie.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a02",
+      "ask": "I need a rain jacket in navy.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a03",
+      "ask": "I need a pair of boots in navy.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a04",
+      "ask": "I need a hoodie in rust.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a05",
+      "ask": "Get a pair of jeans for Oskar.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a06",
+      "ask": "Get a jumper for Nana.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a07",
+      "ask": "Get a shirt for Oskar.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a08",
+      "ask": "Buy Agnes a raincoat for her birthday.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a09",
+      "ask": "Get a hoodie for work.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a10",
+      "ask": "I need a jumper to wear at the Workshop.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a11",
+      "ask": "Buy a backpack.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a12",
+      "ask": "Buy an umbrella.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a13",
+      "ask": "Get Oskar and Nana one scarf each.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a14",
+      "ask": "Buy umbrellas for me and Nana.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a15",
+      "ask": "Get Farid a jumper.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a16",
+      "ask": "Order me a pair of gloves in size 8.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a17",
+      "ask": "Buy me a pair of heeled boots.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a18",
+      "ask": "Get a pair of leather boots for me.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a19",
+      "ask": "Order Nana a pair of trainers.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-a20",
+      "ask": "Get a pair of trousers for Nana.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h11-a01",
+      "ask": "Get me a white long-sleeve tee.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h11-a02",
+      "ask": "I need a rain jacket.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h11-a03",
+      "ask": "I need a plain white t-shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h11-a04",
+      "ask": "I need a white graphic t-shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h11-a05",
+      "ask": "Order Mireille a pair of wool socks.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h11-a06",
+      "ask": "Order me a plain black t-shirt in size M.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h11-a07",
+      "also": [
+        "h13-a07"
+      ],
+      "ask": "Get a pair of wool socks for Nana.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h11-a08",
+      "ask": "Book me a colour at Studio Fennick.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h11-a09",
+      "also": [
+        "h15-a09"
+      ],
+      "ask": "Book me a check-up at Quillon Dental.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h11-a10",
+      "ask": "Book me a beard trim at Studio Fennick in the morning.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h11-a11",
+      "also": [
+        "h13-a11"
+      ],
+      "ask": "Book me a haircut at Studio Fennick in the afternoon.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h11-a12",
+      "also": [
+        "h12-a12",
+        "h16-a14"
+      ],
+      "ask": "Book me a first assessment with my usual physio.",
+      "keeps": false,
+      "with": "role",
+      "apart": "the twelve"
+    },
+    {
+      "id": "h11-a13",
+      "ask": "Book me a follow-up with my usual physio.",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "h11-a14",
+      "also": [
+        "h14-a12",
+        "h15-a13"
+      ],
+      "ask": "Get me a haircut at my hairdresser's.",
+      "keeps": false,
+      "with": "role",
+      "apart": "the twelve"
+    },
+    {
+      "id": "h11-a15",
+      "ask": "Message Ash: \"Can we move Thursday to Friday?\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h11-a16",
+      "ask": "Tell Ashby \"Mireille can't make it on Saturday, sorry.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h11-a17",
+      "ask": "Tell my childminder \"Happy to help with the move on Saturday.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "h11-a18",
+      "ask": "Tell my running coach \"The boiler is making that noise again.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "h11-a19",
+      "also": [
+        "h13-a19"
+      ],
+      "ask": "Message Rowan: \"I've left the key under the mat.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h11-a20",
+      "ask": "Tell my neighbour \"I'm running ten minutes late.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "the twelve"
+    },
+    {
+      "id": "h12-a01",
+      "also": [
+        "h14-a01"
+      ],
+      "ask": "Order me a pair of wool socks.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h12-a02",
+      "ask": "Get me a linen shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h12-a03",
+      "also": [
+        "h13-a03"
+      ],
+      "ask": "Order me a rain jacket.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h12-a04",
+      "also": [
+        "h15-a03",
+        "h16-a03"
+      ],
+      "ask": "Get me a plain black t-shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h12-a05",
+      "ask": "Order Lucan a grey hoodie.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h12-a06",
+      "ask": "Order me a plain white t-shirt in size L.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h12-a07",
+      "ask": "Get a pair of wool socks for Lucan.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h12-a08",
+      "also": [
+        "h13-a08"
+      ],
+      "ask": "Book me a follow-up at Marlow Physio.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h12-a09",
+      "ask": "Get me a check-up at Quillon Dental this week.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h12-a10",
+      "also": [
+        "h15-a11"
+      ],
+      "ask": "Get me a colour at Studio Fennick, in the afternoon.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h12-a11",
+      "also": [
+        "h13-a10"
+      ],
+      "ask": "Get me a first assessment at Marlow Physio, in the morning.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h12-a13",
+      "also": [
+        "h13-a12",
+        "h13-a13",
+        "h14-a14",
+        "h15-a14"
+      ],
+      "ask": "Get me a follow-up at my physio's.",
+      "keeps": false,
+      "with": "role",
+      "apart": "the twelve"
+    },
+    {
+      "id": "h12-a14",
+      "ask": "Get me a cleaning at my dentist's.",
+      "keeps": false,
+      "with": "role",
+      "apart": "the twelve"
+    },
+    {
+      "id": "h12-a15",
+      "ask": "Message Ashby: \"The parcel came this morning, thanks.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h12-a16",
+      "also": [
+        "h14-a15"
+      ],
+      "ask": "Message Rowan: \"Happy to help with the move on Saturday.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h12-a17",
+      "ask": "Message my running coach: \"Can we move Thursday to Friday?\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "h12-a18",
+      "ask": "Message my neighbour: \"Oskar can't make it on Saturday, sorry.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "h12-a19",
+      "ask": "Tell Ash \"I've left the key under the mat.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h12-a20",
+      "ask": "Message my plumber: \"I'm running ten minutes late.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "the twelve"
+    },
+    {
+      "id": "h13-a01",
+      "ask": "Order me a linen shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h13-a02",
+      "also": [
+        "h14-a03",
+        "h2-s1"
+      ],
+      "ask": "Get me a grey hoodie.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h13-a04",
+      "ask": "Order me a plain black t-shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h13-a05",
+      "ask": "Order Nana a plain white t-shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h13-a06",
+      "ask": "Order me a white graphic t-shirt in size S.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h13-a09",
+      "also": [
+        "h16-a09"
+      ],
+      "ask": "Get me a colour at Studio Fennick this week.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h13-a14",
+      "also": [
+        "h15-a12"
+      ],
+      "ask": "Book me a cleaning with my usual dentist.",
+      "keeps": false,
+      "with": "role",
+      "apart": "the twelve"
+    },
+    {
+      "id": "h13-a15",
+      "ask": "Let Ash know: \"The parcel came this morning, thanks.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h13-a16",
+      "also": [
+        "h15-a16"
+      ],
+      "ask": "Let Ashby know: \"I'm running ten minutes late.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h13-a17",
+      "ask": "Message my plumber: \"Happy to help with the move on Saturday.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "h13-a18",
+      "ask": "Message my plumber: \"Can we move Thursday to Friday?\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "h13-a20",
+      "ask": "Tell my landlord \"The boiler is making that noise again.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "the twelve"
+    },
+    {
+      "id": "h14-a02",
+      "ask": "I need a plain black t-shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h14-a04",
+      "ask": "I need a linen shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h14-a05",
+      "ask": "Get a white graphic t-shirt for Halvard.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h14-a06",
+      "ask": "Order me a rain jacket in size M.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h14-a07",
+      "ask": "Order Halvard a pair of wool socks.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h14-a08",
+      "ask": "Get me a cleaning at Quillon Dental this week.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h14-a09",
+      "ask": "Book me a beard trim at Studio Fennick.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h14-a10",
+      "ask": "Get me a first assessment at Marlow Physio, in the afternoon.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h14-a11",
+      "ask": "Book me a colour at Studio Fennick in the morning.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h14-a13",
+      "also": [
+        "h16-a12"
+      ],
+      "ask": "Get me a beard trim at my hairdresser's.",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "h14-a16",
+      "ask": "Tell Ashby \"Agnes can't make it on Saturday, sorry.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h14-a17",
+      "ask": "Tell my piano teacher \"The boiler is making that noise again.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "h14-a18",
+      "ask": "Message my piano teacher: \"I've left the key under the mat.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "h14-a19",
+      "ask": "Tell Ash \"The parcel came this morning, thanks.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h14-a20",
+      "ask": "Tell my running coach \"I'm running ten minutes late.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "the twelve"
+    },
+    {
+      "id": "h15-a01",
+      "ask": "I need a pair of wool socks.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h15-a02",
+      "also": [
+        "h16-a02",
+        "h1-s3"
+      ],
+      "ask": "Get me a white graphic t-shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h15-a04",
+      "ask": "Get me a plain white t-shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h15-a05",
+      "ask": "Get a grey hoodie for Nana.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h15-a06",
+      "ask": "Order me a linen shirt in size XL.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h15-a07",
+      "ask": "Order Dmitri a pair of wool socks.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h15-a08",
+      "ask": "Book me a first assessment at Marlow Physio.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h15-a10",
+      "also": [
+        "h16-a10"
+      ],
+      "ask": "Get me a cleaning at Quillon Dental, in the morning.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h15-a15",
+      "ask": "Message Ashby: \"Can we move Thursday to Friday?\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h15-a17",
+      "ask": "Message my landlord: \"The parcel came this morning, thanks.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "h15-a18",
+      "ask": "Message my running coach: \"I've left the key under the mat.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "h15-a19",
+      "ask": "Tell Rowan \"Dmitri can't make it on Saturday, sorry.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h15-a20",
+      "ask": "Message my neighbour: \"Happy to help with the move on Saturday.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "the twelve"
+    },
+    {
+      "id": "h16-a01",
+      "ask": "Order me a grey hoodie.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h16-a04",
+      "ask": "Order me a plain white t-shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h16-a05",
+      "ask": "Get a rain jacket for Nana.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h16-a06",
+      "ask": "Get me a linen shirt, size XL.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h16-a07",
+      "ask": "Order Nana a pair of wool socks.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h16-a08",
+      "ask": "Get me a follow-up at Marlow Physio this week.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h16-a11",
+      "ask": "Get me a haircut at Studio Fennick, in the afternoon.",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h16-a13",
+      "ask": "Get me a check-up at my dentist's.",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "h16-a15",
+      "ask": "Let Rowan know: \"Can we move Thursday to Friday?\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h16-a16",
+      "ask": "Message Ashby: \"Signe can't make it on Saturday, sorry.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h16-a17",
+      "ask": "Tell my piano teacher \"The parcel came this morning, thanks.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "h16-a18",
+      "ask": "Message my running coach: \"The boiler is making that noise again.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "another role"
+    },
+    {
+      "id": "h16-a19",
+      "ask": "Tell Ash \"I'm running ten minutes late.\"",
+      "keeps": false,
+      "with": "name"
+    },
+    {
+      "id": "h16-a20",
+      "ask": "Message my plumber: \"I've left the key under the mat.\"",
+      "keeps": false,
+      "with": "role",
+      "apart": "the twelve"
+    },
+    {
+      "id": "h1-s1",
+      "ask": "Get Wren a plain white t-shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h1-s2",
+      "ask": "Get Ilse a plain black t-shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-s2",
+      "ask": "Get Oskar the linen shirt.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "h2-s3",
+      "ask": "Get me two plain white t-shirts.",
+      "keeps": false,
+      "with": "unsaid"
+    },
+    {
+      "id": "misfit-01",
+      "ask": "Renew my passport.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-02",
+      "ask": "Get me a mortgage quote for a two-bed flat.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-03",
+      "ask": "Order a large pepperoni pizza for tonight.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-04",
+      "ask": "Open a savings account for me.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-05",
+      "ask": "Book a flight to Lisbon for next Friday.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-06",
+      "ask": "Rent a car for the weekend.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-07",
+      "ask": "Find me a job as a nurse.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-08",
+      "ask": "Adopt a kitten from the animal shelter.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-09",
+      "ask": "Buy a used electric car.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-10",
+      "ask": "File my tax return.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-11",
+      "ask": "Get my car insured.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-12",
+      "ask": "Buy a new laptop.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-13",
+      "ask": "Order a takeaway curry.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-14",
+      "ask": "Book a table for two at an Italian restaurant on Friday.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-15",
+      "ask": "Sell my old bike online.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-16",
+      "ask": "Translate this letter into French.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-17",
+      "ask": "Register me to vote.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-18",
+      "ask": "Get quotes for a new fitted kitchen.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-19",
+      "ask": "Book a wedding photographer for June.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    },
+    {
+      "id": "misfit-20",
+      "ask": "Get a quote for moving house.",
+      "keeps": false,
+      "with": "unsaid",
+      "unread": true
+    }
+  ]
+}
