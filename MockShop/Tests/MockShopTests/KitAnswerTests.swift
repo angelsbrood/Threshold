@@ -1,3 +1,4 @@
+import Facts
 import Foundation
 @testable import MockKit
 import Testing
@@ -59,6 +60,34 @@ struct KitAnswerTests {
         #expect(Self.refusal(named, on: KitSpecs.form) == nil)
         named[0].item = "room-hire"
         #expect(Self.refusal(named, on: KitSpecs.form)?.contains("names an item") == true)
+    }
+
+    /// A museum's page of one late opening, each fact of another type.
+    static let museum = KitSpecs.spec(#"""
+        {"commitment": [], "currency": "GBP", "description": "A museum's late openings. Find something out: a time, a rule, a price, a place.", "fields": [], "host": "wrackline.threshold.test", "items": [{"facts": [{"key": "tour", "label": "Next tour", "value": {"calendar": {"day": 3, "time": "11:00"}}}, {"key": "talk", "label": "Talk", "value": {"time": {"at": "2026-12-17T18:30:00Z", "zone": "UTC"}}}, {"key": "last", "label": "Last day", "value": {"date": "2027-01-03"}}, {"key": "ticket", "label": "Ticket", "value": {"money": {"minorUnits": 1250, "currency": "GBP"}}}, {"key": "patron", "label": "Patron's ticket", "value": {"money": {"minorUnits": 125000, "currency": "GBP"}}}, {"key": "length", "label": "Tour length", "value": {"duration": 5400}}], "id": "lates", "name": "Late openings", "summary": "Evenings in the long gallery"}], "name": "Wrackline Museum", "pages": [{"part": "listing", "style": "cards"}, {"part": "detail"}], "tagline": "The shore, indoors", "variants": []}
+        """#)
+
+    @Test("A looked-up date, time or amount is found, in the words its page says it in, whether the ask's label gives the day, the time of day or both")
+    func datesAndTimes() async throws {
+        let tour = KitCalendar.Time(dayOffset: 3, time: "11:00"), clock = try #require(ClockTime(hour: 18, minute: 30))
+        let labels: [(label: String, relation: KitExpected.Relation, value: DecidedFact.Value, page: String)] = [
+            ("Next tour", .equal, .held(.date(KitSpecs.day(3))), "Saturday 12 December, 11:00"),
+            ("Next tour", .equal, .held(.time(KitSpecs.calendar.start(tour), zone: "UTC")), "Saturday 12 December, 11:00"),
+            ("Talk", .equal, .clock(clock), "Thursday 17 December, 18:30"),
+            ("Last day", .equal, .held(.date(CalendarDay(year: 2027, month: 1, day: 3)!)), "Sunday 3 January"),
+            ("Ticket", .atMost, .held(.money(Money(minorUnits: 1300, currency: "GBP"))), "£12.50"),
+            ("Patron's ticket", .equal, .held(.money(Money(minorUnits: 125000, currency: "GBP"))), "£1250.00"),
+            ("Tour length", .equal, .held(.duration(seconds: 5400)), "1 h 30 min"),
+        ]
+        #expect(Self.museum.problems.isEmpty, "\(Self.museum.problems)")
+        for (label, relation, value, page) in labels {
+            let asked = [KitExpected(label, relation, [value])]
+            #expect(try Self.museum.target(asked, on: KitSpecs.calendar).value == page)
+            let walked = try await KitSpecs.check(Self.museum, facts: asked)
+            #expect(walked.met == [.fact] && walked.problems.isEmpty, "\(label): \(walked.problems)")
+        }
+        // Another day than the page's is still refused.
+        #expect(Self.refusal([KitExpected("Next tour", .equal, [.held(.date(KitSpecs.day(4)))])], on: Self.museum)?.contains("no page of the site's states") == true)
     }
 
     @Test("The item is the fact's own key in a file: read, written, and left out when there's none")

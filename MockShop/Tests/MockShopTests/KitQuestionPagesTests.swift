@@ -58,6 +58,46 @@ struct KitQuestionPagesTests {
         return Array(pages.prefix((pages.firstIndex(of: "/review") ?? pages.count - 1) + 1))
     }
 
+    @Test("A count or an amount takes 0 where its question says 0 is the least, and nowhere else")
+    func none() async throws {
+        func nights(_ least: String) throws -> KitSpec {
+            var spec = try Self.office(#"{"part": "entry", "of": "questions", "questions": [{"id": "nights", "label": "Nights away", "style": "quantity", "unit": "nights"\#(least)}, {"id": "cars", "label": "Other cars", "style": "count"\#(least)}]}"#)
+            spec.commitment.removeAll { $0.label == "Paused" }
+            return spec
+        }
+        func answers(_ nights: Decimal, _ cars: Int) -> [KitExpected] {
+            [Self.quay, KitExpected("Nights away", .quantity(nights, unit: "nights")), KitExpected("Other cars", .count(cars))]
+        }
+        /// Each number's least, as the page's own markup says it.
+        func minimums(_ result: KitSelfCheck.Result) throws -> [String] {
+            let page = try #require(result.exchanges.firstIndex { $0.path == "/form/quay" && $0.method == "GET" })
+            return result.bodies[page].components(separatedBy: "min=\"").dropFirst().map { String($0.prefix { $0 != "\"" }) }
+        }
+        func refusal(_ expected: [KitExpected], on spec: KitSpec) -> String? {
+            do { _ = try spec.target(expected, on: KitSpecs.calendar) } catch { return "\(error)" }
+            return nil
+        }
+        let open = try nights(#", "least": 0"#), usual = try nights("")
+        let none = try await Self.walked(open, answers(0, 0))
+        #expect(none.confirmed?.facts.value("Nights away") == .quantity(0, unit: "nights") && none.confirmed?.facts.value("Other cars") == .count(0))
+        let some = try await Self.walked(open, answers(3, 2))
+        #expect(some.confirmed?.facts.value("Nights away") == .quantity(3, unit: "nights"))
+        // The page says the least too: 1 where a question says nothing, as before.
+        #expect(try minimums(none) == ["0", "0"])
+        #expect(try await minimums(Self.walked(usual, answers(3, 2))) == ["1", "1"])
+        for (spec, takes) in [(open, true), (usual, false)] {
+            #expect(spec.questions.allSatisfy { $0.admits("0") == takes && $0.admits("1") && !$0.admits("-1") && !$0.admits("") && !$0.admits("none") })
+        }
+        #expect(refusal(answers(0, 1), on: usual) == "Nights away is a whole number of nights, from 1")
+        #expect(refusal(answers(1, 0), on: usual) == "Other cars is a whole number, from 1")
+        // It belongs to a count or a quantity, from 0.
+        #expect(try nights(#", "least": -1"#).problems.contains { $0.contains("nights's least") })
+        #expect(try Self.office(Self.pages.replacingOccurrences(of: #""label": "Why", "style": "text""#, with: #""label": "Why", "style": "text", "least": 0"#)).problems.contains { $0.contains("why's least") })
+        let read = try JSONDecoder().decode(KitSpec.self, from: JSONEncoder().encode(open))
+        #expect(read == open)
+        #expect(try !String(decoding: JSONEncoder().encode(usual), as: UTF8.self).contains("least"))
+    }
+
     @Test("Each answer leads to its own pages, one with nothing to ask is passed over, and the record holds what was asked and answered")
     func answersLeadOn() async throws {
         let office = try Self.office()

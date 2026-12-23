@@ -202,7 +202,7 @@ enum KitPages {
                 // A choice left open posts nothing of its own; the first of a name is the one read.
                 return "<fieldset><legend>\(escape(question.label))</legend>\(note)\(choices)</fieldset>"
                     + (optional ? "<input type=\"hidden\" name=\"\(question.id)\" value=\"\">" : "")
-            case .count, .quantity: return "\(label) type=\"number\" min=\"1\"\(required)>"
+            case .count, .quantity: return "\(label) type=\"number\" min=\"\(question.from)\"\(required)>"
             case .text: return "\(label) type=\"text\"\(required)>"
             case .money: return "\(label) type=\"text\" inputmode=\"decimal\"\(required)>"
             }

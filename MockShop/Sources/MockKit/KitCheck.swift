@@ -182,6 +182,9 @@ extension KitSpec {
             check((question.style == .choice) == !(question.choices ?? []).isEmpty, "the question \(question.id)'s choices don't match its style")
             check((question.style == .quantity) == !(question.unit ?? "").trimmingCharacters(in: .whitespaces).isEmpty,
                   "the question \(question.id)'s unit doesn't match its style: a quantity has one, nothing else does")
+            if let least = question.least {
+                check([.count, .quantity].contains(question.style) && least >= 0, "the question \(question.id)'s least is a whole number, from 0, of a count or a quantity")
+            }
         }
         if let clock {
             check(Kit.minutes(clock.startsAt) != nil && clock.minutesPerRequest >= 1, "the clock is malformed")

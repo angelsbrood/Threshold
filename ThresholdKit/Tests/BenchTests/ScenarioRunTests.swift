@@ -107,6 +107,17 @@ struct ScenarioRunTests {
         wrong.subject = "Tariffs"
         #expect(score(bill, .answered, answer: wrong).why == "the answer was about Tariffs, not Direct debit")
         #expect(score(bill, .providerStopped, answer: right).why == "no answer was found")
+        // A date or a time is right in the words the page says it in.
+        var file = bill.file
+        file.site.items[0].facts = [KitItemFact(key: "reading", label: "Next reading", value: .calendar(day: 3, time: "11:00"))]
+        var ask = bill.ask
+        ask.expects = [KitExpected("Next reading", .equal, [.held(.date(CalendarDay(year: 2026, month: 12, day: 12)!))])]
+        file.asks = [ask]
+        let dated = file.scenarios[0], stated = "Saturday 12 December, 11:00"
+        #expect(file.today == "2026-12-09" && score(dated, .answered, answer: Answer(host: file.site.host, subject: file.site.items[0].name,
+                                                                                    facts: [Fact("Next reading", .text(stated), origin: .site)])).success)
+        #expect(!score(dated, .answered, answer: Answer(host: file.site.host, subject: file.site.items[0].name,
+                                                       facts: [Fact("Next reading", .text("Sunday 13 December, 11:00"), origin: .site)])).success)
         // The question-ended: asked, and cancelled there.
         let usual = Self.scenario("linden-clinic-a2")
         #expect(score(usual, .cancelledAtQuestion, questions: ["missing"]).success)

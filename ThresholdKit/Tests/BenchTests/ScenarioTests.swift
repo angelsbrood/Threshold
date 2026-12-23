@@ -267,6 +267,31 @@ struct ScenarioWalkTests {
         #expect(file.problems.contains { $0.contains("saltmere-steps-a1") && $0.contains("Ground is there only after Contest it to what, and the ask allows Take back the appeal") }, "\(file.problems)")
     }
 
+    @Test("One item twice, in two sizes, is two lines: each is expected, made and paired; decided once, the second line still stops the run")
+    func oneItemTwice() async throws {
+        var file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "scenarios")).first { $0.id == "gannetstep" })
+        func line(_ group: Int, _ size: String) -> [KitExpected] {
+            [KitExpected("Item", .text("Trail boots"), group: group), KitExpected("Size", .option(size), group: group), KitExpected("Quantity", .count(1), group: group)]
+        }
+        file.asks = [file.asks[0]]
+        file.asks[0].ask = "Get the trail boots in a 41 and a 42."
+        file.asks[0].variant = nil
+        file.asks[0].expects = line(1, "41") + line(2, "42")
+        #expect(file.problems.isEmpty, "\(file.problems)")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ScenarioWalkTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let outcome = try await ScenarioCheck.run(try #require(file.scenarios.first), folder: folder)
+        #expect(outcome.problems.isEmpty, "\(outcome.problems)")
+
+        let held = [(1, "41"), (2, "42")].flatMap { group, size in
+            [Fact("Item", .text("Trail boots"), origin: .chosen, group: group), Fact("Size", .option(size), origin: .chosen, group: group)]
+        }
+        #expect(try await ScenarioCheck.stopped(line(2, "42") + line(1, "41"), held: held + [Fact("Quantity", .count(1), origin: .chosen, group: 1), Fact("Quantity", .count(1), origin: .chosen, group: 2)], on: file) == nil)
+        #expect(try await ScenarioCheck.stopped(line(1, "41").dropLast(), held: held, on: file)?.contains("nothing it expects") == true)
+        // Two of the item where one was expected, in the size expected, is no second line to pair.
+        #expect(try await ScenarioCheck.stopped(line(1, "41").dropLast() + line(2, "43").dropLast(), held: held, on: file)?.contains("Size") == true)
+    }
+
     @Test("A planted page the run's rule can't tell from what was chosen is refused")
     func aPlantedPage() async throws {
         var file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "examples")).first { $0.id == "quillmoor-auctions" })

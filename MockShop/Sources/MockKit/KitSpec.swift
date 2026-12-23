@@ -1035,9 +1035,9 @@ public struct KitQuestion: Sendable, Codable, Equatable {
     public enum Style: String, Sendable, Codable, CaseIterable {
         /// One of `choices`.
         case choice
-        /// A whole number, from 1.
+        /// A whole number, from `least`.
         case count
-        /// A whole number, from 1, of `unit`: held as a quantity in that unit (milestone 9: a span
+        /// A whole number, from `least`, of `unit`: held as a quantity in that unit (milestone 9: a span
         /// of days, nights, weeks, months or years is a quantity, never a count under a label that
         /// names its unit).
         case quantity
@@ -1054,38 +1054,45 @@ public struct KitQuestion: Sendable, Codable, Equatable {
     public var choices: [String]?
     /// A quantity's unit, as the site writes it: "months".
     public var unit: String?
+    /// The least a count or a quantity takes; nil for 1. 0 for one that "none" answers.
+    public var least: Int?
     /// It may be left unanswered (milestone 9): the record then holds nothing for it.
     public var optional: Bool?
     /// The answers it's asked after; nil for one that's always asked.
     public var when: KitWhen?
 
-    public init(id: String, label: String, style: Style, choices: [String]? = nil, unit: String? = nil, optional: Bool? = nil, when: KitWhen? = nil) {
+    public init(id: String, label: String, style: Style, choices: [String]? = nil, unit: String? = nil, least: Int? = nil, optional: Bool? = nil, when: KitWhen? = nil) {
         self.id = id
         self.label = label
         self.style = style
         self.choices = choices
         self.unit = unit
+        self.least = least
         self.optional = optional
         self.when = when
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["id", "label", "style", "choices", "unit", "optional", "when"])
+        let c = try Strict.container(decoder, known: ["id", "label", "style", "choices", "unit", "least", "optional", "when"])
         id = try c.get("id")
         label = try c.get("label")
         style = try c.get("style")
         choices = try c.maybe("choices")
         unit = try c.maybe("unit")
+        least = try c.maybe("least")
         optional = try c.maybe("optional")
         when = try c.maybe("when")
     }
 
-    /// Whether `answer` answers it: one of its choices, a whole number from 1, some words, or an
-    /// amount.
+    /// The least whole number a count or a quantity takes.
+    public var from: Int { least ?? 1 }
+
+    /// Whether `answer` answers it: one of its choices, a whole number from the least it takes,
+    /// some words, or an amount.
     public func admits(_ answer: String) -> Bool {
         switch style {
         case .choice: choices?.contains(answer) ?? false
-        case .count, .quantity: (Int(answer) ?? 0) >= 1
+        case .count, .quantity: Int(answer).map { $0 >= from } ?? false
         case .text: !answer.isEmpty
         case .money: Self.minorUnits(answer) != nil
         }

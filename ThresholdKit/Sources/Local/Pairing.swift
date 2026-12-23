@@ -42,16 +42,20 @@ extension Pairer {
 }
 
 /// The stand-in: a decided fact pairs with the held fact of the same label, folded (where lines
-/// share a label, the first whose value it holds of, else the first), else none; texts are the
-/// same only when equal after folding. It sends nothing anywhere.
+/// share a label, the first whose value it holds of that no decided fact before it took, else the
+/// first it holds of, else the first), else none; texts are the same only when equal after folding.
+/// It sends nothing anywhere. So one item decided twice, in two sizes, pairs both its lines.
 public struct ScriptedPairer: Pairer {
     public init() {}
     public var name: String { "scripted" }
 
     public func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] {
-        decided.map { fact in
+        var taken: Set<Int> = []
+        return decided.map { fact in
             let named = held.indices.filter { Rule.folded(held[$0].label) == Rule.folded(fact.label) }
-            let index = named.first { Rule.check(fact, against: held[$0]) == .holds } ?? named.first
+            let holding = named.filter { Rule.check(fact, against: held[$0]) == .holds }
+            let index = holding.first { !taken.contains($0) } ?? holding.first ?? named.first
+            if let index, holding.contains(index) { taken.insert(index) }
             return (0...held.count).map { $0 == (index ?? held.count) ? 1 : 0 }
         }
     }

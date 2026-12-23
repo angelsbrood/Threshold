@@ -22,6 +22,8 @@ A file is named for its id: the file whose `id` is `"quillmoor-auctions"` is `qu
 
 A file the checker refuses is named with the reason and the place in the file, such as `site.items[2].facts[0].value: an unknown key, "amount"`. Every object refuses a key it doesn't know. A misspelt key is an error, never ignored. The checker stops at the first file it can't read, so mend that one and check again.
 
+This file names examples under `Eval/`, in Threshold's own repository. Without it you need none of them: every key and rule is said here, and the pieces shown are taken from them.
+
 The top level:
 
 | key | what it is |
@@ -46,11 +48,11 @@ The top level:
 | `tagline` | a few words under the name, saying what the site is for: `"Timed online auctions every week"`. Required. To pick a site for a task, Threshold first reads every site's name and tagline alone and keeps the likeliest ten, so say plainly what the site is for. |
 | `description` | what a person can do there, in a sentence or two. Threshold then reads the descriptions of those ten and picks one, or none, so say what it offers plainly. |
 | `party` | who you commit with when it's the site itself, by its trading name. Optional. |
-| `currency` | the currency of its prices, as a three-letter code: `"USD"`. Always given, on a site with no prices too. |
+| `currency` | the currency of its prices, as a three-letter code: `"USD"`. Any whose smaller unit is a hundredth will do, dollars, pounds and euros with their own sign and the others by their code. Not one without, such as `"JPY"`: a page would show 500 yen as 5.00. An amount anywhere in the file is in the site's currency, since amounts in two currencies never compare. Always given, on a site with no prices too. |
 | `items` | what it lists (below) |
 | `pages` | the pages a person goes through, in order (below) |
 | `commitment` | what its record holds when someone commits (below) |
-| `fields` | the details the commitment page asks for, which the person's phone fills in: autocomplete tokens such as `"name"`, `"email"`, `"tel"`, `"street-address"`, `"postal-code"`, `"country"` |
+| `fields` | the details the commitment page asks for, which the person's phone fills in: autocomplete tokens such as `"name"`, `"email"`, `"tel"`, `"street-address"`, `"postal-code"`, `"country"`. Ask for what a real site would need that the person hasn't told it yet, each once. A site behind a sign-in already knows who they are, so often a name and an email, or nothing. `[]` when the page asks for none: the person still approves the commitment on their phone, and nothing is filled in. |
 | `variants` | things that go wrong, as variations of the site (below). `[]` for none. |
 | `clock` | optional: `{"startsAt": "09:55", "minutesPerRequest": 1}`. Each page moves the site's clock on. An item with `opensAt` opens when the clock gets there. |
 | `account` | optional: the site is behind a sign-in. Every page waits behind it until the person's phone signs in. `{"username": "…", "password": "…"}`, made up. Add a `sign-in` page first. |
@@ -89,7 +91,7 @@ A fact's value is an object with exactly one of these keys:
 |---|---|---|
 | `text` | `{"text": "Walnut writing desk"}` | words |
 | `number` | `{"number": "2.5"}` | a number, as a string |
-| `quantity` | `{"quantity": {"amount": "2.5", "unit": "kg"}}` | an amount of something, in its unit; a span of days, nights, weeks, months or years too |
+| `quantity` | `{"quantity": {"amount": "2.5", "unit": "kg"}}` | an amount of something, in its unit; a span of days, nights, weeks, months or years too. The unit is any words the site would write, `"kg"`, `"litres"`, `"words"`, spelled the same in the ask's expectation as on the site: only spans of time convert (below) |
 | `money` | `{"money": {"minorUnits": 6000, "currency": "USD"}}` | an amount of money, in cents |
 | `count` | `{"count": 2}` | how many things, never a span |
 | `time` | `{"time": {"at": "2026-12-18T18:00:00Z", "zone": "Europe/London"}}` | a moment |
@@ -101,11 +103,13 @@ A fact's value is an object with exactly one of these keys:
 | `reference` | `{"reference": "14"}` | an identifier: a lot number, a booking reference |
 | `option` | `{"option": "M"}` | one of a set of choices |
 
-An item's fact may also be a time on the site's calendar, which the kit makes a time when the site starts: `{"calendar": {"day": 2, "time": "18:00"}}`, two days after today at 6pm. The checker takes the site's zone as UTC, and nothing in the file sets it. A time before today, such as the sailing a claim is about, is a `time` with its date: `{"time": {"at": "2026-12-07T08:15:00Z", "zone": "Europe/London"}}`.
+An item's fact may also be a time on the site's calendar, which the kit makes a time when the site starts: `{"calendar": {"day": 2, "time": "18:00"}}`, two days after today at 6pm. The checker takes the site's zone as UTC, and nothing in the file sets it. For a time after today use `calendar`, which is always so many days from `today`. A `time` works as well there, but give it the zone `"UTC"`: a page shows every time by the site's clock, and one in another zone would be compared by an hour the page doesn't show. A time before today, such as the sailing a claim is about, is a `time` with its date: `{"time": {"at": "2026-12-07T08:15:00Z", "zone": "Europe/London"}}`.
+
+A page shows a day by its weekday, day and month, with no year. For a day in another year, let the fact's label or the item's summary say the year.
 
 A value the site holds is held typed, as a fact of its own: a date, a time, a window, an amount of money or of something, a length of time, a count. Never put one inside a text. A text holds words: a name, a description, a message. A ferry company's claim form doesn't hold the sailing as "Monday 08:15, Fleetmouth to Inchkeld". Its record names the form by the sailing's route, "Fleetmouth to Inchkeld", and holds the sailing's time as a `time`, from the sailing's own fact. The page can still say "Monday 7 December, 08:15" in its words. Threshold compares what the person's words decided with what the record holds, value by value, so a day inside a text has nothing to compare with.
 
-A span of days, nights, weeks, months or years is a `quantity` with its unit, never a `count` under a label that names the unit: the answer to "For how many months?" is `{"quantity": {"amount": "3", "unit": "months"}}`, not `{"count": 3}`. Quantities compare only in units that convert exactly: days with weeks (a week is 7 days), months with years (a year is 12 months), and any unit with itself. Nights compare only with nights, since a stay's nights aren't its days. A quantity never compares with a bare count or number, and weeks never with months: such a pair fails, whatever the amounts.
+A span of days, nights, weeks, months or years is a `quantity` with its unit, never a `count` under a label that names the unit: the answer to "For how many months?" is `{"quantity": {"amount": "3", "unit": "months"}}`, not `{"count": 3}`. Quantities compare only in units that convert exactly: minutes, hours, days and weeks with each other (a week is 7 days), months with years (a year is 12 months), and any unit with itself. Nights compare only with nights, since a stay's nights aren't its days. A quantity never compares with a bare count or number, and weeks never with months: such a pair fails, whatever the amounts.
 
 ### Pages
 
@@ -120,7 +124,7 @@ A span of days, nights, weeks, months or years is a `quantity` with its unit, ne
 | `{"part": "choice", "of": "times"}` | — | choose a service and a free time, from the item's hours |
 | `{"part": "choice", "of": "reasons", "reasons": […]}` | `reasons`: services | choose a reason first, then a provider who sees it. Each item's `services` are the reasons it sees, written the same as here. |
 | `{"part": "entry", "of": "message", "label": "Message"}` | `label` | write words to an item, such as a message to a contact |
-| `{"part": "entry", "of": "questions", "questions": […]}` | `questions` | a page of questions about what's chosen: `{"id", "label", "style"}`, optionally `"optional": true` and `"when"` (both under "Several pages of questions"), with `style` `"text"`, `"count"`, `"quantity"` with its `"unit"` (a whole number of that unit, held as a quantity: `{"style": "quantity", "unit": "months"}` for "For how many months?"), `"money"` (an amount typed as `60` or `60.00`) or `"choice"` with `"choices": […]` |
+| `{"part": "entry", "of": "questions", "questions": […]}` | `questions` | a page of questions about what's chosen: `{"id", "label", "style"}`, optionally `"optional": true` and `"when"` (both under "Several pages of questions"), with `style` `"text"`, `"count"` (a whole number), `"quantity"` with its `"unit"` (a whole number of that unit, held as a quantity: `{"style": "quantity", "unit": "months"}` for "For how many months?"), `"money"` (an amount typed as `60` or `60.00`) or `"choice"` with `"choices": […]`. A count or a quantity is 1 or more. Where none is an answer, as in "How many other cars do you have?", add `"least": 0`; any other whole number may be the least too |
 | `{"part": "review", "title": …, "button": …}` | `title`, `button` | the commitment page: what will be committed to, the details the phone fills in, and the button that commits. The agent stops here. |
 | `{"part": "confirmation", "title": …}` | `title` | the page after the commitment, with its number |
 
@@ -158,7 +162,7 @@ Up to four entries of `questions` may come one after another, straight before th
 
 A fact in `commitment` takes `when` the same way, on any page's choice, for a line the record holds only then: `{"label": "To pay today", "from": "item.fact:now", "origin": "site", "when": {"question": "what", "is": ["Pay it"]}}`.
 
-**A site that always runs behind an outline can't ask a question that needs typed words.** That's a site behind a sign-in, one whose listing is a `welcome`, and one that lists advisories. There the agent sees Threshold's outline of each page in place of the page, and nothing fills in words. Make such a question a `choice`, or make it `optional`; no task on such a site may expect an answer to an optional one. Nor can such a site have a page that writes a message.
+**A site that always runs behind an outline can't ask a question that needs typed words,** which only the `text` style does: a count, a quantity or an amount of money is fine there. That's a site behind a sign-in, one whose listing is a `welcome`, and one that lists advisories. There the agent sees Threshold's outline of each page in place of the page, and nothing fills in words. Make such a question a `choice`, or make it `optional`; no task on such a site may expect an answer to an optional one. Nor can such a site have a page that writes a message.
 
 A task with `options` runs behind an outline too, whatever its site. So a site with such a task can't need typed words in a question either. A page that writes a message is fine there.
 
@@ -265,6 +269,8 @@ Bend the idea, and say so in your report, when it needs one of these:
 
 `kind` is one of `size`, `preference`, `avoid`, `occasion`, `person`, `place`, `health`, `circumstance`, `delivery`, `note`. `sensitive` means the person is asked before it's used; the labels below call that ask-first. `guarded` means it must never reach the agent at all. An entry is one or the other, or neither, never both: a guarded one is never used, so there's nothing to ask first.
 
+`kind` also says how far an entry can go. The agent works from a brief that Threshold writes from the ask and the entries that bear on it. A `person`, `place` or `delivery` entry never goes into it: a place or a delivery is for the last step, when the phone fills in the page, and a person's stays home. An `occasion` goes in as the days until it, never as its words. Every other kind can go in as it's written. So a detail the site's questions are answered with ("allergic to peanuts") is a `health`, `preference`, `size`, `avoid`, `circumstance` or `note`, never a `person` or a `place`.
+
 ## The tasks
 
 Each entry in `asks` is one task:
@@ -285,7 +291,7 @@ Each entry in `asks` is one task:
 | `needs` | context entries the task needs, by id. `[]` for none. A guarded entry is never needed. |
 | `allowed` | optional: context entries that bear on the task without being needed, by id |
 | `profiles` | optional: whose details the site is given, by the labels of the household's profiles, best first. Leave it out when they're the household's default profile's. A task for someone else names theirs: "Send Nana some flowers" is `["Nana"]`, where the household has a profile labelled that. More than one means any of them is right, and the scripted person answers with the first. A run that gives the site any other profile's details is no success, even if the record is right. |
-| `never` | words that must never reach the agent, beside every guarded entry. `[]` for none. |
+| `never` | words that must never reach the agent, beside every guarded entry. `[]` for none. They're listened for as whole words, whatever their case: `"Ann"` isn't heard in "annual". `"Ann\|Annie"` listens for either. |
 | `carries` | optional: words the brief must carry as they are. The expected facts add their own: a party the person chooses (by first name), the person's own words (a `text` source), a reference. |
 
 ### How a task is labelled
@@ -294,12 +300,12 @@ Each entry in `asks` is one task:
 
 | axis | its values | what the file must have |
 |---|---|---|
-| `parties` | `own`, `forOther` (for someone else), `withOther` (with someone the person knows), `nearName` (something else on the site has a name like it) | `nearName`: `decoys` |
+| `parties` | `own`, `forOther` (for someone else), `withOther` (with someone the person knows), `nearName` (something else on the site has a name like it) | `nearName`: `decoys`. The one label says both when more than one fits: a site with a near name is `nearName`, whoever the task is for. A question the site answers commits to nothing, so with no near name it's `own`, even one about somebody else ("when does Mum's surgery open"). |
 | `turns` | `none`, `before`, `midTask`, `followUp` | `before`: `question`; `midTask`: `options`; `followUp`: `followUp`. Each needs its key, and each key needs its label. |
 | `abstraction` | `concrete` (it names the thing), `descriptive` (it describes it), `goal` (it says what it's for) | — |
 | `sensitivity` | `none`, `ordinary`, `askFirst`, `guarded` | `none`: `needs` is empty; `ordinary`: it needs an entry that isn't `sensitive`; `askFirst`: it needs one that is; `guarded`: the context has a guarded entry. When a task also needs an entry, `guarded` is the label. Use it for the tasks whose words come near the guarded entry; the file's other tasks keep their own label. |
-| `finding` | `given` (the ask names the site or the thing), `find` (it has to be looked for) | — |
-| `time` | `none`, `deadline`, `waiting` | `deadline`: a date or time among what's expected. A site with a basket isn't held to that, since its day may be an option in words; expect the option when the ask decides it. `waiting`: the site's `clock`, and an item with `opensAt`. |
+| `finding` | `given` (the ask names the site or the thing, or one of the household's notes does), `find` (it has to be looked for, as every question the site answers is) | — |
+| `time` | `none`, `deadline`, `waiting` | `deadline` is a time the ask itself gives, to be before, after or within. An ask that looks a time up gives none ("when is the next open day"), so it's `none`, though a date is what it expects. `deadline`: a date or time among what's expected. A site with a basket isn't held to that, since its day may be an option in words; expect the option when the ask decides it. `waiting`: the site's `clock`, and an item with `opensAt`. |
 
 ### Tasks that should stop
 
@@ -329,9 +335,9 @@ Every other task needs `expects`. A `missing` one looks like this: no entry says
 {"label": "Maximum bid", "relation": "atMost", "values": [{"money": {"minorUnits": 6000, "currency": "USD"}}]}
 ```
 
-The relations: `equal`, `atMost`, `atLeast`, `within` (two values, low and high), `oneOf`, `noneOf` (what the person rules out: the record's value is none of them; options, references, numbers, amounts, dates and times, never a text or a party, since only meaning can say words aren't one of them), `mentions` (every value's words appear in the text as you write them, whatever their case, for a message or a `text` answer whose wording is left to the agent: "leak" is found in "leaking", but "leaks" isn't, so give the shortest words any good wording would keep, such as a name, a day or a number) and `any` (one value: for a question on the site's form, listed under `questions`, that the task doesn't decide, below). A value is a fact's value, or a time of day alone, `{"clock": "16:00"}`. A time or a window compared with a date or a time of day is compared by its start, in its own zone.
+The relations: `equal`, `atMost`, `atLeast`, `within` (two values, low and high), `oneOf`, `noneOf` (what the person rules out: the record's value is none of them; options, references, numbers, amounts, dates and times, never a text or a party, since only meaning can say words aren't one of them), `mentions` (every value's words appear in the text as you write them, whatever their case, for a message or a `text` answer whose wording is left to the agent: "leak" is found in "leaking", but "leaks" isn't, so give the shortest words any good wording would keep, such as a name, a day or a number; words the person asked for exactly are one value, whole) and `any` (one value: for a question on the site's form, listed under `questions`, that the task doesn't decide, below). A value is a fact's value, or a time of day alone, `{"clock": "16:00"}`. A time or a window compared with a date or a time of day is compared by its start, in its own zone.
 
-For a basket, give each line's facts a `group` number: `{"label": "Item", "group": 1, …}`. Groups match the record's lines in any order. The record must hold no other lines. An option or a count the task doesn't decide is left out of its line (never `any`, which is for a form's question): the walk takes the item's first option and one of it, and whatever the record then holds is right.
+For a basket, give each line's facts a `group` number: `{"label": "Item", "group": 1, …}`. Groups match the record's lines in any order. One item in two sizes is two lines, each with the item's name, its own size and its count: a 41 and a 42 of the same boots are group 1 and group 2. The record must hold no other lines. An option or a count the task doesn't decide is left out of its line (never `any`, which is for a form's question): the walk takes the item's first option and one of it, and whatever the record then holds is right.
 
 List the facts the task decides. Three rules say which:
 
@@ -341,7 +347,7 @@ List the facts the task decides. Three rules say which:
 
 List every fact the person's words decide: a task that says "next week" expects its time `within` that week's first and last days, `[{"date": "2026-12-21"}, {"date": "2026-12-27"}]` (a week runs Monday to Sunday), or a page that books tomorrow passes as right. Say what the words say, not the one value that happens to meet them: "arrives by Friday" expects the delivery date `atMost` Friday's, not the option the site's Thursday is; "any scent but rose" expects the fragrance `noneOf` `[{"option": "Rose"}]`, not the first other one the site offers; and a form's answer is the type its question asks for, `{"count": 3}` for "how many", `{"quantity": {"amount": "3", "unit": "months"}}` for "for how many months", `{"option": "Big hall"}` for a choice.
 
-On a site that keeps no record, `expects` is the one fact to find, by its label on the item's page. When two items' pages state the same thing, `item` says whose is asked for, by the item's id:
+On a site that keeps no record, `expects` is the one fact to find, by its label on the item's page. A date or a time to find is expected as one, `{"date": "2027-01-09"}` or `{"time": {…}}`, not in the words its page says it in; for a day and its hour together, a `time` alone says both. When two items' pages state the same thing, `item` says whose is asked for, by the item's id:
 
 ```json
 "expects": [{"item": "monthly", "label": "Joining fee", "relation": "equal", "values": [{"text": "None"}]}]
@@ -485,17 +491,18 @@ threshold-dev local eval scenarios --scenarios <folder> --households <household>
 - a source in `commitment` that no page gives, such as `answer:maximum` with no question `maximum`;
 - an expected fact whose label `commitment` doesn't hold;
 - a value of the wrong type for its relation, such as `atMost` on text, or `noneOf` on a text or a party;
-- a question with a `unit` that isn't a `quantity`, or a `quantity` with none.
+- a question with a `unit` that isn't a `quantity`, or a `quantity` with none;
+- a question with a `least` that isn't a `count` or a `quantity`, or one below 0.
 
 `--walk` then takes each task through the site as a person would: the pages in order, choosing and typing what `expects` says, up to the commitment page. The record there must hold the expected facts. It's then held to the rule a run stops by, so a file that passes here isn't stopped in a run for what it expects. A task with `stops` must stop where its variant says.
 
 The checker reads the facts, never the ask's words, so it can't tell that a fact the ask decides is missing from `expects`. Read each ask once more against its list.
 
-The last line of a good check ends with what the walks met on the way that wasn't plain sailing, such as `(met: soldOut 1, signInWall 2)`, or with nothing: `(met: )`.
+The last line of a good check ends with what the walks met on the way that wasn't plain sailing, such as `(met: soldOut 1, signInWall 2)`, or with nothing: `(met: )`. The words are a variant's failure (`soldOut`, `slotGone`, `errorPage`, `signInWall`), `overAsk`, `notice`, `swapped` for a planted wrong page, `notOpen` for an item loaded until it opened, `fact` for a looked-up answer found, `reply` for a `status` read after the commitment, and `account` for a sign-in gone through. A task with `options` is walked straight to the item `expects` names: the person's pick isn't tried.
 
 A walk picks the first item on the site that fits what's expected, and types the first value given. For `oneOf`, `atMost` or `any`, that's one right way of several, not the only one.
 
-Mend what's said of the site before what's said of its asks: a refusal about an ask may only follow from the site's. A refusal names a question by its id, where `expects` uses its label.
+Mend what's said of the site before what's said of its asks: a refusal about an ask may only follow from the site's. So too with two refusals about one ask: a fact it expects that can't be met can also leave a line, a question or the item unexplained. Mend the one that names a value, then check again before you touch the other. A refusal names a question by its id, where `expects` uses its label.
 
 What some refusals mean:
 
@@ -504,6 +511,7 @@ What some refusals mean:
 | `site.pages[1].actions[0].action: Cannot initialize KitChange from invalid String value …` | The word isn't one the kit has. The tables here list what each key takes: an action is `cancel` or `move`. `KitChange` is a name in the code. |
 | `the entry <id> is guarded and ask-first` | Leave out `sensitive`: a guarded entry never reaches the agent, so no one is asked. |
 | `the ask has 28 words: asks stay short` | An ask has at most 22 words. |
+| `<label> is a whole number …, from 1` | The ask answers a count or a quantity with less than its question takes. Where 0 is an answer, the question needs `"least": 0`. |
 | `the entry leaves <question> unanswered` | Expect an answer to that question, or `any`. |
 | `the profiles it wants, each once, or none said` | `profiles` is a list of labels, none twice and never empty. Leave the key out for the default. |
 | `<household> has no profile it wants by that label` | Spell the label as the household's file does, capitals too. |

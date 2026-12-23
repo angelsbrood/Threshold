@@ -161,7 +161,7 @@ extension KitSpec {
                 let item = found.item, value = found.stated.value.on(calendar)
                 target.item = item.id
                 target.fact = key
-                target.value = value.words ?? value.shown
+                target.value = KitPages.shown(value, calendar: calendar, currency: currency)
             case nil:
                 throw refuse("the site's record holds no \(fact.label)")
             }
@@ -281,10 +281,13 @@ extension KitSpec {
             // A span the page asks for in its own unit: the expected amount in that unit, whole.
             guard case .held(.quantity(let amount, let unit)) = value, let asked = question.unit,
                   let typed = Rule.converted(amount, from: unit, to: asked), case let whole = NSDecimalNumber(decimal: typed).intValue,
-                  Decimal(whole) == typed, whole >= 1 else {
-                throw KitWalk.Refusal(description: "\(question.label) is a whole number of \(question.unit ?? "a unit")")
+                  Decimal(whole) == typed, question.admits(String(whole)) else {
+                throw KitWalk.Refusal(description: "\(question.label) is a whole number of \(question.unit ?? "a unit"), from \(question.from)")
             }
             return String(whole)
+        }
+        if question.style == .count, !question.admits(KitExpected.words(value)) {
+            throw KitWalk.Refusal(description: "\(question.label) is a whole number, from \(question.from)")
         }
         return KitExpected.words(value)
     }
