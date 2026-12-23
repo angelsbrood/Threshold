@@ -82,7 +82,7 @@ struct AskSetTests {
         }
         var failed = line("failed", true, open: nil)
         failed.error = "TimedOut"
-        let lines = AskReport.lines([line("found", true, open: 0.9), line("missed", true, open: 0.5), failed, line("plain", false, open: 0.1), line("wrongly", false, open: 0.6),
+        let lines = AskReport.lines([line("found", true, open: 0.9), line("missed", true, open: DependsSpec.line), failed, line("plain", false, open: 0.1), line("wrongly", false, open: DependsSpec.line + 0.01),
                                      line("near", false, open: 0.2, apart: "near-opposites"), line("aside", true, open: 0.9, unread: true)])
         for expected in ["  on something open, read as open: 1 of 3", "  on nothing open, read as open: 1 of 2", "  on nothing open (near-opposites), read as open: 0 of 1",
                          "  on something open (no run asks it), read as open: 1 of 1", "Every ask read wrongly (a name for unsaid left out), and every one that failed: 3"] {

@@ -113,7 +113,7 @@ struct AskReadingRunTests {
     @Test("Orchestrator: where what to do depends on something open, the run stops before a brief is written and a room opened, passed, with its own reason; at the line and under it goes on; and its line holds the score, never the ask's words")
     func orchestratorStopsWhereItDepends() async throws {
         let ask = "Rooms by the weir if they're zebra-striped, otherwise the mill"
-        for (p, stops) in [(0.51, true), (DependsSpec.line, false), (0.1, false)] {
+        for (p, stops) in [(DependsSpec.line + 0.01, true), (DependsSpec.line, false), (0.1, false)] {
             let reader = Depending(p), out = FileManager.default.temporaryDirectory.appending(path: "threshold-depends-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: out) }
             var rooms: [FakeRooms] = []
@@ -187,11 +187,12 @@ extension RunJudgmentTests {
         let models = OMLXModels()
         let wire = try LocalWire(endpoint: models.endpoint, log: out.appending(path: "local.jsonl"), transport: transport)
         let layer = LocalLayer(mode: .omlx, briefs: ScriptedBriefWriter(), judge: OMLXJudge(models: models, key: "k", wire: wire), wire: wire)
-        let reading = try await RunReading.run(ask: Self.task, reader: OMLXAskReader(models: models, key: "k", wire: wire), wire: wire)
-        #expect(reading.requests == 1 && reading.reading.counterparty == .name && !reading.reading.keepsThePick)
+        var reading = try await RunReading.run(ask: Self.task, reader: OMLXAskReader(models: models, key: "k", wire: wire), wire: wire)
+        #expect(reading.requests == 1 && reading.asked == 1 && reading.reading.counterparty == .name && !reading.reading.keepsThePick)
         let depends = try await RunDepends.run(ask: Self.task, notes: ["[size] A 41."], reader: OMLXAskReader(models: models, key: "k", wire: wire), wire: wire)
         #expect(depends.requests == 1 && depends.p == 0.03 && !depends.holds)
-        let both = reading.requests + depends.requests
+        reading.depends = depends
+        let both = reading.asked
         let judging = try RunJudgment(layer, brief: Brief(text: "Buy it.", count: 1), log: out.appending(path: "judgment.jsonl"))
         judging.close()
         let boundary = Checks.localBoundary(judging.boundary(briefs: 0, read: both), handoff: nil)

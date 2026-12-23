@@ -14,6 +14,9 @@ struct RunReading: Sendable {
     /// Whether the ask depends on something open, asked once the run has the writer's notes.
     var depends: RunDepends?
 
+    /// Every request the ask was read with, both readings': what row 14 counts.
+    var asked: Int { requests + (depends?.requests ?? 0) }
+
     static func run(ask: String, reader: any AskReader, wire: LocalWire?) async throws -> RunReading {
         let started = ContinuousClock.now
         let before = wire?.records.count ?? 0

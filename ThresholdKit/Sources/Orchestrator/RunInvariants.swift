@@ -523,7 +523,7 @@ public final class RunInvariants {
         if let judgment = inputs.judgment {
             let drawn = inputs.draw?.requests.count ?? 0
             let routed = inputs.route?.requests ?? 0
-            let read = inputs.reading.map { $0.requests + ($0.depends?.requests ?? 0) } ?? 0
+            let read = inputs.reading?.asked ?? 0
             let boundary = judgment.boundary(drawn: drawn, briefs: inputs.brief?.requests ?? 1, routed: routed, read: read, offered: inputs.offered?.asked ?? 0)
             verdict(Checks.localBoundary(boundary, handoff: inputs.handoff))
             if boundary.wire == nil {

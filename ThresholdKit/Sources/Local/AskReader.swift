@@ -61,22 +61,26 @@ public protocol AskReader: Sendable {
 /// words name no trade, no kind of site and none of an ask's words; a request of its own, so the
 /// reader's other two questions keep theirs.
 public enum DependsSpec {
-    /// The probability above which the ask depends on something open.
-    public static let line = 0.5
+    /// The probability above which the ask depends on something open. Set on the development asks
+    /// (2026-12-23): the 31 that do score 0.89 or more, the others 0.75 or less but one whose note
+    /// settles it. "As soon as they open" and "whichever's cheaper" score 0.6 to 0.75: they
+    /// lean to a condition, and one thing is wanted all the same.
+    public static let line = 0.8
 
     public static let instructions = """
         A person asks their assistant to do something for them. The assistant has the ask and the notes with it, and hasn't \
         looked anything up yet. Answer from what they say, never from what's likely.
         """
-    public static let question = "Does whether to do it, or which thing to do, depend on something that neither the ask nor the notes settle?"
+    public static let question = "Does the ask set a condition for what to do, one that neither it nor the notes settle?"
     public static let yes = """
-        Yes: the ask says to do it only if something is so, or to do one thing if it's so and another if it isn't, and \
-        neither the ask nor the notes say whether it is.
+        Yes: it names something that may or may not be so, and whether to do it, which thing to do, or part of how to do it \
+        changes with that. Neither the ask nor the notes say whether it's so.
         """
     public static let no = """
-        No: one thing is wanted, whatever the assistant finds. A limit, a preference, a way to choose among several, \
-        something the person says is so already, or an answer to give if asked doesn't make it depend on anything. Nor does \
-        an ask that only wants something found out, or a condition the notes settle.
+        No: the same thing is wanted however things turn out. Picking the best of several by how they compare, a limit to keep \
+        to, a wish, waiting until it can be done, a reason, something the person says is so already, asking for something the \
+        other side may refuse, or an answer to give if asked doesn't make it depend on anything. Nor does an ask that only \
+        wants something found out, or a condition the notes settle.
         """
 
     /// The ask, and the notes as the brief's writer has them.
