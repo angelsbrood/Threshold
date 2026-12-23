@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "defaultProfile": "5EED0000-0000-4000-8000-000000000001",
+  "profiles": [
+    {
+      "id": "5EED0000-0000-4000-8000-000000000001",
+      "label": "Home",
+      "fields": [
+        "name",
+        "email",
+        "tel",
+        "street-address",
+        "postal-code",
+        "country"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "id": "00000000-0000-4000-8000-300000000001",
+      "kind": "preference",
+      "sensitive": false,
+      "text": "I'd rather give to things near home.",
+      "written": "2026-12-16T00:00:01Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-300000000002",
+      "kind": "preference",
+      "sensitive": false,
+      "text": "I like to give without my name showing.",
+      "written": "2026-12-16T00:00:02Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-300000000003",
+      "kind": "note",
+      "sensitive": false,
+      "text": "We walk by the river on Sundays.",
+      "written": "2026-12-16T00:00:03Z"
+    }
+  ]
+}

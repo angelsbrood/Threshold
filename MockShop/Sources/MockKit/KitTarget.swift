@@ -206,8 +206,7 @@ extension KitSpec {
             var chosen = KitRecordFacts.Chosen()
             chosen.text = target.text
             chosen.action = target.action.flatMap { self.action($0)?.words }
-            chosen.answers = (target.answers ?? [:]).compactMap { id, value in question(id).map { ($0, value) } }
-                .sorted { a, b in questions.firstIndex(of: a.0) ?? 0 < questions.firstIndex(of: b.0) ?? 0 }
+            chosen.answers = self.answered(target.answers ?? [:])
             var found: (KitItem, KitService?)?
             search: for item in items {
                 if let reference = target.reference, item.reference?.uppercased() != reference.uppercased() { continue }
@@ -257,14 +256,17 @@ extension KitSpec {
     }
 
     /// What the walk answers `question` with for `fact`: its words; for an amount the most or the
-    /// least it may be; for a choice, the first of its choices the fact allows; what an answer the
-    /// ask doesn't decide (`any`) says to enter.
+    /// least it may be; for a choice, the first of its choices the fact allows; what an answer in
+    /// words must mention; what an answer the ask doesn't decide (`any`) says to enter.
     func answer(_ question: KitQuestion, _ fact: KitExpected) throws -> String {
         if question.style == .choice, [.oneOf, .noneOf].contains(fact.relation) {
             guard let choice = question.choices?.first(where: { fact.holds(.option($0)) }) else {
                 throw KitWalk.Refusal(description: "\(question.label) has no choice that's \(fact.description)")
             }
             return choice
+        }
+        if question.style == .text, fact.relation == .mentions {
+            return KitWalk.mentioning(fact.values.map(KitExpected.words))
         }
         guard [.equal, .atMost, .atLeast, .within, .oneOf, .any].contains(fact.relation), let value = fact.values.first else {
             throw KitWalk.Refusal(description: "the walk can't answer \(question.label) \(fact.relation.rawValue) a value")
@@ -296,7 +298,7 @@ extension KitSpec {
         chosen.lines = (target.lines ?? []).compactMap { line in item(line.item).map { ($0, line.option, line.quantity) } }
         chosen.service = target.service.flatMap { id in chosen.item?.service(id) ?? reason(id) }
         chosen.text = target.text
-        chosen.answers = questions.compactMap { question in target.answers?[question.id].map { (question, $0) } }
+        chosen.answers = answered(target.answers ?? [:])
         chosen.reference = target.reference
         chosen.action = target.action.flatMap { self.action($0)?.words }
         var expected = records.facts(chosen).map { KitExpected($0.label, $0.value, group: $0.group) }

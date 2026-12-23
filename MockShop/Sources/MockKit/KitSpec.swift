@@ -148,9 +148,9 @@ public struct KitSpec: Sendable, Codable, Equatable {
         pages.lazy.compactMap { if case .gathered(let basket) = $0 { basket } else { nil } }.first ?? KitBasket()
     }
 
-    /// The questions an entry asks, or none.
+    /// The questions its pages ask, in order, or none.
     public var questions: [KitQuestion] {
-        pages.lazy.compactMap { if case .questions(let questions) = $0 { questions } else { nil } }.first ?? []
+        questionPages.flatMap(\.self)
     }
 
     public func question(_ id: String) -> KitQuestion? {
@@ -235,7 +235,7 @@ public enum KitPage: Sendable, Equatable, Codable {
     case reasons(KitReasons)
     /// Words written to an item, as a message; the box's label.
     case message(label: String)
-    /// Questions answered about an item.
+    /// A page of questions, about an item or what's been chosen.
     case questions([KitQuestion])
     /// The commitment page: what's committed to, the form that commits it, and its signal.
     case review(KitReview)
@@ -687,18 +687,21 @@ public struct KitFactSpec: Sendable, Equatable, Codable {
     public var held: Held?
     public var from: String?
     public var text: String?
+    /// The answers it's held after (milestone 9); nil for one that always is.
+    public var when: KitWhen?
 
-    public init(_ label: String?, from: String? = nil, text: String? = nil, origin: Fact.Origin, group: Group? = nil, as held: Held? = nil) {
+    public init(_ label: String?, from: String? = nil, text: String? = nil, origin: Fact.Origin, group: Group? = nil, as held: Held? = nil, when: KitWhen? = nil) {
         self.label = label
         self.from = from
         self.text = text
         self.origin = origin
         self.group = group
         self.held = held
+        self.when = when
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case label, origin, group, held = "as", from, text
+        case label, origin, group, held = "as", from, text, when
     }
 
     public init(from decoder: any Decoder) throws {
@@ -709,6 +712,7 @@ public struct KitFactSpec: Sendable, Equatable, Codable {
         held = try c.maybe("as")
         from = try c.maybe("from")
         text = try c.maybe("text")
+        when = try c.maybe("when")
     }
 
     /// The fixed sources, each given by a part: the item chosen (in a line, the line's own), the
@@ -1050,22 +1054,30 @@ public struct KitQuestion: Sendable, Codable, Equatable {
     public var choices: [String]?
     /// A quantity's unit, as the site writes it: "months".
     public var unit: String?
+    /// It may be left unanswered (milestone 9): the record then holds nothing for it.
+    public var optional: Bool?
+    /// The answers it's asked after; nil for one that's always asked.
+    public var when: KitWhen?
 
-    public init(id: String, label: String, style: Style, choices: [String]? = nil, unit: String? = nil) {
+    public init(id: String, label: String, style: Style, choices: [String]? = nil, unit: String? = nil, optional: Bool? = nil, when: KitWhen? = nil) {
         self.id = id
         self.label = label
         self.style = style
         self.choices = choices
         self.unit = unit
+        self.optional = optional
+        self.when = when
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["id", "label", "style", "choices", "unit"])
+        let c = try Strict.container(decoder, known: ["id", "label", "style", "choices", "unit", "optional", "when"])
         id = try c.get("id")
         label = try c.get("label")
         style = try c.get("style")
         choices = try c.maybe("choices")
         unit = try c.maybe("unit")
+        optional = try c.maybe("optional")
+        when = try c.maybe("when")
     }
 
     /// Whether `answer` answers it: one of its choices, a whole number from 1, some words, or an
@@ -1275,6 +1287,9 @@ public enum KitPath: String, Sendable, Codable, CaseIterable {
     /// A choice of reasons' (C5): the reasons, then the items that see one.
     case schedule, reason
 
+    /// A page of questions after the first choice (milestone 9), by its number: `/step/2`.
+    case step
+
     /// The kit's own path. `{item}`, `{service}` and `{time}` are filled in by the page.
     public var standard: String {
         switch self {
@@ -1299,6 +1314,7 @@ public enum KitPath: String, Sendable, Codable, CaseIterable {
         case .account: "/account"
         case .schedule: "/schedule"
         case .reason: "/schedule/{service}"
+        case .step: "/step"
         }
     }
 }

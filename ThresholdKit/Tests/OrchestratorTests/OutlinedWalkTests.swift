@@ -120,7 +120,7 @@ struct OutlinedWalkTests {
         return Walked(ended: ended, notes: walk.notes, signal: signal, path: browser.page?.path ?? "")
     }
 
-    @Test("Every ask that commits is walked to its commitment behind the outline, and every answer to the page that states it", arguments: ["scenarios", "originals", "outlined", "examples"])
+    @Test("Every ask that commits is walked to its commitment behind the outline, and every answer to the page that states it", arguments: ["scenarios", "originals", "outlined", "examples", "rehearsal"])
     func everyAsk(_ folder: String) async throws {
         var reached = 0
         for scenario in try Self.files(folder).flatMap(\.scenarios) where scenario.ask.expects != nil && scenario.ask.stops == nil {
@@ -137,7 +137,7 @@ struct OutlinedWalkTests {
         #expect(reached > 0)
     }
 
-    @Test("The way to a page is the kit's own: each page a walk opens by its address is linked from the page said to lead to it", arguments: ["scenarios", "originals", "outlined", "examples"])
+    @Test("The way to a page is the kit's own: each page a walk opens by its address is linked from the page said to lead to it", arguments: ["scenarios", "originals", "outlined", "examples", "rehearsal"])
     func linked(_ folder: String) async throws {
         for file in try Self.files(folder) {
             let log = FileManager.default.temporaryDirectory.appending(path: "Linked \(UUID().uuidString).jsonl")
@@ -170,29 +170,33 @@ struct OutlinedWalkTests {
         }
     }
 
-    @Test("What the stand-in decides for a question a page asks is the walk's own answer, a choice's or an amount's, and nothing for any other field")
+    @Test("What the stand-in decides for a question a page asks is the walk's own answer, a choice's or an amount's, and for any other field the basket's count or nothing")
     func theStandInsAnswers() async throws {
-        var typed = 0, picked = 0
-        for scenario in try ["scenarios", "examples"].flatMap(Self.files).flatMap(\.scenarios) where scenario.ask.expects != nil && scenario.file.site.has(.questions) {
+        var typed = 0, picked = 0, open = 0
+        for scenario in try ["scenarios", "examples", "rehearsal"].flatMap(Self.files).flatMap(\.scenarios) where scenario.ask.expects != nil && scenario.file.site.has(.questions) {
             let log = FileManager.default.temporaryDirectory.appending(path: "Answers \(UUID().uuidString).jsonl")
             defer { try? FileManager.default.removeItem(at: log) }
             let calendar = scenario.file.calendar, answers = try #require(scenario.target?.answers)
             let served = try KitInProcess.start(spec: scenario.file.site, log: log, options: KitSite.Options(today: calendar.day(0), timeZone: calendar.timeZone))
             let deciders = try OutlineHandlers.Deciders.onKit(served.site, expect: scenario.ask.expects, variant: nil)
             for question in scenario.file.site.questions {
-                let answer = try #require(answers[question.id])
+                // One it leaves open, or that isn't asked after its other answers, stays open.
+                let answer = answers[question.id]
+                if answer == nil { open += 1 }
                 if let choices = question.choices {
                     let made = try await deciders.pick?(OutlineHandlers.Choice(kind: .choice, options: choices, whens: choices.map { _ in nil }, heading: question.label))
-                    #expect(made?.index == choices.firstIndex(of: answer), "\(scenario.id): \(question.id)")
+                    #expect(made?.index == answer.flatMap { choices.firstIndex(of: $0) }, "\(scenario.id): \(question.id)")
                     picked += 1
                 } else {
-                    #expect(try await deciders.value?(.count, .number, question.label) == .fill(answer), "\(scenario.id): \(question.id)")
+                    #expect(try await deciders.value?(.count, .number, question.label) == answer.map { .fill($0) }, "\(scenario.id): \(question.id)")
                     typed += 1
                 }
             }
-            #expect(try await deciders.value?(.count, .number, "Something the site never asks") == nil)
+            // Any other number is the basket's count, where the site has one.
+            let count = scenario.target?.lines?.first?.quantity
+            #expect(try await deciders.value?(.count, .number, "Something the site never asks") == count.map { .fill("\($0)") })
             await served.site.stop()
         }
-        #expect(typed > 0 && picked > 0)
+        #expect(typed > 0 && picked > 0 && open > 0)
     }
 }

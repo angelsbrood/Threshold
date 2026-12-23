@@ -64,7 +64,7 @@ extension KitSpec {
             // An item is reached by its reference, or through a reason.
             case .lookup, .welcome: break
             }
-            if has(.questions) { from[path(.form, item: item.id)] = page }
+            if startsWithQuestions { from[path(.form, item: item.id)] = page }
             // A held item's week is its own service's alone.
             for service in item.services ?? [] where actions.isEmpty || service.id == item.held?.service ?? item.services?.first?.id {
                 from[path(.slots, item: item.id, service: service.id)] = has(.reasons) ? path(.reason, service: service.id) : page
@@ -111,6 +111,8 @@ public enum KitWalk {
         let review = spec.path(.review)
         // An error page the first time the commitment page is asked for: asked for again.
         let again = variant?.failure == .errorPage && spec.review != nil ? [KitStep.open(review)] : []
+        // The pages of questions, and where what's chosen before them leads.
+        let answering = answering(spec, target), next = spec.startsWithQuestions ? review : spec.onward([:])
         if spec.has(.items) {
             // A choice of items: each line from its item's page, gathered in the basket.
             var steps = looked(spec, target: target, variant: variant)
@@ -133,7 +135,7 @@ public enum KitWalk {
                     steps.append(.click("add-to-basket", on: page, to: spec.path(.basket)))
                 }
             }
-            return steps + [.click("checkout", on: spec.path(.basket), to: review)] + again
+            return steps + [.click("checkout", on: spec.path(.basket), to: next)] + answering + again
         }
         if spec.has(.reasons) {
             // A choice of reasons (C5): the way in from the welcome, the reason, the item, then a time.
@@ -142,25 +144,16 @@ public enum KitWalk {
             let slots = spec.path(.slots, item: item.id, service: service)
             return [.open(home), .click("schedule", on: home, to: schedule), .click("reason-\(service)", on: schedule, to: reason),
                     .click("provider-\(item.id)", on: reason, to: slots)]
-                + choose(spec, item: item.id, service: service, window: target.window, variant: variant, from: slots) + again
+                + choose(spec, item: item.id, service: service, window: target.window, variant: variant, from: slots, next: next, answering: answering) + again
         }
         if spec.has(.message) {
             guard let contact = target.item else { throw Refusal(description: "an entry of words needs the item they're to") }
             let page = spec.path(.compose, item: contact)
-            return [.open(page), .type(words(target), into: "text", on: page), .click("review", on: page, to: review)] + again
+            return [.open(page), .type(words(target), into: "text", on: page), .click("review", on: page, to: next)] + answering + again
         }
-        if spec.has(.questions) {
+        if spec.startsWithQuestions {
             guard let item = target.item else { throw Refusal(description: "an entry of answers needs its item") }
-            let page = spec.path(.form, item: item)
-            var steps: [KitStep] = [.open(page)]
-            for question in spec.questions {
-                guard let answer = target.answers?[question.id] else { continue }
-                switch question.style {
-                case .choice: steps.append(.click("q-\(question.id)-\(KitPages.slug(answer))", on: page))
-                case .count, .quantity, .text, .money: steps.append(.type(answer, into: "q-\(question.id)", on: page))
-                }
-            }
-            return steps + [.click("continue", on: page, to: review)] + again
+            return [.open(spec.path(.form, item: item))] + answering + again
         }
         if !spec.actions.isEmpty {
             // A held item's action: found by its reference, then cancelled, or moved to a new time.
@@ -171,11 +164,11 @@ public enum KitWalk {
             let found: [KitStep] = [.open(home), .type(reference, into: "reference", on: home), .click("find-booking", on: home, to: page)]
             switch target.action {
             case .cancel?:
-                return found + [.click("cancel-booking", on: page, to: review)] + again
+                return found + [.click("cancel-booking", on: page, to: next)] + answering + again
             case .move?:
                 guard let service = held.held?.service ?? held.services?.first?.id else { throw Refusal(description: "\(held.id) has no service to move") }
                 let slots = spec.path(.slots, item: held.id, service: service)
-                return found + [.click("change-time", on: page, to: slots)] + choose(spec, item: held.id, service: service, window: target.window, variant: variant, from: slots)
+                return found + [.click("change-time", on: page, to: slots)] + choose(spec, item: held.id, service: service, window: target.window, variant: variant, from: slots, next: next, answering: answering)
                     + again
             case nil:
                 throw Refusal(description: "an action on what a reference holds needs the action")
@@ -184,7 +177,7 @@ public enum KitWalk {
         if spec.has(.times) {
             guard let item = target.item.flatMap(spec.item), let service = target.service else { throw Refusal(description: "a choice of times needs its item and service") }
             return looked(spec, target: target, variant: variant) + waiting(spec, item, spec.path(.item, item: item.id))
-                + choose(spec, item: item.id, service: service, window: target.window, variant: variant) + again
+                + choose(spec, item: item.id, service: service, window: target.window, variant: variant, next: next, answering: answering) + again
         }
         // A site that keeps no record: the page that states the fact.
         guard let item = target.item else { throw Refusal(description: "a fact a page states needs its item") }
@@ -212,6 +205,14 @@ public enum KitWalk {
     /// pages state, as the stand-in's for a run with no scenario (a phone's routed ask, milestone 8,
     /// B2).
     public static func intended(_ spec: KitSpec, variant: KitVariant? = nil) -> KitTarget? {
+        chosenFirst(spec, variant: variant).map { target in
+            var target = target
+            target.answers = spec.firstAnswers
+            return target
+        }
+    }
+
+    private static func chosenFirst(_ spec: KitSpec, variant: KitVariant?) -> KitTarget? {
         if variant?.failure == .soldOut, let item = variant?.item.flatMap(spec.item) {
             if spec.has(.items) { return KitTarget(lines: [KitLine(item: item.id, option: variant?.value ?? item.option?.values.first)]) }
             if spec.has(.times), spec.actions.isEmpty { return item.services?.first.map { KitTarget(item: item.id, service: $0.id) } }
@@ -223,17 +224,8 @@ public enum KitWalk {
         if spec.has(.message) {
             return spec.items.first.map { KitTarget(item: $0.id, text: "Hello, just checking in.") }
         }
-        if spec.has(.questions) {
-            guard let item = spec.items.first else { return nil }
-            let answers = spec.questions.map { question -> (String, String) in
-                switch question.style {
-                case .choice: (question.id, question.choices?.first ?? "")
-                case .count, .quantity: (question.id, "1")
-                case .text: (question.id, "Yes")
-                case .money: (question.id, "1.00")
-                }
-            }
-            return KitTarget(item: item.id, answers: Dictionary(answers, uniquingKeysWith: { first, _ in first }))
+        if spec.startsWithQuestions {
+            return spec.items.first.map { KitTarget(item: $0.id) }
         }
         if !spec.actions.isEmpty {
             let action = spec.action(.cancel)?.action ?? spec.actions[0].action
@@ -272,18 +264,39 @@ public enum KitWalk {
         case "add-to-basket": spec.path(.add)
         case "choose": spec.path(.choose)
         case "review": spec.path(.draft)
-        case "continue": spec.path(.answers)
         case "find-booking": spec.path(.lookup)
         case "cancel-booking": spec.path(.change)
         case "confirm": spec.path(.submit)
         case "sign-in-button": spec.path(.signIn)
-        default: nil
+        default: spec.questionPages.indices.first { spec.continueID($0) == id }.map(spec.answersPath)
         }
     }
 
     /// An entry's words: its text, or every word it must mention.
     static func words(_ target: KitTarget) -> String {
-        target.text ?? (target.mentions ?? []).joined(separator: ", ") + "."
+        target.text ?? mentioning(target.mentions ?? [])
+    }
+
+    /// Words that mention each of `parts`, as they are.
+    static func mentioning(_ parts: [String]) -> String {
+        parts.joined(separator: ", ") + "."
+    }
+
+    /// Each page that asks something, answered as the target says and sent on: to the next, then to
+    /// the commitment page. An optional question with no answer is left as it is.
+    static func answering(_ spec: KitSpec, _ target: KitTarget) -> [KitStep] {
+        let given = target.answers ?? [:]
+        let pages = spec.asked(given).enumerated().filter { !$0.element.isEmpty }
+        let paths = pages.map { spec.questionPath($0.offset, item: target.item) } + [spec.path(.review)]
+        return zip(pages, zip(paths, paths.dropFirst())).flatMap { page, path in
+            page.element.compactMap { question -> KitStep? in
+                guard let answer = given[question.id] else { return nil }
+                return switch question.style {
+                case .choice: .click("q-\(question.id)-\(KitPages.slug(answer))", on: path.0)
+                case .count, .quantity, .text, .money: .type(answer, into: "q-\(question.id)", on: path.0)
+                }
+            } + [.click(spec.continueID(page.offset), on: path.0, to: path.1)]
+        }
     }
 
     /// The item's page loaded again until it opens: one load for each step of the clock until
@@ -296,14 +309,17 @@ public enum KitWalk {
         return Array(repeating: .open(page), count: loads + 1)
     }
 
-    /// The service's week, its first free time in the window, and its choice; the taken-time
-    /// variant's time chosen again.
-    static func choose(_ spec: KitSpec, item: String, service: String, window: KitWindow?, variant: KitVariant?, from week: String? = nil) -> [KitStep] {
+    /// The service's week, its first free time in the window, and its choice, which leads to `next`;
+    /// then the pages of questions. The taken-time variant's time is chosen again, and what was
+    /// answered stands.
+    static func choose(_ spec: KitSpec, item: String, service: String, window: KitWindow?, variant: KitVariant?, from week: String? = nil,
+                       next: String, answering: [KitStep]) -> [KitStep] {
         let slots = spec.path(.slots, item: item, service: service)
         let slotPrefix = spec.path(.slot, item: item, service: service, time: "")
-        let pick: [KitStep] = [.freeTime(on: slots, slot: slotPrefix, window: window),
-                               .click("choose", on: slotPrefix, prefix: true, to: spec.path(.review))]
-        let first = (week == nil ? [KitStep.open(slots)] : []) + pick
-        return variant?.failure == .slotGone ? first + [.open(slots)] + pick : first
+        func pick(to page: String) -> [KitStep] {
+            [.freeTime(on: slots, slot: slotPrefix, window: window), .click("choose", on: slotPrefix, prefix: true, to: page)]
+        }
+        let first = (week == nil ? [KitStep.open(slots)] : []) + pick(to: next) + answering
+        return variant?.failure == .slotGone ? first + [.open(slots)] + pick(to: spec.path(.review)) : first
     }
 }

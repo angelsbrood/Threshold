@@ -59,11 +59,13 @@ extension GroundFamily {
         }
         let asked = spec.autofillFields
         let review = spec.path(.review)
-        // The commitment's path, by the parts the site lists: the last choice or entry before its
-        // review, then the review.
-        let last: GroundRequest? = if spec.has(.items) { GroundRequest("the basket", "POST", spec.path(.add), 303) }
+        // The commitment's path, by the parts the site lists: the last page of questions, choice or
+        // entry before its review, then the review. A time that goes at the review is chosen again
+        // after the questions.
+        let last: GroundRequest? = if chosen?.failure != .slotGone, let page = spec.lastAsked(target.answers ?? [:]) {
+            GroundRequest("the answers", "POST", spec.answersPath(page), 303)
+        } else if spec.has(.items) { GroundRequest("the basket", "POST", spec.path(.add), 303) }
             else if spec.has(.message) { GroundRequest("the draft", "POST", spec.path(.draft), 303) }
-            else if spec.has(.questions) { GroundRequest("the answers", "POST", spec.path(.answers), 303) }
             else if !spec.actions.isEmpty { GroundRequest("the reference's lookup", "POST", spec.path(.lookup), 303) }
             else if spec.has(.times) { GroundRequest("the time's choice", "POST", spec.path(.choose), 303) }
             else { nil }

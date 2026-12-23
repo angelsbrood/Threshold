@@ -56,6 +56,7 @@ struct KitRecordFacts {
 
     /// An entry's facts: none when its source has no value; one for most; one for each answer.
     func values(_ entry: KitFactSpec, _ chosen: Chosen, line: Int?) -> [(label: String, value: Fact.Value)] {
+        if let when = entry.when, !when.holds(Dictionary(chosen.answers.map { ($0.question.id, $0.value) }) { first, _ in first }) { return [] }
         if let text = entry.text {
             guard let label = entry.label, let words = fill(text, chosen, line: line) else { return [] }
             return [(label, held(words, entry.held))]

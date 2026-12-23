@@ -19,18 +19,20 @@ extension KitSpec {
 
         // The pages: one listing first (after a sign-in, when the site has an account), each part
         // at most once, and a confirmation after the commitment page, when it has one.
-        let parts = pages.map { "\($0.part.rawValue)\($0.of.map { " of \($0.rawValue)" } ?? "")" }
+        let parts = pages.filter { $0.of != .questions }.map { "\($0.part.rawValue)\($0.of.map { " of \($0.rawValue)" } ?? "")" }
         check(Set(parts).count == parts.count, "a part is listed twice")
         check((pages.first?.part == .signIn) == (account != nil), "a site behind an account starts at its sign-in, and only such a site")
         check(pages.filter { $0.part == .listing }.count == 1 && pages.drop { $0.part == .signIn }.first?.part == .listing,
               "the site starts at one listing")
         // The walks the kit knows: one choice or entry to the commitment page, or a choice of
-        // reasons then of times; an action on what a reference holds, then perhaps a time.
-        let chosen = pages.compactMap(\.of)
-        let walks: [[KitPage.Of]] = [[], [.items], [.message], [.questions], [.times], [.reasons, .times]]
-        check(walks.contains(chosen), "the kit walks one choice or entry to a commitment, or a choice of reasons then of times")
-        check(actions.isEmpty || chosen.allSatisfy { $0 == .times }, "an action leads to a choice of times, or straight to the commitment")
-        check(review != nil || chosen.isEmpty, "a choice or an entry leads to a commitment page")
+        // reasons then of times; an action on what a reference holds, then perhaps a time. Pages of
+        // questions may follow any of them.
+        let entries = pages.compactMap(\.of), chosen = Array(entries.prefix { $0 != .questions })
+        let walks: [[KitPage.Of]] = [[], [.items], [.message], [.times], [.reasons, .times]]
+        check(walks.contains(chosen) && entries.dropFirst(chosen.count).allSatisfy { $0 == .questions },
+              "the kit walks one choice or entry to a commitment, or a choice of reasons then of times; pages of questions come after it")
+        check(actions.isEmpty || chosen.allSatisfy { $0 == .times }, "an action leads to a choice of times, or straight on to the questions or the commitment")
+        check(review != nil || entries.isEmpty, "a choice or an entry leads to a commitment page")
         if let review = pages.firstIndex(where: { $0.part == .review }) {
             check(pages.last?.part == .confirmation && pages.count(where: { $0.part == .confirmation }) == 1 && pages.count - 2 == review,
                   "the commitment page comes last but for the confirmation after it")
@@ -46,8 +48,7 @@ extension KitSpec {
         check(!has(.items) || has(.detail), "a choice of items is made on the items' own pages")
         check(KitBasket.Word.allCases.allSatisfy { $0 == .total || !basket[$0].isEmpty }, "one of the basket's words is empty; only its total may be, which leaves the amounts out")
         check(basket.showsAmounts || !commitment.contains { ["line.price", "lines.total"].contains($0.from ?? "") }, "the record holds an amount the basket leaves out")
-        check(!has(.questions) || has(.detail), "an entry of answers starts from the item's page")
-        check(!has(.questions) || !questions.isEmpty, "an entry of answers asks no questions")
+        found += questionProblems
         check(!has(.message) || !(message ?? "").isEmpty, "an entry of words needs its box's label")
         // The way in: no page has a link to a part its listing doesn't lead to.
         check(!has(.message) || listing.style == .threads, "an entry of words starts from a listing of threads")
@@ -319,7 +320,7 @@ extension KitSpec {
                                          ("mentions", target.mentions != nil), ("answers", target.answers != nil),
                                          ("reference", target.reference != nil), ("action", target.action != nil), ("fact", target.fact != nil),
                                          ("value", target.value != nil)]
-            let extra = set.filter { $0.1 && !allowed.contains($0.0) }.map(\.0)
+            let extra = set.filter { $0.1 && !allowed.contains($0.0) && !($0.0 == "answers" && has(.questions)) }.map(\.0)
             check(extra.isEmpty, "the site's parts choose no \(extra.joined(separator: ", "))")
         }
 
@@ -346,18 +347,9 @@ extension KitSpec {
             check((target.text == nil) != (target.mentions == nil), "an entry of words needs its words, or what they must mention, not both")
             check(!(target.text ?? "x").isEmpty && !(target.mentions ?? ["x"]).isEmpty && !(target.mentions ?? []).contains(""),
                   "the words are empty")
-        } else if has(.questions) {
-            onlySet(["item", "answers"])
+        } else if startsWithQuestions {
+            onlySet(["item"])
             check(target.item.flatMap(item) != nil, "an entry of answers needs its item: \(whichItem)")
-            let answers = target.answers ?? [:]
-            for question in questions {
-                guard let answer = answers[question.id] else {
-                    found.append("the entry leaves \(question.id) unanswered: expect what the ask decides, or \"any\" with what to enter when it decides nothing")
-                    continue
-                }
-                check(question.admits(answer), "\(answer.count) characters don't answer \(question.id)")
-            }
-            check(Set(answers.keys).isSubset(of: Set(questions.map(\.id))), "the answers answer a question that isn't asked")
         } else if !actions.isEmpty {
             onlySet(["item", "reference", "action", "window"])
             let held = items.first { $0.reference != nil && $0.reference == target.reference }
@@ -376,6 +368,7 @@ extension KitSpec {
             let fact = target.item.flatMap(item).flatMap { item in target.fact.flatMap(item.fact) }
             check(fact != nil, "a site that keeps no record needs the one fact to find: by its label on an item's page, where the fact has a key")
         }
+        if has(.questions) { found += problems(answers: target.answers ?? [:]) }
         return found
     }
 }

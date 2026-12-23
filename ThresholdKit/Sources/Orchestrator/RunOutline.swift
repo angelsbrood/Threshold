@@ -426,13 +426,14 @@ extension OutlineHandlers.Deciders {
         let calendar = site.calendar
         let window = target.window
         /// The walk's answer to the question a page asks under `label` (milestone 9): an entry's
-        /// choice or amount is what the ask expects, as its walk would enter it.
-        func answer(to label: String) -> String? {
-            spec.questions.first { $0.label == label }.flatMap { target.answers?[$0.id] }
+        /// choice or amount is what the ask expects, as its walk would enter it; none for an
+        /// optional one it leaves open.
+        func answer(to label: String) -> String?? {
+            spec.questions.first { $0.label == label }.map { target.answers?[$0.id] }
         }
         return OutlineHandlers.Deciders(pick: { choice in
             if let answer = answer(to: choice.heading) {
-                return choice.options.firstIndex(of: answer).map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
+                return answer.flatMap { choice.options.firstIndex(of: $0) }.map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
             }
             if choice.kind == .dateAndTime, free != nil || avoid != nil {
                 return OutlineSlots.pick(choice.whens, free: free, avoid: avoid, timeZone: calendar.timeZone).map { OutlineHandlers.Pick(index: $0, by: .code) }
@@ -448,7 +449,8 @@ extension OutlineHandlers.Deciders {
             let place = choice.options.firstIndex { option in names.contains { option == $0 || option.hasPrefix($0 + " ") } }
             return place.map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
         }, value: { _, field, label in
-            answer(to: label).map { .fill($0) } ?? (field == .number ? line.map { .fill("\($0.quantity)") } : nil)
+            if let answer = answer(to: label) { return answer.map { .fill($0) } }
+            return field == .number ? line.map { .fill("\($0.quantity)") } : nil
         })
     }
 }

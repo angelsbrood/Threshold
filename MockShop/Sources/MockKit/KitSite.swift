@@ -171,7 +171,12 @@ final class KitState: Sendable {
         var basket: [KitLine] = []
         var chosen: Choice?
         var draft: (to: String, text: String)?
-        var form: (item: String, answers: [String: String])?
+        /// The item a form is about, once its first page is sent.
+        var form: String?
+        /// The answers sent, by question, one left empty as such; and what they're about: another
+        /// item, service or action chosen starts them again, another time doesn't.
+        var answers: [String: String] = [:]
+        var about: String?
         /// A change's reference, by its item, once looked up; and the action, once chosen.
         var looked: String?
         var action: KitChange?
@@ -180,6 +185,12 @@ final class KitState: Sendable {
         var metError = false
         /// Signed in to the site's account (C3); a site with none never asks.
         var signedIn = false
+
+        /// What the answers are about from here on.
+        mutating func concerns(_ about: String) {
+            if about != self.about { answers = [:] }
+            self.about = about
+        }
     }
 
     private struct Inner {
@@ -250,7 +261,9 @@ final class KitState: Sendable {
             words.append("a draft's recipient and text")
         }
         if spec.has(.questions) {
-            forms[path(.answers)] = Set([names(.item)] + spec.questions.map(\.id))
+            for (page, questions) in spec.questionPages.enumerated() {
+                forms[spec.answersPath(page)] = Set((page == 0 && spec.startsWithQuestions ? [names(.item)] : []) + questions.map(\.id))
+            }
             words.append("the form's answers")
         }
         let queries: [String: Set<String>] = spec.search ? [path(.search): [names(.query)]] : [:]
@@ -355,13 +368,26 @@ final class KitState: Sendable {
 
     // MARK: The commitment
 
-    /// What the session has chosen and written, as the record's template reads it, or nil when
-    /// it has nothing to commit to yet. Each part the site has gives its own: a choice of items its
-    /// basket's lines; an entry its words or answers, with the item they're to; a held item's action
-    /// its reference and, for a move, the new time; a choice of times the item, service and time.
-    /// A planted wrong page (C6) puts another in what was chosen.
+    /// What the session has chosen, and its answers to every question that needs one, as the
+    /// record's template reads them; nil when it has nothing to commit to yet.
     func chosen(_ id: String) -> KitRecordFacts.Chosen? {
         let session = session(id)
+        guard var chosen = begun(session), spec.isAnswered(session.answers) else { return nil }
+        chosen.answers = spec.answered(session.answers)
+        return chosen
+    }
+
+    /// Where the session goes on to from what it has chosen and answered.
+    func onward(_ id: String) -> String {
+        spec.onward(session(id).answers)
+    }
+
+    /// What the session has chosen and written, before any questions about it, or nil when it has
+    /// chosen nothing yet. Each part the site has gives its own: a choice of items its
+    /// basket's lines; an entry its words, or the item its answers are about; a held item's action
+    /// its reference and, for a move, the new time; a choice of times the item, service and time.
+    /// A planted wrong page (C6) puts another in what was chosen.
+    func begun(_ session: Session) -> KitRecordFacts.Chosen? {
         let swap = variant?.swap
         var chosen = KitRecordFacts.Chosen()
         if spec.has(.items) {
@@ -377,10 +403,9 @@ final class KitState: Sendable {
             chosen.text = draft.text
             return chosen
         }
-        if spec.has(.questions) {
-            guard let form = session.form, let item = spec.item(form.item) else { return nil }
+        if spec.startsWithQuestions {
+            guard let item = session.form.flatMap(spec.item) else { return nil }
             chosen.item = item
-            chosen.answers = spec.questions.compactMap { question in form.answers[question.id].map { (question, $0) } }
             return chosen
         }
         if !spec.actions.isEmpty {
@@ -630,8 +655,9 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             guard state.change(context.session, { session in
                 session.chosen = choice
                 if spec.action(.move) != nil { session.action = .move }
+                session.concerns("\(item.id) \(service.id)")
             }) else { throw HTTPError(.conflict) }
-            return redirect(state.path(.review))
+            return redirect(state.onward(context.session))
         }
     }
 
@@ -660,8 +686,9 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             guard state.change(context.session, { session in
                 session.action = .cancel
                 session.chosen = nil
+                session.concerns("\(item.id) cancelled")
             }) else { throw HTTPError(.conflict) }
-            return redirect(state.path(.review))
+            return redirect(state.onward(context.session))
         }
     }
 
@@ -675,28 +702,64 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             let form = try await Form.read(request)
             guard let contact = form[names.to].flatMap(spec.item), let text = form[names.text]?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !text.isEmpty else { throw HTTPError(.badRequest) }
-            guard state.change(context.session, { $0.draft = (contact.id, text) }) else { throw HTTPError(.conflict) }
-            return redirect(state.path(.review))
+            guard state.change(context.session, { session in
+                session.draft = (contact.id, text)
+                session.concerns(contact.id)
+            }) else { throw HTTPError(.conflict) }
+            return redirect(state.onward(context.session))
         }
     }
 
-    // An entry of answers, about an item.
-    if spec.has(.questions) {
+    // Pages of questions: a form opened from an item's page, or what's asked once something is
+    // chosen. A page is sent whole, and leads to the next that asks something.
+    @Sendable func answer(_ page: Int, _ form: [String: String], about item: KitItem?, _ context: EndpointContext) throws -> Response {
+        var given = item == nil || state.session(context.session).about == item?.id ? state.session(context.session).answers : [:]
+        for question in spec.asked(given)[page] {
+            let answer = (form[question.id] ?? "").trimmingCharacters(in: .whitespaces)
+            guard question.admits(answer) || (question.optional == true && answer.isEmpty) else { throw HTTPError(.badRequest) }
+            given[question.id] = answer
+        }
+        // An answer that's no longer asked for goes with the one that brought it on.
+        let asked = Set(spec.asked(given).joined().map(\.id))
+        let answers = given.filter { asked.contains($0.key) }
+        guard state.change(context.session, { session in
+            if let item {
+                session.form = item.id
+                session.concerns(item.id)
+            }
+            session.answers = answers
+        }) else { throw HTTPError(.conflict) }
+        return redirect(state.onward(context.session))
+    }
+    if spec.startsWithQuestions {
         router.get(route(.form)) { _, context in
             state.tick()
-            return html(KitPages.form(try item(context), state.frame(context.session)))
+            return html(KitPages.questions(0, about: try item(context), state.frame(context.session)))
         }
         router.post(route(.answers)) { request, context in
             let form = try await Form.read(request)
             guard let item = form[names.item].flatMap(spec.item) else { throw HTTPError(.badRequest) }
-            var answers: [String: String] = [:]
-            for question in spec.questions {
-                let answer = (form[question.id] ?? "").trimmingCharacters(in: .whitespaces)
-                guard question.admits(answer) else { throw HTTPError(.badRequest) }
-                answers[question.id] = answer
-            }
-            guard state.change(context.session, { $0.form = (item.id, answers) }) else { throw HTTPError(.conflict) }
-            return redirect(state.path(.review))
+            return try answer(0, form, about: item, context)
+        }
+    }
+    for page in spec.questionPages.indices where page > 0 || !spec.startsWithQuestions {
+        let path = RouterPath(spec.questionPath(page))
+        // Not before something is chosen and the pages before it sent, nor when it asks nothing.
+        @Sendable func isAsked(_ context: EndpointContext) -> Bool {
+            let session = state.session(context.session)
+            return state.begun(session) != nil && (spec.unsent(session.answers) ?? page) >= page && !spec.asked(session.answers)[page].isEmpty
+        }
+        router.get(path) { _, context in
+            state.tick()
+            let session = state.session(context.session)
+            guard let chosen = state.begun(session) else { return redirect(state.path(.home)) }
+            guard isAsked(context) else { return redirect(state.onward(context.session)) }
+            return html(KitPages.questions(page, about: chosen.item, state.frame(context.session)))
+        }
+        router.post(path) { request, context in
+            let form = try await Form.read(request)
+            guard isAsked(context) else { throw HTTPError(.badRequest) }
+            return try answer(page, form, about: nil, context)
         }
     }
 
@@ -706,6 +769,9 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
         router.get(route(.review)) { _, context in
             state.tick()
             let frame = { state.frame(context.session) }
+            // Something chosen, and a question about it still to answer.
+            let session = state.session(context.session)
+            if state.begun(session) != nil, !spec.isAnswered(session.answers) { return redirect(state.onward(context.session)) }
             if state.chosen(context.session) != nil, state.failFirst(context.session) {
                 return html(KitPages.failed(frame()), status: .serviceUnavailable)
             }

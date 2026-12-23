@@ -103,7 +103,7 @@ enum KitPages {
             } else {
                 body += services(item, frame)
             }
-        } else if spec.has(.questions) {
+        } else if spec.startsWithQuestions {
             body += "<p><a class=\"button\" id=\"start-form\" href=\"\(state.path(.form, item: item.id))\">Start</a></p>"
         }
         return page(item.name, frame, .item, labels: ["item": item.id], body)
@@ -127,7 +127,7 @@ enum KitPages {
         let totalRow = amounts ? "<tr class=\"total\"><td>\(says(.total))</td><td></td><td id=\"basket-total\">\(money(total, spec.currency))</td></tr>" : ""
         return page(spec.basket[.name], frame, .basket, labels: ["lines": "\(lines.count)"], """
             <h1>\(says(.title))</h1><table class="lines">\(rows)\(totalRow)</table>
-            <p><a class="button" id="checkout" href="\(frame.state.path(.review))">\(says(.next))</a></p>
+            <p><a class="button" id="checkout" href="\(spec.onward(frame.session.answers))">\(says(.next))</a></p>
             """)
     }
 
@@ -184,28 +184,36 @@ enum KitPages {
             """)
     }
 
-    static func form(_ item: KitItem, _ frame: Frame) -> String {
-        let state = frame.state
-        let questions = frame.spec.questions.map { question -> String in
+    /// A page of questions, headed by the item they're about, or by the basket's title.
+    static func questions(_ page: Int, about item: KitItem?, _ frame: Frame) -> String {
+        let spec = frame.spec, state = frame.state
+        let asked = spec.asked(frame.session.answers)[page]
+        let questions = spec.questionPages[page].map { question -> String in
+            // One not asked now posts empty, so a page always posts the same names.
+            guard asked.contains(question) else { return "<input type=\"hidden\" name=\"\(question.id)\" value=\"\">" }
+            let optional = question.optional == true
+            let required = optional ? "" : " required", note = optional ? "<span class=\"muted\">Optional</span>" : ""
+            let label = "<label for=\"q-\(question.id)\">\(escape(question.label))</label>\(note)<input id=\"q-\(question.id)\" name=\"\(question.id)\""
             switch question.style {
             case .choice:
                 let choices = (question.choices ?? []).map { choice in
-                    "<label class=\"choice\" id=\"q-\(question.id)-\(slug(choice))\"><input type=\"radio\" name=\"\(question.id)\" value=\"\(escape(choice))\" required><span>\(escape(choice))</span></label>"
+                    "<label class=\"choice\" id=\"q-\(question.id)-\(slug(choice))\"><input type=\"radio\" name=\"\(question.id)\" value=\"\(escape(choice))\"\(required)><span>\(escape(choice))</span></label>"
                 }.joined()
-                return "<fieldset><legend>\(escape(question.label))</legend>\(choices)</fieldset>"
-            case .count, .quantity:
-                return "<label for=\"q-\(question.id)\">\(escape(question.label))</label><input id=\"q-\(question.id)\" name=\"\(question.id)\" type=\"number\" min=\"1\" required>"
-            case .text:
-                return "<label for=\"q-\(question.id)\">\(escape(question.label))</label><input id=\"q-\(question.id)\" name=\"\(question.id)\" type=\"text\" required>"
-            case .money:
-                return "<label for=\"q-\(question.id)\">\(escape(question.label))</label><input id=\"q-\(question.id)\" name=\"\(question.id)\" type=\"text\" inputmode=\"decimal\" required>"
+                // A choice left open posts nothing of its own; the first of a name is the one read.
+                return "<fieldset><legend>\(escape(question.label))</legend>\(note)\(choices)</fieldset>"
+                    + (optional ? "<input type=\"hidden\" name=\"\(question.id)\" value=\"\">" : "")
+            case .count, .quantity: return "\(label) type=\"number\" min=\"1\"\(required)>"
+            case .text: return "\(label) type=\"text\"\(required)>"
+            case .money: return "\(label) type=\"text\" inputmode=\"decimal\"\(required)>"
             }
         }.joined()
-        return page(item.name, frame, .form, labels: ["item": item.id], """
-            <h1>\(escape(item.name))</h1><p class="lead">\(escape(item.summary))</p>
-            <form id="answers-form" method="post" action="\(state.path(.answers))">
-            <input type="hidden" name="\(state.name(.item))" value="\(item.id)">\(questions)
-            <button id="continue" type="submit">Continue</button></form>
+        let heading = item.map { "<h1>\(escape($0.name))</h1><p class=\"lead\">\(escape($0.summary))</p>" } ?? "<h1>\(escape(spec.basket[.title]))</h1>"
+        let about = page == 0 && spec.startsWithQuestions ? item.map { "<input type=\"hidden\" name=\"\(state.name(.item))\" value=\"\($0.id)\">" } ?? "" : ""
+        return self.page(item?.name ?? spec.basket[.title], frame, .form, labels: item.map { ["item": $0.id] } ?? [:], """
+            \(heading)
+            <form id="answers-form" method="post" action="\(spec.answersPath(page))">
+            \(about)\(questions)
+            <button id="\(spec.continueID(page))" type="submit">Continue</button></form>
             """)
     }
 

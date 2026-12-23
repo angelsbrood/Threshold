@@ -242,6 +242,18 @@ struct ScenarioWalkTests {
         #expect(left.contains { $0.contains("leaves maximum unanswered") }, "\(left)")
     }
 
+    @Test("A pick kept for the person is refused where a question needs words: it's put to them from behind the outline, where nothing types any")
+    func wordsBehindAPick() throws {
+        var file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "rehearsal")).first { $0.id == "saltmere-steps" })
+        #expect(file.problems == [])
+        file.asks[0].axes.turns = .midTask
+        file.asks[0].options = ["t40718", "t41190"]
+        #expect(file.problems.contains { $0.contains("saltmere-steps-a1") && $0.contains("nothing types words there") }, "\(file.problems)")
+        file.asks[0].options = nil
+        file.asks[0].axes.turns = .none
+        #expect(file.problems == [])
+    }
+
     @Test("A planted page the run's rule can't tell from what was chosen is refused")
     func aPlantedPage() async throws {
         var file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "examples")).first { $0.id == "quillmoor-auctions" })

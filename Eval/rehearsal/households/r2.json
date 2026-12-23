@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "defaultProfile": "5EED0000-0000-4000-8000-000000000001",
+  "profiles": [
+    {
+      "id": "5EED0000-0000-4000-8000-000000000001",
+      "label": "Home",
+      "fields": [
+        "name",
+        "email",
+        "tel",
+        "street-address",
+        "postal-code",
+        "country"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "id": "00000000-0000-4000-8000-200000000001",
+      "kind": "circumstance",
+      "sensitive": false,
+      "text": "The car is a small green hatchback.",
+      "written": "2026-12-16T00:00:01Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-200000000002",
+      "kind": "preference",
+      "sensitive": false,
+      "text": "I'd rather settle things in writing than on the phone.",
+      "written": "2026-12-16T00:00:02Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-200000000003",
+      "kind": "note",
+      "sensitive": false,
+      "text": "I use the Quay Street car park most weeks.",
+      "written": "2026-12-16T00:00:03Z"
+    }
+  ]
+}

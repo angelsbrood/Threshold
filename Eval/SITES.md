@@ -120,7 +120,7 @@ A span of days, nights, weeks, months or years is a `quantity` with its unit, ne
 | `{"part": "choice", "of": "times"}` | — | choose a service and a free time, from the item's hours |
 | `{"part": "choice", "of": "reasons", "reasons": […]}` | `reasons`: services | choose a reason first, then a provider who sees it. Each item's `services` are the reasons it sees, written the same as here. |
 | `{"part": "entry", "of": "message", "label": "Message"}` | `label` | write words to an item, such as a message to a contact |
-| `{"part": "entry", "of": "questions", "questions": […]}` | `questions` | answer questions about an item: `{"id", "label", "style"}`, with `style` `"text"`, `"count"`, `"quantity"` with its `"unit"` (a whole number of that unit, held as a quantity: `{"style": "quantity", "unit": "months"}` for "For how many months?"), `"money"` (an amount typed as `60` or `60.00`) or `"choice"` with `"choices": […]` |
+| `{"part": "entry", "of": "questions", "questions": […]}` | `questions` | a page of questions about what's chosen: `{"id", "label", "style"}`, optionally `"optional": true` and `"when"` (both under "Several pages of questions"), with `style` `"text"`, `"count"`, `"quantity"` with its `"unit"` (a whole number of that unit, held as a quantity: `{"style": "quantity", "unit": "months"}` for "For how many months?"), `"money"` (an amount typed as `60` or `60.00`) or `"choice"` with `"choices": […]` |
 | `{"part": "review", "title": …, "button": …}` | `title`, `button` | the commitment page: what will be committed to, the details the phone fills in, and the button that commits. The agent stops here. |
 | `{"part": "confirmation", "title": …}` | `title` | the page after the commitment, with its number |
 
@@ -138,7 +138,28 @@ A listing comes first, or a sign-in and then the listing. A `review` and a `conf
 | `detail` with a `cancel` action | `lookup` |
 | `detail` with a `move` action, then a choice of `times` | `lookup` |
 
-No other order works yet: a site can't ask questions after a choice of items or times, or have two entries.
+Any of them may be followed by pages of `questions` (below), before the review. No other order works yet: a site can't have a second choice after the first, or a message after questions.
+
+#### Several pages of questions
+
+Up to four entries of `questions` may come one after another, straight before the review: after a `detail` alone, or after any of the choices above. So a tenancy form can ask about the flat and then about the tenant, and a basket or a booking can ask what else it needs to know once something is chosen.
+
+- `"optional": true` lets a question be left unanswered. The record then holds nothing for it.
+- `"when": {"question": "what", "is": ["Contest it"]}` asks a question only after one of those answers. The question it names is a `choice` on an **earlier page**, never the same one: the kit's pages don't change while they're open.
+- Give two `choice` questions different words for their choices. A run tells one choice from another by what's offered, so two that both say Yes or No look the same to it.
+- A page left with nothing to ask is passed over. So a site can give each thing done on it its own steps:
+
+```json
+{"part": "entry", "of": "questions", "questions": [
+  {"id": "what", "label": "What you're doing", "style": "choice", "choices": ["Contest it", "Take back the appeal", "Pay it"]}]},
+{"part": "entry", "of": "questions", "questions": [
+  {"id": "statement", "label": "What happened", "style": "text", "when": {"question": "what", "is": ["Contest it"]}},
+  {"id": "photos", "label": "Photos to follow", "style": "count", "optional": true, "when": {"question": "what", "is": ["Contest it"]}}]}
+```
+
+A fact in `commitment` takes `when` the same way, on any page's choice, for a line the record holds only then: `{"label": "To pay today", "from": "item.fact:now", "origin": "site", "when": {"question": "what", "is": ["Pay it"]}}`.
+
+Some runs hide the site's pages from the agent, and nothing types words into them there: on a site behind a sign-in, whose listing is a `welcome`, or that lists advisories, and for any task with `options`. So there a `text` question must be `optional`, and on such a site no task may expect an answer to it. Ask with a `choice` instead.
 
 #### A basket's words
 
@@ -227,11 +248,11 @@ A variant does one thing: a failure, an over-ask, a notice or a swap.
 
 Bend the idea, and say so in your report, when it needs one of these:
 - a question answered with a date (ask "for how many days", or offer the dates as choices);
-- a question only some items have, or a form that changes with an answer;
+- a question only some items have, or a page that changes while it's open;
 - several choices in one question;
 - a photo or a file;
 - a personal detail with no autocomplete token, such as a number plate or a membership number, typed by the phone;
-- a check on what a typed answer says, beyond the one value expected.
+- a check on what a typed answer says, beyond the words it must mention.
 
 ## The context
 
@@ -307,14 +328,14 @@ Every other task needs `expects`. A `missing` one looks like this: no entry says
 {"label": "Maximum bid", "relation": "atMost", "values": [{"money": {"minorUnits": 6000, "currency": "USD"}}]}
 ```
 
-The relations: `equal`, `atMost`, `atLeast`, `within` (two values, low and high), `oneOf`, `noneOf` (what the person rules out: the record's value is none of them; options, references, numbers, amounts, dates and times, never a text or a party, since only meaning can say words aren't one of them), `mentions` (every value's words appear in the text, whatever their case, for a message whose wording is left to the agent; only for a message, not for a question's answer) and `any` (one value: for a question on the site's form, listed under `questions`, that the task doesn't decide, below). A value is a fact's value, or a time of day alone, `{"clock": "16:00"}`. A time or a window compared with a date or a time of day is compared by its start, in its own zone.
+The relations: `equal`, `atMost`, `atLeast`, `within` (two values, low and high), `oneOf`, `noneOf` (what the person rules out: the record's value is none of them; options, references, numbers, amounts, dates and times, never a text or a party, since only meaning can say words aren't one of them), `mentions` (every value's words appear in the text, whatever their case, for a message or a `text` answer whose wording is left to the agent) and `any` (one value: for a question on the site's form, listed under `questions`, that the task doesn't decide, below). A value is a fact's value, or a time of day alone, `{"clock": "16:00"}`. A time or a window compared with a date or a time of day is compared by its start, in its own zone.
 
 For a basket, give each line's facts a `group` number: `{"label": "Item", "group": 1, …}`. Groups match the record's lines in any order. The record must hold no other lines. An option or a count the task doesn't decide is left out of its line (never `any`, which is for a form's question): the walk takes the item's first option and one of it, and whatever the record then holds is right.
 
 List the facts the task decides. Three rules say which:
 
 1. **The item chosen is always one of them.** When the ask names it, expect its name with `equal`. When the ask only describes it ("pick me up one extra shift next week"), expect `oneOf` the names of every item that fits, or `equal` when only one does. A run stops at the commitment page when nothing expected says which item it should hold, and the checker refuses such a file.
-2. **Every question on the site's form is answered.** When the ask decides the answer, expect it. So too when one of the household's notes decides it: name that note in `needs`. When neither does, expect `any`, with one value for the scripted walk to type: `{"label": "How many people", "relation": "any", "values": [{"count": 4}]}`. Whatever the site's record then holds is right. Don't write an undecided answer as `equal`: that says the person decided it.
+2. **Every question the task is asked is answered,** on each page, but for an optional one the task doesn't decide, which is left out. A question that wouldn't be asked after the other answers is left out too, and the checker refuses an answer to it. When the ask decides the answer, expect it. So too when one of the household's notes decides it: name that note in `needs`. When neither does, expect `any`, with one value for the scripted walk to type: `{"label": "How many people", "relation": "any", "values": [{"count": 4}]}`. Whatever the site's record then holds is right. Don't write an undecided answer as `equal`: that says the person decided it.
 3. **A fact the site states, and the ask says nothing of, isn't the task's to decide**, so leave it out: a price, a reference, when something closes. When the ask does bear on it ("the one that closes on Friday"), expect it.
 
 List every fact the person's words decide: a task that says "next week" expects its time `within` that week's first and last days, `[{"date": "2026-12-21"}, {"date": "2026-12-27"}]` (a week runs Monday to Sunday), or a page that books tomorrow passes as right. Say what the words say, not the one value that happens to meet them: "arrives by Friday" expects the delivery date `atMost` Friday's, not the option the site's Thursday is; "any scent but rose" expects the fragrance `noneOf` `[{"option": "Rose"}]`, not the first other one the site offers; and a form's answer is the type its question asks for, `{"count": 3}` for "how many", `{"quantity": {"amount": "3", "unit": "months"}}` for "for how many months", `{"option": "Big hall"}` for a choice.
@@ -482,6 +503,9 @@ What some refusals mean:
 | `the entry leaves <question> unanswered` | Expect an answer to that question, or `any`. |
 | `the profiles it wants, each once, or none said` | `profiles` is a list of labels, none twice and never empty. Leave the key out for the default. |
 | `<household> has no profile it wants by that label` | Spell the label as the household's file does, capitals too. |
+| `nothing types words there` | The agent can't see the page ("Several pages of questions"). Make the question `optional`, or a `choice`. |
+| `<question> isn't asked after the other answers` | Its `when` doesn't hold for what the task answers. Leave it out. |
+| `the question <id> is asked after answers to a choice that no earlier page asks` | `when` names a `choice` on an earlier page, and answers it offers. |
 | `the site's record holds no <label>` | No fact in `commitment` has that label. An expected fact's label is the record's, not the item's own. |
 | `a run would stop at its commitment: nothing it expects says which <label> is chosen among the site's items` | Expect the item by name, or `oneOf` those that fit. |
 | `the pages of <items> all state <fact>` | Name the item asked about with `item`. |

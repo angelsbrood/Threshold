@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "defaultProfile": "5EED0000-0000-4000-8000-000000000001",
+  "profiles": [
+    {
+      "id": "5EED0000-0000-4000-8000-000000000001",
+      "label": "Home",
+      "fields": [
+        "name",
+        "email",
+        "tel",
+        "street-address",
+        "postal-code",
+        "country"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "id": "00000000-0000-4000-8000-100000000001",
+      "kind": "circumstance",
+      "sensitive": false,
+      "text": "I don't drive, so I need shifts that end before the last bus at half past ten.",
+      "written": "2026-12-16T00:00:01Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-100000000002",
+      "kind": "preference",
+      "sensitive": false,
+      "text": "I'd rather work mornings than evenings.",
+      "written": "2026-12-16T00:00:02Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-100000000003",
+      "kind": "note",
+      "sensitive": false,
+      "text": "My manager at the bakehouse is Odalys.",
+      "written": "2026-12-16T00:00:03Z"
+    }
+  ]
+}
