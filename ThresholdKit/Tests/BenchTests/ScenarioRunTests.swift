@@ -406,7 +406,8 @@ struct ScenarioRunTests {
         a.questions = []
         #expect(says([a, b]).first == "questions the person would answer before the room: 1 in 1 of 2 runs (the calendar 1)")
         a.calendarAnswer = "found"
-        #expect(says([a, b]).last == "asks that need the calendar, answered by a scripted one: 1 (gatepost-a1 found)")
+        #expect(says([a, b]) == ["questions the person would answer before the room: 1 in 1 of 2 runs (the calendar 1)",
+                                 "asks that need the calendar, answered by a scripted one: 1 (gatepost-a1 found)"], "an answered one isn't said to be off")
         // A task cancelled at the draw's question never reaches the calendar's.
         a.ending = .cancelledAtQuestion
         #expect(says([a, b]) == ["questions the person would answer before the room: 0 in 0 of 2 runs", "asks that need the calendar: none"])
