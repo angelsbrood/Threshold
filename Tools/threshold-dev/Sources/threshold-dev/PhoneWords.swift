@@ -170,7 +170,7 @@ enum DevelopmentCommitments {
                                                          folder: folder.appending(path: ask.id), today: today, timeZone: TimeZone(identifier: "UTC")!)
                     guard let signalled = run.signalled else { continue }
                     // Through A2's converter, as a run's signal reaches the phone.
-                    let commitment = ThresholdSignal(kit: signalled, site: file.site.name, as: Commitment.Kind(rawValue: file.site.commitmentKind)).commitment
+                    let commitment = ThresholdSignal(kit: signalled, site: file.site).commitment
                     items.append(Item(name: ask.id, site: file.site, commitment: commitment, today: today))
                     if firstPerSite { break }
                 }

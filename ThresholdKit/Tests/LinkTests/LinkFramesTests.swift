@@ -73,17 +73,21 @@ struct LinkFramesTests {
         #expect(ask.content == nil, "an order makes nothing")
         // An older Mac's ask, without the commitment, doesn't decode: the phone then refuses the
         // frame. Dialect 1's ask, with an order, doesn't either (milestone 6 breadth). Dialect
-        // 4's commitment, its kind and parts, and dialect 2's, its first kinds' fields, read as
-        // the same facts (a card kept on the phone), though a peer of either is refused at
-        // `Hello`.
+        // 4's commitment, its kind and parts, and dialect 2's, its first kinds' fields, are read
+        // only where what the phone kept is (`KeptCards`), as the same facts: off the wire each
+        // is refused, as a peer of either is at `Hello`.
         var older = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(ask)) as? [String: Any])
         #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) == ask)
         older["commitment"] = ["kind": "order", "parts": [["role": "line", "line": ["what": "Plain white t-shirt", "detail": "M", "quantity": 1, "unitMinor": 1800]],
                                                           ["role": "total", "money": ["currency": "USD", "minorUnits": 1800]]]]
-        #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)).commitment.facts == ask.commitment.facts)
+        let keeping = JSONDecoder()
+        keeping.userInfo[.keptCommitments] = true
+        #expect(try keeping.decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) == ask)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) }
         older["commitment"] = ["kind": "order", "lines": [["what": "Plain white t-shirt", "detail": "M", "quantity": 1, "unitMinor": 1800]],
                                "total": ["currency": "USD", "minorUnits": 1800]]
-        #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)).commitment.facts == ask.commitment.facts)
+        #expect(try keeping.decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) == ask)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) }
         older["commitment"] = nil
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) }
         older["order"] = ["lines": [["name": "Plain white t-shirt", "quantity": 1, "size": "M", "unitMinor": 1800]], "total": ["currency": "USD", "minorUnits": 1800]]
@@ -173,7 +177,7 @@ struct LinkFramesTests {
         #expect(LinkTripwire.profile.admits(ask) && ask.content == [.note])
         var reader = FrameReassembler<LinkWire.FrameType>()
         let onThePhone = try #require(try reader.feed(FrameCodec.encode(ask)).first?.decode(LinkWire.AuthorizationAsk.self))
-        #expect(onThePhone == ask && onThePhone.commitment.kind == .factsOnly)
+        #expect(onThePhone == ask)
 
         let key = P256.Signing.PrivateKey()
         let approvedAt = ReleaseProof.truncated(Date(timeIntervalSince1970: 1_797_000_000.25))

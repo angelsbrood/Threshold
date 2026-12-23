@@ -1,3 +1,4 @@
+import CommitmentSamples
 import CryptoKit
 import Envelope
 import Fields
@@ -305,12 +306,12 @@ struct PhoneAuthorizerTests {
 
     /// The commitment is the person's to see before Face ID: with none the phone could show
     /// whole, the Mac doesn't ask. Since milestone 9 that's read from its facts
-    /// (`Commitment.isShowable`), not its kind's shape: a fact the person couldn't see would be
+    /// (`Commitment.isShowable`): a fact the person couldn't see would be
     /// signed unseen.
     @Test(arguments: [
         nil,
         Commitment(facts: []),
-        Commitment.order([.init(what: " \n", detail: "M", quantity: 1)]),
+        Commitment.order([SampleLine(" \n", "M")]),
         Commitment(facts: [Fact("Lot", .text("Walnut writing desk"), origin: .site), Fact("Seller", .party(""), origin: .site)]),
     ])
     func itNeverAsksWithoutACommitmentThePhoneCanShow(commitment: Commitment?) async throws {

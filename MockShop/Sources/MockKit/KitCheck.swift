@@ -16,10 +16,6 @@ extension KitSpec {
         check(!items.isEmpty, "the catalogue is empty")
         check(Set(items.map(\.id)).count == items.count, "two items share an id")
         check(Set(fields).count == fields.count && !fields.contains(""), "the fill set repeats a token or holds an empty one")
-        // Transitional until A5 (A2-T1): the kind the phone's kind path shows, a built-in one
-        // (visit) or one registered as data (milestone 7, B4), never a shape's name.
-        check(kind.map { $0.wholeMatch(of: /[a-z]+(-[a-z]+)*/) != nil && KitKind(rawValue: $0) == nil } ?? true,
-              "the commitment's kind \(kind ?? "") isn't a name of lowercase words and hyphens, or names a shape")
 
         // The pages: one listing first (after a sign-in, when the site has an account), each part
         // at most once, and a confirmation after the commitment page, when it has one.

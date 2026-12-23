@@ -1,9 +1,8 @@
 import Foundation
 
 /// Transitional (milestone 9, A2 to A5; audit line A2-T1): the kind of task version 1 named a
-/// site by, read from the parts the site lists, for the two readers left until A5 ends: the
-/// ground's kind path (`commitmentKind`) and the draw's site line (`SiteDescriptor.kind`, until
-/// track B's part 3). The bench's draws read their own frozen stratum (`ScenarioSample.stratum`),
+/// site by, read from the parts the site lists, for the one reader left: the draw's site line
+/// (`SiteDescriptor.kind`). The bench's draws read their own frozen stratum (`ScenarioSample.stratum`),
 /// and nothing in the kit's engine reads it.
 public enum KitKind: String, Sendable, Codable, CaseIterable {
     case order, booking, message, form, change, answer
@@ -20,11 +19,5 @@ extension KitSpec {
         if !actions.isEmpty { return .change }
         if has(.times) { return .booking }
         return .answer
-    }
-
-    /// The kind the phone's kind path shows the commitment as: the one the site names, or its
-    /// shape's.
-    public var commitmentKind: String {
-        kind ?? shape.rawValue
     }
 }

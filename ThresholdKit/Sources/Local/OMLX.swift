@@ -331,11 +331,10 @@ public struct OMLXJudge: Judge {
     }
 
     /// A judgment's words: "Brief: …", then, with a holding, the site's own record of what the
-    /// checkout holds, as the release sheet gives it, in the time the page shows (the Mac's, as
-    /// a kit site's own pages give theirs).
+    /// checkout holds, each fact under the site's label, a time in the site's zone.
     public static func prompt(brief: String, holding: Commitment?, today: Date? = nil, timeZone: TimeZone = .current) -> String {
         var lines = ["Brief: \(brief)"]
-        if let holding { lines.append("The site's own record of what this page commits to: \(holding.described(in: timeZone)).") }
+        if let holding { lines.append("The site's own record of what this page commits to: \(holding.description).") }
         if let today { lines.append("Today is \(day(today, in: timeZone)).") }
         return lines.joined(separator: "\n")
     }

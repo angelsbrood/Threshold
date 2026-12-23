@@ -1,3 +1,4 @@
+import CommitmentSamples
 import CryptoKit
 import Fields
 import Foundation
@@ -12,13 +13,11 @@ struct ReleaseProofTests {
     static let profile = UUID(uuidString: "5EED0000-0000-4000-8000-000000000002")!
     static let nonce = Data([0xA1, 0xB2, 0xC3])
     static let approvedAt = Date(timeIntervalSince1970: 1_800_000_000.123)
-    static let order = Commitment.order([Commitment.Line(what: "Tee", detail: "M", quantity: 2, unitMinor: 1800)],
-                                        total: Commitment.Total(minorUnits: 3600, currency: "USD"))
+    static let order = Commitment.order([SampleLine("Tee", "M", quantity: 2, each: 1800)], total: 3600)
     /// 2026-12-10, 09:00 to 09:30 UTC.
-    static let booking = Commitment(kind: .booking, lines: [Commitment.Line(what: "Haircut", unitMinor: 4000)],
-                                    when: DateInterval(start: Date(timeIntervalSince1970: 1_796_893_200), duration: 30 * 60),
-                                    at: "Studio Fennick", total: Commitment.Total(minorUnits: 4000, currency: "USD"))
-    static let message = Commitment(kind: .message, to: "Ash", text: "Running late.")
+    static let slot = DateInterval(start: Date(timeIntervalSince1970: 1_796_893_200), duration: 30 * 60)
+    static let booking = Commitment.booking("Haircut", when: slot, at: "Studio Fennick", total: 4000)
+    static let message = Commitment.message(to: "Ash", "Running late.")
 
     @Test func theMessageIsTheAskAndTheTimeAndNoValue() {
         let message = ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "http://a.test",
@@ -119,9 +118,7 @@ struct ReleaseProofTests {
         #expect(verify(signature))
         #expect(!verify(signature, profile: SyntheticProfile.id), "another profile")
         #expect(!verify(signature, fromDefault: []), "another split")
-        var more = Self.order
-        more.lines[0].quantity = 3
-        #expect(!verify(signature, commitment: more), "another order")
+        #expect(!verify(signature, commitment: Self.order.with("Quantity", .count(3))), "another order")
         #expect(!verify(signature, commitment: Self.booking), "another commitment")
         #expect(!verify(signature, key: P256.Signing.PrivateKey().publicKey.x963Representation))
         #expect(!verify(signature, nonce: Data([0xA1, 0xB2, 0xC4])))
@@ -136,63 +133,45 @@ struct ReleaseProofTests {
     /// lines' order, and the total's presence, amount and currency. A test per part, each
     /// changing that part alone.
     @Test func everyPartOfTheOrderIsSigned() {
-        let two = Commitment.order([Commitment.Line(what: "Tee", detail: "M", quantity: 1, unitMinor: 1800),
-                                    Commitment.Line(what: "Cap", quantity: 1, unitMinor: 1200)],
-                                   total: Commitment.Total(minorUnits: 3000, currency: "USD"))
-        let base = Self.signed(two)
-        var changed: [(String, Commitment)] = []
-        var order = two; order.lines[0].what = "Top"; changed.append(("a name", order))
-        order = two; order.lines[0].detail = "L"; changed.append(("a size", order))
-        order = two; order.lines[0].detail = nil; changed.append(("no size", order))
-        order = two; order.lines[1].detail = ""; changed.append(("an empty size, apart from none", order))
-        order = two; order.lines[0].quantity = 2; changed.append(("a quantity", order))
-        order = two; order.lines[0].quantity = nil; changed.append(("no quantity", order))
-        order = two; order.lines[0].unitMinor = 1801; changed.append(("a unit price", order))
-        order = two; order.lines[0].unitMinor = nil; changed.append(("no unit price", order))
-        order = two; order.lines[0].unitMinor = 0; changed.append(("a unit price of nothing", order))
-        order = two; order.lines.reverse(); changed.append(("the lines' order", order))
-        order = two; order.lines.removeLast(); changed.append(("a line fewer", order))
-        order = two; order.total = nil; changed.append(("no total", order))
-        order = two; order.total?.minorUnits = 3001; changed.append(("the total's amount", order))
-        order = two; order.total?.currency = "EUR"; changed.append(("the total's currency", order))
+        let two = [SampleLine("Tee", "M", each: 1800), SampleLine("Cap", each: 1200)]
+        let base = Self.signed(.order(two, total: 3000))
+        func with(_ change: (inout [SampleLine]) -> Void) -> Commitment {
+            var lines = two
+            change(&lines)
+            return .order(lines, total: 3000)
+        }
+        let changed: [(String, Commitment)] = [
+            ("a name", with { $0[0].name = "Top" }), ("a size", with { $0[0].detail = "L" }), ("no size", with { $0[0].detail = nil }),
+            ("an empty size, apart from none", with { $0[1].detail = "" }), ("a quantity", with { $0[0].quantity = 2 }),
+            ("no quantity", with { $0[0].quantity = nil }), ("a unit price", with { $0[0].each = 1801 }), ("no unit price", with { $0[0].each = nil }),
+            ("a unit price of nothing", with { $0[0].each = 0 }), ("the lines' order", with { $0.reverse() }), ("a line fewer", with { $0.removeLast() }),
+            ("no total", .order(two)), ("the total's amount", .order(two, total: 3001)), ("the currency", .order(two, total: 3000, currency: "EUR")),
+        ]
         for (what, order) in changed {
             #expect(Self.signed(order) != base, "\(what) changes the bytes")
         }
-        // The kind, which a commitment keeps until A5, isn't signed: the facts carry all a sheet
-        // shows (milestone 9, A1).
-        order = two; order.kind = .booking
-        #expect(Self.signed(order) == base)
         // Lengths keep a line's parts apart: a byte moved from the name to the size changes it.
-        let one = Commitment.order([Commitment.Line(what: "Tee", detail: "M", quantity: 1)])
-        let shifted = Commitment.order([Commitment.Line(what: "Te", detail: "eM", quantity: 1)])
-        #expect(Self.signed(one) != Self.signed(shifted))
+        #expect(Self.signed(.order([SampleLine("Tee", "M")])) != Self.signed(.order([SampleLine("Te", "eM")])))
     }
 
-    /// A booking's and a message's parts are signed too (milestone 6 breadth): its time, place,
-    /// recipient and text, each changed or dropped alone. Dropping the time, the recipient or
-    /// the text from the signed bytes is a mutation these catch.
+    /// A booking's and a message's facts are signed too (milestone 6 breadth): its time, place,
+    /// recipient and text, each changed or dropped alone.
     @Test func everyPartOfABookingAndAMessageIsSigned() {
-        var changed: [(String, Commitment, Commitment)] = []
-        var booking = Self.booking
-        booking.when = DateInterval(start: Self.booking.when!.start.addingTimeInterval(60), duration: 30 * 60); changed.append(("a start", Self.booking, booking))
-        booking = Self.booking; booking.when = DateInterval(start: Self.booking.when!.start, duration: 31 * 60); changed.append(("an end", Self.booking, booking))
-        booking = Self.booking; booking.when = nil; changed.append(("no time", Self.booking, booking))
-        booking = Self.booking; booking.at = "Studio Quill"; changed.append(("a place", Self.booking, booking))
-        booking = Self.booking; booking.at = nil; changed.append(("no place", Self.booking, booking))
-        booking = Self.booking; booking.lines[0].what = "Colour"; changed.append(("a service", Self.booking, booking))
-        var message = Self.message
-        message.to = "Bryn"; changed.append(("a recipient", Self.message, message))
-        message = Self.message; message.to = nil; changed.append(("no recipient", Self.message, message))
-        message = Self.message; message.text = "Running later."; changed.append(("a text", Self.message, message))
-        message = Self.message; message.text = nil; changed.append(("no text", Self.message, message))
-        message = Self.message; message.text = ""; changed.append(("an empty text, apart from none", Self.message, message))
+        let start = Self.slot.start, end = Self.slot.end
+        let changed: [(String, Commitment, Commitment)] = [
+            ("a start", Self.booking, Self.booking.with("When", .window(from: start.addingTimeInterval(60), to: end, zone: "UTC"))),
+            ("an end", Self.booking, Self.booking.with("When", .window(from: start, to: end.addingTimeInterval(60), zone: "UTC"))),
+            ("no time", Self.booking, Self.booking.without("When")), ("a place", Self.booking, Self.booking.with("Where", .party("Studio Quill"))),
+            ("no place", Self.booking, Self.booking.without("Where")), ("a service", Self.booking, Self.booking.with("Service", .text("Colour"))),
+            ("a recipient", Self.message, Self.message.with("To", .party("Bryn"))), ("no recipient", Self.message, Self.message.without("To")),
+            ("a text", Self.message, Self.message.with("Text", .text("Running later."))), ("no text", Self.message, Self.message.without("Text")),
+            ("an empty text, apart from none", Self.message, Self.message.with("Text", .text(""))),
+        ]
         for (what, base, commitment) in changed {
-            #expect(Self.signed(commitment) != Self.signed(base), "\(what) changes the bytes")
+            #expect(commitment != base && Self.signed(commitment) != Self.signed(base), "\(what) changes the bytes")
         }
         // Lengths keep the parts apart: a byte moved from the recipient to the text changes it.
-        let one = Commitment(kind: .message, to: "Ash", text: "Hi")
-        let shifted = Commitment(kind: .message, to: "As", text: "hHi")
-        #expect(Self.signed(one) != Self.signed(shifted))
+        #expect(Self.signed(.message(to: "Ash", "Hi")) != Self.signed(.message(to: "As", "hHi")))
     }
 
     /// The commitment's bytes, from its site to what it makes: the signed bytes without their
@@ -209,22 +188,12 @@ struct ReleaseProofTests {
         facts.reduce(into: Data([0, 0, 0, UInt8(facts.count)])) { $0 += $1.canonicalBytes }
     }
 
-    /// A booking made by its kind is its facts: its service and price each as a group, its time
-    /// as a window in UTC (a part's time had no zone), where, and its total; a message's, its
-    /// recipient and its words, entered.
+    /// A booking and a message are signed as their facts, in order, with no site, no action and
+    /// nothing made.
     @Test func aBookingsAndAMessagesFacts() {
-        let haircut = [
-            Fact("Service", .text("Haircut"), origin: .chosen, group: 1),
-            Fact("Price each", .money(Money(minorUnits: 4000, currency: "USD")), origin: .site, group: 1),
-            Fact("When", .window(from: Date(timeIntervalSince1970: 1_796_893_200), to: Date(timeIntervalSince1970: 1_796_895_000), zone: "UTC"), origin: .chosen),
-            Fact("Where", .party("Studio Fennick"), origin: .site),
-            Fact("Total", .money(Money(minorUnits: 4000, currency: "USD")), origin: .site),
-        ]
-        #expect(Self.booking.facts == haircut)
-        #expect(Self.tail(Self.booking) == Data([0, 0]) + Self.facts(haircut) + [0, 0, 0, 0])
-        let late = [Fact("To", .party("Ash"), origin: .chosen), Fact("Text", .text("Running late."), origin: .entered)]
-        #expect(Self.message.facts == late)
-        #expect(Self.tail(Self.message) == Data([0, 0]) + Self.facts(late) + [0, 0, 0, 0])
+        for commitment in [Self.booking, Self.message] {
+            #expect(Self.tail(commitment) == Data([0, 0]) + Self.facts(commitment.facts) + [0, 0, 0, 0])
+        }
     }
 
     /// One fact of each of the 13 types, alone in a commitment: signed as its canonical bytes,
@@ -258,7 +227,7 @@ struct ReleaseProofTests {
     /// Every part of a commitment of facts is signed: each fact's label, group, origin, type and
     /// value, changed alone; the facts' order and count; the site and the action, there or not,
     /// empty apart from none; what's made, its label, id, order and count. A test per mutation,
-    /// each changing that alone. The kind, kept until A5, isn't signed.
+    /// each changing that alone.
     @Test func everyPartOfACommitmentOfFactsIsSigned() {
         let at = Date(timeIntervalSince1970: 1_797_613_200)
         let facts = [
@@ -301,7 +270,6 @@ struct ReleaseProofTests {
         for (what, commitment) in changed {
             #expect(Self.signed(commitment) != Self.signed(base), "\(what) changes the bytes")
         }
-        #expect(Self.signed(with { $0.kind = .order }) == Self.signed(base), "the kind isn't signed")
         // Lengths keep the parts apart: a byte moved from the site to the action, from a label to
         // its words, or from a made thing's label to its fact, changes them.
         #expect(Self.signed(with { $0.site = "Quillmoor AuctionsP"; $0.action = "lace bid" }) != Self.signed(base))

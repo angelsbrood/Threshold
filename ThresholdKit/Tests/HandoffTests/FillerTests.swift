@@ -1,3 +1,4 @@
+import CommitmentSamples
 import CryptoKit
 import Fields
 import Foundation
@@ -273,8 +274,7 @@ struct FillerTests {
     @Test func aCartChangedAfterTheApprovalStopsTheHandoffBeforeAnythingIsFilled() async throws {
         let keeping = Keeping()
         let page = FakePage()
-        let socks = Commitment.Line(what: "Wool socks", detail: "M", quantity: 1)
-        let changed = Commitment.order(Commitment.shirt.lines + [socks], total: Commitment.Total(minorUnits: 3000, currency: "USD"))
+        let changed = Commitment.order([SampleLine("Plain white t-shirt", "M", each: 1800), SampleLine("Wool socks", "M")], total: 3000)
         var framed = 0
         let (filler, log) = try filler(keeping, localFrame: { _ in
             framed += 1
@@ -284,7 +284,7 @@ struct FillerTests {
 
         #expect(outcome == .refused(.commitmentChanged(changed)))
         #expect(Filler.Refusal.commitmentChanged(changed).description
-                == "the site's record isn't the one approved: it holds Plain white t-shirt M ×1, Wool socks M ×1, total $30.00")
+                == "the site's record isn't the one approved: it holds Item: Plain white t-shirt, Detail: M, Quantity: 1, Price each: $18.00, Item: Wool socks, Detail: M, Quantity: 1, Total: $30.00")
         #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed && framed == 0)
         #expect(keeping.stub.approvals.count == 1 && keeping.last?.isCleared == true)
         let entries = log.entries
@@ -297,8 +297,8 @@ struct FillerTests {
     /// its being empty.
     @Test(arguments: [
         Commitment.shirtInL,
-        Commitment.order(Commitment.shirt.lines, total: Commitment.Total(minorUnits: 2000, currency: "USD")),
-        Commitment.order([], total: Commitment.Total(minorUnits: 0, currency: "USD")),
+        Commitment.order([SampleLine("Plain white t-shirt", "M", each: 1800)], total: 2000),
+        Commitment.order([], total: 0),
     ])
     func anyChangeToTheCartIsRefused(_ held: Commitment) async throws {
         let page = FakePage()
@@ -308,8 +308,7 @@ struct FillerTests {
     }
 
     @Test func anEmptyCartReadsAsNothing() {
-        let empty = Commitment.order([], total: Commitment.Total(minorUnits: 0, currency: "USD"))
-        #expect(Filler.Refusal.commitmentChanged(empty).description == "the site's record isn't the one approved: it holds nothing")
+        #expect(Filler.Refusal.commitmentChanged(.order([], total: 0)).description == "the site's record isn't the one approved: it holds nothing")
     }
 
     @Test func aHoldThatFailsStopsWithNothingFilledAndTheReleaseCleared() async throws {
@@ -702,9 +701,8 @@ struct FillerTests {
 
     // MARK: - Each kind's fill (milestone 6 breadth, item 4)
 
-    nonisolated static let haircut = Commitment(kind: .booking, lines: [Commitment.Line(what: "Haircut", detail: "30 minutes")],
-                                                when: DateInterval(start: clock, duration: 1800), at: "Studio Fennick", total: Commitment.Total(minorUnits: 4000, currency: "USD"))
-    nonisolated static let late = Commitment(kind: .message, to: "Ash Morrow", text: "Running ten minutes late, save me a seat.")
+    nonisolated static let haircut = Commitment.booking("Haircut", "30 minutes", when: DateInterval(start: clock, duration: 1800), at: "Studio Fennick", total: 4000)
+    nonisolated static let late = Commitment.message(to: "Ash Morrow", "Running ten minutes late, save me a seat.")
 
     /// A filler for `commitment` on a site whose spec asks for `asked` (milestone 9, A5: the fill
     /// set is the site's, by group, never a kind's).
@@ -772,13 +770,7 @@ struct FillerTests {
 
     // MARK: - A visit's own content (milestone 8, C5)
 
-    nonisolated static let visit = Commitment(kind: .visit, parts: [
-        Commitment.Part(Commitment.Role.line, .line(Commitment.Line(what: "New concern or symptom", detail: "30 minutes"))),
-        Commitment.Part(Commitment.Role.subject, .text("Dr. Ada Quillfeather")),
-        Commitment.Part(Commitment.Role.focus, .text("Headaches and migraine")),
-        Commitment.Part(Commitment.Role.when, .time(DateInterval(start: clock, duration: 1800))),
-        Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
-    ])
+    nonisolated static let visit = Commitment.visit(focus: "Headaches and migraine", when: DateInterval(start: clock, duration: 1800))
 
     nonisolated static let visitForm = PageForm(handle: "visit-form", controls: [
         FormControl(id: "v-tel", type: "tel", autocomplete: "tel", required: true),
@@ -840,7 +832,7 @@ struct FillerTests {
         #expect(!AuthorizationRequest(endpoint: Self.endpoint, fields: [], commitment: Self.late).asksOnlyForApproval)
         #expect(!AuthorizationRequest(endpoint: Self.endpoint, fields: [], commitment: .shirt).asksOnlyForApproval)
         #expect(!AuthorizationRequest(endpoint: Self.endpoint, fields: [], commitment: Self.haircut).asksOnlyForApproval)
-        #expect(!AuthorizationRequest(endpoint: Self.endpoint, fields: [], commitment: Commitment(kind: .message, to: "Ash Morrow", text: " "), approvalOnly: true).asksOnlyForApproval)
+        #expect(!AuthorizationRequest(endpoint: Self.endpoint, fields: [], commitment: .message(to: "Ash Morrow", " "), approvalOnly: true).asksOnlyForApproval)
         #expect(!AuthorizationRequest(endpoint: Self.endpoint, fields: [], approvalOnly: true).asksOnlyForApproval)
         #expect(!AuthorizationRequest(endpoint: Self.endpoint, fields: [.name], commitment: Self.late, approvalOnly: true).asksOnlyForApproval)
         await #expect(throws: AuthorizationError.emptyRequest) {

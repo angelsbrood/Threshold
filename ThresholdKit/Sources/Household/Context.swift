@@ -178,7 +178,7 @@ public struct DrawQuestion: Sendable, Equatable, Codable {
     public var contradictions: [[UUID]]
     /// The autocomplete fields the routed site's record will ask for (milestone 9, A1, dialect
     /// 5), so the phone words which profile to use by what it'll give: an address, a card,
-    /// contact details (`ProfileDetails(fields:)`). Field names, never a value. Nil when the Mac
+    /// contact details. Field names, never a value. Nil when the Mac
     /// doesn't know them, which reads as the shop's.
     public var fields: [AutofillField]?
     /// The routed site's name, when the Mac knows it (dialect 5). Nil otherwise.

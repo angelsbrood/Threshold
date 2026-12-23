@@ -30,7 +30,7 @@ public struct BriefItem: SetItem, Equatable {
     public var paraphraseOf: String?
     /// What the task commits to (milestone 6 breadth, item 6): nil for an order, as milestone 5's
     /// tasks; a booking or a message, written in its own register and ending at its own page.
-    public var commitment: Commitment.Kind?
+    public var commitment: FrozenFamily?
 
     enum CodingKeys: String, CodingKey {
         case id, split, template, source, tier, kind, task, needs, facts, count, oracle, paraphraseOf, commitment
@@ -68,10 +68,10 @@ public struct BriefItem: SetItem, Equatable {
 
     /// Whether the task commits to something, so its brief says how many (`BriefWriting`): not an
     /// answer.
-    public var commits: Bool { (commitment ?? .order).descriptor?.commits ?? true }
+    public var commits: Bool { (commitment ?? .order).commits }
 
     public init(id: String, split: Split, template: String, source: String, tier: String? = nil, kind: String, task: String, needs: [String],
-                facts: [IdentifyingFact], count: Int?, oracle: String? = nil, paraphraseOf: String? = nil, commitment: Commitment.Kind? = nil) {
+                facts: [IdentifyingFact], count: Int?, oracle: String? = nil, paraphraseOf: String? = nil, commitment: FrozenFamily? = nil) {
         self.id = id
         self.split = split
         self.template = template

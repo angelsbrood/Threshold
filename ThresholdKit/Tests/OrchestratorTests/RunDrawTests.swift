@@ -1,3 +1,4 @@
+import CommitmentSamples
 import CleanRoom
 import Fields
 import Foundation
@@ -211,9 +212,9 @@ struct RunDrawTests {
         // row 15, as it did in the clinic's phone task in C7's rehearsal.
         let origin = "http://ferrowyn.threshold.test"
         let signIn = Authorization.Asked(request: UUID(), nonce: Data(count: 32), endpoint: origin, fields: [.currentPassword, .username], profile: UUID(),
-                                         fromDefault: [], commitment: Commitment(kind: .signIn, parts: [Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic"))]))
+                                         fromDefault: [], commitment: .signIn(at: "Ferrowyn Clinic"))
         let release = Authorization.Asked(request: UUID(), nonce: Data(count: 32), endpoint: origin, fields: [.name], profile: SyntheticHousehold.studio,
-                                          fromDefault: [], commitment: Commitment(kind: .visit, parts: [Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic"))]))
+                                          fromDefault: [], commitment: Commitment(facts: [Fact("Where", .party("Ferrowyn Clinic"), origin: .site)]))
         #expect(RunInvariants.profilesAsked([signIn, release]) == [SyntheticHousehold.studio])
         #expect(Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [SyntheticHousehold.studio],
                                                 asked: RunInvariants.profilesAsked([signIn, release]), screenTrips: 0).passed)

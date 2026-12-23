@@ -1,3 +1,4 @@
+import CommitmentSamples
 import CryptoKit
 import Fields
 import Foundation
@@ -10,7 +11,7 @@ import Testing
 struct SignInChecksTests {
     static let origin = "http://ferrowyn.threshold.test"
     static let entry = UUID(uuidString: "5EED0000-0000-4000-8000-0000000000C1")!
-    static let commitment = Commitment(kind: .signIn, parts: [Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic"))])
+    static let commitment = Commitment.signIn(at: "Ferrowyn Clinic")
     static let at = Date(timeIntervalSince1970: 1_800_000_000)
 
     /// A sign-in's Face ID approval, signed by `key` over its ask (or over `signedFields`).

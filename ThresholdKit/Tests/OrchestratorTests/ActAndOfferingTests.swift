@@ -377,14 +377,13 @@ struct ActAndOfferingTests {
 }
 
 extension RunJudgmentTests {
-    @Test("At the signal (milestone 9, B4), on ardvane's own shape (its kit kind, the held facts in no line): the routed site's record names the item chosen, so a page holding another form, which nothing decided names, stops; without the record it went on")
+    @Test("At the signal (milestone 9, B4), on ardvane's own shape (the held facts in no line): the routed site's record names the item chosen, so a page holding another form, which nothing decided names, stops; without the record it went on")
     func theItemChosenAtTheSignal() async throws {
         let out = try folder()
         let frames = try frames(out)
         let ardvane = try ActAndOfferingTests.site("ardvane-coast-rail")
-        let kind = try #require(Commitment.Kind(kit: ardvane))
         #expect(ActAndOfferingTests.form.allSatisfy { $0.group == nil }, "no order's line: the line rule has nothing to hold")
-        let signal = Self.threshold(Commitment(kind: kind, facts: ActAndOfferingTests.form))
+        let signal = Self.threshold(Commitment(facts: ActAndOfferingTests.form))
         for (site, expected) in [(ardvane as KitSpec?, RunJudgment.Decision.stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold))),
                                  (nil, .goOn)] {
             let judging = try makeJudgment(Fixed(Self.judgment(.ready)), brief: Brief(text: Self.fixture.text, count: nil), in: out)

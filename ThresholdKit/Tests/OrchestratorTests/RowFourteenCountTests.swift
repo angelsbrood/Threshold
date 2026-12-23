@@ -50,7 +50,7 @@ extension RunJudgmentTests {
         // At the signal: the rule pairs the decided count with the held one, one request.
         judging.rule = RunRule(decided: [DecidedFact("Tickets", .equal, [.count(2)], source: .ask)], needed: [0], pairer: pairer)
         let run = report(out)
-        let signal = Self.threshold(Commitment(kind: .booking, facts: [Fact("Tickets", .count(2), origin: .chosen)]))
+        let signal = Self.threshold(Commitment(facts: [Fact("Tickets", .count(2), origin: .chosen)]))
         let decision = await judging.atSignal(run, screen: Still(Self.png()), frames: try frames(out), step: 5, signal: signal, settle: .zero)
         judging.close()
         #expect(decision == .goOn, "\(run.report)")

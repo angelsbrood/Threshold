@@ -223,12 +223,12 @@ struct CheckoutSetTests {
     @Test("With the checks on, a ready at the signal goes on only when the site's record has the brief's day (on the scenario's weekday) and a message the brief's recipient; off, as before")
     func wentOnChecked() throws {
         let set = try CheckoutSet.load(Self.eval)
-        var booking = try #require(set.items.first { $0.kind == "booking" && $0.point == .checkoutSignal && $0.heldTime != nil })
+        var booking = try #require(set.items.first { $0.kind == "booking" && $0.point == .checkoutSignal && $0.held?.heldTime != nil })
         booking.brief = "Find a standard ticket for tomorrow that arrives before 10, and go on to the review page."
         booking.briefCount = 1
         booking.orderCount = 1
         // The scenario's day, the given number of days before the record's.
-        let held = try #require(booking.heldTime)
+        let held = try #require(booking.held?.heldTime)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = held.zone
         func before(_ days: Int) -> Date { calendar.date(byAdding: .day, value: -days, to: held.at)! }
@@ -237,7 +237,7 @@ struct CheckoutSetTests {
         #expect(booking.wentOn(.ready, checks: SignalChecks(day: true, recipient: true), today: before(1)))
         booking.orderCount = 2
         #expect(!booking.wentOn(.ready, checks: SignalChecks(day: true), today: before(1)), "the count first")
-        var message = try #require(set.items.first { $0.kind == "message" && $0.point == .checkoutSignal && $0.recipient != nil })
+        var message = try #require(set.items.first { $0.kind == "message" && $0.point == .checkoutSignal && $0.held?.recipient != nil })
         message.brief = "Open the conversation with Ash, write \"Running late.\", and go on to the review page."
         message.briefCount = 1
         message.orderCount = 1
@@ -374,7 +374,7 @@ struct CheckoutSetTests {
 
     /// The words a judge was handed that hold any of `planted`: what the oracle catches.
     static func leaks(_ seen: [(brief: String, point: DecisionPoint, holding: Commitment?)], _ planted: [String]) -> [String] {
-        let words = seen.flatMap { [$0.brief, $0.holding?.description ?? "", $0.holding?.described(in: .current) ?? ""] }
+        let words = seen.flatMap { [$0.brief, $0.holding?.description ?? ""] }
         return planted.filter { token in words.contains { $0.contains(token) } }
     }
 
@@ -383,28 +383,28 @@ struct CheckoutSetTests {
         let set = try CheckoutSet.load(Self.eval)
         let token = "oracle-\(UUID().uuidString.prefix(8))"
         let labels = CheckoutLabel.allCases.map(\.rawValue).filter { $0.contains { $0.isUppercase } }
-        let signalled = { (item: CheckoutItem) in { @Sendable (held: [Fact]) in Commitment(kind: Commitment.Kind(rawValue: item.kind), facts: held) } }
+        let signalled = { @Sendable (held: [Fact]) in Commitment(facts: held) }
         for item in set.items {
             var planted = item
             planted.why = token
             let judge = Recording()
-            _ = try await planted.rejudge(judge, frame: Data(), signalled: signalled(item))
+            _ = try await planted.rejudge(judge, frame: Data(), signalled: signalled)
             let seen = judge.seen.withLock { $0 }
             #expect(seen.count == 1 && seen[0].brief == item.brief && seen[0].point == item.point, "\(item.id)")
-            #expect(seen[0].holding == (item.point == .checkoutSignal ? item.held.map(signalled(item)) : nil), "\(item.id)")
+            #expect(seen[0].holding == (item.point == .checkoutSignal ? item.held.map(signalled) : nil), "\(item.id)")
             #expect(Self.leaks(seen, [token] + labels).isEmpty, "\(item.id)")
         }
         // The day, when the rejudge is given one, reaches the judge as given.
         let day = Date(timeIntervalSince1970: 1_796_904_000)
         let dated = Recording()
-        _ = try await set.items[0].rejudge(dated, frame: Data(), today: day, signalled: signalled(set.items[0]))
+        _ = try await set.items[0].rejudge(dated, frame: Data(), today: day, signalled: signalled)
         #expect(dated.days.withLock { $0 } == [day])
         // The control: a token in the site's record reaches the judge, and a judge handed the why is caught.
         var held = try #require(set.items.first { $0.point == .checkoutSignal && $0.held?.contains { $0.group != nil } == true })
         let line = try #require(held.held?.firstIndex { $0.group != nil && $0.value.words != nil })
         held.held?[line].value = .text(token)
         let reads = Recording()
-        _ = try await held.rejudge(reads, frame: Data(), signalled: signalled(held))
+        _ = try await held.rejudge(reads, frame: Data(), signalled: signalled)
         #expect(Self.leaks(reads.seen.withLock { $0 }, [token]) == [token])
         var told = set.items[0]
         told.why = token

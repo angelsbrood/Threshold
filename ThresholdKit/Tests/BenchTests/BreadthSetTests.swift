@@ -310,7 +310,7 @@ struct BriefKindTests {
             case .booking?: #expect(item.count == nil && item.needs.count == 3 && item.commits, "\(item.id)")
             case .message?: #expect(item.count == nil && item.needs.count == 2 && item.commits, "\(item.id)")
             case .order?: Issue.record("\(item.id): an order's family declares no commitment")
-            case let other?: Issue.record("\(item.id): milestone 6's set holds no \(other.article)")
+            case .answer?: Issue.record("\(item.id): milestone 6's set holds no answer")
             }
         }
     }

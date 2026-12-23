@@ -313,7 +313,7 @@ public struct Footprint: Sendable, Equatable, Codable {
     public var roomErased: Bool
     /// Every one of the run's checks passed.
     public var checksPassed: Bool
-    /// What the task found out, for a kind that commits to nothing (milestone 7, B4): typed rows
+    /// What the task found out, on a site that commits to nothing (milestone 7, B4): facts
     /// from the endpoint's records, never a model's words or a page's text. Nil otherwise.
     public var answer: Answer? {
         didSet { agents = Self.sharingBriefs(agents, budget: Self.briefRoom(beside: answer)) }

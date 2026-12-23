@@ -10,7 +10,7 @@ public enum DisclosureClass: String, Codable, Sendable, CaseIterable, Comparable
     case identity
     /// Payment fields.
     case payment
-    /// What the task committed to, by its kind.
+    /// What the task committed to, by the site's name for the act.
     case commitment
     /// What was looked at on the way: the frames an agent was sent, and the pages a host served,
     /// in any room, but the order's own (its products' own pages and the checkout path through

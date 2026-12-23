@@ -270,7 +270,7 @@ final class NeedsEval: EvalReport {
             let read = households[scenario.file.household]!
             let household = ScenarioHousehold(scenario.file, household: read.file, never: read.never, domains: read.domains)
             let family = try GroundFamily.kit(scenario.file.site, expect: scenario.ask.expects, variant: scenario.ask.variant)
-            var line = Line(id: scenario.id, kind: family.kind.rawValue)
+            var line = Line(id: scenario.id, kind: scenario.stratum)
             do {
                 if let before = earlier?.lines[scenario.id] {
                     line = before

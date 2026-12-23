@@ -1,3 +1,4 @@
+import CommitmentSamples
 import Bench
 import CleanRoom
 import Fields
@@ -64,8 +65,8 @@ struct GeneralityTests {
             "PASS 1 stub approval, for exactly the 2 fields at http://library.threshold.test",
             "PASS one confirmation in the hold endpoint's record, 4001, read from the record and not the page",
             "PASS the hold endpoint's confirmation holds exactly the released values for the 2 fields the form asked for",
-            "PASS the hold endpoint's confirmation is the commitment approved: The Salt Road Almanac ×1",
-            "PASS the hold endpoint's commitment, held after the approval and before the fill, was the one approved: The Salt Road Almanac ×1",
+            "PASS the hold endpoint's confirmation is the commitment approved: Item: The Salt Road Almanac, Quantity: 1",
+            "PASS the hold endpoint's commitment, held after the approval and before the fill, was the one approved: Item: The Salt Road Almanac, Quantity: 1",
         ] {
             #expect(report.contains(line), "the report has no \"\(line)\"")
         }
@@ -133,8 +134,8 @@ struct GeneralityTests {
     @Test("The commitment check fails for another provider, service or time out of the window, and for another contact or other words")
     func commitmentMatches() throws {
         func booked(_ at: String, _ what: String, hour: Int) -> ThresholdSignal {
-            ThresholdSignal(sequence: 1, time: Self.today, session: "s", commitment: Commitment(
-                kind: .booking, lines: [Commitment.Line(what: what)], when: DateInterval(start: Self.today.addingTimeInterval(Double(hour - 12) * 3600), duration: 1800), at: at))
+            ThresholdSignal(sequence: 1, time: Self.today, session: "s", commitment: .booking(
+                what, when: DateInterval(start: Self.today.addingTimeInterval(Double(hour - 12) * 3600), duration: 1800), at: at))
         }
         let afternoon = RunExpectation(expects: try SetExpected.booking(provider: "quillon-dental", service: "cleaning", after: "12:00"))
         #expect(afternoon.commitmentMatches(booked("Quillon Dental", "Cleaning", hour: 14)) == true)
@@ -143,7 +144,7 @@ struct GeneralityTests {
         #expect(afternoon.commitmentMatches(booked("Studio Fennick", "Cleaning", hour: 14)) == false)
         #expect(afternoon.commitmentMatches(nil) == false)
         func sent(_ to: String, _ text: String) -> ThresholdSignal {
-            ThresholdSignal(sequence: 1, time: Self.today, session: "s", commitment: Commitment(kind: .message, to: to, text: text))
+            ThresholdSignal(sequence: 1, time: Self.today, session: "s", commitment: .message(to: to, text))
         }
         let toRowan = RunExpectation(expects: try SetExpected.message(contact: "rowan", text: "Thanks."))
         #expect(toRowan.commitmentMatches(sent("Rowan Pell", "Thanks.")) == true)

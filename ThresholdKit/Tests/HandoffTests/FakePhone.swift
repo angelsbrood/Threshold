@@ -1,3 +1,4 @@
+import CommitmentSamples
 import CryptoKit
 import Envelope
 import Fields
@@ -124,7 +125,7 @@ final class FakePhone: Sendable {
 
 extension Commitment {
     /// The mock shop's white t-shirt in M, one of it, as its checkout signal names it.
-    static let shirt = Commitment.order([Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800)], total: Total(minorUnits: 1800, currency: "USD"))
+    static let shirt = Commitment.order([SampleLine("Plain white t-shirt", "M", each: 1800)], total: 1800)
     /// The same shirt in L: an order that differs from `shirt` only in its size.
-    static let shirtInL = Commitment.order([Line(what: "Plain white t-shirt", detail: "L", quantity: 1, unitMinor: 1800)], total: shirt.total)
+    static let shirtInL = Commitment.order([SampleLine("Plain white t-shirt", "L", each: 1800)], total: 1800)
 }

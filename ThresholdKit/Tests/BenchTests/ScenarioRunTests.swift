@@ -98,8 +98,8 @@ struct ScenarioRunTests {
         #expect(!score(signIn, .stepLimit).success && !score(signIn, .completed).success)
         // An answer: the item and its fact, under its label.
         let bill = Self.scenario("bill-answers-a1")
-        let right = Answer(kind: .answer, host: bill.file.site.host, subject: "Direct debit",
-                           rows: [TypedRow(label: "Payment day", value: "The 1st of each month, or a day you choose")])
+        let right = Answer(host: bill.file.site.host, subject: "Direct debit",
+                           facts: [Fact("Payment day", .text("The 1st of each month, or a day you choose"), origin: .site)])
         #expect(score(bill, .answered, answer: right).success)
         var wrong = right
         wrong.facts = [Fact("Payment day", .text("The 15th"), origin: .site)]

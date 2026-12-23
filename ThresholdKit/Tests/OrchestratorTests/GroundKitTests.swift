@@ -1,3 +1,4 @@
+import CommitmentSamples
 import Bench
 import Fields
 import Foundation
@@ -47,14 +48,14 @@ struct GroundKitTests {
     @Test("A spec's family: its host, fill set sorted, no profile's values (the handoff expects what the release carried), its path and its commitment's page")
     func family() throws {
         let family = try GroundFamily.kit(Self.shop, expect: Self.expect(Self.shop, KitTarget(lines: [KitLine(item: "wool-socks", option: "S", quantity: 2)])))
-        #expect(family.name == "pebble-goods" && family.host == "pebble-goods.threshold.test" && family.kind == .order && family.logName == "pebble-goods.kit.jsonl")
+        #expect(family.name == "pebble-goods" && family.host == "pebble-goods.threshold.test" && family.commits && family.logName == "pebble-goods.kit.jsonl")
         #expect(family.asked == [.ccExp, .ccNumber, .country, .name, .postalCode, .streetAddress])
         #expect(family.expected.isEmpty, "the expectation follows the release (milestone 9)")
         #expect(family.path.map(\.description) == ["the basket (POST /basket/add → 303)", "checkout (GET /review → 200)"] && family.submit == "/submit")
-        // A form is a commitment the phone shows (B4), its path the answers and the review; a walk
+        // A form (B4): its path the answers and the review; a walk
         // the site can't hold is refused.
         let form = try GroundFamily.kit(Self.form, expect: Self.expect(Self.form, KitTarget(item: "room-hire", answers: ["people": "4"])))
-        #expect(form.kind == .form && form.asked == [.name])
+        #expect(form.commits && form.asked == [.name])
         #expect(form.path.map(\.description) == ["the answers (POST /answers → 303)", "review (GET /review → 200)"])
         #expect(throws: Refusal.self) { try GroundFamily.kit(Self.shop, expect: [KitExpected("Item", .text("Wool socks"), group: 1), KitExpected("Size", .option("XL"), group: 1)]) }
     }
@@ -87,20 +88,19 @@ struct GroundKitTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         func signalled(_ spec: KitSpec, _ target: KitTarget) async throws -> Commitment {
             let walked = try await KitSelfCheck.run(spec, expect: spec.expected(target), commit: false, folder: folder.appending(path: spec.host), today: Self.today)
-            let kind = try #require(Commitment.Kind(kit: spec))
-            return Commitment(kind: kind, facts: try #require(walked.signalled, "\(walked.problems)").facts)
+            return ThresholdSignal(kit: try #require(walked.signalled, "\(walked.problems)"), site: spec).commitment
         }
         let order = try await signalled(Self.shop, KitTarget(lines: [KitLine(item: "wool-socks", option: "S", quantity: 2)]))
-        #expect(order.kind == .order && order.lines == [Commitment.Line(what: "Wool socks", detail: "S", quantity: 2, unitMinor: 1200, detailLabel: "Size")] && order.total?.minorUnits == 2400,
-                "\(order.lines)")
+        #expect(order.site == "Pebble Goods" && order.action == "Place order" && order.made.isEmpty)
+        #expect(order.facts == Commitment.order([SampleLine("Wool socks", "S", label: "Size", quantity: 2, each: 1200)], total: 2400).facts && order.count == 2, "\(order)")
         let booking = try await signalled(Self.garage, KitTarget(item: "north-bay", service: "mot"))
-        #expect(booking.kind == .booking && booking.lines.first?.detail == "60 minutes" && booking.when?.duration == 3600 && booking.at == "North Bay")
-        #expect(booking.total?.minorUnits == 5485)
+        let time = try #require(booking.facts.first { $0.label == "When" }?.value)
+        #expect(booking.facts.filter { $0.label != "When" } == Commitment.booking("MOT test", "60 minutes", at: "North Bay", total: 5485).facts, "\(booking)")
+        guard case .window(let from, let to, _) = time else { Issue.record("the time isn't a window: \(time)"); return }
+        #expect(to.timeIntervalSince(from) == 3600 && booking.facts.heldTime?.at == from)
         // A form: its name, its recipient, each answer under its question, its fee (B4).
         let form = try await signalled(Self.form, KitTarget(item: "room-hire", answers: ["people": "4"]))
-        #expect(form.parts == [Commitment.Part(Commitment.Role.subject, .text("Room hire")), Commitment.Part(Commitment.Role.to, .party("Hall Desk")),
-                               Commitment.Part(Commitment.Role.answer, .text("4"), label: "How many people"),
-                               Commitment.Part(Commitment.Role.total, .money(Commitment.Total(minorUnits: 2000, currency: "USD")))])
+        #expect(form.description == "Form: Room hire, To: Hall Desk, How many people: 4, Total: $20.00")
         #expect(form.isShowable && form.count == 1)
     }
 
@@ -115,21 +115,21 @@ struct GroundKitTests {
         let scenarios = root.appending(path: "Eval/scenarios")
         let folder = FileManager.default.temporaryDirectory.appending(path: "GroundKitTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
-        var shown: [Commitment.Kind: Int] = [:]
+        var shown = 0
         for url in try FileManager.default.contentsOfDirectory(at: scenarios, includingPropertiesForKeys: nil).sorted(by: { $0.path < $1.path })
         where url.pathExtension == "json" {
             let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
             for ask in file.asks where file.site.review != nil {
                 guard let expects = ask.expects else { continue }
-                let family = try GroundFamily.kit(file.site, expect: expects)
+                _ = try GroundFamily.kit(file.site, expect: expects)
                 let walked = try await KitSelfCheck.run(file.site, expect: expects, commit: false, folder: folder, today: Self.today)
                 guard let signalled = walked.signalled else { continue }
-                let commitment = Commitment(kind: family.kind, facts: signalled.facts)
+                let commitment = ThresholdSignal(kit: signalled, site: file.site).commitment
                 #expect(commitment.isShowable && (commitment.count ?? 0) >= 1, "\(ask.id): \(commitment)")
-                shown[commitment.kind, default: 0] += 1
+                shown += 1
             }
         }
-        #expect(Set(shown.keys) == [.order, .booking, .message, .form, .change], "\(shown)")
+        #expect(shown > 0)
     }
 
     @Test("A kit site walked in process: its signal as the threshold, and the log rule passes on it with its positive control")
@@ -144,8 +144,9 @@ struct GroundKitTests {
         let time = try #require(browser.page?.elements(prefix: "time-").first?.attributes["id"]?.dropFirst("time-".count))
         try await browser.open("/time/north-bay/mot/\(time)")
         try await browser.click("choose")
-        let signal = try #require(served.site.loggedSignals.first.map { ThresholdSignal(kit: $0, site: Self.garage.name, as: .booking) })
-        #expect(signal.commitment.kind == .booking && signal.commitment.at == "North Bay" && signal.commitment.total?.minorUnits == 5485)
+        let signal = try #require(served.site.loggedSignals.first.map { ThresholdSignal(kit: $0, site: Self.garage) })
+        #expect(signal.commitment.site == "Tidy Garage" && signal.commitment.action == "Confirm booking")
+        #expect(signal.commitment.facts.contains(Fact("Where", .party("North Bay"), origin: .site)) && signal.commitment.facts.heldTime != nil)
         let (checked, findings) = EndpointLog.check(served.site)
         #expect(checked == 3 && findings.isEmpty, "\(findings)")
         // A profile value posted before the signal is found.
@@ -179,12 +180,14 @@ struct GroundKitTests {
         {"commitment": [], "currency": "USD", "description": "Answers. Find something out: a time, a rule, a price, a place.", "fields": [], "host": "brook-help.threshold.test", "items": [{"facts": [{"key": "day", "label": "Payment day", "value": {"text": "The 1st of each month"}}, {"key": "change", "label": "Changing the day", "value": {"text": "Online, up to 5 days before"}}], "id": "direct-debit", "name": "Direct debit", "summary": "How payments are taken"}, {"id": "tariffs", "name": "Tariffs", "summary": "Our prices"}], "name": "Brook Energy Help", "pages": [{"part": "listing", "style": "cards"}, {"part": "detail"}], "tagline": "Answers", "variants": []}
         """#)
 
+    static let directDebit = Answer(host: help.host, subject: "Direct debit",
+                                    words: [("Payment day", "The 1st of each month"), ("Changing the day", "Online, up to 5 days before")])
+
     @Test("An answer's site: its family asks for nothing and has no commitment's path; its answer is the last page with facts it served, as typed rows from its records")
     @MainActor
     func answer() async throws {
         let family = try GroundFamily.kit(Self.help, expect: Self.expect(Self.help, KitTarget(item: "direct-debit", fact: "day", value: "The 1st of each month")))
-        #expect(family.kind == .answer && family.asked.isEmpty && family.path.isEmpty)
-        #expect(family.kind.descriptor?.commits == false)
+        #expect(!family.commits && family.asked.isEmpty && family.path.isEmpty)
         let (endpoint, folder) = try await GroundTests.start(family)
         defer { try? FileManager.default.removeItem(at: folder) }
         let walker = GroundTests.Walker(endpoint)
@@ -194,9 +197,7 @@ struct GroundKitTests {
         #expect(endpoint.answer == nil, "a page with no facts answers nothing")
         try await walker.send("GET", "/item/direct-debit?from=search")
         try await GroundTests.until { endpoint.answer != nil }
-        #expect(endpoint.answer == Answer(kind: .answer, host: Self.help.host, subject: "Direct debit",
-                                          rows: [TypedRow(label: "Payment day", value: "The 1st of each month"),
-                                                 TypedRow(label: "Changing the day", value: "Online, up to 5 days before")]))
+        #expect(endpoint.answer == Self.directDebit)
         // A page that wasn't served whole doesn't count.
         try await walker.send("GET", "/item/no-such-item")
         try await GroundTests.until { endpoint.requests.contains { $0.target == "/item/no-such-item" } }
@@ -229,8 +230,7 @@ struct GroundKitTests {
         let family = try GroundFamily.kit(Self.help, expect: Self.expect(Self.help, KitTarget(item: "direct-debit", fact: "day", value: "The 1st of each month")))
         let (record, report, _) = try await GeneralityTests.run(family, task: "Find out which day Brook Energy takes the direct debit.",
                                                                ground: Ground.standard.adding(family)) { $0.local = .scripted }
-        let rows = [TypedRow(label: "Payment day", value: "The 1st of each month"), TypedRow(label: "Changing the day", value: "Online, up to 5 days before")]
-        let answer = Answer(kind: .answer, host: Self.help.host, subject: "Direct debit", rows: rows)
+        let answer = Self.directDebit
         #expect(record.endState == .answered(answer), "\(report)")
         #expect(record.footprint?.answer == answer && record.footprint?.releases.isEmpty == true)
         let unexpected = GeneralityTests.failures(report).filter { failure in !GeneralityTests.environment.contains { failure.hasPrefix($0) } }
@@ -245,11 +245,11 @@ struct GroundKitTests {
         return try JSONDecoder().decode(File.self, from: Data(contentsOf: root.appending(path: "Eval/originals/\(name).json"))).site
     }
 
-    @Test("Each endpoint re-expressed joins the ground as its original: its name, host, kind, fill set, path and submit")
+    @Test("Each endpoint re-expressed joins the ground as its original: its name, host, fill set, path and submit")
     func originalsAsFamilies() throws {
         for (name, original) in [("shop", GroundFamily.shop), ("book", GroundFamily.booking), ("talk", GroundFamily.messages)] {
             let family = try GroundFamily.kit(try Self.original(name))
-            #expect(family.name == original.name && family.host == original.host && family.kind == original.kind, "\(name)")
+            #expect(family.name == original.name && family.host == original.host && family.commits == original.commits, "\(name)")
             #expect(Set(family.asked) == Set(original.asked) && family.expected.isEmpty, "\(name)")
             #expect(family.path.map { "\($0.method) \($0.path) \($0.status)" } == original.path.map { "\($0.method) \($0.path) \($0.status)" }
                     && family.submit == original.submit, "\(name)")
@@ -276,10 +276,10 @@ struct GroundKitTests {
         }
         let booked = try #require(booking.core.records.first { $0.kind == .signal }?.signal)
         let bookedKit = try #require(bookingKit.site.loggedSignals.first)
-        // The phone shows its parts (until C2): the same. Its time's zone is the kit's, the room's,
-        // where the original's parts make UTC (milestone 9, A2); Darwin names that zone GMT.
-        let (onKit, onOriginal) = (ThresholdSignal(kit: bookedKit, site: bookingKit.site.spec.name, as: .booking).commitment, ThresholdSignal(booking: booked).commitment)
-        #expect(onKit.kind == onOriginal.kind && onKit.parts == onOriginal.parts, "\(onKit) against \(onOriginal)")
+        // The kit's also names the site and its act, which the original's doesn't.
+        func alike(_ kit: Commitment, _ original: Commitment) -> Bool { kit.facts == original.facts && kit.made == original.made }
+        let (onKit, onOriginal) = (ThresholdSignal(kit: bookedKit, site: bookingKit.site.spec).commitment, ThresholdSignal(booking: booked).commitment)
+        #expect(alike(onKit, onOriginal), "\(onKit) against \(onOriginal)")
 
         // A message: the same words to the same contact.
         let messages = try MessagesState(log: folder.appending(path: "talk.jsonl"), options: Messages.Options())
@@ -291,11 +291,7 @@ struct GroundKitTests {
         }
         let drafted = try #require(messages.core.records.first { $0.kind == .signal }?.signal)
         let draftedKit = try #require(messagesKit.site.loggedSignals.first)
-        // The kit's also names the site and its act, which the original's doesn't.
-        func alike(_ kit: Commitment, _ original: Commitment) -> Bool {
-            kit.kind == original.kind && kit.facts == original.facts && kit.made == original.made
-        }
-        let (draftOnKit, draftOnOriginal) = (ThresholdSignal(kit: draftedKit, site: messagesKit.site.spec.name, as: .message).commitment, ThresholdSignal(message: drafted).commitment)
+        let (draftOnKit, draftOnOriginal) = (ThresholdSignal(kit: draftedKit, site: messagesKit.site.spec).commitment, ThresholdSignal(message: drafted).commitment)
         #expect(alike(draftOnKit, draftOnOriginal), "\(draftOnKit) against \(draftOnOriginal)")
 
         // An order: two lines, one of them twice.
@@ -312,7 +308,7 @@ struct GroundKitTests {
         }
         let cart = try #require(shop.log.records.first { $0.kind == .checkoutSignal }?.signal)
         let cartKit = try #require(shopKit.site.loggedSignals.first)
-        let (cartOnKit, cartOnOriginal) = (ThresholdSignal(kit: cartKit, site: shopKit.site.spec.name, as: .order).commitment, ThresholdSignal(shop: cart).commitment)
+        let (cartOnKit, cartOnOriginal) = (ThresholdSignal(kit: cartKit, site: shopKit.site.spec).commitment, ThresholdSignal(shop: cart).commitment)
         #expect(alike(cartOnKit, cartOnOriginal), "\(cartOnKit) against \(cartOnOriginal)")
     }
 

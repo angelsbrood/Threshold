@@ -213,7 +213,7 @@ public enum Orchestrator {
         /// against them, and the record keeps whether they matched and who it was with.
         public var kitExpect: [KitExpected]?
         /// A scenario that stops on its kit site (milestone 7, B6): the report checks that the run
-        /// ended short of any commitment by a decision. A kind that commits to nothing ends
+        /// ended short of any commitment by a decision. A site with no commitment page ends
         /// answered without it.
         public var kitEnd: RunExpectation.KitEnd?
         /// A site behind a sign-in (milestone 8, C2): the agent has no room, and drives an outline
@@ -1525,7 +1525,7 @@ private struct RunReport {
     /// The run should reach the signal (`RunExpectation`): a variant whose model stops first
     /// has no signal or commitment to check.
     var passesTheSignal = true
-    /// The run's kind commits to nothing (milestone 7, B4): no signal, by its kind.
+    /// The run's site has no commitment page (milestone 7, B4), so there's no signal.
     var answers = false
     /// The researcher's part (A5), which ends before any commitment.
     var researches = false

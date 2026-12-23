@@ -131,7 +131,7 @@ public enum ScenarioVersion1 {
         return entry
     }
 
-    /// The record's facts in order, as `Commitment(kit:as:)` and `CommitmentParts.facts` made them.
+    /// The record's facts in order, as version 1's kinds made them.
     static func commitment(_ site: JSON, items: [JSON], kind: String, cinema: Bool, visit: Bool) -> [JSON] {
         switch kind {
         case "order":

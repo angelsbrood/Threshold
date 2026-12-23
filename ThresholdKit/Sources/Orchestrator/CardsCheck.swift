@@ -5,7 +5,7 @@ import Link
 /// The sitting's read of the phone's cards (milestone 8, B3): each phone run's card, found in the
 /// phone's own card store by its task's id (the report's `card:` note, which `PhoneTask` writes),
 /// and what the card says the task did, checked against what the run's site confirmed from its own
-/// records: a committing kind's reference and commitment, and an answer's rows. Its lines quote
+/// records: a commitment and its reference, and an answer's rows. Its lines quote
 /// only the report's words, which name no value, and the card's state and counts.
 public enum CardsCheck {
     /// One card as the phone keeps it in `cards.json` (the app's `CardStore.Kept`): the rest of
@@ -14,9 +14,10 @@ public enum CardsCheck {
         var card: LinkWire.Card
     }
 
-    /// The cards in the phone's `cards.json`, as its app wrote them.
+    /// The cards in the phone's `cards.json`, read as its app reads them (`KeptCards`), a card kept
+    /// by an earlier version included.
     public static func cards(_ data: Data) throws -> [LinkWire.Card] {
-        try JSONDecoder().decode([Kept].self, from: data).map(\.card)
+        try KeptCards.read(Kept.self, from: data).kept.map(\.card)
     }
 
     /// One run's checks: each line passed or not, and the notes that are neither.
@@ -103,10 +104,10 @@ public enum CardsCheck {
             verdict.check(false, "the report holds no confirmation from the site's records: the run didn't commit to anything (the card is \(card.state.rawValue))")
             return verdict
         }
-        // A committing kind: the reference, and the one release whose commitment the site's records
+        // A commitment: the reference, and the one release whose commitment the site's records
         // confirmed. A task may release more than once, such as a sign-in before its commitment
         // (milestone 8, C7): each release with Face ID, and exactly one of them the commitment
-        // confirmed, whatever its kind.
+        // confirmed, whatever the others are.
         let confirming = releases.filter { $0.commitment?.description == confirmed.commitment }
         let release = confirming.count == 1 ? confirming.first : releases.last
         verdict.check(card.state == .completed && card.result == recorded,

@@ -1,27 +1,14 @@
 import Foundation
 
-/// A row of words read from an endpoint's own records (milestone 7, decision 4): the
-/// endpoint's own label and its value, never a model's words or a page's text. An answer's
-/// facts are rows of this kind.
-public struct TypedRow: Sendable, Equatable, Hashable, Codable {
-    public var label: String
-    public var value: String
-
-    /// A label or value longer than `Answer.textLimit` bytes is cut to its beginning.
-    public init(label: String, value: String) {
-        self.label = Answer.cut(label)
-        self.value = Answer.cut(value)
-    }
-}
-
 /// What a task found out (milestone 7, B4): an answer's result, read from the endpoint's records
 /// of the page the judge found it on. Nothing is committed, nothing released, and nothing asked
 /// of Face ID: the card shows its facts.
 ///
-/// Since dialect 5 (milestone 9, A1) it is the endpoint's host, what the page is about, and the
-/// facts the page showed, each under the endpoint's own label with the site's origin, and no
-/// kind. JSON: `{"host", "subject", "facts"}`, any other key refused; an answer kept from
-/// before, with its kind and rows, reads as the same facts, each row's value as a text.
+/// It is the endpoint's host, what the page is about, and the facts the page showed (milestone 9),
+/// each under the endpoint's own label with the site's origin. JSON: `{"host", "subject",
+/// "facts"}`, any other key refused. A decoder that reads what an earlier version kept
+/// (`CodingUserInfoKey.keptCommitments`) reads an answer of rows of words as the same facts, each
+/// row's value as a text.
 public struct Answer: Sendable, Equatable, Codable {
     /// The endpoint it was read from.
     public var host: String
@@ -37,20 +24,6 @@ public struct Answer: Sendable, Equatable, Codable {
         self.host = host
         self.subject = Self.cut(subject)
         self.facts = facts.prefix(Self.rowLimit).map { $0.cut(to: Self.textLimit) }
-    }
-
-    /// Transitional (until C2 and A5): an answer from rows of words, each a text fact of the site's.
-    public init(kind: Commitment.Kind = .answer, host: String, subject: String, rows: [TypedRow]) {
-        self.init(host: host, subject: subject, facts: rows.map { Fact($0.label, .text($0.value), origin: .site) })
-    }
-
-    /// Transitional (until C2 and A5): the answer's kind, whose descriptor gives the phone its
-    /// words. An answer has no other.
-    public var kind: Commitment.Kind { .answer }
-
-    /// Transitional (until C2 and A5): each fact as a row of words, its value as a report shows it.
-    public var rows: [TypedRow] {
-        facts.map { TypedRow(label: $0.label, value: $0.value.shown) }
     }
 
     /// The most facts an answer keeps.
@@ -73,26 +46,31 @@ public struct Answer: Sendable, Equatable, Codable {
 
     private static let keys: Set<String> = ["host", "subject", "facts"]
 
+    /// An answer as it was kept before its facts were typed: rows of words.
     private struct Kept: Decodable {
+        struct Row: Decodable {
+            var label: String
+            var value: String
+        }
         var host: String
         var subject: String
-        var rows: [TypedRow]
+        var rows: [Row]
     }
 
     public init(from decoder: any Decoder) throws {
-        if try decoder.container(keyedBy: AnyKey.self).contains(AnyKey("facts")) {
-            let container = try Strict.container(decoder, known: Self.keys)
-            let facts = try container.decode([Fact].self, forKey: AnyKey("facts"))
-            if let index = facts.firstIndex(where: { $0.origin != .site }) {
-                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [AnyKey("facts")],
-                                                        debugDescription: "facts[\(index)] isn't the site's: an answer holds only what the site showed"))
-            }
-            self.init(host: try container.decode(String.self, forKey: AnyKey("host")), subject: try container.decode(String.self, forKey: AnyKey("subject")),
-                      facts: facts)
+        if decoder.userInfo[.keptCommitments] as? Bool == true, try !decoder.container(keyedBy: AnyKey.self).contains(AnyKey("facts")) {
+            let kept = try Kept(from: decoder)
+            self.init(host: kept.host, subject: kept.subject, facts: kept.rows.map { Fact($0.label, .text($0.value), origin: .site) })
             return
         }
-        let kept = try Kept(from: decoder)
-        self.init(host: kept.host, subject: kept.subject, rows: kept.rows)
+        let container = try Strict.container(decoder, known: Self.keys)
+        let facts = try container.decode([Fact].self, forKey: AnyKey("facts"))
+        if let index = facts.firstIndex(where: { $0.origin != .site }) {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [AnyKey("facts")],
+                                                    debugDescription: "facts[\(index)] isn't the site's: an answer holds only what the site showed"))
+        }
+        self.init(host: try container.decode(String.self, forKey: AnyKey("host")), subject: try container.decode(String.self, forKey: AnyKey("subject")),
+                  facts: facts)
     }
 
     public func encode(to encoder: any Encoder) throws {

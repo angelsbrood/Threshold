@@ -1,3 +1,4 @@
+import CommitmentSamples
 import Bench
 import CleanRoom
 import CoreGraphics
@@ -395,12 +396,11 @@ struct RunJudgmentTests {
     @Test("The count, without a model: another count, no count in the brief, or no lines in the signal stop a ready before the ask")
     func theCount() async throws {
         let ready = Self.judgment(.ready)
-        // A booking counts one slot and a message one message, whatever their parts
-        // (milestone 6 breadth).
-        let booking = Commitment(kind: .booking, lines: [.init(what: "Haircut")], when: DateInterval(start: .distantPast, duration: 1800))
-        let message = Commitment(kind: .message, to: "Ash", text: "Running late.")
-        var timeless = booking
-        timeless.when = nil
+        // A booking counts one slot and a message one message, by what the person chose or
+        // entered; a record of the site's facts alone counts nothing.
+        let booking = Commitment.booking("Haircut", when: DateInterval(start: .distantPast, duration: 1800))
+        let message = Commitment.message(to: "Ash", "Running late.")
+        let siteAlone = Commitment(facts: [Fact("Total", .money(Money(minorUnits: 0, currency: "USD")), origin: .site)])
         let cases: [(Brief, ThresholdSignal?, Judged.Reason?)] = [
             (Self.fixture, try Self.threshold([2]), .countsDiffer),
             (Self.fixture, try Self.threshold([1, 1]), .countsDiffer),
@@ -410,7 +410,7 @@ struct RunJudgmentTests {
             (Self.fixture, nil, .noOrderLines),
             (Self.fixture, Self.threshold(booking), nil),
             (Brief(text: Self.fixture.text, count: 2), Self.threshold(booking), .countsDiffer),
-            (Self.fixture, Self.threshold(timeless), .noOrderLines),
+            (Self.fixture, Self.threshold(siteAlone), .noOrderLines),
             (Self.fixture, Self.threshold(message), nil),
             (Brief(text: Self.fixture.text, count: 3), Self.threshold(message), .countsDiffer),
         ]
@@ -825,11 +825,11 @@ struct RunJudgmentTests {
         // Wednesday 9 December, noon on the site's clock.
         let today = try Date("2026-12-09T20:00:00Z", strategy: .iso8601)
         func booking(_ start: String) throws -> Commitment {
-            Commitment(kind: .booking, lines: [.init(what: "Standard ticket")], when: DateInterval(start: try Date(start, strategy: .iso8601), duration: 3000))
+            .booking("Standard ticket", when: DateInterval(start: try Date(start, strategy: .iso8601), duration: 3000))
         }
         let tomorrow = Brief(text: "Find a standard ticket for tomorrow that arrives before 10, and go on to the review page.", count: 1)
         let ash = Brief(text: "Open the conversation with Ash, write \"Running late.\", and go on to the review page.", count: 1)
-        let quint = Commitment(kind: .message, to: "Ashby Quint", text: "Running late.")
+        let quint = Commitment.message(to: "Ashby Quint", "Running late.")
         let cases: [(SignalChecks, Brief, Commitment, Date?, Judged.Reason?)] = [
             (SignalChecks(day: true), tomorrow, try booking("2026-12-10T15:00:00Z"), today, nil),
             (SignalChecks(day: true), tomorrow, try booking("2026-12-11T15:00:00Z"), today, .daysDiffer),
@@ -837,7 +837,7 @@ struct RunJudgmentTests {
             (SignalChecks(day: true), tomorrow, try booking("2026-12-11T15:00:00Z"), nil, nil),
             (SignalChecks(day: true), Brief(text: "Find a standard ticket and go on to the review page.", count: 1), try booking("2026-12-11T15:00:00Z"), today, nil),
             (SignalChecks(recipient: true), ash, quint, today, .recipientDiffers),
-            (SignalChecks(recipient: true), ash, Commitment(kind: .message, to: "Ash Penrose", text: "Running late."), today, nil),
+            (SignalChecks(recipient: true), ash, .message(to: "Ash Penrose", "Running late."), today, nil),
             (SignalChecks(day: true), ash, quint, today, nil),
             (SignalChecks(), ash, quint, today, nil),
             (SignalChecks(day: true, recipient: true), tomorrow, try booking("2026-12-11T15:00:00Z"), today, .daysDiffer),
@@ -847,7 +847,7 @@ struct RunJudgmentTests {
             let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: Fixed(Self.judgment(.ready)), wire: nil, checks: checks)
             let judging = try RunJudgment(layer, brief: brief, log: out.appending(path: "judgment.jsonl"), today: day, timeZone: pacific)
             let decision = await judging.atSignal(report(out), screen: Still(Self.png()), frames: try frames(out), step: 5, signal: Self.threshold(commitment), settle: .zero)
-            #expect(decision == (reason.map { .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: $0)) } ?? .goOn), "\(checks), \(commitment.kind), \(day == nil ? "no day" : "a day")")
+            #expect(decision == (reason.map { .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: $0)) } ?? .goOn), "\(checks), \(commitment.facts.map(\.label)), \(day == nil ? "no day" : "a day")")
         }
         #expect(Judged.Reason.daysDiffer.card == "The last page's day isn't the brief's" && Judged.Reason.recipientDiffers.card == "The last page's recipient isn't the brief's")
     }
@@ -980,8 +980,7 @@ struct RunJudgmentTests {
     /// The shop's order of `lines`, by product slug, as the threshold signal holds it.
     static func ordered(_ lines: [(product: String, size: String, quantity: Int)]) -> ThresholdSignal {
         ThresholdSignal(sequence: 1, time: Date(timeIntervalSince1970: 0), session: "s", commitment: .order(lines.map { line in
-            Commitment.Line(what: Catalog.product(line.product)?.name ?? line.product, detail: line.size, quantity: line.quantity, unitMinor: 100,
-                            detailLabel: DemoShop.sizeLabel)
+            SampleLine(Catalog.product(line.product)?.name ?? line.product, line.size, label: DemoShop.sizeLabel, quantity: line.quantity, each: 100)
         }))
     }
 

@@ -164,38 +164,15 @@ public struct CheckoutItem: Codable, Sendable, Equatable {
             let weekday = DayCheck.weekday(of: today, in: Self.utc)
             if DayCheck(brief: brief, offset: dayOffset(after: today), weekday: weekday) == .differs { return false }
         }
-        if checks.recipient, RecipientCheck(brief: brief, recipient: kind == "message" ? recipient : nil) == .differs { return false }
+        if checks.recipient, RecipientCheck(brief: brief, recipient: held?.recipient) == .differs { return false }
         return true
     }
 
     static let utc = TimeZone(identifier: "UTC")!
 
-    /// The time the record holds: its first fact of a time the person chose (a change's new time,
-    /// not the time the booking was already for), else its first fact of a time; the start of a
-    /// window, with its zone.
-    public var heldTime: (at: Date, zone: TimeZone)? {
-        let times = (held ?? []).filter { $0.group == nil }
-        for fact in times.filter({ $0.origin == .chosen }) + times.filter({ $0.origin != .chosen }) {
-            switch fact.value {
-            case .time(let at, let zone): return TimeZone(identifier: zone).map { (at, $0) }
-            case .window(let from, _, let zone): return TimeZone(identifier: zone).map { (from, $0) }
-            default: continue
-            }
-        }
-        return nil
-    }
-
     /// The day the record holds, as days after `today`, in the record's own zone.
     public func dayOffset(after today: Date) -> Int? {
-        heldTime.flatMap { DayCheck.offset(of: $0.at, after: today, in: $0.zone) }
-    }
-
-    /// Who the record's commitment is to: its first party a person chose (a message's recipient).
-    public var recipient: String? {
-        for fact in held ?? [] where fact.group == nil && fact.origin == .chosen {
-            if case .party(let name) = fact.value { return name }
-        }
-        return nil
+        held?.heldTime.flatMap { DayCheck.offset(of: $0.at, after: today, in: $0.zone) }
     }
 
     /// This frame judged again by `judge`: its brief at its point and, at the signal, the

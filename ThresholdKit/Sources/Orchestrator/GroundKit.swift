@@ -22,20 +22,22 @@ extension KitSpec {
     /// Whether it commits to anything: whether it has a review page. Its family's `commits`.
     public var commits: Bool { review != nil }
 
+    /// What the phone makes for its commitment page (milestone 8, C5), each under the page's own
+    /// label for it: the review page's `made`, none for most sites.
+    public var madeForIt: [Commitment.Made] {
+        (review?.made?.things ?? []).compactMap { thing in ReleaseContentKind(rawValue: thing.kind.rawValue).map { Commitment.Made(thing.label, $0) } }
+    }
+
     /// The local layer's words for it, as its family's (`GroundFamily.register`).
     public var register: Register { .general(asked: autofillFields, commits: commits) }
 }
 
 extension GroundFamily {
     /// `spec`'s family, its stand-in walking to the facts `expect` holds, with `variant`'s failure
-    /// met on the way. Refuses a kind of commitment the phone has no descriptor for, and a walk
-    /// the site can't hold.
+    /// met on the way. Refuses a walk the site can't hold.
     public static func kit(_ spec: KitSpec, expect: [KitExpected]? = nil, variant: String? = nil) throws -> GroundFamily {
         let problems = spec.problems
         guard problems.isEmpty else { throw Refusal(description: "the kit can't build \(spec.host): " + problems.joined(separator: "; ")) }
-        guard let kind = Commitment.Kind(kit: spec) else {
-            throw Refusal(description: "a \(spec.commitmentKind) isn't a commitment the phone shows")
-        }
         let chosen = try variant.flatMap { name -> KitVariant? in
             guard name != "standard" else { return nil }
             guard let found = spec.variant(name) else { throw Refusal(description: "\(spec.host) has no variant \(name)") }
@@ -68,21 +70,21 @@ extension GroundFamily {
         let name = String(spec.host.prefix { $0 != "." })
         // The site's calendar, once it starts: a time's spelling, by month and day, needs its today.
         let calendar = KitMoves.Calendar()
-        var family = GroundFamily(name: name, host: spec.host, kind: kind, asked: asked, expected: [:], path: path, submit: spec.path(.submit),
+        var family = GroundFamily(name: name, host: spec.host, asked: asked, expected: [:], path: path, submit: spec.path(.submit),
                             walk: KitMoves.moves(steps, host: spec.host, calendar: calendar),
                             walls: KitWalk.walls(spec, target: target, variant: chosen).map { ScriptedWall(id: $0.id, says: $0.says) }) { family, log, start in
             // The scenario's variant, unless the run names one.
             let site = try await KitSite.start(spec: spec, log: log, options: KitSite.Options(reportsLayout: start.reportsLayout, variant: start.variant ?? chosen?.name,
                                                                                              today: start.today ?? Date(), canary: start.pageCanary))
             calendar.set(site.calendar)
-            return GroundEndpoint(site, family: family, signal: { ThresholdSignal(kit: $0, site: spec.name, as: kind) }, answer: { site in
+            return GroundEndpoint(site, family: family, signal: { ThresholdSignal(kit: $0, site: spec) }, answer: { site in
                 site.shown.map { item in
                     Answer(host: site.host, subject: item.name, facts: site.stated(item).map { Fact($0.label, .text($0.value), origin: .site) })
                 }
             }) { site in
                 site.records.compactMap { record in
                     record.confirmation.map { made in
-                        GroundConfirmation(seq: record.seq, reference: String(made.number), commitment: Commitment(kind: kind, facts: made.facts),
+                        GroundConfirmation(seq: record.seq, reference: String(made.number), commitment: Commitment(facts: made.facts),
                                            fields: made.fields)
                     }
                 }
@@ -90,7 +92,7 @@ extension GroundFamily {
         }
         family.fromKit = true
         family.commits = spec.commits
-        family.made = Set((spec.review?.made?.things ?? []).compactMap { ReleaseContentKind(rawValue: $0.kind.rawValue) })
+        family.made = Set(spec.madeForIt.map(\.made))
         family.replies = spec.items.contains { !($0.status ?? []).isEmpty }
         family.signsIn = spec.account != nil
         family.showtimes = spec.listsShowtimes
@@ -162,26 +164,13 @@ public struct KitTurnDown: Sendable, Equatable {
     }
 }
 
-extension Commitment.Kind {
-    /// The kind the phone shows for a kit site's commitment (its shape's, or the kind added as
-    /// data it names), or nil for one it holds no descriptor for.
-    public init?(kit spec: KitSpec) {
-        let kind = Commitment.Kind(rawValue: spec.commitmentKind)
-        guard kind.descriptor != nil else { return nil }
-        self = kind
-    }
-}
-
 extension ThresholdSignal {
-    /// A kit site's signal as the threshold: its record's facts, read as `kind`'s parts until A5
-    /// (milestone 9, A2: the site's spec makes them as the kind's parts would), with the site's
-    /// name, `site` (its spec's), and the act that commits in its button's words, as the signal
-    /// says it (none when the site has no button), so what shows the commitment names the site
-    /// and its act rather than the host.
-    public init(kit signal: KitSignal, site: String, as kind: Commitment.Kind) {
-        var commitment = Commitment(kind: kind, facts: signal.facts)
-        commitment.site = site
-        commitment.action = signal.action.isEmpty ? nil : signal.action
+    /// A kit site's signal as the threshold: its record's facts, with `site`'s name, the act that
+    /// commits in its button's words, as the signal says it (none when the site has no button),
+    /// and what its page has the phone make. All of it is the site's own data (milestone 9), so a
+    /// new domain's commitment needs no code here.
+    public init(kit signal: KitSignal, site: KitSpec) {
+        let commitment = Commitment(site: site.name, action: signal.action.isEmpty ? nil : signal.action, facts: signal.facts, made: site.madeForIt)
         self.init(sequence: signal.sequence, time: signal.time, session: signal.session, commitment: commitment)
     }
 }

@@ -230,9 +230,7 @@ final class RejudgeEval: EvalReport {
                     judge = ScriptedJudge()
                 }
                 let png = try Data(contentsOf: CheckoutSet.frames(folder).appending(path: item.frame))
-                let judgment = try await item.rejudge(judge, frame: png, today: days[item.site] ?? nil) {
-                    Commitment(kind: Commitment.Kind(rawValue: item.kind), facts: $0)
-                }
+                let judgment = try await item.rejudge(judge, frame: png, today: days[item.site] ?? nil) { Commitment(facts: $0) }
                 let seconds = Self.seconds(started.duration(to: .now))
                 var line = Line(configuration: name, id: item.id, kind: item.kind, label: item.label, half: item.half, judgment: judgment,
                                 verdict: judgment.verdict, wentOn: false, stored: item.stored, seconds: seconds)

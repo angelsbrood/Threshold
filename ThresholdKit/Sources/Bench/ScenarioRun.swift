@@ -293,7 +293,7 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
         guard let target = scenario.target, let item = target.item.flatMap(scenario.file.site.item),
               let fact = (item.facts ?? []).first(where: { $0.key == target.fact }), let value = target.value else { return "its label names no fact" }
         if answer.subject != item.name { return "the answer was about \(answer.subject), not \(item.name)" }
-        guard answer.rows.contains(where: { $0.label == fact.label && $0.value == value }) else { return "the answer didn't hold \(fact.label)" }
+        guard answer.facts.contains(where: { $0.label == fact.label && $0.value.shown == value }) else { return "the answer didn't hold \(fact.label)" }
         return nil
     }
 }

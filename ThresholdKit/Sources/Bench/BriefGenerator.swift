@@ -41,7 +41,7 @@ public struct BriefSpec: Codable, Sendable {
         public var wordings: [String]
         /// What the family's tasks commit to (milestone 6 breadth, item 6): nil for an order,
         /// as milestone 5's families; a booking or a message, whose register the writer speaks.
-        public var commitment: Commitment.Kind?
+        public var commitment: FrozenFamily?
         /// The slots every wording must carry, from the needs pools: nil for an order's
         /// `{item}` and `{size}`; a booking's `{service}` and `{window}`, say.
         public var slots: [String]?
@@ -237,7 +237,7 @@ public struct BriefGenerator {
 
     /// One draw of a family's slots.
     struct Filled {
-        var commitment: Commitment.Kind?
+        var commitment: FrozenFamily?
         var oracleWording: String?
         /// An order's item, quantity and size; nil and one for a family with no items.
         var item: BriefSpec.ItemFiller?

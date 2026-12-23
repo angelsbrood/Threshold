@@ -1,34 +1,31 @@
+import CommitmentSamples
 import Fields
 import Foundation
 import Testing
 
-/// The commitment the phone shows before Face ID (2026-12-08; any kind since milestone 6
-/// breadth): what makes one showable, what it counts, how the total reads, and the one rule
-/// for the endpoint's matching it.
+/// The commitment the phone shows before Face ID (2026-12-08; a site's facts since milestone 9):
+/// what makes one showable, what it counts, how its facts read, and the one rule for the
+/// endpoint's matching it.
 struct CommitmentTests {
-    static let tee = Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1)
-    static func usd(_ minor: Int) -> Commitment.Total { Commitment.Total(minorUnits: minor, currency: "USD") }
+    static let tee = SampleLine("Plain white t-shirt", "M")
     /// 2026-12-10, 09:00 to 09:30 UTC.
     static let slot = DateInterval(start: Date(timeIntervalSince1970: 1_796_893_200), duration: 30 * 60)
-    static let haircut = Commitment(kind: .booking, lines: [Commitment.Line(what: "Haircut", unitMinor: 4000)], when: slot,
-                                    at: "Studio Fennick", total: usd(4000))
-    static let note = Commitment(kind: .message, to: "Ash", text: "Running ten minutes late.")
+    static let haircut = Commitment.booking("Haircut", when: slot, at: "Studio Fennick", total: 4000)
+    static let note = Commitment.message(to: "Ash", "Running ten minutes late.")
 
-    /// The probe's bid (C2): a site's record as facts, with no kind.
+    /// The probe's bid (C2): a site's record as facts.
     static let bid = Commitment(site: "Quillmoor Auctions", action: "Place bid", facts: [
         Fact("Lot", .text("Walnut writing desk"), origin: .site),
         Fact("Maximum bid", .money(Money(minorUnits: 6000, currency: "GBP")), origin: .chosen),
         Fact("Bidding ends", .time(Date(timeIntervalSince1970: 1_797_613_200), zone: "Europe/London"), origin: .site),
     ])
 
-    @Test("Showable by its facts, with no kind looked up (milestone 9, ahead of A5): a bid with no kind is, a commitment with no facts isn't, a development one still is; every type renders; a fact the person couldn't see makes it unshowable")
+    @Test("Showable by its facts, with no kind looked up (milestone 9): a bid is, a commitment with no facts isn't; every type renders; a fact the person couldn't see makes it unshowable")
     func showableByFacts() throws {
-        #expect(Self.bid.kind == .factsOnly && Self.bid.isShowable)
-        // The mutation, a kind lookup as before: the bid's kind has no descriptor, so it would refuse it.
-        #expect(Self.bid.kind.descriptor == nil && !Self.bid.admitted)
+        #expect(Self.bid.isShowable)
         #expect(!Commitment(facts: []).isShowable, "no facts")
         #expect(!Commitment(site: "Quillmoor Auctions", action: "Place bid", facts: []).isShowable, "a site and an action are no facts")
-        #expect(Self.haircut.isShowable && Self.note.isShowable && Commitment.order([Self.tee], total: Self.usd(1800)).isShowable, "development commitments")
+        #expect(Self.haircut.isShowable && Self.note.isShowable && Commitment.order([Self.tee], total: 1800).isShowable, "development commitments")
         // Every one of the 13 types renders by its type, alone.
         let start = Date(timeIntervalSince1970: 1_797_613_200)
         let values: [Fact.Value] = [
@@ -49,199 +46,104 @@ struct CommitmentTests {
         #expect(Commitment(facts: [lot, Fact("Note", .text("Collect Friday"), origin: .entered)]).isShowable)
     }
 
-    /// Each case breaks one rule and keeps the others, so each rule is the only one that can
-    /// refuse it.
-    @Test func onlyAnOrderTheSheetCanShowWholeIsShowable() {
-        #expect(Commitment.order([Self.tee]).admitted)
-        #expect(Commitment.order([Self.tee, Commitment.Line(what: "Cap", quantity: 3)]).admitted, "no size is fine")
-        #expect(!Commitment.order([]).admitted, "no lines")
-        #expect(!Commitment.order([Self.tee, Commitment.Line(what: "Cap", detail: "M", quantity: 0)]).admitted, "a quantity of none")
-        #expect(!Commitment.order([Commitment.Line(what: "Cap", detail: "M", quantity: -1), Self.tee]).admitted, "a quantity under none")
-        #expect(!Commitment.order([Commitment.Line(what: "Cap", detail: "M"), Self.tee]).admitted, "no quantity")
-        #expect(!Commitment.order([Self.tee, Commitment.Line(what: " \n", detail: "M", quantity: 1)]).admitted, "a blank name")
+    /// The count check's side: a cart's quantities added up, else one act the person chose or
+    /// entered something for; nothing to count when the site's facts are all there is.
+    @Test func theCountIsReadFromTheFacts() {
+        #expect(Commitment.order([Self.tee, SampleLine("Cap", quantity: 3)], total: 3800).count == 4)
+        #expect(Commitment.order([], total: 0).count == nil && Commitment(facts: []).count == nil)
+        #expect(Self.haircut.count == 1 && Self.note.count == 1 && Self.bid.count == 1)
+        #expect(Commitment.signIn(at: "Ferrowyn Clinic").count == nil)
+        // A count outside a line is one of the act's facts, not how many acts there are.
+        let table = Commitment(facts: [Fact("Guests", .count(4), origin: .chosen), Fact("Where", .party("The Copper Pot"), origin: .site)])
+        #expect(table.count == 1)
     }
 
-    /// The sheet shows a commitment by kind, so a part its kind's sheet doesn't show would be
-    /// signed unseen: each such part makes it unshowable.
-    @Test func aPartTheKindsSheetDoesntShowIsNeverSigned() {
-        var order = Commitment.order([Self.tee], total: Self.usd(1800))
-        order.when = Self.slot
-        #expect(!order.admitted, "an order with a time")
-        order = Commitment.order([Self.tee]); order.at = "Studio Fennick"
-        #expect(!order.admitted, "an order with a place")
-        order = Commitment.order([Self.tee]); order.to = "Ash"
-        #expect(!order.admitted, "an order with a recipient")
-        order = Commitment.order([Self.tee]); order.text = "Hello"
-        #expect(!order.admitted, "an order with a text")
-        var booking = Self.haircut
-        booking.to = "Ash"
-        #expect(!booking.admitted, "a booking with a recipient")
-        booking = Self.haircut; booking.text = "See you then"
-        #expect(!booking.admitted, "a booking with a text")
-        var message = Self.note
-        message.lines = [Self.tee]
-        #expect(!message.admitted, "a message with lines")
-        message = Self.note; message.when = Self.slot
-        #expect(!message.admitted, "a message with a time")
-        message = Self.note; message.at = "Studio Fennick"
-        #expect(!message.admitted, "a message with a place")
-        message = Self.note; message.total = Self.usd(100)
-        #expect(!message.admitted, "a message with a total")
+    /// The time and the party the signal's checks read, by type and origin, whatever the labels.
+    @Test func theHeldTimeAndTheRecipient() throws {
+        let zone = try #require(TimeZone(identifier: "Europe/London"))
+        let (old, new) = (Self.slot.start, Self.slot.start.addingTimeInterval(86_400))
+        let change = [Fact("Booked for", .time(old, zone: "Europe/London"), origin: .site), Fact("Moved to", .time(new, zone: "Europe/London"), origin: .chosen)]
+        #expect(change.heldTime?.at == new && change.heldTime?.zone == zone, "the time chosen, not the one it had")
+        #expect(Self.bid.facts.heldTime?.at == Date(timeIntervalSince1970: 1_797_613_200) && Self.haircut.facts.heldTime?.at == old)
+        #expect(Commitment.order([Self.tee]).facts.heldTime == nil && [Fact("Starts", .time(old, zone: "UTC"), origin: .chosen, group: 1)].heldTime == nil)
+        // Words go to the party the person chose; a booking's place is the site's, and a party
+        // chosen with nothing typed is sent no words.
+        #expect(Self.note.facts.recipient == "Ash" && Self.haircut.facts.recipient == nil)
+        let donation = [Fact("Give to", .party("Hollow Lane Shelter"), origin: .chosen), Fact("Amount", .money(Money(minorUnits: 2000, currency: "USD")), origin: .entered)]
+        #expect(donation.chosenParty == "Hollow Lane Shelter" && donation.recipient == nil)
     }
 
-    @Test func aBookingIsShowableWithItsServiceAndTime() {
-        #expect(Self.haircut.admitted)
-        var booking = Self.haircut
-        booking.at = nil
-        #expect(booking.admitted, "no place is fine")
-        booking = Self.haircut; booking.total = nil; booking.lines[0].unitMinor = nil
-        #expect(booking.admitted, "no price is fine")
-        booking = Self.haircut; booking.when = nil
-        #expect(!booking.admitted, "no time")
-        booking = Self.haircut; booking.lines = []
-        #expect(!booking.admitted, "no service")
-        booking = Self.haircut; booking.lines.append(Commitment.Line(what: "Shave"))
-        #expect(!booking.admitted, "two services")
-        booking = Self.haircut; booking.lines[0].what = " "
-        #expect(!booking.admitted, "a blank service")
-        booking = Self.haircut; booking.lines[0].quantity = 2
-        #expect(!booking.admitted, "a service with a quantity")
-        booking = Self.haircut; booking.at = " "
-        #expect(!booking.admitted, "a blank place")
-    }
-
-    @Test func aMessageIsShowableWithItsRecipientAndText() {
-        #expect(Self.note.admitted)
-        var message = Self.note
-        message.to = nil
-        #expect(!message.admitted, "no recipient")
-        message = Self.note; message.to = "  "
-        #expect(!message.admitted, "a blank recipient")
-        message = Self.note; message.text = nil
-        #expect(!message.admitted, "no text")
-        message = Self.note; message.text = "\n"
-        #expect(!message.admitted, "a blank text")
-    }
-
-    /// The count check's side: an order's quantities, one slot, one message.
-    @Test func theCountIsTheKindsOwn() {
-        #expect(Commitment.order([Self.tee, Commitment.Line(what: "Cap", quantity: 3)]).count == 4)
-        #expect(Commitment.order([]).count == nil)
-        #expect(Self.haircut.count == 1)
-        var booking = Self.haircut
-        booking.when = nil
-        #expect(booking.count == nil)
-        #expect(Self.note.count == 1)
-        var message = Self.note
-        message.to = nil
-        #expect(message.count == nil)
-    }
-
-    @Test func theTotalReadsInItsCurrency() {
+    @Test func moneyReadsInItsCurrency() {
         let us = Locale(identifier: "en_US")
-        #expect(Commitment.Total(minorUnits: 5400, currency: "USD").shown(locale: us) == "$54.00")
-        #expect(Commitment.Total(minorUnits: 1805, currency: "USD").shown(locale: us) == "$18.05")
+        #expect(Money(minorUnits: 5400, currency: "USD").shown(locale: us) == "$54.00")
+        #expect(Money(minorUnits: 1805, currency: "USD").shown(locale: us) == "$18.05")
         // A currency with no minor units reads its amount whole.
-        #expect(Commitment.Total(minorUnits: 5400, currency: "JPY").shown(locale: us) == "¥5,400")
-        #expect(Commitment.Total(minorUnits: 5400, currency: "EUR").shown(locale: Locale(identifier: "de_DE")) == "54,00\u{a0}€")
+        #expect(Money(minorUnits: 5400, currency: "JPY").shown(locale: us) == "¥5,400")
+        #expect(Money(minorUnits: 5400, currency: "EUR").shown(locale: Locale(identifier: "de_DE")) == "54,00\u{a0}€")
     }
 
-    @Test func theReportsWordsNameEachPartAndNeverAMessagesText() {
-        let order = Commitment.order([Self.tee, Commitment.Line(what: "Cap", quantity: 2)], total: Self.usd(3800))
-        #expect(order.description == "Plain white t-shirt M ×1, Cap ×2, total $38.00")
-        #expect(Commitment.order([Self.tee]).description == "Plain white t-shirt M ×1")
-        #expect(Self.haircut.description == "Haircut, 2026-12-10 09:00–09:30 UTC, at Studio Fennick, total $40.00")
-        #expect(Self.note.description == "a message to Ash, 25 characters")
+    @Test func theReportsWordsNameEachFactAndNeverAMessagesText() {
+        #expect(Commitment.order([Self.tee], total: 1800).description == "Item: Plain white t-shirt, Detail: M, Quantity: 1, Total: $18.00")
+        #expect(Self.note.description == "To: Ash, Text: 25 characters")
         #expect(!Self.note.description.contains("late"))
     }
 
     /// The one rule for the handoff's stop and the report's check (2026-12-08). Each case
     /// changes one thing and keeps the rest, so only that part of the rule can catch it.
     @Test func theShopsOrderIsTheOrderApprovedOnlyWithTheSameLinesAndTotal() {
-        let cap = Commitment.Line(what: "Cap", quantity: 2)
-        let approved = Commitment.order([Self.tee, cap], total: Self.usd(3800))
-        func shop(_ lines: [Commitment.Line], _ total: Commitment.Total? = Self.usd(3800)) -> Commitment { .order(lines, total: total) }
-        var inL = Self.tee
-        inL.detail = "L"
-        var renamed = Self.tee
-        renamed.what = "Plain grey t-shirt"
-        var three = cap
-        three.quantity = 3
-
+        let cap = SampleLine("Cap", quantity: 2, each: 1100)
+        let approved = Commitment.order([Self.tee, cap], total: 3800)
+        func change(_ change: (inout [SampleLine]) -> Void) -> Commitment {
+            var lines = [Self.tee, cap]
+            change(&lines)
+            return .order(lines, total: 3800)
+        }
         #expect(approved.mismatch(approved) == nil)
-        #expect(approved.mismatch(shop([inL, cap])) == "the shop's was Plain white t-shirt L ×1, Cap ×2")
-        #expect(approved.mismatch(shop([renamed, cap])) == "the shop's was Plain grey t-shirt M ×1, Cap ×2")
-        #expect(approved.mismatch(shop([Self.tee, three])) == "the shop's was Plain white t-shirt M ×1, Cap ×3")
-        #expect(approved.mismatch(shop([cap, Self.tee])) == "the shop's was Cap ×2, Plain white t-shirt M ×1")
-        #expect(approved.mismatch(shop([Self.tee, cap, cap])) == "the shop's was Plain white t-shirt M ×1, Cap ×2, Cap ×2")
-        #expect(approved.mismatch(shop([])) == "the shop's was ")
-        #expect(approved.mismatch(shop([Self.tee, cap], Self.usd(4000))) == "the shop's total was $40.00")
-        #expect(approved.mismatch(shop([Self.tee, cap], Commitment.Total(minorUnits: 3800, currency: "EUR"))) == "the shop's total was €38.00")
-        #expect(approved.mismatch(shop([Self.tee, cap], nil)) == "the shop's total was none")
-        // The unit price (milestone 6): the same lines at another price, or with none.
-        var dearer = cap
-        dearer.unitMinor = 1100
-        let priced = Commitment.order([Self.tee, dearer], total: Self.usd(3800))
-        var cheaper = dearer
-        cheaper.unitMinor = 1000
-        #expect(priced.mismatch(priced) == nil)
-        #expect(priced.mismatch(shop([Self.tee, cheaper])) == "the shop's price for Cap was $10.00")
-        #expect(priced.mismatch(shop([Self.tee, cap])) == "the shop's price for Cap was none")
-        #expect(approved.mismatch(shop([Self.tee, dearer])) == "the shop's price for Cap was $11.00")
-        // An order approved without a total isn't the one held with a total: a fact on one side
-        // only is a difference (milestone 9, A1; every order a run makes has its total).
-        #expect(Commitment.order([Self.tee, cap]).mismatch(shop([Self.tee, cap], Self.usd(9900))) == "the site's Total was $99.00")
+        #expect(approved.mismatch(change { $0[0].detail = "L" }) == "the site's Detail was L")
+        #expect(approved.mismatch(change { $0[0].name = "Plain grey t-shirt" }) == "the site's Item was Plain grey t-shirt")
+        #expect(approved.mismatch(change { $0[1].quantity = 3 }) == "the site's Quantity was 3")
+        #expect(approved.mismatch(change { $0[1].each = 1000 }) == "the site's Price each was $10.00")
+        #expect(approved.mismatch(change { $0[1].each = nil }) == "the site's record has no Price each")
+        #expect(approved.mismatch(change { $0.reverse() }) == "the site's Item was Cap", "the lines the other way round")
+        #expect(approved.mismatch(change { $0.append(cap) }) == "the site's Item was Cap", "a line more")
+        #expect(approved.mismatch(change { $0.removeLast() }) == "the site's record has no Item", "a line fewer")
+        #expect(approved.mismatch(change { $0 = [] }) == "the site's record has no Item")
+        #expect(approved.mismatch(.order([Self.tee, cap], total: 4000)) == "the site's Total was $40.00")
+        #expect(approved.mismatch(.order([Self.tee, cap], total: 3800, currency: "EUR")) == "the site's Price each was €11.00")
+        // A fact on one side only is a difference: a total held where none was approved, or none
+        // held where one was.
+        #expect(approved.mismatch(.order([Self.tee, cap])) == "the site's record has no Total")
+        #expect(Commitment.order([Self.tee, cap]).mismatch(approved) == "the site's Total was $38.00")
     }
 
-    /// The same rule for a booking and a message: each part, changed alone, is caught, and a
+    /// The same rule for a booking and a message: each fact, changed alone, is caught, and a
     /// message's text is never quoted.
     @Test func aBookingOrAMessageHeldIsTheOneApprovedOnlyWhole() {
-        #expect(Self.haircut.mismatch(Self.haircut) == nil)
-        var held = Self.haircut
-        held.when = DateInterval(start: Self.slot.start.addingTimeInterval(3600), duration: 30 * 60)
-        #expect(Self.haircut.mismatch(held) == "the endpoint's time was 2026-12-10 10:00–10:30 UTC")
-        held = Self.haircut; held.at = "Studio Quill"
-        #expect(Self.haircut.mismatch(held) == "the endpoint's place was Studio Quill")
-        held = Self.haircut; held.lines[0].what = "Colour"
-        #expect(Self.haircut.mismatch(held) == "the endpoint's was Colour")
-        held = Self.haircut; held.total = Self.usd(4500)
-        #expect(Self.haircut.mismatch(held) == "the endpoint's total was $45.00")
-        #expect(Self.haircut.mismatch(Self.note) == "the endpoint's was a message, not a booking")
-        #expect(Self.note.mismatch(Self.note) == nil)
-        var other = Self.note
-        other.to = "Bryn"
-        #expect(Self.note.mismatch(other) == "the endpoint's recipient was Bryn")
-        other = Self.note; other.text = "Running twenty minutes late."
-        #expect(Self.note.mismatch(other) == "the endpoint's text was another, of 28 characters")
-        #expect(Self.note.mismatch(.order([Self.tee])) == "the endpoint's was an order, not a message")
-        #expect(Commitment.order([Self.tee]).mismatch(Self.note) == "the shop's was a message, not an order")
+        #expect(Self.haircut.mismatch(Self.haircut) == nil && Self.note.mismatch(Self.note) == nil)
+        let later = Self.slot.start.addingTimeInterval(3600)
+        #expect(Self.haircut.mismatch(Self.haircut.with("When", .window(from: later, to: later.addingTimeInterval(1800), zone: "UTC")))?
+            .hasPrefix("the site's When was 2026-12-10 10:00") == true)
+        #expect(Self.haircut.mismatch(Self.haircut.with("Where", .party("Studio Quill"))) == "the site's Where was Studio Quill")
+        #expect(Self.haircut.mismatch(Self.haircut.with("Service", .text("Colour"))) == "the site's Service was Colour")
+        #expect(Self.haircut.mismatch(Self.note) == "the site's To was Ash")
+        #expect(Self.note.mismatch(Self.note.with("To", .party("Bryn"))) == "the site's To was Bryn")
+        #expect(Self.note.mismatch(Self.note.with("Text", .text("Running twenty minutes late."))) == "the site's Text was another, of 28 characters")
+        #expect(Self.note.mismatch(Self.haircut) == "the site's Service was Haircut")
     }
 
-    /// Its JSON is its facts (milestone 9, A1, dialect 5): the kind while a kind path made it
-    /// (until A5), the site and its action when named, the facts, and what the phone makes when
-    /// there is something. Any other key is refused with its path, and a released value too.
-    /// Dialect 4's, its kind and parts (milestone 7, B4), and milestone 6 breadth's, its kind's
-    /// fields, read as the same facts.
+    /// Its JSON is its facts (milestone 9): the site and its action when named, the facts, and
+    /// what the phone makes when there is something. Any other key is refused with its path, a
+    /// kind's among them, and a released value too; and so are the forms from before the facts.
     @Test func itsJSONIsItsFacts() throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let order = Commitment.order([Self.tee], total: Self.usd(1800))
-        let json = String(decoding: try encoder.encode(order), as: UTF8.self)
-        #expect(json == #"{"facts":[{"group":1,"label":"Item","origin":"chosen","text":"Plain white t-shirt"},{"group":1,"label":"Detail","origin":"chosen","text":"M"},{"count":1,"group":1,"label":"Quantity","origin":"chosen"},{"label":"Total","money":{"currency":"USD","minorUnits":1800},"origin":"site"}],"kind":"order"}"#)
-        #expect(try JSONDecoder().decode(Commitment.self, from: Data(json.utf8)) == order)
         let message = String(decoding: try encoder.encode(Self.note), as: UTF8.self)
-        #expect(message == #"{"facts":[{"label":"To","origin":"chosen","party":"Ash"},{"label":"Text","origin":"entered","text":"Running ten minutes late."}],"kind":"message"}"#)
-        let labelled = Commitment(kind: .form, parts: [Commitment.Part("answer", .text("Too small"), label: "Reason")])
-        #expect(String(decoding: try encoder.encode(labelled), as: UTF8.self)
-            == #"{"facts":[{"label":"Reason","origin":"entered","text":"Too small"}],"kind":"form"}"#)
-        for commitment in [Self.haircut, Self.note, labelled] {
+        #expect(message == #"{"facts":[{"label":"To","origin":"chosen","party":"Ash"},{"label":"Text","origin":"entered","text":"Running ten minutes late."}]}"#)
+        for commitment in [Commitment.order([Self.tee], total: 1800), Self.haircut, Self.note] {
             #expect(try JSONDecoder().decode(Commitment.self, from: encoder.encode(commitment)) == commitment)
         }
-        // Dialect 4's JSON, its kind and parts, as a card kept on the phone holds it.
-        #expect(try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"order","parts":[{"line":{"detail":"M","quantity":1,"what":"Plain white t-shirt"},"role":"line"},{"money":{"currency":"USD","minorUnits":1800},"role":"total"}]}"#.utf8)) == order)
-        #expect(try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"message","parts":[{"party":"Ash","role":"to"},{"role":"text","text":"Running ten minutes late."}]}"#.utf8)) == Self.note)
 
-        // Facts alone, with labels no kind has: a site's record (A2).
+        // With its site, its action and what the phone makes.
         let bid = Commitment(site: "Quillmoor Auctions", action: "Place bid", facts: [
             Fact("Lot", .text("Walnut writing desk"), origin: .site),
             Fact("Maximum bid", .money(Money(minorUnits: 6000, currency: "GBP")), origin: .chosen),
@@ -250,11 +152,12 @@ struct CommitmentTests {
         let bidJSON = String(decoding: try encoder.encode(bid), as: UTF8.self)
         #expect(bidJSON == #"{"action":"Place bid","facts":[{"label":"Lot","origin":"site","text":"Walnut writing desk"},{"label":"Maximum bid","money":{"currency":"GBP","minorUnits":6000},"origin":"chosen"},{"label":"Bidding ends","origin":"site","time":{"at":"2026-12-18T17:00:00Z","zone":"Europe\/London"}}],"made":[{"label":"A note for the seller","made":"note"}],"site":"Quillmoor Auctions"}"#)
         let read = try JSONDecoder().decode(Commitment.self, from: Data(bidJSON.utf8))
-        #expect(read == bid && read.kind == .factsOnly && read.isShowable && !read.admitted, "no kind: showable by its facts, which C2's sheet shows")
+        #expect(read == bid && read.isShowable)
         #expect(bid.description == "Lot: Walnut writing desk, Maximum bid: £60.00, Bidding ends: 2026-12-18 17:00 Europe/London")
         // A key it doesn't know, at any level, is refused with its path; and a released value.
         for (broken, path) in [
             (#"{"facts":[],"seller":"Ash"}"#, "seller"),
+            (#"{"facts":[],"kind":"order"}"#, "kind"),
             (#"{"facts":[{"label":"Lot","origin":"site","text":"Desk","colour":"red"}]}"#, "facts[0].colour"),
             (#"{"facts":[],"made":[{"label":"Note","made":"note","words":"x"}]}"#, "made[0].words"),
         ] {
@@ -269,22 +172,11 @@ struct CommitmentTests {
             try JSONDecoder().decode(Commitment.self, from: Data(#"{"facts":[{"label":"Card","origin":"released","text":"x"}]}"#.utf8))
         }
         #expect(try JSONDecoder().decode(Commitment.self, from: Data(#"{"facts":[]}"#.utf8)) == Commitment(facts: []))
-        // Milestone 6 breadth's JSON, as a card kept on the phone or a run's log holds it.
-        #expect(try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"order","lines":[{"detail":"M","quantity":1,"what":"Plain white t-shirt"}],"total":{"currency":"USD","minorUnits":1800}}"#.utf8)) == order)
-        #expect(try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"message","lines":[],"text":"Running ten minutes late.","to":"Ash"}"#.utf8)) == Self.note)
-        let breadth = try JSONSerialization.data(withJSONObject: ["kind": "booking", "lines": [["what": "Haircut", "unitMinor": 4000]],
-                                                                  "when": ["start": Self.slot.start.timeIntervalSinceReferenceDate, "duration": 1800],
-                                                                  "at": "Studio Fennick", "total": ["currency": "USD", "minorUnits": 4000]])
-        #expect(try JSONDecoder().decode(Commitment.self, from: breadth) == Self.haircut)
-        // A part holds one typed value.
-        #expect(throws: DecodingError.self) { try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"order","parts":[{"role":"line"}]}"#.utf8)) }
-        #expect(throws: DecodingError.self) {
-            try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"message","parts":[{"role":"to","party":"Ash","text":"Ash"}]}"#.utf8))
+        // The forms from before the facts, dialect 4's parts and dialect 2's fields, are only a kept card's.
+        for old in [#"{"kind":"message","parts":[{"party":"Ash","role":"to"},{"role":"text","text":"Running ten minutes late."}]}"#,
+                    #"{"kind":"message","lines":[],"text":"Running ten minutes late.","to":"Ash"}"#] {
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(Commitment.self, from: Data(old.utf8)) }
         }
-        // A kind this build holds no descriptor for decodes; no descriptor admits it, and it's
-        // showable by its facts alone (milestone 9).
-        let lease = try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"lease","parts":[{"party":"Ash","role":"to"}]}"#.utf8))
-        #expect(lease.kind == "lease" && !lease.admitted && lease.isShowable && lease.count == nil)
     }
 
     @Test("A commitment kept in any earlier form is read into its facts alone, with no kind, where the decoder reads what was kept")
@@ -292,18 +184,18 @@ struct CommitmentTests {
         let decoder = JSONDecoder()
         decoder.userInfo[.keptCommitments] = true
         func read(_ json: String) throws -> Commitment { try decoder.decode(Commitment.self, from: Data(json.utf8)) }
-        // Dialect 5's form with its kind, which is dropped; and with none.
-        let encoder = JSONEncoder()
+        // Dialect 5's form, and as it was while it kept a kind beside its facts, which is read past.
         for commitment in [Self.haircut, Self.note] {
-            let kept = try decoder.decode(Commitment.self, from: encoder.encode(commitment))
-            #expect(kept.kind == .factsOnly && kept.facts == commitment.facts && kept.isShowable)
+            let json = String(decoding: try JSONEncoder().encode(commitment), as: UTF8.self)
+            for kept in [json, #"{"kind":"booking","# + json.dropFirst()] {
+                #expect(try read(kept) == commitment)
+            }
         }
         // Its parts, and the first kinds' fields: the facts the kinds made of them.
-        let order = Commitment.order([Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1)], total: .init(minorUnits: 1800, currency: "USD"))
+        let order = Commitment.order([Self.tee], total: 1800)
         for json in [#"{"kind":"order","parts":[{"line":{"detail":"M","quantity":1,"what":"Plain white t-shirt"},"role":"line"},{"money":{"currency":"USD","minorUnits":1800},"role":"total"}]}"#,
                      #"{"kind":"order","lines":[{"detail":"M","quantity":1,"what":"Plain white t-shirt"}],"total":{"currency":"USD","minorUnits":1800}}"#] {
-            let kept = try read(json)
-            #expect(kept.kind == .factsOnly && kept.facts == order.facts)
+            #expect(try read(json) == order)
         }
         for json in [#"{"kind":"message","parts":[{"party":"Ash","role":"to"},{"role":"text","text":"Running ten minutes late."}]}"#,
                      #"{"kind":"message","lines":[],"text":"Running ten minutes late.","to":"Ash"}"#] {
@@ -349,19 +241,5 @@ struct CommitmentTests {
         var grouped = lot
         grouped.group = 2
         #expect(mine.mismatch(Commitment(facts: [grouped, bid, note])) == "the site's Lot was Walnut writing desk")
-    }
-
-    /// Every approved fact is held against the endpoint's, on a kind's path too (milestone 9, A1:
-    /// the planner's review of the audit): a fact on one side only is a difference, such as a
-    /// total the endpoint holds where none was approved.
-    @Test func aFactOnOneSideOnlyIsADifference() {
-        let line = Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800)
-        let approved = Commitment.order([line])
-        let held = Commitment.order([line], total: .init(minorUnits: 1800, currency: "USD"))
-        #expect(approved.mismatch(approved) == nil)
-        // Before, the lines matched and no total was approved, so nothing differed. A unit price
-        // is money only beside a total's currency, so the first fact to differ is the price.
-        #expect(approved.mismatch(held) == "the site's Price each was $18.00")
-        #expect(held.mismatch(approved) == "the shop's total was none")
     }
 }

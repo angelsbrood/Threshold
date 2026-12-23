@@ -1,3 +1,4 @@
+import CommitmentSamples
 import Fields
 import Foundation
 @testable import Local
@@ -7,9 +8,8 @@ import Testing
 @Suite("The judge's today line (milestone 8, A3)")
 struct TodayLineTests {
     let brief = "Book a haircut at Studio Fennick tomorrow morning, and go on to the review page."
-    let held = Commitment(kind: .booking, lines: [.init(what: "Haircut", detail: "30 minutes")],
-                          when: DateInterval(start: Date(timeIntervalSince1970: 1_797_000_000), duration: 1800), at: "Studio Fennick",
-                          total: .init(minorUnits: 4000, currency: "USD"))
+    let held = Commitment.booking("Haircut", "30 minutes", when: DateInterval(start: Date(timeIntervalSince1970: 1_797_000_000), duration: 1800),
+                                  zone: "America/Los_Angeles", at: "Studio Fennick", total: 4000)
     /// 2026-12-10 at noon, UTC: a scenario's day as `ScenarioCheck.today` gives it.
     let today = Date(timeIntervalSince1970: 1_796_904_000)
 
@@ -41,7 +41,7 @@ struct TodayLineTests {
         #expect(OMLXJudge.prompt(brief: brief, holding: nil, today: today, timeZone: TimeZone(identifier: "UTC")!)
             == "Brief: \(brief)\nToday is Thursday 10 December 2026.")
         let both = OMLXJudge.prompt(brief: brief, holding: held, today: today, timeZone: TimeZone(identifier: "UTC")!)
-        #expect(both == "Brief: \(brief)\nThe site's own record of what this page commits to: \(held.described(in: TimeZone(identifier: "UTC")!)).\nToday is Thursday 10 December 2026.")
+        #expect(both == "Brief: \(brief)\nThe site's own record of what this page commits to: \(held.description).\nToday is Thursday 10 December 2026.")
     }
 
     @Test("Off, or with no day, the requests are a run's byte for byte; on, Clef and Inkling both read the day after the brief")
@@ -65,7 +65,7 @@ struct TodayLineTests {
         // Both knobs: the record, then the day.
         let both = try await bodies(today: today, on: true, typed: true, holding: held)
         for request in both {
-            #expect(strings(request).contains { $0.contains("\(held.described(in: .current)).\n\(line)") })
+            #expect(strings(request).contains { $0.contains("\(held.description).\n\(line)") })
         }
     }
 

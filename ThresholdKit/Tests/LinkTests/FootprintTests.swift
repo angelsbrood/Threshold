@@ -1,3 +1,4 @@
+import CommitmentSamples
 import Envelope
 import Fields
 import Foundation
@@ -166,34 +167,35 @@ struct FootprintTests {
         let json = String(decoding: try encoder.encode(answer), as: UTF8.self)
         #expect(json == #"{"facts":[{"date":"2027-01-01","label":"Payment day","origin":"site"},{"label":"Amount","money":{"currency":"GBP","minorUnits":4250},"origin":"site"}],"host":"brook-help.threshold.test","subject":"Direct debit"}"#)
         #expect(try JSONDecoder().decode(Answer.self, from: Data(json.utf8)) == answer)
-        #expect(answer.rows == [TypedRow(label: "Payment day", value: "2027-01-01"), TypedRow(label: "Amount", value: "£42.50")])
+        #expect(answer.facts.map(\.description) == ["Payment day: 2027-01-01", "Amount: £42.50"])
         #expect(answer.description == "Direct debit, 2 rows from brook-help.threshold.test")
         for broken in [
             #"{"facts":[],"host":"h","subject":"s","kind":"answer"}"#,
             #"{"facts":[{"label":"Amount","origin":"chosen","text":"x"}],"host":"h","subject":"s"}"#,
             #"{"facts":[{"label":"Amount","origin":"site","text":"x","rows":1}],"host":"h","subject":"s"}"#,
+            #"{"host":"h","kind":"answer","rows":[{"label":"Payment day","value":"The 1st"}],"subject":"s"}"#,
         ] {
             #expect(throws: DecodingError.self) { try JSONDecoder().decode(Answer.self, from: Data(broken.utf8)) }
         }
         let kept = #"{"host":"brook-help.threshold.test","kind":"answer","rows":[{"label":"Payment day","value":"The 1st"}],"subject":"Direct debit"}"#
-        #expect(try JSONDecoder().decode(Answer.self, from: Data(kept.utf8)).facts == [Fact("Payment day", .text("The 1st"), origin: .site)])
+        let decoder = JSONDecoder()
+        decoder.userInfo[.keptCommitments] = true
+        #expect(try decoder.decode(Answer.self, from: Data(kept.utf8)).facts == [Fact("Payment day", .text("The 1st"), origin: .site)])
     }
 
     @Test("An answer rides on the footprint, written only when there is one; the largest, with the longest briefs, fits the frame cap")
     func anAnswerRides() throws {
         var footprint = Self.footprint()
         footprint.releases = []
-        footprint.answer = Answer(kind: .answer, host: "brook-help.threshold.test", subject: "Direct debit",
-                                  rows: [TypedRow(label: "Payment day", value: "The 1st of each month")])
+        footprint.answer = Answer(host: "brook-help.threshold.test", subject: "Direct debit", words: [("Payment day", "The 1st of each month")])
         let card = Self.card(footprint)
         #expect(try JSONDecoder().decode(LinkWire.Card.self, from: try Self.body(card)) == card)
         #expect(!String(decoding: try Self.body(Self.card(Self.footprint())), as: UTF8.self).contains(#""answer":"#))
 
         let long = String(repeating: "é", count: Answer.textLimit)
-        let largest = Answer(kind: .answer, host: "brook-help.threshold.test", subject: long,
-                             rows: Array(repeating: TypedRow(label: long, value: long), count: Answer.rowLimit + 5))
-        #expect(largest.rows.count == Answer.rowLimit && largest.subject.utf8.count <= Answer.textLimit)
-        #expect(largest.rows.allSatisfy { $0.label.utf8.count <= Answer.textLimit && $0.value.utf8.count <= Answer.textLimit })
+        let largest = Answer(host: "brook-help.threshold.test", subject: long, words: Array(repeating: (long, long), count: Answer.rowLimit + 5))
+        #expect(largest.facts.count == Answer.rowLimit && largest.subject.utf8.count <= Answer.textLimit)
+        #expect(largest.facts.allSatisfy { $0.label.utf8.count <= Answer.textLimit && $0.value.shown.utf8.count <= Answer.textLimit })
         let agent = Footprint.Agent(provider: "claude", brief: String(repeating: "x", count: Footprint.briefLimit), wroteBrief: true,
                                     sawNoValue: true, steps: 40, seconds: 900)
         footprint.agents = [agent, agent, agent]
@@ -294,8 +296,7 @@ struct FootprintTests {
                             role: "researcher", engine: "Qwen4-35B-A3B-oQ4e-mtp", inside: false, ownSeconds: 99_999)
         }
         let control = String(repeating: "\u{01}", count: Answer.textLimit)
-        let largest = Answer(kind: .answer, host: "brook-help.threshold.test", subject: control,
-                             rows: Array(repeating: TypedRow(label: control, value: control), count: Answer.rowLimit))
+        let largest = Answer(host: "brook-help.threshold.test", subject: control, words: Array(repeating: (control, control), count: Answer.rowLimit))
         let answerLength = try JSONEncoder().encode(largest).count
         let entries = (0..<40).map { _ in UUID() }
         let release = Footprint.Release(endpoint: "http://book.threshold.test", profile: Self.two, fields: Array(AutofillField.allCases), fromDefault: Array(AutofillField.allCases),

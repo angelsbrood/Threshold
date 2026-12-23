@@ -37,7 +37,7 @@ struct RoutedRunTests {
         #expect(try Self.book.family("book.threshold.test").name == GroundFamily.booking.name)
         #expect(try Self.book.family("talk.threshold.test").name == GroundFamily.messages.name)
         let clinic = try Self.book.family("linden-clinic.threshold.test")
-        #expect(clinic.fromKit && clinic.kind == .booking && clinic.host == "linden-clinic.threshold.test")
+        #expect(clinic.fromKit && clinic.commits && clinic.host == "linden-clinic.threshold.test")
         #expect(throws: Refusal.self) { try Self.book.family("nowhere.threshold.test") }
     }
 
@@ -51,7 +51,7 @@ struct RoutedRunTests {
         }
         #expect(refused.isEmpty, "\(refused)")
         let theatre = try Self.book.family("gantry-theatre.threshold.test")
-        #expect(theatre.fromKit && theatre.kind == .answer)
+        #expect(theatre.fromKit && !theatre.commits)
     }
 
     @Test("A file the book can't take is refused by its name, with why, and the rest loads: another split's (so the book holds no sealed site), one that doesn't decode, a host twice, a folder that isn't there (milestone 9, A3)")

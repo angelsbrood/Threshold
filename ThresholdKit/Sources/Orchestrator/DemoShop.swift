@@ -52,8 +52,7 @@ extension ThresholdSignal {
 extension Commitment {
     /// A cart as the shop holds it, or the lines an order was placed for, as an order: each
     /// line's name, size, quantity and unit price, and the total, the checkout's (`totalCents`)
-    /// or the unit prices', in the shop's currency: the shop's facts (milestone 9, A5), its kind
-    /// a tag until the types go.
+    /// or the unit prices', in the shop's currency: the shop's facts (milestone 9, A5).
     public init(cart: [CartLine], totalCents: Int? = nil) {
         let money = { (cents: Int) in Fact.Value.money(Money(minorUnits: cents, currency: DemoShop.currency)) }
         let lines = cart.enumerated().flatMap { index, line in
@@ -65,7 +64,7 @@ extension Commitment {
                    Fact("Price each", money(line.unitPriceCents), origin: .site, group: group)]
         }
         let total = totalCents ?? cart.reduce(0) { $0 + $1.unitPriceCents * $1.quantity }
-        self.init(kind: .order, facts: lines + [Fact("Total", money(total), origin: .site)])
+        self.init(facts: lines + [Fact("Total", money(total), origin: .site)])
     }
 
     /// Why the shop's order, placed for `lines`, isn't this order, or nil when it is

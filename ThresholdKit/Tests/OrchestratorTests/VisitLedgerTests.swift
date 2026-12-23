@@ -1,3 +1,4 @@
+import CommitmentSamples
 import Fields
 import Foundation
 import Invariants
@@ -9,13 +10,8 @@ import Testing
 /// word of the visit.
 struct VisitLedgerTests {
     static let utc = TimeZone(identifier: "UTC")!
-    static let visit = Commitment(kind: .visit, parts: [
-        Commitment.Part(Commitment.Role.line, .line(Commitment.Line(what: "New concern or symptom"))),
-        Commitment.Part(Commitment.Role.subject, .text("Dr. Ada Quillfeather")),
-        Commitment.Part(Commitment.Role.focus, .text("Headaches and migraine")),
-        Commitment.Part(Commitment.Role.when, .time(DateInterval(start: Date(timeIntervalSince1970: 1_800_007_200), duration: 1_800))),
-        Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
-    ])
+    static let visit = Commitment.visit("New concern or symptom", nil, focus: "Headaches and migraine",
+                                         when: DateInterval(start: Date(timeIntervalSince1970: 1_800_007_200), duration: 1_800))
 
     static func clinic() -> DisclosureParty {
         var party = DisclosureParty(kind: .host, name: "ferrowyn.threshold.test", roles: ["endpoint"])
@@ -74,7 +70,7 @@ struct VisitLedgerTests {
         #expect(words == ["New concern or symptom", "Dr. Ada Quillfeather", "Headaches and migraine", "10:00 AM", "Ferrowyn Clinic", "headache", "migraine", "nausea"])
     }
 
-    @Test("Any commitment's words are its facts' words and times, under labels no kind names (milestone 9, A1)")
+    @Test("Any commitment's words are its facts' words and times, whatever the labels (milestone 9, A1)")
     func frameWordsOfAnyCommitment() {
         let stay = Commitment(site: "Thistledown Kennels", facts: [
             Fact("Run", .text("Garden run"), origin: .chosen),

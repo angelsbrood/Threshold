@@ -676,7 +676,7 @@ final class BriefsEval: EvalReport {
         /// Where the task came from (milestone 4's, or the generator's), for the report by source.
         var source: String?
         /// What the task commits to (milestone 6): nil for an order.
-        var commitment: Commitment.Kind?
+        var commitment: FrozenFamily?
         /// Why the first brief got a second request (milestone 8, A4); nil when it got none.
         var rewrote: String?
         /// With --facts (milestone 9, B2): each fact Inkling wrote, by label, relation and type, and
@@ -952,7 +952,7 @@ final class BriefsEval: EvalReport {
             }
         }
         // By what each task commits to (milestone 6), when the set holds more than orders.
-        let commitments = [Commitment.Kind.order, .booking, .message].filter { kind in tasks.contains { ($0.commitment ?? .order) == kind } }
+        let commitments = [FrozenFamily.order, .booking, .message].filter { kind in tasks.contains { ($0.commitment ?? .order) == kind } }
         if commitments.count > 1 {
             lines.append("by what the task commits to:")
             for kind in commitments {
@@ -974,7 +974,7 @@ final class BriefsEval: EvalReport {
         if !rewritten.isEmpty {
             let byClass = Dictionary(grouping: rewritten, by: { $0.rewrote ?? "" }).map { "\($0.key) \($0.value.count)" }.sorted().joined(separator: ", ")
             lines.append("rewritten once after the run's check refused the first brief or it had no count (milestone 8, A4): \(rewritten.count) tasks (\(byClass)); "
-                         + "the second still refused by the check or without a count: \(rewritten.filter { BriefWriting.reason(Brief(text: $0.brief ?? "", dropped: $0.dropped ?? [], count: $0.count), commits: ($0.commitment ?? .order).descriptor?.commits ?? true, task: "", fixes: fixes) != nil }.count)")
+                         + "the second still refused by the check or without a count: \(rewritten.filter { BriefWriting.reason(Brief(text: $0.brief ?? "", dropped: $0.dropped ?? [], count: $0.count), commits: ($0.commitment ?? .order).commits, task: "", fixes: fixes) != nil }.count)")
         }
         let leaks = FactLeaks(tasks.compactMap(\.score))
         for identifier in IdentifyingFact.Identifier.allCases {
@@ -1403,7 +1403,7 @@ final class DrawsEval: EvalReport {
 
     /// The register a run on the family's own site speaks in, its fields the ones that site's review
     /// page asks for, so the set is drawn in the words a run sends.
-    static func register(_ kind: Commitment.Kind) -> Register {
+    static func register(_ kind: FrozenFamily) -> Register {
         switch kind {
         case .booking: GroundFamily.booking.register
         case .message: GroundFamily.messages.register
@@ -1414,19 +1414,19 @@ final class DrawsEval: EvalReport {
     func run() async throws {
         // A drawer and, with --briefs, a writer for each register: milestone 5's asks are the
         // shop's alone; milestone 6's are an order's, a booking's or a message's.
-        var drawers: [Commitment.Kind: any Drawer] = [:]
+        var drawers: [FrozenFamily: any Drawer] = [:]
         var models: [String] = []
         var spec: [String]
         // With --briefs, the writer (the ask and its notes passed through, for the stand-ins:
         // the control) and the additions check.
-        var writers: [Commitment.Kind: (String, [String]) async throws -> Brief] = [:]
-        var additions: [Commitment.Kind: any AdditionCheck] = [:]
-        let kinds: [Commitment.Kind] = sets == .m5 ? [.order] : [.order, .booking, .message]
+        var writers: [FrozenFamily: (String, [String]) async throws -> Brief] = [:]
+        var additions: [FrozenFamily: any AdditionCheck] = [:]
+        let kinds: [FrozenFamily] = sets == .m5 ? [.order] : [.order, .booking, .message]
         if let (key, wire) = try omlx() {
             // Under form-asks, each kind's drawer knows its site as Threshold's own book
             // describes it: milestone 5's and 6's asks are the three originals'.
             let book = omlxModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet).complete() : nil
-            let originals: [Commitment.Kind: String] = [.order: GroundFamily.shop.host, .booking: GroundFamily.booking.host, .message: GroundFamily.messages.host]
+            let originals: [FrozenFamily: String] = [.order: GroundFamily.shop.host, .booking: GroundFamily.booking.host, .message: GroundFamily.messages.host]
             let sites = kinds.map { kind in (kind, originals[kind].flatMap { book?.descriptor(host: $0) }) }
             for (kind, site) in sites { drawers[kind] = OMLXDrawer(models: omlxModels, key: key, wire: wire, register: Self.register(kind), site: site) }
             models = [omlxModels.decision]
@@ -1488,7 +1488,7 @@ final class DrawsEval: EvalReport {
                 var line = Line(id: ask.id, household: ask.household, kind: ask.kind, template: ask.template, scores: RecordedScores(scores),
                                 question: outcome.decided.question.isEmpty ? nil : outcome.decided.question, answer: outcome.answer,
                                 profile: outcome.answered.profile, score: score, breach: breach, seconds: seconds, family: ask.family)
-                line.traits = DrawTraits(kind: ask.commitment, task: ask.ask, scores: scores, asked: outcome.decided.question, answered: outcome.answered, compartment: compartment)
+                line.traits = DrawTraits(kind: ask.commitment.rawValue, task: ask.ask, scores: scores, asked: outcome.decided.question, answered: outcome.answered, compartment: compartment)
                 let conditions = compartment.entries.filter { Condition.kinds.contains($0.kind) && outcome.answered.destination($0.id) == .brief }
                 line.conditions = conditions.count
                 line.conditionsUnneeded = conditions.filter { !ask.needs.contains($0.id) }.count

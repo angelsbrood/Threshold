@@ -59,7 +59,7 @@ extension LocalCommand {
                         print("[sets]   \(tier): \(tasks.filter { $0.tier == tier }.count) tasks, \(Set(tasks.filter { $0.tier == tier }.map(\.template)).count) templates")
                     }
                     if sets != .m5 {
-                        let kinds = [Commitment.Kind.order, .booking, .message].map { kind in "\(kind.rawValue) \(tasks.filter { ($0.commitment ?? .order) == kind }.count)" }
+                        let kinds = [FrozenFamily.order, .booking, .message].map { kind in "\(kind.rawValue) \(tasks.filter { ($0.commitment ?? .order) == kind }.count)" }
                         print("[sets]   by kind: " + kinds.joined(separator: ", "))
                     }
                     let categories = BriefCoverage(tasks).tasksByCategory

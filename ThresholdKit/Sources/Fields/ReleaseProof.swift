@@ -27,8 +27,7 @@ import Foundation
 /// signs the bytes it always did; a phone that can't show them signs without them, and the Mac's
 /// check of its release fails. Then the approval time in whole milliseconds since 1970, a
 /// big-endian `Int64`.
-/// A kind, which a commitment keeps until A5, isn't signed: the facts carry everything a sheet
-/// shows. `/6`, which signed a kind's typed parts and the content's kinds after the time, and
+/// The facts carry everything a sheet shows. `/6`, which signed a kind's typed parts and the content's kinds after the time, and
 /// every earlier version, are no longer accepted.
 public enum ReleaseProof {
     public static let context = "threshold-release/7"

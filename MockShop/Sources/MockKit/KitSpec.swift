@@ -47,14 +47,10 @@ public struct KitSpec: Sendable, Codable, Equatable {
     public var formNames: [String: String]?
     /// How its times are spelled in paths and element ids.
     public var timeIDs: KitTimeIDs?
-    /// Transitional (A2 to A5): a kind added as data that the phone's kind path shows the
-    /// commitment as, until C2 shows facts. Only "visit" is read; A5 removes it.
-    public var kind: String?
 
     public init(host: String, name: String, tagline: String, description: String, party: String? = nil, currency: String = "USD", items: [KitItem],
                 pages: [KitPage], commitment: [KitFactSpec], fields: [String], variants: [KitVariant] = [], clock: KitClock? = nil,
-                account: KitAccount? = nil, paths: [String: String]? = nil, formNames: [String: String]? = nil, timeIDs: KitTimeIDs? = nil,
-                kind: String? = nil) {
+                account: KitAccount? = nil, paths: [String: String]? = nil, formNames: [String: String]? = nil, timeIDs: KitTimeIDs? = nil) {
         self.host = host
         self.name = name
         self.tagline = tagline
@@ -71,15 +67,15 @@ public struct KitSpec: Sendable, Codable, Equatable {
         self.paths = paths
         self.formNames = formNames
         self.timeIDs = timeIDs
-        self.kind = kind
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case host, name, tagline, description, party, currency, items, pages, commitment, fields, variants, clock, account, paths, formNames, timeIDs, kind
+        case host, name, tagline, description, party, currency, items, pages, commitment, fields, variants, clock, account, paths, formNames, timeIDs
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
+        // `kind`, which files written before the format was facts may name, is read past.
+        let c = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)).union(["kind"]))
         host = try c.get("host")
         name = try c.get("name")
         tagline = try c.get("tagline")
@@ -96,7 +92,6 @@ public struct KitSpec: Sendable, Codable, Equatable {
         paths = try c.maybe("paths")
         formNames = try c.maybe("formNames")
         timeIDs = try c.maybe("timeIDs")
-        kind = try c.maybe("kind")
     }
 
     public func item(_ id: String) -> KitItem? {

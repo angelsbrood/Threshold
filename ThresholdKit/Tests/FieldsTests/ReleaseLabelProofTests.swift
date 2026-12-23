@@ -1,3 +1,4 @@
+import CommitmentSamples
 import CryptoKit
 import Fields
 import Foundation
@@ -14,9 +15,7 @@ struct ReleaseLabelProofTests {
     static let approvedAt = Date(timeIntervalSince1970: 1_800_000_000.123)
 
     static func order(_ label: String?) -> Commitment {
-        Commitment.order([Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800, detailLabel: label),
-                          Commitment.Line(what: "Canvas tote bag", detail: nil, quantity: 2, unitMinor: 1800)],
-                         total: Commitment.Total(minorUnits: 5400, currency: "USD"))
+        .order([SampleLine("Plain white t-shirt", "M", label: label, each: 1800), SampleLine("Canvas tote bag", quantity: 2, each: 1800)], total: 5400)
     }
 
     static func message(_ commitment: Commitment, endpoint: String = "http://shop.threshold.test", fields: [AutofillField] = [.name],
@@ -29,7 +28,7 @@ struct ReleaseLabelProofTests {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// An order made by its kind: each line's name, detail, quantity and price each as a group,
+    /// An order: each line's name, detail, quantity and price each as a group,
     /// then the total.
     @Test func anOrdersMessageIsThePinnedBytes() {
         let message = Self.message(Self.order(nil))
@@ -40,7 +39,7 @@ struct ReleaseLabelProofTests {
         #expect(Self.sha(labelled) == "f93f67e575040bcb5277cc7daa65d10303ed8fc1c3df5530f30046741a8ce5ac")
     }
 
-    /// A commitment of facts alone, with labels no kind has, a site, an action and something the
+    /// A commitment with labels no test site shares, a site, an action and something the
     /// phone makes: the bytes the phone signs for a site the code has never seen.
     @Test func aCommitmentOfFactsAloneIsThePinnedBytes() {
         let bid = Commitment(site: "Quillmoor Auctions", action: "Place bid", facts: [

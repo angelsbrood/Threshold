@@ -1,3 +1,4 @@
+import CommitmentSamples
 import CryptoKit
 import Fields
 import Foundation
@@ -14,12 +15,7 @@ struct PhoneContentTests {
     nonisolated static let endpoint = "http://ferrowyn.threshold.test"
     nonisolated static let key = P256.Signing.PrivateKey()
     nonisolated static let approvedAt = Date(timeIntervalSince1970: 1_800_000_000.123)
-    nonisolated static let visit = Commitment(kind: .visit, parts: [
-        Commitment.Part(Commitment.Role.line, .line(Commitment.Line(what: "New concern or symptom", detail: "30 minutes"))),
-        Commitment.Part(Commitment.Role.subject, .text("Dr. Ada Quillfeather")),
-        Commitment.Part(Commitment.Role.when, .time(DateInterval(start: Date(timeIntervalSince1970: 1_796_893_200), duration: 1800))),
-        Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
-    ])
+    nonisolated static let visit = Commitment.visit(when: DateInterval(start: Date(timeIntervalSince1970: 1_796_893_200), duration: 1800))
     nonisolated static let note = ReleasedContent(kind: .note, text: "Headaches on about 6 days a month.")
     nonisolated static let summary = ReleasedContent(kind: .summary, text: "Headache days: about 6 a month\n", fileName: "headache-summary.txt", fileType: "text/plain")
 
@@ -54,7 +50,7 @@ struct PhoneContentTests {
         return (authorizer, asked)
     }
 
-    /// The visit's kind makes the note and the summary.
+    /// The visit makes the note and the summary.
     static let request = AuthorizationRequest(endpoint: endpoint, fields: [.tel], commitment: visit)
 
     @Test func theContentAskedForAndSignedOverIsReleasedAndRecorded() async throws {

@@ -5,7 +5,7 @@ import MockKit
 
 /// The run's route (milestone 8, B2): before anything else of the run's, the local layer routes
 /// the ask to one site of the book, or to none. The site becomes the run's family, so its host is
-/// the room's only site, and its kind sets the local layer's register. On none the run stops
+/// the room's only site, and its data sets the local layer's register. On none the run stops
 /// there: no context is read, no room starts, and nothing is sent anywhere. The route reads the
 /// ask alone, since the draw it might also read is made in the register the route decides.
 public struct RunRoute: Sendable {
@@ -68,7 +68,7 @@ public struct RunRoute: Sendable {
                         book: setup.book.report, requests: (wire?.records.count ?? 0) - before, took: started.duration(to: .now))
     }
 
-    /// The report's line: the site by its host, its kind and how sure, never the ask.
+    /// The report's line: the site by its host and how sure, never the ask.
     @MainActor func report(_ run: RoomCheck) {
         run.note("route: \(router) picked \(family.host) of \(sites) sites, p \(String(format: "%.2f", route.confidence)), "
                  + "none p \(String(format: "%.2f", route.none)), in \(took.brief), \(requests) request\(requests == 1 ? "" : "s") through the local wire")

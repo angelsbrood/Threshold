@@ -44,7 +44,7 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
         /// The judge gave no answer, or had no frame: the run stops, as nothing vouches for it.
         case notJudged
         // An answer (milestone 7, B4).
-        /// Ready on a kind that commits to nothing: the page answers the brief, and the run ends
+        /// Ready on a site with no commitment page: the page answers the brief, and the run ends
         /// with the answer the endpoint's records show.
         case answered
         /// Answered, but the endpoint's records show no answer: nothing reaches the card.
@@ -125,7 +125,6 @@ public struct KeptJudgment: Codable, Sendable {
     public var brief: String
     public var decided: [String]
     public var filled: [FilledKind]
-    public var kind: String?
     public var briefCount: Int?
     public var decidedCount: Int?
     public var orderCount: Int?
@@ -143,8 +142,8 @@ public struct KeptJudgment: Codable, Sendable {
 /// The local layer's judgment, acting (milestone 4, item 4; in shadow before it).
 /// - When the model ends its turn, the judge judges the loop's last frame against the brief:
 ///   done or asking for more stops the run; not yet sends the loop back once, with a sharper
-///   brief; a second not yet, or none with no steps left, stops it as not finished. For a kind
-///   that commits to nothing (an answer, milestone 7, B4), ready there is the answer: the run
+///   brief; a second not yet, or none with no steps left, stops it as not finished. On a site
+///   with no commitment page (an answer, milestone 7, B4), ready there is the answer: the run
 ///   stops as answered, and the answer comes from the endpoint's records, never the frame.
 /// - At the checkout signal, after the seal and before the ask, it judges a fresh frame of the
 ///   checkout, and the order's count is checked without a model: the sum of the endpoint's own
@@ -269,8 +268,8 @@ final class RunJudgment {
     var goBacks: Int { rule == nil ? 1 : 2 }
     private(set) var closedAt: Date?
 
-    /// `layer` has written `brief`, through its wire, for a kind that commits to something or,
-    /// as an answer, doesn't. The log goes to `log`.
+    /// `layer` has written `brief`, through its wire, for a site with a commitment page or,
+    /// as an answer's, none. The log goes to `log`.
     init(_ layer: LocalLayer, brief: Brief, log: URL, commits: Bool = true, today: Date? = nil, timeZone: TimeZone = .current) throws {
         self.layer = layer
         self.today = today
@@ -323,7 +322,7 @@ final class RunJudgment {
         let run = url.deletingLastPathComponent().lastPathComponent
         let name = "\(run)-\(point.rawValue)"
         let kept = KeptJudgment(run: run, point: point, brief: brief, decided: decidedLines.map(\.text), filled: FilledKind.allCases.filter(filled.contains),
-                                kind: holding?.kind.rawValue, briefCount: count, decidedCount: decided, orderCount: holding?.count,
+                                briefCount: count, decidedCount: decided, orderCount: holding?.count,
                                 judged: judgment.verdict, standing: judgment.standing, confidence: judgment.confidence, orderMatches: judgment.orderMatches)
         try? FileManager.default.createDirectory(at: keepJudged, withIntermediateDirectories: true)
         try? png.write(to: keepJudged.appending(path: name + ".png"))
@@ -482,14 +481,15 @@ final class RunJudgment {
     }
 
     /// With the layer's checks on, why a ready commitment at the signal isn't the brief's by the
-    /// site's own record: its day, or a message's recipient. Nil when it is, or nothing's on.
+    /// site's own record: its day, or, where words the person entered go to a party they chose,
+    /// that party. Read from its facts' types and origins. Nil when it is, or nothing's on.
     func checked(_ commitment: Commitment?) -> Judged.Reason? {
         let checks = layer.checks
         if checks.day, let today {
-            let offset = commitment?.when.flatMap { DayCheck.offset(of: $0.start, after: today, in: timeZone) }
+            let offset = commitment?.facts.heldTime.flatMap { DayCheck.offset(of: $0.at, after: today, in: $0.zone) }
             if DayCheck(brief: brief, offset: offset, weekday: DayCheck.weekday(of: today, in: timeZone)) == .differs { return .daysDiffer }
         }
-        if checks.recipient, RecipientCheck(brief: brief, recipient: commitment?.kind == .message ? commitment?.to : nil) == .differs {
+        if checks.recipient, RecipientCheck(brief: brief, recipient: commitment?.facts.recipient) == .differs {
             return .recipientDiffers
         }
         return nil

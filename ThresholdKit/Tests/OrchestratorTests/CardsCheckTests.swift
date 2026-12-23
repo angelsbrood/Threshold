@@ -1,3 +1,4 @@
+import CommitmentSamples
 import Fields
 import Foundation
 import Link
@@ -9,8 +10,7 @@ import Testing
 struct CardsCheckTests {
     static let id = UUID()
     static let tomorrow = Date(timeIntervalSinceReferenceDate: 819_000_000)
-    static let booking = Commitment(kind: .booking, lines: [Commitment.Line(what: "Gentle back massage")],
-                                    when: DateInterval(start: tomorrow, duration: 3_600), at: "Linden Clinic")
+    static let booking = Commitment.booking("Gentle back massage", when: DateInterval(start: tomorrow, duration: 3_600), at: "Linden Clinic")
 
     /// A booking run's report, in the run's own words.
     static func report(card id: UUID? = id, commitment: Commitment = booking, reference: String = "LC-1042", host: String = "linden-clinic.threshold.test") -> String {
@@ -50,12 +50,12 @@ struct CardsCheckTests {
         let verdict = CardsCheck.check(report: Self.report(), cards: cards)
         #expect(verdict.failures == 0, "\(verdict.lines)")
         #expect(verdict.lines.contains("PASS the phone keeps 1 card with the task's id (one expected)"))
-        #expect(verdict.lines.contains { $0.hasPrefix("PASS the card's commitment is the one the site's records confirmed: Gentle back massage, ") })
+        #expect(verdict.lines.contains { $0.hasPrefix("PASS the card's commitment is the one the site's records confirmed: Service: Gentle back massage, ") })
         #expect(verdict.lines.contains("PASS the card's release went to linden-clinic.threshold.test, the site the run opened (linden-clinic.threshold.test)"))
     }
 
     @Test func aCardThatDiffersFromTheSitesRecordFails() throws {
-        let other = Commitment(kind: .booking, lines: [Commitment.Line(what: "Deep tissue massage")], when: DateInterval(start: Self.tomorrow, duration: 3_600))
+        let other = Commitment.booking("Deep tissue massage", when: DateInterval(start: Self.tomorrow, duration: 3_600))
         let wrong = CardsCheck.check(report: Self.report(), cards: try Self.store([Self.card(commitment: other)]))
         #expect(wrong.lines.contains { $0.hasPrefix("FAIL the card's commitment is the one the site's records confirmed") })
         let reference = CardsCheck.check(report: Self.report(), cards: try Self.store([Self.card(result: "LC-1043")]))
@@ -65,14 +65,14 @@ struct CardsCheckTests {
     }
 
     /// A task that signs in releases twice (milestone 8, C7): the sign-in's and the commitment's,
-    /// each with Face ID. The check reads the one the site's records confirmed, whatever the other's
-    /// kind, and fails a card where a release lacks Face ID or where none or two hold the commitment.
+    /// each with Face ID. The check reads the one the site's records confirmed, whatever the other
+    /// is, and fails a card where a release lacks Face ID or where none or two hold the commitment.
     @Test func aCardThatReleasedMoreThanOnceIsReadByTheReleaseTheSiteConfirmed() throws {
         func release(_ commitment: Commitment?, faceID: Bool = true) -> Footprint.Release {
             Footprint.Release(endpoint: "http://linden-clinic.threshold.test", profile: UUID(), fields: [.email], fromDefault: [], commitment: commitment,
                               approvedAt: Self.tomorrow, faceID: faceID)
         }
-        let signIn = Commitment(kind: .signIn, parts: [Commitment.Part(Commitment.Role.at, .party("Linden Clinic"))])
+        let signIn = Commitment.signIn(at: "Linden Clinic")
         func check(_ releases: [Footprint.Release]) throws -> CardsCheck.Verdict {
             var card = Self.card()
             card.footprint?.releases = releases
@@ -81,7 +81,7 @@ struct CardsCheckTests {
         let both = try check([release(signIn), release(Self.booking)])
         #expect(both.failures == 0, "\(both.lines)")
         #expect(both.lines.contains("PASS the card holds 2 releases, 2 with Face ID"))
-        #expect(both.lines.contains { $0.hasPrefix("PASS the card's commitment is the one the site's records confirmed: Gentle back massage, ") })
+        #expect(both.lines.contains { $0.hasPrefix("PASS the card's commitment is the one the site's records confirmed: Service: Gentle back massage, ") })
         // The controls: the sign-in without Face ID; the commitment in no release, or in two.
         let noFaceID = try check([release(signIn, faceID: false), release(Self.booking)])
         #expect(noFaceID.failures == 1 && noFaceID.lines.contains("FAIL the card holds 2 releases, 1 with Face ID"))
@@ -107,7 +107,7 @@ struct CardsCheckTests {
     }
 
     @Test func anAnswersCardHoldsTheRowsTheSitesRecordsHoldAndNoRelease() throws {
-        let answer = Answer(kind: .answer, host: "brook-help.threshold.test", subject: "Opening hours", rows: [TypedRow(label: "Saturday", value: "9–13")])
+        let answer = Answer(host: "brook-help.threshold.test", subject: "Opening hours", words: [("Saturday", "9–13")])
         let report = [
             "card: \(Self.id.uuidString)",
             "brook-help: 127.0.0.1:50130 as brook-help.threshold.test",
@@ -116,7 +116,7 @@ struct CardsCheckTests {
         let verdict = CardsCheck.check(report: report, cards: try Self.store([Self.card(answer: answer)]))
         #expect(verdict.failures == 0, "\(verdict.lines)")
         #expect(verdict.lines.contains("PASS the card's answer is the one the site's records hold (Opening hours, 1 row from brook-help.threshold.test), with 0 releases"))
-        let other = Answer(kind: .answer, host: "brook-help.threshold.test", subject: "Opening hours", rows: [])
+        let other = Answer(host: "brook-help.threshold.test", subject: "Opening hours", facts: [])
         #expect(CardsCheck.check(report: report, cards: try Self.store([Self.card(answer: other)])).failures == 1)
     }
 }

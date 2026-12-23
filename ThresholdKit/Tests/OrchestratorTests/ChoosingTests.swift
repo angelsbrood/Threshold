@@ -57,7 +57,7 @@ struct ChoosingTests {
     func theListing() throws {
         #expect(Listing.spec.problems.isEmpty, "\(Listing.spec.problems)")
         let family = try Listing.family()
-        #expect(family.name == Listing.name && family.host == Listing.host && family.kind == .answer)
+        #expect(family.name == Listing.name && family.host == Listing.host && !family.commits)
         #expect(Listing.spec.items.map(\.id) == ["plain-white-t-shirt", "white-graphic-t-shirt", "white-long-sleeve-tee"])
         for item in Listing.spec.items {
             let product = try #require(Catalog.product(item.id))

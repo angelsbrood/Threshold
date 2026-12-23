@@ -61,7 +61,7 @@ enum RunDisclosure {
                 party.content = DisclosureParty.union(party.content ?? [], content.map(\.rawValue))
             }
             // The demo shop's products the commitment holds, by the catalog's names among its facts
-            // (milestone 9, A5: its facts, not a kind's lines).
+            // (milestone 9, A5).
             let ordered = (release.commitment?.facts ?? []).compactMap { fact -> String? in
                 guard case .text(let name) = fact.value else { return nil }
                 return Catalog.products.first { $0.name == name }?.slug

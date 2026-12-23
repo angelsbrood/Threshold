@@ -1,3 +1,4 @@
+import CommitmentSamples
 import Fields
 import Foundation
 import Hummingbird
@@ -190,18 +191,18 @@ final class Library: MockEndpoint, Sendable {
 
 extension GroundFamily {
     /// The library hold: one title, no price, filled with a name and an email.
-    static let hold = GroundFamily(name: "hold", host: Library.host, kind: .order, asked: [.email, .name],
+    static let hold = GroundFamily(name: "hold", host: Library.host, asked: [.email, .name],
                                    expected: ["name": "Ottoline Quaxby", "email": "ottoline.quaxby@example.test"],
                                    path: [GroundRequest("the hold's request", "POST", "/request", 303), GroundRequest("the confirm page", "GET", "/review", 200)],
                                    submit: "/hold",
                                    walk: [.click("title-salt-road", on: "/"), .click("place-hold", on: "/title/salt-road")]) { family, log, start in
         let library = try await Library.start(log: log, reportsLayout: start.reportsLayout)
         return GroundEndpoint(library, family: family, signal: { held in
-            ThresholdSignal(sequence: held.sequence, time: held.time, session: held.session, commitment: Commitment(kind: .order, lines: [.init(what: held.title, quantity: 1)]))
+            ThresholdSignal(sequence: held.sequence, time: held.time, session: held.session, commitment: .order([SampleLine(held.title)]))
         }) { library in
             library.records.compactMap { record in
                 record.confirmation.map { placed in
-                    GroundConfirmation(seq: record.seq, reference: String(placed.number), commitment: Commitment(kind: .order, lines: [.init(what: placed.title, quantity: 1)]),
+                    GroundConfirmation(seq: record.seq, reference: String(placed.number), commitment: .order([SampleLine(placed.title)]),
                                        fields: placed.fields)
                 }
             }

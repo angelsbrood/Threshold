@@ -2,12 +2,12 @@ import Fields
 import Foundation
 import Household
 
-/// The draw's traits a plain rule could route the brief's effort on (milestone 7, A8): the
-/// commitment's kind, the notes the writer gets, the people the ask speaks of, the drawer's
+/// The draw's traits a plain rule could route the brief's effort on (milestone 7, A8): what
+/// the ask's family commits to, the notes the writer gets, the people the ask speaks of, the drawer's
 /// scores, and the question's parts as asked. Counts and scores only, never an entry's text or
 /// a name, so a result line or a report can carry them.
 public struct DrawTraits: Codable, Sendable, Equatable {
-    /// The commitment's kind: order, booking or message.
+    /// What the ask's family commits to in the frozen sets: order, booking or message.
     public var kind: String
     /// The notes the brief's writer gets.
     public var notes: Int
@@ -38,8 +38,8 @@ public struct DrawTraits: Codable, Sendable, Equatable {
 
     /// The traits of `task`'s draw, decided by the rules from `scores` as `asked`, and
     /// `answered` after the person's answer: what the writer gets is the answered draw's.
-    public init(kind: Commitment.Kind, task: String, scores: DrawScores, asked: DrawQuestion, answered: Draw, compartment: Compartment) {
-        self.init(kind: kind.rawValue, notes: answered.notes(compartment).count, people: Self.people(in: task),
+    public init(kind: String, task: String, scores: DrawScores, asked: DrawQuestion, answered: Draw, compartment: Compartment) {
+        self.init(kind: kind, notes: answered.notes(compartment).count, people: Self.people(in: task),
                   conflict: scores.conflict, missing: scores.missing, ask: scores.ask, parts: Self.parts(asked))
     }
 

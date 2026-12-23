@@ -129,7 +129,7 @@ public struct BriefDetails: Codable, Sendable, Equatable {
             return (.answer, carried, carried ? "the brief carries the answer" : "the brief doesn't carry the answer")
         }
         guard let window = expects.window else { return (.other, true, "nothing with a rule differs: in J1") }
-        guard let (at, zone) = item.heldTime, let today = ScenarioCheck.today(scenario.file), let offset = DayCheck.offset(of: at, after: today, in: zone) else {
+        guard let (at, zone) = item.held?.heldTime, let today = ScenarioCheck.today(scenario.file), let offset = DayCheck.offset(of: at, after: today, in: zone) else {
             return (.other, true, "no window or no time: in J1")
         }
         var calendar = Calendar(identifier: .gregorian)

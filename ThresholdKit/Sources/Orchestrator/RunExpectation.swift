@@ -20,7 +20,7 @@ public struct RunExpectation: Equatable, Sendable {
 
     /// How a kit family's run ends when it makes no commitment (milestone 7, B6).
     public enum KitEnd: String, Sendable, Equatable {
-        /// A kind that commits to nothing: the run ends answered, at no signal.
+        /// A site with no commitment page: the run ends answered, at no signal.
         case answered
         /// A scenario that stops: short of any commitment, by a decision (the provider's, the
         /// judgment's, or the filler's refusal before the ask), never the step limit.

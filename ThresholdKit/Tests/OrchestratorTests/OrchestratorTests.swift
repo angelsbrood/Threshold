@@ -1,3 +1,4 @@
+import CommitmentSamples
 import CleanRoom
 import Fields
 import Foundation
@@ -385,24 +386,22 @@ struct OrchestratorTests {
         let signal = ThresholdSignal(shop: shop)
         #expect(signal.sequence == shop.sequence && signal.time == shop.time && signal.session == shop.session)
         let order = signal.commitment
-        // Each size under the shop's label for it, its product page's legend (milestone 8, B4),
-        // which the order's words don't read.
-        #expect(order == Commitment.order([.init(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800, detailLabel: "Size"),
-                                           .init(what: "Plain black t-shirt", detail: "L", quantity: 2, unitMinor: 1800, detailLabel: "Size")],
-                                          total: .init(minorUnits: 5400, currency: "USD")))
-        #expect(order.isShowable && order.count == 3 && order.description == "Plain white t-shirt M ×1, Plain black t-shirt L ×2, total $54.00")
+        // Each size under the shop's label for it, its product page's legend (milestone 8, B4).
+        #expect(order == Commitment.order([SampleLine("Plain white t-shirt", "M", label: "Size", each: 1800),
+                                           SampleLine("Plain black t-shirt", "L", label: "Size", quantity: 2, each: 1800)], total: 5400))
+        #expect(order.isShowable && order.count == 3)
         // A line with no size has no detail, as the order had no size, and no label.
-        let plain = Commitment(cart: try Self.lines([(name: "Canvas tote bag", size: "", quantity: 1, cents: 1800)])).lines[0]
-        #expect(plain.detail == nil && plain.detailLabel == nil)
-        // The booking's and the message's facts are the ones their kinds' parts made (milestone 9, A5).
+        let plain = Commitment(cart: try Self.lines([(name: "Canvas tote bag", size: "", quantity: 1, cents: 1800)]))
+        #expect(plain.facts.map(\.label) == ["Item", "Quantity", "Price each", "Total"])
+        // A booking's and a message's facts (milestone 9, A5).
         let start = Date(timeIntervalSince1970: 1_796_904_000)
         let booked = Commitment(service: "Haircut", minutes: 30, start: start, end: start.addingTimeInterval(1800), provider: "Studio Fennick",
                                 priceCents: 4500, zone: "America/New_York")
-        #expect(booked == Commitment(kind: .booking, lines: [.init(what: "Haircut", detail: "30 minutes")], when: DateInterval(start: start, duration: 1800),
-                                     at: "Studio Fennick", total: .init(minorUnits: 4500, currency: "USD"), zone: "America/New_York"))
-        #expect(Commitment(to: "Ash", saying: "Running late.") == Commitment(kind: .message, to: "Ash", text: "Running late."))
-        // A signal with nothing in it gives an order the phone can't show, so the run doesn't ask.
-        #expect(!ThresholdSignal(shop: try Self.signal([], totalCents: 0)).commitment.admitted, "an order's descriptor wants a line")
+        #expect(booked.description
+            == "Service: Haircut, Length: 30 minutes, When: 2026-12-10 07:00–07:30 America/New_York, Where: Studio Fennick, Total: $45.00")
+        #expect(Commitment(to: "Ash", saying: "Running late.") == Commitment.message(to: "Ash", "Running late."))
+        // An empty cart's signal holds nothing to count, so the count check stops it before the ask.
+        #expect(ThresholdSignal(shop: try Self.signal([], totalCents: 0)).commitment.count == nil)
     }
 
     /// The report's check that the shop took the order approved: each part of a line, the
@@ -412,19 +411,19 @@ struct OrchestratorTests {
         #expect(approved.mismatch(taken: try Self.lines(Self.cart)) == nil)
         var otherSize = Self.cart
         otherSize[1].size = "XL"
-        #expect(approved.mismatch(taken: try Self.lines(otherSize)) == "the shop's was Plain white t-shirt M ×1, Plain black t-shirt XL ×2")
+        #expect(approved.mismatch(taken: try Self.lines(otherSize)) == "the site's Size was XL")
         var otherName = Self.cart
         otherName[0].name = "Plain grey t-shirt"
-        #expect(approved.mismatch(taken: try Self.lines(otherName)) == "the shop's was Plain grey t-shirt M ×1, Plain black t-shirt L ×2")
+        #expect(approved.mismatch(taken: try Self.lines(otherName)) == "the site's Item was Plain grey t-shirt")
         var otherQuantity = Self.cart
         otherQuantity[1].quantity = 3
-        #expect(approved.mismatch(taken: try Self.lines(otherQuantity)) == "the shop's was Plain white t-shirt M ×1, Plain black t-shirt L ×3")
-        #expect(approved.mismatch(taken: try Self.lines(Self.cart.reversed())) == "the shop's was Plain black t-shirt L ×2, Plain white t-shirt M ×1")
-        #expect(approved.mismatch(taken: try Self.lines(Array(Self.cart.prefix(1)))) == "the shop's was Plain white t-shirt M ×1")
+        #expect(approved.mismatch(taken: try Self.lines(otherQuantity)) == "the site's Quantity was 3")
+        #expect(approved.mismatch(taken: try Self.lines(Self.cart.reversed())) == "the site's Item was Plain black t-shirt")
+        #expect(approved.mismatch(taken: try Self.lines(Array(Self.cart.prefix(1)))) == "the site's Total was $18.00")
         // The same lines at another price (milestone 6: the unit price is signed, so it's named).
         var otherPrice = Self.cart
         otherPrice[0].cents = 2200
-        #expect(approved.mismatch(taken: try Self.lines(otherPrice)) == "the shop's price for Plain white t-shirt was $22.00")
+        #expect(approved.mismatch(taken: try Self.lines(otherPrice)) == "the site's Price each was $22.00")
         #expect(approved.mismatch(taken: nil) == "the shop's order names no lines")
     }
 }

@@ -98,12 +98,12 @@ extension Commitment {
                   priceCents: signal.priceCents, zone: signal.zone)
     }
 
-    /// The booking site's facts (milestone 9, A5): the service and its length, the time in the
-    /// site's zone, the provider and the price. Its kind is a tag until the types go.
+    /// The booking site's facts (milestone 9, A5): the service and its length, under its page's own
+    /// heading for it, the time in the site's zone, the provider and the price.
     init(service: String, minutes: Int, start: Date, end: Date, provider: String, priceCents: Int, zone: String?) {
-        self.init(kind: .booking, facts: [
+        self.init(facts: [
             Fact("Service", .text(service), origin: .chosen, group: 1),
-            Fact("Detail", .text("\(minutes) minutes"), origin: .chosen, group: 1),
+            Fact("Length", .quantity(Decimal(minutes), unit: "minutes"), origin: .site, group: 1),
             Fact("When", .window(from: start, to: end, zone: zone ?? "UTC"), origin: .chosen),
             Fact("Where", .party(provider), origin: .site),
             Fact("Total", .money(Money(minorUnits: priceCents, currency: "USD")), origin: .site),
@@ -115,9 +115,8 @@ extension Commitment {
         self.init(to: signal.toName, saying: signal.text)
     }
 
-    /// The messenger's facts (milestone 9, A5): who it's to, and the words entered. Its kind is a
-    /// tag until the types go.
+    /// The messenger's facts (milestone 9, A5): who it's to, and the words entered.
     init(to recipient: String, saying text: String) {
-        self.init(kind: .message, facts: [Fact("To", .party(recipient), origin: .chosen), Fact("Text", .text(text), origin: .entered)])
+        self.init(facts: [Fact("To", .party(recipient), origin: .chosen), Fact("Text", .text(text), origin: .entered)])
     }
 }

@@ -1,3 +1,4 @@
+import CommitmentSamples
 import CryptoKit
 import Fields
 import Foundation
@@ -61,7 +62,7 @@ struct RunSignInTests {
     @Test("A run the judge stopped before its handoff still reads the sign-in's ask, from the authorizer, for row 8")
     func theSignInsAskWithoutAHandoff() throws {
         let key = P256.Signing.PrivateKey(), request = UUID(), nonce = Data(repeating: 3, count: 32), entry = UUID()
-        let commitment = Commitment(kind: .signIn, parts: [Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic"))])
+        let commitment = Commitment.signIn(at: "Ferrowyn Clinic")
         let fields: [AutofillField] = [.currentPassword, .username], at = Date(timeIntervalSince1970: 1_800_000_000)
         let asked = Authorization.Asked(request: request, nonce: nonce, endpoint: Self.origin, fields: fields, profile: entry, fromDefault: [], commitment: commitment)
         let message = ReleaseProof.message(request: request, profile: entry, nonce: nonce, endpoint: Self.origin, fields: fields, fromDefault: [],

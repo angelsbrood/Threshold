@@ -1,3 +1,4 @@
+import CommitmentSamples
 import CryptoKit
 import Fields
 import Foundation
@@ -11,7 +12,7 @@ import Testing
 struct SignInReleaseTests {
     nonisolated static let origin = "http://ferrowyn.threshold.test"
     nonisolated static let entry = UUID(uuidString: "5EED0000-0000-4000-8000-0000000000C1")!
-    nonisolated static let commitment = Commitment(kind: .signIn, parts: [Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic"))])
+    nonisolated static let commitment = Commitment.signIn(at: "Ferrowyn Clinic")
     nonisolated static let request = AuthorizationRequest(endpoint: origin, fields: [.username, .currentPassword], commitment: commitment)
     nonisolated static let values: [AutofillField: ProfileValue] = [.username: .text("wren.tally@example.test"), .currentPassword: .text("Orrelwick Tansymoor")]
 
@@ -37,7 +38,7 @@ struct SignInReleaseTests {
         try authorizer.choose(.synthetic)
         let release = try await authorizer.authorizeSignIn(Self.request, entry: Self.entry, site: "Ferrowyn Clinic", holds: [.username, .currentPassword, .name])
         #expect(made.choice?.profile == Self.entry && made.choice?.held == [.username, .currentPassword], "only the sign-in's fields are answerable from the entry")
-        #expect(release.authorization.method == .faceID && release.authorization.profile == Self.entry && release.authorization.commitment?.kind == .signIn)
+        #expect(release.authorization.method == .faceID && release.authorization.profile == Self.entry && release.authorization.commitment == Self.commitment)
         #expect(release.signInText(.username) == "wren.tally@example.test" && release.signInText(.currentPassword) == "Orrelwick Tansymoor")
         #expect(authorizer.choice == .synthetic, "the run's profile choice is untouched")
         release.clear()

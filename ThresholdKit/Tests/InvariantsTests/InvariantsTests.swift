@@ -1,3 +1,4 @@
+import CommitmentSamples
 import CryptoKit
 import CleanRoom
 import Fields
@@ -530,8 +531,7 @@ extension Verdict {
 
 extension Commitment {
     /// The mock shop's white t-shirt in M, one of it.
-    fileprivate static let shirt = Commitment.order([Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800)],
-                                                 total: Total(minorUnits: 1800, currency: "USD"))
+    fileprivate static let shirt = Commitment.order([SampleLine("Plain white t-shirt", "M", each: 1800)], total: 1800)
     /// The same shirt in L.
-    fileprivate static let shirtInL = Commitment.order([Line(what: "Plain white t-shirt", detail: "L", quantity: 1, unitMinor: 1800)], total: shirt.total)
+    fileprivate static let shirtInL = Commitment.order([SampleLine("Plain white t-shirt", "L", each: 1800)], total: 1800)
 }

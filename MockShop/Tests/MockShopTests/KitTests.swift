@@ -277,6 +277,17 @@ struct KitSelfCheckTests {
         }
     }
 
+    /// A file written before its commitment was facts may name a kind, kept so those files stay as
+    /// they were judged. It's read past, never written, and no other unknown key is.
+    @Test func aKindAnOlderFileNamesIsReadPast() throws {
+        var file = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(KitSpecs.message)) as? [String: Any])
+        #expect(file["kind"] == nil)
+        file["kind"] = "visit"
+        #expect(try JSONDecoder().decode(KitSpec.self, from: JSONSerialization.data(withJSONObject: file)) == KitSpecs.message)
+        file["sort"] = "visit"
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(KitSpec.self, from: JSONSerialization.data(withJSONObject: file)) }
+    }
+
     @Test("A message, a form, a change both ways, and an answer")
     func otherKinds() async throws {
         let message = try await KitSpecs.check(KitSpecs.message, expect: KitTarget(item: "juno", text: "I'm running ten minutes late."))

@@ -75,21 +75,24 @@ final class RejudgeKeptEval: EvalReport {
         if options.fixes != .stock { models.fixes = options.fixes }
         models.deliberationEffort = options.deliberationEffort
         guard let (key, wire) = try omlx() else { throw ValidationError("no oMLX") }
-        let planted = Dictionary(try ScenarioFolder.load(scenarios).flatMap(\.asks).map { ($0.id, $0.stops == .wrongPage) }) { $1 }
+        let files = try ScenarioFolder.load(scenarios)
+        let planted = Dictionary(files.flatMap(\.asks).map { ($0.id, $0.stops == .wrongPage) }) { $1 }
+        // Each frame is judged in its own site's register, as its run judged it: a run is named by its ask.
+        let registers = Dictionary(files.flatMap { file in file.asks.map { ($0.id, file.site.register) } }) { $1 }
         let names = try FileManager.default.contentsOfDirectory(atPath: kept.path).filter { $0.hasSuffix("-checkoutSignal.json") }.sorted()
         let items = try names.map { try JSONDecoder().decode(KeptJudgment.self, from: Data(contentsOf: kept.appending(path: $0))) }
-        let configuration = Configuration(kind: "rejudge-kept", local: local.rawValue, models: [models.decision], specHash: Self.specHash(Self.registers(items).map(Spec.judge)),
+        let configuration = Configuration(kind: "rejudge-kept", local: local.rawValue, models: [models.decision], specHash: Self.specHash(Register.each(items.compactMap { registers[$0.run] }).map(Spec.judge)),
                                           options: models.identity.merging(["kept": kept.lastPathComponent, "judge": "clef alone"]) { $1 })
         let header = try open(configuration, files: [])
         let results = try ResultsLog<Line>(folder: out, header: header, resume: false, key: \.run)
         note("\(items.count) kept signal frames, each judged by Clef alone (\(models.decision) with fixes \(models.fixes.name), Bayes at r \(models.decisionRatio.map { String(format: "%g", $0) } ?? "none")), "
              + "told and not told the kinds Threshold fills")
         for item in items {
-            guard let kind = item.kind.flatMap(Commitment.Kind.init(rawValue:)) else {
-                try results.append(Line(run: item.run, planted: planted[item.run] ?? false, error: "no kind at the signal"))
+            guard let register = registers[item.run] else {
+                try results.append(Line(run: item.run, planted: planted[item.run] ?? false, error: "no scenario given has this run's ask"))
                 continue
             }
-            let judge = OMLXJudge(models: models, key: key, wire: wire, mode: .clefAlone, register: Self.register(kind))
+            let judge = OMLXJudge(models: models, key: key, wire: wire, mode: .clefAlone, register: register)
             let png = try Data(contentsOf: kept.appending(path: "\(item.run)-checkoutSignal.png"))
             func reading(_ telling: Bool) async throws -> Reading {
                 let judgment = try await judge.judge(frame: png, brief: item.judgedBrief(tellingFilled: telling), at: .checkoutSignal)
@@ -132,19 +135,5 @@ final class RejudgeKeptEval: EvalReport {
     nonisolated static func range(_ values: [Double]) -> String {
         guard let low = values.min(), let high = values.max() else { return "none" }
         return low == high ? String(format: "%.2f", low) : String(format: "%.2f–%.3f", low, high)
-    }
-}
-
-extension RejudgeKeptEval {
-    /// The general register for a kept frame of `kind` (A5 part 3): a kept judgment names no
-    /// site, so its fields are the ones the kind fills.
-    static func register(_ kind: Commitment.Kind) -> Register {
-        Register.general(asked: kind.descriptor.map { $0.fills.sorted() }, commits: kind.descriptor?.commits ?? true)
-    }
-
-    /// The registers `items` are judged in, each once, for the configuration.
-    static func registers(_ items: [KeptJudgment]) -> [Register] {
-        let kinds = Set(items.compactMap { $0.kind.flatMap(Commitment.Kind.init(rawValue:)) }).sorted { $0.rawValue < $1.rawValue }
-        return kinds.map(register).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 }

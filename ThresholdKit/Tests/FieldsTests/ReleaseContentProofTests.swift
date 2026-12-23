@@ -1,3 +1,4 @@
+import CommitmentSamples
 import CryptoKit
 import Fields
 import Foundation
@@ -12,12 +13,7 @@ struct ReleaseContentProofTests {
     static let profile = UUID(uuidString: "5EED0000-0000-4000-8000-000000000002")!
     static let nonce = Data([0xA1, 0xB2, 0xC3])
     static let approvedAt = Date(timeIntervalSince1970: 1_800_000_000.123)
-    static let visit = Commitment(kind: .visit, parts: [
-        Commitment.Part(Commitment.Role.line, .line(Commitment.Line(what: "New concern or symptom", detail: "30 minutes"))),
-        Commitment.Part(Commitment.Role.subject, .text("Dr. Ada Quillfeather")),
-        Commitment.Part(Commitment.Role.when, .time(DateInterval(start: Date(timeIntervalSince1970: 1_796_893_200), duration: 1800))),
-        Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
-    ])
+    static let visit = Commitment.visit(when: DateInterval(start: Date(timeIntervalSince1970: 1_796_893_200), duration: 1800))
 
     static func visit(making made: [Commitment.Made]) -> Commitment {
         var visit = visit
@@ -32,8 +28,8 @@ struct ReleaseContentProofTests {
 
     static let asked = [Commitment.Made("A note for the clinic", .note), Commitment.Made("Attach a file", .summary)]
 
-    @Test func aVisitMadeByItsKindMakesTheNoteAndSummary() {
-        #expect(Self.visit.made == [Commitment.Made("Note", .note), Commitment.Made("Summary", .summary)])
+    @Test func theRequestAsksForWhatTheCommitmentMakes() {
+        #expect(Commitment.message(to: "Ash", "Hi").made.isEmpty && Self.visit.made.map(\.made) == [.note, .summary])
         #expect(AuthorizationRequest(endpoint: "http://ferrowyn.test", fields: [.tel], commitment: Self.visit).content == [.note, .summary])
     }
 
@@ -75,15 +71,6 @@ struct ReleaseContentProofTests {
         let piece = ReleasedContent(kind: .note, text: "Headaches on about 6 days a month.")
         #expect(String(describing: piece) == "‹released note, 34 bytes›" && String(reflecting: piece) == "‹released note, 34 bytes›")
         #expect(!String(describing: [piece]).contains("Headaches") && Mirror(reflecting: piece).children.isEmpty)
-    }
-
-    @Test func theVisitKindTakesTheNoteAndSummaryAndNoOtherKindDoes() {
-        #expect(Commitment.Kind.visit.descriptor?.content == [.note, .summary])
-        for kind in CommitmentKinds.builtIn.map(\.kind) {
-            #expect(kind.descriptor?.content == nil)
-            #expect(Commitment(kind: kind, parts: []).made.isEmpty)
-        }
-        #expect(!CommitmentKinds.builtIn.map(\.kind).contains(.visit))
     }
 
     @Test func aMadeThingDecodesStrictly() throws {

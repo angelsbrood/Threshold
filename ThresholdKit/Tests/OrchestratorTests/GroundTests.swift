@@ -114,8 +114,7 @@ struct GroundTests {
         #expect(throws: Refusal.self) { try Ground.standard.family("library") }
         #expect(Set(Ground.standard.families.keys) == ["shop", "book", "talk"])
         #expect(Ground.standard.families.values.map(\.logName).sorted() == ["book.jsonl", "shop.jsonl", "talk.jsonl"])
-        // Each family's kind, whose register the local layer speaks in.
-        #expect(Ground.standard.families.mapValues(\.kind) == ["shop": Commitment.Kind.order, "book": .booking, "talk": .message])
+        #expect(Ground.standard.families.values.allSatisfy { $0.commits })
     }
 
     @Test func theShopsExtrasRefuseAnotherFamily() throws {

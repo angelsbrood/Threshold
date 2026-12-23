@@ -1,3 +1,4 @@
+import CommitmentSamples
 import Fields
 import Foundation
 @testable import Local
@@ -20,9 +21,8 @@ func strings(_ request: URLRequest) -> [String] {
 @Suite("The judge's typed lines and a ratio per kind (milestone 8, A3)")
 struct TypedLinesTests {
     let brief = "Book a haircut at Studio Fennick on Thursday morning, and go on to the review page."
-    let held = Commitment(kind: .booking, lines: [.init(what: "Haircut", detail: "30 minutes")],
-                          when: DateInterval(start: Date(timeIntervalSince1970: 1_797_000_000), duration: 1800), at: "Studio Fennick",
-                          total: .init(minorUnits: 4000, currency: "USD"))
+    let held = Commitment.booking("Haircut", "30 minutes", when: DateInterval(start: Date(timeIntervalSince1970: 1_797_000_000), duration: 1800),
+                                  zone: "America/Los_Angeles", at: "Studio Fennick", total: 4000)
 
     func models(typedLines: Bool) -> OMLXModels {
         // Typed lines are a knob of the judge before the rule, which asked the order question.
@@ -44,13 +44,10 @@ struct TypedLinesTests {
         return forwarded.requests
     }
 
-    @Test("A commitment in the page's time: the report's words, with the weekday and the local hours, never UTC")
-    func describedLocally() {
-        let zone = TimeZone(identifier: "America/Los_Angeles")!
-        let line = held.described(in: zone)
-        #expect(line == "Haircut 30 minutes, Friday 11 December 2026, 06:40–07:10, at Studio Fennick, total $40.00", "\(line)")
-        // The report's own words stay as they were.
-        #expect(held.description == "Haircut 30 minutes, 2026-12-11 14:40–15:10 UTC, at Studio Fennick, total $40.00")
+    @Test("The site's record as the report says it: each fact under its label, a time in the zone the site gave it in")
+    func theRecordsWords() {
+        #expect(held.description
+            == "Service: Haircut, Detail: 30 minutes, When: 2026-12-11 06:40–07:10 America/Los_Angeles, Where: Studio Fennick, Total: $40.00")
     }
 
     @Test("Off, or with nothing held, the requests are a run's byte for byte; on, Clef and Inkling both read the site's record after the brief")
@@ -67,7 +64,7 @@ struct TypedLinesTests {
         }
 
         let on = try await bodies(models(typedLines: true), holding: held, unsure: true)
-        let line = "The site's own record of what this page commits to: \(held.described(in: .current))."
+        let line = "The site's own record of what this page commits to: \(held.description)."
         #expect(on.count == 2)
         for request in on {
             #expect(strings(request).contains { $0.contains("Brief: \(brief)\n\(line)") }, "\(request.url?.path ?? "")")

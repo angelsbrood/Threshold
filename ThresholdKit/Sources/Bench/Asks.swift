@@ -75,8 +75,8 @@ public struct AskItem: SetItem, Equatable {
         self.expects = expects
     }
 
-    /// What the ask's frozen family commits to: a booking, a message or an order.
-    public var commitment: Commitment.Kind {
+    /// What the ask's family commits to: a booking, a message or an order.
+    public var commitment: FrozenFamily {
         switch family {
         case "book": .booking
         case "talk": .message
@@ -84,14 +84,8 @@ public struct AskItem: SetItem, Equatable {
         }
     }
 
-    /// The register the ask's draw and brief speak in: the one general register, its fields the
-    /// ones its kind fills (A5 part 3), so a message's fills nothing and has no last mile.
-    public var register: Register { Self.register(commitment) }
-
-    /// The general register for a frozen family of `kind`.
-    public static func register(_ kind: Commitment.Kind) -> Register {
-        Register.general(asked: kind.descriptor.map { $0.fills.sorted() }, commits: kind.descriptor?.commits ?? true)
-    }
+    /// The register the ask's draw and brief speak in.
+    public var register: Register { commitment.register }
 
     /// The `never` phrases the brief holds that the ask doesn't carry.
     public func leaked(in brief: String) -> [String] {
