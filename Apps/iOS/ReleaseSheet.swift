@@ -87,7 +87,8 @@ final class ReleaseReview: Identifiable {
     /// nil for the moment they're being written.
     var words: Wording? { link.wording.words(wordingKey, wordingRequest) }
     private var wordingKey: PhoneWording.Key { PhoneWording.Key(id: id, moment: .approve) }
-    private var wordingRequest: WordingRequest {
+    /// What the written lines are asked for, and what the Simulator's checks hold them to.
+    var wordingRequest: WordingRequest {
         PhoneWording.request(.approve, site: site, action: ask.commitment.action, facts: ask.commitment.facts.enumerated().filter { !undecided.contains($0.offset) }.map(\.element))
     }
 

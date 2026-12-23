@@ -440,6 +440,8 @@ enum AskOnce {
         /// What it commits to; a visit's also has the phone make the note and summary
         /// (milestone 8, C5; `Commitment.made` since milestone 9, A1).
         var commitment: Commitment
+        /// The places in it marked as chosen for the person (milestone 9, C3).
+        var undecided: [Int] = []
     }
 
     /// A commitment asked for by name: one of `samples`, a development ask's id, or the probe's bid.
@@ -456,11 +458,12 @@ enum AskOnce {
 
     /// Each development site's first ask that reaches its signal, its commitment as the kit path
     /// makes it and the fields its form asks for, then the probe's bid: nothing on the phone knows
-    /// any of them (milestone 9, C2).
+    /// any of them (milestone 9, C2). Each is asked as if nothing had been decided, so its sheet
+    /// marks whatever its record left to choose (C3).
     static func sites() async throws -> [Named] {
         let sites = try await DevelopmentCommitments.all(firstPerSite: true).map { item in
             Named(name: item.name, sample: Sample(endpoint: "http://\(item.site.host)", fields: item.site.fields.compactMap(AutofillField.init(rawValue:)),
-                                                  commitment: item.commitment))
+                                                  commitment: item.commitment, undecided: item.undecided))
         }
         return sites + [Named(name: "the probe's bid", sample: bid)]
     }
@@ -517,7 +520,7 @@ enum AskOnce {
             Fact("Service", .text("Gentle back massage"), origin: .chosen, group: 1),
             Fact("When", tomorrow(17, 30, minutes: 60), origin: .chosen),
             Fact("Where", .party("Linden Clinic"), origin: .site),
-        ])))
+        ]), undecided: [1]))
     }
 
     nonisolated static var message: Named {
@@ -624,7 +627,7 @@ enum AskOnce {
         }
         let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
         // As the filler asks: a site filled with nothing (a message's) is asked for the approval alone.
-        let request = AuthorizationRequest(endpoint: sample.endpoint, fields: sample.fields, commitment: sample.commitment, approvalOnly: sample.fields.isEmpty)
+        let request = AuthorizationRequest(endpoint: sample.endpoint, fields: sample.fields, commitment: sample.commitment, approvalOnly: sample.fields.isEmpty, undecided: sample.undecided)
         if AutofillField.isSignIn(sample.fields) {
             // From the granted compartment's sign-ins entry for the site, checked as any release.
             guard let entry = signIns.first(where: { $0.origin == sample.endpoint }) else {
@@ -658,7 +661,7 @@ enum AskOnce {
                 // profile and split the ask named.
                 let commitment = sample.commitment
                 let signed = authorization.commitment != commitment ? "for ANOTHER \(name)"
-                    : "for the \(name) it asked about (\(commitment.facts.count) facts)"
+                    : "for the \(name) it asked about (\(commitment.facts.count) facts, \(authorization.undecided?.count ?? 0) of them marked as chosen)"
                 // The person's own content (C5), by its name, never its words: the proof covers the names.
                 let pieces = request.content.filter { release.content($0).map { !$0.text.isEmpty } ?? false }
                 let content = request.content.isEmpty ? "" : "; \(pieces.count) of \(request.content.count) piece(s) of the person's own (\(pieces.map(\.rawValue).joined(separator: ", "))), the signature over what the commitment makes"

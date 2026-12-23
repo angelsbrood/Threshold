@@ -470,7 +470,7 @@ enum AuthSim {
         // own rule (every fact shown once, nothing invented), or the facts' "label: value" lines.
         // Nothing here knows what the task is.
         let commitment = review.ask.commitment
-        let request = PhoneWording.request(.approve, site: review.site, action: commitment.action, facts: commitment.facts)
+        let request = review.wordingRequest
         guard let words = await wait(seconds: 10, for: { review.words }) else {
             say("FAIL the sheet's words didn't show within 10 seconds")
             return .stopped
@@ -486,7 +486,10 @@ enum AuthSim {
         // Letters and digits only: OCR without language correction can read a sentence's last
         // full stop as a comma, and that is still the line shown.
         func letters(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
-        let shown = [words.title] + words.lines
+        // What was chosen for the person (C3) is on rows of its own under the lines: each its
+        // label and value, with the mark.
+        let marked = review.undecided.flatMap { [commitment.facts[$0].label, Rendering().value(commitment.facts[$0]), String(localized: "chosen for you")] }
+        let shown = [words.title] + words.lines + marked
         // Each line as shown, or but for OCR's look-alike glyphs (ScreenRead: a capital I and a
         // small l, the digit 0 and the letter O), each such line named with its class.
         func reads(_ text: String) -> [ScreenRead.Match] { shown.map { ScreenRead.match($0, in: text) } }
@@ -988,7 +991,7 @@ enum TaskSim {
             if let review = link.review, sent.contains(review.ask.task), !released.contains(review.id), review.stage == .waiting, let words = review.words {
                 released.insert(review.id)
                 check(link.refusal(of: review.ask) == nil, "task \(number(review.ask.task)): the ask came, for \(review.ask.fields.count) field(s), and this iPhone's check of it passes")
-                let request = PhoneWording.request(.approve, site: review.site, action: review.ask.commitment.action, facts: review.ask.commitment.facts)
+                let request = review.wordingRequest
                 sheet.count(Self.shown(words, request, moment: .approve), site: review.site)
                 check(Self.shown(words, request, moment: .approve) != nil,
                       "task \(number(review.ask.task)): the sheet's words for its \(request.checked.count) facts are \(Self.what(words, request, moment: .approve))")

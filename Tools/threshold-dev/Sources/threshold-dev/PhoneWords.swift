@@ -152,6 +152,8 @@ enum DevelopmentCommitments {
         var name: String
         var site: KitSpec
         var commitment: Commitment
+        /// What its sheet marks as chosen for the person when nothing was decided (C3).
+        var undecided: [Int]
         var today: Date
     }
 
@@ -171,7 +173,8 @@ enum DevelopmentCommitments {
                     guard let signalled = run.signalled else { continue }
                     // Through A2's converter, as a run's signal reaches the phone.
                     let commitment = ThresholdSignal(kit: signalled, site: file.site).commitment
-                    items.append(Item(name: ask.id, site: file.site, commitment: commitment, today: today))
+                    let undecided = Undecided.places(in: commitment.facts, pairs: [], decided: [], spec: file.site, calendar: KitCalendar(today: today, timeZone: TimeZone(identifier: "UTC")!))
+                    items.append(Item(name: ask.id, site: file.site, commitment: commitment, undecided: undecided, today: today))
                     if firstPerSite { break }
                 }
             }
