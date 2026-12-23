@@ -58,6 +58,25 @@ struct DroppedFactRunTests {
         #expect(dropped.lines.compactMap(\.rule).last?.failure == .dropped(label: "Delivery time", type: "clock time") && dropped.stop == nil)
     }
 
+    @Test("Orchestrator: a stand-in's run with no facts layer meets the rule at the signal too, held to what the run is to commit to: its own walk's order goes on and completes, and one item more than it stops before the ask (milestone 9, DoD 3)")
+    func orchestratorHoldsAStandInToTheRule() async throws {
+        for extra in [false, true] {
+            let noting = Noting()
+            let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: noting) { $0.extraItem = extra }
+            defer { try? FileManager.default.removeItem(at: out) }
+            let check = try #require(try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl")).compactMap(\.rule).last, "the rule acted at the signal")
+            #expect(check.pairs.count == 3 && check.failure == (extra ? .decided(index: 2, label: "Quantity", relation: .equal, paired: true) : nil), "\(String(describing: check.failure))")
+            #expect(noting.notHeld.isEmpty == extra, "the phone is asked only when the rule holds")
+            if extra {
+                guard case .judged(let judged)? = record.endState else { Issue.record("\(String(describing: record.endState))"); continue }
+                #expect(judged.reason == .ruleDidNotHold && record.footprint?.stop == Footprint.Stop(label: "Quantity", relation: .equal))
+            } else {
+                guard case .completed? = record.endState else { Issue.record("\(String(describing: record.endState))\n\(report)"); continue }
+            }
+            #expect(AgentRunTests.unexpected(report).isEmpty, "\(AgentRunTests.unexpected(report))")
+        }
+    }
+
     @Test("Orchestrator: a needed fact the page has no place for goes on to the approval, whose request carries it as decided, and the run completes; with a fact on the page nothing decided, the same fact stops the run before any approval (the person's yes to C2's sheet question, 2026-12-18)")
     func orchestratorHandsOnAFactThePageHasNoPlaceFor() async throws {
         // The task says how many, so the whole order's line is decided and grounded; the shop's page holds no colour.

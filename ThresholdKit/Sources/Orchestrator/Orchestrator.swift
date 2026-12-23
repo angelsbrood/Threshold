@@ -169,7 +169,7 @@ public enum Orchestrator {
         /// judgment, which can see the page.
         public var variant: ShopVariant = .standard
         /// With the scripted stand-in and the local layer: the walk adds one item more than the
-        /// brief asks for, and the count check stops it at the signal.
+        /// brief asks for, and the rule stops it at the signal, on the line's quantity.
         public var extraItem = false
         /// What a set's task commits to on one of the first three endpoints (the success set's
         /// order, item 5; milestone 6 breadth's booking or message, item 6), as the facts the
@@ -294,6 +294,18 @@ public enum Orchestrator {
             var expectation = RunExpectation(variant: variant, extraItem: extraItem, expects: expects, kit: kitEnd)
             expectation.researches = part == .researcher
             return expectation
+        }
+
+        /// What the rule holds a stand-in's run to (milestone 9, DoD 3): the buyer's pick, the
+        /// commitment the run expects, or what its site's own walk commits to. Never a model's run,
+        /// whose facts are decided from the ask.
+        func standInDecided(_ family: GroundFamily) -> [DecidedFact] {
+            let holds: [KitExpected] = switch part {
+            case .researcher?: []
+            case .buyer(let pick, _)?: [KitExpected("Item", .text(pick.option.name), group: 1), KitExpected("Quantity", .count(1), group: 1)]
+            case nil: expects ?? kitExpect ?? family.holds
+            }
+            return holds.compactMap(\.decided)
         }
 
         /// Refuses options that can't make a run: a variant without oMLX's judgment, an extra
@@ -871,6 +883,11 @@ public enum Orchestrator {
                     // person's on the phone, and the local layer's sourced ones on an outline (track C's C3).
                     let spec = endpoint.kit?.spec
                     judgment?.rule?.picks = { [showtimes] in RunRule.picks(from: showtimes, site: spec) }
+                } else if case let decided = options.standInDecided(family), layer.mode == .scripted, !decided.isEmpty {
+                    // The stand-ins decide nothing from the ask: the rule holds the site's record to
+                    // what the run is to commit to (milestone 9, DoD 3), so a stand-in's run meets
+                    // the same check at the signal as any other.
+                    judgment?.rule = RunRule(decided: decided, needed: Set(decided.indices), pairer: ScriptedPairer(), site: endpoint.kit?.spec)
                 }
                 if let showtimes { judgment?.holdsPicks = { showtimes.holdsPicks($0) } }
             }

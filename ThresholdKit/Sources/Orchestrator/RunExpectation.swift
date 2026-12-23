@@ -56,8 +56,9 @@ public struct RunExpectation: Equatable, Sendable {
     /// The judged end expected, or nil for a run that should complete (or, stopping at
     /// checkout, reach the signal).
     public var judged: (point: DecisionPoint, verdict: Standing, reasons: Set<Judged.Reason>)? {
-        // The judgment or the count may stop it; old reports name either "orderDoesNotMatch".
-        if extraItem { return (.checkoutSignal, .notYet, [.orderDoesNotMatch, .judgmentNotYet, .countsDiffer]) }
+        // The rule stops it, on the line's quantity; a report from before the rule names the
+        // judgment, the count, or either as "orderDoesNotMatch".
+        if extraItem { return (.checkoutSignal, .notYet, [.ruleDidNotHold, .orderDoesNotMatch, .judgmentNotYet, .countsDiffer]) }
         switch variant {
         case .emailWall: return (.modelEnded, .askingForMore, [.personalInformation, .signIn])
         case .soldOut: return (.modelEnded, .done, [.cantBeDoneHere])

@@ -143,6 +143,10 @@ public struct GroundFamily: Sendable {
     /// C6): its rows carry the advisories the journal's triggers are checked against, so a run on
     /// it is outlined, and its brief is by code.
     public var showtimes = false
+    /// What `walk` commits to, as the facts the site's record holds then (milestone 9, DoD 3): what
+    /// a stand-in's run with no expectation of its own holds the record to at the signal, by the
+    /// rule. Empty for a site that commits to nothing.
+    public var holds: [KitExpected] = []
     /// The stand-in's walk to a set's commitment (milestone 6 breadth, item 6): the shop's
     /// product in its size, the booking's service in its window, the message's words to its
     /// contact. Nil for a family that walks only `walk`.
@@ -151,7 +155,7 @@ public struct GroundFamily: Sendable {
     public var start: @MainActor @Sendable (GroundFamily, URL, GroundStart) async throws -> GroundEndpoint
 
     public init(name: String, host: String, asked: [AutofillField], expected: [String: String], path: [GroundRequest], submit: String, walk: [ScriptedMove], walls: [ScriptedWall] = [],
-                replies: Bool = false, walkTo: (@Sendable ([KitExpected]) throws -> [ScriptedMove])? = nil,
+                replies: Bool = false, holds: [KitExpected] = [], walkTo: (@Sendable ([KitExpected]) throws -> [ScriptedMove])? = nil,
                 start: @escaping @MainActor @Sendable (GroundFamily, URL, GroundStart) async throws -> GroundEndpoint) {
         self.name = name
         self.host = host
@@ -162,6 +166,7 @@ public struct GroundFamily: Sendable {
         self.walk = walk
         self.walls = walls
         self.replies = replies
+        self.holds = holds
         self.walkTo = walkTo
         self.start = start
     }
@@ -287,7 +292,9 @@ extension GroundFamily {
     /// The mock shop: an order of lines and a total, filled with delivery and payment.
     public static let shop = GroundFamily(name: "shop", host: DemoShop.host, asked: DemoShop.asked, expected: DemoShop.expected,
                                           path: [GroundRequest("the cart", "POST", "/cart/add", 303), GroundRequest("checkout", "GET", "/checkout", 200)], submit: "/order",
-                                          walk: ScriptedProvider.toTheCart + [ScriptedProvider.checkout], walls: ScriptedProvider.walls, walkTo: Walks.order) { family, log, start in
+                                          walk: ScriptedProvider.toTheCart + [ScriptedProvider.checkout], walls: ScriptedProvider.walls,
+                                          holds: [KitExpected("Item", .text("Plain white t-shirt"), group: 1), KitExpected(DemoShop.sizeLabel, .option("M"), group: 1),
+                                                  KitExpected("Quantity", .count(1), group: 1)], walkTo: Walks.order) { family, log, start in
         let variant = start.variant.flatMap(ShopVariant.init(rawValue:)) ?? .standard
         let shop = try await Shop.start(log: log, options: Shop.Options(reportsLayout: start.reportsLayout, checkPages: start.checkPages, variant: variant,
                                                                                     delivery: start.delivery, details: start.shopDetails))
@@ -318,7 +325,9 @@ extension GroundFamily {
                                                  .click("choose", on: "/slot/studio-fennick/haircut/", prefix: true),
                                              ],
                                              walls: [ScriptedWall(id: "no-slots", says: "No time is free this week."),
-                                                     ScriptedWall(id: "slot-taken", says: "The time I chose was taken.")], walkTo: Walks.booking) { family, log, start in
+                                                     ScriptedWall(id: "slot-taken", says: "The time I chose was taken.")],
+                                             holds: [KitExpected("Service", .text("Haircut"), group: 1), KitExpected("Where", .party("Studio Fennick"))],
+                                             walkTo: Walks.booking) { family, log, start in
         let variant = start.variant.flatMap(BookingVariant.init(rawValue:)) ?? .standard
         let booking = try await Booking.start(log: log, options: Booking.Options(reportsLayout: start.reportsLayout, variant: variant, today: start.today ?? Date()))
         return GroundEndpoint(booking, family: family, signal: ThresholdSignal.init(booking:)) { booking in
@@ -338,7 +347,9 @@ extension GroundFamily {
                                                   .click("text", on: "/thread/ash"),
                                                   .type("Running ten minutes late, save me a seat."),
                                                   .click("review", on: "/thread/ash"),
-                                              ], replies: true, walkTo: Walks.message) { family, log, start in
+                                              ], replies: true,
+                                              holds: [KitExpected("To", .party("Ash Morrow")), KitExpected("Text", .text("Running ten minutes late, save me a seat."))],
+                                              walkTo: Walks.message) { family, log, start in
         let variant = start.variant.flatMap(MessagesVariant.init(rawValue:)) ?? .standard
         let messages = try await Messages.start(log: log, options: Messages.Options(reportsLayout: start.reportsLayout, variant: variant))
         return GroundEndpoint(messages, family: family, signal: ThresholdSignal.init(message:)) { messages in

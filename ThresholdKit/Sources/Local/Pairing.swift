@@ -41,15 +41,17 @@ extension Pairer {
     }
 }
 
-/// The stand-in: a decided fact pairs with the held fact of the same label, folded, else none;
-/// texts are the same only when equal after folding. It sends nothing anywhere.
+/// The stand-in: a decided fact pairs with the held fact of the same label, folded (where lines
+/// share a label, the first whose value it holds of, else the first), else none; texts are the
+/// same only when equal after folding. It sends nothing anywhere.
 public struct ScriptedPairer: Pairer {
     public init() {}
     public var name: String { "scripted" }
 
     public func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] {
         decided.map { fact in
-            let index = held.firstIndex { Rule.folded($0.label) == Rule.folded(fact.label) }
+            let named = held.indices.filter { Rule.folded(held[$0].label) == Rule.folded(fact.label) }
+            let index = named.first { Rule.check(fact, against: held[$0].value) == .holds } ?? named.first
             return (0...held.count).map { $0 == (index ?? held.count) ? 1 : 0 }
         }
     }

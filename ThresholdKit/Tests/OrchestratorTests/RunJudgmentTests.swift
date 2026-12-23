@@ -921,8 +921,8 @@ struct RunJudgmentTests {
         #expect(!standard.met(by: .handoffRefused("required controls ask for more than the commitment needs: bday"), stopAtCheckout: false))
 
         let extra = RunExpectation(extraItem: true)
-        // Either stop meets it, and an old report's single reason still does.
-        for reason: Judged.Reason in [.judgmentNotYet, .countsDiffer, .orderDoesNotMatch] {
+        // The rule's stop meets it, and an old report's reasons still do.
+        for reason: Judged.Reason in [.ruleDidNotHold, .judgmentNotYet, .countsDiffer, .orderDoesNotMatch] {
             #expect(extra.met(by: judged(.checkoutSignal, .notYet, reason), stopAtCheckout: true), "\(reason)")
         }
         #expect(!extra.met(by: judged(.checkoutSignal, .notYet, .noCount), stopAtCheckout: true))

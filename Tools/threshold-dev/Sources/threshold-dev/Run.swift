@@ -194,7 +194,7 @@ struct Run: AsyncParsableCommand {
         }
     }
 
-    @Flag(help: "With --provider scripted and --local: the walk adds one item more than the brief asks for, and the count check must stop the run at the checkout signal, before the ask.")
+    @Flag(help: "With --provider scripted and --local: the walk adds one item more than the brief asks for, and the rule must stop the run at the checkout signal, before the ask.")
     var extraItem = false
 
     enum LocalName: String, ExpressibleByArgument {

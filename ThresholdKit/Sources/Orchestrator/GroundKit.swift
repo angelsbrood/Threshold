@@ -91,6 +91,7 @@ extension GroundFamily {
             }
         }
         family.fromKit = true
+        family.holds = spec.commits ? expect ?? spec.expected(target) : []
         family.commits = spec.commits
         family.made = Set(spec.madeForIt.map(\.made))
         family.replies = spec.items.contains { !($0.status ?? []).isEmpty }
