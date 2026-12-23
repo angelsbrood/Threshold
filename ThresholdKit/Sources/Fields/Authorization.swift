@@ -22,7 +22,7 @@ public struct AuthorizationRequest: Sendable, Equatable {
     /// the request name no field (`asksOnlyForApproval`).
     public let approvalOnly: Bool
     /// What the person decided that the site's page has no place for (the person's review,
-    /// 2026-12-18): the sheet shows each under the commitment as "not on the site's page", and
+    /// 2026-12-18): the sheet shows each under the commitment as "the site's page doesn't say this", and
     /// the release's signature covers them. In the brief's order; empty for most asks.
     public let notHeld: [DecidedFact]
     /// The commitment's chosen facts nobody decided, by their places in its `facts`, ascending

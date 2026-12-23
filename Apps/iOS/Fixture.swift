@@ -699,7 +699,7 @@ final class Fixture {
 
     /// A screen repair (the person's review, 2026-12-18): the site's page holds the service and the
     /// time, and has no place for the issue the person decided, which the sheet shows under them as
-    /// not on the site's page.
+    /// "the site's page doesn't say this".
     nonisolated static var repair: Commitment {
         let at = Calendar.current.date(byAdding: .day, value: 3, to: Calendar.current.startOfDay(for: Date()))!.addingTimeInterval(10.5 * 3600)
         return Commitment(site: "Mendwick Repairs", action: "Book repair", facts: [

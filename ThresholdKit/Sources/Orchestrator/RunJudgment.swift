@@ -248,7 +248,7 @@ final class RunJudgment {
     private(set) var answerRequests = 0
     /// The page read as answering: what the card shows, and nothing the site served since.
     private(set) var answer: Answer?
-    /// The decided facts the rule at the signal marked "not on the site's page" (`RuleCheck.notOnPage`),
+    /// The decided facts the rule at the signal marked "the site's page doesn't say this" (`RuleCheck.notOnPage`),
     /// in the brief's order: the person's typed facts the page has no place for, which the handoff
     /// carries to the phone's sheet (track C; the person's yes to C2's sheet question, 2026-12-18):
     /// the person approves knowing each. Empty without the rule and before the signal.

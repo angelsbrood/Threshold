@@ -788,9 +788,6 @@
     "Not Now" : {
       "comment" : "A button on the question sheet that puts the question off; the card keeps it."
     },
-    "not on the site's page" : {
-      "comment" : "Under a row of the release sheet: something the person decided that the site's page has no place for, so the site won't hold it."
-    },
     "Not paired" : {
       "comment" : "Settings: no Mac is paired."
     },
@@ -1251,6 +1248,9 @@
           }
         }
       }
+    },
+    "the site's page doesn't say this" : {
+      "comment" : "Under a row of the release sheet: something the person decided that the site's page has no place for or doesn't meet, so they approve knowing it."
     },
     "The summary comes from your headache journal on this iPhone. %@ never saw this site or anything in your journal." : {
       "comment" : "The release sheet's footer under what's made on this iPhone and sent with it. The variable is the agent, such as Claude."

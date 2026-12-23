@@ -745,7 +745,7 @@ struct NotHeldRows: View {
                             .foregroundStyle(.secondary)
                         Text(verbatim: Self.decided(fact))
                     }
-                    Text("not on the site's page", comment: "Under a row of the release sheet: something the person decided that the site's page has no place for, so the site won't hold it.")
+                    Text("the site's page doesn't say this", comment: "Under a row of the release sheet: something the person decided that the site's page has no place for or doesn't meet, so they approve knowing it.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

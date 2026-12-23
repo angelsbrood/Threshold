@@ -316,7 +316,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// The needed decided facts, by index, that pair with nothing on a page with no place for them
     /// (the person's yes to C2's sheet question, 2026-12-18): every held fact is paired with a
     /// decided fact or site-set, so nothing on the page is left where one might belong. They don't
-    /// stop the run; they go forward marked "not on the site's page", for the person to approve
+    /// stop the run; they go forward marked "the site's page doesn't say this", for the person to approve
     /// knowing. Structure alone, no words read. With any held fact unpaired and not site-set, a
     /// needed fact paired with nothing fails closed, as before. Nil for none, and in a record from
     /// before it.
