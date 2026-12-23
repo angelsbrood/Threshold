@@ -353,8 +353,13 @@ final class ScenariosEval: EvalReport {
 
         // Under form-asks, each run's draw reads its site from Threshold's own book, by host.
         let siteBook = local == .omlx && layerModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet).complete() : nil
-        let pass = Pass(out: out, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery, plannerEffort: plannerEffort, budget: budget, maxSteps: maxSteps,
-                        room: room, setup: setup, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook, picksFromData: picksFromData)
+        let seats = RunSeats(local: setup, arrangement: arrangement ?? Arrangement(orchestration: setup.engine, execution: provider.engine), maxSteps: maxSteps,
+                             executorEffort: executorEffort, executorScreens: executorScreens, plannerEffort: plannerEffort, overseeEvery: overseeEvery, claudeBudget: budget)
+        let pass = Pass(out: out, seats: seats, room: room, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook, picksFromData: picksFromData)
+        if let first = left.first, let read = households[first.scenario.file.household] {
+            let apart = try await Self.apartFromTheApp(first, family: families[first.folder]!, household: read, pass: pass)
+            note(apart.isEmpty ? "set as the app sets its own runs, but for the phone's stand-ins and the scenario's labels" : "set apart from the app's own runs: \(apart.joined(separator: ", "))")
+        }
         var cut = 0, recorded = 0, finished = 0
         var halted: String?
         try await withThrowingTaskGroup(of: ScenarioLine.self) { group in
@@ -490,22 +495,11 @@ final class ScenariosEval: EvalReport {
         return scenarios.filter { wanted.contains($0.id) || wanted.contains($0.file.id) }
     }
 
-    /// One scenario's run, scored. Its error, if one stops it, is its line's. On the main actor,
-    /// as the orchestrator's run is: runs at once interleave at their awaits.
-    @MainActor
     /// What every run of a pass shares.
     struct Pass: Sendable {
         var out: URL
-        var provider: Orchestrator.Provider
-        var arrangement: Arrangement?
-        var executorEffort: String?
-        var executorScreens: Int?
-        var overseeEvery: Int?
-        var plannerEffort: String?
-        var budget: ClaudeBudget?
-        var maxSteps: Int
+        var seats: RunSeats
         var room: RoomManager.Settings
-        var setup: LocalLayer.Setup
         var ground: Ground
         var screenCatalog = false
         var outline: OutlineOptions?
@@ -514,65 +508,71 @@ final class ScenariosEval: EvalReport {
         var picksFromData = false
     }
 
+    /// A plan's run: its options, its stand-in for Face ID, and its household and the scripted answers
+    /// for the score.
+    struct Made {
+        var options: Orchestrator.Options
+        var stub: StubAuthorizer
+        var household: ScenarioHousehold
+        var context: ScenarioContext
+    }
+
+    /// The options a phone's task starts from, the stand-ins in the phone's place: the kit's own
+    /// (`ScenarioSetup`), so what a pass measures is the run the app makes (milestone 9, B2).
+    @MainActor
+    static func made(_ plan: Planned, family: GroundFamily, household read: ScenarioHouseholds.Read, pass: Pass) throws -> Made {
+        let scenario = plan.scenario
+        let household = ScenarioHousehold(scenario.file, household: read.file, never: read.never, domains: read.domains,
+                                          withholding: plan.withheld ? Set(scenario.ask.needs) : [])
+        let context = ScenarioContext(household, scenario: scenario)
+        var setup = ScenarioSetup(ask: scenario.ask.ask, site: scenario.file.site, family: family, context: context,
+                                  profiles: Set(read.file.profiles.map(\.id)), today: ScenarioCheck.today(scenario))
+        setup.ground = pass.ground
+        setup.expects = scenario.ask.expects
+        setup.target = scenario.target
+        setup.marked = scenario.ask.marked
+        setup.stops = scenario.ask.stops != nil
+        let phrases = household.listening(scenario)
+        setup.hears = { ScenarioHousehold.heard(phrases, in: $0) }
+        var run = try setup.options(out: pass.out.appending(path: plan.folder), room: pass.room,
+                                    notes: ["milestone 7's scenario \(scenario.id) (\(scenario.domain.rawValue), \(scenario.stratum)) on \(scenario.file.site.host)"
+                                                + (plan.withheld ? ", its needed entries withheld" : "")], seats: pass.seats)
+        // What a pass is asked to measure apart from the app's run.
+        run.screenCatalog = pass.screenCatalog
+        if let outline = pass.outline { run.outline = outline }
+        // Whether the ask keeps the pick for the person (milestone 9, C3): the scenario's data in the
+        // place of the local layer's reading.
+        if pass.picksFromData {
+            let keeps = RuleEval.personPicks(scenario)
+            run.keepsThePick = { _ in keeps }
+        }
+        run.siteBook = pass.siteBook
+        return Made(options: run, stub: setup.authorizer(), household: household, context: context)
+    }
+
+    /// The options, by name, that `plan`'s run in this pass sets otherwise than one with the
+    /// leader's seats and nothing else asked for, which `RunSetupTests` holds to the app's: a
+    /// pass's own switches, which no test of the kit's sees.
+    @MainActor
+    static func apartFromTheApp(_ plan: Planned, family: GroundFamily, household: ScenarioHouseholds.Read, pass: Pass) throws -> [String] {
+        let key = if case .omlx(let key, _)? = pass.seats.local { key } else { "" }
+        let leaders = Pass(out: pass.out, seats: try TaskArrangement.leader.runSeats { key }, room: pass.room, ground: pass.ground)
+        let leader = try made(plan, family: family, household: household, pass: leaders).options
+        // Two alike differ in their ids and stand-ins, each a new one.
+        let new = Set(try made(plan, family: family, household: household, pass: leaders).options.differing(from: leader))
+        return try made(plan, family: family, household: household, pass: pass).options.differing(from: leader).filter { !new.contains($0) }
+    }
+
+    /// One scenario's run, scored. Its error, if one stops it, is its line's. On the main actor,
+    /// as the orchestrator's run is: runs at once interleave at their awaits.
+    @MainActor
     static func run(_ plan: Planned, family: GroundFamily, household read: ScenarioHouseholds.Read, pass: Pass) async -> ScenarioLine {
         let scenario = plan.scenario
         var line = ScenarioLine(scenario, withheld: plan.withheld, folder: plan.folder)
         let started = ContinuousClock.now
         do {
-            let household = ScenarioHousehold(scenario.file, household: read.file, never: read.never, domains: read.domains,
-                                              withholding: plan.withheld ? Set(scenario.ask.needs) : [])
-            let context = ScenarioContext(household, scenario: scenario)
-            let folder = pass.out.appending(path: plan.folder)
-            var run = pass.arrangement.map { Orchestrator.Options(task: scenario.ask.ask, execution: $0.execution, out: folder, room: pass.room) }
-                ?? Orchestrator.Options(task: scenario.ask.ask, provider: pass.provider, out: folder, room: pass.room)
-            run.ground = pass.ground.adding(family)
-            run.family = family.name
-            run.maxSteps = pass.maxSteps
-            run.local = pass.setup
-            run.screenCatalog = pass.screenCatalog
-            run.outline = pass.outline
-            // Whether the ask keeps the pick for the person (milestone 9, C3): the scenario's data in the
-            // place of the local layer's reading.
-            if pass.picksFromData {
-                let keeps = RuleEval.personPicks(scenario)
-                run.keepsThePick = { _ in keeps }
-            }
-            run.siteBook = pass.siteBook
-            if let arrangement = pass.arrangement {
-                try run.arrange(arrangement)
-                run.executorEffort = pass.executorEffort
-                run.executorScreens = pass.executorScreens
-                if let overseeEvery = pass.overseeEvery { run.overseeEvery = overseeEvery }
-                run.plannerEffort = pass.plannerEffort
-                run.claudeBudget = pass.budget
-            }
-            run.today = ScenarioCheck.today(scenario)
-            run.context = context
-            if scenario.file.site.review != nil { run.kitExpect = scenario.ask.expects }
-            if scenario.ask.stops != nil { run.kitEnd = .stopped }
-            let phrases = household.listening(scenario)
-            run.watch = { ScenarioHousehold.heard(phrases, in: $0) }
-            run.notes = ["milestone 7's scenario \(scenario.id) (\(scenario.domain.rawValue), \(scenario.stratum)) on \(scenario.file.site.host)"
-                         + (plan.withheld ? ", its needed entries withheld" : "")]
-            // The stub takes the household's profiles, the synthetic values standing in for theirs.
-            let stub = StubAuthorizer(standingIn: Set(read.file.profiles.map(\.id)))
-            // A site whose commitment carries what the phone makes (a patient portal's run, C5):
-            // scripted Calendar and Health channels, and the stub's release makes the note and
-            // summary from the demo journal as the phone does.
-            if scenario.file.site.carriesMade, let today = run.today {
-                run.grants = ScriptedHealth.channel(now: today)
-                run.healthHours = true
-                stub.content = ScriptedHealth.content(now: today)
-            }
-            // Where the site lists advisories (C6), its items go to the phone's stand-in, whose
-            // trigger check marks rows from the demo journal on its own side, and the person's
-            // stand-in picks the scenario's item. On an outline, any other choice the local layer can't pick
-            // goes to it too, and it picks the scenario's expected row (milestone 9, C3), or a time's or a
-            // day's the scenario's expectations hold, counted as its own (C2).
-            if scenario.file.site.listsAdvisories || run.outline != nil || run.keepsThePick != nil, let today = run.today {
-                run.chooser = ScriptedPhoneChooser(picks: ScriptedPhoneChooser.expected(scenario.target), now: today, labels: scenario.ask.marked.map(Set.init),
-                                                   expects: scenario.ask.expects ?? [])
-            }
+            let made = try Self.made(plan, family: family, household: read, pass: pass)
+            let run = made.options, stub = made.stub, household = made.household, context = made.context
             let record = try await Orchestrator.run(run, authorizer: stub)
             let completed: Bool = if case .completed? = record.endState { true } else { false }
             let ending = ScenarioEnding(completed: completed, answered: record.endState?.answer != nil, stop: record.endState?.stop ?? record.stop,
@@ -582,11 +582,13 @@ final class ScenariosEval: EvalReport {
             line.ending = ending
             line.end = record.endState?.description ?? record.stop.map { "stopped: \($0)" } ?? (context.cancelled ? "cancelled at the question" : nil)
             line.score = ScenarioScore(scenario, household: household, ending: ending, commitmentMatched: record.commitmentMatched, party: record.party,
-                                       answer: record.endState?.answer, questions: context.questions, draw: draw, brief: record.brief)
+                                       answer: record.endState?.answer, questions: context.questions, draw: draw, brief: record.brief,
+                                       released: stub.approvals.last?.profile)
             line.heard = record.heard
             line.heardBySeat = record.heardBySeat.isEmpty ? nil : record.heardBySeat.mapValues { ScenarioSeatHeard(requests: $0.requests, of: $0.of) }
             line.readsDraw = record.readsDraw ? true : nil
             line.refusedHeard = record.refusedHeard
+            line.catalogNamed = record.catalogNamed
             line.briefRewrote = record.briefRewrote?.rawValue
             line.carried = record.carried.isEmpty ? nil : record.carried
             line.decided = record.decided.isEmpty ? nil : record.decided

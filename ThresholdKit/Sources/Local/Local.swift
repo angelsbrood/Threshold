@@ -330,8 +330,8 @@ public struct LocalLayer: Sendable {
         wire?.close()
     }
 
-    /// What a run asks for. The run makes the layer itself, logging to its own folder. Printed,
-    /// debug-printed or dumped, it shows its mode, never the key.
+    /// What a run asks for. The run makes the layer itself, logging to its own folder. Printed or
+    /// debug-printed, it shows its mode; dumped, its models' settings too; never the key.
     public enum Setup: Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
         case scripted
         /// Inkling and Clef through oMLX, with Threshold's key; a run's settings unless told
@@ -395,6 +395,11 @@ public struct LocalLayer: Sendable {
 
         public var description: String { mode.rawValue }
         public var debugDescription: String { "LocalLayer.Setup.\(mode.rawValue)" }
-        public var customMirror: Mirror { Mirror(self, children: ["mode": mode]) }
+        public var customMirror: Mirror {
+            switch self {
+            case .scripted: Mirror(self, children: ["mode": mode])
+            case .omlx(_, let models): Mirror(self, children: ["mode": mode, "models": models])
+            }
+        }
     }
 }

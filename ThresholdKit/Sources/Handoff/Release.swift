@@ -171,7 +171,8 @@ public final class Release {
 /// synthetic profile's values alone. With `standingIn`, it also takes those profiles (a
 /// generated household's, which hold labels and fields and no value: milestone 6 breadth,
 /// item 6), and releases the synthetic profile's values in their place, under the profile
-/// chosen.
+/// chosen. It answers what that profile answers and no more, as the phone does (milestone 9, B2):
+/// a form asking a field the profile lacks is refused in the bench as it is on the phone.
 @MainActor
 public final class StubAuthorizer: Authorizer {
     public private(set) var approvals: [Authorization] = []
@@ -180,7 +181,7 @@ public final class StubAuthorizer: Authorizer {
     public var content: [ReleasedContent] = []
     private let now: () -> Date
     private let standIns: Set<UUID>
-    private var chosen = SyntheticProfile.id
+    private var choice = ReleaseChoice.synthetic
 
     public init(now: @escaping () -> Date = Date.init, standingIn standIns: Set<UUID> = []) {
         self.now = now
@@ -191,20 +192,20 @@ public final class StubAuthorizer: Authorizer {
         guard choice.profile == SyntheticProfile.id && choice.defaultHeld.isEmpty || standIns.contains(choice.profile) else {
             throw AuthorizationError.profileRefused
         }
-        chosen = choice.profile
+        self.choice = choice
     }
 
-    public var answerable: Set<AutofillField> { SyntheticProfile.fields }
+    public var answerable: Set<AutofillField> { choice.answerable.intersection(SyntheticProfile.fields) }
 
     public func authorize(_ request: AuthorizationRequest) async throws -> Release {
         guard !request.fields.isEmpty || request.asksOnlyForApproval else { throw AuthorizationError.emptyRequest }
-        let missing = request.fields.filter { SyntheticProfile.values[$0] == nil }
+        let missing = request.fields.filter { !answerable.contains($0) }
         guard missing.isEmpty else { throw AuthorizationError.unanswerable(missing) }
         let made = request.content.compactMap { kind in content.first { $0.kind == kind } }
         guard made.count == request.content.count else {
             throw AuthorizationError.declined("the stand-in's Health channel made no \(request.content.map(\.rawValue).joined(separator: " or "))")
         }
-        let authorization = Authorization(endpoint: request.endpoint, fields: request.fields, profile: chosen, commitment: request.commitment,
+        let authorization = Authorization(endpoint: request.endpoint, fields: request.fields, profile: choice.profile, commitment: request.commitment,
                                           approvedAt: now(), method: .stub, content: request.content)
         approvals.append(authorization)
         return Release(authorization: authorization, values: SyntheticProfile.values.filter { request.fields.contains($0.key) }, content: made)

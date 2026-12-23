@@ -130,9 +130,9 @@ struct SiteLineTests {
         var noted = brief
         noted.conditions = ["lots"]
         #expect(noted.offTheOutline.contains("lots"))
-        // In another form, as the check reads it.
-        noted.conditions = ["viewing"]
-        #expect(noted.offTheOutline.contains("viewings"))
+        // In another form, as the check reads it: a word nothing else keeps off.
+        noted.conditions = ["furnitures"]
+        #expect(!brief.offTheOutline.contains("furniture") && noted.offTheOutline.contains("furniture"))
         // Interface words stay whatever is named: they say nothing the site book brought.
         #expect(WordList.run(brief: "", without: ["book"]).number("book") == WordList.interface.number("book"))
     }

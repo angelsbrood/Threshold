@@ -2,6 +2,7 @@ import CleanRoom
 import Fields
 import Foundation
 import Handoff
+import Household
 import Link
 import Local
 import Phases
@@ -96,24 +97,29 @@ public struct TaskArrangement: Sendable, Equatable, CustomStringConvertible {
         try switches(arrangement: "L·–·S", provider: nil, local: local ?? LocalLayer.Mode.scripted.rawValue)
     }
 
-    /// Sets the run's local layer, its seats (`arrange`) and the leader's settings: its step
-    /// limit, and where a seat takes them, a local executor's effort and screens and a local
-    /// planner's effort. `key` reads Threshold's oMLX key, only when L is oMLX's.
-    public func apply(to options: inout Orchestrator.Options, key: () throws -> String) throws {
-        switch (seats.orchestration, layer) {
-        case (nil, _): options.local = nil
-        case (_?, .omlx): options.local = .omlx(key: try key(), models: Leader.models)
-        case (_?, .scripted): options.local = .scripted
+    /// The run's local layer, its seats and the leader's settings: its step limit, and where a
+    /// seat takes them, a local executor's effort and screens and a local planner's effort. `key`
+    /// reads Threshold's oMLX key, only when L is oMLX's.
+    public func runSeats(key: () throws -> String) throws -> RunSeats {
+        let local: LocalLayer.Setup? = switch (seats.orchestration, layer) {
+        case (nil, _): nil
+        case (_?, .omlx): .omlx(key: try key(), models: Leader.models)
+        case (_?, .scripted): .scripted
         }
-        try options.arrange(seats)
-        options.maxSteps = Leader.maxSteps
+        var run = RunSeats(local: local, arrangement: seats, maxSteps: Leader.maxSteps)
         if case .local = seats.execution {
-            options.executorEffort = Leader.executorEffort
-            options.executorScreens = Leader.executorScreens
+            run.executorEffort = Leader.executorEffort
+            run.executorScreens = Leader.executorScreens
         }
         if case .local(let model)? = seats.planning, model != Engine.clef {
-            options.plannerEffort = Leader.plannerEffort
+            run.plannerEffort = Leader.plannerEffort
         }
+        return run
+    }
+
+    /// Seats `options` so.
+    public func apply(to options: inout Orchestrator.Options, key: () throws -> String) throws {
+        try runSeats(key: key).apply(to: &options)
     }
 
     /// For a run's folder name: the seats as `Arrangement.parse` reads them back, in ASCII
@@ -226,15 +232,46 @@ public struct PhoneTask {
         self.error = error
     }
 
-    /// The options every task starts from: the task, its folder, the room and the ledger, with a
-    /// booking's notes that disagree about the time of day put to the person on the iPhone.
+    /// The options every task starts from: any run's (`Orchestrator.Options.asked`), with this
+    /// process's link and the ledger.
     public func options(task: String, out: URL, notes: [String]) -> Orchestrator.Options {
-        var options = Orchestrator.Options(task: task, execution: .scripted, out: out, room: room)
-        options.notes = notes
-        options.contradictions = true
+        var options = Orchestrator.Options.asked(task, out: out, room: room, notes: notes)
         options.servesTheLink = servesTheLink
         options.linkLog = linkLog
         options.ledger = ledger
+        return options
+    }
+
+    /// `run`'s task as it runs on the turn `read`, with `context` as asked for already: the seats
+    /// and the leader's settings, and everything the card and the phone bring.
+    func options(for run: LinkDesk.Run, turn read: Turn, context: any ContextSource, notes: [String], changeCart: CartChange? = nil) throws -> Orchestrator.Options {
+        var options = options(task: run.task.text, out: read.out, notes: notes)
+        try read.apply(to: &options, key: key)
+        // With Claude in a seat, every request goes in the ledger under the milestone and its
+        // seat, and the task starts only with room for its step limit (milestone 7, A9).
+        options.claudeBudget = try options.milestoneBudget()
+        options.context = context
+        // The ledger's line for the task (milestone 7, A6): the card's id, and the pushes so far.
+        options.taskID = run.task.id
+        // The report names the card too (milestone 8, B3), so the sitting's read of the phone's
+        // cards finds each run's by its task's id.
+        options.notes.append("card: \(run.task.id.uuidString)")
+        // A reply from the card's Reply (milestone 7, A7): a new task on the first one's thread.
+        options.thread = run.task.thread
+        let task = run.task.id, pushed = pushed
+        options.pushes = { Footprint.Push.allCases.filter(pushed(task).contains).map(\.rawValue) }
+        // The phone's grants (milestone 6 grants, item 6): asked only if its Hello offers the
+        // calendar and the ask needs a date.
+        options.grants = PhoneGrants(run: run)
+        options.changeCart = changeCart
+        if read.split {
+            // A split task's parts run on the shop and the listing: no route.
+            options.listing = read.listing
+        } else {
+            options.routing = read.routing
+            // What the person picks on an outline (a site's items where it lists advisories, C6), on this sheet.
+            options.chooser = LinkChooser(run: run, split: false)
+        }
         return options
     }
 
@@ -266,12 +303,9 @@ public struct PhoneTask {
             await run.update(.failed, detail: "no iPhone is paired", reason: .notPaired)
             return Ending(passed: false, end: "not started: no iPhone is paired")
         }
-        var options = options(task: run.task.text, out: read.out, notes: notes)
+        let options: Orchestrator.Options
         do {
-            try read.apply(to: &options, key: key)
-            // With Claude in a seat, every request goes in the ledger under the milestone and its
-            // seat, and the task starts only with room for its step limit (milestone 7, A9).
-            options.claudeBudget = try options.milestoneBudget()
+            options = try self.options(for: run, turn: read, context: context, notes: notes, changeCart: changeCart)
         } catch {
             self.error("run couldn't start: \(error)")
             await run.update(.failed, detail: "the run couldn't start", reason: .couldntStart)
@@ -280,35 +314,11 @@ public struct PhoneTask {
         // A split task's card says so from its start, so its Live Activity counts its own steps.
         if read.split { await run.update(split: .researching) }
         await run.update(.working, provider: options.execution.name)
-        options.context = context
-        // The ledger's line for the task (milestone 7, A6): the card's id, and the pushes so far.
-        options.taskID = run.task.id
-        // The report names the card too (milestone 8, B3), so the sitting's read of the phone's
-        // cards finds each run's by its task's id.
-        options.notes.append("card: \(run.task.id.uuidString)")
-        // A reply from the card's Reply (milestone 7, A7): a new task on the first one's thread.
-        options.thread = run.task.thread
-        let task = run.task.id, pushed = pushed
-        options.pushes = { Footprint.Push.allCases.filter(pushed(task).contains).map(\.rawValue) }
-        // The phone's grants (milestone 6 grants, item 6): asked only if its Hello offers the
-        // calendar and the ask needs a date.
-        options.grants = PhoneGrants(run: run)
-        options.changeCart = changeCart
         let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
-        let result: Outcome
-        if read.split {
-            // A split task's parts run on the shop and the listing: no route.
-            options.listing = read.listing
-            result = await split(options, chooser: LinkChooser(run: run), authorizer: authorizer)
-        } else {
-            options.routing = read.routing
-            // What the person picks on an outline (a site's items where it lists advisories, C6), on this sheet.
-            options.chooser = LinkChooser(run: run, split: false)
-            result = await self.run(options, authorizer: authorizer)
-        }
+        let result = read.split ? await split(options, chooser: LinkChooser(run: run), authorizer: authorizer) : await self.run(options, authorizer: authorizer)
         // Who learned what, with the notices Apple's push service carried for the task.
         if var footprint = result.footprint {
-            footprint.pushes = Footprint.Push.allCases.filter(pushed(task).contains)
+            footprint.pushes = Footprint.Push.allCases.filter(pushed(run.task.id).contains)
             await run.update(footprint: footprint)
         }
         await run.update(result.state, result: result.result, detail: result.detail, reason: result.reason)

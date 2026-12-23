@@ -490,11 +490,6 @@ public enum Orchestrator {
                 let routed = try await RunRoute.run(ask: options.task, setup: routing, router: router, wire: routeWire)
                 options.ground = options.ground.adding(routed.family)
                 options.family = routed.family.name
-                // A site behind a sign-in (C5: the clinic's portal) is never run unoutlined: every
-                // page of it holds private data.
-                // Where the site lists advisories (C6), its items are the person's to pick on the
-                // phone: the agent sees none of them.
-                if routed.family.signsIn || routed.family.listsAdvisories, options.outline == nil { options.outline = OutlineOptions(list: .run, kindChips: true) }
                 route = routed
             } catch let none as RunRoute.NoSite {
                 routeWire?.close()
@@ -517,6 +512,11 @@ public enum Orchestrator {
         }
         // The task's family, from the ground.
         let family = try options.ground.family(options.family)
+        // A site behind a sign-in (C5: the clinic's portal) is never run unoutlined: every page of it
+        // holds private data. Where the site lists advisories (C6), its items are the person's to
+        // pick on the phone: the agent sees none of them. The site's own facts, so a run that starts
+        // on it is outlined as one routed to it is (milestone 9, B2).
+        if family.signsIn || family.listsAdvisories, options.outline == nil { options.outline = OutlineOptions(list: .run, kindChips: true) }
         // An ask that keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22): the
         // phone's choice is on the outline alone, so its run goes there. Read
         // from the ask before anything else; a reading that fails is no reading, and the run stops.
@@ -556,7 +556,7 @@ public enum Orchestrator {
         var grants: RunGrants?
         if let channel = options.grants {
             do {
-                grants = try await RunGrants.run(ask: options.task, channel: channel, source: options.context,
+                grants = try await RunGrants.run(ask: options.task, channel: channel, source: options.context, now: options.today ?? Date(),
                                                  pasted: options.pasteCanary ? options.grantCanary : nil, health: options.healthHours)
             } catch {
                 return stopped(error, otherwise: .drawFailed)
@@ -677,6 +677,7 @@ public enum Orchestrator {
             let runScreen = RunScreen(brief: brief, draw: draw, part: options.part, startURL: startURL, register: register,
                                       catalog: RunScreen.catalog(family, on: options.screenCatalog))
             let screen = runScreen.all
+            record.catalogNamed = runScreen.named(by: family.catalog)
             // Decision 3's extra arrangement (A4): the inside planner reads the draw, and its plan may
             // carry what the brief left out to the inside executor; the screen stays armed on both
             // logs but stops neither, and row 18 scores what the pages saw. The tripwire stays.
@@ -1495,6 +1496,10 @@ public struct RunRecord {
     /// prevented (one or more) or stricter than R1 (none), with no brief kept. Nil for a brief
     /// that went, a run with no brief, or no watch.
     public var refusedHeard: Int?
+    /// How many details the brief left out the site's own catalog names, looked for by the run's
+    /// screens or not (`screenCatalog`): what a screen that knew the catalog would set aside
+    /// (milestone 9, B2). Nil for a run stopped before its screens.
+    public var catalogNamed: Int?
     /// Why the brief got a second request (milestone 8, A4), or nil when it got none.
     public var briefRewrote: BriefRewrite?
     /// The decided facts the routed site's record has no place for, carried in the brief and not

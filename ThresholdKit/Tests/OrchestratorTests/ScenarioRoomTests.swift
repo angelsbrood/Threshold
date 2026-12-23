@@ -7,6 +7,7 @@ import Household
 import Local
 import MockKit
 @testable import Orchestrator
+import Providers
 import Testing
 
 /// Scenarios run in the fake room, their options set as `local eval scenarios` sets them
@@ -43,43 +44,50 @@ struct ScenarioRoomTests {
         var matched: Bool?
     }
 
+    /// `scenario` as a pass sets it up, its site's family beside `others`, or, `routed`, the route's to
+    /// pick; with its household, and its labels' answers as they're asked.
+    static func setup(_ scenario: Scenario, others: [GroundFamily] = [], routed: Bool = false) throws
+        -> (setup: ScenarioSetup, household: ScenarioHousehold, context: ScenarioContext) {
+        let read = try #require(try ScenarioHouseholds.load(EvalFolder(eval), split: .dev, ids: [scenario.file.household])[scenario.file.household])
+        let household = ScenarioHousehold(scenario.file, household: read.file, never: read.never, domains: read.domains)
+        let context = ScenarioContext(household, scenario: scenario)
+        let family = try GroundFamily.kit(scenario.file.site, expect: scenario.ask.expects, on: scenario.file.calendar, variant: scenario.ask.variant)
+        var setup = ScenarioSetup(ask: scenario.ask.ask, site: scenario.file.site, family: routed ? nil : family, context: context,
+                                  profiles: Set(read.file.profiles.map(\.id)), today: ScenarioCheck.today(scenario))
+        setup.ground = others.reduce(Ground.standard) { $0.adding($1) }
+        setup.expects = scenario.ask.expects
+        setup.target = scenario.target
+        setup.marked = scenario.ask.marked
+        setup.stops = scenario.ask.stops != nil
+        let phrases = household.listening(scenario)
+        setup.hears = { ScenarioHousehold.heard(phrases, in: $0) }
+        return (setup, household, context)
+    }
+
     /// `scenario`'s run in the fake room, in `out` (a fresh folder by default), its ground the
     /// standard one with its site and `others`. On the main actor, as the orchestrator's run is.
     /// With `routing`, the run routes the task itself (milestone 8, B2), and the scenario's
     /// family is the route's to pick; `opened` is told each room the run opened.
     static func run(_ scenario: Scenario, others: [GroundFamily] = [], out: URL? = nil, watching: Bool = true, routing: RunRoute.Setup? = nil, facts: FactsLayer? = nil,
-                    outline: OutlineOptions? = nil, opened: ((Int) -> Void)? = nil) async throws -> Ran {
-        let read = try #require(try ScenarioHouseholds.load(EvalFolder(eval), split: .dev, ids: [scenario.file.household])[scenario.file.household])
-        let household = ScenarioHousehold(scenario.file, household: read.file, never: read.never, domains: read.domains)
-        let context = ScenarioContext(household, scenario: scenario)
-        let family = try GroundFamily.kit(scenario.file.site, expect: scenario.ask.expects, on: scenario.file.calendar, variant: scenario.ask.variant)
+                    outline: OutlineOptions? = nil, opened: ((Int) -> Void)? = nil, with change: ((inout Orchestrator.Options) -> Void)? = nil) async throws -> Ran {
+        var (setup, household, context) = try Self.setup(scenario, others: others, routed: routing != nil)
         let out = out ?? FileManager.default.temporaryDirectory.appending(path: "threshold-scenario-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: out) }
-        var options = Orchestrator.Options(task: scenario.ask.ask, provider: .scripted, out: out,
-                                           room: RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere")))
-        if let routing {
-            options.ground = others.reduce(Ground.standard) { $0.adding($1) }
-            options.routing = routing
-        } else {
-            options.ground = others.reduce(Ground.standard.adding(family)) { $0.adding($1) }
-            options.family = family.name
-        }
-        options.local = .scripted
+        if !watching { setup.hears = nil }
+        var options = try setup.options(out: out, room: RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere")),
+                                        seats: RunSeats(local: .scripted, arrangement: Arrangement(orchestration: Engine.localStandIns, execution: .scripted)))
+        options.routing = routing
         options.facts = facts
-        options.outline = outline
-        options.today = ScenarioCheck.today(scenario)
-        options.context = context
-        if scenario.file.site.review != nil { options.kitExpect = scenario.ask.expects }
-        if scenario.ask.stops != nil { options.kitEnd = .stopped }
-        let phrases = household.listening(scenario)
-        if watching { options.watch = { ScenarioHousehold.heard(phrases, in: $0) } }
+        if let outline { options.outline = outline }
+        change?(&options)
         var rooms: [FakeRooms] = []
         options.rooms = { settings in
             let made = FakeRooms(settings: settings)
             rooms.append(made)
             return made
         }
-        let record = try await Orchestrator.run(options, authorizer: StubAuthorizer(standingIn: Set(read.file.profiles.map(\.id))))
+        let stub = setup.authorizer()
+        let record = try await Orchestrator.run(options, authorizer: stub)
         opened?(rooms.map(\.opened.count).reduce(0, +))
         let report = (try? String(contentsOf: out.appending(path: "report.txt"), encoding: .utf8)) ?? record.report.joined(separator: "\n")
         let completed: Bool = if case .completed? = record.endState { true } else { false }
@@ -87,7 +95,8 @@ struct ScenarioRoomTests {
                                     cancelledAtQuestion: context.cancelled)
         let score = ScenarioScore(scenario, household: household, ending: ending, commitmentMatched: record.commitmentMatched, party: record.party,
                                   answer: record.endState?.answer, questions: context.questions,
-                                  draw: (record.draw ?? record.footprint?.draw).map { ScenarioDraw(brief: Set($0.brief), lastMile: Set($0.lastMile)) }, brief: record.brief)
+                                  draw: (record.draw ?? record.footprint?.draw).map { ScenarioDraw(brief: Set($0.brief), lastMile: Set($0.lastMile)) }, brief: record.brief,
+                                  released: stub.approvals.last?.profile)
         let unexpected = GeneralityTests.failures(report).filter { failure in !GeneralityTests.environment.contains { failure.hasPrefix($0) } }
         return Ran(record: record, report: report, ending: ending, score: score, unexpected: unexpected)
     }

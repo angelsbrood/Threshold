@@ -215,6 +215,8 @@ struct RunScreenTests {
         // The control for the switch: without a catalog, every earlier run's screen.
         let before = RunScreen(leftOut: ["Italian", "wool", "Ital"], drawn: ["Agnes"], others: ["Spanish for travellers"], own: "")
         #expect(before.leftOut == ["Italian", "wool", "Ital"] && before.catalogNamed == 0)
+        // Counted alike either way: what the switch sets aside, and would have (milestone 9, B2).
+        #expect(screen.named(by: catalog) == 1 && before.named(by: catalog) == 1 && before.named(by: []) == 0)
         // Threshold's own words come off first, and are counted as theirs, not the catalog's.
         let own = RunScreen(leftOut: ["Italian", "wool"], own: "Start at Italian", catalog: catalog)
         #expect(own.leftOut == ["wool"] && own.setAside.leftOut == 1 && own.catalogNamed == 0)

@@ -68,6 +68,10 @@ struct RunScreen: Equatable {
         self.leftOut = screened
     }
 
+    /// How many details the brief left out `catalog` names, whether set aside for it or still
+    /// looked for.
+    func named(by catalog: [String]) -> Int { catalogNamed + Checks.catalogNamed(leftOut, catalog: catalog).count }
+
     /// The catalog a run's screen sets aside: `family`'s, under v4's `screenCatalog`, else none.
     static func catalog(_ family: GroundFamily, on: Bool) -> [String] { on ? family.catalog : [] }
 
