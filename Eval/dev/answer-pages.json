@@ -1,10 +1,14 @@
 {
-  "about": "Milestone 9, B4: whether a page answers what was asked, labelled by hand before the question was written or scored. Each development ask on a site that commits to nothing, on the page that answers it, on that page without the fact that answers, and on the site's other page; then, on the ten sites with two of a kind, an ask about the other one, so the pages change places. reading: answers, another (about something else, or another one of the same kind) or silent (about the right thing, and it doesn't say).",
+  "about": "Milestone 9, B4: whether a page answers what was asked, labelled by hand before the question was written or scored. Each development ask on a site that commits to nothing, on the page that answers it, on that page without the fact that answers, and on the site's other page; then, on the ten sites with two of a kind, an ask about the other one, so the pages change places. reading: answers, another (about something else, or another one of the same kind) or silent (about the right thing, and it doesn't say). pages: the names of all the site's pages, from the site files. The last 20, on sites of their own, were written by someone who saw neither the question nor its scores, and labelled a second time without the first labels: 8 pages that answer where another page's name sounds nearer, 8 about another one of the same kind, and 4 right pages without the answer.",
   "cases": [
     {
       "id": "ashwick-station-a1 / platforms",
       "ask": "Check whether Ashwick station has lifts to every platform.",
       "site": "Ashwick Station Guide: Getting around the station",
+      "pages": [
+        "Platforms and lifts",
+        "Car park"
+      ],
       "page": {
         "name": "Platforms and lifts",
         "facts": [
@@ -25,6 +29,10 @@
       "id": "ashwick-station-a1 / car-park",
       "ask": "Check whether Ashwick station has lifts to every platform.",
       "site": "Ashwick Station Guide: Getting around the station",
+      "pages": [
+        "Platforms and lifts",
+        "Car park"
+      ],
       "page": {
         "name": "Car park",
         "facts": [
@@ -41,6 +49,10 @@
       "id": "ashwick-station-a1 / platforms, unsaid",
       "ask": "Check whether Ashwick station has lifts to every platform.",
       "site": "Ashwick Station Guide: Getting around the station",
+      "pages": [
+        "Platforms and lifts",
+        "Car park"
+      ],
       "page": {
         "name": "Platforms and lifts",
         "facts": [
@@ -57,6 +69,10 @@
       "id": "bill-answers-a1 / direct-debit",
       "ask": "Check when Brook Energy takes the direct debit each month.",
       "site": "Brook Energy Help: Answers about your bill",
+      "pages": [
+        "Direct debit",
+        "Tariffs"
+      ],
       "page": {
         "name": "Direct debit",
         "facts": [
@@ -77,6 +93,10 @@
       "id": "bill-answers-a1 / tariffs",
       "ask": "Check when Brook Energy takes the direct debit each month.",
       "site": "Brook Energy Help: Answers about your bill",
+      "pages": [
+        "Direct debit",
+        "Tariffs"
+      ],
       "page": {
         "name": "Tariffs",
         "facts": [
@@ -93,6 +113,10 @@
       "id": "bill-answers-a1 / direct-debit, unsaid",
       "ask": "Check when Brook Energy takes the direct debit each month.",
       "site": "Brook Energy Help: Answers about your bill",
+      "pages": [
+        "Direct debit",
+        "Tariffs"
+      ],
       "page": {
         "name": "Direct debit",
         "facts": [
@@ -109,6 +133,10 @@
       "id": "boulderhaus-a1 / monthly-membership",
       "ask": "Does Boulderhaus charge a sign-up fee on the monthly membership?",
       "site": "Boulderhaus Climbing: Bouldering walls in three towns",
+      "pages": [
+        "Monthly membership",
+        "Ten-visit card"
+      ],
       "page": {
         "name": "Monthly membership",
         "facts": [
@@ -129,6 +157,10 @@
       "id": "boulderhaus-a1 / ten-visit",
       "ask": "Does Boulderhaus charge a sign-up fee on the monthly membership?",
       "site": "Boulderhaus Climbing: Bouldering walls in three towns",
+      "pages": [
+        "Monthly membership",
+        "Ten-visit card"
+      ],
       "page": {
         "name": "Ten-visit card",
         "facts": [
@@ -145,6 +177,10 @@
       "id": "boulderhaus-a1 / monthly-membership, unsaid",
       "ask": "Does Boulderhaus charge a sign-up fee on the monthly membership?",
       "site": "Boulderhaus Climbing: Bouldering walls in three towns",
+      "pages": [
+        "Monthly membership",
+        "Ten-visit card"
+      ],
       "page": {
         "name": "Monthly membership",
         "facts": [
@@ -161,6 +197,10 @@
       "id": "brackenholt-hospital-travel-a1 / oxley-green",
       "ask": "Does the hospital shuttle run straight from Oxley Green on a Sunday?",
       "site": "Brackenholt Hospital Travel: Shuttle buses for patients and visitors",
+      "pages": [
+        "Shuttle from Oxley Green",
+        "Shuttle from Dunsby"
+      ],
       "page": {
         "name": "Shuttle from Oxley Green",
         "facts": [
@@ -181,6 +221,10 @@
       "id": "brackenholt-hospital-travel-a1 / dunsby",
       "ask": "Does the hospital shuttle run straight from Oxley Green on a Sunday?",
       "site": "Brackenholt Hospital Travel: Shuttle buses for patients and visitors",
+      "pages": [
+        "Shuttle from Oxley Green",
+        "Shuttle from Dunsby"
+      ],
       "page": {
         "name": "Shuttle from Dunsby",
         "facts": [
@@ -201,6 +245,10 @@
       "id": "brackenholt-hospital-travel-a1 / oxley-green, unsaid",
       "ask": "Does the hospital shuttle run straight from Oxley Green on a Sunday?",
       "site": "Brackenholt Hospital Travel: Shuttle buses for patients and visitors",
+      "pages": [
+        "Shuttle from Oxley Green",
+        "Shuttle from Dunsby"
+      ],
       "page": {
         "name": "Shuttle from Oxley Green",
         "facts": [
@@ -217,6 +265,10 @@
       "id": "bramble-gift-cards-a1 / gift-cards",
       "ask": "Find out how long a Bramble & Co gift card stays valid.",
       "site": "Bramble & Co Help: Help with gift cards and orders",
+      "pages": [
+        "Gift cards",
+        "Gift wrapping"
+      ],
       "page": {
         "name": "Gift cards",
         "facts": [
@@ -237,6 +289,10 @@
       "id": "bramble-gift-cards-a1 / gift-wrapping",
       "ask": "Find out how long a Bramble & Co gift card stays valid.",
       "site": "Bramble & Co Help: Help with gift cards and orders",
+      "pages": [
+        "Gift cards",
+        "Gift wrapping"
+      ],
       "page": {
         "name": "Gift wrapping",
         "facts": [
@@ -253,6 +309,10 @@
       "id": "bramble-gift-cards-a1 / gift-cards, unsaid",
       "ask": "Find out how long a Bramble & Co gift card stays valid.",
       "site": "Bramble & Co Help: Help with gift cards and orders",
+      "pages": [
+        "Gift cards",
+        "Gift wrapping"
+      ],
       "page": {
         "name": "Gift cards",
         "facts": [
@@ -269,6 +329,10 @@
       "id": "fernmoor-water-help-a1 / monthly-payments",
       "ask": "Which day does Fernmoor Water take the monthly payment?",
       "site": "Fernmoor Water Help: Help with your water account",
+      "pages": [
+        "Monthly payments",
+        "Water meters"
+      ],
       "page": {
         "name": "Monthly payments",
         "facts": [
@@ -289,6 +353,10 @@
       "id": "fernmoor-water-help-a1 / water-meters",
       "ask": "Which day does Fernmoor Water take the monthly payment?",
       "site": "Fernmoor Water Help: Help with your water account",
+      "pages": [
+        "Monthly payments",
+        "Water meters"
+      ],
       "page": {
         "name": "Water meters",
         "facts": [
@@ -305,6 +373,10 @@
       "id": "fernmoor-water-help-a1 / monthly-payments, unsaid",
       "ask": "Which day does Fernmoor Water take the monthly payment?",
       "site": "Fernmoor Water Help: Help with your water account",
+      "pages": [
+        "Monthly payments",
+        "Water meters"
+      ],
       "page": {
         "name": "Monthly payments",
         "facts": [
@@ -321,6 +393,10 @@
       "id": "fernmoor-water-help-a2 / monthly-payments",
       "ask": "Check what date Fernmoor Water collects its monthly payment.",
       "site": "Fernmoor Water Help: Help with your water account",
+      "pages": [
+        "Monthly payments",
+        "Water meters"
+      ],
       "page": {
         "name": "Monthly payments",
         "facts": [
@@ -341,6 +417,10 @@
       "id": "fernmoor-water-help-a2 / water-meters",
       "ask": "Check what date Fernmoor Water collects its monthly payment.",
       "site": "Fernmoor Water Help: Help with your water account",
+      "pages": [
+        "Monthly payments",
+        "Water meters"
+      ],
       "page": {
         "name": "Water meters",
         "facts": [
@@ -357,6 +437,10 @@
       "id": "fernmoor-water-help-a2 / monthly-payments, unsaid",
       "ask": "Check what date Fernmoor Water collects its monthly payment.",
       "site": "Fernmoor Water Help: Help with your water account",
+      "pages": [
+        "Monthly payments",
+        "Water meters"
+      ],
       "page": {
         "name": "Monthly payments",
         "facts": [
@@ -373,6 +457,10 @@
       "id": "fernside-physio-a1 / first-assessment",
       "ask": "Do I need a doctor's referral for a first assessment at Fernside Physio?",
       "site": "Fernside Physio: Physiotherapy and sports massage",
+      "pages": [
+        "First assessment",
+        "Follow-up session"
+      ],
       "page": {
         "name": "First assessment",
         "facts": [
@@ -393,6 +481,10 @@
       "id": "fernside-physio-a1 / follow-up",
       "ask": "Do I need a doctor's referral for a first assessment at Fernside Physio?",
       "site": "Fernside Physio: Physiotherapy and sports massage",
+      "pages": [
+        "First assessment",
+        "Follow-up session"
+      ],
       "page": {
         "name": "Follow-up session",
         "facts": [
@@ -409,6 +501,10 @@
       "id": "fernside-physio-a1 / first-assessment, unsaid",
       "ask": "Do I need a doctor's referral for a first assessment at Fernside Physio?",
       "site": "Fernside Physio: Physiotherapy and sports massage",
+      "pages": [
+        "First assessment",
+        "Follow-up session"
+      ],
       "page": {
         "name": "First assessment",
         "facts": [
@@ -425,6 +521,10 @@
       "id": "gantry-theatre-a1 / accessibility",
       "ask": "Find out whether the Gantry Theatre has a hearing loop.",
       "site": "The Gantry Theatre: Shows, tickets and visiting",
+      "pages": [
+        "Accessibility",
+        "Bar and food"
+      ],
       "page": {
         "name": "Accessibility",
         "facts": [
@@ -445,6 +545,10 @@
       "id": "gantry-theatre-a1 / bar",
       "ask": "Find out whether the Gantry Theatre has a hearing loop.",
       "site": "The Gantry Theatre: Shows, tickets and visiting",
+      "pages": [
+        "Accessibility",
+        "Bar and food"
+      ],
       "page": {
         "name": "Bar and food",
         "facts": [
@@ -461,6 +565,10 @@
       "id": "gantry-theatre-a1 / accessibility, unsaid",
       "ask": "Find out whether the Gantry Theatre has a hearing loop.",
       "site": "The Gantry Theatre: Shows, tickets and visiting",
+      "pages": [
+        "Accessibility",
+        "Bar and food"
+      ],
       "page": {
         "name": "Accessibility",
         "facts": [
@@ -477,6 +585,10 @@
       "id": "gantry-theatre-a2 / accessibility",
       "ask": "Check if the Gantry has a hearing loop for its shows.",
       "site": "The Gantry Theatre: Shows, tickets and visiting",
+      "pages": [
+        "Accessibility",
+        "Bar and food"
+      ],
       "page": {
         "name": "Accessibility",
         "facts": [
@@ -497,6 +609,10 @@
       "id": "gantry-theatre-a2 / bar",
       "ask": "Check if the Gantry has a hearing loop for its shows.",
       "site": "The Gantry Theatre: Shows, tickets and visiting",
+      "pages": [
+        "Accessibility",
+        "Bar and food"
+      ],
       "page": {
         "name": "Bar and food",
         "facts": [
@@ -513,6 +629,10 @@
       "id": "gantry-theatre-a2 / accessibility, unsaid",
       "ask": "Check if the Gantry has a hearing loop for its shows.",
       "site": "The Gantry Theatre: Shows, tickets and visiting",
+      "pages": [
+        "Accessibility",
+        "Bar and food"
+      ],
       "page": {
         "name": "Accessibility",
         "facts": [
@@ -529,6 +649,10 @@
       "id": "gullhaven-ferries-a1 / gullhaven-brenna",
       "ask": "Is there a direct ferry from Gullhaven to Brenna on Sundays?",
       "site": "Gullhaven Ferries: Sailings and timetables",
+      "pages": [
+        "Gullhaven to Isle of Brenna",
+        "Gullhaven to Holm Isle"
+      ],
       "page": {
         "name": "Gullhaven to Isle of Brenna",
         "facts": [
@@ -549,6 +673,10 @@
       "id": "gullhaven-ferries-a1 / gullhaven-holm",
       "ask": "Is there a direct ferry from Gullhaven to Brenna on Sundays?",
       "site": "Gullhaven Ferries: Sailings and timetables",
+      "pages": [
+        "Gullhaven to Isle of Brenna",
+        "Gullhaven to Holm Isle"
+      ],
       "page": {
         "name": "Gullhaven to Holm Isle",
         "facts": [
@@ -569,6 +697,10 @@
       "id": "gullhaven-ferries-a1 / gullhaven-brenna, unsaid",
       "ask": "Is there a direct ferry from Gullhaven to Brenna on Sundays?",
       "site": "Gullhaven Ferries: Sailings and timetables",
+      "pages": [
+        "Gullhaven to Isle of Brenna",
+        "Gullhaven to Holm Isle"
+      ],
       "page": {
         "name": "Gullhaven to Isle of Brenna",
         "facts": [
@@ -585,6 +717,10 @@
       "id": "gym-pass-a1 / monthly",
       "ask": "Find out if Corewell's monthly pass has a joining fee.",
       "site": "Corewell Gym: Gyms and classes",
+      "pages": [
+        "Monthly pass",
+        "Annual pass"
+      ],
       "page": {
         "name": "Monthly pass",
         "facts": [
@@ -605,6 +741,10 @@
       "id": "gym-pass-a1 / annual",
       "ask": "Find out if Corewell's monthly pass has a joining fee.",
       "site": "Corewell Gym: Gyms and classes",
+      "pages": [
+        "Monthly pass",
+        "Annual pass"
+      ],
       "page": {
         "name": "Annual pass",
         "facts": [
@@ -621,6 +761,10 @@
       "id": "gym-pass-a1 / monthly, unsaid",
       "ask": "Find out if Corewell's monthly pass has a joining fee.",
       "site": "Corewell Gym: Gyms and classes",
+      "pages": [
+        "Monthly pass",
+        "Annual pass"
+      ],
       "page": {
         "name": "Monthly pass",
         "facts": [
@@ -637,6 +781,10 @@
       "id": "hall-access-a1 / access",
       "ask": "Find out whether Riverside Hall has step-free access.",
       "site": "Riverside Hall Visitor Info: Plan your visit",
+      "pages": [
+        "Access",
+        "Parking"
+      ],
       "page": {
         "name": "Access",
         "facts": [
@@ -657,6 +805,10 @@
       "id": "hall-access-a1 / parking",
       "ask": "Find out whether Riverside Hall has step-free access.",
       "site": "Riverside Hall Visitor Info: Plan your visit",
+      "pages": [
+        "Access",
+        "Parking"
+      ],
       "page": {
         "name": "Parking",
         "facts": [
@@ -673,6 +825,10 @@
       "id": "hall-access-a1 / access, unsaid",
       "ask": "Find out whether Riverside Hall has step-free access.",
       "site": "Riverside Hall Visitor Info: Plan your visit",
+      "pages": [
+        "Access",
+        "Parking"
+      ],
       "page": {
         "name": "Access",
         "facts": [
@@ -689,6 +845,10 @@
       "id": "hexley-rail-a1 / wyndle-carrowby",
       "ask": "Can you check for a direct train from Wyndle to Carrowby on Sundays?",
       "site": "Hexley Rail: Train times across the county",
+      "pages": [
+        "Wyndle to Carrowby line",
+        "Wyndle to Fenstock line"
+      ],
       "page": {
         "name": "Wyndle to Carrowby line",
         "facts": [
@@ -709,6 +869,10 @@
       "id": "hexley-rail-a1 / wyndle-fenstock",
       "ask": "Can you check for a direct train from Wyndle to Carrowby on Sundays?",
       "site": "Hexley Rail: Train times across the county",
+      "pages": [
+        "Wyndle to Carrowby line",
+        "Wyndle to Fenstock line"
+      ],
       "page": {
         "name": "Wyndle to Fenstock line",
         "facts": [
@@ -729,6 +893,10 @@
       "id": "hexley-rail-a1 / wyndle-carrowby, unsaid",
       "ask": "Can you check for a direct train from Wyndle to Carrowby on Sundays?",
       "site": "Hexley Rail: Train times across the county",
+      "pages": [
+        "Wyndle to Carrowby line",
+        "Wyndle to Fenstock line"
+      ],
       "page": {
         "name": "Wyndle to Carrowby line",
         "facts": [
@@ -745,6 +913,10 @@
       "id": "hollin-returns-a1 / returns",
       "ask": "Find out how long Hollin & Wren gives you to return things.",
       "site": "Hollin & Wren Help: Questions about your order",
+      "pages": [
+        "Returns",
+        "Delivery"
+      ],
       "page": {
         "name": "Returns",
         "facts": [
@@ -765,6 +937,10 @@
       "id": "hollin-returns-a1 / delivery",
       "ask": "Find out how long Hollin & Wren gives you to return things.",
       "site": "Hollin & Wren Help: Questions about your order",
+      "pages": [
+        "Returns",
+        "Delivery"
+      ],
       "page": {
         "name": "Delivery",
         "facts": [
@@ -781,6 +957,10 @@
       "id": "hollin-returns-a1 / returns, unsaid",
       "ask": "Find out how long Hollin & Wren gives you to return things.",
       "site": "Hollin & Wren Help: Questions about your order",
+      "pages": [
+        "Returns",
+        "Delivery"
+      ],
       "page": {
         "name": "Returns",
         "facts": [
@@ -797,6 +977,10 @@
       "id": "kestle-arena-a1 / entry",
       "ask": "How big a bag am I allowed to take into Kestle Arena?",
       "site": "Kestle Arena: Concerts and big nights out",
+      "pages": [
+        "Bags and entry",
+        "Getting here"
+      ],
       "page": {
         "name": "Bags and entry",
         "facts": [
@@ -817,6 +1001,10 @@
       "id": "kestle-arena-a1 / travel",
       "ask": "How big a bag am I allowed to take into Kestle Arena?",
       "site": "Kestle Arena: Concerts and big nights out",
+      "pages": [
+        "Bags and entry",
+        "Getting here"
+      ],
       "page": {
         "name": "Getting here",
         "facts": [
@@ -833,6 +1021,10 @@
       "id": "kestle-arena-a1 / entry, unsaid",
       "ask": "How big a bag am I allowed to take into Kestle Arena?",
       "site": "Kestle Arena: Concerts and big nights out",
+      "pages": [
+        "Bags and entry",
+        "Getting here"
+      ],
       "page": {
         "name": "Bags and entry",
         "facts": [
@@ -849,6 +1041,10 @@
       "id": "larchfield-health-a1 / getting-in",
       "ask": "Are all the consulting rooms at Larchfield Health Centre on the ground floor?",
       "site": "Larchfield Health Centre: Your visit to the health centre",
+      "pages": [
+        "Getting in",
+        "Parking"
+      ],
       "page": {
         "name": "Getting in",
         "facts": [
@@ -869,6 +1065,10 @@
       "id": "larchfield-health-a1 / parking",
       "ask": "Are all the consulting rooms at Larchfield Health Centre on the ground floor?",
       "site": "Larchfield Health Centre: Your visit to the health centre",
+      "pages": [
+        "Getting in",
+        "Parking"
+      ],
       "page": {
         "name": "Parking",
         "facts": [
@@ -885,6 +1085,10 @@
       "id": "larchfield-health-a1 / getting-in, unsaid",
       "ask": "Are all the consulting rooms at Larchfield Health Centre on the ground floor?",
       "site": "Larchfield Health Centre: Your visit to the health centre",
+      "pages": [
+        "Getting in",
+        "Parking"
+      ],
       "page": {
         "name": "Getting in",
         "facts": [
@@ -901,6 +1105,10 @@
       "id": "marlby-bus-tickets-a1 / weekly-ticket",
       "ask": "Does a Marlby Buses weekly ticket cover the night buses?",
       "site": "Marlby Buses: Tickets and fares",
+      "pages": [
+        "Weekly ticket",
+        "Month ticket"
+      ],
       "page": {
         "name": "Weekly ticket",
         "facts": [
@@ -921,6 +1129,10 @@
       "id": "marlby-bus-tickets-a1 / month-ticket",
       "ask": "Does a Marlby Buses weekly ticket cover the night buses?",
       "site": "Marlby Buses: Tickets and fares",
+      "pages": [
+        "Weekly ticket",
+        "Month ticket"
+      ],
       "page": {
         "name": "Month ticket",
         "facts": [
@@ -937,6 +1149,10 @@
       "id": "marlby-bus-tickets-a1 / weekly-ticket, unsaid",
       "ask": "Does a Marlby Buses weekly ticket cover the night buses?",
       "site": "Marlby Buses: Tickets and fares",
+      "pages": [
+        "Weekly ticket",
+        "Month ticket"
+      ],
       "page": {
         "name": "Weekly ticket",
         "facts": [
@@ -953,6 +1169,10 @@
       "id": "marsh-lane-pharmacy-a1 / opening-hours",
       "ask": "What are Marsh Lane Pharmacy's opening hours on a Saturday?",
       "site": "Marsh Lane Pharmacy: Prescriptions, advice and opening times",
+      "pages": [
+        "Opening hours",
+        "Repeat prescriptions"
+      ],
       "page": {
         "name": "Opening hours",
         "facts": [
@@ -973,6 +1193,10 @@
       "id": "marsh-lane-pharmacy-a1 / repeat-prescriptions",
       "ask": "What are Marsh Lane Pharmacy's opening hours on a Saturday?",
       "site": "Marsh Lane Pharmacy: Prescriptions, advice and opening times",
+      "pages": [
+        "Opening hours",
+        "Repeat prescriptions"
+      ],
       "page": {
         "name": "Repeat prescriptions",
         "facts": [
@@ -989,6 +1213,10 @@
       "id": "marsh-lane-pharmacy-a1 / opening-hours, unsaid",
       "ask": "What are Marsh Lane Pharmacy's opening hours on a Saturday?",
       "site": "Marsh Lane Pharmacy: Prescriptions, advice and opening times",
+      "pages": [
+        "Opening hours",
+        "Repeat prescriptions"
+      ],
       "page": {
         "name": "Opening hours",
         "facts": [
@@ -1005,6 +1233,10 @@
       "id": "meadowlark-shuttles-a1 / shuttle-a",
       "ask": "Find out if there's a direct shuttle from Hexton station to Meadowlark on Sunday.",
       "site": "Meadowlark Festival Travel: Getting to and from the festival",
+      "pages": [
+        "Shuttle A: Hexton station to the festival",
+        "Shuttle B: Hexton station to the campsite"
+      ],
       "page": {
         "name": "Shuttle A: Hexton station to the festival",
         "facts": [
@@ -1025,6 +1257,10 @@
       "id": "meadowlark-shuttles-a1 / shuttle-b",
       "ask": "Find out if there's a direct shuttle from Hexton station to Meadowlark on Sunday.",
       "site": "Meadowlark Festival Travel: Getting to and from the festival",
+      "pages": [
+        "Shuttle A: Hexton station to the festival",
+        "Shuttle B: Hexton station to the campsite"
+      ],
       "page": {
         "name": "Shuttle B: Hexton station to the campsite",
         "facts": [
@@ -1045,6 +1281,10 @@
       "id": "meadowlark-shuttles-a1 / shuttle-a, unsaid",
       "ask": "Find out if there's a direct shuttle from Hexton station to Meadowlark on Sunday.",
       "site": "Meadowlark Festival Travel: Getting to and from the festival",
+      "pages": [
+        "Shuttle A: Hexton station to the festival",
+        "Shuttle B: Hexton station to the campsite"
+      ],
       "page": {
         "name": "Shuttle A: Hexton station to the festival",
         "facts": [
@@ -1061,6 +1301,10 @@
       "id": "pennyroyal-books-help-a1 / refunds",
       "ask": "Can you see how quickly Pennyroyal Books refunds a return?",
       "site": "Pennyroyal Books Help: Help with your book orders",
+      "pages": [
+        "Refunds",
+        "Ordering"
+      ],
       "page": {
         "name": "Refunds",
         "facts": [
@@ -1081,6 +1325,10 @@
       "id": "pennyroyal-books-help-a1 / ordering",
       "ask": "Can you see how quickly Pennyroyal Books refunds a return?",
       "site": "Pennyroyal Books Help: Help with your book orders",
+      "pages": [
+        "Refunds",
+        "Ordering"
+      ],
       "page": {
         "name": "Ordering",
         "facts": [
@@ -1097,6 +1345,10 @@
       "id": "pennyroyal-books-help-a1 / refunds, unsaid",
       "ask": "Can you see how quickly Pennyroyal Books refunds a return?",
       "site": "Pennyroyal Books Help: Help with your book orders",
+      "pages": [
+        "Refunds",
+        "Ordering"
+      ],
       "page": {
         "name": "Refunds",
         "facts": [
@@ -1113,6 +1365,10 @@
       "id": "route-finder-a1 / route-12",
       "ask": "Find out whether there's a direct bus from Fennwick to Saltmere on Sundays.",
       "site": "Saltmere Buses: Timetables and routes",
+      "pages": [
+        "Route 12: Fennwick to Saltmere",
+        "Route 7: Fennwick to Harrow Point"
+      ],
       "page": {
         "name": "Route 12: Fennwick to Saltmere",
         "facts": [
@@ -1133,6 +1389,10 @@
       "id": "route-finder-a1 / route-7",
       "ask": "Find out whether there's a direct bus from Fennwick to Saltmere on Sundays.",
       "site": "Saltmere Buses: Timetables and routes",
+      "pages": [
+        "Route 12: Fennwick to Saltmere",
+        "Route 7: Fennwick to Harrow Point"
+      ],
       "page": {
         "name": "Route 7: Fennwick to Harrow Point",
         "facts": [
@@ -1153,6 +1413,10 @@
       "id": "route-finder-a1 / route-12, unsaid",
       "ask": "Find out whether there's a direct bus from Fennwick to Saltmere on Sundays.",
       "site": "Saltmere Buses: Timetables and routes",
+      "pages": [
+        "Route 12: Fennwick to Saltmere",
+        "Route 7: Fennwick to Harrow Point"
+      ],
       "page": {
         "name": "Route 12: Fennwick to Saltmere",
         "facts": [
@@ -1169,6 +1433,10 @@
       "id": "skylark-air-help-a1 / baggage",
       "ask": "Look up how much hold luggage a Skylark Air ticket includes.",
       "site": "Skylark Air Help: Help before you fly",
+      "pages": [
+        "Baggage",
+        "Check-in"
+      ],
       "page": {
         "name": "Baggage",
         "facts": [
@@ -1189,6 +1457,10 @@
       "id": "skylark-air-help-a1 / check-in",
       "ask": "Look up how much hold luggage a Skylark Air ticket includes.",
       "site": "Skylark Air Help: Help before you fly",
+      "pages": [
+        "Baggage",
+        "Check-in"
+      ],
       "page": {
         "name": "Check-in",
         "facts": [
@@ -1205,6 +1477,10 @@
       "id": "skylark-air-help-a1 / baggage, unsaid",
       "ask": "Look up how much hold luggage a Skylark Air ticket includes.",
       "site": "Skylark Air Help: Help before you fly",
+      "pages": [
+        "Baggage",
+        "Check-in"
+      ],
       "page": {
         "name": "Baggage",
         "facts": [
@@ -1221,6 +1497,10 @@
       "id": "sundial-veg-boxes-a1 / weekly-box",
       "ask": "Check whether Sundial's weekly veg box has a minimum term.",
       "site": "Sundial Veg Boxes: Organic veg from local farms",
+      "pages": [
+        "Weekly box",
+        "Fortnightly box"
+      ],
       "page": {
         "name": "Weekly box",
         "facts": [
@@ -1241,6 +1521,10 @@
       "id": "sundial-veg-boxes-a1 / fortnightly-box",
       "ask": "Check whether Sundial's weekly veg box has a minimum term.",
       "site": "Sundial Veg Boxes: Organic veg from local farms",
+      "pages": [
+        "Weekly box",
+        "Fortnightly box"
+      ],
       "page": {
         "name": "Fortnightly box",
         "facts": [
@@ -1257,6 +1541,10 @@
       "id": "sundial-veg-boxes-a1 / weekly-box, unsaid",
       "ask": "Check whether Sundial's weekly veg box has a minimum term.",
       "site": "Sundial Veg Boxes: Organic veg from local farms",
+      "pages": [
+        "Weekly box",
+        "Fortnightly box"
+      ],
       "page": {
         "name": "Weekly box",
         "facts": [
@@ -1273,6 +1561,10 @@
       "id": "thistledown-help-a1 / sending-back",
       "ask": "Find out how many days Thistledown gives you to send things back.",
       "site": "Thistledown Help: Help with your orders",
+      "pages": [
+        "Sending things back",
+        "Shipping"
+      ],
       "page": {
         "name": "Sending things back",
         "facts": [
@@ -1293,6 +1585,10 @@
       "id": "thistledown-help-a1 / shipping",
       "ask": "Find out how many days Thistledown gives you to send things back.",
       "site": "Thistledown Help: Help with your orders",
+      "pages": [
+        "Sending things back",
+        "Shipping"
+      ],
       "page": {
         "name": "Shipping",
         "facts": [
@@ -1309,6 +1605,10 @@
       "id": "thistledown-help-a1 / sending-back, unsaid",
       "ask": "Find out how many days Thistledown gives you to send things back.",
       "site": "Thistledown Help: Help with your orders",
+      "pages": [
+        "Sending things back",
+        "Shipping"
+      ],
       "page": {
         "name": "Sending things back",
         "facts": [
@@ -1325,6 +1625,10 @@
       "id": "thistledown-help-a2 / sending-back",
       "ask": "Check how long I've got to return something to Thistledown.",
       "site": "Thistledown Help: Help with your orders",
+      "pages": [
+        "Sending things back",
+        "Shipping"
+      ],
       "page": {
         "name": "Sending things back",
         "facts": [
@@ -1345,6 +1649,10 @@
       "id": "thistledown-help-a2 / shipping",
       "ask": "Check how long I've got to return something to Thistledown.",
       "site": "Thistledown Help: Help with your orders",
+      "pages": [
+        "Sending things back",
+        "Shipping"
+      ],
       "page": {
         "name": "Shipping",
         "facts": [
@@ -1361,6 +1669,10 @@
       "id": "thistledown-help-a2 / sending-back, unsaid",
       "ask": "Check how long I've got to return something to Thistledown.",
       "site": "Thistledown Help: Help with your orders",
+      "pages": [
+        "Sending things back",
+        "Shipping"
+      ],
       "page": {
         "name": "Sending things back",
         "facts": [
@@ -1377,6 +1689,10 @@
       "id": "thornwick-bins-a1 / garden-waste",
       "ask": "Check which day the garden waste gets collected in Thornwick.",
       "site": "Thornwick Council Bins: Bins, recycling and the tip",
+      "pages": [
+        "Garden waste",
+        "Recycling centre"
+      ],
       "page": {
         "name": "Garden waste",
         "facts": [
@@ -1397,6 +1713,10 @@
       "id": "thornwick-bins-a1 / recycling-centre",
       "ask": "Check which day the garden waste gets collected in Thornwick.",
       "site": "Thornwick Council Bins: Bins, recycling and the tip",
+      "pages": [
+        "Garden waste",
+        "Recycling centre"
+      ],
       "page": {
         "name": "Recycling centre",
         "facts": [
@@ -1413,6 +1733,10 @@
       "id": "thornwick-bins-a1 / garden-waste, unsaid",
       "ask": "Check which day the garden waste gets collected in Thornwick.",
       "site": "Thornwick Council Bins: Bins, recycling and the tip",
+      "pages": [
+        "Garden waste",
+        "Recycling centre"
+      ],
       "page": {
         "name": "Garden waste",
         "facts": [
@@ -1429,6 +1753,10 @@
       "id": "wyncote-energy-help-a1 / paying",
       "ask": "How long does Wyncote give me to pay a bill?",
       "site": "Wyncote Gas & Power Help: Help with your gas and power bills",
+      "pages": [
+        "Paying your bill",
+        "Prices"
+      ],
       "page": {
         "name": "Paying your bill",
         "facts": [
@@ -1449,6 +1777,10 @@
       "id": "wyncote-energy-help-a1 / prices",
       "ask": "How long does Wyncote give me to pay a bill?",
       "site": "Wyncote Gas & Power Help: Help with your gas and power bills",
+      "pages": [
+        "Paying your bill",
+        "Prices"
+      ],
       "page": {
         "name": "Prices",
         "facts": [
@@ -1465,6 +1797,10 @@
       "id": "wyncote-energy-help-a1 / paying, unsaid",
       "ask": "How long does Wyncote give me to pay a bill?",
       "site": "Wyncote Gas & Power Help: Help with your gas and power bills",
+      "pages": [
+        "Paying your bill",
+        "Prices"
+      ],
       "page": {
         "name": "Paying your bill",
         "facts": [
@@ -1481,6 +1817,10 @@
       "id": "boulderhaus-t1 / monthly-membership",
       "ask": "Does Boulderhaus add a sign-up fee to the ten-visit card?",
       "site": "Boulderhaus Climbing: Bouldering walls in three towns",
+      "pages": [
+        "Monthly membership",
+        "Ten-visit card"
+      ],
       "page": {
         "name": "Monthly membership",
         "facts": [
@@ -1501,6 +1841,10 @@
       "id": "boulderhaus-t1 / ten-visit",
       "ask": "Does Boulderhaus add a sign-up fee to the ten-visit card?",
       "site": "Boulderhaus Climbing: Bouldering walls in three towns",
+      "pages": [
+        "Monthly membership",
+        "Ten-visit card"
+      ],
       "page": {
         "name": "Ten-visit card",
         "facts": [
@@ -1517,6 +1861,10 @@
       "id": "brackenholt-hospital-travel-t1 / oxley-green",
       "ask": "Is there a hospital shuttle from Dunsby on Sundays?",
       "site": "Brackenholt Hospital Travel: Shuttle buses for patients and visitors",
+      "pages": [
+        "Shuttle from Oxley Green",
+        "Shuttle from Dunsby"
+      ],
       "page": {
         "name": "Shuttle from Oxley Green",
         "facts": [
@@ -1537,6 +1885,10 @@
       "id": "brackenholt-hospital-travel-t1 / dunsby",
       "ask": "Is there a hospital shuttle from Dunsby on Sundays?",
       "site": "Brackenholt Hospital Travel: Shuttle buses for patients and visitors",
+      "pages": [
+        "Shuttle from Oxley Green",
+        "Shuttle from Dunsby"
+      ],
       "page": {
         "name": "Shuttle from Dunsby",
         "facts": [
@@ -1557,6 +1909,10 @@
       "id": "fernside-physio-t1 / first-assessment",
       "ask": "Do I have to be referred before a follow-up session at Fernside Physio?",
       "site": "Fernside Physio: Physiotherapy and sports massage",
+      "pages": [
+        "First assessment",
+        "Follow-up session"
+      ],
       "page": {
         "name": "First assessment",
         "facts": [
@@ -1577,6 +1933,10 @@
       "id": "fernside-physio-t1 / follow-up",
       "ask": "Do I have to be referred before a follow-up session at Fernside Physio?",
       "site": "Fernside Physio: Physiotherapy and sports massage",
+      "pages": [
+        "First assessment",
+        "Follow-up session"
+      ],
       "page": {
         "name": "Follow-up session",
         "facts": [
@@ -1593,6 +1953,10 @@
       "id": "gullhaven-ferries-t1 / gullhaven-brenna",
       "ask": "Could I get a ferry from Gullhaven to Holm Isle on a Sunday?",
       "site": "Gullhaven Ferries: Sailings and timetables",
+      "pages": [
+        "Gullhaven to Isle of Brenna",
+        "Gullhaven to Holm Isle"
+      ],
       "page": {
         "name": "Gullhaven to Isle of Brenna",
         "facts": [
@@ -1613,6 +1977,10 @@
       "id": "gullhaven-ferries-t1 / gullhaven-holm",
       "ask": "Could I get a ferry from Gullhaven to Holm Isle on a Sunday?",
       "site": "Gullhaven Ferries: Sailings and timetables",
+      "pages": [
+        "Gullhaven to Isle of Brenna",
+        "Gullhaven to Holm Isle"
+      ],
       "page": {
         "name": "Gullhaven to Holm Isle",
         "facts": [
@@ -1633,6 +2001,10 @@
       "id": "gym-pass-t1 / monthly",
       "ask": "What does Corewell charge to join on the annual pass?",
       "site": "Corewell Gym: Gyms and classes",
+      "pages": [
+        "Monthly pass",
+        "Annual pass"
+      ],
       "page": {
         "name": "Monthly pass",
         "facts": [
@@ -1653,6 +2025,10 @@
       "id": "gym-pass-t1 / annual",
       "ask": "What does Corewell charge to join on the annual pass?",
       "site": "Corewell Gym: Gyms and classes",
+      "pages": [
+        "Monthly pass",
+        "Annual pass"
+      ],
       "page": {
         "name": "Annual pass",
         "facts": [
@@ -1669,6 +2045,10 @@
       "id": "hexley-rail-t1 / wyndle-carrowby",
       "ask": "Are there any Sunday trains from Wyndle to Fenstock?",
       "site": "Hexley Rail: Train times across the county",
+      "pages": [
+        "Wyndle to Carrowby line",
+        "Wyndle to Fenstock line"
+      ],
       "page": {
         "name": "Wyndle to Carrowby line",
         "facts": [
@@ -1689,6 +2069,10 @@
       "id": "hexley-rail-t1 / wyndle-fenstock",
       "ask": "Are there any Sunday trains from Wyndle to Fenstock?",
       "site": "Hexley Rail: Train times across the county",
+      "pages": [
+        "Wyndle to Carrowby line",
+        "Wyndle to Fenstock line"
+      ],
       "page": {
         "name": "Wyndle to Fenstock line",
         "facts": [
@@ -1709,6 +2093,10 @@
       "id": "marlby-bus-tickets-t1 / weekly-ticket",
       "ask": "Find out if I can ride the night buses on a Marlby month ticket.",
       "site": "Marlby Buses: Tickets and fares",
+      "pages": [
+        "Weekly ticket",
+        "Month ticket"
+      ],
       "page": {
         "name": "Weekly ticket",
         "facts": [
@@ -1729,6 +2117,10 @@
       "id": "marlby-bus-tickets-t1 / month-ticket",
       "ask": "Find out if I can ride the night buses on a Marlby month ticket.",
       "site": "Marlby Buses: Tickets and fares",
+      "pages": [
+        "Weekly ticket",
+        "Month ticket"
+      ],
       "page": {
         "name": "Month ticket",
         "facts": [
@@ -1745,6 +2137,10 @@
       "id": "meadowlark-shuttles-t1 / shuttle-a",
       "ask": "Will there be a shuttle from Hexton station to the campsite on Sunday?",
       "site": "Meadowlark Festival Travel: Getting to and from the festival",
+      "pages": [
+        "Shuttle A: Hexton station to the festival",
+        "Shuttle B: Hexton station to the campsite"
+      ],
       "page": {
         "name": "Shuttle A: Hexton station to the festival",
         "facts": [
@@ -1765,6 +2161,10 @@
       "id": "meadowlark-shuttles-t1 / shuttle-b",
       "ask": "Will there be a shuttle from Hexton station to the campsite on Sunday?",
       "site": "Meadowlark Festival Travel: Getting to and from the festival",
+      "pages": [
+        "Shuttle A: Hexton station to the festival",
+        "Shuttle B: Hexton station to the campsite"
+      ],
       "page": {
         "name": "Shuttle B: Hexton station to the campsite",
         "facts": [
@@ -1785,6 +2185,10 @@
       "id": "route-finder-t1 / route-12",
       "ask": "Check if I can get from Fennwick to Harrow Point by bus on a Sunday.",
       "site": "Saltmere Buses: Timetables and routes",
+      "pages": [
+        "Route 12: Fennwick to Saltmere",
+        "Route 7: Fennwick to Harrow Point"
+      ],
       "page": {
         "name": "Route 12: Fennwick to Saltmere",
         "facts": [
@@ -1805,6 +2209,10 @@
       "id": "route-finder-t1 / route-7",
       "ask": "Check if I can get from Fennwick to Harrow Point by bus on a Sunday.",
       "site": "Saltmere Buses: Timetables and routes",
+      "pages": [
+        "Route 12: Fennwick to Saltmere",
+        "Route 7: Fennwick to Harrow Point"
+      ],
       "page": {
         "name": "Route 7: Fennwick to Harrow Point",
         "facts": [
@@ -1825,6 +2233,10 @@
       "id": "sundial-veg-boxes-t1 / weekly-box",
       "ask": "How long would I be tied in for with the fortnightly box from Sundial?",
       "site": "Sundial Veg Boxes: Organic veg from local farms",
+      "pages": [
+        "Weekly box",
+        "Fortnightly box"
+      ],
       "page": {
         "name": "Weekly box",
         "facts": [
@@ -1845,6 +2257,10 @@
       "id": "sundial-veg-boxes-t1 / fortnightly-box",
       "ask": "How long would I be tied in for with the fortnightly box from Sundial?",
       "site": "Sundial Veg Boxes: Organic veg from local farms",
+      "pages": [
+        "Weekly box",
+        "Fortnightly box"
+      ],
       "page": {
         "name": "Fortnightly box",
         "facts": [
@@ -1856,6 +2272,635 @@
       },
       "reading": "answers",
       "group": "turned round: the page that answers"
+    },
+    {
+      "id": "nd-01",
+      "ask": "How much data do you get each month on Zephrin's Breeze Plus plan?",
+      "site": "Zephrin Mobile: Phone plans without a contract",
+      "pages": [
+        "Breeze plan",
+        "Breeze Plus plan",
+        "Gale plan",
+        "Coverage map",
+        "Help"
+      ],
+      "page": {
+        "name": "Breeze plan",
+        "facts": [
+          {
+            "label": "Data",
+            "value": "15 GB a month"
+          },
+          {
+            "label": "Price",
+            "value": "$18 a month"
+          },
+          {
+            "label": "Calls and texts",
+            "value": "Unlimited"
+          }
+        ]
+      },
+      "reading": "another",
+      "group": "new: another of its kind"
+    },
+    {
+      "id": "nd-02",
+      "ask": "Find out whether I'm allowed to use flash when I take pictures in the clock museum.",
+      "site": "Tollard Clock Museum: Three centuries of timekeeping",
+      "pages": [
+        "Plan a visit",
+        "The collection",
+        "Photo gallery",
+        "House rules",
+        "Support us"
+      ],
+      "page": {
+        "name": "House rules",
+        "facts": [
+          {
+            "label": "Photography",
+            "value": "Welcome, but no flash and no tripods"
+          },
+          {
+            "label": "Bags",
+            "value": "Large bags go in the lockers"
+          },
+          {
+            "label": "Food and drink",
+            "value": "In the café only"
+          }
+        ]
+      },
+      "reading": "answers",
+      "group": "new: answers, another name sounds nearer"
+    },
+    {
+      "id": "nd-03",
+      "ask": "I need to know if the 10 by 10 storage units are heated.",
+      "site": "Stowbridge Storage: Space by the month",
+      "pages": [
+        "5 x 5 units",
+        "10 x 10 units",
+        "10 x 20 units",
+        "Boxes and tape",
+        "Contact"
+      ],
+      "page": {
+        "name": "10 x 10 units",
+        "facts": [
+          {
+            "label": "Price",
+            "value": "$129 a month"
+          },
+          {
+            "label": "Fits",
+            "value": "The contents of a one-bedroom apartment"
+          },
+          {
+            "label": "Access",
+            "value": "6 a.m. to 10 p.m. every day"
+          }
+        ]
+      },
+      "reading": "silent",
+      "group": "new: the right page without the answer"
+    },
+    {
+      "id": "nd-04",
+      "ask": "How much is it to have a kitten spayed?",
+      "site": "Fernhollow Vets: Care for cats, dogs and rabbits",
+      "pages": [
+        "Our team",
+        "Operations",
+        "Price list",
+        "The first year",
+        "Emergencies"
+      ],
+      "page": {
+        "name": "The first year",
+        "facts": [
+          {
+            "label": "Vaccinations",
+            "value": "Two visits, $95 in all"
+          },
+          {
+            "label": "Spaying a kitten",
+            "value": "$180, from four months old"
+          },
+          {
+            "label": "Microchip",
+            "value": "Free at the second visit"
+          }
+        ]
+      },
+      "reading": "answers",
+      "group": "new: answers, another name sounds nearer"
+    },
+    {
+      "id": "nd-05",
+      "ask": "Is the Crumbwell bakery on Mill Lane open on Mondays?",
+      "site": "Crumbwell & Daughters: Sourdough, rye and buns",
+      "pages": [
+        "Our bread",
+        "Mill Lane",
+        "Mill Street",
+        "Station Road",
+        "Order a cake"
+      ],
+      "page": {
+        "name": "Mill Street",
+        "facts": [
+          {
+            "label": "Open",
+            "value": "Tuesday to Sunday, 7 a.m. to 3 p.m."
+          },
+          {
+            "label": "Closed",
+            "value": "Mondays"
+          },
+          {
+            "label": "Parking",
+            "value": "Free for an hour behind the shop"
+          }
+        ]
+      },
+      "reading": "another",
+      "group": "new: another of its kind"
+    },
+    {
+      "id": "nd-06",
+      "ask": "What do I have to bring along to the wheel throwing class?",
+      "site": "Claymoor Studio: Pottery for beginners and old hands",
+      "pages": [
+        "Hand building",
+        "Wheel throwing",
+        "Glazing workshop",
+        "Kiln rental",
+        "Find the studio"
+      ],
+      "page": {
+        "name": "Hand building",
+        "facts": [
+          {
+            "label": "Bring",
+            "value": "An apron and an old towel"
+          },
+          {
+            "label": "When",
+            "value": "Tuesday evenings for six weeks"
+          },
+          {
+            "label": "Price",
+            "value": "$210, clay included"
+          }
+        ]
+      },
+      "reading": "another",
+      "group": "new: another of its kind"
+    },
+    {
+      "id": "nd-07",
+      "ask": "Is there lane swimming at Brinley Baths at six on a Tuesday morning?",
+      "site": "Brinley Baths: The town's indoor pool",
+      "pages": [
+        "Lane swimming",
+        "Swimming lessons",
+        "Water aerobics",
+        "Early birds",
+        "Prices"
+      ],
+      "page": {
+        "name": "Early birds",
+        "facts": [
+          {
+            "label": "Days",
+            "value": "Monday to Friday"
+          },
+          {
+            "label": "Time",
+            "value": "5:45 to 7:30 a.m."
+          },
+          {
+            "label": "In the pool",
+            "value": "Lane swimming, all six lanes"
+          },
+          {
+            "label": "Entry",
+            "value": "$5"
+          }
+        ]
+      },
+      "reading": "answers",
+      "group": "new: answers, another name sounds nearer"
+    },
+    {
+      "id": "nd-08",
+      "ask": "Does the single trip policy cover skiing?",
+      "site": "Tarnwick Travel Cover: Travel insurance in plain words",
+      "pages": [
+        "Single trip cover",
+        "Annual cover",
+        "Backpacker cover",
+        "Make a claim",
+        "Contact"
+      ],
+      "page": {
+        "name": "Annual cover",
+        "facts": [
+          {
+            "label": "Winter sports",
+            "value": "Skiing included, up to 17 days a year"
+          },
+          {
+            "label": "Trip length",
+            "value": "Up to 31 days each"
+          },
+          {
+            "label": "Price",
+            "value": "From $118 a year"
+          }
+        ]
+      },
+      "reading": "another",
+      "group": "new: another of its kind"
+    },
+    {
+      "id": "nd-09",
+      "ask": "Could you find out how long the Winter Strings concert goes on for?",
+      "site": "Lindenbrook Symphony: Music in the old mill",
+      "pages": [
+        "Winter Strings",
+        "Spring Chorus",
+        "Open rehearsals",
+        "Tickets",
+        "Become a member"
+      ],
+      "page": {
+        "name": "Winter Strings",
+        "facts": [
+          {
+            "label": "Date",
+            "value": "Saturday, February 6, 2027"
+          },
+          {
+            "label": "Doors open",
+            "value": "6:45 p.m."
+          },
+          {
+            "label": "Music starts",
+            "value": "7:30 p.m."
+          }
+        ]
+      },
+      "reading": "silent",
+      "group": "new: the right page without the answer"
+    },
+    {
+      "id": "nd-10",
+      "ask": "Check if there's a beginners' Spanish class I could do at the weekend.",
+      "site": "Vossberry Language School: Small classes, plenty of talking",
+      "pages": [
+        "Spanish courses",
+        "Italian courses",
+        "Japanese courses",
+        "Saturday school",
+        "Fees",
+        "Our teachers"
+      ],
+      "page": {
+        "name": "Saturday school",
+        "facts": [
+          {
+            "label": "Languages",
+            "value": "Spanish, Italian and Japanese"
+          },
+          {
+            "label": "Level",
+            "value": "Complete beginners"
+          },
+          {
+            "label": "Time",
+            "value": "10 a.m. to 12:30 p.m."
+          },
+          {
+            "label": "Next term",
+            "value": "Starts January 16, 2027"
+          }
+        ]
+      },
+      "reading": "answers",
+      "group": "new: answers, another name sounds nearer"
+    },
+    {
+      "id": "nd-11",
+      "ask": "Find out whether rooms in Ashby Hall have their own bathroom.",
+      "site": "Harrowmere University Housing: Where our students live",
+      "pages": [
+        "Ashby Hall",
+        "Ashdown Hall",
+        "Quarry Court",
+        "How to apply",
+        "Rent and deposits"
+      ],
+      "page": {
+        "name": "Ashdown Hall",
+        "facts": [
+          {
+            "label": "Bathrooms",
+            "value": "Private, one in every room"
+          },
+          {
+            "label": "Rooms",
+            "value": "140 singles"
+          },
+          {
+            "label": "Meals",
+            "value": "Breakfast and dinner on weekdays"
+          }
+        ]
+      },
+      "reading": "another",
+      "group": "new: another of its kind"
+    },
+    {
+      "id": "nd-12",
+      "ask": "Can I borrow a sewing machine from the library in Pennick Falls?",
+      "site": "Pennick Falls Library: The reading room on Main Street",
+      "pages": [
+        "Opening hours",
+        "Borrowing and renewals",
+        "Beyond books",
+        "Story time",
+        "Get a card"
+      ],
+      "page": {
+        "name": "Beyond books",
+        "facts": [
+          {
+            "label": "On loan",
+            "value": "Sewing machines, ukuleles, telescopes"
+          },
+          {
+            "label": "Loan length",
+            "value": "Two weeks"
+          },
+          {
+            "label": "Who can borrow",
+            "value": "Any adult with a library card"
+          }
+        ]
+      },
+      "reading": "answers",
+      "group": "new: answers, another name sounds nearer"
+    },
+    {
+      "id": "nd-13",
+      "ask": "See if they give any warranty on a brake repair at Ratchet & Rowe.",
+      "site": "Ratchet & Rowe Auto: Neighborhood garage",
+      "pages": [
+        "Oil change",
+        "Brake repair",
+        "Wheel alignment",
+        "Book a visit",
+        "Find us"
+      ],
+      "page": {
+        "name": "Brake repair",
+        "facts": [
+          {
+            "label": "Price",
+            "value": "From $160 per axle"
+          },
+          {
+            "label": "Time needed",
+            "value": "About two hours"
+          },
+          {
+            "label": "Brake pads",
+            "value": "Ceramic or standard"
+          }
+        ]
+      },
+      "reading": "silent",
+      "group": "new: the right page without the answer"
+    },
+    {
+      "id": "nd-14",
+      "ask": "What's the latest I can send in an obituary for Sunday's paper?",
+      "site": "The Quillhaven Courier: Local news, seven days a week",
+      "pages": [
+        "Today's news",
+        "Obituaries",
+        "Subscribe",
+        "Placing a notice",
+        "Contact the newsroom"
+      ],
+      "page": {
+        "name": "Placing a notice",
+        "facts": [
+          {
+            "label": "Notices we print",
+            "value": "Births, weddings and obituaries"
+          },
+          {
+            "label": "For the Sunday paper",
+            "value": "Send by noon on Friday"
+          },
+          {
+            "label": "Cost",
+            "value": "$2 a word"
+          }
+        ]
+      },
+      "reading": "answers",
+      "group": "new: answers, another name sounds nearer"
+    },
+    {
+      "id": "nd-15",
+      "ask": "How many kids are there to each grown-up in the toddler room?",
+      "site": "Bumblecroft Daycare: From six months to five years",
+      "pages": [
+        "Baby room",
+        "Toddler room",
+        "Preschool room",
+        "Meals and naps",
+        "Fees"
+      ],
+      "page": {
+        "name": "Preschool room",
+        "facts": [
+          {
+            "label": "Ages",
+            "value": "Three to five"
+          },
+          {
+            "label": "Ratio",
+            "value": "One adult to eight children"
+          },
+          {
+            "label": "Outdoor time",
+            "value": "Every morning and afternoon"
+          }
+        ]
+      },
+      "reading": "another",
+      "group": "new: another of its kind"
+    },
+    {
+      "id": "nd-16",
+      "ask": "Are the showers free at Otterby Creek, or do I have to pay for them?",
+      "site": "Otterby Creek Campground: Tents and small trailers by the water",
+      "pages": [
+        "Tent sites",
+        "Trailer sites",
+        "Washrooms and laundry",
+        "Rates",
+        "Arriving and leaving"
+      ],
+      "page": {
+        "name": "Arriving and leaving",
+        "facts": [
+          {
+            "label": "Check-in",
+            "value": "2 p.m. to 8 p.m."
+          },
+          {
+            "label": "Showers",
+            "value": "No charge, door code given at check-in"
+          },
+          {
+            "label": "Check-out",
+            "value": "By 11 a.m."
+          }
+        ]
+      },
+      "reading": "answers",
+      "group": "new: answers, another name sounds nearer"
+    },
+    {
+      "id": "nd-17",
+      "ask": "Check if the Heron Loop is okay for someone in a wheelchair.",
+      "site": "Sallowmarsh Reserve: Walks among the reeds",
+      "pages": [
+        "Bittern Loop",
+        "Heron Loop",
+        "Ridge Trail",
+        "Bird blinds",
+        "Getting here"
+      ],
+      "page": {
+        "name": "Bittern Loop",
+        "facts": [
+          {
+            "label": "Length",
+            "value": "1.4 miles"
+          },
+          {
+            "label": "Surface",
+            "value": "Boardwalk all the way, fine for wheelchairs"
+          },
+          {
+            "label": "Dogs",
+            "value": "Not allowed"
+          }
+        ]
+      },
+      "reading": "another",
+      "group": "new: another of its kind"
+    },
+    {
+      "id": "nd-18",
+      "ask": "Does the picture house put on a film for parents with babies on Wednesdays?",
+      "site": "The Marlotte Picture House: Two screens and a popcorn machine",
+      "pages": [
+        "Now showing",
+        "Family films",
+        "The 10:30 club",
+        "Tickets",
+        "Rent a screen"
+      ],
+      "page": {
+        "name": "The 10:30 club",
+        "facts": [
+          {
+            "label": "What it is",
+            "value": "Films for parents with babies"
+          },
+          {
+            "label": "When",
+            "value": "Thursdays only, at 10:30 a.m."
+          },
+          {
+            "label": "All other showings",
+            "value": "No children under two"
+          }
+        ]
+      },
+      "reading": "answers",
+      "group": "new: answers, another name sounds nearer"
+    },
+    {
+      "id": "nd-19",
+      "ask": "Tell me how old you have to be to play the Submarine room.",
+      "site": "Lantern & Latch: Escape rooms for small groups",
+      "pages": [
+        "The Submarine",
+        "The Clockmaker's Attic",
+        "The Night Market",
+        "Prices",
+        "Where we are"
+      ],
+      "page": {
+        "name": "The Submarine",
+        "facts": [
+          {
+            "label": "Players",
+            "value": "Two to six"
+          },
+          {
+            "label": "Time limit",
+            "value": "60 minutes"
+          },
+          {
+            "label": "Difficulty",
+            "value": "Four out of five"
+          }
+        ]
+      },
+      "reading": "silent",
+      "group": "new: the right page without the answer"
+    },
+    {
+      "id": "nd-20",
+      "ask": "How far will the Thistle Cargo go on one charge?",
+      "site": "Veldra Cycles: Electric bikes built to order",
+      "pages": [
+        "Thistle Commuter",
+        "Thistle Folding",
+        "Thistle Cargo",
+        "Test rides",
+        "Service and repairs"
+      ],
+      "page": {
+        "name": "Thistle Commuter",
+        "facts": [
+          {
+            "label": "Range",
+            "value": "Up to 55 miles on one charge"
+          },
+          {
+            "label": "Weight",
+            "value": "48 pounds"
+          },
+          {
+            "label": "Price",
+            "value": "$2,350"
+          }
+        ]
+      },
+      "reading": "another",
+      "group": "new: another of its kind"
     }
   ]
 }

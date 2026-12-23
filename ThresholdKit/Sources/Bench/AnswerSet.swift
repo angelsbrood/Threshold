@@ -20,6 +20,8 @@ public struct AnswerCase: Codable, Sendable, Equatable {
     public var ask: String
     /// "Name: line", as the site book describes it.
     public var site: String?
+    /// The names of all the site's pages, this one among them, as the site lists them.
+    public var pages: [String]?
     public var page: Page
     public var reading: AnswerReading.Page
     /// Counted on a line of its own, under this name; nil counts it under its label.
@@ -37,6 +39,12 @@ public struct AnswerCase: Codable, Sendable, Equatable {
         let cases = try (try? decoder.decode(File.self, from: data).cases) ?? decoder.decode([AnswerCase].self, from: data)
         for (what, texts) in [("id", cases.map(\.id)), ("case", cases.map(\.question.text))] where Set(texts).count != texts.count {
             throw Unusable(description: "a\(what == "id" ? "n" : "") \(what) is in the set twice")
+        }
+        for one in cases {
+            guard let pages = one.pages else { continue }
+            guard pages.count(where: { $0 == one.page.name }) == 1, Set(pages).count == pages.count else {
+                throw Unusable(description: "\(one.id): its site's pages must each be named once, its own among them")
+            }
         }
         return cases
     }
