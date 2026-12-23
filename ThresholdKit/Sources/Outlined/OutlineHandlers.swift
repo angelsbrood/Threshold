@@ -283,6 +283,11 @@ public final class OutlineHandlers {
         /// With `listing`: whether the person is asked about the other groups left open too (their
         /// ask keeps the pick), or about the site's items alone (milestone 9).
         public var asksTheRest = true
+        /// The label of the site's own box of words, as its data writes it, in a run outlined only
+        /// because its ask keeps the pick (milestone 9, C3; the planner, 2026-12-23): what goes in
+        /// it is the agent's to write, before the commitment, as on that site without an outline.
+        /// Nil in every other run, where a box of words is Threshold's to fill.
+        public var ownBox: String?
         /// Told once of each field the handoff fills after the release's Face ID: a note, an
         /// attachment, or a detail with its autocomplete token (milestone 8, C6). Its kind alone:
         /// nothing is decided on the outline.
@@ -290,13 +295,14 @@ public final class OutlineHandlers {
 
         public init(credential: (@MainActor (String, Set<AutofillField>) async throws -> Credential?)? = nil, pick: (@MainActor (Choice) async throws -> Pick?)? = nil,
                     value: (@MainActor (Kind, OutlineFieldKind, String) async throws -> FreeValue?)? = nil, offered: (@MainActor (Choice) async throws -> Offered)? = nil,
-                    listing: (@MainActor (Choice) -> Listing?)? = nil,
+                    listing: (@MainActor (Choice) -> Listing?)? = nil, ownBox: String? = nil,
                     handedOff: (@MainActor (Kind, AutofillField?) -> Void)? = nil) {
             self.credential = credential
             self.pick = pick
             self.value = value
             self.offered = offered
             self.listing = listing
+            self.ownBox = ownBox
             self.handedOff = handedOff
         }
     }
@@ -390,8 +396,11 @@ public final class OutlineHandlers {
         }
 
         // Words the site needs from the person, an attachment and their details: decided in the
-        // handoff, after the release's Face ID.
-        for index in fields where !taken.contains(index) {
+        // handoff, after the release's Face ID. The site's own box of words is left to the agent
+        // where the run says so (`ownBox`): alone on its page, and only under a label it can read.
+        let boxes = fields.filter { elements[$0].structure.control == "textarea" }
+        let agents = deciders.ownBox.flatMap { label in boxes.count == 1 && elements[boxes[0]].text == label && readable(label) ? boxes[0] : nil }
+        for index in fields where !taken.contains(index) && index != agents {
             let structure = elements[index].structure
             if structure.control == "textarea" { take(.note, [index]) }
             else if structure.control == "file" || elements[index].kind == .field(.file) { take(.attachment, [index]) }

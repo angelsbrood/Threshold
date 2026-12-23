@@ -1,3 +1,4 @@
+@testable import CleanRoom
 import Foundation
 import Outline
 import Outlined
@@ -12,12 +13,15 @@ final class FakeOutlinePage: OutlinePage {
     static let words: Set<String> = ["h1", "h2", "h3", "p", "li", "dt", "dd", "th", "td", "aside"]
 
     let browser: FakeBrowser
+    /// What the host sends the room for each act, watched as a real page's commands are.
+    let watch: TrafficWatch
     private var nodes: [Node] = []
     private var focused: Node?
     private var visits: Int
 
-    init(_ browser: FakeBrowser) {
+    init(_ browser: FakeBrowser, watch: TrafficWatch) {
         self.browser = browser
+        self.watch = watch
         visits = browser.visits.count
     }
 
@@ -116,13 +120,21 @@ final class FakeOutlinePage: OutlinePage {
     // MARK: Acting
 
     func click(_ element: Int) async throws {
+        watch.observe(Data("click \(element)".utf8))
         let node = nodes[element]
         if node.name == "option" { node.ancestor("select")?.value = FakeBrowser.value(ofOption: node) } else { try await browser.activate(node) }
     }
 
-    func focus(_ element: Int) async throws { focused = nodes[element] }
-    func insert(_ text: String) async throws { focused?.value = text }
+    func focus(_ element: Int) async throws {
+        watch.observe(Data("focus \(element)".utf8))
+        focused = nodes[element]
+    }
+    func insert(_ text: String) async throws {
+        watch.observe(Data(text.utf8))
+        focused?.value = text
+    }
     func press(_ key: OutlineKey) async throws {
+        watch.observe(Data("press \(key)".utf8))
         if key == .returnKey, let form = focused.flatMap(browser.form) { try await browser.submit(form, by: browser.defaultButton(form)) }
     }
 

@@ -821,6 +821,9 @@ public enum Orchestrator {
                 outlineDeciders?.pick = nil
                 outlineDeciders?.listing = { choice in endpoint.kit.flatMap { RunShowtimes.listing(choice, site: $0) } }
             }
+            // Outlined for the pick alone, the site's own box of words is still the agent's to write
+            // in, unless the commitment carries words of the person's own (milestone 9, C3).
+            if outlinedForThePick, family.made.isEmpty { outlineDeciders?.ownBox = endpoint.kit?.spec.message }
             // On a model's run with the decided facts (milestone 9, C3; the planner, 2026-12-17):
             // Threshold checks the options a page offers against them, on its side of the outline,
             // and a free field takes the decided fact the local layer pairs with its label; neither

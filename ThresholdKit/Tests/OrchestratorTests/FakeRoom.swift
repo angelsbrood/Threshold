@@ -114,7 +114,7 @@ final class FakeRoom: RunRoom {
     func openOutlinePage(url: String) async throws -> any OutlinePage {
         guard lifted, let start = URL(string: url) else { throw FakeRoomError("the browser is locked down until the lift") }
         try await browser.load(start, method: "GET", body: nil)
-        return FakeOutlinePage(browser)
+        return FakeOutlinePage(browser, watch: watch)
     }
 }
 
