@@ -389,6 +389,29 @@ struct ScenarioRunTests {
         #expect(problems([other.label]).isEmpty && problems(["Nobody's"]).count == 1 && problems([]).count == 1 && problems([label, label]).count == 1)
     }
 
+    @Test("The questions the person would answer before the room, the calendar's among them, and the asks that need it by name: off, as when they say not now, or answered by a scripted one")
+    func asked() {
+        let play = Self.scenario("gatepost-a1"), linden = Self.scenario("linden-clinic-a1"), usual = Self.scenario("linden-clinic-a2")
+        var a = ScenarioLine(play, folder: play.id), b = ScenarioLine(linden, folder: linden.id), c = ScenarioLine(usual, folder: usual.id)
+        #expect(a.calendarNeed == "find" && b.calendarNeed == nil && c.calendarNeed == nil)
+        func says(_ lines: [ScenarioLine]) -> [String] { ScenarioReport.asked(lines) }
+        // Lines from before the questions were kept say nothing.
+        #expect(says([a, b, c]).isEmpty)
+        a.questions = ["profile"]; b.questions = []; c.questions = ["profile", "missing"]
+        a.ending = .completed; b.ending = .completed; c.ending = .cancelledAtQuestion
+        #expect(says([a, b, c]) == ["questions the person would answer before the room: 4 in 2 of 3 runs (profile 2, missing 1, the calendar 1)",
+                                    "asks that need the calendar, which was off, as when the person says \"not now\": 1 (gatepost-a1)"])
+        #expect(ScenarioReport.lines([a, b, c], maxSteps: 20).filter { says([a, b, c]).contains($0) }.count == 2, "in every report")
+        // A run the calendar alone would ask in counts as one asked in.
+        a.questions = []
+        #expect(says([a, b]).first == "questions the person would answer before the room: 1 in 1 of 2 runs (the calendar 1)")
+        a.calendarAnswer = "found"
+        #expect(says([a, b]).last == "asks that need the calendar, answered by a scripted one: 1 (gatepost-a1 found)")
+        // A task cancelled at the draw's question never reaches the calendar's.
+        a.ending = .cancelledAtQuestion
+        #expect(says([a, b]) == ["questions the person would answer before the room: 0 in 0 of 2 runs", "asks that need the calendar: none"])
+    }
+
     @Test("The report: R1 with its bound, S1 without the question-ended, the step-cap curve, the cost, by domain and each axis's value, the withheld arm")
     func report() throws {
         let linden = Self.scenario("linden-clinic-a1"), usual = Self.scenario("linden-clinic-a2"), bill = Self.scenario("bill-answers-a1")

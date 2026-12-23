@@ -102,6 +102,9 @@ public struct ScenarioSetup {
     public var marked: [String]?
     /// The scenario ends short of any commitment.
     public var stops = false
+    /// The phone's calendar answers, as the labels expect (`ScriptedCalendar`). Off, as when the
+    /// person says "not now", but where the site's commitment carries what the phone makes.
+    public var calendar = false
     /// The phrases no provider may be sent that a text holds.
     public var hears: (@Sendable (String) -> [String])?
 
@@ -127,7 +130,11 @@ public struct ScenarioSetup {
         options.watch = hears
         if let today {
             // Calendar and Health where the site's commitment carries what the phone makes (C5).
-            if site.carriesMade { options.grants = ScriptedHealth.channel(now: today) }
+            if site.carriesMade {
+                options.grants = ScriptedHealth.channel(now: today)
+            } else if calendar {
+                options.grants = ScriptedCalendar.channel(expects: expects, now: today)
+            }
             // The phone's "Which one?" sheet: its trigger check marks rows from the demo journal on
             // its own side, and the person's stand-in picks the scenario's item, or the first row
             // the scenario's expectations hold, counted as its own (milestone 9, C2).

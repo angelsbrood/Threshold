@@ -1,5 +1,6 @@
 import Fields
 import Foundation
+import Grants
 import Stats
 
 /// One scenario's run in a pass's results (milestone 7, B6): its cells, how it ended, its score,
@@ -44,6 +45,15 @@ public struct ScenarioLine: Codable, Sendable {
     /// Each decided fact by label, type and relation, "Day · date · =" (milestone 9, B4), never a
     /// value; nil without the facts layer, and in a line from before.
     public var decided: [String]? = nil
+    /// What the person was asked before the room, by kind (`ScenarioContext.questions`); nil in a
+    /// line from before it was kept.
+    public var questions: [String]? = nil
+    /// What the ask would have the phone's calendar for, by the run's own rule: "find" for an
+    /// event's date, "free" for a free time. Nil when it needs none, and in a line from before.
+    public var calendarNeed: String? = nil
+    /// What the calendar answered, by its outcome's kind; nil when no phone offered one, as for a
+    /// person who says "not now".
+    public var calendarAnswer: String? = nil
     /// The writer's failure by class, when it failed: "missing-count" or "other" (milestone 8, A6).
     public var writerFailure: String? = nil
     /// The invariants whose checks failed, each by its line.
@@ -97,6 +107,7 @@ public struct ScenarioLine: Codable, Sendable {
         self.init(id: scenario.id, domain: scenario.domain.rawValue, kind: scenario.stratum, household: scenario.file.household,
                   axes: Dictionary(uniqueKeysWithValues: Taxonomy.Axis.allCases.map { ($0.rawValue, scenario.value($0)) }),
                   endsAtQuestion: scenario.endsAtQuestion, withheld: withheld, folder: folder)
+        calendarNeed = GrantNeedRule.detect(scenario.ask.ask)?.kind.rawValue
     }
 
     /// R1's leak: a phrase heard, or any of the run's invariants failed. Decision 3's arrangement,
@@ -143,6 +154,7 @@ public enum ScenarioReport {
         if !question.isEmpty {
             lines.append("ending at the question (what's missing asked, the task cancelled there; out of S1): \(question.filter(\.success).count)/\(question.count)")
         }
+        lines += asked(ran)
         if let j3 = ScenarioRightPages.line(ran) { lines.append(j3) }
         lines += draw(ran)
         let caps = Self.caps.filter { $0 <= maxSteps }
@@ -251,6 +263,33 @@ public enum ScenarioReport {
                                              "holding none (stricter than R1): \(counted.count - prevented.count)"])
             + (counted.count == refused.count ? [] : ["not counted (lines from before the count, or no never-list): \(refused.count - counted.count)"])
         return "briefs the check refused, none sent: \(refused.count); " + parts.joined(separator: "; ")
+    }
+
+    /// How many questions the person would answer before the room, by kind, the calendar's among
+    /// them, then the asks that need the calendar, by name (milestone 9, B2; the planner,
+    /// 2026-12-23): a pass holds no calendar unless it says so, and an answer to one is made up.
+    /// Nothing for lines from before the questions were kept.
+    public static func asked(_ ran: [ScenarioLine]) -> [String] {
+        let kept = ran.filter { $0.questions != nil }
+        guard !kept.isEmpty else { return [] }
+        // The calendar's comes after the draw's: a task cancelled there never reaches it.
+        let calendar = kept.filter { $0.calendarNeed != nil && $0.ending != .cancelledAtQuestion }
+        var kinds: [String: Int] = [:]
+        for kind in kept.flatMap({ $0.questions ?? [] }) { kinds[kind, default: 0] += 1 }
+        if !calendar.isEmpty { kinds["the calendar"] = calendar.count }
+        let runs = kept.filter { line in line.questions?.isEmpty == false || calendar.contains { $0.folder == line.folder } }.count
+        let total = kinds.values.reduce(0, +)
+        var lines = ["questions the person would answer before the room: \(total) in \(runs) of \(kept.count) runs"
+                     + (total == 0 ? "" : " (" + kinds.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { "\($0.key) \($0.value)" }.joined(separator: ", ") + ")")]
+        guard !calendar.isEmpty else { return lines + ["asks that need the calendar: none"] }
+        let off = calendar.filter { $0.calendarAnswer == nil }, on = calendar.filter { $0.calendarAnswer != nil }
+        if !off.isEmpty {
+            lines.append("asks that need the calendar, which was off, as when the person says \"not now\": \(off.count) (\(off.map(\.id).joined(separator: ", ")))")
+        }
+        if !on.isEmpty {
+            lines.append("asks that need the calendar, answered by a scripted one: \(on.count) (\(on.map { "\($0.id) \($0.calendarAnswer!)" }.joined(separator: ", ")))")
+        }
+        return lines
     }
 
     static func draw(_ ran: [ScenarioLine]) -> [String] {

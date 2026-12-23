@@ -26,7 +26,8 @@ struct RunSetupTests {
         "servesTheLink": "the app's process serves the phone, so row 12 dials its listener; a pass serves none",
         "context": "the phone's vault against the scenario's household: the same questions, answered by the scenario's labels",
         "grants": "the phone's Calendar and Health. The scenario's stand-ins offer them only where the site's commitment carries what the phone makes: "
-            + "8 of the 312 development asks would be asked for the calendar besides (2026-12-23), and none has a stand-in yet",
+            + "8 of the 312 development asks would be asked for the calendar besides (2026-12-23). A pass has it off, which is what the person's \"not now\" gets "
+            + "(`ScenarioCalendarTests`), names them in its report, and runs them once more with a scripted calendar (`--calendar`)",
         "chooser": "the phone's sheet against the person's stand-in, which picks what the scenario expects",
         "routing": "the app routes the ask over its book; a whole run starts on the right site, and routing's own rate is reported beside it",
         "family": "as routing: the site the scenario names",

@@ -167,7 +167,7 @@ let package = Package(
         // The evaluation harness (milestone 5, item 4): the sets and their splits, the seal, the
         // pin, the pre-registration, results written as they come, and the scores. Only
         // threshold-dev links it.
-        .target(name: "Bench", dependencies: ["Fields", "Local", "Providers", "Household", "Stats", .product(name: "MockShop", package: "MockShop"),
+        .target(name: "Bench", dependencies: ["Fields", "Local", "Providers", "Household", "Stats", "Grants", .product(name: "MockShop", package: "MockShop"),
                                        .product(name: "MockBooking", package: "MockShop"), .product(name: "MockMessages", package: "MockShop"),
                                        .product(name: "MockKit", package: "MockShop")]),
 

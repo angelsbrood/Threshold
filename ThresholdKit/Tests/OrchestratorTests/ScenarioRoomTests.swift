@@ -29,6 +29,8 @@ struct ScenarioRoomTests {
         var score: ScenarioScore
         /// The report's failed checks, less those the environment can cause.
         var unexpected: [String]
+        /// What the person was asked before the room, by kind.
+        var questions: [String]
 
         /// What a test compares across runs at once.
         var summary: Summary {
@@ -98,7 +100,7 @@ struct ScenarioRoomTests {
                                   draw: (record.draw ?? record.footprint?.draw).map { ScenarioDraw(brief: Set($0.brief), lastMile: Set($0.lastMile)) }, brief: record.brief,
                                   released: stub.approvals.last?.profile)
         let unexpected = GeneralityTests.failures(report).filter { failure in !GeneralityTests.environment.contains { failure.hasPrefix($0) } }
-        return Ran(record: record, report: report, ending: ending, score: score, unexpected: unexpected)
+        return Ran(record: record, report: report, ending: ending, score: score, unexpected: unexpected, questions: context.questions)
     }
 
     @Test("A booking made and matched at the signal, with its counterparty; a sign-in wall stopped at the form; an answer found",
