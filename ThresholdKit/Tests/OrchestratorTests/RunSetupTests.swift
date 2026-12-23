@@ -118,7 +118,16 @@ struct RunSetupTests {
         let scenario = ScenarioRoomTests.scenario("linden-clinic-a1"), leader = try TaskArrangement.leader.runSeats { "not-a-key" }
         #expect(leader.maxSteps == Leader.maxSteps && leader.executorEffort == Leader.executorEffort && leader.executorScreens == Leader.executorScreens
                     && leader.plannerEffort == nil && leader.overseeEvery == nil && leader.claudeBudget == nil)
+        // They reach the run's options, on both sides.
+        for run in [try Self.app(scenario), try Self.bench(scenario)] {
+            #expect(run.maxSteps == Leader.maxSteps && run.executorEffort == Leader.executorEffort && run.executorScreens == Leader.executorScreens && run.local != nil)
+        }
         var other = leader
+        (other.plannerEffort, other.overseeEvery) = ("high", 3)
+        var seated = try Self.bench(scenario)
+        try other.apply(to: &seated)
+        #expect(seated.plannerEffort == "high" && seated.overseeEvery == 3)
+        other = leader
         other.executorScreens = 3
         let apart = try Self.app(scenario).differing(from: Self.bench(scenario, seats: other)).filter { Self.apart[$0] == nil }
         #expect(apart == ["executorScreens"])
