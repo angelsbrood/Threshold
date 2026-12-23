@@ -51,6 +51,9 @@ struct RunBrief {
     /// Of the decided facts, the ones the needs judge answered the brief's task line carries (B4;
     /// the planner, 2026-12-18): no line of their own, and not left out.
     var byTaskLine: Set<Int> = []
+    /// What the needs judge said of each decided fact, in their order, the act aside: for the
+    /// report's line on the ones that end nowhere (`RunRule.unheld`).
+    var needs: [Need] = []
     /// Of the decided facts, the typed ones the routed site's record has no place for: carried in
     /// the brief, checked at the signal only against a held text they pair with (`RuleCheck.carried`,
     /// the planner's (2) of 2026-12-17, and its fix).
@@ -203,6 +206,7 @@ struct RunBrief {
         self.decided = decided.facts + (decided.act.map { [$0] } ?? [])
         needed = Set(decided.needs.indices.filter { decided.needs[$0].answer == .line && $0 < decided.facts.count })
         byTaskLine = Set(decided.needs.indices.filter { decided.needs[$0].answer == .taskLine && $0 < decided.facts.count })
+        needs = Array(decided.needs.prefix(decided.facts.count))
         factsDropped = decided.dropped.count
         droppedFacts = decided.dropped
         factsUnplaced = decided.unplaced

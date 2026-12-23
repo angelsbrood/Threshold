@@ -907,7 +907,7 @@ public enum Orchestrator {
                 judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.commits,
                                            today: options.today ?? startedAt)
                 if let facts = layer.facts, brief.factsDecided {
-                    judgment?.rule = RunRule(decided: brief.decided, needed: brief.needed, carried: brief.carried, dropped: brief.droppedFacts, pairer: facts.pairer, site: endpoint.kit?.spec)
+                    judgment?.rule = RunRule(decided: brief.decided, needed: brief.needed, carried: brief.carried, dropped: brief.droppedFacts, pairer: facts.pairer, site: endpoint.kit?.spec, needs: brief.needs)
                     // The run's picks of an item, read when the signal comes (the planner, 2026-12-18): the
                     // person's on the phone, and the local layer's sourced ones on an outline (track C's C3).
                     let spec = endpoint.kit?.spec

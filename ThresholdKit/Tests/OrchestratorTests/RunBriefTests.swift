@@ -505,6 +505,7 @@ struct RunBriefTests {
         #expect(carried.refusal == nil && carried.leftOutHeld.isEmpty)
         #expect(carried.brief.kept == ["Service"] && carried.brief.dropped.isEmpty && carried.brief.text.hasPrefix("Task: book my car in."))
         #expect(carried.byTaskLine == [0] && carried.needed == [1], "carried, not needed: unpaired at the signal, it stands")
+        #expect(carried.needs.map(\.answer) == [.taskLine, .line], "and what the judge said of each is kept for the report")
         let left = try await made(NeedsByLabel(unneeded: ["Item"]))
         #expect(left.refusal == .holdsLeftOut(1) && left.leftOutHeld == ["Item (text), in the task line"] && left.byTaskLine.isEmpty)
         #expect(Need(line: 0.6).answer == .line && Need(line: 0.5).answer == .left && Need(line: 0.3, carried: 0.5).answer == .taskLine

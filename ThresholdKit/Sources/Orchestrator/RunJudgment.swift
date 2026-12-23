@@ -467,6 +467,9 @@ final class RunJudgment {
                          + marked.map { index in "\"\(rule.flatMap { $0.decided.indices.contains(index) ? $0.decided[index].label : nil } ?? "")\"" }.joined(separator: ", ") + ")" } ?? "") + "; "
                      + (ruled.failure.map(RunRule.said) ?? "it holds")
                      + (rule.map { $0.leftOut > 0 ? "; \($0.leftOut) more, on a text's words, the rule doesn't check" : "" } ?? ""))
+            if let unheld = rule?.unheld(ruled), !unheld.isEmpty {
+                run.note("     decided, and nothing held the site to \(unheld.count == 1 ? "it" : "them"): " + unheld.joined(separator: "; "))
+            }
         } else if rule == nil {
             run.note("     no rule at the signal: nothing was decided to hold the site's record to")
         }
@@ -652,6 +655,8 @@ struct RunRule {
     /// How many of what a stand-in's run is to commit to the rule doesn't take
     /// (`Options.standInDecided`), for the report.
     var leftOut = 0
+    /// What the needs judge said of each decided fact, in their order (`RunBrief.needs`).
+    var needs: [Need] = []
 
     /// The run's picks that are the site's items, by its own item ids, named as its record names
     /// them (track C, 2026-12-18): the person's on the phone, then the local layer's on an outline
@@ -676,6 +681,27 @@ struct RunRule {
     /// The decided facts `check` marked not on the site's page, in the brief's order.
     func notHeld(_ check: RuleCheck) -> [DecidedFact] {
         (check.notOnPage ?? []).filter(decided.indices.contains).map { decided[$0] }
+    }
+
+    /// The decided facts the brief gave no line and the rule paired with nothing, so nothing held
+    /// the site to them, whoever decided them (the planner, 2026-12-23: a run said nothing of one):
+    /// each by its label and type, where it came from, and what the needs judge said of it. Never a
+    /// value.
+    func unheld(_ check: RuleCheck) -> [String] {
+        check.pairs.filter { $0.held == nil && !$0.needed && decided.indices.contains($0.decided) }.map { pair in
+            let fact = decided[pair.decided]
+            let from = switch fact.source {
+            case .ask: "from the ask"
+            case .entry: "from a note"
+            case .routed: "from the routing"
+            case .act: "what's asked for, in the task line"
+            }
+            let said = needs.indices.contains(pair.decided) && fact.source != .act ? {
+                let need = needs[pair.decided]
+                return String(format: "; the needs judge: %@, a line %.2f, in the task line %.2f, left out %.2f", need.answer.rawValue, need.line, need.carried, need.left)
+            }() : ""
+            return "\"\(fact.label)\" (\(Set(fact.values.map(\.key)).sorted().joined(separator: "+"))), \(from)\(said)"
+        }
     }
 
     /// What a stop at the rule names: the failure's decided fact, by label and relation in words.

@@ -375,6 +375,27 @@ struct RunJudgmentTests {
         #expect(judge.asked.withLock { $0.map(\.frame) } == [fresh] && judge.asked.withLock { $0.first?.point } == .checkoutSignal)
         #expect(frames.records.map(\.step) == [7] && frames.records.first?.sha256 == fresh.sha256)
         #expect(run.report.contains { $0.contains("the rule at the signal: 3 decided, 3 paired") && $0.contains("it holds") })
+        #expect(!run.report.contains { $0.contains("nothing held the site to") }, "everything decided was paired")
+    }
+
+    @Test("A decided fact the brief gave no line and the rule paired with nothing is named by its label and type, with what the needs judge said of it and never its value; the run goes on as before (the planner, 2026-12-23)")
+    func unheldFactsAreNamed() async throws {
+        let out = try folder()
+        let judging = try makeJudgment(Fixed(Self.judgment(.ready)), in: out)
+        var rule = try Self.rule(try #require(try Self.threshold([1])).commitment)
+        let paired = rule.decided.count
+        rule.decided += [DecidedFact("Opening day", .equal, [.text("zebra Saturdays")], source: .ask), DecidedFact("Quiet", .equal, [.yesNo(true)], source: .ask),
+                         DecidedFact("Medication", .equal, [.text("quagga tablets")], source: .entry(UUID())), DecidedFact("Act", .equal, [.text("buy a gnu")], source: .act)]
+        rule.needs = Array(repeating: 1, count: paired) + [Need(line: 0.2, carried: 0.1), Need(line: 0.1, carried: 0.8), 0]
+        judging.rule = rule
+        let run = report(out)
+        #expect(await judging.atSignal(run, screen: Still(Self.png(0.9)), frames: try frames(out), step: 7, signal: try Self.threshold([1]), settle: .zero) == .goOn)
+        let line = try #require(run.report.first { $0.contains("nothing held the site to") })
+        #expect(line.contains("decided, and nothing held the site to them: \"Opening day\" (text), from the ask; the needs judge: left out, a line 0.20, in the task line 0.10, left out 0.70"))
+        #expect(line.contains("\"Quiet\" (yesNo), from the ask; the needs judge: task line, a line 0.10, in the task line 0.80, left out 0.10"))
+        #expect(line.contains("\"Medication\" (text), from a note; the needs judge: left out") && line.hasSuffix("\"Act\" (text), what's asked for, in the task line"))
+        #expect(line.components(separatedBy: "; \"").count == 4, "the four, and none that paired")
+        #expect(!run.report.joined().contains(/zebra|quagga|gnu/), "never a value")
     }
 
     @Test("The judge reads the site's own record at the signal, the signal's commitment as it came, and nothing beside a frame elsewhere (milestone 8, A3)")
