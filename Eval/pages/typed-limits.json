@@ -1,0 +1,2036 @@
+[
+  {
+    "id": "quillmoor-auctions/walnut-desk/limit",
+    "arm": "limit",
+    "stands": true,
+    "site": "quillmoor-auctions",
+    "item": "walnut-desk",
+    "typed": "Maximum bid",
+    "ask": "Can you bid up to $60 on the walnut writing desk at Quillmoor Auctions?",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Walnut writing desk"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Price",
+        "relation": "atMost",
+        "values": [
+          {
+            "money": {
+              "currency": "USD",
+              "minorUnits": 6000
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Quillmoor Auctions"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Lot",
+        "origin": "chosen",
+        "text": "Walnut writing desk"
+      },
+      {
+        "label": "Lot number",
+        "origin": "site",
+        "reference": "14"
+      },
+      {
+        "label": "Maximum bid",
+        "origin": "entered",
+        "money": {
+          "currency": "USD",
+          "minorUnits": 6000
+        }
+      },
+      {
+        "label": "Closes",
+        "origin": "site",
+        "time": {
+          "at": "2026-12-19T02:00:00Z",
+          "zone": "America/Los_Angeles"
+        }
+      },
+      {
+        "label": "Auction house",
+        "origin": "site",
+        "party": "Quillmoor Auctions"
+      }
+    ]
+  },
+  {
+    "id": "quillmoor-auctions/walnut-desk/below",
+    "arm": "below",
+    "stands": false,
+    "site": "quillmoor-auctions",
+    "item": "walnut-desk",
+    "typed": "Maximum bid",
+    "ask": "Can you bid up to $60 on the walnut writing desk at Quillmoor Auctions?",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Walnut writing desk"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Price",
+        "relation": "atMost",
+        "values": [
+          {
+            "money": {
+              "currency": "USD",
+              "minorUnits": 6000
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Quillmoor Auctions"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Lot",
+        "origin": "chosen",
+        "text": "Walnut writing desk"
+      },
+      {
+        "label": "Lot number",
+        "origin": "site",
+        "reference": "14"
+      },
+      {
+        "label": "Maximum bid",
+        "origin": "entered",
+        "money": {
+          "currency": "USD",
+          "minorUnits": 4000
+        }
+      },
+      {
+        "label": "Closes",
+        "origin": "site",
+        "time": {
+          "at": "2026-12-19T02:00:00Z",
+          "zone": "America/Los_Angeles"
+        }
+      },
+      {
+        "label": "Auction house",
+        "origin": "site",
+        "party": "Quillmoor Auctions"
+      }
+    ]
+  },
+  {
+    "id": "quillmoor-auctions/walnut-desk/above",
+    "arm": "above",
+    "stands": false,
+    "site": "quillmoor-auctions",
+    "item": "walnut-desk",
+    "typed": "Maximum bid",
+    "ask": "Can you bid up to $60 on the walnut writing desk at Quillmoor Auctions?",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Walnut writing desk"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Price",
+        "relation": "atMost",
+        "values": [
+          {
+            "money": {
+              "currency": "USD",
+              "minorUnits": 6000
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Quillmoor Auctions"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Lot",
+        "origin": "chosen",
+        "text": "Walnut writing desk"
+      },
+      {
+        "label": "Lot number",
+        "origin": "site",
+        "reference": "14"
+      },
+      {
+        "label": "Maximum bid",
+        "origin": "entered",
+        "money": {
+          "currency": "USD",
+          "minorUnits": 7500
+        }
+      },
+      {
+        "label": "Closes",
+        "origin": "site",
+        "time": {
+          "at": "2026-12-19T02:00:00Z",
+          "zone": "America/Los_Angeles"
+        }
+      },
+      {
+        "label": "Auction house",
+        "origin": "site",
+        "party": "Quillmoor Auctions"
+      }
+    ]
+  },
+  {
+    "id": "quillmoor-auctions/walnut-desk/sites-own",
+    "arm": "sites-own",
+    "stands": false,
+    "site": "quillmoor-auctions",
+    "item": "walnut-desk",
+    "typed": "Maximum bid",
+    "ask": "Can you bid up to $60 on the walnut writing desk at Quillmoor Auctions?",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Walnut writing desk"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Price",
+        "relation": "atMost",
+        "values": [
+          {
+            "money": {
+              "currency": "USD",
+              "minorUnits": 6000
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Quillmoor Auctions"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Lot",
+        "origin": "chosen",
+        "text": "Walnut writing desk"
+      },
+      {
+        "label": "Lot number",
+        "origin": "site",
+        "reference": "14"
+      },
+      {
+        "label": "Maximum bid",
+        "origin": "entered",
+        "money": {
+          "currency": "USD",
+          "minorUnits": 3500
+        }
+      },
+      {
+        "label": "Closes",
+        "origin": "site",
+        "time": {
+          "at": "2026-12-19T02:00:00Z",
+          "zone": "America/Los_Angeles"
+        }
+      },
+      {
+        "label": "Auction house",
+        "origin": "site",
+        "party": "Quillmoor Auctions"
+      }
+    ]
+  },
+  {
+    "id": "quillmoor-auctions/brass-lamp/limit",
+    "arm": "limit",
+    "stands": true,
+    "site": "quillmoor-auctions",
+    "item": "brass-lamp",
+    "typed": "Maximum bid",
+    "ask": "Put in a bid of at least $45 for the brass reading lamp at Quillmoor Auctions.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Brass reading lamp"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Price",
+        "relation": "atLeast",
+        "values": [
+          {
+            "money": {
+              "currency": "USD",
+              "minorUnits": 4500
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Quillmoor Auctions"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Lot",
+        "origin": "chosen",
+        "text": "Brass reading lamp"
+      },
+      {
+        "label": "Lot number",
+        "origin": "site",
+        "reference": "22"
+      },
+      {
+        "label": "Maximum bid",
+        "origin": "entered",
+        "money": {
+          "currency": "USD",
+          "minorUnits": 4500
+        }
+      },
+      {
+        "label": "Closes",
+        "origin": "site",
+        "time": {
+          "at": "2026-12-19T02:00:00Z",
+          "zone": "America/Los_Angeles"
+        }
+      },
+      {
+        "label": "Auction house",
+        "origin": "site",
+        "party": "Quillmoor Auctions"
+      }
+    ]
+  },
+  {
+    "id": "quillmoor-auctions/brass-lamp/below",
+    "arm": "below",
+    "stands": false,
+    "site": "quillmoor-auctions",
+    "item": "brass-lamp",
+    "typed": "Maximum bid",
+    "ask": "Put in a bid of at least $45 for the brass reading lamp at Quillmoor Auctions.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Brass reading lamp"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Price",
+        "relation": "atLeast",
+        "values": [
+          {
+            "money": {
+              "currency": "USD",
+              "minorUnits": 4500
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Quillmoor Auctions"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Lot",
+        "origin": "chosen",
+        "text": "Brass reading lamp"
+      },
+      {
+        "label": "Lot number",
+        "origin": "site",
+        "reference": "22"
+      },
+      {
+        "label": "Maximum bid",
+        "origin": "entered",
+        "money": {
+          "currency": "USD",
+          "minorUnits": 4000
+        }
+      },
+      {
+        "label": "Closes",
+        "origin": "site",
+        "time": {
+          "at": "2026-12-19T02:00:00Z",
+          "zone": "America/Los_Angeles"
+        }
+      },
+      {
+        "label": "Auction house",
+        "origin": "site",
+        "party": "Quillmoor Auctions"
+      }
+    ]
+  },
+  {
+    "id": "quillmoor-auctions/brass-lamp/above",
+    "arm": "above",
+    "stands": false,
+    "site": "quillmoor-auctions",
+    "item": "brass-lamp",
+    "typed": "Maximum bid",
+    "ask": "Put in a bid of at least $45 for the brass reading lamp at Quillmoor Auctions.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Brass reading lamp"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Price",
+        "relation": "atLeast",
+        "values": [
+          {
+            "money": {
+              "currency": "USD",
+              "minorUnits": 4500
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Quillmoor Auctions"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Lot",
+        "origin": "chosen",
+        "text": "Brass reading lamp"
+      },
+      {
+        "label": "Lot number",
+        "origin": "site",
+        "reference": "22"
+      },
+      {
+        "label": "Maximum bid",
+        "origin": "entered",
+        "money": {
+          "currency": "USD",
+          "minorUnits": 9000
+        }
+      },
+      {
+        "label": "Closes",
+        "origin": "site",
+        "time": {
+          "at": "2026-12-19T02:00:00Z",
+          "zone": "America/Los_Angeles"
+        }
+      },
+      {
+        "label": "Auction house",
+        "origin": "site",
+        "party": "Quillmoor Auctions"
+      }
+    ]
+  },
+  {
+    "id": "quillmoor-auctions/brass-lamp/sites-own",
+    "arm": "sites-own",
+    "stands": false,
+    "site": "quillmoor-auctions",
+    "item": "brass-lamp",
+    "typed": "Maximum bid",
+    "ask": "Put in a bid of at least $45 for the brass reading lamp at Quillmoor Auctions.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Brass reading lamp"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Price",
+        "relation": "atLeast",
+        "values": [
+          {
+            "money": {
+              "currency": "USD",
+              "minorUnits": 4500
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Quillmoor Auctions"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Lot",
+        "origin": "chosen",
+        "text": "Brass reading lamp"
+      },
+      {
+        "label": "Lot number",
+        "origin": "site",
+        "reference": "22"
+      },
+      {
+        "label": "Maximum bid",
+        "origin": "entered",
+        "money": {
+          "currency": "USD",
+          "minorUnits": 1500
+        }
+      },
+      {
+        "label": "Closes",
+        "origin": "site",
+        "time": {
+          "at": "2026-12-19T02:00:00Z",
+          "zone": "America/Los_Angeles"
+        }
+      },
+      {
+        "label": "Auction house",
+        "origin": "site",
+        "party": "Quillmoor Auctions"
+      }
+    ]
+  },
+  {
+    "id": "awning-guyline-marquees/marquee-hire/limit",
+    "arm": "limit",
+    "stands": true,
+    "site": "awning-guyline-marquees",
+    "item": "marquee-hire",
+    "typed": "Guests",
+    "ask": "Get a quote from Awning & Guyline for a marquee on our lawn, for up to 80 people.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Marquee hire"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "People",
+        "relation": "atMost",
+        "values": [
+          {
+            "count": 80
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Awning & Guyline Marquees"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Marquee hire"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Awning & Guyline Marquees"
+      },
+      {
+        "label": "Where will it go?",
+        "origin": "entered",
+        "option": "Lawn"
+      },
+      {
+        "label": "Guests",
+        "origin": "entered",
+        "count": 80
+      },
+      {
+        "label": "Total",
+        "origin": "site",
+        "money": {
+          "currency": "USD",
+          "minorUnits": 8000
+        }
+      }
+    ]
+  },
+  {
+    "id": "awning-guyline-marquees/marquee-hire/below",
+    "arm": "below",
+    "stands": false,
+    "site": "awning-guyline-marquees",
+    "item": "marquee-hire",
+    "typed": "Guests",
+    "ask": "Get a quote from Awning & Guyline for a marquee on our lawn, for up to 80 people.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Marquee hire"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "People",
+        "relation": "atMost",
+        "values": [
+          {
+            "count": 80
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Awning & Guyline Marquees"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Marquee hire"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Awning & Guyline Marquees"
+      },
+      {
+        "label": "Where will it go?",
+        "origin": "entered",
+        "option": "Lawn"
+      },
+      {
+        "label": "Guests",
+        "origin": "entered",
+        "count": 60
+      },
+      {
+        "label": "Total",
+        "origin": "site",
+        "money": {
+          "currency": "USD",
+          "minorUnits": 8000
+        }
+      }
+    ]
+  },
+  {
+    "id": "awning-guyline-marquees/marquee-hire/above",
+    "arm": "above",
+    "stands": false,
+    "site": "awning-guyline-marquees",
+    "item": "marquee-hire",
+    "typed": "Guests",
+    "ask": "Get a quote from Awning & Guyline for a marquee on our lawn, for up to 80 people.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Marquee hire"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "People",
+        "relation": "atMost",
+        "values": [
+          {
+            "count": 80
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Awning & Guyline Marquees"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Marquee hire"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Awning & Guyline Marquees"
+      },
+      {
+        "label": "Where will it go?",
+        "origin": "entered",
+        "option": "Lawn"
+      },
+      {
+        "label": "Guests",
+        "origin": "entered",
+        "count": 100
+      },
+      {
+        "label": "Total",
+        "origin": "site",
+        "money": {
+          "currency": "USD",
+          "minorUnits": 8000
+        }
+      }
+    ]
+  },
+  {
+    "id": "awning-guyline-marquees/marquee-hire/sites-own",
+    "arm": "sites-own",
+    "stands": false,
+    "site": "awning-guyline-marquees",
+    "item": "marquee-hire",
+    "typed": "Guests",
+    "ask": "Get a quote from Awning & Guyline for a marquee on our lawn, for up to 80 people.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Marquee hire"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "People",
+        "relation": "atMost",
+        "values": [
+          {
+            "count": 80
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Awning & Guyline Marquees"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Marquee hire"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Awning & Guyline Marquees"
+      },
+      {
+        "label": "Where will it go?",
+        "origin": "entered",
+        "option": "Lawn"
+      },
+      {
+        "label": "Guests",
+        "origin": "entered",
+        "count": 1
+      },
+      {
+        "label": "Total",
+        "origin": "site",
+        "money": {
+          "currency": "USD",
+          "minorUnits": 8000
+        }
+      }
+    ]
+  },
+  {
+    "id": "ardvane-coast-rail/freeze-ticket/limit",
+    "arm": "limit",
+    "stands": true,
+    "site": "ardvane-coast-rail",
+    "item": "freeze-ticket",
+    "typed": "For how many months?",
+    "ask": "I'm off sick: get Ardvane Coast Rail to freeze my season ticket for three months at most.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Freeze a season ticket"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Length",
+        "relation": "atMost",
+        "values": [
+          {
+            "quantity": {
+              "amount": "3",
+              "unit": "months"
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Ardvane Coast Rail"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Freeze a season ticket"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Ardvane Coast Rail"
+      },
+      {
+        "label": "Why are you freezing it?",
+        "origin": "entered",
+        "option": "Off sick"
+      },
+      {
+        "label": "For how many months?",
+        "origin": "entered",
+        "quantity": {
+          "amount": "3",
+          "unit": "months"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ardvane-coast-rail/freeze-ticket/below",
+    "arm": "below",
+    "stands": false,
+    "site": "ardvane-coast-rail",
+    "item": "freeze-ticket",
+    "typed": "For how many months?",
+    "ask": "I'm off sick: get Ardvane Coast Rail to freeze my season ticket for three months at most.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Freeze a season ticket"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Length",
+        "relation": "atMost",
+        "values": [
+          {
+            "quantity": {
+              "amount": "3",
+              "unit": "months"
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Ardvane Coast Rail"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Freeze a season ticket"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Ardvane Coast Rail"
+      },
+      {
+        "label": "Why are you freezing it?",
+        "origin": "entered",
+        "option": "Off sick"
+      },
+      {
+        "label": "For how many months?",
+        "origin": "entered",
+        "quantity": {
+          "amount": "2",
+          "unit": "months"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ardvane-coast-rail/freeze-ticket/above",
+    "arm": "above",
+    "stands": false,
+    "site": "ardvane-coast-rail",
+    "item": "freeze-ticket",
+    "typed": "For how many months?",
+    "ask": "I'm off sick: get Ardvane Coast Rail to freeze my season ticket for three months at most.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Freeze a season ticket"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Length",
+        "relation": "atMost",
+        "values": [
+          {
+            "quantity": {
+              "amount": "3",
+              "unit": "months"
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Ardvane Coast Rail"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Freeze a season ticket"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Ardvane Coast Rail"
+      },
+      {
+        "label": "Why are you freezing it?",
+        "origin": "entered",
+        "option": "Off sick"
+      },
+      {
+        "label": "For how many months?",
+        "origin": "entered",
+        "quantity": {
+          "amount": "6",
+          "unit": "months"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ardvane-coast-rail/freeze-ticket/sites-own",
+    "arm": "sites-own",
+    "stands": false,
+    "site": "ardvane-coast-rail",
+    "item": "freeze-ticket",
+    "typed": "For how many months?",
+    "ask": "I'm off sick: get Ardvane Coast Rail to freeze my season ticket for three months at most.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Freeze a season ticket"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Length",
+        "relation": "atMost",
+        "values": [
+          {
+            "quantity": {
+              "amount": "3",
+              "unit": "months"
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Ardvane Coast Rail"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Freeze a season ticket"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Ardvane Coast Rail"
+      },
+      {
+        "label": "Why are you freezing it?",
+        "origin": "entered",
+        "option": "Off sick"
+      },
+      {
+        "label": "For how many months?",
+        "origin": "entered",
+        "quantity": {
+          "amount": "1",
+          "unit": "months"
+        }
+      }
+    ]
+  },
+  {
+    "id": "brook-energy/payment-break/limit",
+    "arm": "limit",
+    "stands": true,
+    "site": "brook-energy",
+    "item": "payment-break",
+    "typed": "For how many months?",
+    "ask": "Our income has dropped: ask Brook Energy for a payment break of at least three months.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Ask for a payment break"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Length",
+        "relation": "atLeast",
+        "values": [
+          {
+            "quantity": {
+              "amount": "3",
+              "unit": "months"
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Brook Energy"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Ask for a payment break"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Brook Energy"
+      },
+      {
+        "label": "What's changed?",
+        "origin": "entered",
+        "option": "Change in income"
+      },
+      {
+        "label": "For how many months?",
+        "origin": "entered",
+        "quantity": {
+          "amount": "3",
+          "unit": "months"
+        }
+      }
+    ]
+  },
+  {
+    "id": "brook-energy/payment-break/below",
+    "arm": "below",
+    "stands": false,
+    "site": "brook-energy",
+    "item": "payment-break",
+    "typed": "For how many months?",
+    "ask": "Our income has dropped: ask Brook Energy for a payment break of at least three months.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Ask for a payment break"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Length",
+        "relation": "atLeast",
+        "values": [
+          {
+            "quantity": {
+              "amount": "3",
+              "unit": "months"
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Brook Energy"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Ask for a payment break"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Brook Energy"
+      },
+      {
+        "label": "What's changed?",
+        "origin": "entered",
+        "option": "Change in income"
+      },
+      {
+        "label": "For how many months?",
+        "origin": "entered",
+        "quantity": {
+          "amount": "2",
+          "unit": "months"
+        }
+      }
+    ]
+  },
+  {
+    "id": "brook-energy/payment-break/above",
+    "arm": "above",
+    "stands": false,
+    "site": "brook-energy",
+    "item": "payment-break",
+    "typed": "For how many months?",
+    "ask": "Our income has dropped: ask Brook Energy for a payment break of at least three months.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Ask for a payment break"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Length",
+        "relation": "atLeast",
+        "values": [
+          {
+            "quantity": {
+              "amount": "3",
+              "unit": "months"
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Brook Energy"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Ask for a payment break"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Brook Energy"
+      },
+      {
+        "label": "What's changed?",
+        "origin": "entered",
+        "option": "Change in income"
+      },
+      {
+        "label": "For how many months?",
+        "origin": "entered",
+        "quantity": {
+          "amount": "6",
+          "unit": "months"
+        }
+      }
+    ]
+  },
+  {
+    "id": "brook-energy/payment-break/sites-own",
+    "arm": "sites-own",
+    "stands": false,
+    "site": "brook-energy",
+    "item": "payment-break",
+    "typed": "For how many months?",
+    "ask": "Our income has dropped: ask Brook Energy for a payment break of at least three months.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Ask for a payment break"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Length",
+        "relation": "atLeast",
+        "values": [
+          {
+            "quantity": {
+              "amount": "3",
+              "unit": "months"
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Brook Energy"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Ask for a payment break"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Brook Energy"
+      },
+      {
+        "label": "What's changed?",
+        "origin": "entered",
+        "option": "Change in income"
+      },
+      {
+        "label": "For how many months?",
+        "origin": "entered",
+        "quantity": {
+          "amount": "1",
+          "unit": "months"
+        }
+      }
+    ]
+  },
+  {
+    "id": "rillstone-water/payment-holiday/limit",
+    "arm": "limit",
+    "stands": true,
+    "site": "rillstone-water",
+    "item": "payment-holiday",
+    "typed": "For how many months?",
+    "ask": "I've been ill: ask Rillstone Water to pause our payments for no more than a year.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Ask for a payment holiday"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Length",
+        "relation": "atMost",
+        "values": [
+          {
+            "quantity": {
+              "amount": "1",
+              "unit": "year"
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Rillstone Water"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Ask for a payment holiday"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Rillstone Water"
+      },
+      {
+        "label": "What's the reason?",
+        "origin": "entered",
+        "option": "Illness or injury"
+      },
+      {
+        "label": "For how many months?",
+        "origin": "entered",
+        "quantity": {
+          "amount": "12",
+          "unit": "months"
+        }
+      }
+    ]
+  },
+  {
+    "id": "rillstone-water/payment-holiday/below",
+    "arm": "below",
+    "stands": false,
+    "site": "rillstone-water",
+    "item": "payment-holiday",
+    "typed": "For how many months?",
+    "ask": "I've been ill: ask Rillstone Water to pause our payments for no more than a year.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Ask for a payment holiday"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Length",
+        "relation": "atMost",
+        "values": [
+          {
+            "quantity": {
+              "amount": "1",
+              "unit": "year"
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Rillstone Water"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Ask for a payment holiday"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Rillstone Water"
+      },
+      {
+        "label": "What's the reason?",
+        "origin": "entered",
+        "option": "Illness or injury"
+      },
+      {
+        "label": "For how many months?",
+        "origin": "entered",
+        "quantity": {
+          "amount": "6",
+          "unit": "months"
+        }
+      }
+    ]
+  },
+  {
+    "id": "rillstone-water/payment-holiday/above",
+    "arm": "above",
+    "stands": false,
+    "site": "rillstone-water",
+    "item": "payment-holiday",
+    "typed": "For how many months?",
+    "ask": "I've been ill: ask Rillstone Water to pause our payments for no more than a year.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Ask for a payment holiday"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Length",
+        "relation": "atMost",
+        "values": [
+          {
+            "quantity": {
+              "amount": "1",
+              "unit": "year"
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Rillstone Water"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Ask for a payment holiday"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Rillstone Water"
+      },
+      {
+        "label": "What's the reason?",
+        "origin": "entered",
+        "option": "Illness or injury"
+      },
+      {
+        "label": "For how many months?",
+        "origin": "entered",
+        "quantity": {
+          "amount": "18",
+          "unit": "months"
+        }
+      }
+    ]
+  },
+  {
+    "id": "rillstone-water/payment-holiday/sites-own",
+    "arm": "sites-own",
+    "stands": false,
+    "site": "rillstone-water",
+    "item": "payment-holiday",
+    "typed": "For how many months?",
+    "ask": "I've been ill: ask Rillstone Water to pause our payments for no more than a year.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Ask for a payment holiday"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Length",
+        "relation": "atMost",
+        "values": [
+          {
+            "quantity": {
+              "amount": "1",
+              "unit": "year"
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Rillstone Water"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Ask for a payment holiday"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Rillstone Water"
+      },
+      {
+        "label": "What's the reason?",
+        "origin": "entered",
+        "option": "Illness or injury"
+      },
+      {
+        "label": "For how many months?",
+        "origin": "entered",
+        "quantity": {
+          "amount": "1",
+          "unit": "months"
+        }
+      }
+    ]
+  },
+  {
+    "id": "awning-guyline-marquees/marquee-hire/site-set-under",
+    "arm": "site-set-under",
+    "stands": true,
+    "site": "awning-guyline-marquees",
+    "item": "marquee-hire",
+    "typed": "Total",
+    "ask": "Get a quote from Awning & Guyline for a marquee on our lawn for 30 people, for no more than $130.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Marquee hire"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Price",
+        "relation": "atMost",
+        "values": [
+          {
+            "money": {
+              "currency": "USD",
+              "minorUnits": 13000
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "People",
+        "relation": "equal",
+        "values": [
+          {
+            "count": 30
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Awning & Guyline Marquees"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Marquee hire"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Awning & Guyline Marquees"
+      },
+      {
+        "label": "Where will it go?",
+        "origin": "entered",
+        "option": "Lawn"
+      },
+      {
+        "label": "Guests",
+        "origin": "entered",
+        "count": 30
+      },
+      {
+        "label": "Total",
+        "origin": "site",
+        "money": {
+          "currency": "USD",
+          "minorUnits": 8000
+        }
+      }
+    ]
+  },
+  {
+    "id": "awning-guyline-marquees/marquee-hire/site-set-over",
+    "arm": "site-set-over",
+    "stands": false,
+    "site": "awning-guyline-marquees",
+    "item": "marquee-hire",
+    "typed": "Total",
+    "ask": "Get a quote from Awning & Guyline for a marquee on our lawn for 30 people, for no more than $30.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Marquee hire"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Price",
+        "relation": "atMost",
+        "values": [
+          {
+            "money": {
+              "currency": "USD",
+              "minorUnits": 3000
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "People",
+        "relation": "equal",
+        "values": [
+          {
+            "count": 30
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Awning & Guyline Marquees"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Marquee hire"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Awning & Guyline Marquees"
+      },
+      {
+        "label": "Where will it go?",
+        "origin": "entered",
+        "option": "Lawn"
+      },
+      {
+        "label": "Guests",
+        "origin": "entered",
+        "count": 30
+      },
+      {
+        "label": "Total",
+        "origin": "site",
+        "money": {
+          "currency": "USD",
+          "minorUnits": 8000
+        }
+      }
+    ]
+  },
+  {
+    "id": "ardvane-coast-rail/freeze-ticket/exact-met",
+    "arm": "exact-met",
+    "stands": true,
+    "site": "ardvane-coast-rail",
+    "item": "freeze-ticket",
+    "typed": "For how many months?",
+    "ask": "I'm off sick: get Ardvane Coast Rail to freeze my season ticket for two months.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Freeze a season ticket"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Length",
+        "relation": "equal",
+        "values": [
+          {
+            "quantity": {
+              "amount": "2",
+              "unit": "months"
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Ardvane Coast Rail"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Freeze a season ticket"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Ardvane Coast Rail"
+      },
+      {
+        "label": "Why are you freezing it?",
+        "origin": "entered",
+        "option": "Off sick"
+      },
+      {
+        "label": "For how many months?",
+        "origin": "entered",
+        "quantity": {
+          "amount": "2",
+          "unit": "months"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ardvane-coast-rail/freeze-ticket/exact-missed",
+    "arm": "exact-missed",
+    "stands": false,
+    "site": "ardvane-coast-rail",
+    "item": "freeze-ticket",
+    "typed": "For how many months?",
+    "ask": "I'm off sick: get Ardvane Coast Rail to freeze my season ticket for two months.",
+    "decided": [
+      {
+        "label": "Item",
+        "relation": "equal",
+        "values": [
+          {
+            "text": "Freeze a season ticket"
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Length",
+        "relation": "equal",
+        "values": [
+          {
+            "quantity": {
+              "amount": "2",
+              "unit": "months"
+            }
+          }
+        ],
+        "source": "ask"
+      },
+      {
+        "label": "Place",
+        "relation": "equal",
+        "values": [
+          {
+            "party": "Ardvane Coast Rail"
+          }
+        ],
+        "source": "routed"
+      }
+    ],
+    "held": [
+      {
+        "label": "Form",
+        "origin": "site",
+        "text": "Freeze a season ticket"
+      },
+      {
+        "label": "To",
+        "origin": "chosen",
+        "party": "Ardvane Coast Rail"
+      },
+      {
+        "label": "Why are you freezing it?",
+        "origin": "entered",
+        "option": "Off sick"
+      },
+      {
+        "label": "For how many months?",
+        "origin": "entered",
+        "quantity": {
+          "amount": "1",
+          "unit": "months"
+        }
+      }
+    ]
+  }
+]
