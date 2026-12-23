@@ -81,7 +81,9 @@ final class ItemsEval: EvalReport {
         enum Miss: String, Codable, Sendable, CaseIterable {
             case absent = "no fact written that names it, or none that pairs with it"
             case dropped = "written, then dropped by grounding"
-            case otherWords = "written with other words"
+            /// The pass doesn't record which fact paired, so this can't tell the item in other words
+            /// from a fact about something else, such as an answer to one of the form's questions.
+            case otherWords = "a fact paired with its name, in other words or about something else"
             case typed = "typed or related otherwise"
             case unpaired = "written as expected, but not paired with the item"
             case unsettled = "written as expected, but another decided fact wasn't settled by code"
@@ -155,7 +157,7 @@ final class ItemsEval: EvalReport {
                                           specHash: Self.specHash([Spec.pairing, Spec.same, OptionSpec.instructions, OptionSpec.question, OptionSpec.none] + texts),
                                           options: ["decided": passes.joined(separator: "; "), "pairer": pairer.name, "chooser": chooser.name,
                                                     "pairLine": "\(RuleCheck.pairLine)", "reading": RuleCheck.reading])
-        let header = try open(configuration, files: [])
+        let header = try open(configuration, files: ["households"])
         let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
         note("items: \(scenarios.count) asks" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
         for scenario in scenarios where !results.done.contains(scenario.id) {
