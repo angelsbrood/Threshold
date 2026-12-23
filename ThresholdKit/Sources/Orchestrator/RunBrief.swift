@@ -492,6 +492,16 @@ struct RunBrief {
             + "so the brief's check doesn't look for \(one ? "it" : "them") there; in any other line \(one ? "it" : "they") would stop the run"
     }
 
+    /// What the first read picked among the site's own options and what each pick follows from, by the
+    /// site's label and the source's kind, never a word of either: turn r's rota held a pick nobody had
+    /// said, and its record didn't say where it came from (the planner, 2026-12-23).
+    var picksSaid: String {
+        guard !chosen.isEmpty else { return "" }
+        let picks = chosen.compactMap { choice in choice.from.map { "\(choice.label), from \($0 == "ask" ? "the ask" : "a \($0)")" } }
+        return "; of the site's \(chosen.count) choice\(chosen.count == 1 ? "" : "s"), the first read picked \(picks.count) among its own options"
+            + (picks.isEmpty ? "" : " (\(picks.joined(separator: "; ")))")
+    }
+
     /// What the needs judge said of each decided fact it read, by label and type, never a value: a
     /// refused run's record keeps them, so why a fact was left out can be read afterwards.
     var needsSaid: [String] {
@@ -539,14 +549,13 @@ struct RunBrief {
         run.note("     brief by \(writer) in \(took.brief), before the room, from the task\(Self.sources(draw: notes - calendarNotes, calendar: calendarNotes)): \(brief.text.count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task; "
                  + (brief.count.map { "\($0) item\($0 == 1 ? "" : "s") in all" } ?? "no count"))
         if factsDecided {
-            let picked = chosen.filter { $0.picked != nil }.count
             run.note("     " + (fromFacts ? "from what may cross (milestone 9, B2)" : "the brief by code; the decided facts for the rule (milestone 9, B1)")
                      + ": \(decided.count) decided fact\(decided.count == 1 ? "" : "s") grounded and typed, \(needed.count) " + (fromFacts ? "carried" : "needed")
                      + (byTaskLine.isEmpty ? "" : ", \(byTaskLine.count) carried by the task line")
                      + (telling.isEmpty ? "" : ", \(telling.count) more in a line for telling which one is right")
                      + "; \(factsDropped) dropped by grounding" + (droppedFacts.isEmpty ? "" : " (" + droppedFacts.map { "\($0.label) (\($0.type))" }.joined(separator: ", ") + "; the rule can't hold)")
                      + ", \(factsUnplaced) that couldn't be typed or placed; the judge of needs read the facts, not the task"
-                     + (chosen.isEmpty ? "" : "; of the site's \(chosen.count) choice\(chosen.count == 1 ? "" : "s"), the person's words picked \(picked) among its own options")
+                     + picksSaid
                      + (carried.isEmpty ? "" : "; \(carried.count) the site's record has no place for, carried, at the signal checked only against a text it pairs with, by type: "
                         + carried.sorted().map { Set(decided[$0].values.map(\.key)).sorted().joined(separator: "+") }.joined(separator: ", ")))
         }

@@ -107,6 +107,18 @@ struct RunHomeNotesTests {
                                           items: [KitItem(id: "fell", name: "Fell boot", summary: "", option: KitOption(label: "Size", values: ["41", "42"]))], pages: [.items],
                                           commitment: [KitFactSpec("Item", from: "line.name", origin: .chosen, group: .line), KitFactSpec(nil, from: "line.option", origin: .chosen, group: .line)], fields: [])
 
+    @Test("The run's report says what each pick among the site's options follows from, by the site's label and the source's kind")
+    func picksSayWhereTheyCameFrom() async throws {
+        var made = try await Self.brief([], home: nil).brief
+        func chosen(_ label: String, picked: Int?, note: Int? = nil, fact: String? = nil) -> SiteChoices.Chosen {
+            SiteChoices.Chosen(label: label, note: note, picked: picked, scores: OptionChoice(options: [0.9, 0], none: 0.1), requests: 1, fact: fact)
+        }
+        made.chosen = [chosen("Group", picked: 1, note: 0), chosen("Start from", picked: 0), chosen("Boat", picked: 0, fact: "Weather"), chosen("Lunch", picked: nil)]
+        #expect(made.picksSaid == "; of the site's 4 choices, the first read picked 3 among its own options (Group, from a note; Start from, from the ask; Boat, from a site fact)")
+        made.chosen = []
+        #expect(made.picksSaid.isEmpty)
+    }
+
     @Test("The item is settled for this question alone: the ask's size against a note's, on a site with nothing else open")
     func theAskSaysOtherwiseAlone() async throws {
         let note = HomeNotes.Note(id: UUID(), words: "[size] 41 in boots."), size = WrittenFact(label: "Size", relation: .equal, type: .option, value: "41", source: "note 1")
