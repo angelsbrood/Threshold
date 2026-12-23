@@ -87,7 +87,13 @@ final class ReleaseReview: Identifiable {
     /// nil for the moment they're being written.
     var words: Wording? { link.wording.words(wordingKey, wordingRequest) }
     private var wordingKey: PhoneWording.Key { PhoneWording.Key(id: id, moment: .approve) }
-    private var wordingRequest: WordingRequest { PhoneWording.request(.approve, site: site, action: ask.commitment.action, facts: ask.commitment.facts) }
+    private var wordingRequest: WordingRequest {
+        PhoneWording.request(.approve, site: site, action: ask.commitment.action, facts: ask.commitment.facts.enumerated().filter { !undecided.contains($0.offset) }.map(\.element))
+    }
+
+    /// The places of the commitment's chosen facts nobody decided (milestone 9, C3): each has a row
+    /// of its own with the mark, so the written lines leave it out.
+    var undecided: [Int] { ask.undecided ?? [] }
 
     /// The site's address: the endpoint's host, without its scheme (decided 2026-12-09: a page's
     /// own title is the site's claim).
@@ -327,7 +333,10 @@ struct ReleaseSheet: View {
                     ReleaseHeader(review: review, task: link.task(of: review.ask), title: review.words?.title)
                 }
                 if let words = review.words {
-                    WordedLines(lines: words.lines, hidden: review.hidesLines, id: "release.line")
+                    if !words.lines.isEmpty { WordedLines(lines: words.lines, hidden: review.hidesLines, id: "release.line") }
+                    if !review.undecided.isEmpty {
+                        UndecidedRows(commitment: review.ask.commitment, places: review.undecided, hidden: review.hidesLines)
+                    }
                     if let notHeld = review.ask.notHeld, !notHeld.isEmpty {
                         NotHeldRows(facts: notHeld)
                     }
@@ -667,6 +676,49 @@ struct WordedLines: View {
                 .accessibilityIdentifier("\(id).\(place)")
             }
         }
+    }
+}
+
+/// The commitment's chosen facts nobody decided (milestone 9, C3), after its written lines and left
+/// out of them: each as its label above what was chosen, by code and never by the on-device model,
+/// and under them that it was chosen for the person. The release's signature covers which they are.
+/// In a commitment of several lines (a basket), a fact of one is under that line's own first words.
+struct UndecidedRows: View {
+    @Environment(\.scenePhase) private var phase
+    let commitment: Commitment
+    let places: [Int]
+    let hidden: Bool
+
+    var body: some View {
+        Section {
+            ForEach(Array(places.enumerated()), id: \.offset) { row, place in
+                let fact = commitment.facts[place]
+                VStack(alignment: .leading, spacing: 2) {
+                    if hidden, phase != .active {
+                        Text("Hidden")
+                    } else {
+                        Text(verbatim: [line(of: place), fact.label].compactMap(\.self).joined(separator: ": "))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Text(verbatim: Rendering().value(fact))
+                    }
+                    Text("chosen for you", comment: "Under a row of the release sheet: something the person's agent chose where nothing the person said or wrote decides it, so they approve knowing it.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("release.undecided.\(row)")
+            }
+        }
+    }
+
+    /// The words that name the line a fact is in, when the commitment holds several: its first
+    /// fact's, as the site orders them. Nil for the one line, and for that fact itself.
+    private func line(of place: Int) -> String? {
+        let facts = commitment.facts
+        guard let group = facts[place].group, Set(facts.compactMap(\.group)).count > 1, let first = facts.firstIndex(where: { $0.group == group }), first != place else { return nil }
+        return Rendering().value(facts[first])
     }
 }
 

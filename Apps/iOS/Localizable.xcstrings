@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "chosen for you" : {
+      "comment" : "Under a row of the release sheet: something the person's agent chose where nothing the person said or wrote decides it, so they approve knowing it."
+    },
     "“%@”" : {
       "comment" : "A note the task used, in its own words.\nThe task's words, quoted."
     },

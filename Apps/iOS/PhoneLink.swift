@@ -567,8 +567,9 @@ final class PhoneLink {
         // The sheet shows the commitment's facts before Face ID, and the release signs them: any
         // commitment whose facts each show in words can be shown, in the model's checked words
         // or as "label: value" lines (milestone 9, C2; `Commitment.isShowable` reads facts, no
-        // kind); one with none, or with a fact the person couldn't see, names nothing to approve.
-        guard ask.commitment.isShowable else { return "the ask names no facts this iPhone can show" }
+        // kind); one with none, or with a fact the person couldn't see, names nothing to approve. Nor
+        // does one that marks a fact it doesn't hold as chosen for the person (C3).
+        guard ask.isShowable else { return "the ask names no facts this iPhone can show" }
         guard let directory = vault.state?.directory else { return "this iPhone's vault can't be read" }
         // The person's own content (milestone 8, C5): what the commitment makes, signed with it
         // since dialect 5, and only from a headache journal this iPhone gives.
@@ -1212,7 +1213,8 @@ final class PhoneLink {
         guard content.map(\.kind).sorted() == kinds else { throw ContentNotReady() }
         let approvedAt = ReleaseProof.truncated(Date())
         let message = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
-                                           fromDefault: ask.fromDefault, commitment: ask.commitment, notHeld: ask.notHeld ?? [], approvedAt: approvedAt)
+                                           fromDefault: ask.fromDefault, commitment: ask.commitment, notHeld: ask.notHeld ?? [],
+                                           undecided: ask.undecided ?? [], approvedAt: approvedAt)
         let signature = try keychain.signRelease(message, pairing: mac.pairing, context: context)
         try await desk.release(ask.request, profile: ask.profile, fromDefault: ask.fromDefault, approvedAt: approvedAt, signature: signature, values: values,
                                content: content)

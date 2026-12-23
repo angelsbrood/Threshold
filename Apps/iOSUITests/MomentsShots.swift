@@ -297,6 +297,34 @@ final class MomentsShots: XCTestCase {
         shoot("27-release-repair-row", app)
     }
 
+    /// What the agent chose where nothing decided it (milestone 9, C3): a booking whose time the ask
+    /// left open. The written lines leave it out, and it has a row of its own with the mark.
+    func test27ReleaseUndecided() {
+        let app = launch(.linked, extra: household)
+        toRelease("Make a booking next week, you decide when, question, checkout", in: app)
+        XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
+        shoot("27-release-undecided", app)
+        let row = app.descendants(matching: .any).matching(identifier: "release.undecided.0").firstMatch
+        XCTAssert(reveal(row, in: app, seconds: 30), "the row of what nobody decided")
+        XCTAssert(row.label.hasPrefix("When") && row.label.contains("chosen for you"), "its label, its value and the mark under it")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "release.undecided.1").firstMatch.exists, "one row, for the one fact")
+        let lines = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'release.line.'"))
+        XCTAssert(lines.count > 0 && !lines.allElementsBoundByIndex.contains { $0.label.contains("When") }, "the written lines leave it out")
+        shoot("27-release-undecided-row", app)
+    }
+
+    /// The same in a basket of two lines: each marked fact under its own item's name.
+    func test27ReleaseUndecidedLines() {
+        let app = launch(.linked, extra: household)
+        toRelease("Order the shirt and the bag, you decide the rest, question, checkout", in: app)
+        XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
+        for (place, words) in ["Plain white t-shirt: Size", "Canvas tote bag: Quantity"].enumerated() {
+            let row = app.descendants(matching: .any).matching(identifier: "release.undecided.\(place)").firstMatch
+            XCTAssert(reveal(row, in: app, seconds: 30) && row.label.hasPrefix(words) && row.label.contains("chosen for you"), "its item, its label and the mark")
+        }
+        shoot("27-release-undecided-lines", app)
+    }
+
     /// An answer's card (milestone 7, B4): what it found, the site's own rows, and nothing
     /// released.
     func test34CardAnswer() {

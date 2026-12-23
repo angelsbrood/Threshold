@@ -715,6 +715,21 @@ final class Fixture {
         text.contains(" repair") ? [DecidedFact("Issue", .equal, [.text("Cracked glass")], source: .ask), DecidedFact("Wait for it", .equal, [.yesNo(true)], source: .ask)] : []
     }
 
+    /// The places in `commitment` of what nobody decided, for the asks that say so (milestone 9, C3):
+    /// "you decide" leaves a booking its time, and the shop's second line its count.
+    nonisolated static func undecided(for text: String, in commitment: Commitment) -> [Int] {
+        guard text.contains("you decide") else { return [] }
+        return commitment.facts.indices.filter { place in
+            let fact = commitment.facts[place]
+            guard fact.origin != .site else { return false }
+            switch fact.value {
+            case .window, .time, .option: return true
+            case .count(let count): return count > 1
+            default: return false
+            }
+        }
+    }
+
     nonisolated static let clinicSignIn = Commitment(facts: [
         Fact("Site", .party("Ferrowyn Clinic"), origin: .site),
         Fact("On this task", .text("a reason, a doctor and a time"), origin: .site),
@@ -809,7 +824,7 @@ final class Fixture {
         // in the commitment (milestone 9, A1).
         let ask = {
             try await run.ask(endpoint: endpoint.url, fields: fields, choice: choice, fromDefault: fromDefault, commitment: endpoint.commitment,
-                              notHeld: notHeld(for: text))
+                              notHeld: notHeld(for: text), undecided: undecided(for: text, in: endpoint.commitment))
         }
         if withdraws {
             // Not awaited: the runner returns, and the desk withdraws what it left open.
@@ -824,7 +839,8 @@ final class Fixture {
             await run.cleared(answer.ask.request, held: .milliseconds(300))
             let release = Footprint.Release(endpoint: answer.ask.endpoint, profile: answer.profile, fields: answer.ask.fields,
                                             fromDefault: answer.fromDefault, commitment: answer.ask.commitment, approvedAt: answer.approvedAt, faceID: true,
-                                            content: answer.ask.commitment.makes, notHeld: answer.ask.notHeld)
+                                            content: answer.ask.commitment.makes, notHeld: answer.ask.notHeld,
+                                            undecided: answer.ask.undecided)
             await run.update(footprint: footprint(brief(for: text), draw: draw, releases: [release], checksPassed: true))
             await run.update(.completed, result: "1000")
         } catch is CancellationError {
