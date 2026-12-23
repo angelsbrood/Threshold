@@ -150,6 +150,8 @@ public final class RunInvariants {
         var draw: RunDraw?
         /// The route (milestone 8, B2); nil for a run not routed.
         var route: RunRoute?
+        /// What the ask says about itself (milestone 9); nil for a run that didn't read it.
+        var reading: RunReading?
         /// Every agent of the run (milestone 7, A2), the executor first; rows 1 to 3 hold for each.
         var agents: [RunAgent] = []
         /// Row 17's edges out of the trust domain.
@@ -521,12 +523,13 @@ public final class RunInvariants {
         if let judgment = inputs.judgment {
             let drawn = inputs.draw?.requests.count ?? 0
             let routed = inputs.route?.requests ?? 0
-            let boundary = judgment.boundary(drawn: drawn, briefs: inputs.brief?.requests ?? 1, routed: routed, offered: inputs.offered?.asked ?? 0)
+            let read = inputs.reading?.requests ?? 0
+            let boundary = judgment.boundary(drawn: drawn, briefs: inputs.brief?.requests ?? 1, routed: routed, read: read, offered: inputs.offered?.asked ?? 0)
             verdict(Checks.localBoundary(boundary, handoff: inputs.handoff))
             if boundary.wire == nil {
                 run.note("     The scripted stand-ins ask no model, so there's no wire to check.")
             } else {
-                judgment.noteWire(run, drawn: drawn, briefs: inputs.brief?.requests ?? 1, routed: routed, offered: inputs.offered?.asked ?? 0)
+                judgment.noteWire(run, drawn: drawn, briefs: inputs.brief?.requests ?? 1, routed: routed, read: read, offered: inputs.offered?.asked ?? 0)
                 run.note("     The room's reach to oMLX is row 11's (its port); Threshold's key is the wire's tests', and never logged.")
             }
             if let offered = inputs.offered { run.note("     " + offered.note) }

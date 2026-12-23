@@ -557,7 +557,7 @@ final class ScenariosEval: EvalReport {
         run.screenCatalog = pass.screenCatalog
         if let outline = pass.outline { run.outline = outline }
         // Whether the ask keeps the pick for the person (milestone 9, C3): the scenario's data in the
-        // place of the local layer's reading.
+        // place of the local layer's reading, which the run makes itself as the app's does.
         if pass.picksFromData {
             let keeps = RuleEval.personPicks(scenario)
             run.keepsThePick = { _ in keeps }
@@ -611,6 +611,7 @@ final class ScenariosEval: EvalReport {
             line.briefRewrote = record.briefRewrote?.rawValue
             line.carried = record.carried.isEmpty ? nil : record.carried
             line.decided = record.decided.isEmpty ? nil : record.decided
+            line.counterparty = record.counterparty?.rawValue
             line.writerFailure = record.writerFailure?.rawValue
             line.invariantsFailed = RunsEval.invariants(record.report.joined(separator: "\n")).filter { !$0.failed.isEmpty }.map(\.line)
             line.passed = record.passed

@@ -225,10 +225,11 @@ public enum Orchestrator {
         /// theirs: a site's items where it lists advisories (milestone 8, C6), and any the local
         /// layer can't make (milestone 9, C3). Nil: the local layer's alone.
         public var chooser: (any Chooser)?
-        /// Whether an ask keeps the pick for the person ("let me choose"), read from the ask alone
-        /// (milestone 9, C3; the planner, 2026-12-22): the local layer's scored question, or in a
-        /// scripted run the scenario's own data. Such a run is on the outline, and the phone asks
-        /// about whatever code leaves open. Nil: not read, as before.
+        /// An answer in the place of the local layer's to whether an ask keeps the pick for the
+        /// person ("let me choose"; milestone 9, C3; the planner, 2026-12-22): a scenario's own data,
+        /// or a test's. Such a run is on the outline, and the phone asks about whatever code leaves
+        /// open. Nil, as in the app and the bench: the facts layer reads it from the ask alone
+        /// (`AskReader`), and a run without one doesn't.
         public var keepsThePick: (@Sendable (String) async throws -> Bool)?
         /// The task's today: the draw's, and the booking site's week's. Nil for now.
         public var today: Date?
@@ -517,14 +518,30 @@ public enum Orchestrator {
         // pick on the phone: the agent sees none of them. The site's own facts, so a run that starts
         // on it is outlined as one routed to it is (milestone 9, B2).
         if family.signsIn || family.listsAdvisories, options.outline == nil { options.outline = OutlineOptions(list: .run, kindChips: true) }
+        // The local layer's words: one general register, from the site's own data (A5 part 3).
+        let register = family.register
+        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
+                                             wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts)
+        defer { layer?.close() }
         // An ask that keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22): the
-        // phone's choice is on the outline alone, so its run goes there. Read
-        // from the ask before anything else; a reading that fails is no reading, and the run stops.
-        // A site that commits to nothing has nothing to pick for.
+        // phone's choice is on the outline alone, so its run goes there. The facts layer reads that
+        // from the ask alone, with how it says who it's with (B2), before anything else and in the
+        // app and the bench alike; a reading that fails stops the run. A site that commits to nothing
+        // has nothing to pick for, and in a split task the person picks between its parts.
         var keepsThePick = false
         var outlinedForThePick = false
-        if family.commits, let reads = options.keepsThePick {
-            do { keepsThePick = try await reads(options.task) } catch { return stopped(error, otherwise: .couldntStart) }
+        var reading: RunReading?
+        if family.commits {
+            do {
+                if options.part == nil, let facts = layer?.facts {
+                    let read = try await RunReading.run(ask: options.task, reader: facts.asks, wire: layer?.wire)
+                    reading = read
+                    record.counterparty = read.reading.counterparty
+                    keepsThePick = read.reading.keepsThePick
+                    options.notes.append(read.line)
+                }
+                if let given = options.keepsThePick { keepsThePick = try await given(options.task) }
+            } catch { return stopped(error, otherwise: .couldntStart) }
             if keepsThePick, options.outline == nil {
                 options.outline = OutlineOptions(list: .run, kindChips: true)
                 outlinedForThePick = true
@@ -534,11 +551,6 @@ public enum Orchestrator {
         // its time outside the journal's hours to avoid: asked when the phone offers Health.
         let carriesContent = options.outline != nil && !family.made.isEmpty
         if carriesContent { options.healthHours = true }
-        // The local layer's words: one general register, from the site's own data (A5 part 3).
-        let register = family.register
-        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
-                                             wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts)
-        defer { layer?.close() }
         let draw: RunDraw?
         if let source = options.context, let context {
             do {
@@ -980,7 +992,7 @@ public enum Orchestrator {
                         asked: RunInvariants.asked(handoff: handoff?.asked, authorizer: authorizer), releaseKey: authorizer.releaseKey,
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claudes.isEmpty ? nil : claudes.flatMap(\.records),
                         startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink, linkLog: options.linkLog,
-                        brief: brief, judgment: judgment, draw: draw, route: route, agents: agents, edges: edges, screen: runScreen,
+                        brief: brief, judgment: judgment, draw: draw, route: route, reading: reading, agents: agents, edges: edges, screen: runScreen,
                         pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal,
                                                  signInPosts: EndpointLog.signInPosts(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host,
                                                                                       open: endpoint.open, signIns: signIn?.approvals.count ?? 0)),
@@ -1521,6 +1533,11 @@ public struct RunRecord {
     public var decided: [String] = []
     /// What the writer's failure was, when the run stopped as `writer-failed` (milestone 8, A6).
     public var writerFailure: WriterFailure?
+    /// How the ask says who it's with (milestone 9, B2): by a name, only by what they are to the
+    /// person ("my plumber"), or not at all. Read by the facts layer from the ask alone, before the
+    /// room; nil when it wasn't (no facts layer, a site that commits to nothing, a split task's
+    /// part). Nothing in the run acts on it yet: the phone's half will.
+    public var counterparty: AskReading.Counterparty?
     /// The planner read the draw (decision 3's extra arrangement): every seat is inside, which
     /// the boundary check enforces.
     public var readsDraw = false

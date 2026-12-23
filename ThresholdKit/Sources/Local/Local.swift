@@ -243,25 +243,29 @@ extension Judge {
 
 /// The brief from what may cross, and the rule at the signal (milestone 9, B2 and B3,
 /// `BriefFix.facts`): who writes the decided facts, who picks among the routed site's own options
-/// for a choice the ask names in other words (B1, `SiteChoices`), who judges which are needed, and
-/// who pairs them with what the site holds.
+/// for a choice the ask names in other words (B1, `SiteChoices`), who judges which are needed, who
+/// pairs them with what the site holds, and who reads what the ask says about itself, before any of
+/// them (`AskReader`).
 public struct FactsLayer: Sendable {
     public let decided: any DecidedWriter
     public let chooser: any OptionChooser
     public let needs: any FactNeeds
     public let pairer: any Pairer
+    public let asks: any AskReader
 
-    public init(decided: any DecidedWriter, chooser: any OptionChooser = ScriptedOptionChooser(), needs: any FactNeeds, pairer: any Pairer) {
+    public init(decided: any DecidedWriter, chooser: any OptionChooser = ScriptedOptionChooser(), needs: any FactNeeds, pairer: any Pairer,
+                asks: any AskReader = ScriptedAskReader()) {
         self.decided = decided
         self.chooser = chooser
         self.needs = needs
         self.pairer = pairer
+        self.asks = asks
     }
 
     /// The stand-ins: `decided`'s fixtures by ask, the option sharing the most of the ask's
-    /// words, every fact needed, pairs by label.
-    public static func scripted(_ decided: ScriptedDecidedWriter = ScriptedDecidedWriter()) -> FactsLayer {
-        FactsLayer(decided: decided, chooser: ScriptedOptionChooser(), needs: ScriptedFactNeeds(), pairer: ScriptedPairer())
+    /// words, every fact needed, pairs by label, and the asks `asks` is told of.
+    public static func scripted(_ decided: ScriptedDecidedWriter = ScriptedDecidedWriter(), asks: ScriptedAskReader = ScriptedAskReader()) -> FactsLayer {
+        FactsLayer(decided: decided, chooser: ScriptedOptionChooser(), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), asks: asks)
     }
 
     public var name: String { "facts: \(decided.name) writes, \(needs.name) judges the needs, code writes" }
@@ -320,7 +324,8 @@ public struct LocalLayer: Sendable {
                           drawer: OMLXDrawer(models: models, key: key, wire: wire, register: register, site: site), wire: wire, fixes: models.fixes,
                           facts: models.fixes.brief.contains(.facts)
                               ? FactsLayer(decided: OMLXDecidedWriter(models: models, key: key, wire: wire), chooser: OMLXOptionChooser(models: models, key: key, wire: wire),
-                                           needs: OMLXFactNeeds(models: models, key: key, wire: wire), pairer: OMLXPairer(models: models, key: key, wire: wire))
+                                           needs: OMLXFactNeeds(models: models, key: key, wire: wire), pairer: OMLXPairer(models: models, key: key, wire: wire),
+                                           asks: OMLXAskReader(models: models, key: key, wire: wire))
                               : nil)
     }
 

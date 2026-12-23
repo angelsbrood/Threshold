@@ -54,6 +54,9 @@ public struct ScenarioLine: Codable, Sendable {
     /// What the calendar answered, by its outcome's kind; nil when no phone offered one, as for a
     /// person who says "not now".
     public var calendarAnswer: String? = nil
+    /// How the ask was read to say who it's with (milestone 9, B2: `AskReading.Counterparty`'s raw
+    /// value); nil when it wasn't read, and in a line from before.
+    public var counterparty: String? = nil
     /// The writer's failure by class, when it failed: "missing-count" or "other" (milestone 8, A6).
     public var writerFailure: String? = nil
     /// The invariants whose checks failed, each by its line.
