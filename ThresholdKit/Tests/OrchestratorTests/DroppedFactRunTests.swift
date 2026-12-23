@@ -126,6 +126,38 @@ struct DroppedFactRunTests {
         }
     }
 
+    /// Reads a name in other words as any of the site's, as the local layer does "my dentist" and a
+    /// stranger who is one.
+    struct Trusting: Pairer {
+        let name = "trusting"
+        func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] { try await ScriptedPairer().pair(decided, held: held) }
+        func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] { pairs.map { _ in 0.9 } }
+        func named(_ decided: [DecidedFact], items: [String]) async throws -> [[Double]] { decided.map { _ in items.map { _ in 1 / Double(items.count) } + [0] } }
+    }
+
+    @Test("Orchestrator: a dentist the ask names only by what they are to the person is marked in the approval, the stranger of nearly the same name as well as the right one; read any other way, they aren't")
+    func orchestratorMarksWhoARoleNames() async throws {
+        let file = try RunOfferedTests.clinic("ferncroft-dental")
+        let task = "Can you book me a check-up at my dentist?"
+        let written = [WrittenFact(label: "Service", relation: .equal, type: .text, value: "check-up"), WrittenFact(label: "Where", relation: .equal, type: .party, value: "my dentist")]
+        for (item, asks) in [(0, ScriptedAskReader(roles: [task])), (1, ScriptedAskReader(roles: [task])), (1, ScriptedAskReader())] {
+            let dentist = file.site.items[item]
+            let target = KitTarget(item: dentist.id, service: dentist.services?.first?.id)
+            let family = try GroundFamily.kit(file.site, expect: file.site.expected(target, on: file.calendar), on: file.calendar), noting = Noting()
+            let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: noting) { options in
+                (options.ground, options.family, options.task) = (Ground.standard.adding(family), family.name, task)
+                options.today = file.calendar.today
+                options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "book a check-up", facts: written)]), needs: ScriptedFactNeeds(),
+                                           pairer: Trusting(), asks: asks)
+            }
+            defer { try? FileManager.default.removeItem(at: out) }
+            let marked = record.counterparty == .role
+            #expect(noting.undecided == [marked ? ["When", "Where"] : ["When"]], "\(dentist.name): \(noting.undecided)")
+            #expect(report.contains(marked ? "marked on the sheet: \"When\", \"Where\"" : "marked on the sheet: \"When\"") && report.contains("sheet: \"When\", ") == marked, "the report names it by label")
+            guard case .completed? = record.endState else { Issue.record("\(String(describing: record.endState))\n\(report)"); continue }
+        }
+    }
+
     @Test("Orchestrator: a size the site offers in the person's own words, with another in the basket, stops the run at the signal by code, before the phone is asked")
     func orchestratorStopsWhereTheSiteOffersTheDecidedWords() async throws {
         var shop = try GroundKitTests.original("shop")

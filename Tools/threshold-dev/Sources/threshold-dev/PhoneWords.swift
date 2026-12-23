@@ -173,7 +173,7 @@ enum DevelopmentCommitments {
                     guard let signalled = run.signalled else { continue }
                     // Through A2's converter, as a run's signal reaches the phone.
                     let commitment = ThresholdSignal(kit: signalled, site: file.site).commitment
-                    let undecided = Undecided.places(in: commitment.facts, pairs: [], decided: [], spec: file.site, calendar: KitCalendar(today: today, timeZone: TimeZone(identifier: "UTC")!))
+                    let undecided = Undecided.places(in: commitment.facts, pairs: [], decided: [], byRole: true, spec: file.site, calendar: KitCalendar(today: today, timeZone: TimeZone(identifier: "UTC")!))
                     items.append(Item(name: ask.id, site: file.site, commitment: commitment, undecided: undecided, today: today))
                     if firstPerSite { break }
                 }

@@ -313,6 +313,19 @@ final class MomentsShots: XCTestCase {
         shoot("27-release-undecided-row", app)
     }
 
+    /// Who it's with, where the ask says that only by a role (B2): the name the site set has a row of
+    /// its own with the mark. A mark the phone refuses would show no sheet at all.
+    func test27ReleaseByRole() {
+        let app = launch(.linked, extra: household)
+        toRelease("Make a booking with my dentist, question, checkout", in: app)
+        XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
+        let row = app.descendants(matching: .any).matching(identifier: "release.undecided.0").firstMatch
+        XCTAssert(reveal(row, in: app, seconds: 30), "the row of who it's with")
+        XCTAssert(row.label.hasPrefix("Where") && row.label.contains("chosen for you"), "its label, its name and the mark under it")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "release.undecided.1").firstMatch.exists, "one row, for the one name")
+        shoot("27-release-by-role-row", app)
+    }
+
     /// The same in a basket of two lines: each marked fact under its own item's name.
     func test27ReleaseUndecidedLines() {
         let app = launch(.linked, extra: household)

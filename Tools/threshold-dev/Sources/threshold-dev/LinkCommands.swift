@@ -520,7 +520,7 @@ enum AskOnce {
             Fact("Service", .text("Gentle back massage"), origin: .chosen, group: 1),
             Fact("When", tomorrow(17, 30, minutes: 60), origin: .chosen),
             Fact("Where", .party("Linden Clinic"), origin: .site),
-        ]), undecided: [1]))
+        ]), undecided: [1, 2]))
     }
 
     nonisolated static var message: Named {

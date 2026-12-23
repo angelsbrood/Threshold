@@ -952,10 +952,11 @@ public enum Orchestrator {
                 // match by meaning (milestone 9; the planner, 2026-12-23).
                 if let kit = endpoint.kit { judgment?.readsOffers = { SiteAnswers(spec: kit.spec, calendar: kit.calendar).offers(in: $0) } }
                 // What nobody decided, for the sheet's marks (milestone 9, C3): from the site's own
-                // record, whatever kind of site it is, and never what the person picked on the phone.
+                // record, whatever kind of site it is, and never what the person picked on the phone. An
+                // ask that says who it's with only by a role has that name marked too (B2).
                 if let kit = endpoint.kit {
-                    judgment?.findsUndecided = { [showtimes] pairs, decided, held in
-                        Undecided.places(in: held, pairs: pairs, decided: decided, picked: showtimes?.pickedFacts(in: held) ?? [], spec: kit.spec, calendar: kit.calendar)
+                    judgment?.findsUndecided = { [showtimes, byRole = record.counterparty == .role] pairs, decided, held in
+                        Undecided.places(in: held, pairs: pairs, decided: decided, picked: showtimes?.pickedFacts(in: held) ?? [], byRole: byRole, spec: kit.spec, calendar: kit.calendar)
                     }
                 }
                 // On a site that commits to nothing, the page it stops on is held to what was asked
@@ -1550,9 +1551,10 @@ public struct RunRecord {
     /// How the ask says who it's with (milestone 9, B2): by a name, only by what they are to the
     /// person ("my plumber"), or not at all. Read by the facts layer from the ask alone, before the
     /// room; nil when it wasn't (no facts layer, a site that commits to nothing, a split task's
-    /// part). Nothing in the run acts on it yet: the phone's half will. By a role, a note settles who
-    /// it is with no question only when its whole name is one the site's records hold, exactly once,
-    /// and the sheet marks it as from the person's notes; anything else asks (the planner, 2026-12-23).
+    /// part). By a role, the phone's sheet marks whoever the commitment is with (`Undecided`), but
+    /// for one the person picked. Still to come: the question on a site that lists several, and a
+    /// note whose whole name is one the site's records hold, exactly once, settling it with a mark
+    /// of its own (the planner, 2026-12-23).
     public var counterparty: AskReading.Counterparty?
     /// On a site that commits to nothing, how each page the run stopped on was read to answer what
     /// was asked (milestone 9, B4), in order: a second after the loop went back. Empty on any other.

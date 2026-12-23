@@ -716,12 +716,13 @@ final class Fixture {
     }
 
     /// The places in `commitment` of what nobody decided, for the asks that say so (milestone 9, C3):
-    /// "you decide" leaves a booking its time, and the shop's second line its count.
+    /// "you decide" leaves a booking its time, and the shop's second line its count; "my dentist"
+    /// leaves who it's with to a role (B2).
     nonisolated static func undecided(for text: String, in commitment: Commitment) -> [Int] {
-        guard text.contains("you decide") else { return [] }
-        return commitment.facts.indices.filter { place in
+        commitment.facts.indices.filter { place in
             let fact = commitment.facts[place]
-            guard fact.origin != .site else { return false }
+            if fact.value.type == .party { return text.contains("my dentist") }
+            guard text.contains("you decide"), fact.origin != .site else { return false }
             switch fact.value {
             case .window, .time, .option: return true
             case .count(let count): return count > 1

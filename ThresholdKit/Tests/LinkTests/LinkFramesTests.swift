@@ -174,6 +174,10 @@ struct LinkFramesTests {
         #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: Data(Self.body(ask([])).utf8)).undecided == nil)
         // A place the commitment doesn't have, one before the first, a fact the site set, twice, out of order.
         for places in [[5], [-1], [4], [1, 1], [2, 1]] { #expect(!ask(places).isShowable, "\(places)") }
+        // Who it's with is the one the site may have set: the ask can leave it to a role (B2).
+        let booking = Commitment(facts: [Fact("When", .date(CalendarDay(year: 2026, month: 12, day: 28)!), origin: .chosen), Fact("Where", .party("Linden Clinic"), origin: .site),
+                                         Fact("Total", .money(Money(minorUnits: 4000, currency: "USD")), origin: .site)])
+        #expect(booking.canMark([0, 1]) && booking.canMark([1]) && !booking.canMark([2]) && !booking.canMark([1, 2]))
     }
 
     /// Milestone 9, A1's proof: a commitment of facts alone, with labels no test has seen and

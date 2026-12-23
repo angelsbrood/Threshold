@@ -22,11 +22,26 @@ public enum Undecided {
     /// decides them. Never marked: what the person picked on the phone (`picked`), a count of 1,
     /// what the site set, and what its record takes from the item, itself or the action: the rule
     /// already holds the item to a decided fact.
-    public static func places(in held: [Fact], pairs: [RuleCheck.Pair], decided: [DecidedFact], picked: Set<Int> = [], spec: KitSpec, calendar: KitCalendar) -> [Int] {
+    ///
+    /// But for one: `byRole`, the ask says who it's with only by what they are to the person ("my
+    /// plumber"; B2, the planner, 2026-12-22). The rule can't tell theirs from a stranger who is one
+    /// too, so whoever the record names is marked, whether the agent picked them or the site is
+    /// theirs alone, unless the person picked them or their own words name them, equal by code.
+    public static func places(in held: [Fact], pairs: [RuleCheck.Pair], decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = false,
+                              spec: KitSpec, calendar: KitCalendar) -> [Int] {
         let pairs = pairs.filter { $0.held != nil && $0.stands && decided.indices.contains($0.decided) && decided[$0.decided].source != .act }
         let record = SiteAnswers(spec: spec, calendar: calendar)
         // What the record takes from the item, the site or the action, which are no answer of a form.
         let given = Set(spec.commitment.filter { !$0.sources.isEmpty && $0.sources.allSatisfy(SiteAnswers.isGiven) }.compactMap(\.label))
+
+        // Who a commitment is with: the party its record takes from the item or the site.
+        let whom = byRole ? given.intersection(spec.commitment.filter { $0.held == .party }.compactMap(\.label)) : []
+
+        /// Whether the ask leaves the party at `place` to a role.
+        func isUnnamed(_ place: Int) -> Bool {
+            whom.contains(held[place].label) && held[place].value.type == .party && !picked.contains(place)
+                && !pairs.contains { $0.held == place && !$0.excludes && $0.outcome == .holds && decided[$0.decided].source == .ask }
+        }
 
         /// Whether `answer`, the facts one answer puts in the record, is left open by what was decided
         /// about, and picked for, the facts at `places` it stands in for.
@@ -45,6 +60,7 @@ public enum Undecided {
 
         return held.indices.filter { place in
             let fact = held[place]
+            if isUnnamed(place) { return true }
             guard fact.origin == .chosen || fact.origin == .entered, !given.contains(fact.label), !picked.contains(place), fact.value != .count(1) else { return false }
             let beside = record.beside(place, in: held)
             guard let answers = record.choices(for: beside.map { held[$0] }).first(where: { $0.contains { $0.contains { $0.label == fact.label } } }) else {

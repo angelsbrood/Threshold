@@ -1,5 +1,6 @@
 import Bench
 import Facts
+import Fields
 import Foundation
 import Local
 @testable import MockKit
@@ -20,13 +21,13 @@ struct UndecidedTests {
     }
 
     /// The marked facts' labels, with `decided` each paired with the fact of its label.
-    static func marked(_ held: [Fact], _ decided: [DecidedFact], picked: Set<Int> = [], same: Double? = 0.9, _ site: KitSite) -> [String] {
+    static func marked(_ held: [Fact], _ decided: [DecidedFact], picked: Set<Int> = [], same: Double? = 0.9, byRole: Bool = false, _ site: KitSite) -> [String] {
         let pairs = decided.enumerated().map { index, fact -> RuleCheck.Pair in
             guard let place = held.firstIndex(where: { $0.label == fact.label }) else { return RuleCheck.Pair(decided: index, held: nil, outcome: nil, needed: true) }
             let outcome = Rule.check(fact, against: held[place].value)
             return RuleCheck.Pair(decided: index, held: place, outcome: outcome, same: outcome == .textDiffers ? same : nil, needed: true, excludes: fact.relation == .noneOf)
         }
-        return Undecided.places(in: held, pairs: pairs, decided: decided, picked: picked, spec: site.spec, calendar: site.calendar).map { held[$0].label }
+        return Undecided.places(in: held, pairs: pairs, decided: decided, picked: picked, byRole: byRole, spec: site.spec, calendar: site.calendar).map { held[$0].label }
     }
 
     static func ask(_ label: String, _ relation: DecidedFact.Relation = .equal, _ values: DecidedFact.Value..., source: DecidedFact.Source = .ask) -> DecidedFact {
@@ -250,6 +251,48 @@ struct UndecidedTests {
             #expect(given.isDisjoint(with: Self.marked(held, [], site)), "\(file.site.host)")
         }
         #expect(several > 10 && typed > 10, "\(several) choices, \(typed) typed")
+    }
+
+    // MARK: - Who it's with, said only by a role
+
+    @Test("Where the ask says who it's with only by a role, whoever the site's record names is marked, on every site whose record names someone, and nothing else is; the phone can show each mark")
+    func byRole() throws {
+        var lists = 0, alone = 0, nobody = 0
+        for file in Self.files where !file.site.commitment.isEmpty {
+            let site = try PickedFactsTests.site(file.site).site
+            let whom = site.spec.commitment.filter { $0.held == .party }
+            #expect(whom.count <= 1, "\(file.site.host)")
+            // The last item: the agent may pick any of them.
+            var chosen = Record.Chosen()
+            chosen.item = try #require(site.spec.items.last)
+            let held = Record(spec: site.spec, calendar: site.calendar).facts(chosen)
+            let plain = Self.marked(held, [], site), marked = Self.marked(held, [], byRole: true, site)
+            guard let label = whom.first?.label else {
+                nobody += 1
+                #expect(marked == plain, "\(file.site.host)")
+                continue
+            }
+            if whom[0].from == "item.name", site.spec.items.count > 1 { lists += 1 } else { alone += 1 }
+            #expect(!plain.contains(label), "\(file.site.host)")
+            #expect(marked.filter { $0 != label } == plain && marked.filter { $0 == label }.count == 1, "\(file.site.host)")
+            let places = Undecided.places(in: held, pairs: [], decided: [], byRole: true, spec: site.spec, calendar: site.calendar)
+            #expect(Commitment(facts: held).canMark(places), "\(file.site.host)")
+        }
+        #expect(lists > 30 && alone > 60 && nobody > 60, "\(lists) list people or places, \(alone) are one, \(nobody) name nobody")
+    }
+
+    @Test("A role's name is settled by the person's pick or by their own words when they are that name, never by the judgment that a role fits it, a note, or another party's name")
+    func settledByRole() throws {
+        let (held, site, _) = try Self.appointment("ferncroft-dental", at: "12:00")
+        let label = "Where", place = try #require(held.firstIndex { $0.label == label })
+        func marks(_ decided: [DecidedFact], picked: Set<Int> = []) -> Bool { Self.marked(held, decided, picked: picked, byRole: true, site).contains(label) }
+        #expect(marks([]) && !marks([], picked: [place]))
+        #expect(marks([Self.ask(label, .equal, .held(.party("my dentist")))]), "judged to fit, and a stranger would be too")
+        #expect(!marks([Self.ask(label, .equal, .held(held[place].value))]))
+        #expect(marks([Self.ask(label, .equal, .held(held[place].value), source: .entry(UUID()))]))
+        #expect(marks([Self.ask(label, .equal, .held(held[place].value), source: .routed)]))
+        #expect(marks([Self.ask(label, .noneOf, .held(.party("Ferncraft Dental")))]), "ruling another out names nobody")
+        #expect(marks([Self.ask("Service", .equal, .held(held[0].value))]))
     }
 
     @Test("A pair that doesn't stand decides nothing, and an action that needs no answer is never marked")
