@@ -41,8 +41,9 @@ public struct OutlineOptions: Sendable, Equatable {
         self.keepJudged = keepJudged
     }
 
-    /// The list a run's labels are read against, for the brief it sent its agent.
-    public func wordList(brief: String) -> WordList { list == .a ? .interface : .run(brief: brief) }
+    /// The list a run's labels are read against, for the brief it sent its agent, without the words
+    /// `keepingOff` names.
+    public func wordList(brief: String, keepingOff: Set<String>) -> WordList { list == .a ? .interface : .run(brief: brief, without: keepingOff) }
 }
 
 /// The outline's canaries (DESIGN-Outline, section 9): made-up words with no digit and no address
@@ -93,6 +94,8 @@ public final class RunOutline {
     /// planted in a copy of the requests, it must be caught. Kept by hash, never sent or written.
     public private(set) var control: String?
     public private(set) var closed = false
+    /// How many words of the brief its list leaves off (`RunBrief.offTheOutline`).
+    public private(set) var keptOff = 0
 
     init(options: OutlineOptions, list: WordList, screen: OutlineScreen, page: any OutlinePage, host: String, policy: EgressPolicy, canaries: [String],
          lifted: String, opened: Duration) {
@@ -111,17 +114,21 @@ public final class RunOutline {
     /// Lifts the room's lockdown, attaches the pipe and opens the site's first page with
     /// `Page.navigate`: the address bar is never used, and the brief names no address.
     /// With `deciders`, the handlers run at every step (C3); without, none does, as in C2.
-    /// `brief`: the brief as sent to the agent, whose words the run's list admits (C3).
-    public static func start(_ options: OutlineOptions, brief: String, room: any RunRoom, host: String, start: String, policy: EgressPolicy, canaries: [String],
+    /// `brief`: the brief as sent to the agent, whose words the run's list admits (C3), but those
+    /// `keepingOff` names (`RunBrief.offTheOutline`).
+    public static func start(_ options: OutlineOptions, brief: String, keepingOff: Set<String>, room: any RunRoom, host: String, start: String, policy: EgressPolicy, canaries: [String],
                              deciders: OutlineHandlers.Deciders? = nil, signInOrigin: String? = nil) async throws -> RunOutline {
         let began = ContinuousClock.now
-        let list = options.wordList(brief: brief)
+        let list = options.wordList(brief: brief, keepingOff: keepingOff)
+        let keptOff = options.wordList(brief: brief, keepingOff: []).words.count - list.words.count
         let lifted = try await room.liftLockdown(timeout: .seconds(10))
         let page = try await room.openOutlinePage(url: start)
         let screen = OutlineScreen(site: page, list: list, origin: "http://\(host)", kindChips: options.kindChips)
         if let deciders { screen.handlers = OutlineHandlers(list: list, signInOrigin: signInOrigin, deciders: deciders) }
-        return RunOutline(options: options, list: list, screen: screen, page: page, host: host, policy: policy, canaries: canaries, lifted: lifted,
-                          opened: began.duration(to: .now))
+        let outline = RunOutline(options: options, list: list, screen: screen, page: page, host: host, policy: policy, canaries: canaries, lifted: lifted,
+                                 opened: began.duration(to: .now))
+        outline.keptOff = keptOff
+        return outline
     }
 
     /// The provider's instructions on an outlined site: the standard words and the outline's three
@@ -160,6 +167,9 @@ public final class RunOutline {
     }
 
     public func report(_ run: RoomCheck) {
+        if keptOff > 0 {
+            run.note("outline: \(keptOff) word\(keptOff == 1 ? "" : "s") only the site book's lines bring to the brief, in what it left out, \(keptOff == 1 ? "is" : "are") off the list, so no picture draws \(keptOff == 1 ? "it" : "them")")
+        }
         run.note("outline: the \(options.list == .a ? "interface's list (A)" : "run's list, list A and the brief's words") (\(list.words.count) words, \(list.words.count - WordList.interface.words.count) of them the brief's, \(list.sha256.prefix(12))), kind chips \(options.kindChips ? "on" : "off"); "
             + "the lockdown \(lifted) before the first page, opened by Page.navigate in \(opened.brief)")
         let steps = screen.steps

@@ -48,7 +48,7 @@ struct ScenarioRoomTests {
     /// With `routing`, the run routes the task itself (milestone 8, B2), and the scenario's
     /// family is the route's to pick; `opened` is told each room the run opened.
     static func run(_ scenario: Scenario, others: [GroundFamily] = [], out: URL? = nil, watching: Bool = true, routing: RunRoute.Setup? = nil, facts: FactsLayer? = nil,
-                    opened: ((Int) -> Void)? = nil) async throws -> Ran {
+                    outline: OutlineOptions? = nil, opened: ((Int) -> Void)? = nil) async throws -> Ran {
         let read = try #require(try ScenarioHouseholds.load(EvalFolder(eval), split: .dev, ids: [scenario.file.household])[scenario.file.household])
         let household = ScenarioHousehold(scenario.file, household: read.file, never: read.never, domains: read.domains)
         let context = ScenarioContext(household, scenario: scenario)
@@ -66,6 +66,7 @@ struct ScenarioRoomTests {
         }
         options.local = .scripted
         options.facts = facts
+        options.outline = outline
         options.today = ScenarioCheck.today(scenario)
         options.context = context
         if scenario.file.site.review != nil { options.kitExpect = scenario.ask.expects }

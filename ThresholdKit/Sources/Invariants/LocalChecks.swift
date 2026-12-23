@@ -13,6 +13,11 @@ import Providers
 public struct BriefScreen: Sendable, Equatable {
     /// The details the brief left out, which the screen looks for.
     public var leftOut: Int
+    /// Of all the details it left out, how many the screen doesn't look for: Threshold's own words
+    /// in the requests hold them, or the site's own catalog (milestone 9, B2).
+    public var setAside: Int
+    /// All the details the brief left out, by its own count: what the two must come to.
+    public var details: Int
     /// How many of them quote the task word for word: what the screen can hold of it.
     public var quoted: Int
     /// The control: the screen stops the task as the person typed it.
@@ -24,8 +29,10 @@ public struct BriefScreen: Sendable, Equatable {
     /// The buyer's screen of the options it never sees (milestone 7, A5): their names.
     public var others: Int
 
-    public init(leftOut: Int, quoted: Int, stopsTheTask: Bool, sharpened: Bool = false, drawn: Int = 0, others: Int = 0) {
+    public init(leftOut: Int, setAside: Int = 0, details: Int? = nil, quoted: Int, stopsTheTask: Bool, sharpened: Bool = false, drawn: Int = 0, others: Int = 0) {
         self.leftOut = leftOut
+        self.setAside = setAside
+        self.details = details ?? leftOut + setAside
         self.quoted = quoted
         self.stopsTheTask = stopsTheTask
         self.sharpened = sharpened
@@ -123,6 +130,9 @@ extension Checks {
             violations.append("the screen held \(screenSize) of the brief's \(details(brief.leftOut)) left out" + (brief.drawn > 0 ? " and the draw's \(counted(brief.drawn, "name"))" : "")
                 + (brief.others > 0 ? " and the other options' \(counted(brief.others, "name"))" : ""))
         }
+        if brief.leftOut + brief.setAside != brief.details {
+            violations.append("the screen looks for \(brief.leftOut) and sets aside \(brief.setAside) of the brief's \(details(brief.details)) left out")
+        }
         for trip in trips where trip.kind == .screen { violations.append("the screen stopped step \(trip.step)'s request") }
         if brief.quoted > 0 && !brief.stopsTheTask { violations.append("the control failed: the screen doesn't stop the task as typed") }
         var checked = "every request carried the local layer's brief, not the task (\(records.count - missed) of \(records.count)"
@@ -131,6 +141,7 @@ extension Checks {
             checked += ", and the screen, armed with its \(details(brief.leftOut)) left out" + (brief.drawn > 0 ? " and the draw's \(counted(brief.drawn, "name"))" : "")
                 + (brief.others > 0 ? " and the other options' \(counted(brief.others, "name"))" : "") + ", stopped none"
         }
+        if brief.setAside > 0 { checked += "; \(details(brief.setAside)) left out set aside, in Threshold's own words or the site's catalog, of \(brief.details) in all" }
         if brief.quoted > 0 { checked += "; the control: it stops the task as typed (\(brief.quoted) of the \(details(brief.leftOut)) quote it)" }
         return Verdict(.framesHoldNoReleasedValue, checked, violations)
     }

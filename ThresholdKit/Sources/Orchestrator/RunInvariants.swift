@@ -299,7 +299,8 @@ public final class RunInvariants {
                         agent: several ? agents?.first : nil)
             }
             if screening.leftOut == 0 {
-                run.note("     The screen had nothing to hold: the brief left nothing out.")
+                run.note("     The screen had nothing to hold: " + (screening.setAside == 0 ? "the brief left nothing out."
+                    : "of the \(screening.details) detail\(screening.details == 1 ? "" : "s") the brief left out, \(screening.setAside) \(screening.setAside == 1 ? "was" : "were") set aside, in Threshold's own words or the site's catalog."))
             } else if screening.quoted == 0 {
                 run.note("     The brief's control: none of the details it left out quotes the task word for word, so the screen had nothing of it to hold.")
             }
@@ -576,7 +577,7 @@ public final class RunInvariants {
             run.note("     No local layer, so nothing inside reduced anything: the provider got the task as typed.")
         } else {
             verdict(Checks.edgesOut(inputs.edges, armed: armed))
-            if armed == 0 { run.note("     The screens had nothing to hold: the brief left nothing out, and the draw kept no name back.") }
+            if armed == 0 { run.note("     The screens had nothing to hold: \(inputs.screen.whyEmpty).") }
         }
 
         // 18. What the pages saw (milestone 7, A2)

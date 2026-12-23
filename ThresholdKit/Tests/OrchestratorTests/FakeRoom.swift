@@ -7,6 +7,7 @@ import Handoff
 import ImageIO
 import Loop
 @testable import Orchestrator
+import Outlined
 import UniformTypeIdentifiers
 
 // The fake room (milestone 6 breadth, item 4, decided by the person 2026-12-09): test binaries
@@ -108,6 +109,12 @@ final class FakeRoom: RunRoom {
     func openBrowser() async throws -> any RoomBrowser {
         guard lifted else { throw FakeRoomError("the browser is locked down until the lift") }
         return FakeRoomBrowser(browser, watch: watch)
+    }
+
+    func openOutlinePage(url: String) async throws -> any OutlinePage {
+        guard lifted, let start = URL(string: url) else { throw FakeRoomError("the browser is locked down until the lift") }
+        try await browser.load(start, method: "GET", body: nil)
+        return FakeOutlinePage(browser)
     }
 }
 
@@ -325,7 +332,7 @@ final class FakeBrowser {
         }
     }
 
-    private func activate(_ node: Node) async throws {
+    func activate(_ node: Node) async throws {
         var target = node
         if let label = node.ancestor("label") {
             if let id = label.attributes["for"], let control = element(id) {

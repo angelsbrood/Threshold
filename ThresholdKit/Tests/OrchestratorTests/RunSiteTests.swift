@@ -3,6 +3,7 @@ import Fields
 import Foundation
 import Local
 import MockKit
+import Outline
 @testable import Orchestrator
 import Testing
 
@@ -17,13 +18,13 @@ struct RunSiteTests {
     struct Asked: DecidedWriter, FactNeeds {
         let bodies = DrawSiteTests.Bodies()
         let written: DecidedTask
-        let leaving: String?
+        let answers: RunBriefTests.NeedsByLabel
         let wire: LocalWire
         var name: String { "asked" }
 
-        init(_ written: DecidedTask, leaving: String? = nil) throws {
+        init(_ written: DecidedTask, answers: RunBriefTests.NeedsByLabel = .init(unneeded: [])) throws {
             self.written = written
-            self.leaving = leaving
+            self.answers = answers
             wire = try LocalWire(endpoint: OMLXModels.run.endpoint, log: FileManager.default.temporaryDirectory.appending(path: "threshold-run-site-\(UUID().uuidString).jsonl"),
                                  transport: bodies.transport)
         }
@@ -35,7 +36,7 @@ struct RunSiteTests {
 
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
             _ = try? await OMLXFactNeeds(models: .run, key: "k", wire: wire).needs(facts, site: site)
-            return facts.map { $0.label == leaving ? 0 : 1 }
+            return try await answers.needs(facts, site: site)
         }
 
         var layer: FactsLayer { FactsLayer(decided: self, chooser: ScriptedOptionChooser(), needs: self, pairer: ScriptedPairer()) }
@@ -44,14 +45,19 @@ struct RunSiteTests {
 
     static let written = DecidedTask(action: "book", facts: [WrittenFact(label: "Item", relation: .equal, type: .text, value: "massage")])
 
-    /// The app's run of `scenario`, routed over a book that holds its site, and the bench's, started on it.
-    static func both(_ scenario: Scenario, written: DecidedTask = written, leaving: String? = nil) async throws -> (app: ScenarioRoomTests.Ran, bench: ScenarioRoomTests.Ran, appAsked: [String], benchAsked: [String]) {
+    /// The app's run of `scenario`: routed over a book that holds its site.
+    static func app(_ scenario: Scenario, _ facts: Asked) async throws -> ScenarioRoomTests.Ran {
         let spec = scenario.file.site
         let descriptor = SiteDescriptor(host: spec.host, name: spec.name, domain: scenario.file.domain.rawValue, line: spec.tagline, description: spec.description)
         let routing = RunRoute.Setup(book: SiteBook([SiteBook.Site(descriptor: descriptor, spec: spec)]), router: RoutedRunTests.Picks(host: spec.host),
                                      scenario: .init(host: spec.host, expect: scenario.ask.expects, on: scenario.file.calendar, variant: scenario.ask.variant))
-        let app = try Asked(written, leaving: leaving), bench = try Asked(written, leaving: leaving)
-        let routed = try await ScenarioRoomTests.run(scenario, routing: routing, facts: app.layer)
+        return try await ScenarioRoomTests.run(scenario, routing: routing, facts: facts.layer)
+    }
+
+    /// The app's run, and the bench's, started on the site.
+    static func both(_ scenario: Scenario, written: DecidedTask = written, answers: RunBriefTests.NeedsByLabel = .init(unneeded: [])) async throws -> (app: ScenarioRoomTests.Ran, bench: ScenarioRoomTests.Ran, appAsked: [String], benchAsked: [String]) {
+        let app = try Asked(written, answers: answers), bench = try Asked(written, answers: answers)
+        let routed = try await Self.app(scenario, app)
         let started = try await ScenarioRoomTests.run(scenario, facts: bench.layer)
         return (routed, started, app.requests, bench.requests)
     }
@@ -82,13 +88,66 @@ struct RunSiteTests {
         ask.ask += " It's at \(name)."
         let scenario = Scenario(file: known.file, ask: ask)
         let naming = DecidedTask(action: Self.written.action, facts: Self.written.facts + [WrittenFact(label: "Site", relation: .equal, type: .party, value: name)])
-        let runs = try await Self.both(scenario, written: naming, leaving: "Site")
+        let runs = try await Self.both(scenario, written: naming, answers: .init(unneeded: ["Site"]))
         for ran in [runs.app, runs.bench] {
             #expect(ran.record.stop == nil && ran.record.brief?.contains(name) == true && !ran.report.contains("the run stopped before any room started"), "\(ran.report)")
-            #expect(ran.report.contains("1 of the details the brief left out is in the site's own line") && !ran.report.contains("the screen stopped"), "\(ran.report)")
-            #expect(ran.report.contains("1 of the details the brief left out is in Threshold's own words in the requests (the site's line,"), "\(ran.report)")
+            #expect(ran.report.contains("1 of the details the brief left out is in the site book's own lines") && !ran.report.contains("the screen stopped"), "\(ran.report)")
+            #expect(ran.report.contains("1 of the details the brief left out is in Threshold's own words in the requests (the site book's lines,"), "\(ran.report)")
+            // Row 1 says it was set aside, and no row that nothing was left out.
+            #expect(ran.report.contains("of the 1 detail the brief left out, 1 was set aside") && ran.report.contains("1 detail left out set aside, in Threshold's own words or the site's catalog, of 1 in all"), "\(ran.report)")
+            #expect(!ran.report.contains("the brief left nothing out"), "\(ran.report)")
             #expect(ran.record.decided.contains { $0.hasPrefix("Site · party") } && ran.record.carried.isEmpty, "\(ran.record.decided)")
         }
+    }
+
+    @Test("The 12 recorded asks whose left-out detail is in their site's line go on through a whole run as the app makes it, the routed place's line in the brief with it: no check and no screen stops one")
+    func theTwelveThroughARun() async throws {
+        var places = 0
+        for ask in try SiteLineTests.twelve() {
+            let answers = RunBriefTests.NeedsByLabel(unneeded: ask.labels("left"), byTaskLine: ask.labels("task line"))
+            let ran = try await Self.app(ScenarioRoomTests.scenario(ask.id), try Asked(ask.written, answers: answers))
+            #expect(ran.record.brief != nil && !ran.report.contains("the run stopped before any room started") && !ran.report.contains("the screen stopped"), "\(ask.id): \(ran.report)")
+            #expect(ran.report.contains("in the site book's own lines"), "\(ask.id)")
+            if ran.record.brief?.contains("\nPlace: ") == true { places += 1 }
+        }
+        print("the routed place's line is in \(places) of the 12")
+        #expect(places > 0, "some have the routed place's line")
+    }
+
+    /// `linden-clinic-a1` asked with a reason the needs judge leaves out, on a site whose tagline and
+    /// summary say the same word.
+    static func reason() throws -> Scenario {
+        let known = ScenarioRoomTests.scenario("linden-clinic-a1")
+        var file = known.file, ask = known.ask
+        file.site.tagline = "Massage for arthritis"
+        file.site.items[file.site.items.startIndex].summary = "Arthritis care and massage."
+        ask.ask += " It's for my arthritis."
+        return Scenario(file: file, ask: ask)
+    }
+    static let withReason = DecidedTask(action: written.action, facts: written.facts + [WrittenFact(label: "Reason", relation: .equal, type: .text, value: "arthritis")])
+
+    /// The words each picture the run's agent was sent shows, read as a person would.
+    static func pictures(_ scenario: Scenario, answers: RunBriefTests.NeedsByLabel) async throws -> (ran: ScenarioRoomTests.Ran, read: [String]) {
+        let out = FileManager.default.temporaryDirectory.appending(path: "threshold-outlined-\(UUID().uuidString)")
+        var frames: [Data] = []
+        let ran = try await ScenarioRoomTests.run(scenario, out: out, facts: try Asked(withReason, answers: answers).layer, outline: OutlineOptions(list: .run)) { _ in
+            let files = (FileManager.default.enumerator(at: out, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "png" }
+            frames = files.compactMap { try? Data(contentsOf: $0) }
+        }
+        var read: [String] = []
+        for frame in frames { read.append(try await recognizeText(frame).joined(separator: " ").lowercased()) }
+        return (ran, read)
+    }
+
+    @Test("On an outlined site whose own words hold a left-out reason, no picture the agent is sent shows it, and the report counts it; given a line of its own, the pictures do show it, so the reading can fail")
+    func hiddenInEveryPicture() async throws {
+        let scenario = try Self.reason()
+        let hidden = try await Self.pictures(scenario, answers: .init(unneeded: ["Reason"]))
+        #expect(hidden.ran.record.stop == nil && hidden.read.count > 3, "\(hidden.ran.report)")
+        #expect(hidden.read.allSatisfy { !$0.contains("arthritis") } && hidden.read.contains { $0.contains("massage") }, "\(hidden.read)")
+        #expect(hidden.ran.report.contains("outline: 1 word only the site book's lines bring to the brief, in what it left out, is off the list"), "\(hidden.ran.report)")
+        let shown = try await Self.pictures(scenario, answers: .init(unneeded: []))
+        #expect(shown.read.contains { $0.contains("arthritis") } && !shown.ran.report.contains("off the list"), "\(shown.read)")
     }
 
     @Test("The draw still knows no site on a run given no book: only form-asks reads one there")

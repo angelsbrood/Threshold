@@ -1059,7 +1059,7 @@ public enum Orchestrator {
                     // A site behind a sign-in (C2): the room lifts its lockdown, attaches the pipe and opens
                     // the site itself, and the agent drives the outline Threshold draws.
                     if let outlined = options.outline {
-                        let opened = try await RunOutline.start(outlined, brief: planFrom, room: room, host: family.host, start: siteStart, policy: roomSettings.egress,
+                        let opened = try await RunOutline.start(outlined, brief: planFrom, keepingOff: brief?.offTheOutline ?? [], room: room, host: family.host, start: siteStart, policy: roomSettings.egress,
                                                                 canaries: outlineCanaries, deciders: outlineDeciders, signInOrigin: signIn?.origin)
                         outline = opened
                         outlinedWalk?.bind(opened)

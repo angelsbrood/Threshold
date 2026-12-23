@@ -108,6 +108,21 @@ public struct OMLXFactNeeds: FactNeeds {
     }
 }
 
+/// A line of the brief in the site book's words, whatever the person said: the site's own, and the
+/// routed place's (milestone 9, B2). Nothing in its text is a detail the brief let out, so the
+/// brief's check and the request screens set the text aside.
+public struct BookLine: Sendable, Equatable {
+    /// What comes before the book's words, such as "The site:".
+    public var label: String
+    public var text: String
+    public var line: String { "\(label) \(text)" }
+
+    public init(label: String, text: String) {
+        self.label = label
+        self.text = text
+    }
+}
+
 /// The brief, built from what may cross (milestone 9, B2): the action, the site as the router
 /// read it, and each needed fact in a line of its own, all by code. What it leaves out arms the
 /// request screen (invariant 1); it names none of it.
@@ -123,10 +138,10 @@ public enum FactBrief {
         action.map { "Task: \($0)." }
     }
 
-    /// The brief's line on the site, the book's words: the same whatever the person said, so
-    /// nothing in it is a detail the brief let out.
-    public static func siteLine(_ site: String) -> String { "\(siteLabel) \(site)" }
-    public static let siteLabel = "The site:"
+    /// The brief's line on the site.
+    public static func siteLine(_ site: String) -> BookLine { BookLine(label: "The site:", text: site) }
+    /// The brief's line for the routed place (`Typed.routedPlace`), as any needed fact's is written.
+    public static func placeLine(_ place: DecidedFact) -> BookLine { BookLine(label: "\(place.label):", text: FactLines.said(place)) }
 
     /// A fact the task line carries has no line of its own and isn't left out (B4; the planner,
     /// 2026-12-18): only a fact truly left out arms the screens.
@@ -135,7 +150,7 @@ public enum FactBrief {
         let left = zip(facts, needs).filter { $0.1.answer == .left }.map(\.0)
         var lines: [String] = []
         if let task = taskLine(action) { lines.append(task) }
-        if let site { lines.append(siteLine(site)) }
+        if let site { lines.append(siteLine(site).line) }
         lines += needed.map(FactLines.line)
         if let ending = ending?.trimmingCharacters(in: .whitespaces), !ending.isEmpty { lines.append(ending) }
         // A left-out fact's words are what the screen looks for; a number or a day alone isn't

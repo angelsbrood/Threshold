@@ -79,6 +79,14 @@ struct LocalChecksTests {
         #expect(Checks.briefOnly([record(1)], trips: [], screenSize: 5, brief: buyer).checked.contains("armed with its 3 details left out and the other options' 2 names, stopped none"))
         #expect(Checks.briefOnly([record(1)], trips: [], screenSize: 3, brief: buyer).violations == ["the screen held 3 of the brief's 3 details left out and the other options' 2 names"])
 
+        // Details set aside are said, never passed over, and the two must come to all of them (milestone 9, B2).
+        let aside = BriefScreen(leftOut: 0, setAside: 2, details: 2, quoted: 0, stopsTheTask: false)
+        let allAside = Checks.briefOnly([record(1)], trips: [], screenSize: 0, brief: aside)
+        #expect(allAside.passed && allAside.checked.hasSuffix("(1 of 1); 2 details left out set aside, in Threshold's own words or the site's catalog, of 2 in all"), "\(allAside.checked)")
+        var lost = aside
+        lost.setAside = 1
+        #expect(Checks.briefOnly([record(1)], trips: [], screenSize: 0, brief: lost).violations == ["the screen looks for 0 and sets aside 1 of the brief's 2 details left out"])
+
         // A brief that left nothing out: nothing to screen.
         let passThrough = Checks.briefOnly([record(1)], trips: [], screenSize: 0, brief: BriefScreen(leftOut: 0, quoted: 0, stopsTheTask: false, sharpened: true))
         #expect(passThrough.passed && passThrough.checked == "every request carried the local layer's brief, not the task (1 of 1, the later ones the sharper brief after the loop went back)")

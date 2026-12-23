@@ -4,6 +4,7 @@ import Invariants
 import Local
 import Loop
 import MockKit
+import Outline
 import Providers
 
 /// The brief a run's provider gets (milestone 4, item 3). With the local layer on, the brief is
@@ -58,10 +59,10 @@ struct RunBrief {
     /// the brief, checked at the signal only against a held text they pair with (`RuleCheck.carried`,
     /// the planner's (2) of 2026-12-17, and its fix).
     var carried: Set<Int> = []
-    /// The brief's line on the site (`FactBrief.siteLine`), when it has one: Threshold's own words
-    /// from its site book, which the check and the request screens set aside (milestone 9, B2,
-    /// after an ask that named its site had its brief refused over the site's own name).
-    var siteLine: String?
+    /// The brief's lines in the site book's words, the site's own and the routed place's, which the
+    /// check and the request screens set aside (milestone 9, B2, after an ask that named its site
+    /// had its brief refused over the site's own name).
+    var bookLines: [BookLine] = []
     /// Of the facts written, how many grounding dropped and how many couldn't be typed: counts.
     var factsDropped = 0
     /// The facts grounding dropped, by label and type: with any, the rule at the signal can't hold
@@ -253,7 +254,7 @@ struct RunBrief {
         made.checks = layer.fixes.brief.intersection(BriefFix.checks)
         made.carry(decided)
         made.fromFacts = true
-        made.siteLine = site.map(FactBrief.siteLine)
+        made.bookLines = [site.map(FactBrief.siteLine), decided.routed ? decided.facts.last.map(FactBrief.placeLine) : nil].compactMap { $0 }
         return made
     }
 
@@ -284,20 +285,20 @@ struct RunBrief {
 
     /// Why the brief can't be used, or nil when it can.
     var refusal: Refusal? {
-        Self.check(brief, siteLine: siteLine, names: names, conditions: conditions, task: task, fixes: checks)?.refusal
+        Self.check(brief, bookLines: bookLines, names: names, conditions: conditions, task: task, fixes: checks)?.refusal
     }
 
     /// The check from the brief and what it's checked against alone: why it can't be used and
     /// the words it holds that make it so, or nil. The words go back to the writer under the
     /// rewrite (milestone 8, A4), and nowhere else. Under `fixes`' check fixes (`BriefFix.checks`),
     /// a left-out detail, and a condition word outside `task`, is found in its other forms too.
-    /// Nothing is looked for in `siteLine`, which the person's words never change; the same words
-    /// in any other line still refuse the brief. The profile's values are looked for in all of it.
-    nonisolated static func check(_ brief: Brief, siteLine: String? = nil, names: [String], conditions: [String], task: String = "",
+    /// Nothing is looked for in `bookLines`' text, which the person's words never change; the same
+    /// words in any other line still refuse the brief. The profile's values are looked for in all of it.
+    nonisolated static func check(_ brief: Brief, bookLines: [BookLine] = [], names: [String], conditions: [String], task: String = "",
                                   fixes: Set<BriefFix> = []) -> (refusal: Refusal, held: [String])? {
         if brief.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return (.empty, []) }
         let leftOutForms = fixes.contains(.leftOutForms)
-        let text = apart(from: siteLine, brief.text)
+        let text = apart(from: bookLines, brief.text)
         let held = brief.dropped.compactMap(Phrase.detail).filter { leftOutForms ? Phrase.forms($0, in: text) : Phrase.words($0, in: text) }
         if !held.isEmpty { return (.holdsLeftOut(held.count), held) }
         let named = names.filter { Phrase.words($0, in: text) }
@@ -309,14 +310,27 @@ struct RunBrief {
         return nil
     }
 
-    /// `text` with its first line equal to `siteLine` cut to its label: only what the site book gave
-    /// comes off, whole and once. The label, a second copy, and a line that differs by a letter are
-    /// read like any other.
-    nonisolated private static func apart(from siteLine: String?, _ text: String) -> String {
+    /// `text` with, for each of `bookLines`, the first line equal to it cut to its label: only what
+    /// the site book gave comes off, whole and once. The label, a second copy, and a line that
+    /// differs by a letter are read like any other.
+    nonisolated private static func apart(from bookLines: [BookLine], _ text: String) -> String {
         var lines = text.components(separatedBy: "\n")
-        guard let siteLine, let index = lines.firstIndex(of: siteLine) else { return text }
-        lines[index] = FactBrief.siteLabel
+        for book in bookLines {
+            if let index = lines.firstIndex(of: book.line) { lines[index] = book.label }
+        }
         return lines.joined(separator: "\n")
+    }
+
+    /// The words an outlined run's list leaves off (the planner, 2026-12-23): those only the site
+    /// book's lines bring to the brief that are in a detail it left out, a name the draw kept back or
+    /// a condition. The check sets those lines aside, so nothing else would keep such a word from
+    /// being drawn in clear on a page about this person. In its other forms too, as the check reads.
+    var offTheOutline: Set<String> {
+        let rest = WordList.runs(Self.apart(from: bookLines, providerText))
+        let held = Set((screen + names + conditions).flatMap(WordList.runs))
+        return Set(bookLines.flatMap { WordList.runs($0.text) }).subtracting(rest).filter { word in
+            held.contains { Phrase.forms($0, in: word) || Phrase.forms(word, in: $0) }
+        }
     }
 
     /// With the brief from facts, each left-out fact whose words the brief holds, as the check finds
@@ -327,8 +341,8 @@ struct RunBrief {
         guard fromFacts else { return [] }
         let forms = checks.contains(.leftOutForms)
         func holds(_ word: String, _ text: String) -> Bool { forms ? Phrase.forms(word, in: text) : Phrase.words(word, in: text) }
-        let text = Self.apart(from: siteLine, brief.text), lines = text.components(separatedBy: "\n")
-        let neededLines = needed.sorted().map { (label: decided[$0].label, line: FactLines.line(decided[$0])) }
+        let text = Self.apart(from: bookLines, brief.text), lines = text.components(separatedBy: "\n")
+        let neededLines = needed.sorted().filter { decided[$0].source != .routed }.map { (label: decided[$0].label, line: FactLines.line(decided[$0])) }
         // The act is the task line itself, never a left-out fact.
         // A fact the task line carries isn't left out: only a fact truly left out conflicts with a line holding it.
         return decided.indices.filter { decided[$0].source != .act && !needed.contains($0) && !byTaskLine.contains($0) }.compactMap { index in
@@ -346,18 +360,18 @@ struct RunBrief {
         }
     }
 
-    /// What the check didn't look for in the site's own line, by count, naming none: nil for none.
-    var siteNote: String? {
-        guard let siteLine else { return nil }
+    /// What the check didn't look for in the site book's lines, by count, naming none: nil for none.
+    var bookNote: String? {
+        let book = bookLines.map(\.text).joined(separator: "\n")
         let forms = checks.contains(.leftOutForms)
-        let details = screen.filter { forms ? Phrase.forms($0, in: siteLine) : Phrase.words($0, in: siteLine) }.count
-        let drawn = names.filter { Phrase.words($0, in: siteLine) }.count
-        let conditions = Condition.held(conditions, in: siteLine, formsOutside: checks.contains(.conditionForms) ? task : nil).count
+        let details = screen.filter { forms ? Phrase.forms($0, in: book) : Phrase.words($0, in: book) }.count
+        let drawn = names.filter { Phrase.words($0, in: book) }.count
+        let conditions = Condition.held(conditions, in: book, formsOutside: checks.contains(.conditionForms) ? task : nil).count
         let counted = [(details, "of the details the brief left out"), (drawn, "of the draw's names"), (conditions, "of the words for a condition")]
             .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
         guard !counted.isEmpty else { return nil }
         let one = details + drawn + conditions == 1
-        return "\(counted.joined(separator: " and ")) \(one ? "is" : "are") in the site's own line, which the site book gives and nothing the person says changes, "
+        return "\(counted.joined(separator: " and ")) \(one ? "is" : "are") in the site book's own lines, the site's and the routed place's, which nothing the person says changes, "
             + "so the brief's check doesn't look for \(one ? "it" : "them") there; in any other line \(one ? "it" : "they") would stop the run"
     }
 
@@ -373,7 +387,7 @@ struct RunBrief {
     /// What a run refused over its brief keeps of it: the left-out facts it held, what the check
     /// set aside, and the needs judge's scores. Labels, types and counts.
     var refusedNotes: [String] {
-        leftOutHeld.map { "a left-out fact the brief held: \($0)" } + (siteNote.map { [$0] } ?? []) + needsSaid.map { "the needs judge: \($0)" }
+        leftOutHeld.map { "a left-out fact the brief held: \($0)" } + (bookNote.map { [$0] } ?? []) + needsSaid.map { "the needs judge: \($0)" }
     }
 
     /// The details the brief left out, trimmed: all of them, for the brief's own check. The
@@ -421,7 +435,7 @@ struct RunBrief {
         if let rewrote { run.note("     the check refused the first brief (\(rewrote.rawValue)), so the writer was asked once more, with why and the words it must not hold (milestone 8, A4); this is the second") }
         if unshown { run.note("     the provider's brief adds the fixed sentence on details a page doesn't show (the draw sent a preference or an avoid); the judge reads the brief without it") }
         if !conditions.isEmpty { run.note("     the brief check looks for \(conditions.count) word\(conditions.count == 1 ? "" : "s") the draw's health and circumstance notes give for a condition, outside what follows from it") }
-        if let siteNote { run.note("     \(siteNote)") }
+        if let bookNote { run.note("     \(bookNote)") }
         run.check(refusal == nil, "the brief holds none of the details it left out" + (names.isEmpty ? "" : ", none of the draw's names")
                   + (conditions.isEmpty ? "" : ", none of a health or circumstance note's words for its condition") + ", and no value of the profile's")
     }
@@ -430,7 +444,7 @@ struct RunBrief {
     /// looks for (`screen`, the run's), how many details quote the task, and its control, whether
     /// it stops the task as typed.
     func screening(_ requests: RequestLog, screen: RunScreen) -> BriefScreen {
-        BriefScreen(leftOut: screen.leftOut.count, quoted: screen.leftOut.filter { Phrase.words($0, in: task) }.count, stopsTheTask: requests.wouldStop(task),
+        BriefScreen(leftOut: screen.leftOut.count, setAside: screen.setAside.leftOut + screen.catalogNamed, details: self.screen.count, quoted: screen.leftOut.filter { Phrase.words($0, in: task) }.count, stopsTheTask: requests.wouldStop(task),
                     sharpened: requests.brief?.contains(RunJudgment.goOn(register)) == true, drawn: screen.drawn.count, others: screen.others.count)
     }
 

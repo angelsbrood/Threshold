@@ -62,11 +62,13 @@ public struct WordList: Sendable {
     /// first comes, that list A doesn't hold. A word is read as a label's are: lower case, letters
     /// and apostrophes, two letters at least but "a" and "i"; a run holding a digit is never one,
     /// so no digit reaches an outline. Nothing new crosses: the agent already holds the brief.
-    public static func run(brief: String) -> WordList {
+    /// `without`: words of the brief it doesn't take, for what they'd say beside a person's own page
+    /// (the planner, 2026-12-23). List A's words stay whatever it names.
+    public static func run(brief: String, without: Set<String> = []) -> WordList {
         let interface = WordList.interface
         var words = interface.words
         var seen = Set(words)
-        for run in runs(brief) where isWord(run) && seen.insert(run).inserted && words.count < most {
+        for run in runs(brief) where isWord(run) && !without.contains(run) && seen.insert(run).inserted && words.count < most {
             words.append(run)
         }
         return (try? WordList(id: .run, text: words.joined(separator: "\n") + "\n")) ?? interface
@@ -102,7 +104,7 @@ public struct WordList: Sendable {
 
     /// The runs of letters, digits and apostrophes in `text`, lower case, apostrophes at either
     /// end taken off; a curly apostrophe reads as a straight one.
-    static func runs(_ text: String) -> [String] {
+    public static func runs(_ text: String) -> [String] {
         var runs: [String] = []
         var current = ""
         func close() {

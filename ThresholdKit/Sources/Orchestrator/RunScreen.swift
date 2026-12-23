@@ -40,6 +40,14 @@ struct RunScreen: Equatable {
     /// so they stay too. Zero with no catalog given, as before.
     var catalogNamed = 0
 
+    /// Why the screens look for nothing, when they do: everything there was to look for was set
+    /// aside, said by count and naming none, or there was nothing.
+    var whyEmpty: String {
+        let aside = setAside.total + catalogNamed
+        if aside == 0 { return "the brief left nothing out, and the draw kept no name back" }
+        return "\(aside) of the brief's left-out details, the draw's names and the other options' names \(aside == 1 ? "was" : "were") set aside, in Threshold's own words or the site's catalog"
+    }
+
     /// Everything the screens look for, in the order the request logs are armed with it.
     var all: [String] { leftOut + drawn + others }
 
@@ -68,20 +76,20 @@ struct RunScreen: Equatable {
     @MainActor
     init(brief: RunBrief?, draw: RunDraw? = nil, part: TaskPart? = nil, startURL: String?, register: Register = .general, catalog: [String] = []) {
         self.init(leftOut: brief?.screen ?? [], drawn: draw?.names ?? [], others: part?.others ?? [],
-                  own: Self.own(startURL: startURL, part: part?.words, siteLine: brief?.siteLine, register: register), catalog: catalog)
+                  own: Self.own(startURL: startURL, part: part?.words, bookLines: brief?.bookLines ?? [], register: register), catalog: catalog)
     }
 
     /// Threshold's own words in the text a screen reads, for a run that starts at `startURL` with
-    /// `part`'s words: every line Threshold writes there itself. The brief's line on the site
-    /// (`siteLine`, its site book's words), its frame (the part's words, where the browser starts, the plan's and an overseer's headings, and the sentences
+    /// `part`'s words: every line Threshold writes there itself. The brief's lines in its site
+    /// book's words (`bookLines`), its frame (the part's words, where the browser starts, the plan's and an overseer's headings, and the sentences
     /// the brief may carry after it), the history's first line and its answers to an action and
     /// a screenshot, and the local planner's headings. Not its answer to a refused call or to
     /// `propose`, which repeats or counts that call.
     @MainActor
-    static func own(startURL: String?, part: String?, siteLine: String? = nil, register: Register) -> String {
+    static func own(startURL: String?, part: String?, bookLines: [BookLine] = [], register: Register) -> String {
         var frame = TaskLoop.Settings(task: "", startURL: startURL)
         frame.part = part
-        return [siteLine ?? "", frame.brief, TaskLoop.Settings.planHeading, TaskLoop.Settings.noteHeading, Spec.BriefFixWords.unshown, RunJudgment.goOn(register),
+        return bookLines.map(\.line).joined(separator: "\n") + "\n" + [frame.brief, TaskLoop.Settings.planHeading, TaskLoop.Settings.noteHeading, Spec.BriefFixWords.unshown, RunJudgment.goOn(register),
                 StepRequest.firstStep, TaskLoop.actionDone, TaskLoop.screenshotDone, PlanSpec.briefHeading, PlanSpec.notesHeading]
             .joined(separator: "\n")
     }
@@ -97,7 +105,7 @@ struct RunScreen: Equatable {
             .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
         guard !counted.isEmpty else { return }
         let one = setAside.total == 1
-        run.note("     \(counted.joined(separator: " and ")) \(one ? "is" : "are") in Threshold's own words in the requests (the site's line, where the browser starts, the part's words, "
+        run.note("     \(counted.joined(separator: " and ")) \(one ? "is" : "are") in Threshold's own words in the requests (the site book's lines, where the browser starts, the part's words, "
                  + "the first step's line, its fixed sentences), so the screen doesn't look for \(one ? "it" : "them")")
     }
 }
