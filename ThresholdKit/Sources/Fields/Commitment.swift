@@ -104,6 +104,13 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         }
     }
 
+    /// Whether each of `places` can be marked on the phone's sheet as chosen with nothing deciding it
+    /// (milestone 9, C3): a fact of its own that the person or the agent chose or entered, never
+    /// one the site set, in order and each once.
+    public func canMark(_ places: [Int]) -> Bool {
+        places.allSatisfy { facts.indices.contains($0) && facts[$0].origin != .site } && zip(places, places.dropFirst()).allSatisfy(<)
+    }
+
     // MARK: - Read from its facts
 
     /// How many it commits to, for the judgment's line at the signal: the counts its lines hold,

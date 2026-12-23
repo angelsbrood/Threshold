@@ -25,13 +25,19 @@ public struct AuthorizationRequest: Sendable, Equatable {
     /// 2026-12-18): the sheet shows each under the commitment as "not on the site's page", and
     /// the release's signature covers them. In the brief's order; empty for most asks.
     public let notHeld: [DecidedFact]
+    /// The commitment's chosen facts nobody decided, by their places in its `facts`, ascending
+    /// (milestone 9, C3): the sheet marks each, and the release's signature covers them. Empty for
+    /// most asks.
+    public let undecided: [Int]
 
-    public init(endpoint: String, fields: some Sequence<AutofillField>, commitment: Commitment? = nil, approvalOnly: Bool = false, notHeld: [DecidedFact] = []) {
+    public init(endpoint: String, fields: some Sequence<AutofillField>, commitment: Commitment? = nil, approvalOnly: Bool = false,
+                notHeld: [DecidedFact] = [], undecided: [Int] = []) {
         self.endpoint = endpoint
         self.fields = Set(fields).sorted()
         self.commitment = commitment
         self.approvalOnly = approvalOnly
         self.notHeld = notHeld
+        self.undecided = undecided
     }
 }
 
@@ -75,10 +81,13 @@ public struct Authorization: Sendable, Equatable, Codable {
         /// What the person decided that the site's page has no place for, shown with the
         /// commitment; nil for none.
         public let notHeld: [DecidedFact]?
+        /// The places of the commitment's chosen facts nobody decided, marked on the sheet; nil for none.
+        public let undecided: [Int]?
 
         public init(request: UUID, nonce: Data, endpoint: String, fields: [AutofillField], profile: UUID, fromDefault: [AutofillField],
-                    commitment: Commitment, content: [ReleaseContentKind]? = nil, notHeld: [DecidedFact]? = nil) {
+                    commitment: Commitment, content: [ReleaseContentKind]? = nil, notHeld: [DecidedFact]? = nil, undecided: [Int]? = nil) {
             self.notHeld = notHeld?.isEmpty == true ? nil : notHeld
+            self.undecided = undecided?.isEmpty == true ? nil : undecided
             self.request = request
             self.nonce = nonce
             self.endpoint = endpoint
@@ -108,11 +117,16 @@ public struct Authorization: Sendable, Equatable, Codable {
     /// What the person decided that the site's page has no place for, approved with the
     /// commitment and signed with it; nil for none.
     public let notHeld: [DecidedFact]?
+    /// The places of the commitment's chosen facts nobody decided, which the sheet marked, signed
+    /// with it; nil for none.
+    public let undecided: [Int]?
 
     public init(endpoint: String, fields: [AutofillField], profile: UUID, fromDefault: [AutofillField] = [], commitment: Commitment? = nil,
-                approvedAt: Date, method: Method, proof: Proof? = nil, content: [ReleaseContentKind]? = nil, notHeld: [DecidedFact]? = nil) {
+                approvedAt: Date, method: Method, proof: Proof? = nil, content: [ReleaseContentKind]? = nil,
+                notHeld: [DecidedFact]? = nil, undecided: [Int]? = nil) {
         self.content = content?.isEmpty == true ? nil : content
         self.notHeld = notHeld?.isEmpty == true ? nil : notHeld
+        self.undecided = undecided?.isEmpty == true ? nil : undecided
         self.endpoint = endpoint
         self.fields = fields
         self.profile = profile

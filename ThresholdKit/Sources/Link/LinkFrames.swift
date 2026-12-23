@@ -198,10 +198,19 @@ extension LinkWire {
         /// Mac's ask decodes as none. A phone that doesn't read it signs without them, and the
         /// Mac refuses its release.
         public var notHeld: [DecidedFact]?
+        /// The commitment's chosen facts nobody decided, by their places among its facts, ascending
+        /// (milestone 9, C3): the sheet marks each, so the person approves knowing it, and the
+        /// release's signature covers them. Nil for none, and then not sent, as `notHeld` is; a
+        /// phone that doesn't read it signs without them, and the Mac refuses its release.
+        public var undecided: [Int]?
+
+        /// Whether the phone can show all of it: its commitment, with each mark on a fact it holds.
+        public var isShowable: Bool { commitment.isShowable && commitment.canMark(undecided ?? []) }
 
         public init(request: UUID, task: UUID, endpoint: String, fields: [AutofillField], profile: UUID, label: String,
-                    fromDefault: [AutofillField], commitment: Commitment, notHeld: [DecidedFact] = [], nonce: Data, expires: Date) {
+                    fromDefault: [AutofillField], commitment: Commitment, notHeld: [DecidedFact] = [], undecided: [Int] = [], nonce: Data, expires: Date) {
             self.notHeld = notHeld.isEmpty ? nil : notHeld
+            self.undecided = undecided.isEmpty ? nil : undecided
             self.request = request
             self.task = task
             self.endpoint = endpoint

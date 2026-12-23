@@ -177,11 +177,16 @@ public struct Footprint: Sendable, Equatable, Codable {
         /// What the person decided that the site's page had no place for, shown with the
         /// commitment and signed with it (the person's review, 2026-12-18). Nil for none.
         public var notHeld: [DecidedFact]?
+        /// The places of the commitment's chosen facts nobody decided, which the sheet marked
+        /// (milestone 9, C3). Nil for none.
+        public var undecided: [Int]?
 
         public init(endpoint: String, profile: UUID, fields: [AutofillField], fromDefault: [AutofillField], commitment: Commitment?,
-                    approvedAt: Date, faceID: Bool, content: [ReleaseContentKind]? = nil, notHeld: [DecidedFact]? = nil) {
+                    approvedAt: Date, faceID: Bool, content: [ReleaseContentKind]? = nil, notHeld: [DecidedFact]? = nil,
+                    undecided: [Int]? = nil) {
             self.content = content?.isEmpty == true ? nil : content
             self.notHeld = notHeld?.isEmpty == true ? nil : notHeld
+            self.undecided = undecided?.isEmpty == true ? nil : undecided
             self.endpoint = endpoint
             self.profile = profile
             self.fields = fields
@@ -201,13 +206,14 @@ public struct Footprint: Sendable, Equatable, Codable {
                       commitment: decoder.userInfo[KeptCards.without] == nil ? try commitment.get() : (try? commitment.get()) ?? nil,
                       approvedAt: try container.decode(Date.self, forKey: .approvedAt), faceID: try container.decode(Bool.self, forKey: .faceID),
                       content: try container.decodeIfPresent([ReleaseContentKind].self, forKey: .content),
-                      notHeld: try container.decodeIfPresent([DecidedFact].self, forKey: .notHeld))
+                      notHeld: try container.decodeIfPresent([DecidedFact].self, forKey: .notHeld),
+                      undecided: try container.decodeIfPresent([Int].self, forKey: .undecided))
         }
 
         public init(_ approval: Authorization) {
             self.init(endpoint: approval.endpoint, profile: approval.profile, fields: approval.fields, fromDefault: approval.fromDefault,
                       commitment: approval.commitment, approvedAt: approval.approvedAt, faceID: approval.method == .faceID, content: approval.content,
-                      notHeld: approval.notHeld)
+                      notHeld: approval.notHeld, undecided: approval.undecided)
         }
     }
 

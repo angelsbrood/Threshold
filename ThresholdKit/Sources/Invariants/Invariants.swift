@@ -390,8 +390,8 @@ public enum Checks {
                 violations.append("\(which) answers no ask the Mac sent")
             } else if let ask, ask.nonce != proof.nonce || ask.endpoint != approval.endpoint || ask.fields != approval.fields
                         || ask.profile != approval.profile || ask.fromDefault != approval.fromDefault || ask.commitment != approval.commitment
-                        || ask.content != approval.content || ask.notHeld != approval.notHeld {
-                violations.append("\(which) doesn't match its ask (nonce, endpoint, fields, profile, split, commitment, content or what the page has no place for)")
+                        || ask.content != approval.content || ask.notHeld != approval.notHeld || ask.undecided != approval.undecided {
+                violations.append("\(which) doesn't match its ask (nonce, endpoint, fields, profile, split, commitment, content, what the page has no place for or what nobody decided)")
             }
             guard let commitment = approval.commitment else {
                 violations.append("\(which) names no commitment")
@@ -403,7 +403,8 @@ public enum Checks {
             }
             if !ReleaseProof.verify(signature: proof.signature, releaseKey: releaseKey, request: proof.request, profile: approval.profile,
                                     nonce: proof.nonce, endpoint: approval.endpoint, fields: approval.fields, fromDefault: approval.fromDefault,
-                                    commitment: commitment, notHeld: approval.notHeld ?? [], approvedAt: approval.approvedAt) {
+                                    commitment: commitment, notHeld: approval.notHeld ?? [], undecided: approval.undecided ?? [],
+                                    approvedAt: approval.approvedAt) {
                 violations.append("\(which)'s signature isn't the paired release key's over its ask")
             }
         }

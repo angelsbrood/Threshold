@@ -29,7 +29,7 @@ struct SignInReleaseTests {
         let key = P256.Signing.PrivateKey()
         final class Made: @unchecked Sendable { var choice: ReleaseChoice? }
         let made = Made()
-        let authorizer = PhoneAuthorizer(releaseKey: key.publicKey.x963Representation, ask: { endpoint, fields, choice, fromDefault, commitment, _ in
+        let authorizer = PhoneAuthorizer(releaseKey: key.publicKey.x963Representation, ask: { endpoint, fields, choice, fromDefault, commitment, _, _ in
             made.choice = choice
             let ask = LinkWire.AuthorizationAsk(request: UUID(), task: UUID(), endpoint: endpoint, fields: fields, profile: choice.profile, label: choice.label,
                                                 fromDefault: fromDefault, commitment: commitment, nonce: Data(repeating: 7, count: 32), expires: .distantFuture)
@@ -46,7 +46,7 @@ struct SignInReleaseTests {
     }
 
     @Test func onlyASignInsFieldsAreReleasedOrReadAsOne() async throws {
-        let authorizer = PhoneAuthorizer(releaseKey: Data(), ask: { _, _, _, _, _, _ in throw CancellationError() }, cleared: { _, _ in })
+        let authorizer = PhoneAuthorizer(releaseKey: Data(), ask: { _, _, _, _, _, _, _ in throw CancellationError() }, cleared: { _, _ in })
         let notASignIn = AuthorizationRequest(endpoint: Self.origin, fields: [.username], commitment: .order([]))
         await #expect(throws: AuthorizationError.noCommitment) { try await authorizer.authorizeSignIn(notASignIn, entry: Self.entry, site: "x", holds: [.username]) }
         let tooMuch = AuthorizationRequest(endpoint: Self.origin, fields: [.username, .email], commitment: Self.commitment)

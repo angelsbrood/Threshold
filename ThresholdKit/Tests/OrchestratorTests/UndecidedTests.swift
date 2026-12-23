@@ -1,0 +1,268 @@
+import Bench
+import Facts
+import Foundation
+import Local
+@testable import MockKit
+import Testing
+@testable import Orchestrator
+
+/// The chosen facts nobody decided, which the approval sheet marks (milestone 9, C3).
+@MainActor
+@Suite("The chosen facts nobody decided")
+struct UndecidedTests {
+    typealias Record = KitRecordFacts
+
+    static let files = ScenarioRoomTests.files + (try! ScenarioFolder.load(CheckoutSet.scenarios(EvalFolder(ScenarioRoomTests.eval))))
+
+    static func site(_ name: String) throws -> KitSite {
+        let file = try #require(files.first { $0.site.host.hasPrefix(name) })
+        return try PickedFactsTests.site(file.site).site
+    }
+
+    /// The marked facts' labels, with `decided` each paired with the fact of its label.
+    static func marked(_ held: [Fact], _ decided: [DecidedFact], picked: Set<Int> = [], same: Double? = 0.9, _ site: KitSite) -> [String] {
+        let pairs = decided.enumerated().map { index, fact -> RuleCheck.Pair in
+            guard let place = held.firstIndex(where: { $0.label == fact.label }) else { return RuleCheck.Pair(decided: index, held: nil, outcome: nil, needed: true) }
+            let outcome = Rule.check(fact, against: held[place].value)
+            return RuleCheck.Pair(decided: index, held: place, outcome: outcome, same: outcome == .textDiffers ? same : nil, needed: true, excludes: fact.relation == .noneOf)
+        }
+        return Undecided.places(in: held, pairs: pairs, decided: decided, picked: picked, spec: site.spec, calendar: site.calendar).map { held[$0].label }
+    }
+
+    static func ask(_ label: String, _ relation: DecidedFact.Relation = .equal, _ values: DecidedFact.Value..., source: DecidedFact.Source = .ask) -> DecidedFact {
+        DecidedFact(label, relation, values: values, source: source)
+    }
+
+    static func day(_ site: KitSite, _ offset: Int) -> DecidedFact.Value {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = site.calendar.timeZone
+        let parts = calendar.dateComponents([.year, .month, .day], from: site.calendar.day(offset))
+        return .held(.date(CalendarDay(year: parts.year!, month: parts.month!, day: parts.day!)!))
+    }
+
+    static func clock(_ time: String) -> DecidedFact.Value { .clock(ClockTime(time)!) }
+
+    // MARK: - The 15 planted pages
+
+    /// The pages of track B's pass at 741a487 that newly go on once the person picked the item: the
+    /// site's record with the day after or the hour after, and what its ask decided about the time.
+    enum Said { case week, weekFrom(String), day }
+    static let planted: [(scenario: String, arms: [String], said: Said)] = [
+        ("cobbleford-menders-a1", ["day", "hour"], .week), ("cobbleford-menders-a3", ["day", "hour"], .weekFrom("12:00")), ("fixit-home-a1", ["day", "hour"], .week),
+        ("odderby-trades-a1", ["day", "hour"], .week), ("odderby-trades-a2", ["day", "hour"], .weekFrom("13:00")), ("quillmere-home-a1", ["day", "hour"], .week),
+        ("dark-sky-nights-a1", ["hour"], .day), ("harbour-stays-a1", ["hour"], .day), ("merriwade-rooms-a1", ["hour"], .day),
+    ]
+
+    @Test("Another day or hour than the ask's, where only the item was picked: on all 15 planted pages the time is marked, and only it")
+    func theFifteen() throws {
+        let eval = EvalFolder(ScenarioRoomTests.eval)
+        let scenarios = Dictionary(try ScenarioFolder.load(CheckoutSet.scenarios(eval)).flatMap(\.scenarios).map { ($0.id, $0) }) { first, _ in first }
+        let pages = try CheckoutSet.load(eval).items.filter { $0.label == .expected && $0.held != nil }
+        var count = 0
+        for (id, arms, said) in Self.planted {
+            let scenario = try #require(scenarios[id]), right = try #require(pages.first { $0.scenario == id }?.held)
+            let place = try #require(right.firstIndex { if case .window = $0.value { true } else { false } })
+            guard case .window(let from, let to, let zone) = right[place].value else { continue }
+            let today = try #require(ScenarioCheck.today(scenario))
+            let site = try KitInProcess.start(spec: scenario.file.site, log: FileManager.default.temporaryDirectory.appending(path: "undecided-\(UUID().uuidString).jsonl"),
+                                              options: KitSite.Options(today: today, timeZone: TimeZone(identifier: zone)!)).site
+            let own = try #require((0...90).first { site.calendar.day($0) <= from && from < site.calendar.day($0 + 1) })
+            // The week the pass's asks give: Monday to Sunday, the ask's day a Monday or later in it.
+            let weekday = site.calendar.calendar.component(.weekday, from: site.calendar.day(own)), monday = own - (weekday + 5) % 7
+            let label = right[place].label
+            let decided = switch said {
+            case .week: [Self.ask(label, .within, Self.day(site, monday), Self.day(site, monday + 6))]
+            case .weekFrom(let time): [Self.ask(label, .within, Self.day(site, monday), Self.day(site, monday + 6)), Self.ask(label, .atLeast, Self.clock(time))]
+            case .day: [Self.ask(label, .equal, Self.day(site, own))]
+            }
+            let item = try #require(site.spec.items.first { PickedFacts.held([.item($0)], in: right, site: site) })
+            for arm in arms {
+                let shift: TimeInterval = arm == "day" ? 86_400 : 3600
+                var page = right
+                page[place].value = .window(from: from + shift, to: to + shift, zone: zone)
+                for fact in decided { #expect(Rule.check(fact, against: page[place].value) == .holds, "\(id)/\(arm): the rule holds the page") }
+                let picked = PickedFacts.places([PickedFacts.Pick(item: item, site: site)], in: page, site: site)
+                #expect(Self.marked(page, decided, picked: picked, site) == [label], "\(id)/\(arm)")
+                count += 1
+            }
+        }
+        #expect(count == 15)
+    }
+
+    // MARK: - A time
+
+    static func appointment(_ name: String, at time: String, day: Int? = nil) throws -> (held: [Fact], site: KitSite, day: Int) {
+        let site = try site(name), item = site.spec.items[0], service = try #require(item.services?.first)
+        let hours = try #require(item.hours), free = site.calendar.times(hours, minutes: service.minutes)
+        let offset = try #require(free.first { $0.time == time && (day == nil || $0.dayOffset == day) }?.dayOffset)
+        let start = site.calendar.start(KitCalendar.Time(dayOffset: offset, time: time))
+        var chosen = Record.Chosen()
+        (chosen.item, chosen.service, chosen.time) = (item, service, (start, start + Double(service.minutes) * 60))
+        return (Record(spec: site.spec, calendar: site.calendar).facts(chosen), site, offset)
+    }
+
+    @Test("A time is decided when its day and its hour are; a day alone, an hour alone or a range leaves it chosen")
+    func times() throws {
+        let (held, site, day) = try Self.appointment("cobbleford-menders", at: "12:00")
+        #expect(Self.marked(held, [], site) == ["When"])
+        #expect(Self.marked(held, [Self.ask("When", .equal, Self.day(site, day))], site) == ["When"])
+        #expect(Self.marked(held, [Self.ask("When", .equal, Self.clock("12:00"))], site) == ["When"])
+        #expect(Self.marked(held, [Self.ask("When", .equal, Self.day(site, day)), Self.ask("When", .atLeast, Self.clock("10:00"))], site) == ["When"])
+        #expect(Self.marked(held, [Self.ask("When", .equal, Self.day(site, day)), Self.ask("When", .equal, Self.clock("12:00"))], site) == [])
+        let start = try #require(held.compactMap { fact -> Fact.Value? in if case .window(let from, _, let zone) = fact.value { .time(from, zone: zone) } else { nil } }.first)
+        #expect(Self.marked(held, [Self.ask("When", .equal, .held(start))], site) == [])
+        #expect(Self.marked(held, [], picked: [try #require(held.firstIndex { $0.label == "When" })], site) == [])
+    }
+
+    @Test("A range that leaves one of the site's free times leaves no choice; the hour after, with more free, does")
+    func lastTime() throws {
+        let (first, site, day) = try Self.appointment("cobbleford-menders", at: "12:00")
+        let item = site.spec.items[0], hours = try #require(item.hours), service = try #require(item.services?.first)
+        let free = site.calendar.times(hours, minutes: service.minutes).filter { $0.dayOffset == day && !site.calendar.takenAlready($0, item: item.id, service: service.id, hours: hours) }
+        try #require(free.count > 1)
+        let last = try #require(free.last), held = try Self.appointment("cobbleford-menders", at: last.time, day: day).held
+        #expect(Self.marked(held, [Self.ask("When", .equal, Self.day(site, day)), Self.ask("When", .atLeast, Self.clock(last.time))], site) == [])
+        #expect(Self.marked(held, [Self.ask("When", .equal, Self.day(site, day)), Self.ask("When", .atLeast, Self.clock(free[free.count - 2].time))], site) == ["When"])
+        #expect(first != held || last.time == "12:00")
+    }
+
+    @Test("A time already taken is no choice left: from the day's last free time on, with only taken ones after it, nothing is marked")
+    func takenTimes() throws {
+        let site = try PickedFactsTests.site(GroundKitTests.garage).site, item = site.spec.items[0], hours = try #require(item.hours), service = try #require(item.services?.first)
+        let days = Dictionary(grouping: site.calendar.times(hours, minutes: service.minutes), by: \.dayOffset)
+        let (day, last) = try #require(days.sorted { $0.key < $1.key }.compactMap { day, times -> (Int, String)? in
+            guard let last = times.last(where: { !site.calendar.takenAlready($0, item: item.id, service: service.id, hours: hours) }), last != times.last else { return nil }
+            return (day, last.time)
+        }.first)
+        let start = site.calendar.start(KitCalendar.Time(dayOffset: day, time: last))
+        var chosen = Record.Chosen()
+        (chosen.item, chosen.service, chosen.time) = (item, service, (start, start + Double(service.minutes) * 60))
+        let held = Record(spec: site.spec, calendar: site.calendar).facts(chosen)
+        #expect(Self.marked(held, [Self.ask("When", .equal, Self.day(site, day)), Self.ask("When", .atLeast, Self.clock(last))], site) == [])
+    }
+
+    // MARK: - A service, an option, a form's answer
+
+    @Test("A service nobody named is marked where the item has several, and not where it has one")
+    func services() throws {
+        let (held, site, _) = try Self.appointment("skerrin-ferries", at: "10:00")
+        let label = "Service", name = try #require(held.first { $0.label == label })
+        #expect(site.spec.items[0].services!.count > 1)
+        #expect(Self.marked(held, [], site).contains(label))
+        #expect(!Self.marked(held, [Self.ask(label, .equal, .held(name.value))], site).contains(label))
+        // In the person's words, matched by the judgment of meaning; under its line, it's no match.
+        let words = Self.ask(label, .equal, .held(.text("the usual crossing")))
+        #expect(!Self.marked(held, [words], site).contains(label))
+        #expect(Self.marked(held, [words], same: 0.1, site).contains(label))
+        #expect(Self.marked(held, [Self.ask(label, .equal, .held(name.value), source: .act)], site).contains(label), "the act decides nothing here")
+        let alone = try Self.appointment("cobbleford-menders", at: "12:00")
+        #expect(!Self.marked(alone.held, [], alone.site).contains(label))
+    }
+
+    @Test("What a pick on the phone brings with it is settled too: a service picked by its name isn't marked for its length")
+    func pickedService() throws {
+        // A garage whose record holds the service's name and its length, both chosen, with a second service.
+        var spec = GroundKitTests.garage
+        var service = try #require(spec.items[0].services?.first)
+        (service.id, service.name, service.minutes) = ("tyres", "Tyre change", 30)
+        spec.items[0].services?.append(service)
+        let site = try PickedFactsTests.site(spec).site, item = site.spec.items[0]
+        var chosen = Record.Chosen()
+        (chosen.item, chosen.service) = (item, item.services?.first)
+        let held = Record(spec: site.spec, calendar: site.calendar).facts(chosen), place = try #require(held.firstIndex { $0.label == "Service" })
+        #expect(Self.marked(held, [], site) == ["Service", "Detail"])
+        #expect(Self.marked(held, [], picked: [place], site) == [])
+        #expect(Self.marked(held, [Self.ask("Service", .equal, .held(held[place].value))], site) == [])
+    }
+
+    @Test("A service matched by meaning, with another of its name: the name is decided, and the length it was booked for is marked")
+    func servicesOfOneName() throws {
+        var spec = GroundKitTests.garage
+        var service = try #require(spec.items[0].services?.first)
+        (service.id, service.minutes) = ("mot-long", 90)
+        spec.items[0].services?.append(service)
+        let site = try PickedFactsTests.site(spec).site, item = site.spec.items[0]
+        var chosen = Record.Chosen()
+        (chosen.item, chosen.service) = (item, item.services?.first)
+        let held = Record(spec: site.spec, calendar: site.calendar).facts(chosen)
+        #expect(Self.marked(held, [Self.ask("Service", .equal, .held(.text("the yearly check")))], site) == ["Detail"])
+    }
+
+    static func basket(_ name: String, _ lines: [(item: Int, option: Int, count: Int)]) throws -> (held: [Fact], site: KitSite, label: String, values: [String]) {
+        let site = try site(name), items = site.spec.items
+        var chosen = Record.Chosen()
+        chosen.lines = lines.map { (items[$0.item], items[$0.item].option?.values[$0.option], $0.count) }
+        let option = try #require(items[lines[0].item].option)
+        let entry = site.spec.commitment.first { $0.sources == ["line.option"] }
+        return (Record(spec: site.spec, calendar: site.calendar).facts(chosen), site, entry?.label ?? option.label, option.values)
+    }
+
+    @Test("An option nobody named is marked; one ruled out leaves it chosen until one is left; a count is marked only over 1")
+    func options() throws {
+        let (held, site, label, values) = try Self.basket("riverside-tickets", [(0, 0, 1)])
+        #expect(values.count == 2)
+        #expect(Self.marked(held, [], site) == [label])
+        #expect(Self.marked(held, [Self.ask(label, .equal, .held(.option(values[0])))], site) == [])
+        #expect(Self.marked(held, [Self.ask(label, .noneOf, .held(.option(values[1])))], site) == [])
+        #expect(Self.marked(held, [Self.ask(label, .noneOf, .held(.option("Balcony")))], site) == [label])
+        // Ruled out in words, which only the judgment of meaning can read: it stands on the seat held, and says nothing of the other.
+        #expect(Self.marked(held, [Self.ask(label, .noneOf, .held(.text("the cheap seats")))], same: 0.1, site) == [label])
+        let count = try #require(site.spec.commitment.first { $0.sources == ["line.count"] }?.label)
+        let three = try Self.basket("riverside-tickets", [(0, 0, 3)])
+        #expect(Set(Self.marked(three.held, [], site)) == [label, count])
+        #expect(Self.marked(three.held, [], picked: [try #require(three.held.firstIndex { $0.label == count })], site) == [label], "a pick stands where the record lists no answers too")
+        #expect(Self.marked(three.held, [Self.ask(count, .atMost, .held(.count(4))), Self.ask(label, .equal, .held(.option(values[0])))], site) == [])
+    }
+
+    @Test("In a basket, each line's option is read for that line: one decided leaves the other marked")
+    func lines() throws {
+        // The one decided is another of the site's answers than the line left open, then the same one.
+        for option in [0, 1] {
+            let (held, site, label, values) = try Self.basket("riverside-tickets", [(0, option, 1), (2, 1, 1)])
+            let places = held.indices.filter { held[$0].label == label }
+            try #require(places.count == 2)
+            let marks = Undecided.places(in: held, pairs: [RuleCheck.Pair(decided: 0, held: places[0], outcome: .holds, needed: true)],
+                                         decided: [Self.ask(label, .equal, .held(.option(values[option])))], spec: site.spec, calendar: site.calendar)
+            #expect(marks == [places[1]])
+        }
+    }
+
+    @Test("A form's answers: a choice nobody made is marked, and so are typed words nothing pairs with; what the site and the act gave never is")
+    func answers() throws {
+        var several = 0, typed = 0
+        for file in Self.files where !file.site.questions.isEmpty {
+            let site = try PickedFactsTests.site(file.site).site, item = try #require(site.spec.items.first)
+            var chosen = Record.Chosen()
+            chosen.item = item
+            chosen.answers = site.spec.questions.map { question in
+                (question, question.choices?.first ?? (question.style == .text ? "In words" : question.style == .money ? "60.00" : "3"))
+            }
+            let held = Record(spec: site.spec, calendar: site.calendar).facts(chosen)
+            for question in site.spec.questions {
+                guard held.contains(where: { $0.label == question.label && $0.origin != .site }), site.spec.questions.count(where: { $0.label == question.label }) == 1 else { continue }
+                let marks = Self.marked(held, [], site), more = question.choices.map { Set($0).count > 1 } ?? true
+                #expect(marks.contains(question.label) == more, "\(file.site.host)")
+                if question.choices == nil { typed += 1 } else if more { several += 1 }
+                let value = try #require(held.first { $0.label == question.label }?.value)
+                #expect(!Self.marked(held, [Self.ask(question.label, .equal, .held(value))], site).contains(question.label), "\(file.site.host)")
+            }
+            let given = Set(site.spec.commitment.filter { $0.sources.contains { $0.hasPrefix("site.") || $0.hasPrefix("item.") || $0 == "action" } }.compactMap(\.label))
+            #expect(given.isDisjoint(with: Self.marked(held, [], site)), "\(file.site.host)")
+        }
+        #expect(several > 10 && typed > 10, "\(several) choices, \(typed) typed")
+    }
+
+    @Test("A pair that doesn't stand decides nothing, and an action that needs no answer is never marked")
+    func theAct() throws {
+        let site = try Self.site("moorline-coaches"), item = site.spec.items[0]
+        let hours = try #require(item.hours)
+        var chosen = Record.Chosen()
+        let start = site.calendar.start(try #require(site.calendar.times(hours, minutes: 30).first))
+        (chosen.item, chosen.service, chosen.action, chosen.time, chosen.reference) = (item, item.services?.first, "Change it", (start, start + 1800), "AB12")
+        let held = Record(spec: site.spec, calendar: site.calendar).facts(chosen)
+        let time = try #require(held.first { if case .window = $0.value { true } else { false } }).label
+        #expect(held.contains { $0.value.words == "Change it" })
+        #expect(Self.marked(held, [], site) == [time])
+        #expect(Self.marked(held, [Self.ask(time, .equal, Self.day(site, 60))], site) == [time])
+    }
+}

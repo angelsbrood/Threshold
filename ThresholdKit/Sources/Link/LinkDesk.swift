@@ -88,11 +88,12 @@ public actor LinkDesk {
 
         /// Asks the phone to authorize `fields` for `endpoint`, from `choice`'s profile with
         /// `fromDefault` from the default's, for `commitment` and what the person decided that
-        /// its page has no place for (`notHeld`), and waits for its answer, or the ask's expiry.
+        /// its page has no place for (`notHeld`), marking what nobody decided (`undecided`), and
+        /// waits for its answer, or the ask's expiry.
         public func ask(endpoint: String, fields: [AutofillField], choice: ReleaseChoice, fromDefault: [AutofillField],
-                        commitment: Commitment, notHeld: [DecidedFact] = []) async throws -> Answer {
+                        commitment: Commitment, notHeld: [DecidedFact] = [], undecided: [Int] = []) async throws -> Answer {
             try await desk.ask(task: task.id, endpoint: endpoint, fields: fields, choice: choice, fromDefault: fromDefault, commitment: commitment,
-                               notHeld: notHeld)
+                               notHeld: notHeld, undecided: undecided)
         }
 
         /// Asks the phone for the context compartment, and waits for it, or the ask's expiry
@@ -556,11 +557,11 @@ public actor LinkDesk {
     // MARK: - Requests
 
     fileprivate func ask(task: UUID, endpoint: String, fields: [AutofillField], choice: ReleaseChoice, fromDefault: [AutofillField],
-                         commitment: Commitment, notHeld: [DecidedFact]) async throws -> Answer {
+                         commitment: Commitment, notHeld: [DecidedFact], undecided: [Int]) async throws -> Answer {
         let nonce = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
         let frame = LinkWire.AuthorizationAsk(request: UUID(), task: task, endpoint: endpoint, fields: fields.sorted(),
                                               profile: choice.profile, label: choice.label, fromDefault: fromDefault.sorted(), commitment: commitment,
-                                              notHeld: notHeld, nonce: nonce, expires: Date().addingTimeInterval(window / .seconds(1)))
+                                              notHeld: notHeld, undecided: undecided, nonce: nonce, expires: Date().addingTimeInterval(window / .seconds(1)))
         return try await open(frame, request: frame.request, task: task, expires: frame.expires, window: window, waits: true,
                               notice: .asked(frame)) { .authorization($0, frame) }
     }

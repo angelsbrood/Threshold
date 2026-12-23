@@ -120,7 +120,7 @@ struct PhoneTaskTests {
     /// refused before one.
     @MainActor
     private static func iPhone() -> PhoneAuthorizer {
-        PhoneAuthorizer(releaseKey: Data([4]), ask: { _, _, _, _, _, _ in
+        PhoneAuthorizer(releaseKey: Data([4]), ask: { _, _, _, _, _, _, _ in
             Issue.record("the iPhone was asked")
             throw CancellationError()
         }, cleared: { _, _ in })

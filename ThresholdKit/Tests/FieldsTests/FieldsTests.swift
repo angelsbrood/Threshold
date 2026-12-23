@@ -13,9 +13,10 @@ struct FieldsTests {
         // the commitment makes, so a request holds nothing more, beside whether the filler marked
         // it for the approval alone (milestone 9, A5), a flag and no value, and what the person
         // decided that the page has no place for (the person's review, 2026-12-18), the brief's,
-        // from the ask and the drawn notes, never the vault's.
-        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields", "commitment", "approvalOnly", "notHeld"])
-        #expect(request.commitment == nil && request.content.isEmpty && !request.approvalOnly && request.notHeld.isEmpty)
+        // from the ask and the drawn notes, never the vault's; and the places of the chosen facts
+        // nobody decided (C3), numbers alone.
+        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields", "commitment", "approvalOnly", "notHeld", "undecided"])
+        #expect(request.commitment == nil && request.content.isEmpty && !request.approvalOnly && request.notHeld.isEmpty && request.undecided.isEmpty)
     }
 
     @Test func theProfilesCanaries() {

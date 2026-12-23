@@ -334,6 +334,33 @@ struct ReleaseProofTests {
         #expect(try verifies(none, []), "the control: none, signed without")
     }
 
+    /// The chosen facts nobody decided, which the sheet marks (milestone 9, C3): with none, the
+    /// bytes are the ones a release always signed; with any, a 2, their count and each one's place
+    /// come before the time, after what the page has no place for. Neither list reads as the other,
+    /// and a phone that signed without the marks doesn't verify against an ask that has them.
+    @Test func whatNobodyDecidedIsSignedOnlyWhenThereIsAny() throws {
+        let issue = DecidedFact("Issue", .equal, [.text("Cracked glass")], source: .ask)
+        func signed(_ undecided: [Int], _ notHeld: [DecidedFact] = []) -> Data {
+            ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name], fromDefault: [],
+                                 commitment: Self.order, notHeld: notHeld, undecided: undecided, approvedAt: Self.approvedAt)
+        }
+        let none = signed([]), time = none.suffix(8)
+        #expect(none == Self.signed(Self.order), "with none, the bytes don't change")
+        #expect(time.first == 0, "the time's first byte is neither list's mark")
+        #expect(signed([1, 4]) == none.dropLast(8) + [2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 4] + time)
+        #expect(signed([1], [issue]) == signed([], [issue]).dropLast(8) + [2, 0, 0, 0, 1, 0, 0, 0, 1] + time, "after what the page has no place for")
+        #expect(Set([none, signed([0]), signed([1]), signed([0, 1]), signed([1, 0]), signed([], [issue]), signed([1], [issue])]).count == 7)
+        let key = P256.Signing.PrivateKey()
+        func verifies(_ signedOver: Data, _ undecided: [Int]) throws -> Bool {
+            ReleaseProof.verify(signature: try key.signature(for: signedOver).derRepresentation, releaseKey: key.publicKey.x963Representation,
+                                request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name], fromDefault: [],
+                                commitment: Self.order, undecided: undecided, approvedAt: Self.approvedAt)
+        }
+        #expect(try !verifies(none, [1]))
+        #expect(try !verifies(signed([0]), [1]), "another fact's mark")
+        #expect(try verifies(signed([1]), [1]), "the control: signed with them, it verifies")
+    }
+
     /// An old phone signs `/6`, which signed the commitment's kind and typed parts, with the
     /// content's kinds after the time: the Mac's check, at `/7`, refuses it, though its order is
     /// the same.

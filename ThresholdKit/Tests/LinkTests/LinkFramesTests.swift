@@ -156,6 +156,26 @@ struct LinkFramesTests {
         #expect(try !Self.body(none).contains("notHeld"))
     }
 
+    /// The chosen facts nobody decided (milestone 9, C3) cross with the ask by their places alone;
+    /// an ask with none doesn't carry the key, and an older Mac's reads as none. The phone shows
+    /// only an ask whose every mark is on a chosen fact it holds, in order and once.
+    @Test func whatNobodyDecidedOnTheWire() throws {
+        func ask(_ undecided: [Int]) -> LinkWire.AuthorizationAsk {
+            LinkWire.AuthorizationAsk(request: Self.one, task: Self.two, endpoint: "http://mendwick.threshold.test", fields: [.name],
+                                      profile: Self.three, label: "Studio", fromDefault: [], commitment: .shirt, undecided: undecided,
+                                      nonce: Data([1, 2, 3]), expires: Date(timeIntervalSinceReferenceDate: 0))
+        }
+        let body = try Self.body(ask([1, 2]))
+        #expect(body.contains(#""undecided":[1,2]"#))
+        let decoded = try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: Data(body.utf8))
+        #expect(decoded == ask([1, 2]) && decoded.undecided == [1, 2] && decoded.isShowable)
+        #expect(ask([]).undecided == nil && ask([]).isShowable)
+        #expect(try !Self.body(ask([])).contains("undecided"))
+        #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: Data(Self.body(ask([])).utf8)).undecided == nil)
+        // A place the commitment doesn't have, one before the first, a fact the site set, twice, out of order.
+        for places in [[5], [-1], [4], [1, 1], [2, 1]] { #expect(!ask(places).isShowable, "\(places)") }
+    }
+
     /// Milestone 9, A1's proof: a commitment of facts alone, with labels no test has seen and
     /// something the phone makes, passes the Mac's tripwire, crosses the wire, decodes on the
     /// phone as it was sent, and the phone's `/7` signature over what it decoded verifies on the
