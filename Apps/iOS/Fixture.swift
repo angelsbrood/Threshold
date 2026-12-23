@@ -545,6 +545,10 @@ final class Fixture {
             await chooseInSiteWords(run)
             return
         }
+        if text.contains("before it starts") {
+            await askBeforeTheRun(run, disagree: text.contains("both answers"))
+            return
+        }
         var options = Self.options
         if text.contains("held"), case .text(let street)? = SyntheticProfile.values[.streetAddress] {
             options[2] = ChoiceOption(id: "linen-overshirt", name: "Linen overshirt, olive, from \(street)", priceCents: 7_900, host: "shop.threshold.test")
@@ -625,6 +629,24 @@ final class Fixture {
         }
         guard let pick = try? await run.choose(rows, question: "Seating").pick, rows.contains(where: { $0.id == pick }) else {
             await run.update(.refused, detail: "no option was picked", reason: .noPick)
+            return
+        }
+        await run.update(.completed, result: "1000")
+    }
+
+    /// A choice still open before the run (milestone 9): the site's question and answers from its
+    /// record, and the mark on what the person's note points to, or on two answers where a note that
+    /// decided it and one the vault asks about first disagree. The frame holds the notes' ids alone.
+    nonisolated private static func askBeforeTheRun(_ run: LinkDesk.Run, disagree: Bool) async {
+        func note(_ words: String) -> UUID { SyntheticHousehold.entries(.household).first { $0.text.contains(words) }!.id }
+        let (label, answers) = disagree ? ("Lining", ["Wool", "Cotton", "Recycled polyester"]) : ("Delivery", ["Standard, 5 days", "Next day", "Collect from the shop"])
+        let rows = answers.enumerated().map { place, words in
+            ChoiceOption(id: "answer=\(place)", host: "blankets.threshold.test", facts: [Fact(label, .option(words), origin: .site)])
+        }
+        let marks = disagree ? [(0, note("natural fibres")), (1, note("allergic to wool"))] : [(0, note("tight budget"))]
+        guard let pick = try? await run.choose(rows, question: label, marks: marks.map { .init(option: rows[$0.0].id, note: $0.1) }).pick,
+              rows.contains(where: { $0.id == pick }) else {
+            await run.update(.refused, detail: "no answer was picked", reason: .noPick)
             return
         }
         await run.update(.completed, result: "1000")

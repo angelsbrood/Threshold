@@ -806,6 +806,16 @@ final class PhoneLink {
         log.notice("choice: the headache journal checked \(checked) row(s) on this iPhone")
     }
 
+    /// The notes that point to `choice`'s answers, by option, from this iPhone's own vault: the
+    /// frame holds their ids alone. A note no longer in the vault marks nothing.
+    func notes(for choice: LinkWire.ChoiceAsk) -> [ChoiceOption.ID: [ContextEntry]] {
+        guard !choice.marks.isEmpty else { return [:] }
+        let context = vault.state?.context ?? []
+        return choice.marks.reduce(into: [:]) { notes, mark in
+            if let entry = context.first(where: { $0.id == mark.note }) { notes[mark.option, default: []].append(entry) }
+        }
+    }
+
     /// `request`'s choice is no longer open: picked (nil), or ended unanswered. Picked or
     /// stopped here, the sheet goes on to the next; else it says how it ended.
     private func endChoice(_ request: UUID, _ ending: QuestionPrompt.Ending?) {

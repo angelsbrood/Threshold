@@ -1095,6 +1095,9 @@
     "Show Values" : {
       "comment" : "A profile's editor: Face ID shows the profile's values."
     },
+    "Shows the note that points to this answer." : {
+      "comment" : "The hint on a note's mark on the choice sheet."
+    },
     "Signed in to %@ with Face ID." : {
       "comment" : "A task's detail: Threshold signed in to the site. The variable is the site's name."
     },
@@ -1205,6 +1208,12 @@
     },
     "The last 90 days, each time a task needs it" : {
       "comment" : "The standing Health grant's Dates row."
+    },
+    "The mark comes from a note in your vault. Only the answer you tap is used." : {
+      "comment" : "The choice sheet's footer under the options, when one of the person's notes points to one of them."
+    },
+    "The marks come from notes in your vault. Only the answer you tap is used." : {
+      "comment" : "The choice sheet's footer under the options, when two of the person's notes point to options."
     },
     "The note, word for word" : {
       "comment" : "The visit's sheet: the note sent to the clinic, shown exactly as it goes."
@@ -1702,6 +1711,9 @@
     },
     "Your Mac was told nothing was found, and the task goes on without it." : {
       "comment" : "The grant sheet, after nothing matched."
+    },
+    "Your note" : {
+      "comment" : "A mark on an answer: one of the person's own notes points to it."
     },
     "Your note and headache summary went to %@ with Face ID." : {
       "comment" : "A task's detail: a visit's release, with the note and the journal's summary. The variable is the clinic's name."

@@ -62,7 +62,7 @@ final class MomentsShots: XCTestCase {
     /// height there and medium at the other sizes.
     static let gatedLargest: Set<String> = [
         "10-question-profile", "12-question-missing", "15-question-expired", "16-question-withdrawn", "17-question-date",
-        "80-choice-open", "81-choice-held", "84-choice-expired", "85-choice-withdrawn",
+        "78-choice-note", "79-choice-notes-disagree", "80-choice-open", "81-choice-held", "84-choice-expired", "85-choice-withdrawn",
         // Scrolled to the mark at the other sizes, by as much as the day's name makes the rows wrap:
         // on a Wednesday the audit reported what it does on 31 and 35, with no element.
         "94-choice-showtimes-why",
@@ -876,6 +876,36 @@ final class MomentsShots: XCTestCase {
         request.usesLanguageCorrection = false
         try? VNImageRequestHandler(cgImage: image).perform([request])
         return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ").lowercased()
+    }
+
+    /// A choice still open before the run (milestone 9): the mark on the answer the person's note
+    /// points to. Tapped, it shows the note from this iPhone's vault and sends nothing; the note's
+    /// words are on the screen only then. At the largest sizes the rows don't exist until scrolled
+    /// to, so the sheet's own frame is waited for, and its top is what's gated there.
+    func test78ChoiceNote() {
+        let app = launch(.linked, extra: household)
+        send("Order the blanket and let me choose before it starts", in: app)
+        XCTAssert(app.descendants(matching: .any).matching(identifier: "choice.siteWords").firstMatch.waitForExistence(timeout: 8))
+        let marks = app.buttons.matching(identifier: "choice.mark.note"), note = app.staticTexts.matching(identifier: "choice.note").firstMatch
+        shoot("78-choice-note", app)
+        XCTAssert(reveal(marks.firstMatch, in: app, seconds: 30), "the answer a note points to is marked")
+        XCTAssertEqual(marks.count, 1, "and no other")
+        XCTAssertFalse(note.exists, "the note itself isn't shown yet")
+        marks.firstMatch.tap()
+        XCTAssert(note.waitForExistence(timeout: 5) && note.label.contains("budget"), "the note, from this iPhone's vault")
+        XCTAssert(options(in: app).firstMatch.exists, "and nothing is sent: the choice stays")
+        shoot("78-choice-note-shown", app)
+    }
+
+    /// Two notes that disagree, each answer marked (milestone 9).
+    func test79ChoiceNotesDisagree() {
+        let app = launch(.linked, extra: household)
+        send("Order the blanket, both answers marked, and let me choose before it starts", in: app)
+        XCTAssert(app.descendants(matching: .any).matching(identifier: "choice.siteWords").firstMatch.waitForExistence(timeout: 8))
+        let marks = app.buttons.matching(identifier: "choice.mark.note")
+        shoot("79-choice-notes-disagree", app)
+        XCTAssert(reveal(marks.firstMatch, in: app, seconds: 30), "the answers the notes point to are marked")
+        XCTAssertEqual(counted(in: app), 3, "all three answers are there, none picked for the person")
     }
 
     /// A time past one ask's rows (milestone 9, C2): the day first, each row the site's date in

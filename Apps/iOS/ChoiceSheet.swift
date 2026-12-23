@@ -1,5 +1,6 @@
 import Fields
 import Grants
+import Household
 import Link
 import SwiftUI
 import Wording
@@ -123,6 +124,7 @@ struct ChoiceSheet: View {
     /// this iPhone; the pick goes back alone.
     private var options: some View {
         let marks = link.marks[choice.request] ?? [:]
+        let notes = link.notes(for: choice)
         let hosts = choice.options.reduce(into: [String]()) { hosts, option in
             if !hosts.contains(option.host) { hosts.append(option.host) }
         }
@@ -136,7 +138,7 @@ struct ChoiceSheet: View {
                         .accessibilityIdentifier("choice.question")
                 }
                 ForEach(choice.options.filter { $0.host == host }) { option in
-                    OptionRow(option: option, marks: marks[option.id] ?? [], picked: picked == option.id && prompt.stage == .sending, busy: busy) {
+                    OptionRow(option: option, marks: marks[option.id] ?? [], notes: notes[option.id] ?? [], picked: picked == option.id && prompt.stage == .sending, busy: busy) {
                         pick(option)
                     }
                 }
@@ -156,6 +158,14 @@ struct ChoiceSheet: View {
                             Text("Marks come from your headache journal on this iPhone. Only your pick goes to your Mac.",
                                  comment: "The choice sheet's footer under the options, when the journal marked some.")
                                 .accessibilityIdentifier("choice.marksFooter")
+                        }
+                        if !notes.isEmpty {
+                            Text(notes.values.joined().count == 1
+                                ? LocalizedStringResource("The mark comes from a note in your vault. Only the answer you tap is used.",
+                                                          comment: "The choice sheet's footer under the options, when one of the person's notes points to one of them.")
+                                : LocalizedStringResource("The marks come from notes in your vault. Only the answer you tap is used.",
+                                                          comment: "The choice sheet's footer under the options, when two of the person's notes point to options."))
+                                .accessibilityIdentifier("choice.notesFooter")
                         }
                         if choice.dropped > 0 {
                             Text("Threshold left out ^[\(choice.dropped) option](inflect: true) that held one of your details.",
@@ -235,14 +245,18 @@ struct ChoiceSheet: View {
 /// tappable row's is; then its other facts as this iPhone renders them, in grey (in the tint's
 /// secondary shade they failed contrast); beside it the journal's mark when it has one, a symbol
 /// and a word, never colour alone. Tapping the row sends the pick; tapping the mark says why, in
-/// counts, under the row, and sends nothing. A spinner while its pick is sent.
+/// counts, under the row, and sends nothing. A spinner while its pick is sent. An answer one of
+/// the person's own notes points to (milestone 9) has a mark of the same kind: tapping it shows the
+/// note from this iPhone's vault under the row, and sends nothing.
 struct OptionRow: View {
     let option: ChoiceOption
     let marks: [ShowingMark]
+    let notes: [ContextEntry]
     let picked: Bool
     let busy: Bool
     let pick: () -> Void
     @State private var explained = false
+    @State private var noted = false
 
     var body: some View {
         let shown = Rendering().shown(option.facts)
@@ -279,17 +293,19 @@ struct OptionRow: View {
                     Button {
                         explained.toggle()
                     } label: {
-                        // Its tap area 44 points tall, all of it the mark's (milestone 8, B4: the
-                        // audit found the footnote's too small); from the top, so it runs down beside
-                        // the row's facts and the row keeps its height.
-                        Label(Self.word(mark.basis), systemImage: mark.basis == .journal ? "book.closed" : "questionmark.circle")
-                            .labelStyle(.titleAndIcon)
-                            .font(.footnote)
-                            .frame(minHeight: 44, alignment: .top)
-                            .contentShape(.rect)
+                        MarkLabel(word: Text(Self.word(mark.basis)), symbol: mark.basis == .journal ? "book.closed" : "questionmark.circle")
                     }
                     .accessibilityHint(Text("Says why this option is marked.", comment: "The hint on an option's mark on the choice sheet."))
                     .accessibilityIdentifier("choice.mark.\(mark.basis.rawValue)")
+                }
+                if !notes.isEmpty {
+                    Button {
+                        noted.toggle()
+                    } label: {
+                        MarkLabel(word: Text("Your note", comment: "A mark on an answer: one of the person's own notes points to it."), symbol: "note.text")
+                    }
+                    .accessibilityHint(Text("Shows the note that points to this answer.", comment: "The hint on a note's mark on the choice sheet."))
+                    .accessibilityIdentifier("choice.mark.note")
                 }
             }
             .buttonStyle(.borderless)
@@ -299,6 +315,19 @@ struct OptionRow: View {
                         .font(.footnote)
                         .foregroundStyle(Color.secondary)
                         .accessibilityIdentifier("choice.why")
+                }
+            }
+            if noted {
+                ForEach(notes) { note in
+                    Text(verbatim: note.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote)
+                        .foregroundStyle(Color.secondary)
+                        .padding(.leading, 12)
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(.tertiary).frame(width: 3)
+                        }
+                        .accessibilityIdentifier("choice.note")
                 }
             }
         }
@@ -335,5 +364,26 @@ struct OptionRow: View {
             return LocalizedStringResource("Might be bright or flashing: Apple's model on this iPhone read what the site says of it. The site didn't flag it.",
                                            comment: "Why an option is marked Might, for light.")
         }
+    }
+}
+
+/// A mark beside an option: a symbol in the tint and its word in the primary colour, since the
+/// tint fails contrast at the footnote's size on a dark row (4.3 to 1). Its tap area is 44 points
+/// tall, all of it the mark's (milestone 8, B4: the audit found the footnote's too small); from
+/// the top, so it runs down beside the row's facts and the row keeps its height.
+private struct MarkLabel: View {
+    let word: Text
+    let symbol: String
+
+    var body: some View {
+        Label {
+            word.foregroundStyle(Color.primary)
+        } icon: {
+            Image(systemName: symbol)
+        }
+        .labelStyle(.titleAndIcon)
+        .font(.footnote)
+        .frame(minHeight: 44, alignment: .top)
+        .contentShape(.rect)
     }
 }
