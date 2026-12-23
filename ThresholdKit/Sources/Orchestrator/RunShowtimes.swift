@@ -159,14 +159,14 @@ final class RunShowtimes {
         let spec = site.spec
         guard choice.options.indices.contains(index) else { return nil }
         if let option = OfferedCheck.option(choice, at: index, spec: spec, calendar: site.calendar) { return option }
-        // A number for one of its form's questions, by the question's own label (milestone 9, B3).
-        if choice.kind == .count, let question = spec.questions.first(where: { [.count, .quantity, .money].contains($0.style) && $0.label == choice.heading }) {
-            return .answer(question, choice.options[index])
-        }
         if let target = choice.targets.indices.contains(index) ? choice.targets[index] : nil {
             if let named = spec.named(at: target, calendar: site.calendar) { return named }
         }
         let words = choice.options[index]
+        // A number for one of its form's questions, by the question's own label (milestone 9, C3).
+        if choice.kind == .count, let question = spec.questions.first(where: { [.count, .quantity, .money].contains($0.style) && $0.label == choice.heading }) {
+            return .answer(question, words)
+        }
         if let id = item(named: words, in: spec), let item = spec.item(id) { return .item(item) }
         return spec.items.first { item in item.option.map { Set(choice.options).isSubset(of: $0.values) } ?? false }.map { .option($0, words) }
     }
@@ -279,7 +279,7 @@ final class RunShowtimes {
     func wrapping(_ decided: (@MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?)?)
         -> @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? {
         { [self] choice in
-            let least = keepsThePick || choice.forPerson ? 1 : 2
+            let least = keepsThePick ? 1 : 2
             if site.spec.listsAdvisories, Self.items(choice, site: site) != nil {
                 // Theirs even when code leaves one; more than one ask holds stops the run.
                 guard let rows = Self.recordRows(choice, site: site, atLeast: 1) else { return nil }
@@ -289,7 +289,7 @@ final class RunShowtimes {
                 remember(choice, at: index, by: rows, tapped: index)
                 return OutlineHandlers.Pick(index: index, by: .person)
             }
-            if !choice.forPerson, let picked = try await decided?(choice) {
+            if let picked = try await decided?(choice) {
                 if picked.by == .localLayer, let source = picked.source {
                     sourcedPicks.append(SourcedPick(id: Self.id(of: choice, at: picked.index, site: site), source: source))
                 }

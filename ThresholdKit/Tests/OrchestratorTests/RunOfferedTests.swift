@@ -15,9 +15,9 @@ import Testing
 /// pairing is B3's stand-in, by label, and the chooser C3's stand-in, by the ask's words.
 @MainActor
 struct RunOfferedTests {
-    static func clinic(_ name: String = "fernhollow-physio", in folder: String = "scenarios") throws -> ScenarioFile {
+    static func clinic(_ name: String = "fernhollow-physio") throws -> ScenarioFile {
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try ScenarioFile.read(Data(contentsOf: root.appending(path: "Eval/\(folder)/\(name).json")))
+        return try ScenarioFile.read(Data(contentsOf: root.appending(path: "Eval/scenarios/\(name).json")))
     }
 
     static func day(_ offset: Int, on calendar: KitCalendar) -> CalendarDay {
@@ -364,86 +364,86 @@ struct RunOfferedTests {
         }
     }
 
-    @Test("A count within two or one of a few goes down the choice path with its options; a limit gives its own number, a count's, a quantity's and an amount's alike; no other bound is one (milestone 9, B3)")
+    @Test("A bounded count goes down the choice path with its options; an open bound, or a bound on an amount, stops")
     func bounded() throws {
         let zone = TimeZone(identifier: "UTC")!
+        #expect(try FreeFields.value(DecidedFact("Tickets", .atMost, [.count(4)], source: .ask), field: .number, zone: zone) == .choose(["1", "2", "3", "4"]))
         #expect(try FreeFields.value(DecidedFact("Tickets", .within, [.count(2), .count(4)], source: .ask), field: .number, zone: zone) == .choose(["2", "3", "4"]))
         #expect(try FreeFields.value(DecidedFact("Tickets", .oneOf, [.count(2), .count(3)], source: .ask), field: .number, zone: zone) == .choose(["2", "3"]))
-        func limit(_ fact: DecidedFact) -> OutlineHandlers.Limit? { FreeFields.limit(fact, field: .number) }
-        let most = try #require(limit(DecidedFact("Tickets", .atMost, [.count(4)], source: .ask)))
-        #expect(most.written(most.number) == "4" && most.atMost)
-        let least = try #require(limit(DecidedFact("Tickets", .atLeast, [.count(2)], source: .ask)))
-        #expect(least.written(least.number) == "2" && !least.atMost)
-        let months = try #require(limit(DecidedFact("Length", .atMost, [.quantity(3, unit: "months")], source: .ask)))
-        #expect(months.written(months.number) == "3")
-        let bid = try #require(limit(DecidedFact("Maximum bid", .atMost, [.money(Money(minorUnits: 6000, currency: "USD"))], source: .ask)))
-        #expect(bid.written(bid.number) == "60.00")
-        // Mutations: a range the person gave isn't a limit, an amount's no more than before; nor is
-        // a limit of nothing, or one on a day.
-        #expect(throws: OutlineHandlers.Stop(description: "the decided Maximum bid within isn't a value Threshold fills in the number field")) {
-            try FreeFields.value(DecidedFact("Maximum bid", .within, [.money(Money(minorUnits: 4000, currency: "USD")), .money(Money(minorUnits: 6000, currency: "USD"))], source: .ask),
-                                 field: .number, zone: zone)
+        // Mutations: at least two has no end; a bound on an amount isn't a count's.
+        #expect(throws: OutlineHandlers.Stop(description: "the decided Tickets ≥ isn't a value Threshold fills in the number field")) {
+            try FreeFields.value(DecidedFact("Tickets", .atLeast, [.count(2)], source: .ask), field: .number, zone: zone)
         }
-        #expect(throws: OutlineHandlers.Stop(description: "the decided Tickets ≤ isn't a value Threshold fills in the number field")) {
-            try FreeFields.value(DecidedFact("Tickets", .atMost, [.count(0)], source: .ask), field: .number, zone: zone)
-        }
-        #expect(throws: OutlineHandlers.Stop(description: "the decided Start ≤ isn't a value Threshold fills in the date field")) {
-            try FreeFields.value(DecidedFact("Start", .atMost, [.date(CalendarDay(year: 2026, month: 12, day: 18)!)], source: .ask), field: .date, zone: zone)
+        #expect(throws: OutlineHandlers.Stop(description: "the decided Maximum bid ≤ isn't a value Threshold fills in the number field")) {
+            try FreeFields.value(DecidedFact("Maximum bid", .atMost, [.money(Money(minorUnits: 6000, currency: "USD"))], source: .ask), field: .number, zone: zone)
         }
     }
 
-    @Test("A limit is for the field whose record would hold it, by the rule's own comparison, and the chooser picks its label even alone: a price's limit is never a count's or a span's (milestone 9, B3)")
-    func limitsByRecord() async throws {
-        let chooser = RunChooser((chooser: ScriptedOptionChooser(), wire: nil))
-        let energy = try Self.clinic("brook-energy"), cleaners = try Self.clinic("brightnest-cleaners")
-        let auction = try Self.clinic("quillmoor-auctions", in: "examples")
-        let price = DecidedFact("Price", .atMost, [.money(Money(minorUnits: 4000, currency: energy.site.currency))], source: .ask)
-        let months = DecidedFact("Months", .atMost, [.quantity(3, unit: "months")], source: .ask)
-        let rooms = DecidedFact("Bedrooms", .atLeast, [.count(2)], source: .ask)
-        let bid = DecidedFact("Bid", .atMost, [.money(Money(minorUnits: 6000, currency: auction.site.currency))], source: .ask)
-        func given(_ decided: [DecidedFact], _ ask: String, _ label: String, _ file: ScenarioFile) async throws -> String? {
-            guard let limits = FreeFields.limits(decided: decided, ask: ask, chooser: chooser, spec: file.site, calendar: file.calendar), let limit = try await limits(.count, .number, label) else { return nil }
-            return limit.written(limit.number)
+    /// A form with one number field, then a review page: what an outlined run's site gives.
+    final class NumberSite: OutlineSite {
+        var calls: [String] = []
+        private var typed = "", focused = false, reviewed = false
+        let label: String
+        init(label: String) { self.label = label }
+
+        func read() async throws -> PageRead {
+            let form = [PageElement(kind: .field(.number), text: label, value: .text(typed), focused: focused, structure: PageStructure(control: "number", required: true, form: 0)),
+                        PageElement(kind: .button, text: "Continue")]
+            return PageRead(origin: "http://portal.test", path: reviewed ? "/review" : "/", elements: reviewed ? [PageElement(kind: .button, text: "Confirm")] : form)
         }
-        #expect(try await given([price, months], "Freeze it for at most 3 months", "For how many months?", energy) == "3")
-        // In the field's own unit, where the two convert exactly; never the bare number.
-        let year = DecidedFact("Months", .atMost, [.quantity(1, unit: "year")], source: .ask)
-        #expect(try await given([year], "Pause it for no more than a year, in months", "For how many months?", energy) == "12")
-        #expect(try await given([rooms], "Clean at least 2 bedrooms", "Bedrooms", cleaners) == "2")
-        #expect(try await given([bid], "Bid up to $60 on it", "Maximum bid", auction) == "60.00")
-        // An item's own count, which no question of the site's names.
-        let tickets = DecidedFact("Tickets", .atMost, [.count(4)], source: .ask)
-        #expect(try await given([price, tickets], "At most 4 tickets under $40", "How many", energy) == "4")
-        // Mutations: the price's limit alone, in a span's field, a count's and an item's count; a
-        // span in another unit; a count in an amount's; and one the chooser doesn't pair.
-        let asked = chooser.asked
-        #expect(try await given([price], "Keep the price under $40", "For how many months?", energy) == nil)
-        #expect(try await given([price], "Keep the price under $40", "Bedrooms", cleaners) == nil)
-        #expect(try await given([price], "Keep the price under $40", "How many", energy) == nil)
-        #expect(try await given([DecidedFact("Visit", .atMost, [.quantity(60, unit: "minutes")], source: .ask)], "A visit of at most 60 minutes", "For how many months?", energy) == nil)
-        #expect(try await given([DecidedFact("Visit", .atLeast, [.quantity(60, unit: "minutes")], source: .ask)], "A visit of at least 60 minutes", "For how many months?", energy) == nil)
-        #expect(try await given([DecidedFact("Break", .atMost, [.quantity(6, unit: "weeks")], source: .ask)], "A break of at most 6 weeks", "For how many months?", energy) == nil)
-        #expect(try await given([tickets], "At most 4 tickets", "Maximum bid", auction) == nil)
-        // Two counts that fit, and a limit that doesn't: a field the agent can read is its own.
-        let counts = [DecidedFact("Adults", .equal, [.count(2)], source: .ask), DecidedFact("Children", .equal, [.count(3)], source: .ask)]
-        #expect(try await given(counts + [price], "2 adults and 3 children under $40", "How many", energy) == nil)
-        #expect(chooser.asked == asked, "code rules these out, with nothing asked")
-        #expect(try await given([rooms], "Clean the flat", "Bedrooms", cleaners) == nil)
-        #expect(chooser.asked == asked + 1)
-        // With no limit decided there is nothing to look for, and a page is read as before.
-        #expect(FreeFields.limits(decided: [DecidedFact("Months", .equal, [.count(3)], source: .ask)], ask: "", chooser: chooser, spec: energy.site, calendar: energy.calendar) == nil)
-        // A field the agent can't read: the price's limit leaves the one count that fits, unasked.
-        let before = chooser.asked
-        let decide = FreeFields.decider(decided: [price, DecidedFact("Months", .equal, [.count(3)], source: .ask)], ask: "3 months under $40", chooser: chooser, spec: energy.site, calendar: energy.calendar)
-        #expect(try await decide(.count, .number, "For how many months?") == .fill("3") && chooser.asked == before)
+        func click(_ element: Int) async throws { calls.append("click"); reviewed = true }
+        func focus(_ element: Int) async throws { calls.append("focus"); focused = true }
+        func insert(_ text: String) async throws { calls.append("insert"); typed = text }
+        func press(_ key: OutlineKey) async throws { calls.append("press") }
+        func settle() async throws -> Bool { reviewed }
+        var number: String { typed }
+    }
+
+    @Test("Behind an outline the agent types a limit's number itself, from the brief, and the run goes on with it; Threshold fills nothing it can read")
+    func theAgentTypesALimit() async throws {
+        let decided = [DecidedFact("Tickets", .atMost, [.count(4)], source: .ask)], zone = TimeZone(identifier: "UTC")!
+        let list = try WordList(id: .probe, text: "how\nmany\ncontinue\nconfirm\n")
+        func screen(_ site: NumberSite, picks: @escaping () -> Void) -> OutlineScreen {
+            let decide = FreeFields.decider(decided: decided, ask: "Up to 4 tickets", chooser: RunChooser((chooser: ScriptedOptionChooser(), wire: nil)), zone: zone)
+            let screen = OutlineScreen(site: site, list: list, origin: "http://portal.test")
+            screen.handlers = OutlineHandlers(list: list, signInOrigin: nil, deciders: .init(pick: { _ in picks(); return nil }, value: decide))
+            return screen
+        }
+        func at(_ screen: OutlineScreen, _ index: Int) throws -> (x: Int, y: Int) {
+            let outline = try #require(screen.outline)
+            let row = try #require(OutlineLayout.rows(outline).first { $0.element.id == outline.elements[index].id })
+            return (Int(row.target.midX), Int(row.target.midY))
+        }
+
+        var asked = 0
+        let site = NumberSite(label: "How many"), agent = screen(site) { asked += 1 }
+        _ = try await agent.screenshot()
+        #expect(site.number.isEmpty && agent.outline?.elements[0].value != .chip(.filledByThreshold), "nothing is filled for it")
+        let field = try at(agent, 0)
+        try await agent.act(.click(x: field.x, y: field.y, button: .left, count: 1))
+        try await agent.act(.type(text: "4"))
+        #expect(site.number == "4" && agent.outline?.elements[0].value == .typed(index: 0))
+        let on = try at(agent, 1)
+        try await agent.act(.click(x: on.x, y: on.y, button: .left, count: 1))
+        #expect(site.calls == ["focus", "insert", "click"] && agent.pagesSeen == 2 && asked == 0, "the run goes on to the next page")
+        // At the signal the rule holds it to the limit, the number itself and none over it.
+        for (number, holds) in [(4, true), (5, false)] {
+            let held = [Fact("Tickets", .count(number), origin: .entered)]
+            #expect(try await RuleCheck.check(decided, needed: [0], held: held, pairer: ScriptedPairer()).holds == holds, "\(number)")
+        }
+
+        // The control: a label the agent can't read is Threshold's to fill, by a pick among the counts.
+        let unread = NumberSite(label: "Quantum"), stopped = screen(unread) { asked += 1 }
+        await #expect(throws: (any Error).self) { try await stopped.screenshot() }
+        #expect(unread.number.isEmpty && asked == 1)
     }
 
     @Test("A free field takes the one decided fact of a type it takes, by code; only when several fit, the one the chooser picks among them; none, or two close, is nil (milestone 9, C3)")
     func paired() async throws {
         let decided = [DecidedFact("Reason", .equal, [.text("Off sick")], source: .ask), DecidedFact("Months", .equal, [.count(3)], source: .ask)]
         let chooser = RunChooser((chooser: ScriptedOptionChooser(), wire: nil))
-        let file = try Self.clinic("brook-energy")
-        let decide = FreeFields.decider(decided: decided, ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, spec: file.site, calendar: file.calendar)
+        let zone = TimeZone(identifier: "UTC")!
+        let decide = FreeFields.decider(decided: decided, ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, zone: zone)
         // One decided fact a number field takes, the count: by its type, the chooser not asked.
         #expect(try await decide(.count, .number, "For how many months?") == .fill("3"))
         #expect(chooser.asked == 0)
@@ -451,11 +451,11 @@ struct RunOfferedTests {
         #expect(try await decide(.dateAndTime, .date, "From when?") == nil)
         // Two counts fit: the chooser picks among them by the ask's words, "months" with one label.
         let two = decided + [DecidedFact("Visits", .equal, [.count(8)], source: .ask)]
-        #expect(try await FreeFields.decider(decided: two, ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, spec: file.site, calendar: file.calendar)(.count, .number, "For how many months?") == .fill("3"))
+        #expect(try await FreeFields.decider(decided: two, ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, zone: zone)(.count, .number, "For how many months?") == .fill("3"))
         #expect(chooser.asked == 1)
         // Mutation: two decided counts the ask names alike, and the chooser picks neither: nil.
         let close = [DecidedFact("Adults", .equal, [.count(2)], source: .ask), DecidedFact("Children", .equal, [.count(2)], source: .ask)]
-        let tied = FreeFields.decider(decided: close, ask: "Two adults and two children", chooser: chooser, spec: file.site, calendar: file.calendar)
+        let tied = FreeFields.decider(decided: close, ask: "Two adults and two children", chooser: chooser, zone: zone)
         #expect(try await tied(.count, .number, "How many?") == nil)
         #expect(chooser.asked == 2)
     }

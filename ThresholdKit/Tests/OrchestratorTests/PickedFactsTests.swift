@@ -172,6 +172,27 @@ struct PickedFactsTests {
         #expect(long.utf8.count > LinkWire.ChoiceAsk.manyTextLimit && service.name != long)
     }
 
+    @Test("Over the development sites: a number the person picked for a form's question is theirs, by the question's own label; another number on the page isn't, nor is the local layer's")
+    func numbers() async throws {
+        var read = 0
+        for file in try Self.files() {
+            let (site, folder) = try Self.site(file.site), spec = site.spec
+            defer { try? FileManager.default.removeItem(at: folder) }
+            for question in spec.questions where question.style == .count {
+                let facts = ["2", "3"].map { spec.offered(.answer(question, $0), calendar: site.calendar) }
+                guard facts.allSatisfy({ $0.count == 1 }) else { continue }
+                read += 1
+                let choice = OutlineHandlers.Choice(kind: .count, options: ["1", "2", "3"], whens: [nil, nil, nil], heading: question.label)
+                let made = RunShowtimes(chooser: Kept.Places([1]), site: site, task: "", keepsThePick: true)
+                #expect(try await made.wrapping { _ in nil }(choice)?.by == .person, "\(spec.host)")
+                #expect(made.pickedFacts(in: facts[0]) == [0] && made.pickedFacts(in: facts[1]).isEmpty, "\(spec.host)")
+                let layer = RunShowtimes(chooser: Kept.Places([1]), site: site, task: "", keepsThePick: true)
+                #expect(try await layer.wrapping { _ in OutlineHandlers.Pick(index: 1, by: .localLayer) }(choice)?.by == .localLayer && layer.pickedFacts(in: facts[0]).isEmpty, "\(spec.host)")
+            }
+        }
+        #expect(read > 0, "\(read)")
+    }
+
     @Test("The item right and another service on the page: the service isn't the person's, whatever part of it differs")
     func anotherService() async throws {
         let (site, folder) = try Kept.rooms()
