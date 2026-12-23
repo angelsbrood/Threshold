@@ -223,6 +223,11 @@ public enum Orchestrator {
         /// rows are the endpoint's own records (milestone 8, C6: a cinema's showtimes). Nil: such
         /// a choice goes to the local layer, as any other.
         public var chooser: (any Chooser)?
+        /// Whether an ask keeps the pick for the person ("let me choose"), read from the ask alone
+        /// (milestone 9, C3; the planner, 2026-12-22): the local layer's scored question, or in a
+        /// scripted run the scenario's own data. Such a run is on the outline, and the phone asks
+        /// about whatever code leaves open. Nil: not read, as before.
+        public var keepsThePick: (@Sendable (String) async throws -> Bool)?
         /// The task's today: the draw's, and the booking site's week's. Nil for now.
         public var today: Date?
         /// A booking's entries drawn into the brief that disagree about the time of day are a
@@ -477,6 +482,15 @@ public enum Orchestrator {
         }
         // The task's family, from the ground.
         let family = try options.ground.family(options.family)
+        // An ask that keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22): the
+        // phone's choice is on the outline alone, so its run goes there, as a cinema's does. Read
+        // from the ask before anything else; a reading that fails is no reading, and the run stops.
+        // A site that commits to nothing has nothing to pick for.
+        var keepsThePick = false
+        if family.commits, let reads = options.keepsThePick {
+            do { keepsThePick = try await reads(options.task) } catch { return stopped(error, otherwise: .couldntStart) }
+            if keepsThePick, options.outline == nil { options.outline = OutlineOptions(list: .run, kindChips: true) }
+        }
         // A site whose page carries the person's own content, on an outline (C5, a visit), chooses
         // its time outside the journal's hours to avoid: asked when the phone offers Health.
         let carriesContent = options.outline != nil && !family.made.isEmpty
@@ -731,10 +745,26 @@ public enum Orchestrator {
             // cinema's own records; so does any other choice the local layer can't clearly pick,
             // when the site's records type its rows (milestone 9, C3).
             if options.outline != nil, outlineDeciders != nil, let chooser = options.chooser, let site = endpoint.kit {
-                let made = RunShowtimes(chooser: chooser, site: site, task: options.task)
+                let made = RunShowtimes(chooser: chooser, site: site, task: options.task, keepsThePick: keepsThePick)
                 showtimes = made
-                let decided = outlineDeciders?.pick
-                outlineDeciders?.pick = made.wrapping(decided)
+                if keepsThePick {
+                    // The person keeps the pick: the local layer makes none, and whatever code
+                    // doesn't settle is asked.
+                    let decided = brief?.factsDecided == true ? brief?.decidedForPages ?? [] : []
+                    outlineDeciders?.listing = { made.listing($0) }
+                    // A scripted run decides no facts, so its walk's count stands in for one.
+                    let walk = options.execution == .scripted ? outlineDeciders?.pick : nil
+                    outlineDeciders?.pick = made.wrapping { choice in
+                        if let settled = RunShowtimes.byCode(choice, decided: decided) { return settled }
+                        return choice.kind == .count ? try await walk?(choice) : nil
+                    }
+                } else {
+                    let decided = outlineDeciders?.pick
+                    outlineDeciders?.pick = made.wrapping(decided)
+                }
+            } else if keepsThePick {
+                // No phone to ask: nothing picks in their place, and a choice left open stops the run.
+                outlineDeciders?.pick = nil
             }
             // On a model's run with the decided facts (milestone 9, C3; the planner, 2026-12-17):
             // Threshold checks the options a page offers against them, on its side of the outline,
@@ -834,6 +864,7 @@ public enum Orchestrator {
                     let spec = endpoint.kit?.spec
                     judgment?.rule?.picks = { [showtimes] in RunRule.picks(from: showtimes, site: spec) }
                 }
+                if let showtimes { judgment?.holdsPicks = { showtimes.holdsPicks($0) } }
             }
             // On an outlined site what the handlers decide goes to the judge with the brief (C6):
             // a brief by code names none of it. The count is Threshold's (the tickets, by the local

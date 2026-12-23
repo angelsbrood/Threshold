@@ -81,6 +81,9 @@ extension LocalCommand.Eval {
         @Flag(help: "v4's screen (milestone 8, A6): no screen looks for a left-out detail the site's own catalog names, as row 18 doesn't. The draw's names stay looked for. Off in every earlier configuration.")
         var screenCatalog = false
 
+        @Flag(help: "Whether each ask keeps the pick for the person is read from its scenario's data, in the place of the local layer's reading (milestone 9, C3). Always with --local scripted.")
+        var picksFromData = false
+
         @Option(help: "Milestone 8 (C2): each kit site behind an outline Threshold draws in its own room, the agent with no room: the word list, a (the interface's) or run (list A and the brief's words, milestone 9, C3). Off in every earlier configuration.")
         var outline: OutlineOptions.List?
 
@@ -162,7 +165,7 @@ extension LocalCommand.Eval {
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
                                         plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets,
-                                        knobs: knobs, outline: outline, households: households, unseen: unseen).run()
+                                        knobs: knobs, outline: outline, households: households, unseen: unseen, picksFromData: picksFromData).run()
             }
         }
 
@@ -211,6 +214,9 @@ final class ScenariosEval: EvalReport {
     let screenCatalog: Bool
     /// Milestone 8 (C2): each kit site behind an outline; nil, the agent drives the room.
     let outline: OutlineOptions?
+    /// Whether an ask keeps the pick for the person is its scenario's to say (milestone 9, C3), in the
+    /// place of the local layer's reading: always with the stand-ins.
+    let picksFromData: Bool
     /// The judge's candidates the runs judge with (A3); none, a run's judge.
     let knobs: JudgeKnobs
     /// Stage 1's sample: each cell's least and about how many in all; nil for every scenario.
@@ -224,7 +230,9 @@ final class ScenariosEval: EvalReport {
 
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
          parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil,
-         screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil, households: [URL] = [], unseen: URL? = nil) {
+         screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil, households: [URL] = [], unseen: URL? = nil,
+         picksFromData: Bool = false) {
+        self.picksFromData = picksFromData || options.local == .scripted
         self.households = households
         self.unseenFolder = unseen
         self.stratified = stratified
@@ -297,6 +305,7 @@ final class ScenariosEval: EvalReport {
         }
         // Only when on, so every earlier configuration keeps its hash.
         if screenCatalog { settings["screenCatalog"] = "on" }
+        if picksFromData { settings["keepsThePick"] = "the scenario's data" }
         if let outline { settings["outline"] = "list \(outline.list.rawValue), kind chips \(outline.kindChips ? "on" : "off")" + (outline.account ? ", behind the household's account" : "") }
         if let stratified { settings["stratified"] = "\(stratified.least) a cell, about \(stratified.count)" }
         // The suite's sample names the pass: another sample is another configuration.
@@ -345,7 +354,7 @@ final class ScenariosEval: EvalReport {
         // Under form-asks, each run's draw reads its site from Threshold's own book, by host.
         let siteBook = local == .omlx && layerModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet).complete() : nil
         let pass = Pass(out: out, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery, plannerEffort: plannerEffort, budget: budget, maxSteps: maxSteps,
-                        room: room, setup: setup, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook)
+                        room: room, setup: setup, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook, picksFromData: picksFromData)
         var cut = 0, recorded = 0, finished = 0
         var halted: String?
         try await withThrowingTaskGroup(of: ScenarioLine.self) { group in
@@ -501,6 +510,8 @@ final class ScenariosEval: EvalReport {
         var screenCatalog = false
         var outline: OutlineOptions?
         var siteBook: SiteBook?
+        /// Whether the scenario's own data says if its ask keeps the pick for the person.
+        var picksFromData = false
     }
 
     static func run(_ plan: Planned, family: GroundFamily, household read: ScenarioHouseholds.Read, pass: Pass) async -> ScenarioLine {
@@ -520,6 +531,12 @@ final class ScenariosEval: EvalReport {
             run.local = pass.setup
             run.screenCatalog = pass.screenCatalog
             run.outline = pass.outline
+            // Whether the ask keeps the pick for the person (milestone 9, C3): the scenario's data in the
+            // place of the local layer's reading.
+            if pass.picksFromData {
+                let keeps = RuleEval.personPicks(scenario)
+                run.keepsThePick = { _ in keeps }
+            }
             run.siteBook = pass.siteBook
             if let arrangement = pass.arrangement {
                 try run.arrange(arrangement)
@@ -552,7 +569,7 @@ final class ScenariosEval: EvalReport {
             // the scenario's showing. On an outline, any other choice the local layer can't pick
             // goes to it too, and it picks the scenario's expected row (milestone 9, C3), or a time's or a
             // day's the scenario's expectations hold, counted as its own (C2).
-            if scenario.file.site.listsShowtimes || run.outline != nil, let today = run.today {
+            if scenario.file.site.listsShowtimes || run.outline != nil || run.keepsThePick != nil, let today = run.today {
                 run.chooser = ScriptedPhoneChooser(picks: ScriptedPhoneChooser.expected(scenario.target), now: today, labels: scenario.ask.marked.map(Set.init),
                                                    expects: scenario.ask.expects ?? [])
             }

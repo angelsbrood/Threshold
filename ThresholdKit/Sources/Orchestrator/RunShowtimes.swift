@@ -22,6 +22,14 @@ final class RunShowtimes {
     let chooser: any Chooser
     let site: KitSite
     let task: String
+    /// Whether the ask keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22):
+    /// the local layer picks nothing then, and the site's items are asked about even when one is left.
+    let keepsThePick: Bool
+    /// The site's items the person picked, in order: the first is chosen wherever the site lists
+    /// its items again in a run that keeps the pick, and each must be in the commitment.
+    private(set) var pickedItems: [KitItem] = []
+    /// Every answer the phone gave, in order, by the row's id; nil for one turned down.
+    private(set) var answered: [ChoiceOption.ID?] = []
     /// The showtimes' rows the phone was sent, by the choice they were for.
     private(set) var asked: [[ChoiceOption]] = []
     /// The person's pick of a showing, by the cinema's id for it; nil before, or when there was none.
@@ -49,17 +57,65 @@ final class RunShowtimes {
     /// showing are Threshold's and the person's, never the agent's.
     nonisolated static let brief = "Get tickets for a movie here."
 
-    init(chooser: any Chooser, site: KitSite, task: String) {
+    init(chooser: any Chooser, site: KitSite, task: String, keepsThePick: Bool = false) {
         self.chooser = chooser
         self.site = site
         self.task = task
+        self.keepsThePick = keepsThePick
+    }
+
+    /// What code alone picks where the person keeps the pick: a count's option equal to the one
+    /// count they decided. The local layer picks nothing in such a run.
+    static func byCode(_ choice: OutlineHandlers.Choice, decided: [DecidedFact]) -> OutlineHandlers.Pick? {
+        let counts = decided.compactMap { fact -> Int? in
+            guard fact.relation == .equal, fact.values.count == 1, case .held(.count(let count)) = fact.values[0] else { return nil }
+            return count
+        }
+        guard choice.kind == .count, counts.count == 1,
+              let place = choice.options.firstIndex(where: { Int($0.trimmingCharacters(in: .whitespaces)) == counts[0] }) else { return nil }
+        return OutlineHandlers.Pick(index: place, by: .code, rule: .holds)
+    }
+
+    /// The site's items `choice` offers, each a link to its page or to a message to it, or nil
+    /// when a link is to anything else or one is there twice.
+    static func items(_ choice: OutlineHandlers.Choice, spec: KitSpec) -> [KitItem]? {
+        let items = choice.targets.compactMap { target in
+            target.flatMap { target in spec.items.first { spec.path(.item, item: $0.id) == target || spec.path(.compose, item: $0.id) == target } }
+        }
+        return choice.kind == .choice && !items.isEmpty && items.count == choice.options.count && Set(items.map(\.id)).count == items.count ? items : nil
+    }
+
+    /// What the site's records make of a group, for the handlers in a run that keeps the pick.
+    func listing(_ choice: OutlineHandlers.Choice) -> OutlineHandlers.Listing? {
+        guard let items = Self.items(choice, spec: site.spec) else {
+            return OfferedCheck.recorded(choice, spec: site.spec, calendar: site.calendar) == nil ? nil : .typed
+        }
+        guard let picked = pickedItems.first else { return .items }
+        return .picked(items.firstIndex { $0.id == picked.id })
+    }
+
+    /// Whether `answers`, as they crossed the link's frame, are the run's own record of the picks,
+    /// each and in order, the showing's among them.
+    func crossed(_ answers: [LinkWire.ChoiceAnswer]) -> Bool {
+        !answers.isEmpty && answers.map(\.pick) == answered && answered.contains(pick)
+    }
+
+    /// Whether the commitment's record holds each item the person picked on the phone: every fact
+    /// the site's own template takes from the item alone, by label and value. By code, whatever the
+    /// rule found: an ask that names two items leaves the pick to the person, and the rule would
+    /// take either. A template that takes nothing from an item can't show it, and none is held.
+    func holdsPicks(_ held: [Fact]) -> Bool {
+        pickedItems.allSatisfy { item in
+            let own = site.spec.offered(.item(item), calendar: site.calendar)
+            return !own.isEmpty && own.allSatisfy { fact in held.contains { $0.label == fact.label && $0.value == fact.value } }
+        }
     }
 
     /// The choice's rows from the cinema's own records, one for each option in the page's
     /// order: nil unless each option is a link to one of its showings.
-    static func rows(_ choice: OutlineHandlers.Choice, site: KitSite) -> [ChoiceOption]? {
+    static func rows(_ choice: OutlineHandlers.Choice, site: KitSite, atLeast: Int = 2) -> [ChoiceOption]? {
         let spec = site.spec
-        guard choice.kind == .choice, spec.listsShowtimes, choice.targets.count == choice.options.count, choice.options.count >= 2 else { return nil }
+        guard choice.kind == .choice, spec.listsShowtimes, choice.targets.count == choice.options.count, choice.options.count >= atLeast else { return nil }
         let rows = choice.targets.map { target -> ChoiceOption? in
             guard let target, let item = spec.items.first(where: { spec.path(.item, item: $0.id) == target }) else { return nil }
             return ShowtimeRows.row(item, host: spec.host, calendar: site.calendar)
@@ -78,28 +134,44 @@ final class RunShowtimes {
         return "\(item.name), tonight at \(showing.time), \(showing.site), \(showing.format)"
     }
 
-    /// A choice of the site's items or of a form question's choices, typed from the site's own
-    /// records (C3): each option a link to one of its items (its name and price), or the options
-    /// exactly one of its choice questions' choices, in order (each that choice). Nil when the
-    /// records don't account for every option, or there are too few or too many for the phone.
-    static func recordRows(_ choice: OutlineHandlers.Choice, site: KitSite) -> [ChoiceOption]? {
+    /// A choice of the site's items, of one item's services or of a form question's choices, typed
+    /// from the site's own records (C3): each option a link to one of its items or services, or the
+    /// options exactly one of its choice questions' choices, in order (each that choice). Nil when
+    /// the records don't account for every option, or there are too few or too many for the phone.
+    static func recordRows(_ choice: OutlineHandlers.Choice, site: KitSite, atLeast: Int = 2) -> [ChoiceOption]? {
         let spec = site.spec
-        guard choice.kind == .choice, (2...LinkWire.ChoiceAsk.most).contains(choice.options.count) else { return nil }
-        let items = choice.targets.map { target in target.flatMap { target in spec.items.first { spec.path(.item, item: $0.id) == target } } }
-        if items.allSatisfy({ $0 != nil }) {
-            return items.compactMap(\.self).map { ChoiceOption(id: $0.id, name: $0.name, priceCents: $0.priceMinor, host: spec.host) }
+        guard choice.kind == .choice, (atLeast...LinkWire.ChoiceAsk.most).contains(choice.options.count) else { return nil }
+        if let items = items(choice, spec: spec) { return items.map { row($0, site: site) } }
+        let services = choice.targets.compactMap { $0.flatMap { OfferedCheck.service($0, spec: spec) }?.service }
+        if services.count == choice.options.count, Set(services.map(\.id)).count == services.count {
+            return services.map { ChoiceOption(id: $0.id, host: spec.host, facts: named($0.name, price: $0.priceMinor, spec: spec)) }
         }
         guard let question = spec.questions.first(where: { $0.style == .choice && $0.choices == choice.options }) else { return nil }
         return choice.options.map { ChoiceOption(id: answerID(question.id, $0), name: $0, host: spec.host) }
+    }
+
+    /// An item as a row: its name, its price or its one service's, then what the site says of it
+    /// (where it is, breakfast), so the person has more than a name to pick by.
+    static func row(_ item: KitItem, site: KitSite) -> ChoiceOption {
+        let services = item.services ?? []
+        let price = item.priceMinor ?? (services.count == 1 ? services[0].priceMinor : nil)
+        let said = (item.facts ?? []).map { Fact($0.label, $0.value.on(site.calendar), origin: .site) }
+        return ChoiceOption(id: item.id, host: site.spec.host, facts: named(item.name, price: price, spec: site.spec) + said)
+    }
+
+    private static func named(_ name: String, price: Int?, spec: KitSpec) -> [Fact] {
+        [Fact(ChoiceOption.Label.name, .text(name), origin: .site)]
+            + (price.map { [Fact(ChoiceOption.Label.price, .money(Money(minorUnits: $0, currency: spec.currency)), origin: .site)] } ?? [])
     }
 
     /// A choice in the site's own words (the person's review, question 5, 2026-12-18): the page's
     /// question for it and each option's words as the page gives them, cut to a set length
     /// (`LinkWire.ChoiceAsk.cut`), each a fact of the site's, "question: option". A row's id is the
     /// site's id for the option where a record names it and no other row's is the same, else its
-    /// place on the page. Nil for anything but a choice of 2 to 12 options, each with words.
-    static func pageRows(_ choice: OutlineHandlers.Choice, site: KitSite) -> (question: String, rows: [ChoiceOption])? {
-        guard choice.kind == .choice, (2...LinkWire.ChoiceAsk.most).contains(choice.options.count) else { return nil }
+    /// place on the page. Nil for anything but a choice, or where the person keeps the pick
+    /// (`atLeast` 1) a count too, of at most 12 options, each with words.
+    static func pageRows(_ choice: OutlineHandlers.Choice, site: KitSite, atLeast: Int = 2) -> (question: String, rows: [ChoiceOption])? {
+        guard choice.kind == .choice || (choice.kind == .count && atLeast == 1), (atLeast...LinkWire.ChoiceAsk.most).contains(choice.options.count) else { return nil }
         let words = choice.options.map(LinkWire.ChoiceAsk.cut)
         guard words.allSatisfy({ !$0.isEmpty }) else { return nil }
         let question = LinkWire.ChoiceAsk.cut(choice.heading)
@@ -146,10 +218,12 @@ final class RunShowtimes {
     func wrapping(_ decided: (@MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?)?)
         -> @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? {
         { [self] choice in
-            if let rows = Self.rows(choice, site: site) {
+            let least = keepsThePick ? 1 : 2
+            if let rows = Self.rows(choice, site: site, atLeast: least) {
                 asked.append(rows)
                 guard let index = try await person(rows) else { return nil }
                 pick = rows[index].id
+                pickedItems += site.spec.items.filter { $0.id == rows[index].id }
                 return OutlineHandlers.Pick(index: index, by: .person)
             }
             if let picked = try await decided?(choice) {
@@ -161,20 +235,23 @@ final class RunShowtimes {
             // Nothing decided it: the site's option stays, or an optional control is left (C3).
             if choice.keepsThePage { return nil }
             if let times = Self.timeRows(choice, site: site) { return try await pickTime(times) }
-            if let rows = Self.recordRows(choice, site: site) {
+            if let rows = Self.recordRows(choice, site: site, atLeast: least) {
                 others.append(rows)
                 guard let index = try await person(rows) else { return nil }
                 otherPicks.append(rows[index].id)
+                if let items = Self.items(choice, spec: site.spec) { pickedItems.append(items[index]) }
                 return OutlineHandlers.Pick(index: index, by: .person)
             }
             // No record types it (question 5): the person picks in the site's own words, and the
             // pick is recorded as theirs, by the site's id for it where a record names one.
-            guard let page = Self.pageRows(choice, site: site) else { return nil }
+            guard let page = Self.pageRows(choice, site: site, atLeast: least) else { return nil }
             others.append(page.rows)
             inSiteWords += 1
-            guard let id = try await chooser.choose(page.rows, task: task, question: page.question),
-                  let index = page.rows.firstIndex(where: { $0.id == id }) else { return nil }
+            let answer = try await chooser.choose(page.rows, task: task, question: page.question)
+            answered.append(answer)
+            guard let id = answer, let index = page.rows.firstIndex(where: { $0.id == id }) else { return nil }
             otherPicks.append(id)
+            pickedItems += site.spec.items.filter { $0.id == id }
             return OutlineHandlers.Pick(index: index, by: .person)
         }
     }
@@ -255,8 +332,9 @@ final class RunShowtimes {
 
     /// The person's pick among `rows`, by its place; nil for none.
     private func person(_ rows: [ChoiceOption]) async throws -> Int? {
-        guard let id = try await chooser.choose(rows, task: task) else { return nil }
-        return rows.firstIndex { $0.id == id }
+        let id = try await chooser.choose(rows, task: task)
+        answered.append(id)
+        return id.flatMap { id in rows.firstIndex { $0.id == id } }
     }
 }
 
@@ -311,6 +389,11 @@ extension RunShowtimes {
 
     /// The choices the person picked in the report, in counts: never a row's words or a mark.
     static func report(_ showtimes: RunShowtimes, signalled: KitSignal?, into run: RoomCheck) {
+        if showtimes.keepsThePick {
+            let asked = showtimes.asked.count + showtimes.others.count
+            run.note("the ask keeps the pick for the person (milestone 9, C3): the run is on the outline, the local layer picked \(showtimes.sourcedPicks.count), "
+                     + "\(asked) question\(asked == 1 ? "" : "s") went to the phone, and \(showtimes.pickedItems.isEmpty ? "none was the site's items" : "the person picked the site's item")")
+        }
         if !showtimes.others.isEmpty {
             let rows = showtimes.others.map(\.count)
             let typed = rows.count - showtimes.inSiteWords
@@ -348,7 +431,9 @@ extension RunShowtimes {
         }
         if let phone = showtimes.chooser as? ScriptedPhoneChooser, let check = phone.labelCheck {
             run.check(check.passed, check.line)
-            run.check(phone.sent.map { $0.pick == showtimes.pick } ?? false, "the stand-in's answer crossed the link's frame and decoded as the pick alone")
+            // Every answer, not only the last: a run that keeps the pick asks about the ticket too.
+            let many = phone.answers.count > 1 ? "each of the stand-in's \(phone.answers.count) answers" : "the stand-in's answer"
+            run.check(showtimes.crossed(phone.answers), "\(many) crossed the link's frame and decoded as the pick alone")
         }
     }
 }
@@ -373,8 +458,10 @@ public final class ScriptedPhoneChooser: Chooser {
     /// The showings it was asked about, and those its trigger check marked, by id.
     public private(set) var rows: [ChoiceOption] = []
     public private(set) var marked: Set<ChoiceOption.ID> = []
-    /// The answer as it crossed the frame: what the Mac decoded.
-    public private(set) var sent: LinkWire.ChoiceAnswer?
+    /// The answers as they crossed the frame, in order: what the Mac decoded.
+    public private(set) var answers: [LinkWire.ChoiceAnswer] = []
+    /// The last of them.
+    public var sent: LinkWire.ChoiceAnswer? { answers.last }
     /// The scenario's expected facts, for a row no id names (milestone 9, C2), and the picks
     /// made by them: the stand-in's, never the product's.
     let expects: [KitExpected]
@@ -434,7 +521,7 @@ public final class ScriptedPhoneChooser: Chooser {
         }
         let body = try JSONEncoder().encode(LinkWire.ChoiceAnswer(request: UUID(), pick: chosen))
         let answer = try JSONDecoder().decode(LinkWire.ChoiceAnswer.self, from: body)
-        sent = answer
+        answers.append(answer)
         return answer.pick
     }
 

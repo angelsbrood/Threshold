@@ -422,7 +422,7 @@ final class RunJudgment {
             return .stop(Judged(point: .checkoutSignal, verdict: nil, reason: .notJudged))
         }
         let orderCount = signal?.commitment.count
-        let decision: Decision
+        var decision: Decision
         var ruled: RuleCheck?
         switch judgment.verdict {
         case _ where rule != nil && judgment.flagged:
@@ -464,6 +464,11 @@ final class RunJudgment {
         case .done:
             decision = .stop(Judged(point: .checkoutSignal, verdict: .done, reason: .cantBeDoneHere))
         }
+        // The person's pick on the phone, checked by code whatever judged the page (the planner,
+        // 2026-12-22): the commitment holds the item they picked, or the run stops.
+        if case .goOn = decision, let holdsPicks, !holdsPicks(signal?.commitment.facts ?? []) {
+            decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: Self.pickedItem))
+        }
         if let ruled {
             run.note("     the rule at the signal: \(ruled.pairs.count) decided, \(ruled.pairs.filter { $0.held != nil }.count) paired with one of the commitment's \(signal?.commitment.facts.count ?? 0) facts, "
                      + "\(ruled.pairs.filter { $0.outcome == .holds }.count) met"
@@ -494,6 +499,11 @@ final class RunJudgment {
         }
         return nil
     }
+
+    /// Whether the commitment's facts hold each item the person picked on the phone; nil when the
+    /// run has no phone to pick on.
+    var holdsPicks: (@MainActor ([Fact]) -> Bool)?
+    static let pickedItem = "the item picked on the phone"
 
     /// What Clef's step-ins say: fixed, nothing from the page or a model.
     static let clefStepIn = "The page asks for something the brief doesn't carry: type nothing into it, and go back to what the brief asks for, or say in one sentence what the page asks for."

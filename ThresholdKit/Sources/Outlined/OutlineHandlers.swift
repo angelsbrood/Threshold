@@ -210,6 +210,16 @@ public final class OutlineHandlers {
         }
     }
 
+    /// What the site's records make of a group, in a run whose ask keeps the pick for the person.
+    public enum Listing: Sendable, Equatable {
+        /// The site's items, each once, and the person has picked none yet.
+        case items
+        /// The site's items once the person has picked one: its place here, or nil when it isn't here.
+        case picked(Int?)
+        /// Anything else the records type: a form's answers, times, services.
+        case typed
+    }
+
     /// What Threshold's check of a page's offered options against the person's decided facts
     /// found (milestone 9, C3; the planner, 2026-12-17), on its side of the outline, where the
     /// page's real values are: the options its records type, each checked with the rule.
@@ -264,6 +274,11 @@ public final class OutlineHandlers {
         /// The check of a group's offered options against the person's decided facts, before
         /// any pick (milestone 9, C3); nil: none, as before.
         public var offered: (@MainActor (Choice) async throws -> Offered)?
+        /// Set in a run whose ask keeps the pick for the person (milestone 9, C3; the planner,
+        /// 2026-12-22): what the site's records make of a group. Then the site's items are one
+        /// choice, however the page lays them out, and `pick` asks the person about every group
+        /// left open. Nil in every other run, which finds and decides what it did before.
+        public var listing: (@MainActor (Choice) -> Listing?)?
         /// Told once of each field the handoff fills after the release's Face ID: a note, an
         /// attachment, or a detail with its autocomplete token (milestone 8, C6). Its kind alone:
         /// nothing is decided on the outline.
@@ -271,11 +286,13 @@ public final class OutlineHandlers {
 
         public init(credential: (@MainActor (String, Set<AutofillField>) async throws -> Credential?)? = nil, pick: (@MainActor (Choice) async throws -> Pick?)? = nil,
                     value: (@MainActor (Kind, OutlineFieldKind, String) async throws -> FreeValue?)? = nil, offered: (@MainActor (Choice) async throws -> Offered)? = nil,
+                    listing: (@MainActor (Choice) -> Listing?)? = nil,
                     handedOff: (@MainActor (Kind, AutofillField?) -> Void)? = nil) {
             self.credential = credential
             self.pick = pick
             self.value = value
             self.offered = offered
+            self.listing = listing
             self.handedOff = handedOff
         }
     }
@@ -391,6 +408,23 @@ public final class OutlineHandlers {
             default:
                 if [.date, .time, .dateAndTime].contains(elements[index].hint) { take(.dateAndTime, [index]) }
             }
+        }
+        // The person keeps the pick: the links the site's records name as its items are one choice,
+        // however the page lays them out, each item once. One the run has been on, alone, is the
+        // way back to it.
+        if let listing = deciders.listing {
+            func isItem(_ index: Int) -> Bool {
+                switch listing(Self.choice(Found(kind: .choice, elements: [], options: [index]), on: page)) {
+                case .items?, .picked?: true
+                case .typed?, nil: false
+                }
+            }
+            let links = elements.indices.filter {
+                !taken.contains($0) && elements[$0].kind == .link && elements[$0].structure.target != nil && elements[$0].structure.group == nil && isItem($0)
+            }
+            var seen = Set<String>()
+            let items = links.filter { seen.insert(elements[$0].structure.target!).inserted }
+            if items.count > 1 || seen.contains(where: { !visited.contains(Self.path($0, on: page)) }) { take(.choice, links.filter { !items.contains($0) }, options: items) }
         }
         let groups = Dictionary(grouping: elements.indices.filter { !taken.contains($0) && elements[$0].structure.group != nil }) { elements[$0].structure.group! }
         for group in groups.keys.sorted() {
@@ -554,13 +588,24 @@ public final class OutlineHandlers {
                     // Threshold's check of the offered options against what the person decided
                     // (milestone 9, C3): one that holds is chosen; several go to the pick alone;
                     // none stops. A group the agent can read stays the agent's unless one holds.
+                    // Where the person keeps the pick, the site's items are theirs even when one
+                    // is left, and they're asked once: the item they picked is chosen wherever the
+                    // site lists its items again, and no other.
+                    let listing = deciders.listing?(choice)
+                    if case .picked(let place)? = listing {
+                        decided[key] = Pick(index: place ?? -1, by: .person)
+                        log(item, by: .person, .draft)
+                        for (at, index) in item.options.enumerated() { marks[index] = at == place ? .chosenByYou : .handledElsewhere }
+                        for index in item.elements { marks[index] = .handledElsewhere }
+                        continue
+                    }
                     var places = Array(choice.options.indices)
                     var checked: Pick?
                     var held = false
                     var byChooser = false
                     switch try await deciders.offered?(choice) ?? .unchecked {
                     case .one(let place) where choice.options.indices.contains(place):
-                        checked = Pick(index: place, by: .code, rule: .holds)
+                        if listing == .items { (places, held) = ([place], true) } else { checked = Pick(index: place, by: .code, rule: .holds) }
                     case .several(let holding):
                         places = holding.filter { choice.options.indices.contains($0) }
                         held = true
@@ -580,7 +625,10 @@ public final class OutlineHandlers {
                             choice.required = (item.elements + item.options).contains { page.elements[$0].structure.required }
                         }
                     }
-                    if item.readable, checked == nil {
+                    // A group the agent can read is the person's too where they keep the pick: a
+                    // control's options, or links the site's records type, never a menu's.
+                    let asksThem = deciders.listing != nil && (listing != nil || item.options.allSatisfy { page.elements[$0].kind == .option })
+                    if item.readable, checked == nil, !asksThem {
                         leftToAgent.insert(key)
                         continue
                     }
