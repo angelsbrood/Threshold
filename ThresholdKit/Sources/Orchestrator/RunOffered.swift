@@ -66,10 +66,13 @@ final class OfferedCheck {
         guard !decided.isEmpty, let facts = Self.typed(choice, spec: spec, calendar: calendar) else { return .unchecked }
         checked += 1
         let held = Self.labels(facts)
-        // A basket's items are paired with the whole record in view, and only what is about the
-        // item itself is checked here; the rest is the rule's, at the signal.
+        // A basket's items are paired with the whole record in view, and any group with the page's
+        // other questions in view (the planner, 2026-12-22): a decided fact is checked here only
+        // when it's about this group. An answer to another question is that group's, and the rest
+        // of the record is the rule's, at the signal.
         let items = basketItems(choice)
-        let whole = Self.labels([held] + (items ?? []).map { spec.beside($0, calendar: calendar) })
+        let others = choice.beside.compactMap { Self.typed($0, spec: spec, calendar: calendar) }.map(Self.labels)
+        let whole = Self.labels([held] + (items ?? []).map { spec.beside($0, calendar: calendar) } + others)
         let scores = try await pairer.pair(decided, held: whole)
         let pairs = Self.pairs(decided, held: whole, scores: scores).filter { pair in held.contains { $0.label == pair.label } }
         guard !pairs.isEmpty else { return .unchecked }

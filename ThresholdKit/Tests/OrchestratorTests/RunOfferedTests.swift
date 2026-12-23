@@ -400,4 +400,71 @@ struct RunOfferedTests {
         #expect(try await tied(.count, .number, "How many?") == nil)
         #expect(chooser.asked == 2)
     }
+
+    /// Pairs a decided fact with the label it shares when that's in view, else with the nearest at
+    /// hand, the first: an answer read against another question's options.
+    struct Nearest: Pairer {
+        let name = "nearest"
+        func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] {
+            decided.map { fact in
+                let place = held.firstIndex { $0.label == fact.label } ?? 0
+                return held.indices.map { $0 == place ? 0.9 : 0 } + [0.1]
+            }
+        }
+        func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] { pairs.map { _ in 0 } }
+    }
+
+    /// Marram's return form: its two questions, each a group of options under its own words.
+    static func questions(_ spec: KitSpec) -> [OutlineHandlers.Choice] {
+        spec.questions.filter { $0.style == .choice }.map { question in
+            let choices = question.choices ?? []
+            return OutlineHandlers.Choice(kind: .choice, options: choices, whens: choices.map { _ in nil }, heading: question.label)
+        }
+    }
+
+    @Test("An answer to another of the page's questions never rules this one out: with the page's other groups in view it's theirs, and each group keeps its own answer; one whose own answer isn't offered still stops, and one with none is left as it was")
+    func otherQuestionsInView() async throws {
+        let file = try Self.clinic("marram-returns")
+        let groups = Self.questions(file.site)
+        try #require(groups.count == 2)
+        let why = DecidedFact(groups[0].heading, .equal, [.option("Faulty")], source: .ask)
+        let what = DecidedFact(groups[1].heading, .equal, [.option("Exchange")], source: .ask)
+        func check(_ place: Int, _ decided: [DecidedFact], inView: Bool, without gone: String? = nil) async throws -> OutlineHandlers.Offered {
+            var choice = groups[place]
+            if inView { choice.beside = [groups[1 - place]] }
+            if let gone, let out = choice.options.firstIndex(of: gone) {
+                choice.options.remove(at: out)
+                choice.whens.remove(at: out)
+                choice.targets.remove(at: out)
+            }
+            return try await OfferedCheck(decided: decided, pairer: Nearest(), spec: file.site, calendar: file.calendar).check(choice)
+        }
+        // Each question's own answer, the other's in view.
+        #expect(try await check(0, [why, what], inView: true) == .one(2))
+        #expect(try await check(1, [why, what], inView: true) == .one(1))
+        // Mutation: out of view, the other's answer rules every option out, and the run stops.
+        #expect(try await check(0, [why, what], inView: false) == .none("\(what.label) ="))
+        #expect(try await check(1, [why, what], inView: false) == .none("\(why.label) ="))
+        // A group the ask answers nothing for is left as it was, never stopped.
+        #expect(try await check(1, [why], inView: true) == .unchecked)
+        #expect(try await check(1, [why], inView: false) == .none("\(why.label) ="))
+        // Control: its own answer isn't offered, and it still stops, naming it.
+        #expect(try await check(0, [why, what], inView: true, without: "Faulty") == .none("\(why.label) ="))
+    }
+
+    @Test("The handlers put the page's other groups beside each one they have checked, and the pick never sees them")
+    func besideOnThePage() async throws {
+        let file = try Self.clinic("marram-returns")
+        let groups = Self.questions(file.site)
+        let page = PageRead(origin: "http://\(file.site.host)", path: "/return", elements: groups.enumerated().flatMap { place, group in
+            group.options.map { PageElement(kind: .option, text: $0, structure: PageStructure(group: place, legend: group.heading)) }
+        })
+        var seen: [OutlineHandlers.Choice] = [], picked: [OutlineHandlers.Choice] = []
+        var deciders = OutlineHandlers.Deciders(pick: { picked.append($0); return OutlineHandlers.Pick(index: 0, by: .person) })
+        deciders.offered = { seen.append($0); return .unchecked }
+        let handlers = OutlineHandlers(list: try WordList(id: .probe, text: "return\n"), signInOrigin: nil, deciders: deciders)
+        _ = try await handlers.run(on: page, site: StillSite(page))
+        #expect(seen.map(\.heading) == groups.map(\.heading) && seen.map { $0.beside.map(\.heading) } == [[groups[1].heading], [groups[0].heading]])
+        #expect(picked.count == 2 && picked.allSatisfy(\.beside.isEmpty))
+    }
 }

@@ -153,9 +153,13 @@ public final class OutlineHandlers {
         public var preset: Int?
         /// Whether the page requires a pick: an optional control nothing decided is left as it is.
         public var required: Bool
+        /// The page's other groups of options, as the page writes them (the planner, 2026-12-22):
+        /// in view when the check pairs what was decided with this one, so an answer to another of
+        /// the page's questions is never read as about it. The pick never sees them.
+        public var beside: [Choice]
 
         public init(kind: Kind, options: [String], whens: [String?], heading: String, targets: [String?]? = nil, narrowed: Bool = false,
-                    preset: Int? = nil, required: Bool = true) {
+                    preset: Int? = nil, required: Bool = true, beside: [Choice] = []) {
             self.kind = kind
             self.options = options
             self.whens = whens
@@ -164,6 +168,7 @@ public final class OutlineHandlers {
             self.narrowed = narrowed
             self.preset = preset
             self.required = required
+            self.beside = beside
         }
 
         /// Whether nothing decided leaves it as the page has it: an option the site set, or no
@@ -437,6 +442,7 @@ public final class OutlineHandlers {
         guard places.count < choice.options.count else {
             var all = choice
             all.narrowed = byChooser
+            all.beside = []
             return try await pick(all)
         }
         let narrowed = Choice(kind: choice.kind, options: places.map { choice.options[$0] }, whens: places.map { choice.whens[$0] }, heading: choice.heading,
@@ -444,6 +450,14 @@ public final class OutlineHandlers {
                               required: choice.required)
         guard let made = try await pick(narrowed), places.indices.contains(made.index) else { return nil }
         return Pick(index: places[made.index], by: made.by, rule: made.rule, source: made.source)
+    }
+
+    /// A group of options as the page writes it, its question the choice's own when the page
+    /// writes one (a legend: "How many"), else the heading above it.
+    static func choice(_ item: Found, on page: PageRead) -> Choice {
+        Choice(kind: item.kind, options: item.options.map { page.elements[$0].text }, whens: item.options.map { page.elements[$0].structure.when },
+               heading: page.elements[item.options[0]].structure.legend ?? heading(above: item.options[0], in: page),
+               targets: item.options.map { page.elements[$0].structure.target })
     }
 
     /// Finds each handler's structure on the page, has it decided and applied on the real page,
@@ -534,11 +548,9 @@ public final class OutlineHandlers {
                 } else if leftToAgent.contains(key) {
                     continue
                 } else {
-                    // The choice's own question when the page writes one (a legend: "How many"),
-                    // else the heading above it.
-                    let heading = page.elements[item.options[0]].structure.legend ?? Self.heading(above: item.options[0], in: page)
-                    var choice = Choice(kind: item.kind, options: item.options.map { page.elements[$0].text }, whens: item.options.map { page.elements[$0].structure.when },
-                                        heading: heading, targets: item.options.map { page.elements[$0].structure.target })
+                    var choice = Self.choice(item, on: page)
+                    choice.beside = found.filter { $0 != item && !$0.lone && !$0.options.isEmpty && [.choice, .dateAndTime, .count].contains($0.kind) }
+                        .map { Self.choice($0, on: page) }
                     // Threshold's check of the offered options against what the person decided
                     // (milestone 9, C3): one that holds is chosen; several go to the pick alone;
                     // none stops. A group the agent can read stays the agent's unless one holds.
