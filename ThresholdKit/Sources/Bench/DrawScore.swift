@@ -272,7 +272,7 @@ public struct DrawOutcome: Sendable {
     /// With `contradictions`, a booking's entries that disagree about the time of day are asked
     /// about too (milestone 6 breadth's follow-up).
     public init(_ ask: AskItem, compartment: Compartment, scores: DrawScores, today: Date, contradictions: Bool = false) {
-        decided = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: ask.register.lastMile != nil,
+        decided = DrawRules.decide(scores, compartment: compartment, today: today, commits: ask.register.commits, lastMile: ask.register.lastMile != nil,
                                    contradictions: contradictions)
         answered = decided
         if !decided.question.isEmpty {

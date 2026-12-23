@@ -206,7 +206,7 @@ final class DecidedEval: EvalReport {
                 let compartment = household.file.compartment
                 let needed = household.needs(scenario)
                 let scores = LabelsDrawer(needed: needed).scores(compartment)
-                var draw = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: true, contradictions: false)
+                var draw = DrawRules.decide(scores, compartment: compartment, today: today, commits: scenario.file.site.register.commits, lastMile: true, contradictions: false)
                 if !draw.question.isEmpty { draw = draw.applying(ScenarioContext(household, scenario: scenario).answer(draw.question)) }
                 let notes = draw.notes(compartment)
                 line.notes = notes.count

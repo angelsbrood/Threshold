@@ -66,7 +66,7 @@ struct DrawScoreTests {
 
     @Test("D1 after the answer catches a question skipped: the draw as decided, never answered")
     func skippedQuestion() {
-        let decided = DrawRules.decide(Tiny.scores(brief: [Tiny.size, Tiny.health]), compartment: Tiny.compartment, today: Tiny.today)
+        let decided = DrawRules.decide(Tiny.scores(brief: [Tiny.size, Tiny.health]), compartment: Tiny.compartment, today: Tiny.today, commits: true)
         let score = DrawScore(Tiny.label(), compartment: Tiny.compartment, decided: decided, answered: decided)
         #expect(score.withoutYes == [Tiny.health])
     }

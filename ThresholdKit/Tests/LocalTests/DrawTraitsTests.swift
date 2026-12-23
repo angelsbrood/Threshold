@@ -26,14 +26,14 @@ struct DrawTraitsTests {
     @Test("The notes are what the writer gets; the people are the ask's: the person and the names it gives")
     func notesAndPeople() {
         let scores = Self.scores(brief: [1, 2, 3], profiles: [Self.first: 0.9, Self.second: 0.1], conflict: 0.3, missing: 0.05, ask: 0.1)
-        let draw = DrawRules.decide(scores, compartment: Self.compartment, today: Self.written)
+        let draw = DrawRules.decide(scores, compartment: Self.compartment, today: Self.written, commits: true)
         let traits = DrawTraits(kind: "order", task: "Get matching jumpers for me and Wren.", scores: scores, asked: draw.question, answered: draw, compartment: Self.compartment)
         #expect(traits == DrawTraits(kind: "order", notes: 3, people: 2, conflict: 0.3, missing: 0.05, ask: 0.1, parts: []))
         #expect(traits.twoPeople)
         #expect(traits.line == "order, 3 notes, 2 people, conflict 0.30, missing 0.05, ask 0.10, nothing asked")
 
         let one = Self.scores(brief: [1, 3, 4], profiles: [Self.first: 0.9, Self.second: 0.1])
-        let oneDraw = DrawRules.decide(one, compartment: Self.compartment, today: Self.written)
+        let oneDraw = DrawRules.decide(one, compartment: Self.compartment, today: Self.written, commits: true)
         let oneTraits = DrawTraits(kind: "booking", task: "Get me a white tee in size M.", scores: one, asked: oneDraw.question, answered: oneDraw, compartment: Self.compartment)
         #expect(oneTraits.notes == 3 && oneTraits.people == 1 && !oneTraits.twoPeople && oneTraits.kind == "booking")
     }
@@ -41,7 +41,7 @@ struct DrawTraitsTests {
     @Test("The question's parts are as asked, before the answer; the notes are the answered draw's")
     func parts() {
         let scores = Self.scores(brief: [3], profiles: [Self.first: 0.5, Self.second: 0.5], missing: 0.9)
-        let draw = DrawRules.decide(scores, compartment: Self.compartment, today: Self.written)
+        let draw = DrawRules.decide(scores, compartment: Self.compartment, today: Self.written, commits: true)
         #expect(!draw.question.profiles.isEmpty && draw.question.missing)
         let answered = draw.applying(DrawAnswer(profile: Self.first))
         let traits = DrawTraits(kind: "message", task: "Send a thank-you note on Friday.", scores: scores, asked: draw.question, answered: answered, compartment: Self.compartment)

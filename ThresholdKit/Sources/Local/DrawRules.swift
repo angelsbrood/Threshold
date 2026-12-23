@@ -169,6 +169,10 @@ public enum DrawRules {
     /// - the drawn ask-first entries are asked about, and missing above the line asks whether to
     ///   go on without it. Conflict above it asks nothing: the ask is followed, and the card says so.
     ///
+    /// On a site that commits to nothing (`commits` false: it has no review page) missing asks
+    /// nothing either: the run only finds something out, and nothing is made without what's missing
+    /// (milestone 9, before G2; the planner, 2026-12-22). It has no default, so no caller forgets.
+    ///
     /// With no `lastMile` (a kind that fills nothing in, as a message: milestone 6 breadth),
     /// nothing goes to the last mile, it stays, and the release names the default profile with
     /// no question about it.
@@ -176,14 +180,14 @@ public enum DrawRules {
     /// With `contradictions` (a booking's, milestone 6 breadth's follow-up), the entries drawn
     /// into the brief that disagree about the time of day are asked about too
     /// (`contradictions(_:compartment:)`). Off, the draw is milestone 5's.
-    public static func decide(_ scores: DrawScores, compartment: Compartment, today: Date, calendar: Calendar = .current, lastMile: Bool = true,
+    public static func decide(_ scores: DrawScores, compartment: Compartment, today: Date, calendar: Calendar = .current, commits: Bool, lastMile: Bool = true,
                               contradictions: Bool = false) -> Draw {
-        var draw = decided(scores, compartment: compartment, today: today, calendar: calendar, lastMile: lastMile)
+        var draw = decided(scores, compartment: compartment, today: today, calendar: calendar, commits: commits, lastMile: lastMile)
         if contradictions { draw.question.contradictions = Self.contradictions(draw, compartment: compartment) }
         return draw
     }
 
-    private static func decided(_ scores: DrawScores, compartment: Compartment, today: Date, calendar: Calendar, lastMile: Bool) -> Draw {
+    private static func decided(_ scores: DrawScores, compartment: Compartment, today: Date, calendar: Calendar, commits: Bool, lastMile: Bool) -> Draw {
         var destinations: [UUID: Destination] = [:]
         var windows: [UUID: Int] = [:]
         for entry in compartment.entries {
@@ -203,7 +207,7 @@ public enum DrawRules {
         guard lastMile else {
             let sensitive = compartment.entries.filter { $0.sensitive && destinations[$0.id] != .stays }.map(\.id)
             return Draw(destinations: destinations, profile: compartment.defaultProfile, source: .defaulted,
-                        question: DrawQuestion(profiles: [], sensitive: sensitive, missing: scores.missing > Spec.ruleAbove),
+                        question: DrawQuestion(profiles: [], sensitive: sensitive, missing: commits && scores.missing > Spec.ruleAbove),
                         followedTheAsk: scores.conflict > Spec.ruleAbove, windows: windows)
         }
         let ranked = compartment.profiles.enumerated()
@@ -212,7 +216,7 @@ public enum DrawRules {
         let top = ranked.first.map { scores.profiles[$0] ?? 0 } ?? 0
         let chosen = top >= margin && top > scores.ask ? ranked.first : nil
         let sensitive = compartment.entries.filter { $0.sensitive && destinations[$0.id] != .stays }.map(\.id)
-        let question = DrawQuestion(profiles: chosen == nil ? ranked : [], sensitive: sensitive, missing: scores.missing > Spec.ruleAbove)
+        let question = DrawQuestion(profiles: chosen == nil ? ranked : [], sensitive: sensitive, missing: commits && scores.missing > Spec.ruleAbove)
         return Draw(destinations: destinations, profile: chosen, source: .drawn, question: question,
                     followedTheAsk: scores.conflict > Spec.ruleAbove, windows: windows)
     }

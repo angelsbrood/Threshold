@@ -44,7 +44,7 @@ struct ContradictionsTests {
     }
 
     static func decide(_ brief: [Int], contradictions: Bool = true) -> Draw {
-        DrawRules.decide(scores(brief), compartment: compartment, today: today, calendar: calendar, contradictions: contradictions)
+        DrawRules.decide(scores(brief), compartment: compartment, today: today, calendar: calendar, commits: true, contradictions: contradictions)
     }
 
     @Test("Each time of day by its words; what an entry doesn't want, and no time of day, name none")

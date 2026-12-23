@@ -58,7 +58,7 @@ struct RunDraw {
         var draw: Draw
         if let layer {
             let scores = try await layer.drawer.draw(ask: ask, compartment: compartment, today: today)
-            draw = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: register.lastMile != nil,
+            draw = DrawRules.decide(scores, compartment: compartment, today: today, commits: register.commits, lastMile: register.lastMile != nil,
                                     contradictions: contradictions)
         } else {
             draw = DrawRules.nothing(compartment)

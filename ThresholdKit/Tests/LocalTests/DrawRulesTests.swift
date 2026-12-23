@@ -30,7 +30,7 @@ struct DrawRulesTests {
     }
 
     static func decide(_ scores: DrawScores, today: Date = today, compartment: Compartment = compartment) -> Draw {
-        DrawRules.decide(scores, compartment: compartment, today: today, calendar: calendar)
+        DrawRules.decide(scores, compartment: compartment, today: today, calendar: calendar, commits: true)
     }
 
     @Test("Each entry goes where it's likeliest to, a tie or no score stays, and a person, place or delivery entry never goes to the brief")
@@ -60,10 +60,24 @@ struct DrawRulesTests {
         #expect(askWins.profile == nil && askWins.question.profiles == [Self.home, Self.studio, Self.grans], "a tie keeps the compartment's order")
     }
 
+    @Test("A site that commits to nothing never asks whether to go on without what's missing; what else is asked stays")
+    func missingWhereNothingIsMade() {
+        let scores = Self.scores([6: .brief], profiles: [Self.home: 0.8], missing: 0.9)
+        for lastMile in [true, false] {
+            func draw(_ commits: Bool) -> Draw {
+                DrawRules.decide(scores, compartment: Self.compartment, today: Self.today, calendar: Self.calendar, commits: commits, lastMile: lastMile)
+            }
+            #expect(draw(true).question.missing && !draw(false).question.missing)
+            var asked = draw(true)
+            asked.question.missing = false
+            #expect(asked == draw(false), "nothing else changes")
+        }
+    }
+
     @Test("With no last mile (a message), nothing goes there, and the release names the default profile with no question about it")
     func noLastMile() {
         let scores = Self.scores([9: .brief, 4: .lastMile, 6: .brief], profiles: [Self.home: 0.1, Self.studio: 0.9, Self.grans: 0.1])
-        let draw = DrawRules.decide(scores, compartment: Self.compartment, today: Self.today, calendar: Self.calendar, lastMile: false)
+        let draw = DrawRules.decide(scores, compartment: Self.compartment, today: Self.today, calendar: Self.calendar, commits: true, lastMile: false)
         #expect(draw.destination(Self.id(9)) == .stays && draw.destination(Self.id(4)) == .stays, "a place entry or a last-mile one stays")
         #expect(draw.destination(Self.id(6)) == .brief, "the brief's entries still go")
         #expect(draw.profile == Self.compartment.defaultProfile && draw.source == .defaulted && draw.question.profiles.isEmpty)

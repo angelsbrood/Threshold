@@ -283,7 +283,7 @@ final class NeedsEval: EvalReport {
                     let drawing = siteDrawer?(register, scenario.file.site.host) ?? drawer
                     let scores = details ? LabelsDrawer(needed: household.needs(scenario)).scores(compartment)
                         : try await drawing.draw(ask: scenario.ask.ask, compartment: compartment, today: today)
-                    var draw = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: register.lastMile != nil, contradictions: false)
+                    var draw = DrawRules.decide(scores, compartment: compartment, today: today, commits: register.commits, lastMile: register.lastMile != nil, contradictions: false)
                     let question = draw.question
                     if !draw.question.isEmpty { draw = draw.applying(ScenarioContext(household, scenario: scenario).answer(draw.question)) }
                     if sendNeeded {
