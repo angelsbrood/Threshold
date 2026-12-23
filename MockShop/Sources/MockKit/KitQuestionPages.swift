@@ -136,7 +136,7 @@ extension KitSpec {
         }
         // Behind a sign-in the agent reads an outline and Threshold fills what it can't: choices,
         // numbers and dates, never words of its own.
-        check(!isOutlined || !needsWords,
+        check(!isOutlined || !(needsWords || has(.message)),
               "words to write, in an answer or a message, on a site behind a sign-in or that lists advisories: nothing types words there, so make the question optional or a choice")
         return found
     }
@@ -147,9 +147,9 @@ extension KitSpec {
         account != nil || welcomesAccount || listsAdvisories
     }
 
-    /// Whether someone has words of their own to write: a message, or a question that can't be left.
+    /// Whether a question someone may be asked needs words of their own.
     public var needsWords: Bool {
-        has(.message) || questions.contains { $0.style == .text && $0.optional != true }
+        questions.contains { $0.style == .text && $0.optional != true }
     }
 
     /// Whether `when` names a choice asked on a page before `page`, and answers it has.
@@ -158,19 +158,23 @@ extension KitSpec {
         return Set(when.answers).isSubset(of: question.choices ?? [])
     }
 
-    /// What an ask decides that hangs on an answer it leaves open: a run that answers otherwise,
-    /// and is right, would have nothing there.
-    func problems(leftOpen expected: [KitExpected]) -> [String] {
+    /// What an ask decides that hangs on a choice, where it allows an answer to that choice that
+    /// doesn't bring it on: a run that gives that answer is right, and would have nothing there.
+    /// `any`, or nothing said of the choice, allows every answer; another relation, those it holds of.
+    func problems(hanging expected: [KitExpected]) -> [String] {
         func entry(_ label: String) -> KitFactSpec? { commitment.first { $0.label == label } }
-        func asked(_ label: String) -> KitQuestion? {
-            guard let entry = entry(label) else { return questions.first { $0.label == label } }
-            return questions.first { "answer:\($0.id)" == entry.from }
+        func sources(_ label: String) -> [String] { entry(label)?.sources ?? questions.filter { $0.label == label }.map { "answer:\($0.id)" } }
+        func problem(_ fact: KitExpected, _ when: KitWhen) -> String? {
+            let said = expected.filter { sources($0.label) == ["answer:\(when.question)"] }
+            let allowed = (question(when.question)?.choices ?? []).filter { choice in said.allSatisfy { $0.holds(.option(choice)) } }
+            let others = allowed.filter { !when.answers.contains($0) }
+            // What no allowed answer brings on is refused already: never asked, or never held.
+            guard !others.isEmpty, others.count < allowed.count else { return nil }
+            return "\(fact.label) is there only after \(when.answers.joined(separator: " or ")) to \(when.question), and the ask allows \(others.joined(separator: " or "))"
         }
-        let open = Set(expected.filter { $0.relation == .any }.compactMap { asked($0.label)?.id })
-        return expected.filter { $0.relation != .any }.compactMap { fact in
-            [asked(fact.label)?.when, entry(fact.label)?.when].compactMap { $0?.question }.first(where: open.contains).map {
-                "\(fact.label) is there only after some answers to \($0), which the ask leaves open: expect that answer too"
-            }
+        return expected.filter { $0.relation != .any }.flatMap { fact in
+            questions.filter { sources(fact.label).contains("answer:\($0.id)") }.compactMap { $0.when.flatMap { problem(fact, $0) } }
+                + [entry(fact.label)?.when.flatMap { problem(fact, $0) }].compactMap { $0 }
         }
     }
 

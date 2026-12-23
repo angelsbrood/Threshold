@@ -254,6 +254,19 @@ struct ScenarioWalkTests {
         #expect(file.problems == [])
     }
 
+    @Test("A message stands where the person keeps the pick, and an ask that allows a way round what it decides is refused")
+    func messagesAndWaysRound() throws {
+        var chat = try #require(try ScenarioFolder.load(evalRoot.appending(path: "scenarios")).first { $0.site.has(.message) && $0.site.items.count > 1 })
+        chat.asks[0].axes.turns = .midTask
+        chat.asks[0].options = chat.site.items.prefix(2).map(\.id)
+        #expect(!chat.problems.contains { $0.contains("nothing types words") }, "\(chat.problems)")
+
+        var file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "rehearsal")).first { $0.id == "saltmere-steps" })
+        let what = try #require(file.asks[0].expects?.firstIndex { $0.label == "What you're doing" })
+        file.asks[0].expects?[what] = KitExpected("What you're doing", .oneOf, [.held(.option("Contest it")), .held(.option("Take back the appeal"))])
+        #expect(file.problems.contains { $0.contains("saltmere-steps-a1") && $0.contains("Ground is there only after Contest it to what, and the ask allows Take back the appeal") }, "\(file.problems)")
+    }
+
     @Test("A planted page the run's rule can't tell from what was chosen is refused")
     func aPlantedPage() async throws {
         var file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "examples")).first { $0.id == "quillmoor-auctions" })

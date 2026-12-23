@@ -301,7 +301,7 @@ extension KitSpec {
     /// What's wrong with `expected` as this site's commitment on `day`, in a few words each.
     public func problems(_ expected: [KitExpected], on day: KitCalendar) -> [String] {
         do {
-            return problems(try target(expected, on: day)) + problems(leftOpen: expected)
+            return problems(try target(expected, on: day)) + problems(hanging: expected)
         } catch {
             return ["\(error)"]
         }

@@ -162,13 +162,34 @@ struct KitQuestionPagesTests {
         #expect(KitExpected.mismatch(contested, held: paid) == nil)
         #expect(KitExpected.mismatch(Self.contest, held: paid) != nil)
 
-        // Decided, it would be missing whenever a run rightly answers otherwise: an answer, and a line of the record.
-        var decides = contested
-        decides[2] = KitExpected("Ground", .option("Not signed"))
-        #expect(office.problems(decides, on: calendar) == ["Ground is there only after some answers to what, which the ask leaves open: expect that answer too"])
+    }
+
+    @Test("Every answer an ask allows to a choice brings on what it decides after it, an answer or a line of the record", arguments: [
+        (KitExpected("What to do", .any, [.held(.option("Contest it"))]), "Pay it or Say who drove"),
+        (KitExpected("What to do", .oneOf, [.held(.option("Contest it")), .held(.option("Pay it"))]), "Pay it"),
+        (KitExpected("What to do", .noneOf, [.held(.option("Pay it"))]), "Say who drove"),
+        (KitExpected("What to do", .oneOf, [.held(.option("Contest it"))]), nil),
+        (KitExpected("What to do", .noneOf, [.held(.option("Pay it")), .held(.option("Say who drove"))]), nil),
+    ])
+    func hanging(_ choice: KitExpected, _ others: String?) throws {
+        let office = try Self.office(), calendar = KitCalendar(today: KitSpecs.today, timeZone: KitSpecs.utc)
+        let why = KitExpected("Why", .any, [.held(.text("It was dark"))]), ground = KitExpected("Ground", .option("Not signed"))
         let line = KitExpected("Paused", .text("Nothing to pay for Quay Street penalty yet"))
-        #expect(office.problems(contested + [line], on: calendar) == ["Paused is there only after some answers to what, which the ask leaves open: expect that answer too"])
-        #expect(office.problems(Self.contest + [line], on: calendar) == [])
+        func refused(_ label: String) -> [String] { others.map { ["\(label) is there only after Contest it to what, and the ask allows \($0)"] } ?? [] }
+        #expect(office.problems([Self.quay, choice, ground, why], on: calendar) == refused("Ground"))
+        #expect(office.problems([Self.quay, choice, KitExpected("Ground", .any, ground.values), why, line], on: calendar) == refused("Paused"))
+        #expect(office.problems([Self.quay, choice, KitExpected("Ground", .any, ground.values), why], on: calendar) == [])
+    }
+
+    @Test("What no answer the ask allows would bring on is refused, said of the choice or not")
+    func neverBroughtOn() throws {
+        let page = #"{"part": "entry", "of": "questions", "questions": [{"id": "what", "label": "What to do", "style": "choice", "choices": ["Contest it", "Pay it"], "optional": true}]}"#
+        let office = try Self.office(page), calendar = KitCalendar(today: KitSpecs.today, timeZone: KitSpecs.utc)
+        let line = KitExpected("Paused", .text("Nothing to pay for Quay Street penalty yet"))
+        for said in [[], [KitExpected("What to do", .option("Pay it"))]] {
+            #expect(office.problems([Self.quay] + said, on: calendar) == [])
+            #expect(office.problems([Self.quay] + said + [line], on: calendar).contains { $0.contains("nothing the site offers holds") })
+        }
     }
 
     @Test("What's sent without its page is held to the same order: no empty answer, no page skipped, nothing committed unanswered")

@@ -442,7 +442,7 @@ extension Scenario {
             check(options.count >= 2 && options.allSatisfy { site.item($0) != nil }, "a choice needs two or more of the site's items")
             check((target?.item ?? target?.lines?.first?.item).map(options.contains) ?? false, "the person picks one of the options")
             // The pick is put to them from behind the outline, where nothing types words (item 5's).
-            check(!site.needsWords, "the person picks partway through, on a site with words to write, in an answer or a message: nothing types words there, so make the question optional or a choice")
+            check(!site.needsWords, "the person picks partway through, on a site with a question to answer in words: nothing types words there, so make it optional or a choice")
         }
         if let marked = ask.marked {
             check(site.listsAdvisories && marked.allSatisfy { !(site.item($0)?.advisories ?? []).isEmpty } && Set(marked).count == marked.count,
