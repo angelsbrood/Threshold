@@ -222,8 +222,12 @@ public final class OutlinedWalk: StepProvider {
         ToolCall(name: "click", arguments: ["x": 600, "y": 76, "clicks": 2]),
     ]
 
-    private let steps: [KitStep]
+    private var steps: [KitStep]
     private let calendar: KitCalendar
+    /// The start page, which every page of a kit site links to.
+    private let home: String
+    /// The page whose link leads to each page the steps open (`KitSpec.linkedFrom`).
+    private let from: [String: String]
     private var screen: OutlineScreen?
     private var page: (any OutlinePage)?
     /// The page the walk expects is shown.
@@ -235,9 +239,11 @@ public final class OutlinedWalk: StepProvider {
     public private(set) var received: [String] = []
     public private(set) var notes: [String] = []
 
-    public init(steps: [KitStep], calendar: KitCalendar, home: String, tryRefusals: Bool = false) {
+    public init(steps: [KitStep], calendar: KitCalendar, home: String, linkedFrom from: [String: String] = [:], tryRefusals: Bool = false) {
         self.steps = steps
         self.calendar = calendar
+        self.home = home
+        self.from = from
         visiting = home
         refusalsLeft = tryRefusals ? Self.refusals : []
     }
@@ -255,7 +261,7 @@ public final class OutlinedWalk: StepProvider {
         return try await reply(request)
     }
 
-    private func reply(_ request: StepRequest) async throws -> StepReply {
+    func reply(_ request: StepRequest) async throws -> StepReply {
         received.append(request.screenshot.sha256)
         guard let page else { return .endTurn("No outline to walk.") }
         if !refusalsLeft.isEmpty { return .toolCall(refusalsLeft.removeFirst()) }
@@ -265,12 +271,24 @@ public final class OutlinedWalk: StepProvider {
             switch step {
             case .open(let path):
                 // An outline has no address bar: a page the kit's walk opens by its address is
-                // reached by its link on the page shown, or it's the page shown already.
+                // reached by its link on the page shown, or by the links of the pages before it
+                // (milestone 9: an entry from its item's page, a second item from the start), or
+                // it's the page shown already, loaded again where it says it has to be.
                 if path == visiting {
-                    next += 1
-                    continue
+                    guard let again = try await loadAgain(on: page), let call = click(atRead: again) else {
+                        next += 1
+                        continue
+                    }
+                    if call.name != "scroll" { next += 1 }
+                    return .toolCall(call)
                 }
-                guard var index = try await page.index(ofLinkTo: path) else {
+                guard case (let to, var index)? = try await link(toward: path, on: page) else {
+                    // A page no link leads to, which the walk came to by its clicks (a booking's
+                    // times, once it's looked up): the same steps again, from the start.
+                    if let came = steps[..<next].firstIndex(where: { if case .click(_, _, _, let to?) = $0 { to == path } else { false } }) {
+                        steps.replaceSubrange(next...next, with: Array(steps[...came]))
+                        continue
+                    }
                     notes.append("no link to \(path) on \(visiting)")
                     return .endTurn("No link to the next page.")
                 }
@@ -282,8 +300,9 @@ public final class OutlinedWalk: StepProvider {
                     return .endTurn("No link to the next page.")
                 }
                 if call.name != "scroll" {
-                    next += 1
-                    visiting = path
+                    // On a page before it, the step isn't done: the next link is looked for there.
+                    if to == path { next += 1 }
+                    visiting = to
                 }
                 return .toolCall(call)
             case .freeTime(_, let slot, let window):
@@ -331,6 +350,27 @@ public final class OutlinedWalk: StepProvider {
         return .endTurn("The walk is done.")
     }
 
+    /// The link on the page shown that goes toward `path`, and where it leads: `path`'s own, else
+    /// the nearest page's before it that this one links to, back to the start page. Nil when the
+    /// page shown is the one that should link to it and doesn't.
+    private func link(toward path: String, on page: any OutlinePage) async throws -> (to: String, index: Int)? {
+        var to = path
+        while to != visiting {
+            if let index = try await page.index(ofLinkTo: to) { return (to, index) }
+            if to == home { return nil }
+            to = from[to] ?? home
+        }
+        return nil
+    }
+
+    /// The link of a page that has to be loaded again: one that failed, or that isn't open yet.
+    private func loadAgain(on page: any OutlinePage) async throws -> Int? {
+        for id in ["try-again", "check-again"] {
+            if let index = try await page.index(ofElementID: id) { return index }
+        }
+        return nil
+    }
+
     /// A click on the row of the read's element `index`, or a scroll that brings it into view first.
     private func click(atRead index: Int) -> ToolCall? {
         guard let screen, let element = screen.element(atRead: index), let outline = screen.outline,
@@ -358,15 +398,16 @@ extension OutlinedWalk {
         // Behind an account (C3), the site opens on its sign-in, which Threshold's handler fills
         // and submits in its own room before the first step: the walk starts on the page after.
         let steps = try KitWalk.steps(spec, target: target, variant: chosen)
-        return OutlinedWalk(steps: steps, calendar: site.calendar, home: spec.path(.home), tryRefusals: tryRefusals)
+        return OutlinedWalk(steps: steps, calendar: site.calendar, home: spec.path(.home), linkedFrom: spec.linkedFrom, tryRefusals: tryRefusals)
     }
 }
 
 extension OutlineHandlers.Deciders {
     /// The stand-in's deciders on a kit site (C3), in the local layer's place: what the kit's
     /// walk chooses, as P4's stand-ins did. A choice is the walk's item or service by its name,
-    /// a time the first free one the scenario's window admits, and a free number field the
-    /// scenario's count, from its line (milestone 9, C3); nothing else is decided.
+    /// a time the first free one the scenario's window admits, a question's the walk's answer,
+    /// and a free number field the scenario's count, from its line (milestone 9, C3); nothing
+    /// else is decided.
     @MainActor
     ///
     /// With the run's grants (C5), a time is chosen as a model's run chooses it: by code, from the
@@ -384,7 +425,15 @@ extension OutlineHandlers.Deciders {
         let names = [item?.name, service?.name, line?.option].compactMap { $0 }
         let calendar = site.calendar
         let window = target.window
+        /// The walk's answer to the question a page asks under `label` (milestone 9): an entry's
+        /// choice or amount is what the ask expects, as its walk would enter it.
+        func answer(to label: String) -> String? {
+            spec.questions.first { $0.label == label }.flatMap { target.answers?[$0.id] }
+        }
         return OutlineHandlers.Deciders(pick: { choice in
+            if let answer = answer(to: choice.heading) {
+                return choice.options.firstIndex(of: answer).map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
+            }
             if choice.kind == .dateAndTime, free != nil || avoid != nil {
                 return OutlineSlots.pick(choice.whens, free: free, avoid: avoid, timeZone: calendar.timeZone).map { OutlineHandlers.Pick(index: $0, by: .code) }
             }
@@ -398,8 +447,8 @@ extension OutlineHandlers.Deciders {
             }
             let place = choice.options.firstIndex { option in names.contains { option == $0 || option.hasPrefix($0 + " ") } }
             return place.map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
-        }, value: { _, field, _ in
-            field == .number ? line.map { .fill("\($0.quantity)") } : nil
+        }, value: { _, field, label in
+            answer(to: label).map { .fill($0) } ?? (field == .number ? line.map { .fill("\($0.quantity)") } : nil)
         })
     }
 }

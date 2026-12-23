@@ -47,6 +47,9 @@ extension KitSpec {
         check(!has(.questions) || has(.detail), "an entry of answers starts from the item's page")
         check(!has(.questions) || !questions.isEmpty, "an entry of answers asks no questions")
         check(!has(.message) || !(message ?? "").isEmpty, "an entry of words needs its box's label")
+        // The way in: no page has a link to a part its listing doesn't lead to.
+        check(!has(.message) || listing.style == .threads, "an entry of words starts from a listing of threads")
+        check(!has(.reasons) || listing.style == .welcome, "a choice of reasons starts from a welcome")
         switch listing.style {
         case .lookup:
             check(listing.lookup.map { !$0.heading.isEmpty && !$0.button.isEmpty && !$0.missing.isEmpty } ?? false, "a lookup needs its words")

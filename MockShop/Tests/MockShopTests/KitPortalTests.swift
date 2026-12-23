@@ -108,4 +108,16 @@ struct KitPortalTests {
         #expect(parsed.file("attachment")?.data == Data("line one\r\nline two".utf8) && parsed.file("attachment")?.filename == "a.txt")
         #expect(Multipart.parse(Data("no parts here".utf8), boundary: boundary) == nil)
     }
+
+    @Test("A part the listing has no way into is refused: a message starts from threads, a reason from a welcome")
+    func waysIn() throws {
+        var message = KitSpecs.message
+        #expect(message.problems.isEmpty)
+        message.pages[0] = .listing(KitListing(style: .cards))
+        #expect(message.problems.contains { $0.contains("starts from a listing of threads") })
+        var portal = try Self.clinic()
+        #expect(portal.problems.isEmpty)
+        portal.pages[portal.pages.firstIndex { $0.part == .listing }!] = .listing(KitListing(style: .cards))
+        #expect(portal.problems.contains { $0.contains("starts from a welcome") })
+    }
 }

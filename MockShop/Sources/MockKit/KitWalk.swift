@@ -46,6 +46,33 @@ extension KitSpec {
         return text
     }
 
+    /// The page whose link leads to each page a walk opens by its address: an entry or a week from
+    /// its item's page, an item's page from the start page, which every page links to. A walk with
+    /// no address bar (a scripted run behind the outline) follows these links instead.
+    public var linkedFrom: [String: String] {
+        let home = path(.home)
+        var from: [String: String] = [:]
+        if let reasons {
+            from[path(.schedule)] = home
+            for reason in reasons.reasons { from[path(.reason, service: reason.id)] = path(.schedule) }
+        }
+        for item in items {
+            let page = path(.item, item: item.id)
+            switch listing.style {
+            case .cards, .rows: from[page] = home
+            case .threads: from[path(.compose, item: item.id)] = home
+            // An item is reached by its reference, or through a reason.
+            case .lookup, .welcome: break
+            }
+            if has(.questions) { from[path(.form, item: item.id)] = page }
+            // A held item's week is its own service's alone.
+            for service in item.services ?? [] where actions.isEmpty || service.id == item.held?.service ?? item.services?.first?.id {
+                from[path(.slots, item: item.id, service: service.id)] = has(.reasons) ? path(.reason, service: service.id) : page
+            }
+        }
+        return from
+    }
+
     /// The name a site's form posts a value under.
     public func formName(_ name: KitFormName) -> String {
         formNames?[name.rawValue] ?? name.standard
