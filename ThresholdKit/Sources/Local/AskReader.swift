@@ -37,10 +37,10 @@ public struct AskReading: Sendable, Equatable, Codable {
     /// Whether the person keeps the pick for themself.
     public var keepsThePick: Bool { pick > AskSpec.line }
 
-    /// How the ask says who it's with: the likeliest. A tie reads as a role, the one reading that
-    /// has the person look at who it is.
+    /// How the ask says who it's with: by a role when that's sure enough (`AskSpec.roleLine`), else
+    /// the likelier of the other two.
     public var counterparty: Counterparty {
-        if role >= max(name, unsaid) { return .role }
+        if role >= AskSpec.roleLine { return .role }
         return name >= unsaid ? .name : .unsaid
     }
 }
@@ -55,6 +55,11 @@ public protocol AskReader: Sendable {
 public enum AskSpec {
     /// The probability above which the person keeps the pick.
     public static let line = 0.5
+    /// The probability from which an ask names someone only by a role. The likeliest answer isn't
+    /// enough: something the person already has, a bill or a booking, with nobody named, leans to a
+    /// role (26 of the 490 development asks that name none, on 2026-12-23, 2 of them this surely;
+    /// the 12 that must read as one score 0.92 or more).
+    public static let roleLine = 0.75
 
     public static let instructions = """
         A person asks their assistant to do something for them. Answer each question from what the ask itself says, never \
@@ -79,8 +84,8 @@ public enum AskSpec {
         }
     }
 
-    /// Every word the request carries but the ask, and the line: what a pass's configuration names.
-    public static let words = [instructions, pick, keeps, leaves, with] + AskReading.Counterparty.allCases.map { "\($0.rawValue): \(criterion($0))" } + ["\(line)"]
+    /// Every word the request carries but the ask, and the lines: what a pass's configuration names.
+    public static let words = [instructions, pick, keeps, leaves, with] + AskReading.Counterparty.allCases.map { "\($0.rawValue): \(criterion($0))" } + ["\(line)", "\(roleLine)"]
 }
 
 /// Clef, through the local layer's wire: both questions in one `/v1/systemone` request.

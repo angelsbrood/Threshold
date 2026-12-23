@@ -5,14 +5,14 @@ import Testing
 
 /// Milestone 9, C3 and B2: what an ask says about itself, scored from the ask alone.
 struct AskReaderTests {
-    @Test("The person keeps the pick above the line, not at it; who it's with is the likeliest answer, and a tie reads as a role")
+    @Test("The person keeps the pick above the line, not at it; an ask names someone by a role from a score of 0.75, and under it the likelier of the other two holds, however likely the role")
     func read() {
         func with(_ name: Double, _ role: Double, _ unsaid: Double, pick: Double = 0) -> AskReading { AskReading(pick: pick, name: name, role: role, unsaid: unsaid) }
         #expect(with(1, 0, 0, pick: 0.51).keepsThePick && !with(1, 0, 0, pick: 0.5).keepsThePick)
         #expect(with(0.6, 0.3, 0.1).counterparty == .name)
-        #expect(with(0.3, 0.6, 0.1).counterparty == .role)
+        #expect(with(0.2, 0.75, 0.05).counterparty == .role && with(0.05, 0.75, 0.2).counterparty == .role)
+        #expect(with(0.2, 0.74, 0.06).counterparty == .name && with(0.06, 0.74, 0.2).counterparty == .unsaid)
         #expect(with(0.1, 0.3, 0.6).counterparty == .unsaid)
-        #expect(with(0.45, 0.45, 0.1).counterparty == .role && with(0.1, 0.45, 0.45).counterparty == .role, "a tie has the person look")
         #expect(with(0.45, 0.1, 0.45).counterparty == .name)
     }
 
@@ -63,6 +63,8 @@ struct AskReaderTests {
 
     @Test("The words name no trade and no kind of site: none of the development asks' roles or services is in them")
     func general() {
+        // A pass's configuration names both lines, so moving one makes it another configuration.
+        #expect(AskSpec.words.suffix(2) == ["\(AskSpec.line)", "\(AskSpec.roleLine)"])
         let words = AskSpec.words.joined(separator: " ").lowercased()
         for told in ["plumber", "dentist", "hairdresser", "barber", "doctor", "coach", "teacher", "landlord", "neighbour", "optician", "physio", "cleaner", "room", "ticket", "book",
                      "shop", "restaurant", "let me", "choose", "usual"] {

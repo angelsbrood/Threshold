@@ -111,14 +111,14 @@ public enum AskReport {
         let wrong = all.filter { $0.error != nil || $0.pickWrong || ($0.withWrong && ($0.with == .role || $0.reading?.counterparty == .role)) }
         out += ["", "Every ask read wrongly (a name for unsaid left out), and every one that failed: \(wrong.count)"] + wrong.map { "  " + row($0) }
         let right = all.filter { line in line.reading != nil && !wrong.contains { $0.id == line.id } }
-        out += ["", "The right ones closest to the line:"]
+        out += ["", "The right ones closest to their line:"]
             + right.filter { $0.keeps != nil }.sorted { abs($0.reading!.pick - AskSpec.line) < abs($1.reading!.pick - AskSpec.line) }.prefix(8).map { "  the pick   " + row($0) }
             + right.filter { $0.with != nil }.sorted { margin($0.reading!) < margin($1.reading!) }.prefix(8).map { "  who with   " + row($0) }
         return out
     }
 
-    /// How far a role is from the likelier of the other two.
-    static func margin(_ reading: AskReading) -> Double { abs(reading.role - max(reading.name, reading.unsaid)) }
+    /// How far a role's score is from its line.
+    static func margin(_ reading: AskReading) -> Double { abs(reading.role - AskSpec.roleLine) }
 
     static func row(_ line: AskLine) -> String {
         let id = line.id.padding(toLength: max(34, line.id.count), withPad: " ", startingAt: 0)
