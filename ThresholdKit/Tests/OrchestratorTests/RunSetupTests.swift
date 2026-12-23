@@ -68,6 +68,7 @@ struct RunSetupTests {
             let scenario = try Self.scenario(id), app = try Self.app(scenario), bench = try Self.bench(scenario)
             let differing = Set(app.differing(from: bench))
             #expect(differing.isSubset(of: Self.apart.keys), "\(id): \(differing.subtracting(Self.apart.keys).sorted()) set apart, with no reason given")
+            #expect(app.keepsThePick == nil && bench.keepsThePick == nil, "who picks is read from the ask alone, on both sides")
             apart.formUnion(differing)
         }
         #expect(apart == Set(Self.apart.keys), "no reason kept for an option set alike: \(Set(Self.apart.keys).subtracting(apart).sorted())")

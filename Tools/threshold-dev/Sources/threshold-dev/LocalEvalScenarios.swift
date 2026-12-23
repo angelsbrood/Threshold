@@ -82,9 +82,6 @@ extension LocalCommand.Eval {
         @Flag(help: "v4's screen (milestone 8, A6): no screen looks for a left-out detail the site's own catalog names, as row 18 doesn't. The draw's names stay looked for. Off in every earlier configuration.")
         var screenCatalog = false
 
-        @Flag(help: "Whether each ask keeps the pick for the person is read from its scenario's data, in the place of the local layer's reading (milestone 9, C3). Always with --local scripted.")
-        var picksFromData = false
-
         @Option(help: "Milestone 8 (C2): each kit site behind an outline Threshold draws in its own room, the agent with no room: the word list, a (the interface's) or run (list A and the brief's words, milestone 9, C3). Off in every earlier configuration.")
         var outline: OutlineOptions.List?
 
@@ -170,7 +167,7 @@ extension LocalCommand.Eval {
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
                                         plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets,
-                                        knobs: knobs, outline: outline, households: households, unseen: unseen, picksFromData: picksFromData, calendar: calendar).run()
+                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar).run()
             }
         }
 
@@ -238,9 +235,9 @@ final class ScenariosEval: EvalReport {
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
          parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil,
          screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil, households: [URL] = [], unseen: URL? = nil,
-         picksFromData: Bool = false, calendar: Bool = false) {
+         calendar: Bool = false) {
         self.calendar = calendar
-        self.picksFromData = picksFromData || options.local == .scripted
+        self.picksFromData = options.local == .scripted
         self.households = households
         self.unseenFolder = unseen
         self.stratified = stratified
