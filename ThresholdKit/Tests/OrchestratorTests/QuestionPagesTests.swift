@@ -78,7 +78,7 @@ struct QuestionPagesTests {
 
     @Test("An answer the ask leaves open is entered and never decided, whichever page asks it")
     func undecided() async throws {
-        let scenario = try #require(try Self.scenarios().first { $0.ask.expects?.contains { $0.relation == .any } == true })
+        let scenario = try #require(try Self.scenarios().first { $0.id == "harrowmead-trips-a1" })
         let expects = try #require(scenario.ask.expects), left = Set(expects.filter { $0.relation == .any }.map(\.label))
         let nowhere = URL(filePath: "/nowhere")
         var options = Orchestrator.Options(task: scenario.ask.ask, execution: .scripted, out: nowhere, room: RoomManager.Settings(golden: nowhere, rooms: nowhere))
@@ -87,6 +87,6 @@ struct QuestionPagesTests {
         let family = try GroundFamily.kit(scenario.file.site, expect: expects, on: scenario.file.calendar)
         #expect(Set(options.standInDecided(family).facts.map(\.label)) == Set(expects.map(\.label)).subtracting(left) && !left.isEmpty)
         let requests = try await Self.sent(scenario.file.site, expects, on: scenario.file.calendar).requests
-        #expect(requests.last { $0.method == "POST" }?.body?.contains("Anonymous") == true)
+        #expect(requests.last { $0.method == "POST" }?.body?.contains("photos=No&lunch=Yes") == true)
     }
 }

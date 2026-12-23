@@ -150,6 +150,27 @@ struct KitQuestionPagesTests {
         await served.site.stop()
     }
 
+    @Test("An ask that leaves the first answer open is as well met on another way through, and decides nothing that hangs on it")
+    func leftOpen() async throws {
+        let office = try Self.office(), calendar = KitCalendar(today: KitSpecs.today, timeZone: KitSpecs.utc)
+        let contested = [Self.quay, KitExpected("What to do", .any, [.held(.option("Contest it"))]),
+                         KitExpected("Ground", .any, [.held(.option("Not signed"))]), KitExpected("Why", .any, [.held(.text("It was dark"))])]
+        #expect(office.problems(contested, on: calendar) == [])
+        _ = try await Self.walked(office, contested)
+        let paid = try #require(try await Self.walked(office, Self.pay).signalled?.facts)
+        #expect(!paid.contains { $0.label == "Ground" })
+        #expect(KitExpected.mismatch(contested, held: paid) == nil)
+        #expect(KitExpected.mismatch(Self.contest, held: paid) != nil)
+
+        // Decided, it would be missing whenever a run rightly answers otherwise: an answer, and a line of the record.
+        var decides = contested
+        decides[2] = KitExpected("Ground", .option("Not signed"))
+        #expect(office.problems(decides, on: calendar) == ["Ground is there only after some answers to what, which the ask leaves open: expect that answer too"])
+        let line = KitExpected("Paused", .text("Nothing to pay for Quay Street penalty yet"))
+        #expect(office.problems(contested + [line], on: calendar) == ["Paused is there only after some answers to what, which the ask leaves open: expect that answer too"])
+        #expect(office.problems(Self.contest + [line], on: calendar) == [])
+    }
+
     @Test("What's sent without its page is held to the same order: no empty answer, no page skipped, nothing committed unanswered")
     func byHand() async throws {
         let office = try Self.office()
@@ -220,6 +241,7 @@ struct KitQuestionPagesTests {
         // Words have nobody to type them behind a sign-in, unless they can be left.
         let office = try Self.office(), account = KitAccount(username: "wren.tally@example.test", password: "a-made-up-password")
         #expect(office.behind(account).problems.contains { $0.contains("nothing types words there") })
+        #expect(KitSpecs.message.behind(account).problems.contains { $0.contains("nothing types words there") }, "a message is words too")
         var noted = try Self.office(page(#"{"id": "note", "label": "Note", "style": "text", "optional": true}"#)).behind(account)
         noted.commitment.removeLast()
         #expect(noted.problems.allSatisfy { !$0.contains("types words") }, "\(noted.problems)")

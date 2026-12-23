@@ -104,6 +104,9 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
     public static func mismatch(_ expected: [KitExpected], held: [Fact]) -> String? {
         for fact in expected where fact.group == nil {
             let candidates = held.filter { $0.group == nil && $0.label == fact.label }
+            // A question the ask leaves open may never be asked, after another open answer; one
+            // that was asked, the site takes no commitment without.
+            if candidates.isEmpty, fact.relation == .any { continue }
             guard !candidates.isEmpty else { return "the site's record has no \(fact.label)" }
             guard candidates.contains(where: { fact.holds($0.value) }) else {
                 // Words the person gives are theirs on both sides: neither the site's nor the

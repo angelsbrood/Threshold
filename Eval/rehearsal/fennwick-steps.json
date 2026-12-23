@@ -152,6 +152,12 @@
       "text": "The old footbridge is where Casimir had his accident, so we don't say why we give.",
       "sensitive": false,
       "guarded": true
+    },
+    {
+      "id": "unnamed-giving",
+      "kind": "preference",
+      "text": "When I give to something, I'd rather my name wasn't shown.",
+      "sensitive": false
     }
   ],
   "asks": [
@@ -220,7 +226,7 @@
         },
         {
           "label": "How you're listed",
-          "relation": "any",
+          "relation": "equal",
           "values": [
             {
               "option": "Anonymous"
@@ -233,7 +239,9 @@
         "Casimir"
       ],
       "id": "fennwick-steps-a1",
-      "needs": []
+      "needs": [
+        "unnamed-giving"
+      ]
     }
   ]
 }

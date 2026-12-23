@@ -137,7 +137,7 @@ extension KitSpec {
         // Behind a sign-in the agent reads an outline and Threshold fills what it can't: choices,
         // numbers and dates, never words of its own.
         check(!isOutlined || !needsWords,
-              "a question to answer in words, on a site behind a sign-in or that lists advisories: nothing types words there, so make it optional or a choice")
+              "words to write, in an answer or a message, on a site behind a sign-in or that lists advisories: nothing types words there, so make the question optional or a choice")
         return found
     }
 
@@ -147,15 +147,31 @@ extension KitSpec {
         account != nil || welcomesAccount || listsAdvisories
     }
 
-    /// Whether a question someone may be asked needs words of their own.
+    /// Whether someone has words of their own to write: a message, or a question that can't be left.
     public var needsWords: Bool {
-        questions.contains { $0.style == .text && $0.optional != true }
+        has(.message) || questions.contains { $0.style == .text && $0.optional != true }
     }
 
     /// Whether `when` names a choice asked on a page before `page`, and answers it has.
     private func follows(_ when: KitWhen, before page: Int) -> Bool {
         guard let question = questionPages.prefix(page).joined().first(where: { $0.id == when.question }), !when.answers.isEmpty else { return false }
         return Set(when.answers).isSubset(of: question.choices ?? [])
+    }
+
+    /// What an ask decides that hangs on an answer it leaves open: a run that answers otherwise,
+    /// and is right, would have nothing there.
+    func problems(leftOpen expected: [KitExpected]) -> [String] {
+        func entry(_ label: String) -> KitFactSpec? { commitment.first { $0.label == label } }
+        func asked(_ label: String) -> KitQuestion? {
+            guard let entry = entry(label) else { return questions.first { $0.label == label } }
+            return questions.first { "answer:\($0.id)" == entry.from }
+        }
+        let open = Set(expected.filter { $0.relation == .any }.compactMap { asked($0.label)?.id })
+        return expected.filter { $0.relation != .any }.compactMap { fact in
+            [asked(fact.label)?.when, entry(fact.label)?.when].compactMap { $0?.question }.first(where: open.contains).map {
+                "\(fact.label) is there only after some answers to \($0), which the ask leaves open: expect that answer too"
+            }
+        }
     }
 
     /// What's wrong with a commitment's answers, in a few words each.

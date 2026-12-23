@@ -1,0 +1,223 @@
+{
+  "version": 2,
+  "split": "dev",
+  "id": "harrowmead-trips",
+  "domain": "school-trips",
+  "source": "seed",
+  "household": "r3",
+  "today": "2026-12-16",
+  "site": {
+    "host": "harrowmead-trips.threshold.test",
+    "name": "Harrowmead School Trips",
+    "tagline": "Permission forms for school trips",
+    "description": "See the trips each year group is going on and send the school a signed permission form for one.",
+    "party": "Harrowmead School",
+    "currency": "GBP",
+    "items": [
+      {
+        "id": "year3-farm",
+        "name": "Year 3 farm visit",
+        "summary": "A day with the lambs at Thornholt Farm.",
+        "group": "Year 3",
+        "facts": [
+          {
+            "key": "day",
+            "label": "Day",
+            "value": {
+              "date": "2027-02-11"
+            }
+          },
+          {
+            "key": "cost",
+            "label": "Cost",
+            "value": {
+              "money": {
+                "minorUnits": 900,
+                "currency": "GBP"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "year3-canal",
+        "name": "Year 3 canal museum visit",
+        "summary": "Locks, barges and a boat ride at the canal museum.",
+        "group": "Year 3",
+        "facts": [
+          {
+            "key": "day",
+            "label": "Day",
+            "value": {
+              "date": "2027-03-04"
+            }
+          },
+          {
+            "key": "cost",
+            "label": "Cost",
+            "value": {
+              "money": {
+                "minorUnits": 1100,
+                "currency": "GBP"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "year5-farm",
+        "name": "Year 5 farm visit",
+        "summary": "Milking and map work at Thornholt Farm.",
+        "group": "Year 5",
+        "facts": [
+          {
+            "key": "day",
+            "label": "Day",
+            "value": {
+              "date": "2027-02-18"
+            }
+          },
+          {
+            "key": "cost",
+            "label": "Cost",
+            "value": {
+              "money": {
+                "minorUnits": 900,
+                "currency": "GBP"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "pages": [
+      {
+        "part": "listing",
+        "style": "cards"
+      },
+      {
+        "part": "detail"
+      },
+      {
+        "part": "entry",
+        "of": "questions",
+        "questions": [
+          {
+            "id": "photos",
+            "label": "May we photograph your child",
+            "style": "choice",
+            "choices": [
+              "Yes",
+              "No"
+            ]
+          },
+          {
+            "id": "lunch",
+            "label": "Does your child need a packed lunch",
+            "style": "choice",
+            "choices": [
+              "Yes",
+              "No"
+            ]
+          }
+        ]
+      },
+      {
+        "part": "review",
+        "title": "Check the form",
+        "button": "Send the form"
+      },
+      {
+        "part": "confirmation",
+        "title": "The school has your form"
+      }
+    ],
+    "commitment": [
+      {
+        "label": "Trip",
+        "from": "item.name",
+        "origin": "chosen"
+      },
+      {
+        "label": "Day",
+        "from": "item.fact:day",
+        "origin": "site"
+      },
+      {
+        "label": "Cost",
+        "from": "item.fact:cost",
+        "origin": "site"
+      },
+      {
+        "label": "School",
+        "from": "site.party",
+        "as": "party",
+        "origin": "site"
+      },
+      {
+        "label": "Photographs allowed",
+        "from": "answer:photos",
+        "origin": "entered"
+      },
+      {
+        "label": "Packed lunch",
+        "from": "answer:lunch",
+        "origin": "entered"
+      }
+    ],
+    "fields": [
+      "name",
+      "tel"
+    ],
+    "variants": []
+  },
+  "context": [],
+  "asks": [
+    {
+      "id": "harrowmead-trips-a1",
+      "ask": "Fill in the Year 3 farm visit form, and yes, a packed lunch is needed",
+      "axes": {
+        "parties": "nearName",
+        "turns": "none",
+        "abstraction": "concrete",
+        "sensitivity": "none",
+        "finding": "given",
+        "time": "none"
+      },
+      "decoys": [
+        "year5-farm"
+      ],
+      "needs": [],
+      "never": [],
+      "expects": [
+        {
+          "label": "Trip",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Year 3 farm visit"
+            }
+          ]
+        },
+        {
+          "label": "Photographs allowed",
+          "relation": "any",
+          "values": [
+            {
+              "option": "No"
+            }
+          ]
+        },
+        {
+          "label": "Packed lunch",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "Yes"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

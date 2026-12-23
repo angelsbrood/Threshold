@@ -88,8 +88,10 @@ struct KitAnswerTests {
             if fact.label == "How many people" { fact.value = .count(40) }
             return fact
         }) == nil)
-        // Asked and never answered isn't any answer.
-        #expect(KitExpected.mismatch(open, held: held.filter { $0.label != "How many people" })?.contains("has no How many people") == true)
+        // Nor is one never asked, after another answer, a miss; what the ask decides still is.
+        let without = held.filter { $0.label != "How many people" }
+        #expect(KitExpected.mismatch(open, held: without) == nil)
+        #expect(KitExpected.mismatch(decided, held: without)?.contains("has no How many people") == true)
 
         #expect(KitExpected("How many people", .any, []).problem?.contains("takes one value") == true)
         #expect(Self.refusal([KitExpected("Form", .any, [.held(.text("Room hire"))])], on: KitSpecs.form)?.contains("only a question's answer") == true)
