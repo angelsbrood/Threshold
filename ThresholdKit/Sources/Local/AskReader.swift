@@ -4,9 +4,10 @@ import FoundationModels
 
 // Milestone 9, C3 and B2 (the planner, 2026-12-22 and 23): two things an ask says about itself,
 // read from the ask alone before the run's room. Whether the person keeps the pick ("let me
-// choose"), so the phone asks them about the site's items; and how the ask says who it's with, so
-// one named only by what they are to the person ("my plumber") never goes through unseen. Clef
-// scores both, never the ask's words; `threshold-dev local eval asks` measures them.
+// choose") or asks for the options, so the phone asks them about the site's items; and how the ask
+// says who it's with, so one named only by what they are to the person ("my plumber") never goes
+// through unseen. Clef scores both, never the ask's words; `threshold-dev local eval asks`
+// measures them.
 
 /// What an ask says about itself, as scored.
 public struct AskReading: Sendable, Equatable, Codable {
@@ -66,10 +67,16 @@ public enum AskSpec {
         from what's likely.
         """
 
-    public static let pick = "Does the person say that the final pick is theirs to make?"
-    public static let keeps = "Yes: they say they'll be the one to pick from what the assistant finds."
+    /// Someone who asks for the options keeps the pick too, without saying who picks: the first
+    /// wording asked only for the words, and missed 5 of 20 fresh asks (2026-12-23).
+    public static let pick = "Does the person keep the final pick for themself, by saying so or by asking for the options?"
+    public static let keeps = """
+        Yes: they say they'll be the one to pick from what the assistant finds, or they ask to have the options put before \
+        them rather than one settled on for them.
+        """
     public static let leaves = """
-        No: they leave the pick to the assistant, say what to settle it by, say which one they want, or don't say who picks.
+        No: they leave the pick to the assistant, say what to settle it by, say which one they want, ask only to check the \
+        one chosen or to know something, or just ask for it to be done.
         """
 
     public static let with = """
