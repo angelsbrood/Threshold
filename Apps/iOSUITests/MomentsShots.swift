@@ -1,3 +1,4 @@
+import Vision
 import XCTest
 
 /// The five moments' screens (milestone 6, the design track), one state each, against the
@@ -53,7 +54,7 @@ final class MomentsShots: XCTestCase {
         "34-card-answer", "35-card-answer-detail",
         "28-release-sign-in", "29-release-visit",
         "82-choice-picked", "83-choice-put-off", "86-choice-card", "88-message-replied", "89-reply-composer",
-        "90-health-sheet", "92-card-health", "93-choice-showtimes", "94-choice-showtimes-why",
+        "90-health-sheet", "92-card-health", "93-choice-showtimes",
         "96-release-tickets",
     ]
 
@@ -62,6 +63,9 @@ final class MomentsShots: XCTestCase {
     static let gatedLargest: Set<String> = [
         "10-question-profile", "12-question-missing", "15-question-expired", "16-question-withdrawn", "17-question-date",
         "80-choice-open", "81-choice-held", "84-choice-expired", "85-choice-withdrawn",
+        // Scrolled to the mark at the other sizes, by as much as the day's name makes the rows wrap:
+        // on a Wednesday the audit reported what it does on 31 and 35, with no element.
+        "94-choice-showtimes-why",
         // The site's words under the page's question (question 5): three rows, at medium height.
         "99-choice-site-words",
     ]
@@ -657,6 +661,11 @@ final class MomentsShots: XCTestCase {
         XCTAssert(why.label.contains("migraine"), "in the journal's counts")
         XCTAssert(options(in: app).firstMatch.exists, "and sends nothing: the choice stays")
         shoot("94-choice-showtimes-why", app)
+        // The reason opened under the row cut its facts to one line, its time gone, on a day whose
+        // name is long (2026-12-23). At the largest text size the row is taller than the sheet.
+        if ProcessInfo.processInfo.environment["MOMENTS_PASS"] != "ax" {
+            XCTAssert(read(app.screenshot()).contains("science fiction"), "the row's last fact is still on the screen")
+        }
     }
 
     /// A theatre's nights (milestone 9): the journal marks the one with typed flashing lights and no
@@ -833,6 +842,40 @@ final class MomentsShots: XCTestCase {
         XCTAssertEqual(counted(in: app), 3, "the site's three options")
         let cut = app.buttons.matching(NSPredicate(format: "identifier == 'choice.option' AND label ENDSWITH '…'")).firstMatch
         XCTAssert(reveal(cut, in: app, seconds: 30), "the long option cut, ending in an ellipsis")
+    }
+
+    /// Away from Threshold, in the app switcher, the options can't be read: the sheet is there, its
+    /// rows are covered (milestone 9). In front they are read first, as the control. The largest
+    /// text size shows no row unscrolled, so this one is for the others.
+    func test77ChoiceAway() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["MOMENTS_PASS"] == "ax")
+        let app = launch(.linked)
+        send("Find linen shirts and let me choose", in: app)
+        XCTAssert(choice(in: app))
+        settle(app)
+        let front = read(app.screenshot())
+        XCTAssert(front.contains("relaxed") && front.contains("overshirt"), "in front the rows are read")
+        let edge = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.999))
+        edge.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+                   withVelocity: .slow, thenHoldForDuration: 1.5)
+        Thread.sleep(forTimeInterval: 1)
+        let away = XCUIScreen.main.screenshot(), words = read(away)
+        let shot = XCTAttachment(screenshot: away)
+        shot.name = "77-choice-away"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssert(words.contains("which one"), "the sheet is in the app switcher")
+        XCTAssertFalse(words.contains("relaxed") || words.contains("overshirt") || words.contains("sand"), "and none of its rows is read")
+        XCUIDevice.shared.press(.home)
+    }
+
+    /// What a screenshot's text says, read by Vision, in small letters.
+    private func read(_ shot: XCUIScreenshot) -> String {
+        guard let image = shot.image.cgImage else { return "" }
+        let request = VNRecognizeTextRequest()
+        request.usesLanguageCorrection = false
+        try? VNImageRequestHandler(cgImage: image).perform([request])
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ").lowercased()
     }
 
     /// A time past one ask's rows (milestone 9, C2): the day first, each row the site's date in

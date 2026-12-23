@@ -166,6 +166,8 @@ struct ChoiceSheet: View {
                 }
             }
         }
+        // The privacy reason hides only what is marked as private.
+        .privacySensitive()
         .redacted(reason: phase == .active ? [] : .privacy)
     }
 
@@ -259,6 +261,9 @@ struct OptionRow: View {
                         }
                         // A button centres its label's lines; a row's facts wrap from the leading edge.
                         .multilineTextAlignment(.leading)
+                        // Whole, however long: opening the mark's reason under the row cut its facts
+                        // to one line, the time and the format gone.
+                        .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         if picked {
                             ProgressView()
