@@ -59,8 +59,8 @@ struct SiteLineTests {
         #expect(check(line, "Task: bid on furniture.\n\(line)", conditions: ["furniture"]) == .holdsCondition(1))
         let value = try #require(SyntheticProfile.canaries.first), holding = FactBrief.siteLine("Alder Auctions: \(value)")
         #expect(check(holding, "Task: bid.\n\(holding)") == .holdsProfileValue, "the profile's values are looked for in all of the brief")
-        // The lines on either side stay apart: no words match across them once it's set aside.
-        #expect(check(line, "Task: bid on the walnut.\n\(line)\ndesk: one", dropped: ["walnut desk"]) == nil)
+        // Only what the site book gave comes off: the label before it is still read.
+        #expect(check(line, "Task: bid.\n\(line)", dropped: ["the site"]) == .holdsLeftOut(1))
     }
 
     @Test("The report counts what was set aside, and a refused run keeps what the needs judge said of each fact, by label and type: no value in either")

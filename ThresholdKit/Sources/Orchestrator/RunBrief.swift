@@ -309,9 +309,9 @@ struct RunBrief {
         return nil
     }
 
-    /// `text` with its first line equal to `siteLine` cut to the label, which keeps the lines on
-    /// either side of it apart. The line's own text, whole and once: a second copy, or a line that
-    /// differs by a letter, is read like any other.
+    /// `text` with its first line equal to `siteLine` cut to its label: only what the site book gave
+    /// comes off, whole and once. The label, a second copy, and a line that differs by a letter are
+    /// read like any other.
     nonisolated private static func apart(from siteLine: String?, _ text: String) -> String {
         var lines = text.components(separatedBy: "\n")
         guard let siteLine, let index = lines.firstIndex(of: siteLine) else { return text }
