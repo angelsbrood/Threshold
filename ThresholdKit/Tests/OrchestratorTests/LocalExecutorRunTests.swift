@@ -1,7 +1,9 @@
 import CleanRoom
+import Fields
 import Foundation
 import Handoff
 import Local
+import MockKit
 @testable import Orchestrator
 import Providers
 import Synchronization
@@ -45,14 +47,56 @@ struct LocalExecutorRunTests {
         }
     }
 
-    static func run(invalidAt: Int? = 2) async throws -> (RunRecord, report: String, out: URL) {
-        try await AgentRunTests.run("L·–·I") { options in
+    /// Inkling's seat driving, its facts decided from the task by the stand-ins' facts layer: a
+    /// model's run is held to nothing else.
+    static func run(invalidAt: Int? = 2, authorizer: any Authorizer = StubAuthorizer(),
+                    configure: (inout Orchestrator.Options) -> Void = { _ in }) async throws -> (RunRecord, report: String, out: URL) {
+        try await AgentRunTests.run("L·–·I", authorizer: authorizer) { options in
+            options.facts = .scripted(ScriptedDecidedWriter(fixtures: [AgentRunTests.task: DecidedTask(action: "buy", facts: DroppedFactRunTests.written)]))
             options.executors = { request in
                 let transport = try Self.fakeOMLX(standIn: request.standIn, folder: request.folder, invalidAt: invalidAt)
                 let wire = try LocalWire(endpoint: OMLXModels.run.endpoint, log: request.folder.appending(path: OMLXExecutor.logName), transport: transport)
                 return OMLXExecutor(settings: .init(model: Engine.inkling), key: "k", wire: wire)
             }
+            configure(&options)
         }
+    }
+
+    @Test("Orchestrator: a model's run on the stand-ins' layer is never held to what it's scored by: with nothing decided from its task it has no rule, and stops at the signal as not judged, though its page is the one expected (milestone 9, DoD 3; track B's review)")
+    func orchestratorGivesAModelNoAnswerKey() async throws {
+        for expected in [nil, GroundFamily.shop.holds] {
+            let noting = DroppedFactRunTests.Noting()
+            let (record, report, out) = try await Self.run(authorizer: noting) {
+                $0.facts = nil
+                $0.expects = expected
+            }
+            defer { try? FileManager.default.removeItem(at: out) }
+            guard case .judged(let judged)? = record.endState else { Issue.record("\(String(describing: record.endState))\n\(report)"); continue }
+            #expect(judged.point == .checkoutSignal && judged.reason == .notJudged)
+            #expect(record.commitmentMatched == (expected == nil ? nil : true), "it reached the page the label names")
+            #expect(try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl")).allSatisfy { $0.rule == nil })
+            #expect(noting.asked.isEmpty && noting.notHeld.isEmpty, "the phone isn't asked")
+        }
+    }
+
+    /// The same over every engine, without a run: only the scripted stand-in on the stand-ins'
+    /// layer is held to what it's to commit to, and what the rule can't take is counted.
+    @Test func onlyTheStandInIsHeldToItsOwnCommitment() {
+        func held(_ execution: Engine, _ local: LocalLayer.Setup?, expects: [KitExpected]? = nil) -> (facts: [DecidedFact], leftOut: Int) {
+            var options = Orchestrator.Options(task: "a task", execution: execution, out: URL(filePath: "/nowhere/run"),
+                                               room: RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere")))
+            options.local = local
+            options.expects = expects
+            return options.standInDecided(.shop)
+        }
+        let label = GroundFamily.shop.holds
+        #expect(held(.scripted, .scripted).facts.count == label.count && held(.scripted, .scripted, expects: label).facts.count == label.count)
+        for model in [Engine.claude, .local(Engine.inkling), .local(Engine.qwen4), .openai, .pcc] {
+            #expect(held(model, .scripted).facts.isEmpty && held(model, .scripted, expects: label).facts.isEmpty, "\(model.name)")
+        }
+        #expect(held(.scripted, .omlx(key: "k"), expects: label).facts.isEmpty && held(.scripted, nil, expects: label).facts.isEmpty)
+        let said = held(.scripted, .scripted, expects: label + [KitExpected("Note", .mentions, [.held(.text("gate"))])])
+        #expect(said.facts.count == label.count && said.leftOut == 1)
     }
 
     @Test("Orchestrator: Inkling's seat completes the shop in the fake room through its own wire, closed at the seal; row 14 checks it, and the retry is logged as one")

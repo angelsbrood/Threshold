@@ -145,7 +145,10 @@ public struct GroundFamily: Sendable {
     public var showtimes = false
     /// What `walk` commits to, as the facts the site's record holds then (milestone 9, DoD 3): what
     /// a stand-in's run with no expectation of its own holds the record to at the signal, by the
-    /// rule. Empty for a site that commits to nothing.
+    /// rule. Empty for a site that commits to nothing. A kit site's come from its record's template
+    /// (`KitRecordFacts`), as its signal's do, so a wrong template would be wrong on both sides and
+    /// the rule would hold: such a run shows the walk reached its target, and nothing about the
+    /// record. The first three endpoints' are written by hand.
     public var holds: [KitExpected] = []
     /// The stand-in's walk to a set's commitment (milestone 6 breadth, item 6): the shop's
     /// product in its size, the booking's service in its window, the message's words to its

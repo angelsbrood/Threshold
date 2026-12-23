@@ -388,7 +388,8 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # writer and the judge on oMLX, and the server prints the brief as a "GRANT BRIEF" line. The
     # stand-in agent doesn't read the brief, so the judge may stop its order when the draw adds the
     # person's preferences; the round's rows and brief are what it checks.
-    # GRANT_SIM_PROVIDER=claude runs the agent for real, and GRANT_SIM_CLAUDE_CAP raises the
+    # GRANT_SIM_PROVIDER=claude runs the agent for real (with the stand-ins' layer its run stops
+    # at the signal as not judged: they decide nothing from the ask), and GRANT_SIM_CLAUDE_CAP raises the
     # milestone's Claude requests in all above milestone 5's 400, for milestone 6 work.
     device=$(simulator)
     bin=$("$0" host)
@@ -485,7 +486,8 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # every card ended completed and, with two, that the second said it waits its turn while
     # the first ran, printing TASKSIM lines. The server runs each on TASK_SIM_ARRANGEMENT (the
     # leader's L·–·I by default), its L oMLX's Clef and Inkling or, with TASK_SIM_LOCAL=scripted,
-    # the stand-ins, and prints a "TASK passed|failed" line for each: how it ended, its report's
+    # the stand-ins (with TASK_SIM_ARRANGEMENT=L·–·S: a model's run on them stops at the signal as
+    # not judged), and prints a "TASK passed|failed" line for each: how it ended, its report's
     # counts, and row 14 on a local executor's own wire with its control. On oMLX, read the
     # shared log for a measured pass first, and shut the Simulator down after.
     # TASK_SIM_JUDGE=scripted uses the phone's scripted judge, for a Simulator without Apple's

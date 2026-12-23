@@ -32,7 +32,8 @@ enum TaskRuns {
     /// The Mac's switch for what L stands for: Clef and Inkling on oMLX, unset or `omlx`, or the
     /// stand-ins, `scripted`. With oMLX, Threshold's key comes from the app's Keychain group,
     /// copied there from the login keychain the first time. The development switch's local layer
-    /// is the stand-ins' unless this names `omlx`.
+    /// is the stand-ins' unless this names `omlx`. On the stand-ins only `TaskProvider` `scripted`
+    /// reaches the ask: they decide nothing, so a model's run stops at the signal as not judged.
     ///
     ///     defaults write moon.Threshold.mac TaskLocal -string scripted
     static let localKey = "TaskLocal"

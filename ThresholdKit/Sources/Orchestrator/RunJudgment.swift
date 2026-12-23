@@ -465,7 +465,8 @@ final class RunJudgment {
                      + (ruled.pairs.contains(where: \.carried) ? ", \(ruled.pairs.filter { $0.carried && $0.held == nil }.count) carried and not checked" : "")
                      + (ruled.notOnPage.map { marked in ", \(marked.count) needed and not on the site's page, every held fact paired or site-set ("
                          + marked.map { index in "\"\(rule.flatMap { $0.decided.indices.contains(index) ? $0.decided[index].label : nil } ?? "")\"" }.joined(separator: ", ") + ")" } ?? "") + "; "
-                     + (ruled.failure.map(RunRule.said) ?? "it holds"))
+                     + (ruled.failure.map(RunRule.said) ?? "it holds")
+                     + (rule.map { $0.leftOut > 0 ? "; \($0.leftOut) more, on a text's words, the rule doesn't check" : "" } ?? ""))
         } else if rule == nil {
             run.note("     no rule at the signal: nothing was decided to hold the site's record to")
         }
@@ -625,7 +626,7 @@ final class RunJudgment {
 
     private func report(_ run: RoomCheck, _ decision: Decision) {
         switch decision {
-        case .goOn: run.note(rule == nil ? "     → ready, and the counts match: on to the phone" : "     → ready, and the rule holds: on to the phone")
+        case .goOn: run.note("     → ready, and the rule holds: on to the phone")
         case .goBack: run.note(rule == nil ? "     → not yet: the loop goes back once, with the brief and a fixed sentence"
                                : "     → not yet: the loop goes back (\(wentBackCount) of \(goBacks)), with the brief and its facts' labels still to reach")
         case .stop(let judged): run.note("     → the run stops here, before any ask: \(judged); the card says \"\(judged.reason.card)\"")
@@ -648,6 +649,9 @@ struct RunRule {
     /// The run's recorded picks of an item when the signal comes (the planner, 2026-12-18): the
     /// person's on the phone, and the local layer's sourced ones on an outline. None by default.
     var picks: @MainActor () -> [RuleCheck.Pick] = { [] }
+    /// How many of what a stand-in's run is to commit to the rule doesn't take
+    /// (`Options.standInDecided`), for the report.
+    var leftOut = 0
 
     /// The run's picks that are the site's items, by its own item ids, named as its record names
     /// them (track C, 2026-12-18): the person's on the phone, then the local layer's on an outline

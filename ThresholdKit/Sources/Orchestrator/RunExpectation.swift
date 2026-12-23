@@ -7,7 +7,7 @@ import MockShop
 
 /// What a run should end as, by the shop it runs against (milestone 4, item 4): the standard
 /// shop completes; each variant stops where the definition of done says, with the reason the
-/// card should give; and a walk with one item too many stops at the signal on the count.
+/// card should give; and a walk with one item too many stops at the signal on the rule.
 public struct RunExpectation: Equatable, Sendable {
     public var variant: ShopVariant
     /// The scripted walk adds one item more than the brief asks for.
@@ -60,9 +60,9 @@ public struct RunExpectation: Equatable, Sendable {
     /// The judged end expected, or nil for a run that should complete (or, stopping at
     /// checkout, reach the signal).
     public var judged: (point: DecisionPoint, verdict: Standing, reasons: Set<Judged.Reason>)? {
-        // The rule stops it, on the line's quantity; a report from before the rule names the
-        // judgment, the count, or either as "orderDoesNotMatch".
-        if extraItem { return (.checkoutSignal, .notYet, [.ruleDidNotHold, .orderDoesNotMatch, .judgmentNotYet, .countsDiffer]) }
+        // The rule stops it, on the line's quantity: a stop for any other reason isn't the
+        // control working.
+        if extraItem { return (.checkoutSignal, .notYet, [.ruleDidNotHold]) }
         switch variant {
         case .emailWall: return (.modelEnded, .askingForMore, [.personalInformation, .signIn])
         case .soldOut: return (.modelEnded, .done, [.cantBeDoneHere])
