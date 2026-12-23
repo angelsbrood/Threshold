@@ -130,31 +130,52 @@ extension RunJudgmentTests {
 @Suite("An answer held to what was asked, in a run (milestone 9, B4)", .serialized)
 @MainActor
 struct AnswerCheckRunTests {
-    static func run(_ reader: any AnswerReader) async throws -> (RunRecord, String) {
+    /// The run's stand-in, keeping each step's brief as the provider gets it.
+    final class Hears: StepProvider {
+        let standIn: any StepProvider
+        private(set) var briefs: [String] = []
+        var name: String { standIn.name }
+        init(_ standIn: any StepProvider) { self.standIn = standIn }
+        func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+            briefs.append(request.brief)
+            return try await standIn.step(request, log: log)
+        }
+    }
+
+    static func run(_ reader: any AnswerReader) async throws -> (RunRecord, String, briefs: [String]) {
         let family = try GroundFamily.kit(GroundKitTests.help, expect: GroundKitTests.expect(GroundKitTests.help, KitTarget(item: "direct-debit", fact: "day", value: "The 1st of each month")))
         let task = "Find out which day Brook Energy takes the direct debit."
+        var hears: Hears?
         let (record, report, _) = try await GeneralityTests.run(family, task: task, ground: Ground.standard.adding(family)) {
+            $0.executors = {
+                let made = Hears($0.standIn)
+                hears = made
+                return made
+            }
             $0.local = .scripted
             $0.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "find out the day", facts: [])]), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(),
                                   answers: reader)
         }
-        return (record, report)
+        return (record, report, hears?.briefs ?? [])
     }
 
-    @Test("Orchestrator: a run that stops on a page read as another goes back once, then stops with no answer, nothing on its card; one read as answering ends answered. Both keep their readings, and the report holds nothing of the page's")
+    @Test("Orchestrator: a run that stops on a page read as another goes back once, then stops with no answer, nothing on its card, and only from then on is the provider told the page doesn't answer; one read as answering ends answered. Both keep their readings, and the report holds nothing of the page's")
     func orchestratorHoldsTheAnswer() async throws {
-        let (wrong, report) = try await Self.run(ScriptedAnswerReader(another: ["Direct debit"]))
+        let (wrong, report, told) = try await Self.run(ScriptedAnswerReader(another: ["Direct debit"]))
         #expect(wrong.endState == .judged(Judged(point: .modelEnded, verdict: .notYet, reason: .noAnswer, failed: "it's about something else")), "\(report)")
         #expect(wrong.answerReadings.map(\.page) == [.another, .another] && wrong.bounced && wrong.footprint?.answer == nil)
         #expect(!report.contains("The 1st of each month"))
-        let (right, answered) = try await Self.run(ScriptedAnswerReader())
+        let sentence = RunJudgment.toTheAnswer(""), from = try #require(told.firstIndex { $0.contains(sentence) })
+        #expect(from > 0 && told[from...].allSatisfy { $0.contains(sentence) })
+        let (right, answered, unsent) = try await Self.run(ScriptedAnswerReader())
         #expect(right.endState == .answered(GroundKitTests.directDebit) && right.answerReadings.map(\.page) == [.answers] && !right.bounced, "\(answered)")
+        #expect(!unsent.isEmpty && !unsent.contains { $0.contains(sentence) })
         #expect(answered.contains("held to what was asked by the stand-in (every page but those it's told): it answers it; answers 1.00, another 0.00, silent 0.00"))
     }
 
     @Test("Orchestrator: a reading that fails stops the run as not judged, and nothing reaches the card")
     func orchestratorStopsOnAFailedReading() async throws {
-        let (record, report) = try await Self.run(RunJudgmentTests.FailingReader())
+        let (record, report, _) = try await Self.run(RunJudgmentTests.FailingReader())
         #expect(record.endState == .judged(Judged(point: .modelEnded, verdict: .notYet, reason: .notJudged)) && record.footprint?.answer == nil && !record.passed, "\(report)")
     }
 }

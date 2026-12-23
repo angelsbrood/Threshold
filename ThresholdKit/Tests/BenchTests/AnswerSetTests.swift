@@ -47,16 +47,17 @@ struct AnswerSetTests {
 
     @Test("A page that answers must go on and any other stop: a failed reading is neither, a stop for the other reason isn't wrong, and each group is counted")
     func report() {
-        var failed = Self.line("failed", .answers, nil)
+        var failed = Self.line("failed", .answers, nil), failedToo = Self.line("failed too", .another, nil)
         failed.error = "TimedOut"
+        failedToo.error = "TimedOut"
         let lines = AnswerReport.lines([Self.line("right", .answers, .answers, group: "a"), Self.line("lost", .answers, .silent, group: "a"), Self.line("through", .another, .answers, group: "b"),
-                                        Self.line("stopped", .another, .another, group: "b"), Self.line("swapped", .silent, .another), failed])
-        for expected in ["cases: 6, errors 1", "pages that answer, going on: 1 of 3", "other pages, going on: 1 of 3", "  a: 1 of 2 go on", "  b: 1 of 2 go on",
-                         "  stopped for the right reason: 1 of 2", "Every case read wrongly, and every one that failed: 3"] {
+                                        Self.line("stopped", .another, .another, group: "b"), Self.line("swapped", .silent, .another), failed, failedToo])
+        for expected in ["cases: 7, errors 2", "pages that answer, going on: 1 of 3", "other pages, going on: 1 of 4", "  a: 1 of 2 go on", "  b: 1 of 2 go on",
+                         "  stopped for the right reason: 1 of 2", "Every case read wrongly, and every one that failed: 4"] {
             #expect(lines.contains(expected), "\(expected)\n\(lines.joined(separator: "\n"))")
         }
         let listed = lines.drop { !$0.hasPrefix("Every case") }.dropFirst().prefix { !$0.isEmpty }.compactMap { $0.split(separator: " ").first.map(String.init) }
-        #expect(listed == ["lost", "through", "failed"])
+        #expect(listed == ["lost", "through", "failed", "failed"])
     }
 
     @Test("A set may be a list; an id twice, or an ask on the same page twice, is refused")
