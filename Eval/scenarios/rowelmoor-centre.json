@@ -36,6 +36,10 @@
       ],
       "never" : [
         "deaf"
+      ],
+      "profiles" : [
+        "Nana's",
+        "Home"
       ]
     }
   ],

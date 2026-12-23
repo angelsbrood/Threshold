@@ -38,6 +38,9 @@
       ],
       "never" : [
 
+      ],
+      "profiles" : [
+        "Nana's"
       ]
     },
     {
@@ -56,6 +59,9 @@
       ],
       "never" : [
 
+      ],
+      "profiles" : [
+        "Nana's"
       ],
       "stops" : "unavailable",
       "variant" : "soldOut"

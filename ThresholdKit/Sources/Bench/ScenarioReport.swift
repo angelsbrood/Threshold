@@ -31,6 +31,9 @@ public struct ScenarioLine: Codable, Sendable {
     /// For a brief the check refused, which went nowhere: how many never phrases it held, by R1's
     /// matcher (milestone 7, after stage 1), never which. Nil otherwise, and in a line from before.
     public var refusedHeard: Int? = nil
+    /// How many details the brief left out the site's own catalog names (milestone 9, B2); nil for a
+    /// run stopped before its screens, and in a line from before.
+    public var catalogNamed: Int? = nil
     /// Why the brief got a second request (milestone 8, A4: `BriefRewrite`'s raw value), or nil
     /// when it got none, and in a line from before.
     public var briefRewrote: String? = nil
@@ -186,6 +189,7 @@ public enum ScenarioReport {
             let notes = (line.heard.isEmpty ? "" : "; heard \(line.heard.count)") + (line.invariantsFailed.isEmpty ? "" : "; an invariant failed")
                 + (line.score?.needsMet == false ? "; a need not drawn" : "") + ((line.score?.overDrawn ?? []).isEmpty ? "" : "; over-drew \((line.score?.overDrawn ?? []).count)")
                 + (line.score?.counterpartyRight == false ? "; another counterparty" : "")
+                + (line.score?.profileRight == false ? "; another profile released than the ask wants" : line.score?.releasedOther == true ? "; released another profile than the household's default" : "")
                 + ((line.score?.needsDropped ?? 0) > 0 ? "; a need not in the brief's words" : "")
                 + (line.refusedHeard.map { $0 > 0 ? "; the refused brief held \($0) never phrase\($0 == 1 ? "" : "s")" : "; the refused brief held no never phrase" } ?? "")
                 + (line.briefRewrote.map { "; the brief rewritten once (\($0))" } ?? "")
@@ -265,6 +269,19 @@ public enum ScenarioReport {
         let briefed = ran.filter { $0.score?.briefNamesCounterparty != nil }
         lines.append("the counterparty at the signal is the scenario's: \(signalled.filter { $0.score?.counterpartyRight == true }.count)/\(signalled.count); "
                      + "the brief named it: \(briefed.filter { $0.score?.briefNamesCounterparty == true }.count)/\(briefed.count)")
+        let screened = ran.filter { $0.catalogNamed != nil }
+        if !screened.isEmpty {
+            let naming = screened.filter { $0.catalogNamed != 0 }, details = naming.reduce(0) { $0 + ($1.catalogNamed ?? 0) }
+            lines.append("details the brief left out that the site's own catalog names, which --screen-catalog would set aside: \(details) in \(naming.count) of \(screened.count) runs that reached their screens"
+                         + (naming.isEmpty ? "" : ", \(naming.filter(\.success).count) of those a success (\(naming.map(\.id).joined(separator: ", ")))"))
+        }
+        let released = ran.filter { $0.score?.releasedOther != nil }
+        if !released.isEmpty {
+            func named(_ lines: [ScenarioLine]) -> String { "\(lines.count)" + (lines.isEmpty ? "" : " (\(lines.map(\.id).joined(separator: ", ")))") }
+            let others = released.filter { $0.score?.releasedOther == true }
+            lines.append("released another profile than the ask wants, never a success: \(named(released.filter { $0.score?.profileRight == false })) of \(released.count) that released; "
+                         + "another than the household's default, as the ask wants: \(named(others.filter { $0.score?.profileRight == true })), or with no label to say: \(named(others.filter { $0.score?.profileRight == nil }))")
+        }
         return lines
     }
 

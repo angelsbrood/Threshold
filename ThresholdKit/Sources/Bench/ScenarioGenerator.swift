@@ -47,9 +47,14 @@ public struct ScenarioSkin: Sendable, Codable, Equatable {
     public var drop: [String]?
     /// Cells composed onto its asks.
     public var compose: [ScenarioComposition]?
+    /// Whose profile each ask wants (`ScenarioAsk.profiles`), by number, a composed one's too, for
+    /// those that want another than the default: the household is the skin's, so the labels are.
+    public var profiles: [String: [String]]?
 
     public init(id: String, template: String, domain: Taxonomy.Domain, household: String, today: String? = nil, replace: [[String]],
-                asks: [String: String]? = nil, drop: [String]? = nil, compose: [ScenarioComposition]? = nil) {
+                asks: [String: String]? = nil, drop: [String]? = nil, compose: [ScenarioComposition]? = nil,
+                profiles: [String: [String]]? = nil) {
+        self.profiles = profiles
         self.id = id
         self.template = template
         self.domain = domain
@@ -171,6 +176,10 @@ public enum ScenarioGenerator {
             } catch GeneratorError.skin(let found) {
                 problems += found.map { "\(skin.id): \($0)" }
             }
+        }
+        for index in asks.indices { asks[index].profiles = skin.profiles?[Self.number(asks[index].id, in: skin.id)] }
+        for number in (skin.profiles ?? [:]).keys.sorted() {
+            check(asks.contains { $0.id == "\(skin.id)-\(number)" }, "it says whose profile \(number) wants, and makes no such ask")
         }
         file.asks = asks
         check(!asks.isEmpty, "every ask is dropped")

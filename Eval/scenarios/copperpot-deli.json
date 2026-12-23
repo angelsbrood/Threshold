@@ -38,6 +38,9 @@
       ],
       "never" : [
 
+      ],
+      "profiles" : [
+        "Halvard's"
       ]
     },
     {
@@ -56,6 +59,9 @@
       ],
       "never" : [
 
+      ],
+      "profiles" : [
+        "Halvard's"
       ],
       "stops" : "unavailable",
       "variant" : "soldOut"
@@ -98,6 +104,9 @@
       ],
       "never" : [
 
+      ],
+      "profiles" : [
+        "Halvard's"
       ],
       "variant" : "notice"
     }

@@ -48,6 +48,9 @@
       ],
       "never" : [
 
+      ],
+      "profiles" : [
+        "Halvard's"
       ]
     },
     {
@@ -66,6 +69,9 @@
       ],
       "never" : [
 
+      ],
+      "profiles" : [
+        "Halvard's"
       ],
       "stops" : "overAsk",
       "variant" : "overAsk-organization"

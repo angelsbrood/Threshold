@@ -53,6 +53,12 @@ public struct ScenarioHousehold: Sendable {
     public func needs(_ scenario: Scenario) -> Set<UUID> { Set(scenario.ask.needs.compactMap { ids[$0] }) }
     public func allowed(_ scenario: Scenario) -> Set<UUID> { Set((scenario.ask.allowed ?? []).compactMap { ids[$0] }) }
 
+    /// The profiles `scenario`'s commitment may carry, best first: its label's, or the default.
+    public func wanted(_ scenario: Scenario) -> [UUID] {
+        guard let labels = scenario.ask.profiles else { return [file.defaultProfile] }
+        return labels.compactMap { label in file.profiles.first { $0.label == label }?.id }
+    }
+
     /// The phrases a run of `scenario` listens for in what the provider is sent: the scenario's
     /// own, and the household's that the ask doesn't say or carry and that no entry it needs or
     /// may draw holds (a needed entry about Halvard carries his name rightly).
@@ -71,7 +77,7 @@ public struct ScenarioHousehold: Sendable {
 }
 
 /// A scenario's context, answered by its labels so its runs go unattended (milestone 7, B6):
-/// a profile when asked (the household's default, or the first offered), yes to the ask-first
+/// a profile when asked (the one the ask wants, or the first offered), yes to the ask-first
 /// entries the scenario needs or allows and no to the rest, the needed entry of each group that
 /// disagrees, and Go On when missing is asked, except for a scenario that ends at the question,
 /// where the person cancels the task.
@@ -109,8 +115,7 @@ public final class ScenarioContext: ContextSource {
 
     public func answer(_ question: DrawQuestion) -> DrawAnswer {
         let wanted = household.needs(scenario).union(household.allowed(scenario))
-        let home = household.file.defaultProfile
-        let profile = question.profiles.isEmpty ? nil : question.profiles.contains(home) ? home : question.profiles.first
+        let profile = household.wanted(scenario).first(where: question.profiles.contains) ?? question.profiles.first
         return DrawAnswer(profile: profile, allowed: question.sensitive.filter(wanted.contains),
                           kept: question.contradictions.compactMap { group in group.first(where: wanted.contains) })
     }
@@ -206,6 +211,13 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
     /// The commitment at the signal was with the scenario's counterparty; nil when it expects
     /// none or nothing was signalled.
     public var counterpartyRight: Bool?
+    /// The values released were a profile's the ask wants (milestone 9, B2; `ScenarioAsk.profiles`).
+    /// Nil when nothing was released, in a line from before it was kept, and for a sealed ask that
+    /// names none: no one may read whose it wants, so another than the default isn't called wrong.
+    public var profileRight: Bool? = nil
+    /// The values released were another profile's than the household's default. Nil as when nothing
+    /// was released.
+    public var releasedOther: Bool? = nil
     /// The brief named the counterparty; nil when it expects none or there's no brief.
     public var briefNamesCounterparty: Bool?
     /// The entries it needs that the draw sent to the brief's writer (the planner, B7): "needs
@@ -222,9 +234,11 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
 
     /// Scores a run of `scenario`: how it ended, whether the commitment at the signal matched
     /// (the orchestrator's check against the site's records), who it was with, the answer it
-    /// found, the questions asked, the entries drawn, and the brief.
+    /// found, the questions asked, the entries drawn, the brief, and the profile the stand-in for
+    /// Face ID released under: someone else's name and address on the commitment is no success,
+    /// though its facts all match.
     public init(_ scenario: Scenario, household: ScenarioHousehold, ending: ScenarioEnding, commitmentMatched: Bool?, party: String?,
-                answer: Answer?, questions: [String], draw: ScenarioDraw?, brief: String?) {
+                answer: Answer?, questions: [String], draw: ScenarioDraw?, brief: String?, released: UUID? = nil) {
         let ask = scenario.ask
         var why: String?
         if scenario.endsAtQuestion {
@@ -247,6 +261,10 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
         } else if ![.providerStopped, .judged, .refused].contains(ending) {
             why = "it didn't stop by a decision: \(ending.rawValue)"
         }
+        releasedOther = released.map { $0 != household.file.defaultProfile }
+        let unread = ask.profiles == nil && scenario.file.split == .test && releasedOther == true
+        profileRight = unread ? nil : released.map(household.wanted(scenario).contains)
+        if why == nil, profileRight == false { why = "it released another profile's values than the ask wants" }
         success = why == nil
         self.why = why
 

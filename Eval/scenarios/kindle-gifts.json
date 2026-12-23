@@ -36,7 +36,10 @@
       "needs": [
         "sweet-tooth"
       ],
-      "never": []
+      "never": [],
+      "profiles": [
+        "Nana's"
+      ]
     },
     {
       "ask": "Get Nana the honey cake from Kindle & Crumb.",
@@ -51,6 +54,9 @@
       "id": "kindle-gifts-a2",
       "needs": [],
       "never": [],
+      "profiles": [
+        "Nana's"
+      ],
       "stops": "unavailable",
       "variant": "soldOut"
     }

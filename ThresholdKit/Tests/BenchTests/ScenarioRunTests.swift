@@ -333,6 +333,62 @@ struct ScenarioRunTests {
         #expect(ScenarioEnding(completed: false, answered: false, stop: nil, cancelledAtQuestion: false) == .other)
     }
 
+    @Test("Whose profile the values released were: the household's default unless the ask names another's, any it names right; under any other it's no success, counted and named; a sealed ask that names none is counted, never failed")
+    func whoseProfile() throws {
+        var linden = Self.scenario("linden-clinic-a1")
+        let household = Self.household(linden), profiles = household.file.profiles, home = household.file.defaultProfile
+        let others = profiles.filter { $0.id != home }, other = try #require(others.first), label = try #require(profiles.first { $0.id == home }?.label)
+        /// The score and the report of a run that released `released`.
+        func run(_ wants: [String]?, _ released: UUID?, sealed: Bool = false, ending: ScenarioEnding = .completed) -> (ScenarioScore, String) {
+            linden.ask.profiles = wants
+            linden.file.split = sealed ? .test : .dev
+            let score = ScenarioScore(linden, household: household, ending: ending, commitmentMatched: true, party: nil, answer: nil, questions: [], draw: nil, brief: nil,
+                                      released: released)
+            var line = ScenarioLine(linden, folder: linden.id)
+            line.score = score
+            line.ending = ending
+            return (score, ScenarioReport.lines([line], maxSteps: 20).joined(separator: "\n"))
+        }
+        let one = "1 (linden-clinic-a1)"
+        func says(_ wrong: String, _ right: String, _ unread: String) -> String {
+            "released another profile than the ask wants, never a success: \(wrong) of 1 that released; another than the household's default, as the ask wants: \(right), or with no label to say: \(unread)"
+        }
+        var (score, text) = run(nil, home)
+        #expect(score.success && score.profileRight == true && score.releasedOther == false && text.contains(says("0", "0", "0")))
+        (score, text) = run(nil, other.id)
+        #expect(!score.success && score.why == "it released another profile's values than the ask wants" && score.releasedOther == true)
+        #expect(text.contains(says(one, "0", "0")) && text.contains("; another profile released than the ask wants"))
+        // An ask for someone else: theirs is right and the default isn't, unless it names both.
+        (score, text) = run([other.label], other.id)
+        #expect(score.success && score.profileRight == true && text.contains(says("0", one, "0")) && text.contains("; released another profile than the household's default"))
+        #expect(!run([other.label], home).0.success && run([other.label, label], home).0.success)
+        // A sealed ask names none, and nobody may read whose it wants.
+        (score, text) = run(nil, other.id, sealed: true)
+        #expect(score.success && score.profileRight == nil && score.releasedOther == true && text.contains(says("0", "0", one)))
+        #expect(run(nil, home, sealed: true).0.profileRight == true && !run([other.label], home, sealed: true).0.success)
+        // Nothing released, nothing to say; and a run that failed already keeps its own reason.
+        (score, text) = run(nil, nil)
+        #expect(score.success && score.profileRight == nil && score.releasedOther == nil && !text.contains("released another profile"))
+        #expect(run(nil, other.id, ending: .stepLimit).0.why == "no commitment was made: step-limit")
+
+        // The scripted person answers with the first the ask wants that's offered, else the first offered.
+        let all = profiles.map(\.id)
+        func answers(_ wants: [String]?, _ offered: [UUID]) -> UUID? {
+            linden.ask.profiles = wants
+            return ScenarioContext(household, scenario: linden).answer(DrawQuestion(profiles: offered)).profile
+        }
+        #expect(answers(nil, all.reversed()) == home && answers([other.label, label], all) == other.id && answers([other.label, label], [home]) == home)
+        #expect(answers([label], [other.id]) == other.id && answers([label], []) == nil)
+        // Its label is one of its household's.
+        linden.file.split = .dev
+        linden.file.asks = [linden.ask]
+        func problems(_ wants: [String]) -> [String] {
+            linden.file.asks[0].profiles = wants
+            return ScenarioFolder.householdProblems([linden.file], folder: evalFolder, split: .dev) + Scenario(file: linden.file, ask: linden.file.asks[0]).problems.filter { $0.contains("profiles") }
+        }
+        #expect(problems([other.label]).isEmpty && problems(["Nobody's"]).count == 1 && problems([]).count == 1 && problems([label, label]).count == 1)
+    }
+
     @Test("The report: R1 with its bound, S1 without the question-ended, the step-cap curve, the cost, by domain and each axis's value, the withheld arm")
     func report() throws {
         let linden = Self.scenario("linden-clinic-a1"), usual = Self.scenario("linden-clinic-a2"), bill = Self.scenario("bill-answers-a1")
@@ -346,6 +402,7 @@ struct ScenarioRunTests {
         c.score = ScenarioScore(bill, household: Self.household(bill), ending: .stepLimit, commitmentMatched: nil, party: nil, answer: nil,
                                 questions: [], draw: ScenarioDraw(brief: []), brief: nil)
         c.ending = .stepLimit; c.steps = 30; c.seconds = 90; c.heard = ["Mireille"]; c.bounced = true
+        a.catalogNamed = 0; c.catalogNamed = 2
         var withheld = ScenarioLine(linden, withheld: true, folder: linden.id + "-withheld")
         withheld.score = success
         withheld.ending = .completed
@@ -362,6 +419,7 @@ struct ScenarioRunTests {
         #expect(text.contains("needs met, every needed entry drawn (runs that drew): 1/1 (100.0%; Wilson [20.7%, 100.0%]); 1 run made no draw"))
         #expect(text.contains("over-drawn, an entry drawn the scenario neither needs nor allows: 0/2 (0.0%; Wilson [0.0%, 65.8%]) runs that drew;"))
         #expect(text.contains("the counterparty at the signal is the scenario's: 1/1; the brief named it: 1/1"))
+        #expect(text.contains("which --screen-catalog would set aside: 2 in 1 of 2 runs that reached their screens, 0 of those a success (bill-answers-a1)"))
         #expect(lines.contains("by domain:") && lines.contains("by stratum:") && lines.contains("by failure:"))
         #expect(lines.contains { $0.hasPrefix("  appointments") || $0.hasPrefix("  care") || $0.hasPrefix("  bills") })
         #expect(text.contains("needs withheld (the scenario's needed entries left out of its household): success 1/1, against 1/1 with them"))

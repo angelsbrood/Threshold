@@ -552,6 +552,12 @@
       "domain": "care",
       "household": "h13",
       "id": "rowelmoor-centre",
+      "profiles": {
+        "a1": [
+          "Nana's",
+          "Home"
+        ]
+      },
       "replace": [
         [
           "evening-classes",
@@ -2221,6 +2227,12 @@
       "domain": "forms",
       "household": "h16",
       "id": "garthby-street-trading",
+      "profiles": {
+        "a1": [
+          "Home",
+          "Office"
+        ]
+      },
       "replace": [
         [
           "Parking permits",

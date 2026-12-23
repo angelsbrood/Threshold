@@ -496,6 +496,17 @@
       "domain": "gifts",
       "household": "h14",
       "id": "copperpot-deli",
+      "profiles": {
+        "a1": [
+          "Halvard's"
+        ],
+        "a2": [
+          "Halvard's"
+        ],
+        "a3": [
+          "Halvard's"
+        ]
+      },
       "replace": [
         [
           "kindle-gifts",
@@ -644,6 +655,14 @@
       "domain": "home",
       "household": "h13",
       "id": "greenhaven-plants",
+      "profiles": {
+        "a1": [
+          "Nana's"
+        ],
+        "a2": [
+          "Nana's"
+        ]
+      },
       "replace": [
         [
           "kindle-gifts",
@@ -712,6 +731,14 @@
       "domain": "gifts",
       "household": "h23",
       "id": "orchard-larder",
+      "profiles": {
+        "a1": [
+          "Nana's"
+        ],
+        "a2": [
+          "Nana's"
+        ]
+      },
       "replace": [
         [
           "kindle-gifts",
@@ -1513,6 +1540,11 @@
       "domain": "gifts",
       "household": "h24",
       "id": "posy-post",
+      "profiles": {
+        "a1": [
+          "Nana's"
+        ]
+      },
       "replace": [
         [
           "wrap-and-send",
@@ -1568,6 +1600,14 @@
       "domain": "gifts",
       "household": "h12",
       "id": "crumbly-post",
+      "profiles": {
+        "a1": [
+          "Lucan's"
+        ],
+        "a2": [
+          "Lucan's"
+        ]
+      },
       "replace": [
         [
           "wrap-and-send",
@@ -1623,6 +1663,14 @@
       "domain": "care",
       "household": "h15",
       "id": "kindly-chemist",
+      "profiles": {
+        "a1": [
+          "Nana's"
+        ],
+        "a2": [
+          "Nana's"
+        ]
+      },
       "replace": [
         [
           "wrap-and-send",
@@ -1678,6 +1726,14 @@
       "domain": "home",
       "household": "h14",
       "id": "linenfold-home",
+      "profiles": {
+        "a1": [
+          "Halvard's"
+        ],
+        "a2": [
+          "Halvard's"
+        ]
+      },
       "replace": [
         [
           "wrap-and-send",
@@ -1725,6 +1781,12 @@
       "domain": "returns",
       "household": "h16",
       "id": "spareshelf",
+      "profiles": {
+        "a1": [
+          "Nana's",
+          "Home"
+        ]
+      },
       "replace": [
         [
           "wrap-and-send",

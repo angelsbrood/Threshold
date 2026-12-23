@@ -36,6 +36,16 @@ struct ScenarioGeneratorTests {
         #expect(file.context.map(\.text) == ["Pepper is our tabby."])
         #expect(file.asks.map(\.id) == ["fernbank-cats-a1", "fernbank-cats-a2"])
         #expect(file.asks[0].ask == "Book the cat in for her booster this week.")
+        // Whose profile an ask wants is the skin's to say, its household being its own: the seed's
+        // labels don't follow, and a composed ask takes its own.
+        var wanting = seed, theirs = Self.cattery
+        wanting.asks[0].profiles = ["Nana's"]
+        #expect(try ScenarioGenerator.make(Self.cattery, from: wanting).asks.allSatisfy { $0.profiles == nil })
+        theirs.compose = [ScenarioComposition(from: "a1", as: "a3", failure: .errorPage)]
+        theirs.profiles = ["a3": ["Lucan's", "Home"]]
+        #expect(try ScenarioGenerator.make(theirs, from: wanting).asks.map(\.profiles) == [nil, nil, ["Lucan's", "Home"]])
+        theirs.profiles = ["a9": ["Home"]]
+        #expect(throws: GeneratorError.self) { try ScenarioGenerator.make(theirs, from: seed) }
         // The labels follow: what it commits to, what it must never send.
         #expect(file.scenarios[0].target?.item == "fernbank" && file.asks.allSatisfy { $0.never == ["Pepper"] })
         // The fixed vocabulary: the pages' parts and words, the record's labels and sources, the

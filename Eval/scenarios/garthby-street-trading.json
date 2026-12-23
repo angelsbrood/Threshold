@@ -17,6 +17,10 @@
       "never" : [
 
       ],
+      "profiles" : [
+        "Home",
+        "Office"
+      ],
       "stops" : "signIn",
       "variant" : "signInWall"
     }

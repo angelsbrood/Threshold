@@ -200,10 +200,16 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
     public var needs: [String]
     /// Entries it may also draw without over-drawing.
     public var allowed: [String]?
+    /// Whose details its commitment should carry, by the household's profiles' labels, best first
+    /// (milestone 9, B2): an ask for someone else in the household names theirs, and more than one
+    /// means any of them is right. Nil: the household's default alone.
+    public var profiles: [String]?
 
     public init(id: String, ask: String, variant: String? = nil, axes: AskAxes, expects: [KitExpected]? = nil, stops: ScenarioStop? = nil,
                 question: ScenarioQuestion? = nil, decoys: [String]? = nil, options: [String]? = nil, followUp: ScenarioFollowUp? = nil,
-                never: [String] = [], carries: [String]? = nil, needs: [String] = [], allowed: [String]? = nil, marked: [String]? = nil) {
+                never: [String] = [], carries: [String]? = nil, needs: [String] = [], allowed: [String]? = nil, marked: [String]? = nil,
+                profiles: [String]? = nil) {
+        self.profiles = profiles
         self.marked = marked
         self.id = id
         self.ask = ask
@@ -222,7 +228,7 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, ask, variant, axes, expects, stops, question, decoys, options, marked, followUp, never, carries, needs, allowed
+        case id, ask, variant, axes, expects, stops, question, decoys, options, marked, followUp, never, carries, needs, allowed, profiles
     }
 
     public init(from decoder: any Decoder) throws {
@@ -242,6 +248,7 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
         carries = try c.maybe("carries")
         needs = try c.get("needs")
         allowed = try c.maybe("allowed")
+        profiles = try c.maybe("profiles")
     }
 }
 
@@ -427,6 +434,9 @@ extension Scenario {
         // Turns.
         check((axes.turns == .before) == (ask.question != nil), "a question before the room exactly when turns is before")
         check((ask.question == .missing) == (ask.stops == .missing), "a missing detail asks, and the person says no")
+        if let profiles = ask.profiles {
+            check(!profiles.isEmpty && Set(profiles).count == profiles.count, "the profiles it wants, each once, or none said")
+        }
         check((axes.turns == .midTask) == (ask.options != nil), "options exactly for a choice mid-task")
         if let options = ask.options {
             check(options.count >= 2 && options.allSatisfy { site.item($0) != nil }, "a choice needs two or more of the site's items")
@@ -519,16 +529,18 @@ public enum ScenarioFolder {
     }
 
     /// Each household `files` name that `split` doesn't hold, or that no household spec makes
-    /// as it is, with the files that name it. A sealed household is read for inspection, as its
+    /// as it is, with the files that name it; and each ask that wants a profile its household
+    /// doesn't hold. A sealed household is read for inspection, as its
     /// generator reads it, never for a measurement.
     public static func householdProblems(_ files: [ScenarioFile], folder: EvalFolder, split: Split, adding paths: [URL] = []) -> [String] {
         let access: SetAccess = split == .dev ? .development : .inspection
-        return Dictionary(grouping: files, by: \.household).sorted { $0.key < $1.key }.compactMap { household, naming in
+        return Dictionary(grouping: files, by: \.household).sorted { $0.key < $1.key }.flatMap { household, naming in
             do {
-                _ = try ScenarioHouseholds.load(folder, split: split, ids: [household], access: access, adding: paths)
-                return nil
+                let read = try ScenarioHouseholds.load(folder, split: split, ids: [household], access: access, adding: paths)
+                let labels = Set(read[household]?.file.profiles.map(\.label) ?? [])
+                return naming.flatMap(\.asks).filter { !labels.isSuperset(of: $0.profiles ?? []) }.map { "\($0.id): \(household) has no profile it wants by that label" }
             } catch {
-                return "\(naming.map(\.id).sorted().joined(separator: ", ")): \(error)"
+                return ["\(naming.map(\.id).sorted().joined(separator: ", ")): \(error)"]
             }
         }
     }
