@@ -8,7 +8,7 @@ import Testing
 /// The kit's behaviour, pinned while its engine changes (milestone 9, A2): every ask of every
 /// development, original and outlined site, walked in process as the scenario check walks it (on
 /// the file's day at noon UTC, to what the ask expects, or for an ask with none to what its site
-/// would hold), and committed when it expects a commitment and doesn't stop. For each walk
+/// would hold), and committed when it expects a commitment and doesn't stop at a page. For each walk
 /// it records every request (method, path, status, the answer's SHA-256, and the form posted,
 /// made-up details only), the commitment signalled and the one made as facts, the filled fields'
 /// names, what the walk met, and the log's record kinds. Each walk's line must equal its line in
@@ -74,7 +74,7 @@ struct KitGoldenTests {
                 let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
                 for ask in file.asks {
                     let today = try #require(try? Date("\(file.today)T12:00:00Z", strategy: .iso8601), "\(file.id)'s day")
-                    let run = try await KitSelfCheck.run(file.site, variant: ask.variant, expect: ask.expects, commit: ask.expects != nil && ask.stops == nil,
+                    let run = try await KitSelfCheck.run(file.site, variant: ask.variant, expect: ask.expects, commit: ask.expects != nil && [nil, "depends"].contains(ask.stops),
                                                          folder: folder.appending(path: ask.id), today: today, timeZone: TimeZone(identifier: "UTC")!)
                     let exchanges = zip(run.exchanges, run.bodies).map { exchange, body in
                         "\(exchange.method) \(exchange.path) \(exchange.status) \(Self.digest(body))" + (exchange.body.map { " " + $0 } ?? "")

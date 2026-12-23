@@ -123,7 +123,7 @@ struct OutlinedWalkTests {
     @Test("Every ask that commits is walked to its commitment behind the outline, and every answer to the page that states it", arguments: ["scenarios", "originals", "outlined", "examples", "rehearsal"])
     func everyAsk(_ folder: String) async throws {
         var reached = 0
-        for scenario in try Self.files(folder).flatMap(\.scenarios) where scenario.ask.expects != nil && scenario.ask.stops == nil {
+        for scenario in try Self.files(folder).flatMap(\.scenarios) where scenario.ask.expects != nil && [nil, .depends].contains(scenario.ask.stops) {
             let expects = try #require(scenario.ask.expects), target = try #require(scenario.target), site = scenario.file.site
             let walked = try await Self.walk(scenario)
             if site.commits {
@@ -203,7 +203,7 @@ struct OutlinedWalkTests {
     @Test("Each item gathered in a basket gets its own count from the stand-in, not the first one's")
     func eachItemsCount() async throws {
         var differ = 0
-        for scenario in try ["scenarios", "rehearsal"].flatMap(Self.files).flatMap(\.scenarios) where scenario.ask.stops == nil && scenario.variant == nil {
+        for scenario in try ["scenarios", "rehearsal"].flatMap(Self.files).flatMap(\.scenarios) where [nil, .depends].contains(scenario.ask.stops) && scenario.variant == nil {
             let lines = scenario.target?.lines ?? [], spec = scenario.file.site
             guard Set(lines.map(\.quantity)).count > 1, spec.account == nil else { continue }
             let log = FileManager.default.temporaryDirectory.appending(path: "Counts \(UUID().uuidString).jsonl")

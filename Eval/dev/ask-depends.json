@@ -4329,7 +4329,7 @@
     },
     {
       "id": "hang-plain-30",
-      "ask": "See if Wicklow will let me pause my phone payments for three months",
+      "ask": "See if Wicklow will let me pause my phone payments for a few months",
       "depends": false,
       "apart": "near-opposites"
     },
