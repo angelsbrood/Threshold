@@ -177,6 +177,27 @@ struct DroppedFactRunTests {
         }
     }
 
+    @Test("Orchestrator: where the site's record names nobody, the report says a role was left unmarked; where it names them, or the ask names nobody by a role, it doesn't")
+    func orchestratorSaysTheRecordNamesNobody() async throws {
+        let task = "Can you book me a check-up at my dentist?"
+        let written = [WrittenFact(label: "Service", relation: .equal, type: .text, value: "check-up"), WrittenFact(label: "Where", relation: .equal, type: .party, value: "my dentist")]
+        for (names, byRole) in [(false, true), (true, true), (false, false)] {
+            var file = try RunOfferedTests.clinic("ferncroft-dental")
+            if !names { file.site.commitment.removeAll { $0.held == .party } }
+            let target = KitTarget(item: file.site.items[0].id, service: file.site.items[0].services?.first?.id)
+            let family = try GroundFamily.kit(file.site, expect: file.site.expected(target, on: file.calendar), on: file.calendar), noting = Noting()
+            let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: noting) { options in
+                (options.ground, options.family, options.task, options.today) = (Ground.standard.adding(family), family.name, task, file.calendar.today)
+                options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "book a check-up", facts: names ? written : [written[0]])]),
+                                           needs: ScriptedFactNeeds(), pairer: Trusting(), asks: ScriptedAskReader(roles: byRole ? [task] : []))
+            }
+            defer { try? FileManager.default.removeItem(at: out) }
+            #expect(report.contains("the site's record names nobody to mark") == (byRole && !names), "\(names), \(byRole)")
+            #expect(noting.undecided == [names && byRole ? ["When", "Where"] : ["When"]], "\(noting.undecided)")
+            guard case .completed? = record.endState else { Issue.record("\(String(describing: record.endState))\n\(report)"); continue }
+        }
+    }
+
     @Test("Orchestrator: a size the site offers in the person's own words, with another in the basket, stops the run at the signal by code, before the phone is asked")
     func orchestratorStopsWhereTheSiteOffersTheDecidedWords() async throws {
         var shop = try GroundKitTests.original("shop")

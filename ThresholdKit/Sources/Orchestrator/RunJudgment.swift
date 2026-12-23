@@ -263,6 +263,9 @@ final class RunJudgment {
     /// Finds both, from the rule's pairs, the decided facts and what the site holds: set where the
     /// site's own record says what else it offered.
     var findsMarks: (@MainActor ([RuleCheck.Pair], [DecidedFact], [Fact]) -> (undecided: [Int], noted: [Int]))?
+    /// Whether the ask says who it's with only by a role ("my dentist"), for the report: where the
+    /// site's record names nobody, the sheet has nobody to mark, and the report says so.
+    var byRole = false
     /// What the site's own record offers in the place of each held fact (`SiteAnswers.offers`), for
     /// the rule's exact offer: set where Threshold holds the record.
     var readsOffers: (@MainActor ([Fact]) -> [[Fact.Value]])?
@@ -541,6 +544,7 @@ final class RunJudgment {
                      + (ruled.failure.map(RunRule.said) ?? "it holds")
                      + (undecided.isEmpty ? "" : "; chosen with nothing deciding it, marked on the sheet: \(labels(undecided))")
                      + (noted.isEmpty ? "" : "; named by a note, marked on the sheet as the person's: \(labels(noted))")
+                     + (byRole && signal?.commitment.facts.contains { $0.value.type == .party } == false ? "; said only by a role, and the site's record names nobody to mark" : "")
                      + (rule.map { $0.leftOut > 0 ? "; \($0.leftOut) more, on a text's words, the rule doesn't check" : "" } ?? ""))
             if let rule, case let untold = rule.untold(ruled).sorted(), !untold.isEmpty {
                 run.note("     said to tell which one is right, and not on the site's page, so on the phone's sheet: "

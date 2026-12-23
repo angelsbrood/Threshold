@@ -955,6 +955,7 @@ public enum Orchestrator {
                 // record, whatever kind of site it is, and never what the person picked on the phone. An
                 // ask that says who it's with only by a role has that name marked too (B2).
                 if let kit = endpoint.kit {
+                    judgment?.byRole = record.counterparty == .role
                     judgment?.findsMarks = { [showtimes, byRole = record.counterparty == .role] pairs, decided, held in
                         let picked = showtimes?.pickedFacts(in: held) ?? []
                         return (Undecided.places(in: held, pairs: pairs, decided: decided, picked: picked, byRole: byRole, spec: kit.spec, calendar: kit.calendar),
