@@ -510,7 +510,7 @@ final class PhoneLink {
             choices.append(choice)
             choices.sort { $0.expires < $1.expires }
             log.notice("choice: \(choice.options.count) option(s)\(choice.dropped > 0 ? ", \(choice.dropped) dropped by a tripwire" : "", privacy: .public)")
-            if marks[choice.request] == nil, choice.options.contains(where: { $0.showing != nil }) { Task { await mark(choice) } }
+            if marks[choice.request] == nil, choice.options.contains(where: \.journalReads) { Task { await mark(choice) } }
         case .withdrawn(let request, let because):
             remove(request, because == .expired ? .expired : .withdrawn)
             endQuestion(request, because == .expired ? .expired : .withdrawn)

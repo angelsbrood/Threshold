@@ -11,6 +11,10 @@ extension ChoiceOption {
         guard let format = words(Label.format), let genre = words(Label.genre) else { return nil }
         return ShowingFacts(title: name, format: format, genre: genre)
     }
+
+    /// Whether the journal has anything to check in the row, whatever the site: a typed advisory,
+    /// or a row the judge can read. The one rule the phone, its check and the stand-in all go by.
+    public var journalReads: Bool { !advisories.isEmpty || judgedFacts != nil }
 }
 
 extension HealthBroker {
@@ -23,11 +27,9 @@ extension HealthBroker {
     public func marks(for choice: LinkWire.ChoiceAsk) async -> (marks: [ChoiceOption.ID: [ShowingMark]], checked: Int) {
         var marks: [ChoiceOption.ID: [ShowingMark]] = [:]
         var checked = 0
-        for option in choice.options {
-            let judged = option.judgedFacts
-            guard !option.advisories.isEmpty || judged != nil else { continue }
+        for option in choice.options where option.journalReads {
             checked += 1
-            let found = await triggerCheck(option.advisories, showing: judged, task: choice.task).marks
+            let found = await triggerCheck(option.advisories, showing: option.judgedFacts, task: choice.task).marks
             if !found.isEmpty { marks[option.id] = found }
         }
         return (marks, checked)

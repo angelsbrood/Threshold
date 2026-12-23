@@ -53,6 +53,9 @@ struct JournalMarksTests {
         ], Journal([.light]))
         #expect(found.marks == ["a": [ShowingMark(basis: .journal, trigger: .light, count: 10)]])
         #expect(found.checked == 1, "a row with nothing to check is no use of the grant")
+        // The phone asks its journal by the same rule, with no start, format or genre to go by.
+        #expect(Self.row("a", "The Lamplighter", [], [.flashingLights]).journalReads && Self.film("b", "Slow Tide", "2D", "Drama").journalReads)
+        #expect(!Self.row("c", "A Quiet House", [("Starts", .time(Self.now, zone: "America/Los_Angeles")), ("Genre", .text("Drama"))]).journalReads)
     }
 
     @Test("A concert hall's very loud night is marked for a journal of loud sound, and not for one of light alone")
