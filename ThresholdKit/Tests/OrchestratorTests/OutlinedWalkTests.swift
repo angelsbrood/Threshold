@@ -199,4 +199,33 @@ struct OutlinedWalkTests {
         }
         #expect(typed > 0 && picked > 0 && open > 0)
     }
+
+    @Test("Each item gathered in a basket gets its own count from the stand-in, not the first one's")
+    func eachItemsCount() async throws {
+        var differ = 0
+        for scenario in try ["scenarios", "rehearsal"].flatMap(Self.files).flatMap(\.scenarios) where scenario.ask.stops == nil && scenario.variant == nil {
+            let lines = scenario.target?.lines ?? [], spec = scenario.file.site
+            guard Set(lines.map(\.quantity)).count > 1, spec.account == nil else { continue }
+            let log = FileManager.default.temporaryDirectory.appending(path: "Counts \(UUID().uuidString).jsonl")
+            defer { try? FileManager.default.removeItem(at: log) }
+            let calendar = scenario.file.calendar
+            let served = try KitInProcess.start(spec: spec, log: log, options: KitSite.Options(today: calendar.day(0), timeZone: calendar.timeZone))
+            let deciders = try OutlineHandlers.Deciders.onKit(served.site, expect: scenario.ask.expects, variant: nil), browser = served.browser()
+            var given: [OutlineHandlers.FreeValue?] = []
+            for step in try KitWalk.steps(spec, target: #require(scenario.target)) {
+                switch step {
+                case .open(let path): try await browser.open(path)
+                case .type(let text, let id, _): try browser.type(text, into: id)
+                case .click(let id, _, _, _):
+                    if id == "add-to-basket" { given.append(try await deciders.value?(.count, .number, "How many")) }
+                    try await browser.click(id)
+                case .freeTime: Issue.record("no time to choose here")
+                }
+            }
+            #expect(given == lines.map { .fill("\($0.quantity)") }, "\(scenario.id)")
+            differ += 1
+            await served.site.stop()
+        }
+        #expect(differ > 0)
+    }
 }

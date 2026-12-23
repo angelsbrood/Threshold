@@ -418,11 +418,19 @@ extension OutlineHandlers.Deciders {
         guard let target = try expect.map({ try spec.target($0, on: site.calendar) }) ?? KitWalk.intended(spec, variant: chosen) else {
             throw Refusal(description: "\(spec.name) has nothing for the stand-in's deciders to decide")
         }
-        let line = target.lines?.first
-        let item = (target.item ?? line?.item).flatMap { id in spec.items.first { $0.id == id } }
-        // An order's line (C6): its option, such as a ticket type, and its count.
-        let service = item?.services?.first { $0.id == target.service } ?? target.service.flatMap(spec.reason)
-        let names = [item?.name, service?.name, line?.option].compactMap { $0 }
+        /// An order's line (C6): its option, such as a ticket type, and its count. A basket's are
+        /// gathered in the walk's order, so it's the one after those the site has been sent.
+        func line() -> KitLine? {
+            guard let lines = target.lines, !lines.isEmpty else { return nil }
+            let added = site.requests.count { $0.method == "POST" && $0.target == spec.path(.add) && ($0.status ?? 400) < 400 }
+            return lines[min(added, lines.count - 1)]
+        }
+        func names() -> [String] {
+            let line = line()
+            let item = (target.item ?? line?.item).flatMap(spec.item)
+            let service = item?.services?.first { $0.id == target.service } ?? target.service.flatMap(spec.reason)
+            return [item?.name, service?.name, line?.option].compactMap { $0 }
+        }
         let calendar = site.calendar
         let window = target.window
         /// The walk's answer to the question a page asks under `label` (milestone 9): an entry's
@@ -443,14 +451,15 @@ extension OutlineHandlers.Deciders {
                 let free = times.filter { window?.admits($0.1, on: calendar) ?? true }
                 return free.min { $0.1 < $1.1 }.map { OutlineHandlers.Pick(index: $0.0, by: .code) }
             }
-            if choice.kind == .count, let line {
+            if choice.kind == .count, let line = line() {
                 return choice.options.firstIndex { $0.trimmingCharacters(in: .whitespaces) == "\(line.quantity)" }.map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
             }
+            let names = names()
             let place = choice.options.firstIndex { option in names.contains { option == $0 || option.hasPrefix($0 + " ") } }
             return place.map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
         }, value: { _, field, label in
             if let answer = answer(to: label) { return answer.map { .fill($0) } }
-            return field == .number ? line.map { .fill("\($0.quantity)") } : nil
+            return field == .number ? line().map { .fill("\($0.quantity)") } : nil
         })
     }
 }
