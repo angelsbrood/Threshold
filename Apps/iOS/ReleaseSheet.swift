@@ -709,7 +709,7 @@ struct NotHeldRows: View {
     static func decided(_ fact: DecidedFact) -> String {
         let values = fact.values.map { value in
             switch value {
-            case .held(let held): Rendering().shown(Fact(fact.label, held, origin: .entered)).shown
+            case .held(let held): Rendering().value(Fact(fact.label, held, origin: .entered))
             case .clock(let clock):
                 (Calendar.current.date(bySettingHour: clock.minutes / 60, minute: clock.minutes % 60, second: 0, of: .now) ?? .now)
                     .formatted(date: .omitted, time: .shortened)

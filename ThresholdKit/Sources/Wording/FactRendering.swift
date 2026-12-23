@@ -26,6 +26,13 @@ extension Rendering {
         return shown
     }
 
+    /// `fact`'s value alone, for a row that draws the label itself: a yes or no without the label
+    /// its line says it with ("Gift wrap: yes"), any other as `shown` has it.
+    public func value(_ fact: Fact) -> String {
+        if case .yesNo(let value) = fact.value { return value ? "yes" : "no" }
+        return shown(fact).shown
+    }
+
     /// Each of `facts`, in order.
     public func shown(_ facts: [Fact]) -> [ShownFact] { facts.map(shown) }
 }

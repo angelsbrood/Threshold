@@ -687,9 +687,10 @@ final class Fixture {
         ])
     }
 
-    /// What the person decided that the page `text` picks has no place for: a repair's issue.
+    /// What the person decided that the page `text` picks has no place for: a repair's issue, and
+    /// that they'd wait while it's done, a yes or no.
     nonisolated static func notHeld(for text: String) -> [DecidedFact] {
-        text.contains(" repair") ? [DecidedFact("Issue", .equal, [.text("Cracked glass")], source: .ask)] : []
+        text.contains(" repair") ? [DecidedFact("Issue", .equal, [.text("Cracked glass")], source: .ask), DecidedFact("Wait for it", .equal, [.yesNo(true)], source: .ask)] : []
     }
 
     nonisolated static let clinicSignIn = Commitment(facts: [

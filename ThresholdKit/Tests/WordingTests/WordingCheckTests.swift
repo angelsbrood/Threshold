@@ -56,6 +56,10 @@ struct WordingCheckTests {
         #expect(Self.rendering.date(year: 2027, month: 1, day: 4) == ["Monday, January 4, 2027", "January 4, 2027"], "another year says it")
         #expect(Self.rendering.duration(seconds: 5400) == ["1 hour, 30 minutes", "1 hr, 30 min", "90 minutes"])
         #expect(Self.rendering.yesNo("Gift wrap", true).shown == "Gift wrap: yes")
+        // A row that draws the label itself says it once.
+        #expect([true, false].map { Self.rendering.value(Fact("Gift wrap", .yesNo($0), origin: .chosen)) } == ["yes", "no"])
+        let count = Fact("Tickets", .count(2), origin: .chosen)
+        #expect(Self.rendering.value(count) == Self.rendering.shown(count).shown)
     }
 
     // MARK: - The check

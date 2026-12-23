@@ -275,8 +275,8 @@ final class MomentsShots: XCTestCase {
     }
 
     /// A repair whose issue the site's page has no place for (the person's review, 2026-12-18): the
-    /// sheet's lines from the site's facts, then the issue as the person decided it, with "not on
-    /// the site's page" under it. Its top is gated; at the largest sizes the row is below the fold,
+    /// sheet's lines from the site's facts, then the issue as the person decided it, and a yes or no,
+    /// its label said once, each with "not on the site's page" under it. Its top is gated; at the largest sizes the row is below the fold,
     /// and the form's rows there don't exist until scrolled to, so it's shot again scrolled to it.
     func test27ReleaseRepair() {
         let app = launch(.linked, extra: household)
@@ -286,7 +286,10 @@ final class MomentsShots: XCTestCase {
         let row = app.descendants(matching: .any).matching(identifier: "release.notHeld.0").firstMatch
         XCTAssert(reveal(row, in: app, seconds: 30), "the row of what the page has no place for")
         XCTAssert(row.label.contains("Issue") && row.label.contains("not on the site's page"), "its label, its value and the fixed words under it")
-        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "release.notHeld.1").firstMatch.exists, "one row, for the one fact")
+        let yes = app.descendants(matching: .any).matching(identifier: "release.notHeld.1").firstMatch
+        XCTAssert(reveal(yes, in: app, seconds: 30), "the yes or no's row")
+        XCTAssert(yes.label.components(separatedBy: "Wait for it").count == 2 && yes.label.contains("yes") && yes.label.contains("not on the site's page"), "its label once, and yes")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "release.notHeld.2").firstMatch.exists, "two rows, for the two facts")
         shoot("27-release-repair-row", app)
     }
 

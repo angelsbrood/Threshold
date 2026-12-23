@@ -199,7 +199,7 @@ struct CardDetail: View {
                 lines.append(LocalizedStringResource("Done.", comment: "A task's detail: its end, with no confirmation reference."))
             }
             for fact in status {
-                lines.append(LocalizedStringResource("\(fact.label): \(Rendering().shown(fact).shown)",
+                lines.append(LocalizedStringResource("\(fact.label): \(Rendering().value(fact))",
                                                      comment: "A task's detail after it ended: a fact the site's record holds, under the site's own label, such as Status: Leading."))
             }
         case .refused, .failed, .cancelled:
@@ -366,7 +366,7 @@ private struct Footprints: View {
                     .accessibilityIdentifier("detail.answer")
                 ForEach(Array(answer.facts.enumerated()), id: \.offset) { _, fact in
                     LabeledContent {
-                        Text(verbatim: Rendering().shown(fact).shown)
+                        Text(verbatim: Rendering().value(fact))
                             .foregroundStyle(.primary)
                     } label: {
                         Text(verbatim: fact.label)
