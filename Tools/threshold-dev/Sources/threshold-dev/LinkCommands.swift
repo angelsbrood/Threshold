@@ -623,7 +623,8 @@ enum AskOnce {
             return false
         }
         let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
-        let request = AuthorizationRequest(endpoint: sample.endpoint, fields: sample.fields, commitment: sample.commitment)
+        // As the filler asks: a site filled with nothing (a message's) is asked for the approval alone.
+        let request = AuthorizationRequest(endpoint: sample.endpoint, fields: sample.fields, commitment: sample.commitment, approvalOnly: sample.fields.isEmpty)
         if AutofillField.isSignIn(sample.fields) {
             // From the granted compartment's sign-ins entry for the site, checked as any release.
             guard let entry = signIns.first(where: { $0.origin == sample.endpoint }) else {
