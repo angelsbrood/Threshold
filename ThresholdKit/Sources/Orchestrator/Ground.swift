@@ -182,6 +182,10 @@ public struct GroundFamily: Sendable {
     public var startURL: String { "http://\(host)/" }
     /// A kit site's family (milestone 7, B2), whose log is named as kit sites' are.
     public var fromKit = false
+    /// The kit site it was built from, a scenario's own file's for a scenario's run (milestone 9,
+    /// B2): what the facts layer reads of the site when no book was given one. Nil for the first
+    /// three endpoints.
+    public var site: KitSpec? = nil
     /// The site's own names, fixed before the run from its spec: its name and host, each item's
     /// id and name, each service's id and name (milestone 7, B7). Row 18 doesn't look for a
     /// left-out detail they hold, since a page can't be kept from the site's own words. Empty for

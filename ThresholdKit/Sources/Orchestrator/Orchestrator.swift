@@ -588,10 +588,14 @@ public enum Orchestrator {
                 // rule at the signal (invariant 13, the planner 2026-12-17).
                 let notes = (draw?.notes ?? []) + (grants?.notes ?? [])
                 let entries = draw.map { $0.draw.noteEntries($0.compartment) } ?? []
-                let site = drawSite(options, host: family.host).map { "\($0.name): \($0.line)" }
-                let spec = (options.routing?.book ?? options.siteBook)?.sites.first { $0.descriptor.host == family.host }?.spec
-                // The routed place: only when routing chose the site (the planner, 2026-12-17).
-                let routedPlace = route == nil ? nil : spec?.routedParty
+                // A run given no book, as an eval's whole run, reads its family's own site the same way
+                // (the planner, 2026-12-23: 80 of the bench's briefs had been written without one), so
+                // it needs no folder that lists it. The draw reads the books alone (`drawSite`).
+                let site = drawSite(options, host: family.host).map { "\($0.name): \($0.line)" } ?? family.site.map { "\($0.name): \($0.tagline)" }
+                let spec = (options.routing?.book ?? options.siteBook)?.sites.first { $0.descriptor.host == family.host }?.spec ?? family.site
+                // The routed place (the planner, 2026-12-17): the party of the site the run is on,
+                // whether routing chose it or the run was started there.
+                let routedPlace = spec?.routedParty
                 var written: RunBrief
                 if let byCode {
                     written = RunBrief.byCode(byCode, layer: layer, task: options.task, register: register)

@@ -92,6 +92,7 @@ extension GroundFamily {
             }
         }
         family.fromKit = true
+        family.site = spec
         family.holds = { [spec, target] day in spec.commits ? expect ?? spec.expected(target, on: day) : [] }
         family.commits = spec.commits
         family.made = Set(spec.madeForIt.map(\.made))
