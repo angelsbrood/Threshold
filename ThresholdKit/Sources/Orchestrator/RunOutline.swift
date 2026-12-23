@@ -628,9 +628,7 @@ public enum FilledKind: String, Sendable, Codable, CaseIterable {
 extension OutlineHandlers.Deciders {
     /// These deciders, each line they decide also told to `decided` (milestone 8, C6): a pick of
     /// a choice, a time or a count, or a free field's value. `typed` gives a choice's option from
-    /// the site's own record, when it has one. On an outlined site the count is Threshold's, by
-    /// the local layer from the ask, and the order's count at the signal is checked against it
-    /// in the brief's place; the lines go to the local judge with the brief.
+    /// the site's own record, when it has one. The lines go to the local judge with the brief.
     public func reportingDecisions(typed: @escaping @MainActor (OutlineHandlers.Choice, Int) -> String? = { _, _ in nil },
                                    handedOff: (@MainActor (OutlineHandlers.Kind, AutofillField?) -> Void)? = nil,
                                    to decided: @escaping @MainActor (DecidedLine) -> Void) -> OutlineHandlers.Deciders {

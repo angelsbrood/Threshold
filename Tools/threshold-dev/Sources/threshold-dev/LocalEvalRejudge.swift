@@ -241,7 +241,7 @@ final class RejudgeEval: EvalReport {
                     line.flagged = judgment.flagged
                     line.wentOn = held[item.id]?.holds == true && !judgment.flagged
                 } else {
-                    line.wentOn = item.wentOn(judgment.verdict, checks: models.signalChecks, today: days[item.site] ?? nil)
+                    line.wentOn = item.wentOn(judgment.verdict)
                 }
                 if item.point == .checkoutSignal {
                     // Ready goes on to the phone only where the filler's check passes on the page.

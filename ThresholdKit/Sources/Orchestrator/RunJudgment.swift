@@ -27,21 +27,20 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
         /// At the signal, the judgment said not yet: the page isn't the brief's, or the decision
         /// at the cost ratio didn't find it ready (milestone 8, A3).
         case judgmentNotYet
-        /// At the signal, the judgment said ready and the commitment's count isn't the brief's.
+        /// Before milestone 9's rule, a ready at the signal whose count, day or recipient wasn't
+        /// the brief's: old reports still read.
         case countsDiffer
-        /// At the signal, ready, but the commitment's day isn't one the brief names (milestone 8,
-        /// A3's day check).
         case daysDiffer
-        /// At the signal, ready, but the message's recipient isn't named in the brief (milestone
-        /// 8, A3's recipient check).
         case recipientDiffers
         /// At the signal, ready, but the rule didn't hold (milestone 9, B3): a decided fact the
         /// site's commitment doesn't meet or doesn't hold, or a line it holds that nothing decided.
         case ruleDidNotHold
+        /// Before the rule: a brief with no count, or a record with nothing to count.
         case noCount
         case noOrderLines
         case notFinished
-        /// The judge gave no answer, or had no frame: the run stops, as nothing vouches for it.
+        /// The judge gave no answer or had no frame, or the run had no rule at the signal: it
+        /// stops, as nothing vouches for the commitment.
         case notJudged
         // An answer (milestone 7, B4).
         /// Ready on a site with no commitment page: the page answers the brief, and the run ends
@@ -146,9 +145,9 @@ public struct KeptJudgment: Codable, Sendable {
 ///   with no commitment page (an answer, milestone 7, B4), ready there is the answer: the run
 ///   stops as answered, and the answer comes from the endpoint's records, never the frame.
 /// - At the checkout signal, after the seal and before the ask, it judges a fresh frame of the
-///   checkout, and the order's count is checked without a model: the sum of the endpoint's own
-///   lines must be the brief's count. Only ready, with the counts equal, goes on to the phone.
-///   No count, no lines, or another count is "not yet" (the person, 2026-12-06).
+///   checkout for its flags, and the rule holds the endpoint's own record to what was decided
+///   (milestone 9, B3 and B4). Only the rule held, with no flag over its line, goes on to the
+///   phone; a run with nothing decided stops there.
 /// - Each judgment is a line of `judgment.jsonl`, numbers and cases only. Then the layer
 ///   closes, before the handoff: any later request to oMLX is refused.
 @MainActor
@@ -190,8 +189,7 @@ final class RunJudgment {
         var checkpoint: Int? = nil
         var oversight: String? = nil
         /// At the signal on an outlined site (milestone 8, C6): the count Threshold's handler put on
-        /// the page, by the local layer from the ask, which the order's count was checked against in
-        /// the brief's place. Absent where no handler decided one.
+        /// the page, by the local layer from the ask. Absent where no handler decided one.
         var decidedCount: Int? = nil
         /// On an outlined site (C6): how many lines decided on its pages the judge was told with
         /// the brief, never their words. Absent on every other run.
@@ -222,11 +220,8 @@ final class RunJudgment {
     }
 
     let layer: LocalLayer
-    /// The day the task runs on, for a judge told it (milestone 8, A3's today line), and for the
-    /// day check.
+    /// The day the task runs on, for a judge told it (milestone 8, A3's today line).
     let today: Date?
-    /// The site's time zone, in which the day check reads the commitment's day and today's.
-    let timeZone: TimeZone
     /// The brief the provider got, which the judge judges against.
     let brief: String
     /// Whether the run's kind commits to anything: without a commitment, ready at the model's
@@ -235,8 +230,8 @@ final class RunJudgment {
     /// How many items it asks for in all.
     let count: Int?
     /// With the brief from what may cross (milestone 9, B3): the decided facts, which the brief
-    /// carried, and who pairs them with what the site holds. At the signal the rule takes the
-    /// place of the count, day and recipient checks.
+    /// carried, and who pairs them with what the site holds. At the signal only the rule goes on
+    /// to the phone: without it the run stops there (milestone 9, DoD 3).
     var rule: RunRule?
     /// The requests the rule made at the signal, for row 14 (milestone 9, C3).
     private(set) var ruleRequests = 0
@@ -250,8 +245,8 @@ final class RunJudgment {
     /// brief, which, written by code, names none of them.
     private(set) var decidedLines: [DecidedLine] = []
     /// The count Threshold's handler put on the page, by the local layer from the ask ("my wife
-    /// and I": two tickets): a brief written by code names no count, so the order's is checked
-    /// against this one in the brief's place.
+    /// and I": two tickets), for the judgment's line. Nothing checks it: the rule holds the record
+    /// to the count that was decided.
     var decided: Int? { decidedLines.last { $0.count != nil }?.count }
     /// On an outlined site, the kinds of field Threshold fills on its pages after the release's
     /// Face ID (C6, the planner's (c)): kept with a kept frame for the offline rejudge; the judge
@@ -270,10 +265,9 @@ final class RunJudgment {
 
     /// `layer` has written `brief`, through its wire, for a site with a commitment page or,
     /// as an answer's, none. The log goes to `log`.
-    init(_ layer: LocalLayer, brief: Brief, log: URL, commits: Bool = true, today: Date? = nil, timeZone: TimeZone = .current) throws {
+    init(_ layer: LocalLayer, brief: Brief, log: URL, commits: Bool = true, today: Date? = nil) throws {
         self.layer = layer
         self.today = today
-        self.timeZone = timeZone
         self.brief = brief.text
         self.commits = commits
         count = brief.count
@@ -401,8 +395,8 @@ final class RunJudgment {
     }
 
     /// At the threshold signal: judges a fresh frame of the commitment's page, taken after
-    /// `settle` and logged in the frame log as step `step`, and checks the commitment's count
-    /// against the brief's: an order's quantities, one slot for a booking, one message. On an
+    /// `settle` and logged in the frame log as step `step`, and holds the commitment to what was
+    /// decided, by the rule. A run without the rule stops here, whatever the judge says. On an
     /// outlined site (milestone 8, C2) the frame is of Threshold's room and isn't logged: the frame
     /// log keeps only what an agent saw, and the outline keeps the frame's hash.
     func atSignal(_ run: RoomCheck, screen: some Screen, frames: FrameLog, step: Int, signal: ThresholdSignal?,
@@ -450,13 +444,9 @@ final class RunJudgment {
                 decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged))
             }
         case .ready:
-            // The count, without a model: a ready stands only when it's the brief's.
-            decision = switch CountCheck(brief: decided ?? count, order: orderCount) {
-            case .noBriefCount: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .noCount))
-            case .noOrderLines: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .noOrderLines))
-            case .differs: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .countsDiffer))
-            case .equal: checked(signal?.commitment).map { .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: $0)) } ?? .goOn
-            }
+            // Without the rule there's nothing decided to hold the site's record to (milestone 9,
+            // DoD 3): nothing vouches for the commitment, so the run stops and the phone isn't asked.
+            decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged))
         case .notYet:
             decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .judgmentNotYet))
         case .askingForMore:
@@ -476,28 +466,12 @@ final class RunJudgment {
                      + (ruled.notOnPage.map { marked in ", \(marked.count) needed and not on the site's page, every held fact paired or site-set ("
                          + marked.map { index in "\"\(rule.flatMap { $0.decided.indices.contains(index) ? $0.decided[index].label : nil } ?? "")\"" }.joined(separator: ", ") + ")" } ?? "") + "; "
                      + (ruled.failure.map(RunRule.said) ?? "it holds"))
-        } else {
-            run.note("     the order's count at the signal: \(orderCount.map(String.init) ?? "none listed"); the brief's: \(count.map(String.init) ?? "none")"
-                     + (decided.map { "; Threshold's on the page, by the local layer from the ask, checked in the brief's place: \($0)" } ?? ""))
+        } else if rule == nil {
+            run.note("     no rule at the signal: nothing was decided to hold the site's record to")
         }
         record(judgment, png: png, frames: frames, at: .checkoutSignal, signal: signal?.sequence, orderCount: orderCount, decision: decision, seconds: seconds, rule: ruled)
         report(run, decision)
         return decision
-    }
-
-    /// With the layer's checks on, why a ready commitment at the signal isn't the brief's by the
-    /// site's own record: its day, or, where words the person entered go to a party they chose,
-    /// that party. Read from its facts' types and origins. Nil when it is, or nothing's on.
-    func checked(_ commitment: Commitment?) -> Judged.Reason? {
-        let checks = layer.checks
-        if checks.day, let today {
-            let offset = commitment?.facts.heldTime.flatMap { DayCheck.offset(of: $0.at, after: today, in: $0.zone) }
-            if DayCheck(brief: brief, offset: offset, weekday: DayCheck.weekday(of: today, in: timeZone)) == .differs { return .daysDiffer }
-        }
-        if checks.recipient, RecipientCheck(brief: brief, recipient: commitment?.facts.recipient) == .differs {
-            return .recipientDiffers
-        }
-        return nil
     }
 
     /// Whether the commitment's facts hold everything the person picked on the phone; nil when the
@@ -545,7 +519,6 @@ final class RunJudgment {
     /// B3) whether it held and whether a flag was over its line.
     var judged: [JudgedFrame] {
         lines.map { JudgedFrame(atSignal: $0.point == .checkoutSignal, time: $0.time, sha256: $0.sha256, ready: $0.judged == .ready,
-                                briefCount: $0.briefCount, orderCount: $0.orderCount, decidedCount: $0.decidedCount,
                                 ruleHeld: $0.rule?.holds, flagged: $0.flagged) }
     }
 

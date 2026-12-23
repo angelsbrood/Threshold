@@ -106,7 +106,7 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
 
     // MARK: - Read from its facts
 
-    /// How many it commits to, for the count check against the brief's: the counts its lines hold,
+    /// How many it commits to, for the judgment's line at the signal: the counts its lines hold,
     /// added up (a line is a group of facts, and a cart's says how many of its item), else one act,
     /// when it holds anything the person chose or entered. Nil when there's nothing to count: no
     /// facts, or the site's alone, such as an empty cart's total.

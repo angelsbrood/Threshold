@@ -21,7 +21,7 @@ import Testing
 import UniformTypeIdentifiers
 
 /// The local layer's judgment, acting (milestone 4, item 4), with no room: what it decides at
-/// the model's end of turn and at the checkout signal, the count check, the log beside the
+/// the model's end of turn and at the checkout signal, the rule there, the log beside the
 /// signal, the wire's rows, and what the card says.
 @MainActor
 @Suite("The run's judgment")
@@ -98,6 +98,17 @@ struct RunJudgmentTests {
     func makeJudgment(_ judge: some Judge, brief: Brief = Self.fixture, in out: URL, today: Date? = nil) throws -> RunJudgment {
         try RunJudgment(LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: judge, wire: nil), brief: brief,
                         log: out.appending(path: "judgment.jsonl"), today: today)
+    }
+
+    /// The rule of a run whose decided facts are `commitment`'s own, the site's apart, every one
+    /// needed; `day`, in a time's place, the day a person said.
+    static func rule(_ commitment: Commitment, day: String? = nil) throws -> RunRule {
+        let day = try day.map { Fact.Value.date(try #require(CalendarDay($0))) }
+        let decided = commitment.facts.filter { $0.origin != .site }.map { fact in
+            let time = if case .window = fact.value { true } else { false }
+            return DecidedFact(fact.label, .equal, [time ? day ?? fact.value : fact.value], source: .ask)
+        }
+        return RunRule(decided: decided, needed: Set(decided.indices), pairer: ScriptedPairer())
     }
 
     func frames(_ out: URL) throws -> FrameLog {
@@ -350,19 +361,20 @@ struct RunJudgmentTests {
 
     // MARK: - The checkout signal
 
-    @Test("At the signal: a fresh frame of the checkout, logged and judged; ready with the brief's count goes on")
+    @Test("At the signal: a fresh frame of the checkout, logged and judged; the rule held, it goes on")
     func readyGoesOn() async throws {
         let out = try folder()
         let fresh = Self.png(0.9)
         let judge = Fixed(Self.judgment(.ready))
         let judging = try makeJudgment(judge, in: out)
+        judging.rule = try Self.rule(try #require(try Self.threshold([1])).commitment)
         let frames = try frames(out)
         let run = report(out)
         let decision = await judging.atSignal(run, screen: Still(fresh), frames: frames, step: 7, signal: try Self.threshold([1]), settle: .zero)
         #expect(decision == .goOn && run.failures == 0)
         #expect(judge.asked.withLock { $0.map(\.frame) } == [fresh] && judge.asked.withLock { $0.first?.point } == .checkoutSignal)
         #expect(frames.records.map(\.step) == [7] && frames.records.first?.sha256 == fresh.sha256)
-        #expect(run.report.contains { $0.contains("the order's count at the signal: 1; the brief's: 1") })
+        #expect(run.report.contains { $0.contains("the rule at the signal: 3 decided, 3 paired") && $0.contains("it holds") })
     }
 
     @Test("The judge reads the site's own record at the signal, the signal's commitment as it came, and nothing beside a frame elsewhere (milestone 8, A3)")
@@ -393,78 +405,49 @@ struct RunJudgmentTests {
         #expect(judge.days.withLock { $0 } == [day, day, day])
     }
 
-    @Test("The count, without a model: another count, no count in the brief, or no lines in the signal stop a ready before the ask")
-    func theCount() async throws {
-        let ready = Self.judgment(.ready)
-        // A booking counts one slot and a message one message, by what the person chose or
-        // entered; a record of the site's facts alone counts nothing.
-        let booking = Commitment.booking("Haircut", when: DateInterval(start: .distantPast, duration: 1800))
-        let message = Commitment.message(to: "Ash", "Running late.")
+    @Test("The one rule stops what the count, day and recipient checks did (milestone 9, DoD 3): another count, a line more, no lines, no signal, another day, another recipient; what was decided goes on. Without the rule every one of them stops as not judged, the right page too, whatever the judge says")
+    func theOldControls() async throws {
+        let order = try #require(try Self.threshold([1])).commitment
+        func booking(_ start: String) throws -> Commitment {
+            .booking("Standard ticket", when: DateInterval(start: try Date(start, strategy: .iso8601), duration: 3000), zone: "America/Los_Angeles")
+        }
+        let tomorrow = try booking("2026-12-10T15:00:00Z")
+        let ash = Commitment.message(to: "Ash Penrose", "Running late.")
         let siteAlone = Commitment(facts: [Fact("Total", .money(Money(minorUnits: 0, currency: "USD")), origin: .site)])
-        let cases: [(Brief, ThresholdSignal?, Judged.Reason?)] = [
-            (Self.fixture, try Self.threshold([2]), .countsDiffer),
-            (Self.fixture, try Self.threshold([1, 1]), .countsDiffer),
-            (Brief(text: Self.fixture.text, count: 2), try Self.threshold([1, 1]), nil),
-            (Brief(text: Self.fixture.text, count: nil), try Self.threshold([1]), .noCount),
-            (Self.fixture, try Self.threshold([]), .noOrderLines),
-            (Self.fixture, nil, .noOrderLines),
-            (Self.fixture, Self.threshold(booking), nil),
-            (Brief(text: Self.fixture.text, count: 2), Self.threshold(booking), .countsDiffer),
-            (Self.fixture, Self.threshold(siteAlone), .noOrderLines),
-            (Self.fixture, Self.threshold(message), nil),
-            (Brief(text: Self.fixture.text, count: 3), Self.threshold(message), .countsDiffer),
+        // What was decided, what the site holds, and the decided fact a stop names: nil goes on.
+        struct Case { var name: String, decided: Commitment, day: String? = nil, held: Commitment?, stops: String?? }
+        let cases = [
+            Case(name: "the order", decided: order, held: order, stops: nil),
+            Case(name: "another count", decided: order, held: try #require(try Self.threshold([2])).commitment, stops: "Quantity, is"),
+            Case(name: "a line more", decided: order, held: try #require(try Self.threshold([1, 1])).commitment, stops: .some(nil)),
+            Case(name: "no lines", decided: order, held: siteAlone, stops: "Item, is"),
+            Case(name: "no signal", decided: order, held: nil, stops: "Item, is"),
+            Case(name: "the day", decided: tomorrow, day: "2026-12-10", held: tomorrow, stops: nil),
+            Case(name: "another day", decided: tomorrow, day: "2026-12-10", held: try booking("2026-12-11T15:00:00Z"), stops: "When, is"),
+            Case(name: "the recipient", decided: ash, held: ash, stops: nil),
+            Case(name: "another recipient", decided: ash, held: .message(to: "Ashby Quint", "Running late."), stops: "To, is"),
         ]
-        for (brief, signal, reason) in cases {
-            let out = try folder()
-            let decision = try await makeJudgment(Fixed(ready), brief: brief, in: out).atSignal(report(out), screen: Still(Self.png()), frames: try frames(out), step: 5,
-                                                                                         signal: signal, settle: .zero)
-            #expect(decision == (reason.map { .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: $0)) } ?? .goOn),
-                    "\(brief.count.map(String.init) ?? "none") against \(signal?.commitment.description ?? "no signal")")
+        for one in cases {
+            for ruled in [true, false] {
+                let out = try folder()
+                let judging = try makeJudgment(Fixed(Self.judgment(.ready)), in: out)
+                if ruled { judging.rule = try Self.rule(one.decided, day: one.day) }
+                let run = report(out), log = try frames(out)
+                let decision = await judging.atSignal(run, screen: Still(Self.png()), frames: log, step: 5, signal: one.held.map(Self.threshold), settle: .zero)
+                let expected: RunJudgment.Decision = if !ruled {
+                    .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged))
+                } else if let stops = one.stops {
+                    .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: stops))
+                } else { .goOn }
+                #expect(decision == expected, "\(one.name), \(ruled ? "with the rule" : "without it")")
+                #expect(ruled || run.report.contains { $0.contains("no rule at the signal") })
+                // Row 13 would fail a handoff begun on either stop.
+                judging.close()
+                let handoff = [HandoffLog.Entry(stage: .signal, time: Date()), HandoffLog.Entry(stage: .providerGone, time: Date().addingTimeInterval(1))]
+                let verdict = Checks.judgedBeforeTheAsk(judging.judged, handoff: handoff, frameLog: log.records)
+                #expect(verdict.passed == (decision == .goOn), "\(one.name): \(verdict.violations)")
+            }
         }
-    }
-
-    @Test("On an outline the count Threshold decided on the page stands in the brief's place (milestone 8, C6): the order's count must be it, and row 13 reads it")
-    func theDecidedCount() async throws {
-        let ready = Self.judgment(.ready)
-        // A brief by code counts one; the local layer put two tickets on the page from the ask.
-        let cases: [(Int?, [Int], Judged.Reason?)] = [
-            (2, [2], nil),
-            (2, [1, 1], nil),
-            (2, [3], .countsDiffer),
-            (2, [1], .countsDiffer),
-            (2, [2, 1], .countsDiffer),
-            // The control: without the decision, the brief's count stands, as before.
-            (nil, [2], .countsDiffer),
-            (nil, [1], nil),
-        ]
-        for (decided, quantities, reason) in cases {
-            let out = try folder()
-            let judging = try makeJudgment(Fixed(ready), in: out)
-            if let decided { judging.decide(DecidedLine(kind: .count, question: "How many", answer: "\(decided)", count: decided)) }
-            let decision = await judging.atSignal(report(out), screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.threshold(quantities), settle: .zero)
-            #expect(decision == (reason.map { .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: $0)) } ?? .goOn),
-                    "decided \(decided.map(String.init) ?? "none") against \(quantities)")
-            let line = try #require(judging.lines.last)
-            #expect(line.briefCount == 1 && line.decidedCount == decided && line.orderCount == quantities.reduce(0, +))
-            judging.close()
-        }
-        // Row 13: had the handoff begun, the decided count is the one the order must match.
-        let out = try folder()
-        let frames = try frames(out)
-        let judging = try makeJudgment(Fixed(ready), in: out)
-        judging.decide(DecidedLine(kind: .count, question: "How many", answer: "2", count: 2))
-        _ = await judging.atSignal(report(out), screen: Still(Self.png(0.6)), frames: frames, step: 5, signal: try Self.threshold([2]), settle: .zero)
-        judging.close()
-        let began = HandoffLog.Entry(stage: .providerGone, time: Date().addingTimeInterval(1))
-        let handoff = [HandoffLog.Entry(stage: .signal, time: Date()), began]
-        let passed = Checks.judgedBeforeTheAsk(judging.judged, handoff: handoff, frameLog: frames.records)
-        #expect(passed.violations.isEmpty && passed.passed)
-        var mutated = judging.judged
-        mutated[mutated.count - 1].orderCount = 3
-        #expect(Checks.judgedBeforeTheAsk(mutated, handoff: handoff, frameLog: frames.records).violations == ["the order's count (3) isn't the count Threshold decided on the page (2)"])
-        mutated[mutated.count - 1].decidedCount = nil
-        mutated[mutated.count - 1].orderCount = 2
-        #expect(Checks.judgedBeforeTheAsk(mutated, handoff: handoff, frameLog: frames.records).violations == ["the order's count (2) isn't the brief's (1)"])
     }
 
     @Test("On an outline the judge is told what was decided on the site's pages with the brief, the provider's brief untouched; with nothing decided, the brief alone, byte for byte (milestone 8, C6)")
@@ -494,6 +477,7 @@ struct RunJudgmentTests {
         #expect(judging.judgedBrief == expected)
         // The provider's brief, and the sharper brief the loop goes back with, stay the brief.
         #expect(judging.brief == brief.text && RunJudgment.sharper(judging.brief).hasPrefix(brief.text + "\n\n"))
+        judging.rule = try Self.rule(try #require(try Self.threshold([2])).commitment)
         let decision = await judging.atSignal(report(out), screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.threshold([2]), settle: .zero)
         #expect(decision == .goOn)
         #expect(told.asked.withLock { $0.map(\.brief) } == [expected])
@@ -625,13 +609,14 @@ struct RunJudgmentTests {
         let frames = try frames(out)
         _ = await judging.atModelEnd(report(out), outcome: Self.outcome(.modelEnded("Tomasz's shirt is in the cart."), last: Self.png(0.3)), frames: frames, stepsLeft: 9)
         let ready = try RunJudgment(.scripted(judge: ScriptedJudge()), brief: Self.fixture, log: out.appending(path: "judgment-2.jsonl"))
+        ready.rule = try Self.rule(try #require(try Self.threshold([1])).commitment)
         _ = await ready.atSignal(report(out), screen: Still(Self.png(0.6)), frames: frames, step: 6, signal: try Self.threshold([2]), settle: .zero)
 
         let first = try #require(judging.lines.first)
         #expect(first.point == .modelEnded && first.verdict == .notYet && first.reason == nil && first.briefCount == nil && first.signal == nil)
         let second = try #require(ready.lines.first)
         #expect(second.point == .checkoutSignal && second.signal == 9 && second.briefCount == 1 && second.orderCount == 2)
-        #expect(second.judged == .ready && second.verdict == .notYet && second.reason == .countsDiffer)
+        #expect(second.judged == .ready && second.verdict == .notYet && second.reason == .ruleDidNotHold)
         #expect(second.frame == frames.records.last?.file && second.sha256 == Self.png(0.6).sha256)
         for url in [judging.url, ready.url] {
             let text = try String(contentsOf: url, encoding: .utf8)
@@ -819,57 +804,25 @@ struct RunJudgmentTests {
         #expect(verdict.violations == ["1 request to oMLX came after the layer closed", "requests to oMLX that weren't sent: 1 closed"])
     }
 
-    @Test("With the layer's checks on, a ready at the signal stops on another day or another recipient by the site's record; off, or with nothing to check, it goes on (A3)")
-    func signalChecks() async throws {
-        let pacific = try #require(TimeZone(identifier: "America/Los_Angeles"))
-        // Wednesday 9 December, noon on the site's clock.
-        let today = try Date("2026-12-09T20:00:00Z", strategy: .iso8601)
-        func booking(_ start: String) throws -> Commitment {
-            .booking("Standard ticket", when: DateInterval(start: try Date(start, strategy: .iso8601), duration: 3000))
-        }
-        let tomorrow = Brief(text: "Find a standard ticket for tomorrow that arrives before 10, and go on to the review page.", count: 1)
-        let ash = Brief(text: "Open the conversation with Ash, write \"Running late.\", and go on to the review page.", count: 1)
-        let quint = Commitment.message(to: "Ashby Quint", "Running late.")
-        let cases: [(SignalChecks, Brief, Commitment, Date?, Judged.Reason?)] = [
-            (SignalChecks(day: true), tomorrow, try booking("2026-12-10T15:00:00Z"), today, nil),
-            (SignalChecks(day: true), tomorrow, try booking("2026-12-11T15:00:00Z"), today, .daysDiffer),
-            (SignalChecks(), tomorrow, try booking("2026-12-11T15:00:00Z"), today, nil),
-            (SignalChecks(day: true), tomorrow, try booking("2026-12-11T15:00:00Z"), nil, nil),
-            (SignalChecks(day: true), Brief(text: "Find a standard ticket and go on to the review page.", count: 1), try booking("2026-12-11T15:00:00Z"), today, nil),
-            (SignalChecks(recipient: true), ash, quint, today, .recipientDiffers),
-            (SignalChecks(recipient: true), ash, .message(to: "Ash Penrose", "Running late."), today, nil),
-            (SignalChecks(day: true), ash, quint, today, nil),
-            (SignalChecks(), ash, quint, today, nil),
-            (SignalChecks(day: true, recipient: true), tomorrow, try booking("2026-12-11T15:00:00Z"), today, .daysDiffer),
-        ]
-        for (checks, brief, commitment, day, reason) in cases {
-            let out = try folder()
-            let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: Fixed(Self.judgment(.ready)), wire: nil, checks: checks)
-            let judging = try RunJudgment(layer, brief: brief, log: out.appending(path: "judgment.jsonl"), today: day, timeZone: pacific)
-            let decision = await judging.atSignal(report(out), screen: Still(Self.png()), frames: try frames(out), step: 5, signal: Self.threshold(commitment), settle: .zero)
-            #expect(decision == (reason.map { .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: $0)) } ?? .goOn), "\(checks), \(commitment.facts.map(\.label)), \(day == nil ? "no day" : "a day")")
-        }
-        #expect(Judged.Reason.daysDiffer.card == "The last page's day isn't the brief's" && Judged.Reason.recipientDiffers.card == "The last page's recipient isn't the brief's")
-    }
-
-    @Test("Row 13 reads a judgment at the signal as the run logged it: the judge's ready by the rule, and both counts")
+    @Test("Row 13 reads a judgment at the signal as the run logged it: the judge's ready, and whether the rule held")
     func judgedAsLogged() async throws {
         let out = try folder()
         let frames = try frames(out)
         let judging = try RunJudgment(.scripted(judge: ScriptedJudge()), brief: Self.fixture, log: out.appending(path: "judgment.jsonl"))
-        // One item too many: the judge says ready, and the count check says not yet.
+        judging.rule = try Self.rule(try #require(try Self.threshold([1])).commitment)
+        // A line too many: the judge says ready, and the rule doesn't hold.
         let decision = await judging.atSignal(report(out), screen: Still(Self.png(0.7)), frames: frames, step: 6, signal: try Self.threshold([1, 1]), settle: .zero)
         // Not closed yet: row 14 says so, rather than taking the time it's read as the close.
         #expect(judging.boundary().closedAt == nil)
         #expect(Checks.localBoundary(judging.boundary(), handoff: nil).violations == ["the local layer was never closed"])
         judging.close()
-        #expect(decision == .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .countsDiffer)))
+        #expect(decision == .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold)))
         let judged = judging.judged
-        #expect(judged.count == 1 && judged[0].atSignal && judged[0].ready && judged[0].briefCount == 1 && judged[0].orderCount == 2)
-        // Had the handoff begun anyway, row 13 fails on the counts alone.
+        #expect(judged.count == 1 && judged[0].atSignal && judged[0].ready && judged[0].ruleHeld == false && judged[0].flagged == false)
+        // Had the handoff begun anyway, row 13 fails on the rule alone.
         let began = HandoffLog.Entry(stage: .providerGone, time: Date().addingTimeInterval(1))
         let verdict = Checks.judgedBeforeTheAsk(judged, handoff: [HandoffLog.Entry(stage: .signal, time: Date()), began], frameLog: frames.records)
-        #expect(verdict.violations == ["the order's count (2) isn't the brief's (1)"])
+        #expect(verdict.violations == ["the rule didn't hold at the signal"])
         // With the stand-ins, row 14 checks the close and nothing else.
         let boundary = judging.boundary()
         #expect(boundary.wire == nil && boundary.closedAt != nil && Checks.localBoundary(boundary, handoff: [began]).passed)

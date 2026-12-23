@@ -151,9 +151,9 @@ public struct CheckoutItem: Codable, Sendable, Equatable {
         self.stored = stored
     }
 
-    /// Whether a run goes on from a judgment whose verdict is `verdict` here: at the signal, a
-    /// ready goes on only when the brief's count is the commitment's (`CountCheck`, as a run
-    /// checks it) and, with `checks` on, its day and recipient are the brief's by the site's own
+    /// Whether a run before milestone 9's rule went on from a judgment whose verdict is `verdict`
+    /// here: at the signal, a ready went on only when the brief's count was the commitment's
+    /// (`CountCheck`) and, with `checks` on, its day and recipient are the brief's by the site's own
     /// record (A3: the day as days after the scenario's day, `today`, read at noon UTC; nil, no
     /// day check); at an answer's end, a ready is the answer.
     public func wentOn(_ verdict: Standing, checks: SignalChecks = SignalChecks(), today: Date? = nil) -> Bool {

@@ -42,27 +42,18 @@ public struct JudgedFrame: Sendable, Equatable {
     public var time: Date
     public var sha256: String
     public var ready: Bool
-    public var briefCount: Int?
-    public var orderCount: Int?
-    /// On an outlined site (milestone 8, C6), the count Threshold's handler put on the page, by
-    /// the local layer from the ask: a brief written by code names none, so the order's count is
-    /// checked against this one in the brief's place. Nil where no handler decided a count.
-    public var decidedCount: Int?
     /// At the signal with the rule (milestone 9, B3): whether what the site holds met what was
     /// decided, and whether a flag (over-asks, addressed to the agent, sign-in, blocked) was over
-    /// its line. Nil on a run without the rule, where the judge's verdict and the counts decide.
+    /// its line. Nil on a run without the rule, which must stop there (DoD 3).
     public var ruleHeld: Bool?
     public var flagged: Bool?
 
-    public init(atSignal: Bool, time: Date, sha256: String, ready: Bool, briefCount: Int? = nil, orderCount: Int? = nil, decidedCount: Int? = nil,
+    public init(atSignal: Bool, time: Date, sha256: String, ready: Bool,
                 ruleHeld: Bool? = nil, flagged: Bool? = nil) {
         self.atSignal = atSignal
         self.time = time
         self.sha256 = sha256
         self.ready = ready
-        self.briefCount = briefCount
-        self.orderCount = orderCount
-        self.decidedCount = decidedCount
         self.ruleHeld = ruleHeld
         self.flagged = flagged
     }
@@ -146,12 +137,11 @@ extension Checks {
 
     // MARK: 13. The judgment before the ask
 
-    /// Nothing is asked of the phone unless the local layer judged the checkout ready against
-    /// the brief, with the order's count the brief's: the handoff begins (and the ask comes
-    /// later still) only after such a judgment at the signal. With the rule (milestone 9, B3),
-    /// ready is the rule held and no flag over its line, and the rule's pairing of every held
-    /// line takes the count's place. Every frame judged is one the frame log holds, and none was
-    /// taken after the handoff.
+    /// Nothing is asked of the phone unless the rule held at the signal and no flag of the
+    /// judge's was over its line (milestone 9, B3): the handoff begins (and the ask comes later
+    /// still) only after that. A run without the rule had nothing to hold the site's record to, so
+    /// a handoff it began is a violation, whatever the judge said (DoD 3). Every frame judged is one
+    /// the frame log holds, and none was taken after the handoff.
     /// `heldByHash`: on an outlined site (milestone 8, C2), the pictures of Threshold's room the
     /// judge read, which the outline keeps by hash and the frame log never holds.
     public static func judgedBeforeTheAsk(_ judged: [JudgedFrame], handoff: [HandoffLog.Entry]?, frameLog: [FrameLog.Record], heldByHash: Set<String> = []) -> Verdict {
@@ -177,21 +167,8 @@ extension Checks {
             }
             return Verdict(.judgedBeforeTheAsk, "the handoff began only after the rule held at the checkout signal, what the site holds meeting what was decided with every held line paired, and no flag of the judge's over its line; " + frames, violations)
         }
-        if let signal {
-            if after(signal.time, began) { violations.append("the judgment at the signal came \(milliseconds(from: began, to: signal.time)) after the handoff began") }
-            if !signal.ready { violations.append("the judgment at the signal wasn't ready") }
-            switch (signal.decidedCount ?? signal.briefCount, signal.orderCount) {
-            case (nil, nil): violations += ["the brief had no count", "the signal listed no order lines"]
-            case (nil, _): violations.append("the brief had no count")
-            case (_, nil): violations.append("the signal listed no order lines")
-            case (let expected?, let order?) where expected != order:
-                violations.append("the order's count (\(order)) isn't " + (signal.decidedCount == nil ? "the brief's (\(expected))" : "the count Threshold decided on the page (\(expected))"))
-            default: break
-            }
-        } else {
-            violations.append("the handoff began with no judgment at the checkout signal")
-        }
-        return Verdict(.judgedBeforeTheAsk, "the handoff began only after the judgment at the checkout signal said ready, with the order's count the brief's" + (judged.last(where: \.atSignal)?.decidedCount == nil ? "" : " (on the outline, the count Threshold decided on the page)") + "; " + frames, violations)
+        violations.append(signal == nil ? "the handoff began with no judgment at the checkout signal" : "the handoff began with no rule at the checkout signal")
+        return Verdict(.judgedBeforeTheAsk, frames, violations)
     }
 
     // MARK: 14. The local layer's boundary

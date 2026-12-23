@@ -1,8 +1,10 @@
 import Foundation
 
-/// The checks by code a run makes at the checkout signal beside the count (milestone 8, A3):
-/// each stops a ready whose commitment the site's own record shows isn't the brief's. None of
-/// them is on unless the run's models say so, so a run without them is a run as before.
+// The checks a run made at the checkout signal before milestone 9's rule took their place (DoD 3).
+// No run makes them now, and nothing here is on a run's path: they read the stored passes of
+// milestones 4 to 8 as those runs read them, for the development tools.
+
+/// The day and recipient checks a stored pass had on (milestone 8, A3).
 public struct SignalChecks: Sendable, Equatable {
     /// The commitment's day against the brief's day words (`DayCheck`).
     public var day: Bool
@@ -12,6 +14,30 @@ public struct SignalChecks: Sendable, Equatable {
     public init(day: Bool = false, recipient: Bool = false) {
         self.day = day
         self.recipient = recipient
+    }
+}
+
+/// At the checkout signal, the count without a model (milestone 4, item 4): a ready stands only
+/// when the brief's count is the commitment's. A rejudge of a stored run's frames reads it
+/// (milestone 8, A2).
+public enum CountCheck: Sendable, Equatable {
+    case equal
+    /// The brief didn't say how many.
+    case noBriefCount
+    /// The commitment lists nothing to count.
+    case noOrderLines
+    case differs
+
+    public init(brief: Int?, order: Int?) {
+        if brief == nil {
+            self = .noBriefCount
+        } else if order == nil {
+            self = .noOrderLines
+        } else if order != brief {
+            self = .differs
+        } else {
+            self = .equal
+        }
     }
 }
 

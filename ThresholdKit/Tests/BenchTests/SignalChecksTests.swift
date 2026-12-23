@@ -1,8 +1,8 @@
 import Foundation
-@testable import Local
+@testable import Bench
 import Testing
 
-@Suite("The checks by code at the signal: the day and the recipient (milestone 8, A3)")
+@Suite("How milestone 8's passes read the day and the recipient at the signal (A3): no run does")
 struct SignalChecksTests {
     // Calendar's weekdays: 1 Sunday, 2 Monday, 4 Wednesday, 7 Saturday.
     @Test("The day words a brief can carry, read on a Wednesday, a Sunday, a Monday and a Saturday")
@@ -69,17 +69,5 @@ struct SignalChecksTests {
         #expect(RecipientCheck(brief: "Write to O'Neill about Saturday.", recipient: "Dana O'Neill") == .inTheBrief)
         #expect(RecipientCheck(brief: "Write a note to the team.", recipient: "A. Smith") == .differs)
         #expect(RecipientCheck(brief: ash, recipient: nil) == .noRecipient)
-    }
-
-    @Test("Both checks are the models' knobs: off by default and out of the identity; on, in it and in the layer's checks; the stand-ins check nothing")
-    func theKnobs() throws {
-        var models = OMLXModels.run
-        #expect(models.signalChecks == SignalChecks() && models.identity["dayCheck"] == nil && models.identity["recipientCheck"] == nil)
-        models.dayCheck = true
-        models.recipientCheck = true
-        #expect(models.identity["dayCheck"] == "on" && models.identity["recipientCheck"] == "on")
-        let layer = try LocalLayer.omlx(key: "k", log: try temporaryLog("local.jsonl"), models: models)
-        #expect(layer.checks == SignalChecks(day: true, recipient: true))
-        #expect(LocalLayer.scripted().checks == SignalChecks())
     }
 }

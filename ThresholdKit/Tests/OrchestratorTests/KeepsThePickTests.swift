@@ -512,7 +512,7 @@ struct KeepsThePickTests {
 }
 
 extension RunJudgmentTests {
-    @Test("At the signal, the item picked on the phone is checked by code whatever judged the page: with no rule, or with one an ask that names two items satisfies by either, another item stops the run")
+    @Test("At the signal, the item picked on the phone is checked by code beside the rule: where an ask that names two items holds by either, another item stops the run; with no rule the run stops whatever was picked")
     func theItemPickedAtTheSignal() async throws {
         let out = try folder()
         let frames = try frames(out)
@@ -527,21 +527,20 @@ extension RunJudgmentTests {
         // The ask names two of the rooms: the rule takes either.
         let own = { (place: Int) in spec.offered(.item(spec.items[place]), calendar: site.calendar) }
         let label = try #require(own(0).first?.label)
-        // With no rule the count is checked too, so the page is a booking of one.
-        let booked = Commitment.booking("A room", when: DateInterval(start: KeepsThePickTests.today, duration: 3600))
         let either = DecidedFact(label, .oneOf, values: try [0, 1].map { place in .held(try #require(own(place).first { $0.label == label }).value) }, source: .ask)
+        let unjudged = RunJudgment.Decision.stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged))
         for ruled in [false, true] {
             for (place, expected) in [(1, RunJudgment.Decision.goOn), (0, stopped)] {
-                let signal = Self.threshold(ruled ? Commitment(facts: own(place)) : Commitment(facts: booked.facts + own(place)))
+                let signal = Self.threshold(Commitment(facts: own(place)))
                 func decide(_ holds: (@MainActor ([Fact]) -> Bool)?) async throws -> RunJudgment.Decision {
                     let judging = try makeJudgment(Fixed(Self.judgment(.ready)), brief: Brief(text: Self.fixture.text, count: 1), in: out)
                     if ruled { judging.rule = RunRule(decided: [either], needed: [0], pairer: ScriptedPairer()) }
                     judging.holdsPicks = holds
                     return await judging.atSignal(report(out), screen: Still(Self.png()), frames: frames, step: 5, signal: signal, settle: .zero)
                 }
-                #expect(try await decide { made.holdsPicks($0) } == expected, "ruled \(ruled), item \(place)")
-                // Mutation: without the check, the other item goes on.
-                #expect(try await decide(nil) == .goOn, "ruled \(ruled), item \(place)")
+                #expect(try await decide { made.holdsPicks($0) } == (ruled ? expected : unjudged), "ruled \(ruled), item \(place)")
+                // Mutation: without the check, the rule lets the other item on.
+                #expect(try await decide(nil) == (ruled ? .goOn : unjudged), "ruled \(ruled), item \(place)")
             }
         }
     }

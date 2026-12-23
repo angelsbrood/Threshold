@@ -47,15 +47,6 @@ public struct OMLXModels: Sendable, Equatable {
     /// A3's escalation band: a checkout of two shirts for a brief's one was ready at 0.57), Clef's
     /// cascade only, under the escalation cap. Nil, never; no request carries it.
     public var matchBand: Double?
-    /// At the checkout signal, the run checks the commitment's day against the brief's by code
-    /// (milestone 8, A3's day check, `DayCheck`). No request carries it.
-    public var dayCheck = false
-    /// At the checkout signal, the run checks a message's recipient against the brief's words by
-    /// code (milestone 8, A3's recipient check, `RecipientCheck`). No request carries it.
-    public var recipientCheck = false
-
-    /// The checks by code these models' runs make at the signal.
-    public var signalChecks: SignalChecks { SignalChecks(day: dayCheck, recipient: recipientCheck) }
 
     public init() {}
 
@@ -89,8 +80,6 @@ public struct OMLXModels: Sendable, Equatable {
         if typedLines { identity["typedLines"] = "on" }
         if todayLine { identity["todayLine"] = "on" }
         if let matchBand { identity["matchBand"] = "\(matchBand)" }
-        if dayCheck { identity["dayCheck"] = "on" }
-        if recipientCheck { identity["recipientCheck"] = "on" }
         return identity
     }
 }

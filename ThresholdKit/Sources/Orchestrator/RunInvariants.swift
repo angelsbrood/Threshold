@@ -508,8 +508,7 @@ public final class RunInvariants {
         row(.judgedBeforeTheAsk)
         if let judgment = inputs.judgment {
             verdict(Checks.judgedBeforeTheAsk(judgment.judged, handoff: inputs.handoff, frameLog: inputs.frames.records, heldByHash: Set(inputs.outline?.judged ?? [])))
-            run.note(judgment.rule == nil ? "     Its controls are the runs that must stop before the ask: --extra-item (the counts) and --variant date-of-birth (the judgment)."
-                     : "     With the rule (milestone 9, B3), its controls are the planted pages that must stop before the ask: a held line nothing decided pairs with, and a held value outside the decided one's relation.")
+            run.note("     Its controls are the runs that must stop before the ask: --extra-item and the planted pages (the rule: a held value outside the decided one's relation, or a held line nothing decided pairs with) and --variant date-of-birth (the judge's flags).")
         } else {
             run.note("     No local layer, so nothing was judged: the endpoint's signal alone led to the ask.")
         }

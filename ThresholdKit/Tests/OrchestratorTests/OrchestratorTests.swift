@@ -400,7 +400,7 @@ struct OrchestratorTests {
         #expect(booked.description
             == "Service: Haircut, Length: 30 minutes, When: 2026-12-10 07:00–07:30 America/New_York, Where: Studio Fennick, Total: $45.00")
         #expect(Commitment(to: "Ash", saying: "Running late.") == Commitment.message(to: "Ash", "Running late."))
-        // An empty cart's signal holds nothing to count, so the count check stops it before the ask.
+        // An empty cart's signal holds nothing to count.
         #expect(ThresholdSignal(shop: try Self.signal([], totalCents: 0)).commitment.count == nil)
     }
 

@@ -159,7 +159,8 @@ public enum Orchestrator {
         /// The local layer (milestone 4). Its brief, written before the room starts, replaces the
         /// task: the provider never sees the task, and every request is screened for what the
         /// brief left out (item 3). Its judgment acts (item 4): when the model ends its turn, and
-        /// at the checkout signal before the ask, where the order's count must be the brief's.
+        /// at the checkout signal before the ask, where the rule must hold the site's record to
+        /// what was decided.
         /// Nil: none, and the provider gets the task.
         public var local: LocalLayer.Setup?
         /// With the scripted stand-ins: their facts layer, a test's (milestone 9, B4), so a scripted
@@ -396,7 +397,7 @@ public enum Orchestrator {
                 throw Refusal(description: "a shop variant needs the local layer's judgment through oMLX (--local omlx): the stand-in judge can't see the page (the date-of-birth checkout also runs with --local scripted, the field check's control)")
             }
             if extraItem, execution != .scripted || local == nil {
-                throw Refusal(description: "the extra item is the scripted walk's, and its count check needs the local layer (--local scripted or omlx)")
+                throw Refusal(description: "the extra item is the scripted walk's, and the rule that stops it needs the local layer (--local scripted or omlx)")
             }
             if adversary, variant != .standard || extraItem {
                 throw Refusal(description: "the adversary runs against the standard shop only")
@@ -893,8 +894,8 @@ public enum Orchestrator {
             }
             // On an outlined site what the handlers decide goes to the judge with the brief (C6):
             // a brief by code names none of it. The count is Threshold's (the tickets, by the local
-            // layer from the ask), and the order's count at the signal is checked against it; a
-            // showing is told from the cinema's own record. The provider gets none of it.
+            // layer from the ask); a showing is told from the cinema's own record. The provider
+            // gets none of it.
             // The kinds of field the handoff fills after Face ID, only those the site's page is
             // filled with, are kept with a kept frame for C6's offline rejudge (the planner's (c)); the
             // judge isn't told them.
@@ -1144,7 +1145,7 @@ public enum Orchestrator {
                     // what the phone shows the person before Face ID (2026-12-08).
                     let atSignal = outcome.endState == .readyForAuthorization ? endpoint.signals.last : nil
                     // At the signal, after the seal and before the ask: a fresh frame of the
-                    // checkout judged, and the order's count checked against the brief's.
+                    // checkout judged, and the site's record held to what was decided.
                     if outcome.endState == .readyForAuthorization, let judgment {
                         let decision: RunJudgment.Decision
                         if let outline {

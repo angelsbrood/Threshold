@@ -159,7 +159,7 @@ struct Run: AsyncParsableCommand {
         through oMLX on this Mac, with Threshold's key from the login keychain. It writes a brief before anything else \
         starts, and the provider gets the brief instead of the task, every request screened for the details it left out. \
         Its judgment acts: when the model ends its turn (done or asking for more stops the run; not yet sends the loop back once), \
-        and at the checkout signal before the ask, where only ready goes on, with the order's count the brief's.
+        and at the checkout signal before the ask, where only a record that holds what was decided goes on.
         """)
     var local: LocalName = .off
 

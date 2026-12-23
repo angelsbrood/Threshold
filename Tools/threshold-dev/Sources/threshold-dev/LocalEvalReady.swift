@@ -32,8 +32,8 @@ extension LocalCommand.Eval {
                 throw ValidationError("--local omlx or scripted: this pass judges with a run's judge, or its stand-in")
             }
             let knobs = try candidates.knobs()
-            if knobs.typedLines || knobs.todayLine || knobs.dayCheck || knobs.recipientCheck {
-                throw ValidationError("--typed-lines, --today-line, --day-check and --recipient-check: the ready set's frames have no signal and no day")
+            if knobs.typedLines || knobs.todayLine {
+                throw ValidationError("--typed-lines and --today-line: the ready set's frames have no signal and no day")
             }
             if options.local != .omlx, knobs != JudgeKnobs() { throw ValidationError("the judge's candidates are the oMLX judge's: the scripted control reads none of them") }
             if options.split != .dev { throw ValidationError("item 5's frames are development frames: there's no sealed split") }

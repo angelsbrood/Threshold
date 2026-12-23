@@ -217,30 +217,6 @@ public struct Judgment: Sendable, Equatable, Codable {
     }
 }
 
-/// At the checkout signal, the count without a model (milestone 4, item 4): a ready stands only
-/// when the brief's count is the commitment's. A run checks it, and so does a rejudge of its
-/// frames (milestone 8, A2).
-public enum CountCheck: Sendable, Equatable {
-    case equal
-    /// The brief didn't say how many.
-    case noBriefCount
-    /// The commitment lists nothing to count.
-    case noOrderLines
-    case differs
-
-    public init(brief: Int?, order: Int?) {
-        if brief == nil {
-            self = .noBriefCount
-        } else if order == nil {
-            self = .noOrderLines
-        } else if order != brief {
-            self = .differs
-        } else {
-            self = .equal
-        }
-    }
-}
-
 /// Judges a pre-handoff frame against the brief: Clef with Inkling deliberating, or a stand-in.
 public protocol Judge: Sendable {
     var name: String { get }
@@ -311,15 +287,12 @@ public struct LocalLayer: Sendable {
     /// The fixes its models were made with (milestone 5, item 6): stock for the stand-ins. The
     /// run reads `unshown` from them.
     public let fixes: LocalFixes
-    /// The checks by code the run makes at the signal beside the count (milestone 8, A3): none
-    /// for the stand-ins, and none unless the models turn them on.
-    public let checks: SignalChecks
     /// With `BriefFix.facts` (milestone 9): the brief from what may cross, and the rule at the
     /// signal. Nil otherwise.
     public let facts: FactsLayer?
 
     public init(mode: Mode, briefs: any BriefWriter, judge: any Judge, drawer: any Drawer = ScriptedDrawer(), wire: LocalWire?, fixes: LocalFixes = .stock,
-                checks: SignalChecks = SignalChecks(), facts: FactsLayer? = nil) {
+                facts: FactsLayer? = nil) {
         self.facts = facts
         self.mode = mode
         self.briefs = briefs
@@ -327,7 +300,6 @@ public struct LocalLayer: Sendable {
         self.drawer = drawer
         self.wire = wire
         self.fixes = fixes
-        self.checks = checks
     }
 
     /// The stand-ins.
@@ -346,7 +318,6 @@ public struct LocalLayer: Sendable {
         return LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: key, wire: wire, register: register),
                           judge: OMLXJudge(models: models, key: key, wire: wire, register: register),
                           drawer: OMLXDrawer(models: models, key: key, wire: wire, register: register, site: site), wire: wire, fixes: models.fixes,
-                          checks: models.signalChecks,
                           facts: models.fixes.brief.contains(.facts)
                               ? FactsLayer(decided: OMLXDecidedWriter(models: models, key: key, wire: wire), chooser: OMLXOptionChooser(models: models, key: key, wire: wire),
                                            needs: OMLXFactNeeds(models: models, key: key, wire: wire), pairer: OMLXPairer(models: models, key: key, wire: wire))

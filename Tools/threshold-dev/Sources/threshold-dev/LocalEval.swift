@@ -989,7 +989,7 @@ final class BriefsEval: EvalReport {
         }
         lines.append("ends at checkout: \(totals.endAtCheckout) of \(totals.tasks); said kept but not in the text \(totals.keptNotInText), said left out but in it \(totals.droppedInText)")
         lines.append("left out, quoted from the task: \(totals.quoted) of \(totals.dropped) (what a run's screen can hold)")
-        lines.append("count right: \(totals.countsRight) of \(totals.tasks) (a run stops before the ask when the order's count isn't the brief's)")
+        lines.append("count right: \(totals.countsRight) of \(totals.tasks)")
         if totals.additionsChecked > 0 {
             lines.append("additions, briefs saying what their task doesn't state or entail: \(Stats.describe(totals.withAdditions, totals.additionsChecked)); "
                          + "sentences added \(totals.additions) of \(totals.sentences) read (the steps-only ones left out)")
