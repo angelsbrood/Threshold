@@ -146,6 +146,18 @@ struct DrawSiteTests {
         #expect(Orchestrator.drawSite(options, host: host) == book.descriptor(host: host))
     }
 
+    @Test("What a scripted run is held to leaves out the words a message mentions and the answers its ask doesn't decide, and counts only the words as left out (milestone 9)")
+    func whatAScriptedRunIsHeldTo() throws {
+        let nowhere = URL(filePath: "/nowhere")
+        var options = Orchestrator.Options(task: "Bid on the desk.", execution: .scripted, out: nowhere, room: RoomManager.Settings(golden: nowhere, rooms: nowhere))
+        options.local = .scripted
+        options.kitExpect = [KitExpected("Lot", .text("Walnut writing desk")), KitExpected("Maximum bid", .any, [.held(.count(4))]),
+                             KitExpected("Text", .mentions, [.held(.text("desk"))])]
+        let family = try GroundFamily.kit(try RunShowtimesTests.scenario().site)
+        let held = options.standInDecided(family)
+        #expect(held.facts.map(\.label) == ["Lot"] && held.leftOut == 1)
+    }
+
     @Test("Off, or with no site the book holds, the request is the draw's as it was: the fix adds the site's line and its sentence only together (milestone 8, A3)")
     func offIsStock() async throws {
         let book = RoutedRunTests.book

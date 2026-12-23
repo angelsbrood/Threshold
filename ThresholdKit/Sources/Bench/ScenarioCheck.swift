@@ -1,11 +1,15 @@
+import Fields
 import Foundation
+import Local
 import MockKit
 
 /// Each scenario walked on its own site (milestone 7, B2 and B5): the kit's self-check, with
 /// what the site did held against the ask's labels. A scenario that expects a commitment
 /// reaches it, holds it at the signal and makes it; one that stops sees its wall (a sold-out
 /// item, a sign-in, a field it shouldn't fill); the variant's failure is met where it says;
-/// an answer's fact is on its page. No model and no room: the site answers in process.
+/// an answer's fact is on its page. What the walk reached is then held to the rule a run's signal
+/// is held to (milestone 9), so a file that passes here isn't stopped there for what it expects.
+/// No model and no room: the site answers in process.
 public enum ScenarioCheck {
     public struct Outcome: Sendable {
         public var scenario: String
@@ -70,7 +74,35 @@ public enum ScenarioCheck {
             case nil: problems.append("it neither expects a commitment nor stops")
             }
         }
+        if let expects = ask.expects, let held = result.signalled?.facts {
+            let why = try await stopped(expects, held: held, on: scenario.file.site)
+            if ask.stops == .wrongPage {
+                check(why != nil, "the run's rule doesn't tell the planted page from what was chosen")
+            } else if ask.stops == nil, let why {
+                problems.append("a run would stop at its commitment: " + why)
+            }
+        }
         return Outcome(scenario: scenario.id, problems: problems, met: met, review: result.review)
+    }
+
+    /// Why a run's rule at the signal would stop on `held` with what the ask expects as the
+    /// decided facts, or nil when it goes on: the rule itself (`RuleCheck`), with what it reads of
+    /// the site and the stand-in's pairing, as a scripted run's is (`Options.standInDecided`).
+    public static func stopped(_ expects: [KitExpected], held: [Fact], on site: KitSpec) async throws -> String? {
+        let decided = expects.compactMap(\.decided)
+        let rule = try await RuleCheck.check(decided, needed: Set(decided.indices), held: held, offerings: site.offerings(in: held), items: site.itemNames,
+                                             about: site.about(held), pairer: ScriptedPairer())
+        return rule.failure.map { failure in
+            switch failure {
+            case .offering(let label):
+                "nothing it expects says which \(label) is chosen among the site's items: expect the one the ask names, or \"oneOf\" those that fit"
+            case .line(let group): "nothing it expects is on the record's line \(group)"
+            case .decided(_, let label, let relation, let paired):
+                paired ? "the record's \(label) isn't \(relation.rawValue) what it expects" : "the record holds nothing for \(label)"
+            case .nothingPaired: "nothing it expects is a fact the ask decides"
+            case .dropped(let label, _): "\(label) was dropped"
+            }
+        }
     }
 
     /// Every scenario walked, `width` at a time, in order of the scenarios given.

@@ -388,18 +388,14 @@ public enum ScenarioVersion1 {
             if let window = old["window"] as? JSON { facts += try self.window("New time", window, today: today) }
         default:
             // A found-out fact: the value version 1 checked the answer's row against (its own, or
-            // the item's), which the first item showing it must be the one named.
+            // the item's), on the item it named, which its version 2 names too.
             let item = try named(old["item"])
             guard let shown = try objects(item["facts"] as? [Any] ?? [], "item.facts").first(where: { ($0["key"] as? String) == old["fact"] as? String }),
                   let label = shown["label"] as? String else { throw Refusal("\(host): an expectation names no fact of the item's") }
             let value = (old["value"] as? String) ?? (shown["value"] as? String) ?? ""
-            let holder = all.first { other in
-                ((other["facts"] as? [JSON]) ?? []).contains { ($0["label"] as? String) == label && ($0["value"] as? String) == value }
-            }
-            guard (holder?["id"] as? String) == item["id"] as? String else {
-                throw Refusal("\(host): the fact \(label) is shown by an item before \(item["id"] as? String ?? "")")
-            }
-            facts.append(expect(label, "equal", [["text": value]]))
+            var found = expect(label, "equal", [["text": value]])
+            found["item"] = item["id"]
+            facts.append(found)
         }
         return facts
     }

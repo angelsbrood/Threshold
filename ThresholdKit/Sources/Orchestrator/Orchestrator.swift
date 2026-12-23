@@ -314,7 +314,7 @@ public enum Orchestrator {
             case nil: expects ?? kitExpect ?? family.holds(KitCalendar(today: today ?? Date(), timeZone: .current))
             }
             let facts = holds.compactMap(\.decided)
-            return (facts, holds.count - facts.count)
+            return (facts, holds.count { $0.relation == .mentions })
         }
 
         /// Refuses options that can't make a run: a variant without oMLX's judgment, an extra

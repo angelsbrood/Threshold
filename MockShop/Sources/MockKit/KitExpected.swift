@@ -3,11 +3,12 @@ import Foundation
 
 /// A fact a scenario expects the site's record to hold of its commitment (milestone 9, A2): a
 /// label, the group it's in (a line's), a relation and its values, as a person's decided facts
-/// are (`DecidedFact`), with one more relation, `mentions`, for words the ask leaves to the agent.
+/// are (`DecidedFact`), with two more relations: `mentions`, for words the ask leaves to the agent,
+/// and `any`, for a question's answer the ask doesn't decide.
 /// A scenario's labels carry them; success is read from the site's own record against them.
 ///
-/// JSON: `{"label", "group"?, "relation", "values": [value, …]}`, each value a held fact's value
-/// object or `{"clock": "HH:mm"}`. Any other key is refused.
+/// JSON: `{"label", "group"?, "relation", "values": [value, …], "item"?}`, each value a held fact's
+/// value object or `{"clock": "HH:mm"}`. Any other key is refused.
 public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible {
     public enum Relation: String, Sendable, Hashable, Codable, CaseIterable {
         case equal, atMost, atLeast, within, oneOf
@@ -17,18 +18,25 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
         /// Every value's words are in the held text, whatever their case: what a message must say
         /// when its wording is the agent's (version 1's `mentions`, moved).
         case mentions
+        /// Whatever the record holds: a question's answer the ask doesn't decide. Its one value is
+        /// what the kit's walk enters there, which no rule and no score reads.
+        case any
     }
 
     public var label: String
     public var group: Int?
     public var relation: Relation
     public var values: [DecidedFact.Value]
+    /// On a site that keeps no record, the item whose page states the answer, by its id: needed
+    /// where more than one of them states it (`KitSpec.target`).
+    public var item: String?
 
-    public init(_ label: String, _ relation: Relation = .equal, _ values: [DecidedFact.Value], group: Int? = nil) {
+    public init(_ label: String, _ relation: Relation = .equal, _ values: [DecidedFact.Value], group: Int? = nil, item: String? = nil) {
         self.label = label
         self.relation = relation
         self.values = values
         self.group = group
+        self.item = item
     }
 
     /// Expects `value` under `label`.
@@ -37,7 +45,7 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case label, group, relation, values
+        case label, group, relation, values, item
     }
 
     public init(from decoder: any Decoder) throws {
@@ -46,18 +54,20 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
         group = try c.maybe("group")
         relation = try c.get("relation")
         values = try c.get("values")
+        item = try c.maybe("item")
         if let problem {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: problem))
         }
     }
 
     /// Why it isn't well formed, or nil: a decided fact's rules (`DecidedFact.problem`), and for
-    /// `mentions`, values. `noneOf` takes no text or party: code can say words are one of them
+    /// `mentions`, values, and for `any`, one. `noneOf` takes no text or party: code can say words are one of them
     /// once folded, but only meaning can say they're none, so the site's record could never hold it.
     public var problem: String? {
         if label.isEmpty { return "an expected fact needs a label" }
         guard let decided else {
             if let problem = values.lazy.compactMap(\.problem).first { return problem }
+            if relation == .any { return values.count == 1 ? nil : "\(label) any takes one value: what the walk enters" }
             return values.isEmpty ? "\(label) mentions takes values" : nil
         }
         if let problem = decided.problem { return "\(label): \(problem)" }
@@ -65,7 +75,7 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
         return relation == .noneOf && words ? "\(label): noneOf takes values code tells apart, not a text or a party" : nil
     }
 
-    /// As a decided fact, for the rule (milestone 9, B3); nil for `mentions`, the kit's own.
+    /// As a decided fact, for the rule (milestone 9, B3); nil for `mentions` and `any`, the kit's own.
     public var decided: DecidedFact? {
         let relation: DecidedFact.Relation
         switch self.relation {
@@ -75,7 +85,7 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
         case .within: relation = .within
         case .oneOf: relation = .oneOf
         case .noneOf: relation = .noneOf
-        case .mentions: return nil
+        case .mentions, .any: return nil
         }
         return DecidedFact(label, relation, values: values, source: .ask)
     }
@@ -128,8 +138,9 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
     /// Whether `held` stands in this relation to the values: the rule's code half (`Rule`, milestone
     /// 9, B3), as a run's stop reads it, so the kit's success and a run's can't disagree; text
     /// equal once case, accents and spacing are folded. `mentions` is the kit's: every value's
-    /// words in the held text, whatever their case.
+    /// words in the held text, whatever their case; and `any`, whatever is held.
     public func holds(_ held: Fact.Value) -> Bool {
+        if relation == .any { return true }
         guard let decided else {
             guard let words = held.words else { return false }
             return values.allSatisfy { value in value.shown.isEmpty ? false : words.localizedCaseInsensitiveContains(Self.words(value)) }

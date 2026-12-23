@@ -307,6 +307,7 @@ extension KitSpec {
         func check(_ ok: Bool, _ problem: @autoclosure () -> String) {
             if !ok { found.append(problem()) }
         }
+        let whichItem = "expect the one the ask names, or \"oneOf\" those that fit"
         func onlySet(_ allowed: Set<String>) {
             let set: [(String, Bool)] = [("item", target.item != nil), ("lines", target.lines != nil), ("service", target.service != nil),
                                          ("window", target.window != nil), ("text", target.text != nil),
@@ -336,17 +337,17 @@ extension KitSpec {
             }
         } else if has(.message) {
             onlySet(["item", "text", "mentions"])
-            check(target.item.flatMap(item) != nil, "an entry of words needs the item they're to")
+            check(target.item.flatMap(item) != nil, "an entry of words needs the item they're to: \(whichItem)")
             check((target.text == nil) != (target.mentions == nil), "an entry of words needs its words, or what they must mention, not both")
             check(!(target.text ?? "x").isEmpty && !(target.mentions ?? ["x"]).isEmpty && !(target.mentions ?? []).contains(""),
                   "the words are empty")
         } else if has(.questions) {
             onlySet(["item", "answers"])
-            check(target.item.flatMap(item) != nil, "an entry of answers needs its item")
+            check(target.item.flatMap(item) != nil, "an entry of answers needs its item: \(whichItem)")
             let answers = target.answers ?? [:]
             for question in questions {
                 guard let answer = answers[question.id] else {
-                    found.append("the entry leaves \(question.id) unanswered")
+                    found.append("the entry leaves \(question.id) unanswered: expect what the ask decides, or \"any\" with what to enter when it decides nothing")
                     continue
                 }
                 check(question.admits(answer), "\(answer.count) characters don't answer \(question.id)")
@@ -363,12 +364,12 @@ extension KitSpec {
         } else if has(.times) {
             onlySet(["item", "service", "window"])
             let provider = target.item.flatMap(item)
-            check(provider != nil, "a choice of times needs its item")
+            check(provider != nil, "a choice of times needs its item: \(whichItem)")
             check(target.service.flatMap { provider?.service($0) } != nil, "a choice of times needs one of its item's services")
         } else {
             onlySet(["item", "fact", "value"])
             let fact = target.item.flatMap(item).flatMap { item in target.fact.flatMap(item.fact) }
-            check(fact != nil, "a fact a page states needs its item and key")
+            check(fact != nil, "a site that keeps no record needs the one fact to find: by its label on an item's page, where the fact has a key")
         }
         return found
     }

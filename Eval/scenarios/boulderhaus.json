@@ -12,6 +12,7 @@
       },
       "expects" : [
         {
+          "item" : "monthly-membership",
           "label" : "Sign-up fee",
           "relation" : "equal",
           "values" : [

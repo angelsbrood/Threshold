@@ -12,6 +12,7 @@
       },
       "expects" : [
         {
+          "item" : "first-assessment",
           "label" : "Referral needed",
           "relation" : "equal",
           "values" : [

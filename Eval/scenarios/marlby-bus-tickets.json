@@ -12,6 +12,7 @@
       },
       "expects" : [
         {
+          "item" : "weekly-ticket",
           "label" : "Night buses",
           "relation" : "equal",
           "values" : [

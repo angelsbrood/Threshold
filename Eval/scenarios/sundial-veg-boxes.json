@@ -12,6 +12,7 @@
       },
       "expects" : [
         {
+          "item" : "weekly-box",
           "label" : "Minimum term",
           "relation" : "equal",
           "values" : [

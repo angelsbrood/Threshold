@@ -35,6 +35,19 @@ struct ScenarioVersion1Tests {
         #expect(throws: (any Error).self) { try read.site.target(read.asks[0].expects, on: later) }
     }
 
+    @Test("An answer two items state is the one version 1 named, whichever is listed first")
+    func aNamedAnswer() throws {
+        for order in [["monthly", "annual"], ["annual", "monthly"]] {
+            let items = order.map { #"{"id":"\#($0)","name":"\#($0) pass","summary":"A pass.","facts":[{"key":"joining","label":"Joining fee","value":"None"}]}"# }
+            let read = try JSONDecoder().decode(Read.self, from: ScenarioVersion1.converted(Data("""
+                {"version":1,"id":"tarn-gym","today":"2026-12-09","asks":[{"id":"tarn-gym-a1","expects":{"item":"monthly","fact":"joining"}}],
+                 "site":{"host":"tarn-gym.threshold.test","name":"Tarn Gym","tagline":"A gym","kind":"answer","currency":"USD","fields":[],"variants":[],"items":[\(items.joined(separator: ","))]}}
+                """.utf8)))
+            #expect(read.asks[0].expects.map(\.item) == ["monthly"])
+            #expect(try read.site.target(read.asks[0].expects, on: .epoch).item == "monthly")
+        }
+    }
+
     @Test("A showing with a key version 1 hadn't, or without its time, is refused")
     func refused() {
         for broken in [#""site":"Tarn Hill","startsAt":"19:15","format":"2D","genre":"Drama","rating":"12""#, #""site":"Tarn Hill","format":"2D","genre":"Drama""#] {

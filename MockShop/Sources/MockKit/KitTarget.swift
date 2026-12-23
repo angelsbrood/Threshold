@@ -87,7 +87,9 @@ extension KitSpec {
     /// no record, among what its pages state. What a person gives (a time's window, words, answers,
     /// a reference, an action) is read from the fact; what the site offers (a line's item and
     /// option, an item, a service) is the first the site offers whose record would hold every
-    /// expected fact about it. An item's fact on the site's calendar resolves on `calendar`: the
+    /// expected fact about it. A fact a page states is the named item's, or the only one's that
+    /// states it: two that do, and neither named, are refused, never settled by the site's order.
+    /// An item's fact on the site's calendar resolves on `calendar`: the
     /// scenario's day, for a fact expected by its date or its time of day.
     public func target(_ expected: [KitExpected], on calendar: KitCalendar) throws -> KitTarget {
         func refuse(_ text: String) -> KitWalk.Refusal { KitWalk.Refusal(description: text) }
@@ -97,9 +99,11 @@ extension KitSpec {
         var lines: [Int: [KitExpected]] = [:]
         var basket: [KitExpected] = []
         var times: [KitExpected] = []
-        var answers: [String: String] = [:]
+        var answered: [String: String] = [:]
 
         for fact in expected {
+            guard fact.item == nil || commitment.isEmpty else { throw refuse("\(fact.label) names an item, which only a fact a page states does") }
+            guard fact.relation != .any || answers(fact.label) else { throw refuse("\(fact.label) is any, which only a question's answer is") }
             if let group = fact.group, commitment.contains(where: { $0.group == .line }) {
                 lines[group, default: []].append(fact)
                 continue
@@ -127,18 +131,24 @@ extension KitSpec {
                 target.action = action.action
             case "answers"?:
                 guard let question else { throw refuse("no question is \(fact.label)") }
-                answers[question.id] = try answer(question, fact)
+                answered[question.id] = try answer(question, fact)
             case let source? where source.hasPrefix("answer:"):
                 guard let question = self.question(String(source.dropFirst("answer:".count))) else { throw refuse("no question answers \(fact.label)") }
-                answers[question.id] = try answer(question, fact)
+                answered[question.id] = try answer(question, fact)
             case .some:
                 offered.append(fact)
             case nil where commitment.isEmpty:
-                // A site that keeps no record: the fact its pages state, the first that holds.
-                let found: (item: KitItem, stated: KitItemFact)? = fact.group == nil ? items.lazy.compactMap { item in
+                // A site that keeps no record: the fact its pages state, on the item it names.
+                if let named = fact.item, item(named) == nil { throw refuse("the site has no item \(named)") }
+                let stating = fact.group != nil ? [] : items.filter { fact.item == nil || $0.id == fact.item }.compactMap { item in
                     item.facts?.first { $0.label == fact.label && fact.holds($0.value.on(calendar)) }.map { (item: item, stated: $0) }
-                }.first : nil
-                guard let found, let key = found.stated.key else { throw refuse("no page of the site's states \(fact.description)") }
+                }
+                guard let found = stating.first, let key = found.stated.key else {
+                    throw refuse(fact.item.map { "\($0)'s page doesn't state \(fact.description)" } ?? "no page of the site's states \(fact.description)")
+                }
+                guard stating.count == 1 else {
+                    throw refuse("the pages of \(stating.map(\.item.id).joined(separator: ", ")) all state \(fact.description): name the one that's asked about with \"item\"")
+                }
                 guard target.fact == nil else { throw refuse("the walk finds one fact a page states, not two") }
                 let item = found.item, value = found.stated.value.on(calendar)
                 target.item = item.id
@@ -148,7 +158,7 @@ extension KitSpec {
                 throw refuse("the site's record holds no \(fact.label)")
             }
         }
-        if !answers.isEmpty { target.answers = answers }
+        if !answered.isEmpty { target.answers = answered }
         if !times.isEmpty { target.window = KitWindow(times) }
 
         // A choice of items: each group's line, the first the site offers that holds it.
@@ -232,10 +242,23 @@ extension KitSpec {
         fact.values.first.map(KitExpected.words)
     }
 
-    /// What the walk answers `question` with for `fact`: its words, or for an amount the most
-    /// or least it may be.
+    /// Whether the site's record holds a question's answer under `label`.
+    func answers(_ label: String) -> Bool {
+        commitment.contains { $0.label == label && $0.from?.hasPrefix("answer:") == true }
+            || (commitment.contains { $0.from == "answers" } && questions.contains { $0.label == label })
+    }
+
+    /// What the walk answers `question` with for `fact`: its words; for an amount the most or the
+    /// least it may be; for a choice, the first of its choices the fact allows; what an answer the
+    /// ask doesn't decide (`any`) says to enter.
     func answer(_ question: KitQuestion, _ fact: KitExpected) throws -> String {
-        guard [.equal, .atMost, .atLeast].contains(fact.relation), let value = fact.values.first else {
+        if question.style == .choice, [.oneOf, .noneOf].contains(fact.relation) {
+            guard let choice = question.choices?.first(where: { fact.holds(.option($0)) }) else {
+                throw KitWalk.Refusal(description: "\(question.label) has no choice that's \(fact.description)")
+            }
+            return choice
+        }
+        guard [.equal, .atMost, .atLeast, .within, .oneOf, .any].contains(fact.relation), let value = fact.values.first else {
             throw KitWalk.Refusal(description: "the walk can't answer \(question.label) \(fact.relation.rawValue) a value")
         }
         if question.style == .money {
@@ -276,7 +299,7 @@ extension KitSpec {
             expected += window.facts
         }
         if let fact = target.fact, let stated = chosen.item?.fact(fact) {
-            expected.append(KitExpected(stated.label, .equal, [.held(stated.value.on(records.calendar))]))
+            expected.append(KitExpected(stated.label, .equal, [.held(stated.value.on(records.calendar))], item: target.item))
         }
         return expected
     }

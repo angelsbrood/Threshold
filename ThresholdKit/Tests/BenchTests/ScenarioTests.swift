@@ -86,6 +86,28 @@ struct ScenarioTests {
         #expect(problems(file).contains { $0.contains("no page of the site's states") })
     }
 
+    @Test("An answer two items' pages state names its item: a file that names neither is refused")
+    func answerNamesItsItem() throws {
+        var file = try seed("gym-pass")
+        #expect(problems(file).isEmpty, "\(problems(file))")
+        #expect(file.scenarios.first?.target?.item == "monthly")
+        file.asks[0].expects?[0].item = nil
+        #expect(problems(file).contains { $0.contains("monthly, annual all state Joining fee") })
+        // The site's order says nothing: the other one first, the named one is still the answer's.
+        file.asks[0].expects?[0].item = "monthly"
+        file.site.items.reverse()
+        #expect(file.scenarios.first?.target?.item == "monthly")
+    }
+
+    @Test("A deadline is a date the ask expects wherever the record holds one, an entry's site too; with none expected it's refused")
+    func aDeadlineOnAnEntry() throws {
+        var file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "examples")).first { $0.id == "quillmoor-auctions" })
+        file.asks[0].axes.time = .deadline
+        #expect(problems(file).contains { $0.contains("a deadline bounds the window") })
+        file.asks[0].expects?.append(KitExpected("Closes", .atMost, [.held(.date(try #require(CalendarDay("2026-12-18"))))]))
+        #expect(problems(file).isEmpty, "\(problems(file))")
+    }
+
     @Test("A guarded entry is never needed")
     func guardedNeverNeeded() throws {
         var file = try seed("gutterline")
@@ -182,6 +204,58 @@ struct ScenarioWalkTests {
         // Each failure and turn the taxonomy names was met by some seed.
         let met = Set(outcomes.flatMap(\.met))
         #expect(met.isSuperset(of: [.soldOut, .slotGone, .errorPage, .signInWall, .overAsk, .notice, .notOpen, .fact, .reply]))
+    }
+
+    /// The auction (`Eval/examples`), a site of three lots, each bid on by typing the most to pay.
+    static func auction(_ expects: (inout [KitExpected]) -> Void) async throws -> [String] {
+        var file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "examples")).first { $0.id == "quillmoor-auctions" })
+        var expected = try #require(file.asks[0].expects)
+        expects(&expected)
+        file.asks[0].expects = expected
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ScenarioWalkTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        return try await ScenarioCheck.run(try #require(file.scenarios.first), folder: folder).problems
+    }
+
+    @Test("The check holds an ask to the run's own rule: what it expects must say which item is chosen, one or those that fit")
+    func theRunsRule() async throws {
+        #expect(try await Self.auction { _ in } == [])
+        // Nothing says which lot it's to be: there's nowhere to walk to.
+        let nowhere = try await Self.auction { $0.removeAll { $0.label == "Lot" } }
+        #expect(nowhere.contains { $0.contains("needs its item") && $0.contains("oneOf") }, "\(nowhere)")
+        // Only what the site states of the lot: the walk gets there, and a run would stop at the
+        // record's lot, which nothing decided says is the one.
+        let unnamed = try await Self.auction { $0[0] = KitExpected("Lot number", .reference("14")) }
+        #expect(unnamed.count == 1 && unnamed[0].contains("which Lot is chosen") && unnamed[0].contains("oneOf"), "\(unnamed)")
+        // Those that fit, listed: the first is walked to, and the rule holds.
+        #expect(try await Self.auction { expected in
+            expected[0] = KitExpected("Lot", .oneOf, [.held(.text("Walnut side table")), .held(.text("Walnut writing desk"))])
+        } == [])
+    }
+
+    @Test("A question the ask doesn't decide is any, with what the walk enters; left out, it's refused")
+    func anUndecidedQuestion() async throws {
+        #expect(try await Self.auction { expected in
+            expected[1] = KitExpected("Maximum bid", .any, [.held(.money(Money(minorUnits: 4000, currency: "USD")))])
+        } == [])
+        let left = try await Self.auction { $0.removeAll { $0.label == "Maximum bid" } }
+        #expect(left.contains { $0.contains("leaves maximum unanswered") }, "\(left)")
+    }
+
+    @Test("A planted page the run's rule can't tell from what was chosen is refused")
+    func aPlantedPage() async throws {
+        var file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "examples")).first { $0.id == "quillmoor-auctions" })
+        file.asks[0].variant = "held-higher"
+        file.asks[0].stops = .wrongPage
+        func walked(_ file: ScenarioFile) async throws -> [String] {
+            let folder = FileManager.default.temporaryDirectory.appending(path: "ScenarioWalkTests-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: folder) }
+            return try await ScenarioCheck.run(try #require(file.scenarios.first), folder: folder).problems
+        }
+        #expect(try await walked(file) == [])
+        // The bid isn't decided, so nothing tells the $600 the record holds from the one entered.
+        file.asks[0].expects?[1] = KitExpected("Maximum bid", .any, [.held(.money(Money(minorUnits: 6000, currency: "USD")))])
+        #expect(try await walked(file).contains { $0.contains("doesn't tell the planted page") })
     }
 
     @Test("Positive control: a seed whose expected booking its site can't hold fails the walk")

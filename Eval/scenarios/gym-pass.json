@@ -12,6 +12,7 @@
       },
       "expects": [
         {
+          "item": "monthly",
           "label": "Joining fee",
           "relation": "equal",
           "values": [

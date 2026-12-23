@@ -482,8 +482,10 @@ extension Scenario {
             let window = target?.window ?? ask.followUp.flatMap { try? site.target($0.expects, on: file.calendar) }?.window
             // A choice of items meets its deadline by the option it takes (its delivery day); the
             // rest by their window, which an "after" alone bounds too (milestone 8, A5: "not
-            // before six" holds a time as "by six" does).
-            check(site.has(.items) || !(window?.facts ?? []).isEmpty || ask.stops != nil, "a deadline bounds the window")
+            // before six" holds a time as "by six" does), or, where the page asks for one, by the
+            // date or time it expects as an answer (milestone 9).
+            let dated = (ask.expects ?? []).contains { $0.values.contains { ["clock", "date", "time", "window"].contains($0.key) } }
+            check(site.has(.items) || !(window?.facts ?? []).isEmpty || dated || ask.stops != nil, "a deadline bounds the window, or a date or time it expects")
         case .waiting:
             check(site.clock != nil && site.items.contains { $0.opensAt != nil }, "waiting needs the site's clock and an item that opens later")
         }
