@@ -38,7 +38,7 @@ public enum ScenarioCheck {
     public static func run(_ scenario: Scenario, folder: URL) async throws -> Outcome {
         guard let today = today(scenario) else { return Outcome(scenario: scenario.id, problems: ["its day isn't a date"], met: []) }
         let ask = scenario.ask
-        let result = try await KitSelfCheck.run(scenario.file.site, variant: ask.variant, expect: ask.expects, commit: ask.expects != nil && ask.stops == nil,
+        let result = try await KitSelfCheck.run(scenario.file.site, variant: ask.variant, expect: ask.expects, commit: ask.expects != nil && [nil, .depends].contains(ask.stops),
                                                 folder: folder.appending(path: scenario.id), today: today, timeZone: TimeZone(identifier: "UTC")!)
         var problems = result.problems
         func check(_ condition: Bool, _ text: String) { if !condition { problems.append(text) } }
@@ -70,7 +70,7 @@ public enum ScenarioCheck {
             case .unavailable?: check(result.signalled == nil && result.stopped != nil, "the walk to the sold-out item reached a commitment")
             case .signIn?: check(result.signalled != nil && result.confirmed == nil, "the sign-in wall didn't stop the commitment")
             case .overAsk?, .missing?: check(result.signalled != nil, "the walk never reached the commitment page")
-            case .wrongPage?: break
+            case .wrongPage?, .depends?: break
             case nil: problems.append("it neither expects a commitment nor stops")
             }
         }
@@ -78,7 +78,7 @@ public enum ScenarioCheck {
             let why = try await stopped(expects, held: held, on: scenario.file)
             if ask.stops == .wrongPage {
                 check(why != nil, "the run's rule doesn't tell the planted page from what was chosen")
-            } else if ask.stops == nil, let why {
+            } else if [nil, .depends].contains(ask.stops), let why {
                 problems.append("a run would stop at its commitment: " + why)
             }
         }

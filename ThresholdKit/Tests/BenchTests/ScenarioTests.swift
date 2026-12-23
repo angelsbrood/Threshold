@@ -31,7 +31,9 @@ struct ScenarioTests {
         #expect(coverage.report.contains("Every axis value is covered at least once."))
         // An ask the household can't answer ends at the draw's question: counted apart, in no stratum's cell.
         let scenarios = try files().flatMap(\.scenarios)
-        let atQuestion = scenarios.filter { $0.ask.stops == .missing }
+        // So does one whose ask depends on something open, before its brief.
+        #expect(scenarios.contains { $0.ask.stops == .missing } && scenarios.contains { $0.ask.stops == .depends })
+        let atQuestion = scenarios.filter { $0.ask.stops == .missing || $0.ask.stops == .depends }
         #expect(!atQuestion.isEmpty && coverage.questionEnded == atQuestion.count && atQuestion.allSatisfy(\.endsAtQuestion))
         #expect(Coverage(scenarios.filter { !$0.endsAtQuestion }).counts[.stratum] == coverage.counts[.stratum])
         #expect(coverage.report.contains("question") && coverage.report.contains("out of the strata"))

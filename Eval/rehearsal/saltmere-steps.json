@@ -560,7 +560,8 @@
         "Brannoc"
       ],
       "id": "saltmere-steps-a3",
-      "needs": []
+      "needs": [],
+      "stops": "depends"
     },
     {
       "ask": "Just pay parking ticket PN-40718 for me",

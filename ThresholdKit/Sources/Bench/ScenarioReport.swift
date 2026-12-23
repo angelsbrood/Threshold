@@ -159,7 +159,7 @@ public enum ScenarioReport {
         lines.append("S1, success where a site is reached (the commitment made and the scenario's at the signal; the answer the label's; a stop by a decision): "
                      + Stats.describe(reaching.filter(\.success).count, reaching.count))
         if !question.isEmpty {
-            lines.append("ending at the question (what's missing asked, the task cancelled there; out of S1): \(question.filter(\.success).count)/\(question.count)")
+            lines.append("ending before the site (what's missing asked and the task cancelled there, or what to do depends on something open; out of S1): \(question.filter(\.success).count)/\(question.count)")
         }
         lines += asked(ran)
         if let j3 = ScenarioRightPages.line(ran) { lines.append(j3) }
@@ -405,6 +405,7 @@ extension ScenarioEnding {
         case .judged?: .judged
         case .formRefused?: .refused
         case .stepLimit?: .stepLimit
+        case .depends?: .depends
         default: .other
         }
     }

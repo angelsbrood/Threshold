@@ -57,6 +57,42 @@ struct AskSetTests {
         #expect(listed == ["missed", "anyway", "false", "other", "usual", "wrongly", "failed"])
     }
 
+    @Test("What an ask depends on is labelled for every ask of a site that commits on file, each beside its notes, and open exactly where its scenario stops for it")
+    func dependsLabels() throws {
+        let labels = try AskLabel.set(Data(contentsOf: Self.development.appending(path: "dev/ask-depends.json")))
+        let bare = Dictionary(uniqueKeysWithValues: labels.filter { $0.notes == nil }.map { ($0.ask, $0) })
+        for folder in ["scenarios", "dev/checkout/scenarios", "outlined", "originals", "rehearsal", "examples"] {
+            for scenario in try ScenarioFolder.load(Self.development.appending(path: folder), split: .dev).flatMap(\.scenarios) where scenario.file.site.review != nil {
+                let label = try #require(bare[scenario.ask.ask.trimmingCharacters(in: .whitespaces)], "\(scenario.id)")
+                #expect(label.depends == (scenario.ask.stops == .depends), "\(scenario.id)")
+            }
+        }
+        #expect(labels.allSatisfy { $0.depends != nil && $0.keeps == nil && $0.with == nil })
+        // Where a note settles it, the same ask is in the set both ways.
+        let settled = labels.filter { $0.apart == "its note settles it" }
+        #expect(settled.count == 4 && settled.allSatisfy { bare[$0.ask]?.depends == true && $0.depends == false && $0.notes?.count == 1 })
+    }
+
+    @Test("What an ask depends on is counted by its own line, those apart and those no run asks on theirs; one read wrongly either way, or not at all, is listed")
+    func dependsReport() {
+        func line(_ id: String, _ depends: Bool, open: Double?, apart: String? = nil, unread: Bool? = nil) -> AskLine {
+            var line = AskLine(AskLabel(id: id, ask: id, depends: depends, apart: apart, unread: unread))
+            line.open = open
+            return line
+        }
+        var failed = line("failed", true, open: nil)
+        failed.error = "TimedOut"
+        let lines = AskReport.lines([line("found", true, open: 0.9), line("missed", true, open: 0.5), failed, line("plain", false, open: 0.1), line("wrongly", false, open: 0.6),
+                                     line("near", false, open: 0.2, apart: "near-opposites"), line("aside", true, open: 0.9, unread: true)])
+        for expected in ["  on something open, read as open: 1 of 3", "  on nothing open, read as open: 1 of 2", "  on nothing open (near-opposites), read as open: 0 of 1",
+                         "  on something open (no run asks it), read as open: 1 of 1", "Every ask read wrongly (a name for unsaid left out), and every one that failed: 3"] {
+            #expect(lines.contains(expected), "\(expected)\n\(lines.joined(separator: "\n"))")
+        }
+        #expect(!lines.contains("Who picks:") && !lines.contains("Who it's with:"))
+        let listed = lines.drop { !$0.hasPrefix("Every ask") }.dropFirst().prefix { !$0.isEmpty }.compactMap { $0.split(separator: " ").first.map(String.init) }
+        #expect(listed == ["missed", "failed", "wrongly"])
+    }
+
     @Test("A set may label one question alone, as a list; an id or an ask twice is refused")
     func fresh() throws {
         let one = try AskLabel.set(Data(#"[{"id": "a", "ask": "Pick for me.", "keeps": false}, {"id": "b", "ask": "I'll decide.", "keeps": true}]"#.utf8))

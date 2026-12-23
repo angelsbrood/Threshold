@@ -21,6 +21,7 @@ struct AskReadingRunTests {
         struct Down: Error {}
         let name = "failing"
         func read(_ ask: String) async throws -> AskReading { throw Down() }
+        func depends(_ ask: String, notes: [String]) async throws -> Double { throw Down() }
     }
 
     /// A run of `ask` on a development scenario's site, or with none on the shop, its ask read by
@@ -87,10 +88,86 @@ struct AskReadingRunTests {
         #expect(!failed.passed && failed.brief == nil && failed.stop == .couldntStart && failed.steps == 0, "\(String(describing: failed.stop))")
         let answers = try await Self.run("What's my last bill?", on: "bill-answers", asks: Failing())
         #expect(answers.stop != .couldntStart && answers.counterparty == nil && answers.steps > 0, "\(answers.report.joined(separator: "\n"))")
-        let part = try await Self.run(AgentRunTests.task, on: nil, asks: Failing()) { $0.part = .researcher }
+        let part = try await Self.run(AgentRunTests.task, on: nil, asks: ScriptedAskReader(roles: [AgentRunTests.task])) { $0.part = .researcher }
         #expect(part.stop != .couldntStart && part.counterparty == nil && part.steps > 0, "\(part.report.joined(separator: "\n"))")
         // The whole task on the same shop is read.
         #expect(try await Self.run(AgentRunTests.task, on: nil, asks: Failing()).stop == .couldntStart)
+    }
+
+    /// What to do as `p` says, of what it's asked with; the ask itself reads as saying nothing.
+    final class Depending: AskReader, @unchecked Sendable {
+        struct Down: Error {}
+        let name = "depending"
+        /// Nil: the question fails.
+        let p: Double?
+        private(set) var asked: [(ask: String, notes: [String])] = []
+        init(_ p: Double?) { self.p = p }
+        func read(_ ask: String) async throws -> AskReading { AskReading(pick: 0, name: 0, role: 0, unsaid: 1) }
+        func depends(_ ask: String, notes: [String]) async throws -> Double {
+            asked.append((ask, notes))
+            guard let p else { throw Down() }
+            return p
+        }
+    }
+
+    @Test("Orchestrator: where what to do depends on something open, the run stops before a brief is written and a room opened, passed, with its own reason; at the line and under it goes on; and its line holds the score, never the ask's words")
+    func orchestratorStopsWhereItDepends() async throws {
+        let ask = "Rooms by the weir if they're zebra-striped, otherwise the mill"
+        for (p, stops) in [(0.51, true), (DependsSpec.line, false), (0.1, false)] {
+            let reader = Depending(p), out = FileManager.default.temporaryDirectory.appending(path: "threshold-depends-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: out) }
+            var rooms: [FakeRooms] = []
+            let record = try await Self.run(ask, asks: reader) { options in
+                options.out = out
+                options.rooms = { rooms.append(FakeRooms(settings: $0)); return rooms.last! }
+            }
+            let report = record.report.joined(separator: "\n")
+            #expect(reader.asked.map(\.ask) == [ask] && record.report.count { $0.contains("on something open") && !$0.contains("zebra") } == 1, "\(report)")
+            #expect(report.contains("what to do \(stops ? "depends" : "doesn't depend") on something open, by depending, p \(String(format: "%.2f", p))"), "\(report)")
+            #expect((record.stop == .depends) == stops && (record.brief == nil) == stops && (record.steps == 0) == stops, "\(String(describing: record.stop)) \(report)")
+            #expect((rooms.map(\.opened.count).reduce(0, +) == 0) == stops, "\(rooms.map(\.opened.count))")
+            if stops {
+                #expect(record.passed && record.decided.isEmpty && report.contains("PASS " + RunDepends.check) && report.contains("nothing was sent anywhere"), "\(report)")
+                let ending = try #require(RunEnding.read(out))
+                #expect(ending.state == .refused && ending.stop == .depends && ending.failures == 0)
+            }
+        }
+    }
+
+    @Test("Orchestrator: it's asked with the notes the brief's writer gets; not on a site that commits to nothing; in a split task's part too; and a question that fails stops the run")
+    func orchestratorAsksWhatItDependsOn() async throws {
+        /// Writes nothing down but what it was given.
+        struct Writer: DecidedWriter {
+            let name = "keeps its notes", kept: Kept
+            final class Kept: @unchecked Sendable { var notes: [[String]] = [] }
+            func decide(ask: String, notes: [String], today: Date, site: String?, commits: Bool, calendar: Calendar) async throws -> DecidedTask {
+                kept.notes.append(notes)
+                return DecidedTask(action: "book", facts: [])
+            }
+        }
+        let scenario = ScenarioRoomTests.scenario("linden-clinic-a1"), reader = Depending(0), kept = Writer.Kept()
+        _ = try await ScenarioRoomTests.run(scenario, facts: FactsLayer(decided: Writer(kept: kept), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), asks: reader))
+        #expect(reader.asked.map(\.notes) == kept.notes && kept.notes.count == 1 && !kept.notes[0].isEmpty, "\(reader.asked) \(kept.notes)")
+
+        let answers = Depending(1)
+        #expect(try await Self.run("What's my last bill?", on: "bill-answers", asks: answers).stop != .depends && answers.asked.isEmpty)
+        #expect(try await Self.run(AgentRunTests.task, on: nil, asks: Depending(1)) { $0.part = .researcher }.stop == .depends)
+        let failed = try await Self.run("Rooms by the weir", asks: Depending(nil))
+        #expect(!failed.passed && failed.brief == nil && failed.stop == .couldntStart && failed.steps == 0, "\(String(describing: failed.stop))")
+    }
+
+    @Test("Orchestrator: a scripted pass takes it from the scenario's data; the run stops there and is scored a success, and one that went on is not, though it made what the site settles it to",
+          arguments: ["gannetstep-a1", "gannetstep-a2", "corriemoss-physio-a2"])
+    func orchestratorRunsWhatDepends(_ id: String) async throws {
+        let scenario = ScenarioRoomTests.scenario(id)
+        #expect(scenario.ask.stops == .depends && scenario.ask.expects != nil)
+        var rooms: Int?
+        let ran = try await ScenarioRoomTests.run(scenario, opened: { rooms = $0 }, with: { $0.depends = { _ in true } })
+        #expect(ran.score.success && ran.ending == .depends && ran.unexpected.isEmpty && ran.record.brief == nil && rooms == 0, "\(ran.score.why ?? "")\n\(ran.report)")
+        let on = try await ScenarioRoomTests.run(scenario)
+        #expect(!on.score.success && on.score.why?.hasPrefix("what to do depends on something open, and it didn't stop there: ") == true, "\(on.score.why ?? "")")
+        // The scripted writer is handed the first's outcome, so it went on to the right commitment: still no success.
+        #expect(id != "gannetstep-a1" || on.ending == .completed)
     }
 }
 
@@ -100,7 +177,11 @@ extension RunJudgmentTests {
     func rowFourteenCountsTheReading() async throws {
         let out = try folder()
         let transport: LocalWire.Transport = { request in
-            (Data(#"{"model":"clef-oQ4e","answers":{"pick":{"type":"noul","noul":0.02},"with":{"type":"choice","choice":"name","confidence":0.9,"probabilities":{"name":0.9,"role":0.05,"unsaid":0.05}}}}"#.utf8),
+            let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+            if body.contains(DependsSpec.question) {
+                return (Data(#"{"model":"clef-oQ4e","answers":{"depends":{"type":"noul","noul":0.03}}}"#.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!)
+            }
+            return (Data(#"{"model":"clef-oQ4e","answers":{"pick":{"type":"noul","noul":0.02},"with":{"type":"choice","choice":"name","confidence":0.9,"probabilities":{"name":0.9,"role":0.05,"unsaid":0.05}}}}"#.utf8),
              HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!)
         }
         let models = OMLXModels()
@@ -108,14 +189,17 @@ extension RunJudgmentTests {
         let layer = LocalLayer(mode: .omlx, briefs: ScriptedBriefWriter(), judge: OMLXJudge(models: models, key: "k", wire: wire), wire: wire)
         let reading = try await RunReading.run(ask: Self.task, reader: OMLXAskReader(models: models, key: "k", wire: wire), wire: wire)
         #expect(reading.requests == 1 && reading.reading.counterparty == .name && !reading.reading.keepsThePick)
+        let depends = try await RunDepends.run(ask: Self.task, notes: ["[size] A 41."], reader: OMLXAskReader(models: models, key: "k", wire: wire), wire: wire)
+        #expect(depends.requests == 1 && depends.p == 0.03 && !depends.holds)
+        let both = reading.requests + depends.requests
         let judging = try RunJudgment(layer, brief: Brief(text: "Buy it.", count: 1), log: out.appending(path: "judgment.jsonl"))
         judging.close()
-        let boundary = Checks.localBoundary(judging.boundary(briefs: 0, read: reading.requests), handoff: nil)
+        let boundary = Checks.localBoundary(judging.boundary(briefs: 0, read: both), handoff: nil)
         #expect(boundary.passed, "\(boundary.violations)")
         let run = report(out)
-        judging.noteWire(run, briefs: 0, read: reading.requests)
-        #expect(run.report.joined().contains("oMLX: 1 request (the ask's reading, no brief"), "\(run.report)")
+        judging.noteWire(run, briefs: 0, read: both)
+        #expect(run.report.joined().contains("oMLX: 2 requests (the ask's 2 readings, no brief"), "\(run.report)")
         let dropped = Checks.localBoundary(judging.boundary(briefs: 0), handoff: nil)
-        #expect(!dropped.passed && dropped.violations.contains("the wire's log holds 1 sent request, against the 0 the layer made"), "\(dropped.violations)")
+        #expect(!dropped.passed && dropped.violations.contains("the wire's log holds 2 sent requests, against the 0 the layer made"), "\(dropped.violations)")
     }
 }

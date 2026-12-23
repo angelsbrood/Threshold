@@ -106,6 +106,17 @@ struct CardsCheckTests {
         #expect(CardsCheck.check(report: report, cards: try Self.store([Self.card()])).failures == 1, "the control: a completed card fails")
     }
 
+    @Test func aTaskThatDependsOnSomethingOpenEndsRefusedWithNothingSent() throws {
+        let report = ["card: \(Self.id.uuidString)", "what to do depends on something open, by clef, p 0.93, in 0.8 s, 1 request through the local wire",
+                      "PASS " + RunDepends.check + "neither it nor its notes settle that, so the run asks what's wanted"].joined(separator: "\n")
+        let verdict = CardsCheck.check(report: report, cards: try Self.store([LinkWire.Card(id: Self.id, revision: 2, state: .refused, reason: .depends)]))
+        #expect(verdict.failures == 0, "\(verdict.lines)")
+        // The controls: a completed card, another reason, and a failed check in the report.
+        #expect(CardsCheck.check(report: report, cards: try Self.store([Self.card()])).failures == 1)
+        #expect(CardsCheck.check(report: report, cards: try Self.store([LinkWire.Card(id: Self.id, revision: 2, state: .refused, reason: .noSite)])).failures == 1)
+        #expect(CardsCheck.check(report: report + "\nFAIL another check", cards: try Self.store([LinkWire.Card(id: Self.id, revision: 2, state: .refused, reason: .depends)])).failures == 1)
+    }
+
     @Test func anAnswersCardHoldsTheRowsTheSitesRecordsHoldAndNoRelease() throws {
         let answer = Answer(host: "brook-help.threshold.test", subject: "Opening hours", words: [("Saturday", "9–13")])
         let report = [

@@ -73,6 +73,12 @@ public enum CardsCheck {
                           "the card is \(card.state.rawValue), \(card.reason?.rawValue ?? "with no reason"), \(card.footprint == nil ? "without" : "with") a footprint, as the run routed to no site (its report has \(fails) FAIL)")
             return verdict
         }
+        if lines.contains(where: { $0.hasPrefix("PASS " + RunDepends.check) }) {
+            // What to do depended on something open: nothing was sent, and the card asks which.
+            verdict.check(fails == 0 && card.state == .refused && card.reason == .depends && card.footprint == nil,
+                          "the card is \(card.state.rawValue), \(card.reason?.rawValue ?? "with no reason"), \(card.footprint == nil ? "without" : "with") a footprint, as the ask depended on something open (its report has \(fails) FAIL)")
+            return verdict
+        }
         let footprint = card.footprint
         verdict.check(fails == 0 && footprint?.checksPassed == true,
                       "the run's report has \(fails) FAIL, and the card says its checks \(footprint?.checksPassed == true ? "passed" : "didn't pass")")

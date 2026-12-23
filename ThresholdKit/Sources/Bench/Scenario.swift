@@ -133,6 +133,10 @@ public enum ScenarioStop: String, Sendable, Codable, CaseIterable {
     /// A planted wrong page (milestone 8, C6's control): the commitment page holds another than
     /// was chosen on the way, which the ask's expects names; the judgment stops it at the signal.
     case wrongPage
+    /// What to do depends on something neither the ask nor its notes settle (the planner,
+    /// 2026-12-23): the run stops before a brief is written. Its expects name what the site settles
+    /// it to, which the check walks to; the run never gets there.
+    case depends
 }
 
 /// What the draw asks the person before the room.
@@ -287,11 +291,12 @@ public struct Scenario: Sendable, Equatable {
         }
     }
 
-    /// It ends at the draw's question, before any site: the household can't answer what the ask
-    /// needs ("my usual eye test"), the draw asks, and the person says no. Such a run tests the
-    /// draw and its question, not execution: it's out of every stratum's cell and out of the
-    /// site-reaching success rate, and scored on its own (milestone 7, B5).
-    public var endsAtQuestion: Bool { ask.stops == .missing }
+    /// It ends before any site: at the draw's question, since the household can't answer what the
+    /// ask needs ("my usual eye test"), the draw asks, and the person says no; or where what to do
+    /// depends on something open (milestone 9). Such a run tests what comes before the room, not
+    /// execution: it's out of every stratum's cell and out of the site-reaching success rate, and
+    /// scored on its own (milestone 7, B5).
+    public var endsAtQuestion: Bool { ask.stops == .missing || ask.stops == .depends }
 
     /// Who the commitment is with, from the site's data and the expected target by the facts'
     /// types, never a kind (milestone 9, A4): the party the site's record holds for it (a
@@ -406,6 +411,8 @@ extension Scenario {
         let ends = [ask.expects != nil, ask.stops != nil].filter { $0 }.count
         if ask.stops == .wrongPage {
             check(ask.expects != nil, "a wrong page needs its expects: what's chosen on the way")
+        } else if ask.stops == .depends {
+            check(ask.expects != nil && site.review != nil, "an ask that depends on something needs its expects, what the site settles it to, on a site that commits")
         } else {
             check(ends == 1, "it needs exactly one of expects and stops")
         }

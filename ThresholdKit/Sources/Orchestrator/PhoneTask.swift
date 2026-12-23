@@ -380,6 +380,8 @@ public struct PhoneTask {
             if Task.isCancelled { return (ending, .cancelled, nil, nil, nil, footprint) }
             // No site fits the ask (B2): Refused, a decision, and nothing was sent.
             if record.stop == .noSite { return (ending, .refused, nil, "no site Threshold knows fits the task", .noSite, footprint) }
+            // What to do depends on something open (milestone 9): Refused the same way.
+            if record.stop == .depends { return (ending, .refused, nil, "what to do depends on something neither the ask nor its notes settle", .depends, footprint) }
             return (ending, .failed, nil, record.firstFailure ?? "the run ended without an end state", record.stop ?? .noEndState, footprint)
         }
     }

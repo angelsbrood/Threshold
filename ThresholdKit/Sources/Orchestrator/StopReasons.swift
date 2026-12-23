@@ -4,6 +4,10 @@ import Handoff
 import Household
 
 extension StopReason {
+    /// Threshold turned the task down itself before anything was sent, a decision and no failure:
+    /// no site fits it, or what to do depends on something it can't weigh yet.
+    var turnedDown: Bool { [.noSite, .depends].contains(self) }
+
     /// Why a run stopped before its room, from the error that stopped it: a question or a
     /// release that went unanswered, was withdrawn or declined, a draw that failed its check,
     /// a brief refused, or `otherwise`, the step's own kind. Nil when the person cancelled.

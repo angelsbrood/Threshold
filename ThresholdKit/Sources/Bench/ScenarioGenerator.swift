@@ -292,7 +292,7 @@ public enum ScenarioGenerator {
                 throw GeneratorError.skin(["\(id): nothing to compose"])
             }
         }
-        if ask.stops != nil { ask.expects = nil }
+        if ask.stops != nil, ask.stops != .depends { ask.expects = nil }
         ask.variant = add(variant, to: &file.site)
         return ask
     }

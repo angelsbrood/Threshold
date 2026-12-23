@@ -45,6 +45,7 @@
       "id": "gannetstep-a1",
       "needs": [],
       "never": [],
+      "stops": "depends",
       "variant": "soldOut-41"
     },
     {
@@ -92,6 +93,7 @@
       "id": "gannetstep-a2",
       "needs": [],
       "never": [],
+      "stops": "depends",
       "variant": "soldOut-trail-boots"
     }
   ],

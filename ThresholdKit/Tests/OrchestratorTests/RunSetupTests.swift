@@ -69,6 +69,7 @@ struct RunSetupTests {
             let differing = Set(app.differing(from: bench))
             #expect(differing.isSubset(of: Self.apart.keys), "\(id): \(differing.subtracting(Self.apart.keys).sorted()) set apart, with no reason given")
             #expect(app.keepsThePick == nil && bench.keepsThePick == nil, "who picks is read from the ask alone, on both sides")
+            #expect(app.depends == nil && bench.depends == nil, "and what it depends on, from the ask and its notes")
             apart.formUnion(differing)
         }
         #expect(apart == Set(Self.apart.keys), "no reason kept for an option set alike: \(Set(Self.apart.keys).subtracting(apart).sorted())")
@@ -81,7 +82,7 @@ struct RunSetupTests {
         let changes: [(String, (inout Orchestrator.Options) -> Void)] = [
             ("contradictions", { $0.contradictions = false }), ("screenCatalog", { $0.screenCatalog = true }), ("maxSteps", { $0.maxSteps = 20 }),
             ("executorEffort", { $0.executorEffort = "medium" }), ("executorScreens", { $0.executorScreens = 3 }), ("overseeEvery", { $0.overseeEvery = 3 }),
-            ("outline", { $0.outline = OutlineOptions() }), ("keepsThePick", { $0.keepsThePick = { _ in true } }), ("healthHours", { $0.healthHours = true }),
+            ("outline", { $0.outline = OutlineOptions() }), ("keepsThePick", { $0.keepsThePick = { _ in true } }), ("depends", { $0.depends = { _ in true } }), ("healthHours", { $0.healthHours = true }),
             ("local", { $0.local = .omlx(key: "not-a-key") }), ("local", { $0.local = .scripted }), ("planning", { $0.planning = .claude }),
             ("shopDetails", { $0.shopDetails = true }), ("wholeContext", { $0.wholeContext = true }),
         ]

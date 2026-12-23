@@ -13,10 +13,12 @@ extension LocalCommand.Eval {
             abstract: "Read from every ask alone whether the person keeps the pick and how it says who it's with, once each.",
             discussion: """
                 Every development ask on file (Eval/dev/ask-readings.json, its labels fixed before any score), or with \
-                --asks the asks of a file: a JSON list of {id, ask, keeps, with}, with only the labels it has. Each is one \
-                request, the one a run sends before its room: Clef with --local omlx. The results hold ids, labels and \
-                scores, never an ask's words. The stand-in reads every ask as saying neither, so every kept pick and every \
-                role must be missed: the control. Never the sealed split.
+                --asks the asks of a file: a JSON list of {id, ask, keeps, with, depends, notes}, with only the labels it \
+                has. Whether what to do depends on something neither the ask nor its notes settle is a request of its own, \
+                asked where it's labelled (Eval/dev/ask-depends.json); the other two share one, asked where either is. Each \
+                is the request a run sends before its room: Clef with --local omlx. The results hold ids, labels and \
+                scores, never an ask's words. The stand-in reads every ask as saying none of it, so every kept pick, role \
+                and open thing must be missed: the control. Never the sealed split.
                 """
         )
         @OptionGroup var options: LocalCommand.Eval.Options
@@ -58,16 +60,21 @@ final class AsksEval: EvalReport {
         } else {
             reader = ScriptedAskReader()
         }
-        let configuration = Configuration(kind: "asks", local: local.rawValue, models: models, specHash: Self.specHash(AskSpec.words + [String(decoding: data, as: UTF8.self)]),
+        // The words of the questions it asks alone, so a set without the new label keeps its hash.
+        let words = (all.contains { $0.keeps != nil || $0.with != nil } ? AskSpec.words : []) + (all.contains { $0.depends != nil } ? DependsSpec.words : [])
+        let configuration = Configuration(kind: "asks", local: local.rawValue, models: models, specHash: Self.specHash(words + [String(decoding: data, as: UTF8.self)]),
                                           options: ["asks": "\(asks.lastPathComponent), \(all.count), \(Self.specHash([String(decoding: data, as: UTF8.self)]).prefix(12))",
-                                                    "words": String(Self.specHash(AskSpec.words).prefix(12)), "reader": reader.name])
+                                                    "words": String(Self.specHash(words).prefix(12)), "reader": reader.name])
         let header = try open(configuration, files: ["households"])
         let results = try ResultsLog<AskLine>(folder: out, header: header, resume: resuming, key: \.id)
         note("asks: \(all.count)" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
         for ask in all where !results.done.contains(ask.id) {
             var line = AskLine(ask)
             let started = ContinuousClock.now
-            do { line.reading = try await reader.read(ask.ask) } catch {
+            do {
+                if ask.keeps != nil || ask.with != nil { line.reading = try await reader.read(ask.ask) }
+                if ask.depends != nil { line.open = try await reader.depends(ask.ask, notes: ask.notes ?? []) }
+            } catch {
                 if let why = Self.stopped(error) { throw ValidationError("stopped at \(ask.id): \(why)") }
                 line.error = "\(type(of: error))"
             }
@@ -75,7 +82,7 @@ final class AsksEval: EvalReport {
             try results.append(line)
         }
         Self.describe(header).forEach(note)
-        note("words \(Self.specHash(AskSpec.words).prefix(12)); a reading: \(Self.spread(results.lines.map(\.seconds)))")
+        note("words \(Self.specHash(words).prefix(12)); a reading: \(Self.spread(results.lines.map(\.seconds)))")
         note("")
         AskReport.lines(results.lines).forEach(note)
         try writeReport()

@@ -179,6 +179,21 @@ struct PhoneTaskTests {
         try development.check(approvedBy: Self.iPhone())
     }
 
+    /// An ask that depends on something open ends Refused with its own reason, before a room is
+    /// made: a decision, never a failure (the planner, 2026-12-23).
+    @Test @MainActor func anAskThatDependsOnSomethingOpenIsRefusedNotFailed() async throws {
+        let out = FileManager.default.temporaryDirectory.appending(path: "phone-task-depends-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: out) }
+        let task = PhoneTask(queue: RunQueue(), room: Self.room, ledger: nil, servesTheLink: true, key: { "not-a-key" }, notice: { _ in }, error: { _ in })
+        var options = Self.options()
+        options.out = out
+        options.local = .scripted
+        options.depends = { _ in true }
+        options.rooms = { _ in Issue.record("a room was made"); return FakeRooms(settings: Self.room) }
+        let outcome = await task.run(options, authorizer: Self.iPhone())
+        #expect(outcome.ending.passed && outcome.state == .refused && outcome.reason == .depends, "\(outcome.ending.end) \(outcome.ending.firstFailure ?? "")")
+    }
+
     /// With the Claude switch on, the task starts only with the current milestone's budget, as every
     /// Claude seat does.
     @Test func theClaudeSwitchNeedsTheMilestonesBudget() throws {

@@ -33,8 +33,8 @@ public struct RunEnding: Codable, Equatable, Sendable {
 
     /// The ending of a run whose end is `end`, or that ended with none, stopped by `stop` or a
     /// step's failure. The states are the card's, as the phone's task gives them
-    /// (`PhoneTask.outcome`): a run the route stopped at no site is refused, a decision; any
-    /// other with no end failed.
+    /// (`PhoneTask.outcome`): a run turned down before anything was sent is refused, a decision
+    /// (`StopReason.turnedDown`); any other with no end failed.
     public init(card: UUID?, end: RunEnd?, stop: StopReason?, asExpected: Bool?, failures: Int = 0) {
         switch end {
         case .completed?: self.init(card: card, state: .completed, asExpected: asExpected, failures: failures)
@@ -42,7 +42,7 @@ public struct RunEnding: Codable, Equatable, Sendable {
         case let end?: self.init(card: card, state: end.card.state, stop: end.stop, asExpected: asExpected, failures: failures)
         case nil:
             let stop = stop ?? .providerFailed
-            self.init(card: card, state: stop == .noSite ? .refused : .failed, stop: stop, asExpected: asExpected, failures: failures)
+            self.init(card: card, state: stop.turnedDown ? .refused : .failed, stop: stop, asExpected: asExpected, failures: failures)
         }
     }
 

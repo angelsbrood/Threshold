@@ -78,6 +78,7 @@
       "id": "corriemoss-physio-a2",
       "needs": [],
       "never": [],
+      "stops": "depends",
       "variant": "corriemossFull"
     }
   ],

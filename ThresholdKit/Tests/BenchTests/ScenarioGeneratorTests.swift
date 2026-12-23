@@ -247,11 +247,11 @@ struct ScenarioGeneratorTests {
         #expect(coverage.thin(least: 3).isEmpty, "\(coverage.thin(least: 3))")
         #expect(scenarios.allSatisfy { $0.ask.ask.split(whereSeparator: \.isWhitespace).count <= ScenarioFile.askWords })
         // The asks ending at the draw's question, before any site, are set on purpose at the
-        // seeds' share (within two points), and are out of every stratum's cell.
+        // seeds' share (within two points), and are out of every stratum's cell, as are the few that
+        // depend on something open.
         let seeds = scenarios.filter { $0.file.source == "seed" }
-        let share = Double(coverage.questionEnded) / Double(scenarios.count)
-        let seedShare = Double(seeds.filter(\.endsAtQuestion).count) / Double(seeds.count)
-        #expect(abs(share - seedShare) <= 0.02, "\(coverage.questionEnded) of \(scenarios.count) end at the question; the seeds' share is \(seedShare)")
+        func atQuestion(_ some: [Scenario]) -> Double { Double(some.count { $0.ask.stops == .missing }) / Double(some.count) }
+        #expect(abs(atQuestion(scenarios) - atQuestion(seeds)) <= 0.02, "\(atQuestion(scenarios)) end at the question; the seeds' share is \(atQuestion(seeds))")
         let strata = (coverage.counts[.stratum] ?? [:]).values.flatMap(\.values).reduce(0, +)
         #expect(strata + coverage.questionEnded == scenarios.count)
         // No two asks say the same words on the same site.

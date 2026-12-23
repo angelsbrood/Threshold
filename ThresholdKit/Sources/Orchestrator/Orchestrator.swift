@@ -231,6 +231,11 @@ public enum Orchestrator {
         /// open. Nil, as in the app and the bench: the facts layer reads it from the ask alone
         /// (`AskReader`), and a run without one doesn't.
         public var keepsThePick: (@Sendable (String) async throws -> Bool)?
+        /// An answer in the place of the local layer's to whether what to do depends on something
+        /// neither the ask nor its notes settle (the planner, 2026-12-23): a scenario's own data, for
+        /// a pass with the stand-ins. Nil, as in the app and with a model: the facts layer reads it
+        /// (`AskReader.depends`), and a run without one doesn't.
+        public var depends: (@Sendable (String) async throws -> Bool)?
         /// The task's today: the draw's, and the booking site's week's. Nil for now.
         public var today: Date?
         /// A booking's entries drawn into the brief that disagree about the time of day are a
@@ -580,6 +585,33 @@ public enum Orchestrator {
                 return stopped(error, otherwise: .drawFailed)
             }
         }
+        // What the brief's writer gets beside the ask: the draw's notes, then the calendar's.
+        let writerNotes = (draw?.notes ?? []) + (grants?.notes ?? [])
+        // An ask that hangs on something neither it nor the notes settle, such as what the site shows
+        // (the planner, 2026-12-23): its writer would pick a branch unseen, and nothing after the brief
+        // reads the ask again. So the run stops here, before a brief is written, and the card asks
+        // which the person wants. A site that commits to nothing has nothing to get wrong.
+        if family.commits {
+            do {
+                var read: RunDepends?
+                if let given = options.depends {
+                    read = .given(try await given(options.task))
+                } else if let facts = layer?.facts {
+                    read = try await RunDepends.run(ask: options.task, notes: writerNotes, reader: facts.asks, wire: layer?.wire)
+                }
+                if let read {
+                    reading?.depends = read
+                    options.notes.append(read.line)
+                    if read.holds {
+                        record.report = read.stopped(out: out, opening: opening(options))
+                        record.stop = .depends
+                        record.passed = true
+                        record.total = started.duration(to: .now)
+                        return endedEarly()
+                    }
+                }
+            } catch { return stopped(error, otherwise: .couldntStart) }
+        }
         // The brief before anything else, so a brief the run can't use stops it before any room
         // or shop starts, and nothing reaches the provider (milestone 4, item 3).
         // The buyer starts on the pick's own page (A5).
@@ -605,7 +637,7 @@ public enum Orchestrator {
                 // offers, and each note's vault entry, for the facts' sources. On an outlined site
                 // the brief stays by code, and the decided facts are written all the same, for the
                 // rule at the signal (invariant 13, the planner 2026-12-17).
-                let notes = (draw?.notes ?? []) + (grants?.notes ?? [])
+                let notes = writerNotes
                 let entries = draw.map { $0.draw.noteEntries($0.compartment) } ?? []
                 // A run given no book, as an eval's whole run, reads its family's own site the same way
                 // (the planner, 2026-12-23: 80 of the bench's briefs had been written without one), so

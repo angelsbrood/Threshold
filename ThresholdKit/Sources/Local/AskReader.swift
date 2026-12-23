@@ -50,6 +50,42 @@ public struct AskReading: Sendable, Equatable, Codable {
 public protocol AskReader: Sendable {
     var name: String { get }
     func read(_ ask: String) async throws -> AskReading
+    /// The probability that whether to do what `ask` says, or which thing to do, depends on
+    /// something that neither it nor `notes`, the brief writer's, settle (`DependsSpec`).
+    func depends(_ ask: String, notes: [String]) async throws -> Double
+}
+
+/// The question whether an ask hangs on something still open ("if it's under a hundred, otherwise
+/// the other one"; the planner, 2026-12-23). A brief's writer would settle it before the site was
+/// read, and nothing after the brief reads the ask again: turn r approved a payment that way. The
+/// words name no trade, no kind of site and none of an ask's words; a request of its own, so the
+/// reader's other two questions keep theirs.
+public enum DependsSpec {
+    /// The probability above which the ask depends on something open.
+    public static let line = 0.5
+
+    public static let instructions = """
+        A person asks their assistant to do something for them. The assistant has the ask and the notes with it, and hasn't \
+        looked anything up yet. Answer from what they say, never from what's likely.
+        """
+    public static let question = "Does whether to do it, or which thing to do, depend on something that neither the ask nor the notes settle?"
+    public static let yes = """
+        Yes: the ask says to do it only if something is so, or to do one thing if it's so and another if it isn't, and \
+        neither the ask nor the notes say whether it is.
+        """
+    public static let no = """
+        No: one thing is wanted, whatever the assistant finds. A limit, a preference, a way to choose among several, \
+        something the person says is so already, or an answer to give if asked doesn't make it depend on anything. Nor does \
+        an ask that only wants something found out, or a condition the notes settle.
+        """
+
+    /// The ask, and the notes as the brief's writer has them.
+    public static func prompt(_ ask: String, notes: [String]) -> String {
+        (["Ask: \(ask)", notes.isEmpty ? "Notes: none" : "Notes:"] + notes.enumerated().map { "\($0.offset + 1). \($0.element)" }).joined(separator: "\n")
+    }
+
+    /// Every word the request carries but the ask and the notes, and the line.
+    public static let words = [instructions, question, yes, no, "\(line)"]
 }
 
 /// The reader's words. They name no trade, no kind of site and none of an ask's words.
@@ -122,22 +158,35 @@ public struct OMLXAskReader: AskReader {
         func way(_ counterparty: AskReading.Counterparty) throws -> Double { try with.value(Double.self, forProperty: counterparty.rawValue) }
         return AskReading(pick: try content.value(GeneratedContent.self, forProperty: "pick").value(Double.self, forProperty: "yes"), name: try way(.name), role: try way(.role), unsaid: try way(.unsaid))
     }
+
+    public func depends(_ ask: String, notes: [String]) async throws -> Double {
+        let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Ask", properties: [
+            .init(name: "depends", description: DependsSpec.question, schema: .probability(named: "depends_on", whenTrue: DependsSpec.yes, whenFalse: DependsSpec.no)),
+        ]), dependencies: [])
+        let session = LanguageModelSession(model: clef, instructions: DependsSpec.instructions)
+        let content = try await session.respond(to: DependsSpec.prompt(ask, notes: notes), schema: schema).content
+        return try content.value(GeneratedContent.self, forProperty: "depends").value(Double.self, forProperty: "yes")
+    }
 }
 
-/// The stand-in, no model: the asks it's told keep the pick or name someone by a role. Told none,
-/// it reads every ask as saying neither.
+/// The stand-in, no model: the asks it's told keep the pick, name someone by a role or depend on
+/// something open. Told none, it reads every ask as saying none of it.
 public struct ScriptedAskReader: AskReader {
     public let name = "the stand-in (the asks it's told)"
     private let kept: Set<String>
     private let roles: Set<String>
+    private let depending: Set<String>
 
-    public init(kept: Set<String> = [], roles: Set<String> = []) {
+    public init(kept: Set<String> = [], roles: Set<String> = [], depending: Set<String> = []) {
         self.kept = kept
         self.roles = roles
+        self.depending = depending
     }
 
     public func read(_ ask: String) async throws -> AskReading {
         let role = roles.contains(ask)
         return AskReading(pick: kept.contains(ask) ? 1 : 0, name: 0, role: role ? 1 : 0, unsaid: role ? 0 : 1)
     }
+
+    public func depends(_ ask: String, notes: [String]) async throws -> Double { depending.contains(ask) ? 1 : 0 }
 }

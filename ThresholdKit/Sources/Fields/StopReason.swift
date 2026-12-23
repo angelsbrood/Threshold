@@ -22,6 +22,10 @@ public enum StopReason: String, Sendable, Codable, CaseIterable {
     /// No site Threshold knows fits the ask (milestone 8, B2): the local layer routed it to
     /// none, so nothing was sent anywhere. A phone from before it reads `other`.
     case noSite = "no-site"
+    /// What to do depends on something Threshold can't weigh before it has read the site (the
+    /// planner, 2026-12-23), so it asks for what the person wants instead of settling it unseen.
+    /// Nothing was sent anywhere. A phone from before it reads `other`.
+    case depends
     /// The local layer's brief didn't pass its check, so the provider was told nothing.
     case briefRefused = "brief-refused"
     /// The local layer couldn't write the brief: its writer failed (milestone 8, A4). Before, it

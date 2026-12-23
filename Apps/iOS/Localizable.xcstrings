@@ -1285,6 +1285,9 @@
     "This choice timed out, and the task stopped." : {
       "comment" : "The choice sheet, past its expiry."
     },
+    "This depends on something Threshold can't check yet, so nothing was sent. Ask again and say which you want." : {
+      "comment" : "A card's line: the ask says to do one thing or another, or to do it only if something is so, and neither the ask nor the person's notes say which it is."
+    },
     "This device can't scan the pairing code." : {
       "comment" : "The pairing sheet on a device without a camera, under \"No camera to scan with\"."
     },
