@@ -182,6 +182,9 @@ public final class RunOutline {
         if let handlers = screen.handlers {
             let fired = handlers.fired.map { "\($0.kind.rawValue) (\($0.elements) elements, by \($0.source), the site learns it \($0.disclosure.rawValue))" }
             run.note("outline: the handlers fired \(fired.count) time\(fired.count == 1 ? "" : "s")" + (fired.isEmpty ? "" : ": " + fired.joined(separator: "; ")))
+            if handlers.namedOwnBox {
+                run.note("outline: the site's own box of words has a word off the list in its label, so the picture calls it by Threshold's name for it and the agent writes there")
+            }
             if !handlers.menusLeft.isEmpty {
                 let count = handlers.menusLeft.count, menus = Set(handlers.menusLeft.map { $0.joined(separator: ", ") }).sorted()
                 run.note("outline: \(count) group\(count == 1 ? "" : "s") of links in listed words alone, that no record of the site's names, left to the agent as menus (counted once a page): "

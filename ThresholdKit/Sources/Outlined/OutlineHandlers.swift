@@ -286,7 +286,9 @@ public final class OutlineHandlers {
         /// The label of the site's own box of words, as its data writes it, in a run outlined only
         /// because its ask keeps the pick (milestone 9, C3; the planner, 2026-12-23): what goes in
         /// it is the agent's to write, before the commitment, as on that site without an outline.
-        /// Nil in every other run, where a box of words is Threshold's to fill.
+        /// Where the agent can't read the label, the outline calls the box by a name of
+        /// Threshold's (`ownBoxName`). Nil in every other run, where a box of words is
+        /// Threshold's to fill.
         public var ownBox: String?
         /// Told once of each field the handoff fills after the release's Face ID: a note, an
         /// attachment, or a detail with its autocomplete token (milestone 8, C6). Its kind alone:
@@ -332,6 +334,8 @@ public final class OutlineHandlers {
     /// one group, each of listed words alone, that no record of the site's names. The report counts
     /// them and gives those words, so a choice that only looks like a menu shows.
     public private(set) var menusLeft: [[String]] = []
+    /// Whether the site's own box of words was shown under Threshold's name for it.
+    public private(set) var namedOwnBox = false
 
     public init(list: WordList, signInOrigin: String?, deciders: Deciders) {
         self.list = list
@@ -362,6 +366,31 @@ public final class OutlineHandlers {
     func readable(_ text: String) -> Bool {
         let tokens = list.tokens(text)
         return !tokens.isEmpty && !tokens.contains(.unlisted)
+    }
+
+    /// What the outline calls the site's own box of words when its label holds a word the agent
+    /// can't be shown (milestone 9, C3; the planner, 2026-12-23): a word of Threshold's own list,
+    /// the same whatever the site, so a new site needs no code here.
+    static let ownBoxName = "Message"
+
+    /// The site's own box of words (`Deciders.ownBox`), if the page has it: the page's only box of
+    /// words, under the label the site's data writes, and not one that asks for a personal detail
+    /// or a code by its token.
+    func ownBox(in elements: [PageElement]) -> Int? {
+        guard let label = deciders.ownBox else { return nil }
+        let boxes = elements.indices.filter { elements[$0].structure.control == "textarea" }
+        guard boxes.count == 1, elements[boxes[0]].text == label, Self.field(elements[boxes[0]].structure) == nil else { return nil }
+        return boxes[0]
+    }
+
+    /// The page to outline: the site's own box of words under Threshold's name for it, where the
+    /// agent can't read its label. The label itself stays on Threshold's side, as the page's words do.
+    private func naming(_ page: PageRead) -> PageRead {
+        guard let index = ownBox(in: page.elements), !readable(page.elements[index].text) else { return page }
+        var named = page
+        named.elements[index].text = Self.ownBoxName
+        namedOwnBox = true
+        return named
     }
 
     /// Each handler's structure on the page, each element in one at most, or the stop that ends
@@ -397,9 +426,8 @@ public final class OutlineHandlers {
 
         // Words the site needs from the person, an attachment and their details: decided in the
         // handoff, after the release's Face ID. The site's own box of words is left to the agent
-        // where the run says so (`ownBox`): alone on its page, and only under a label it can read.
-        let boxes = fields.filter { elements[$0].structure.control == "textarea" }
-        let agents = deciders.ownBox.flatMap { label in boxes.count == 1 && elements[boxes[0]].text == label && readable(label) ? boxes[0] : nil }
+        // where the run says so (`ownBox`).
+        let agents = ownBox(in: elements)
         for index in fields where !taken.contains(index) && index != agents {
             let structure = elements[index].structure
             if structure.control == "textarea" { take(.note, [index]) }
@@ -481,7 +509,7 @@ public final class OutlineHandlers {
         }
 
         // Fail closed: a required field the agent can't read, that no handler fills.
-        let unfilled = fields.filter { !taken.contains($0) && elements[$0].structure.required && !readable(elements[$0].text) }
+        let unfilled = fields.filter { !taken.contains($0) && $0 != agents && elements[$0].structure.required && !readable(elements[$0].text) }
         if !unfilled.isEmpty {
             throw Stop(description: "outlineUnfilled: \(unfilled.count) required field\(unfilled.count == 1 ? "" : "s") the agent can't read and no handler fills")
         }
@@ -523,7 +551,7 @@ public final class OutlineHandlers {
         if page.path != lastPath { (pages, lastPath) = (pages + 1, page.path) }
         visited.insert(page.path)
         let found = try find(page)
-        guard !found.isEmpty || !checkedValues.isEmpty else { return page }
+        guard !found.isEmpty || !checkedValues.isEmpty else { return naming(page) }
         var changed = false
         var signedIn = false
         var marks: [Int: PageElement.Handling] = [:]
@@ -727,7 +755,7 @@ public final class OutlineHandlers {
             marked = again
         }
         for (index, mark) in marks where marked.elements.indices.contains(index) { marked.elements[index].handled = mark }
-        return marked
+        return naming(marked)
     }
 
     /// Lone links (milestone 9, C3; the planner's (i), 2026-12-17): each a group of one for the

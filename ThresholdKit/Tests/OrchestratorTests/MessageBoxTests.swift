@@ -43,9 +43,15 @@ struct MessageBoxTests {
         return (record, report, phone)
     }
 
-    @Test("Orchestrator: a message to one of several people, picked on the phone, is written by the agent in the site's own box, and the run completes")
-    func messageAfterThePick() async throws {
-        let (record, report, phone) = try await Self.run(Self.messenger())
+    /// The rehearsal's label: "Quernmoor" is on no list, so the outline couldn't show it and the run
+    /// ended with no signal (the planner, 2026-12-23).
+    @Test("Orchestrator: a message to one of several people, picked on the phone, is written by the agent in the site's own box, and the run completes, whatever words the box's label has",
+          arguments: ["Message", "What Quernmoor should pass on"])
+    func messageAfterThePick(_ label: String) async throws {
+        let (record, report, phone) = try await Self.run(Self.messenger { spec in
+            spec.pages[try #require(spec.pages.firstIndex { if case .message = $0 { true } else { false } })] = .message(label: label)
+        })
+        #expect(report.contains("the picture calls it by Threshold's name for it") == (label != "Message"))
         #expect(phone.answers.count == 1, "who it goes to is asked once, on the phone")
         guard case .completed? = record.endState else { Issue.record("\(String(describing: record.endState))\n\(report)"); return }
         #expect(AgentRunTests.unexpected(report).isEmpty, "\(AgentRunTests.unexpected(report))")

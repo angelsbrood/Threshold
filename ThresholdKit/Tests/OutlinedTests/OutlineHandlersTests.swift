@@ -191,6 +191,7 @@ struct OutlineHandlersTests {
         func focus(_ element: Int) async throws {
             calls.append("focus \(element)")
             focused = element
+            for index in page.elements.indices { page.elements[index].focused = index == element }
         }
         func insert(_ text: String) async throws {
             calls.append("insert")
