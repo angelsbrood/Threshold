@@ -225,14 +225,15 @@ struct FillerTests {
         #expect(none.requests.map(\.notHeld) == [[]])
     }
 
-    /// So do the places of the chosen facts nobody decided (milestone 9, C3), for the sheet's marks.
+    /// So do the places of the chosen facts nobody decided (milestone 9, C3), and of who a note names (B2), for the sheet's marks.
     @Test func theRequestCarriesWhatNobodyDecided() async throws {
         let recording = Recording(), none = Recording()
         let log = try HandoffLog(url: FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl"))
-        let marking = Filler(endpoint: Self.endpoint, commitment: .shirt, fulfilment: FieldCheck.fulfilment, undecided: [1], authorizer: recording, log: log, now: { Self.clock })
+        let marking = Filler(endpoint: Self.endpoint, commitment: .shirt, fulfilment: FieldCheck.fulfilment, undecided: [1], noted: [0], authorizer: recording, log: log, now: { Self.clock })
         _ = try await marking.run(shop())
         _ = try await filler(none).0.run(shop())
         #expect(recording.requests.map(\.undecided) == [[1]] && none.requests.map(\.undecided) == [[]])
+        #expect(recording.requests.map(\.noted) == [[0]] && none.requests.map(\.noted) == [[]])
     }
 
     @Test func theLocalFrameComesOnceTheFormIsCheckedAndBeforeTheSubmit() async throws {

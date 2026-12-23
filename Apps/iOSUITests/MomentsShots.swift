@@ -326,6 +326,21 @@ final class MomentsShots: XCTestCase {
         shoot("27-release-by-role-row", app)
     }
 
+    /// The same where a note of the person's names them: the mark says so, beside one for the time
+    /// nobody decided, in the site's order.
+    func test27ReleaseNoted() {
+        let app = launch(.linked, extra: household)
+        toRelease("Make a booking with my usual dentist, you decide when, question, checkout", in: app)
+        XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
+        for (id, label, mark) in [("release.undecided.0", "When", "chosen for you"), ("release.noted.0", "Where", "Your note")] {
+            let row = app.descendants(matching: .any).matching(identifier: id).firstMatch
+            XCTAssert(reveal(row, in: app, seconds: 30) && row.label.hasPrefix(label) && row.label.contains(mark), "\(label): its value and its mark")
+        }
+        let lines = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'release.line.'"))
+        XCTAssert(lines.count > 0 && !lines.allElementsBoundByIndex.contains { $0.label.contains("Where") || $0.label.contains("When") }, "the written lines leave both out")
+        shoot("27-release-noted-row", app)
+    }
+
     /// The same in a basket of two lines: each marked fact under its own item's name.
     func test27ReleaseUndecidedLines() {
         let app = launch(.linked, extra: household)

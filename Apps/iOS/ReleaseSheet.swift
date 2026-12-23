@@ -89,12 +89,16 @@ final class ReleaseReview: Identifiable {
     private var wordingKey: PhoneWording.Key { PhoneWording.Key(id: id, moment: .approve) }
     /// What the written lines are asked for, and what the Simulator's checks hold them to.
     var wordingRequest: WordingRequest {
-        PhoneWording.request(.approve, site: site, action: ask.commitment.action, facts: ask.commitment.facts.enumerated().filter { !undecided.contains($0.offset) }.map(\.element))
+        PhoneWording.request(.approve, site: site, action: ask.commitment.action, facts: ask.commitment.facts.enumerated().filter { !(undecided + noted).contains($0.offset) }.map(\.element))
     }
 
     /// The places of the commitment's chosen facts nobody decided (milestone 9, C3): each has a row
     /// of its own with the mark, so the written lines leave it out.
     var undecided: [Int] { ask.undecided ?? [] }
+
+    /// Who it's with, where the ask gave only a role and a note of the person's names them (B2): a
+    /// row of its own too, marked as from the note.
+    var noted: [Int] { ask.noted ?? [] }
 
     /// The site's address: the endpoint's host, without its scheme (decided 2026-12-09: a page's
     /// own title is the site's claim).
@@ -335,8 +339,8 @@ struct ReleaseSheet: View {
                 }
                 if let words = review.words {
                     if !words.lines.isEmpty { WordedLines(lines: words.lines, hidden: review.hidesLines, id: "release.line") }
-                    if !review.undecided.isEmpty {
-                        UndecidedRows(commitment: review.ask.commitment, places: review.undecided, hidden: review.hidesLines)
+                    if !review.undecided.isEmpty || !review.noted.isEmpty {
+                        MarkedRows(commitment: review.ask.commitment, undecided: review.undecided, noted: review.noted, hidden: review.hidesLines)
                     }
                     if let notHeld = review.ask.notHeld, !notHeld.isEmpty {
                         NotHeldRows(facts: notHeld)
@@ -680,19 +684,21 @@ struct WordedLines: View {
     }
 }
 
-/// The commitment's chosen facts nobody decided (milestone 9, C3), after its written lines and left
-/// out of them: each as its label above what was chosen, by code and never by the on-device model,
-/// and under them that it was chosen for the person. The release's signature covers which they are.
+/// The commitment's chosen facts nobody decided (milestone 9, C3), and who it's with where only a
+/// note of the person's says (B2), after its written lines and left out of them, in the site's
+/// order: each as its label above its value, by code and never by the on-device model, and under
+/// them who decided it. The release's signature covers which they are.
 /// In a commitment of several lines (a basket), a fact of one is under that line's own first words.
-struct UndecidedRows: View {
+struct MarkedRows: View {
     @Environment(\.scenePhase) private var phase
     let commitment: Commitment
-    let places: [Int]
+    let undecided: [Int]
+    let noted: [Int]
     let hidden: Bool
 
     var body: some View {
         Section {
-            ForEach(Array(places.enumerated()), id: \.offset) { row, place in
+            ForEach((undecided + noted).sorted(), id: \.self) { place in
                 let fact = commitment.facts[place]
                 VStack(alignment: .leading, spacing: 2) {
                     if hidden, phase != .active {
@@ -703,13 +709,15 @@ struct UndecidedRows: View {
                             .foregroundStyle(.secondary)
                         Text(verbatim: Rendering().value(fact))
                     }
-                    Text("chosen for you", comment: "Under a row of the release sheet: something the person's agent chose where nothing the person said or wrote decides it, so they approve knowing it.")
+                    (noted.contains(place)
+                        ? Text("Your note", comment: "Under a row of the release sheet: who the task is with, where the person said only what they are to them, such as \"my dentist\", and one of their own notes gives this name.")
+                        : Text("chosen for you", comment: "Under a row of the release sheet: something the person's agent chose where nothing the person said or wrote decides it, so they approve knowing it."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("release.undecided.\(row)")
+                .accessibilityIdentifier(undecided.firstIndex(of: place).map { "release.undecided.\($0)" } ?? "release.noted.\(noted.firstIndex(of: place) ?? 0)")
             }
         }
     }

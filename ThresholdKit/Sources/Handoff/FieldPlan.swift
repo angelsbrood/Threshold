@@ -138,9 +138,9 @@ public struct FieldPlan: Sendable, Equatable {
     public var canSubmit: Bool { blocking.isEmpty }
 
     public func request(endpoint: String, commitment: Commitment? = nil, approvalOnly: Bool = false, notHeld: [DecidedFact] = [],
-                        undecided: [Int] = []) -> AuthorizationRequest {
+                        undecided: [Int] = [], noted: [Int] = []) -> AuthorizationRequest {
         AuthorizationRequest(endpoint: endpoint, fields: fields, commitment: commitment, approvalOnly: approvalOnly, notHeld: notHeld,
-                             undecided: undecided)
+                             undecided: undecided, noted: noted)
     }
 }
 

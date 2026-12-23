@@ -257,9 +257,12 @@ final class RunJudgment {
     /// the rule held: the handoff carries them to the phone's sheet, which marks each. Empty without
     /// the rule, before the signal, and at a site whose record Threshold doesn't hold.
     private(set) var undecided: [Int] = []
-    /// Finds them, from the rule's pairs, the decided facts and what the site holds: set where the
+    /// Who the commitment is with, where the ask gave only a role and a note of the person's names
+    /// them (B2): carried and marked in the same way, as theirs.
+    private(set) var noted: [Int] = []
+    /// Finds both, from the rule's pairs, the decided facts and what the site holds: set where the
     /// site's own record says what else it offered.
-    var findsUndecided: (@MainActor ([RuleCheck.Pair], [DecidedFact], [Fact]) -> [Int])?
+    var findsMarks: (@MainActor ([RuleCheck.Pair], [DecidedFact], [Fact]) -> (undecided: [Int], noted: [Int]))?
     /// What the site's own record offers in the place of each held fact (`SiteAnswers.offers`), for
     /// the rule's exact offer: set where Threshold holds the record.
     var readsOffers: (@MainActor ([Fact]) -> [[Fact.Value]])?
@@ -504,7 +507,7 @@ final class RunJudgment {
                                                       picks: rule!.picks(), picked: rule!.picked(held), notes: rule!.notes, pairer: counted)
                 ruled = check
                 notHeld = rule!.notHeld(check)
-                if check.holds { undecided = findsUndecided?(check.pairs, rule!.decided, held) ?? [] }
+                if check.holds, let marks = findsMarks?(check.pairs, rule!.decided, held) { (undecided, noted) = marks }
                 decision = check.holds ? .goOn
                     : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: rule!.failed(check)))
             } catch {
@@ -528,6 +531,7 @@ final class RunJudgment {
             decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: Self.pickedOnPhone))
         }
         if let ruled {
+            func labels(_ places: [Int]) -> String { places.compactMap { place in signal.map { "\"\($0.commitment.facts[place].label)\"" } }.joined(separator: ", ") }
             run.note("     the rule at the signal: \(ruled.pairs.count) decided, \(ruled.pairs.filter { $0.held != nil }.count) paired with one of the commitment's \(signal?.commitment.facts.count ?? 0) facts, "
                      + "\(ruled.pairs.filter { $0.outcome == .holds }.count) met"
                      + (ruled.pairs.contains(where: \.carried) ? ", \(ruled.pairs.filter { $0.carried && $0.held == nil }.count) carried and not checked" : "")
@@ -535,8 +539,8 @@ final class RunJudgment {
                          + (ruled.excused.map { ", \($0.count) of them about what the person picked" } ?? "") + " ("
                          + marked.map { index in "\"\(rule.flatMap { $0.decided.indices.contains(index) ? $0.decided[index].label : nil } ?? "")\"" }.joined(separator: ", ") + ")" } ?? "") + "; "
                      + (ruled.failure.map(RunRule.said) ?? "it holds")
-                     + (undecided.isEmpty ? "" : "; chosen with nothing deciding it, marked on the sheet: "
-                         + undecided.compactMap { place in signal.map { "\"\($0.commitment.facts[place].label)\"" } }.joined(separator: ", "))
+                     + (undecided.isEmpty ? "" : "; chosen with nothing deciding it, marked on the sheet: \(labels(undecided))")
+                     + (noted.isEmpty ? "" : "; named by a note, marked on the sheet as the person's: \(labels(noted))")
                      + (rule.map { $0.leftOut > 0 ? "; \($0.leftOut) more, on a text's words, the rule doesn't check" : "" } ?? ""))
             if let rule, case let untold = rule.untold(ruled).sorted(), !untold.isEmpty {
                 run.note("     said to tell which one is right, and not on the site's page, so on the phone's sheet: "

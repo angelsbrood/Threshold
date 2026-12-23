@@ -281,15 +281,53 @@ struct UndecidedTests {
         #expect(lists > 30 && alone > 60 && nobody > 60, "\(lists) list people or places, \(alone) are one, \(nobody) name nobody")
     }
 
-    @Test("A role's name is settled by the person's pick or by their own words when they are that name, never by the judgment that a role fits it, a note, or another party's name")
+    /// The facts whose mark says a note names them, by label, with `decided` each paired with the
+    /// fact of its label.
+    static func noted(_ held: [Fact], _ decided: [DecidedFact], picked: Set<Int> = [], _ spec: KitSpec) -> [String] {
+        let pairs = decided.enumerated().map { index, fact -> RuleCheck.Pair in
+            let place = held.firstIndex { $0.label == fact.label }, outcome = place.map { Rule.check(fact, against: held[$0].value) }
+            return RuleCheck.Pair(decided: index, held: place, outcome: outcome, same: outcome == .textDiffers ? 0.9 : nil, needed: true, excludes: fact.relation == .noneOf)
+        }
+        return Undecided.noted(in: held, pairs: pairs, decided: decided, picked: picked, spec: spec).map { held[$0].label }
+    }
+
+    @Test("A role's name is settled by the person's pick or by their own words when they are that name; by a note that gives it, once on the site, with a mark that says so; never by the judgment that a role fits it, or by another party's name")
     func settledByRole() throws {
         let (held, site, _) = try Self.appointment("ferncroft-dental", at: "12:00")
         let label = "Where", place = try #require(held.firstIndex { $0.label == label })
-        func marks(_ decided: [DecidedFact], picked: Set<Int> = []) -> Bool { Self.marked(held, decided, picked: picked, byRole: true, site).contains(label) }
+        // A fact has one mark: whatever a note settles isn't marked as nobody's.
+        func marks(_ decided: [DecidedFact], picked: Set<Int> = []) -> Bool {
+            let marked = Self.marked(held, decided, picked: picked, byRole: true, site).contains(label)
+            #expect(!(marked && Self.noted(held, decided, picked: picked, site.spec).contains(label)))
+            return marked
+        }
         #expect(marks([]) && !marks([], picked: [place]))
         #expect(marks([Self.ask(label, .equal, .held(.party("my dentist")))]), "judged to fit, and a stranger would be too")
         #expect(!marks([Self.ask(label, .equal, .held(held[place].value))]))
-        #expect(marks([Self.ask(label, .equal, .held(held[place].value), source: .entry(UUID()))]))
+        let note = Self.ask(label, .equal, .held(held[place].value), source: .entry(UUID())), role = Self.ask(label, .equal, .held(.party("my dentist")))
+        #expect(!marks([note]) && !marks([role, note]))
+        #expect(Self.noted(held, [note], site.spec) == [label] && Self.noted(held, [role, note], site.spec) == [label])
+        #expect(Self.noted(held, [role], site.spec) == [] && Self.noted(held, [], site.spec) == [])
+        #expect(Self.noted(held, [note], picked: [place], site.spec) == [], "the person picked them on the phone")
+        #expect(Self.noted(held, [note, Self.ask(label, .equal, .held(held[place].value))], site.spec) == [], "their own words name them too")
+        // A note in other words, one that rules them out, and a name the site has twice.
+        for value in [Fact.Value.party("Ferncroft"), .party("Ferncraft Dental")] {
+            let other = Self.ask(label, .equal, .held(value), source: .entry(UUID()))
+            #expect(marks([other]) && Self.noted(held, [other], site.spec) == [])
+        }
+        #expect(Self.noted(held, [Self.ask(label, .noneOf, .held(held[place].value), source: .entry(UUID()))], site.spec) == [])
+        // Ruling out somebody else names nobody. Written as one of the site's options, the rule
+        // tells the two apart by code and the pair holds; as a name, it leaves that to the judgment.
+        for (value, outcome) in [(Fact.Value.option("Ferncraft Dental"), Rule.Outcome.holds), (.party("Ferncraft Dental"), .textDiffers)] {
+            for source in [DecidedFact.Source.ask, .entry(UUID())] {
+                let ruled = Self.ask(label, .noneOf, .held(value), source: source)
+                #expect(Rule.check(ruled, against: held[place].value) == outcome)
+                #expect(marks([ruled]) && Self.noted(held, [ruled], site.spec) == [])
+            }
+        }
+        var twice = site.spec
+        twice.items[1].name = twice.items[0].name
+        #expect(Self.noted(held, [note], twice) == [])
         #expect(marks([Self.ask(label, .equal, .held(held[place].value), source: .routed)]))
         #expect(marks([Self.ask(label, .noneOf, .held(.party("Ferncraft Dental")))]), "ruling another out names nobody")
         #expect(marks([Self.ask("Service", .equal, .held(held[0].value))]))

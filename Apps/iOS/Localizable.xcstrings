@@ -1,9 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "chosen for you" : {
-      "comment" : "Under a row of the release sheet: something the person's agent chose where nothing the person said or wrote decides it, so they approve knowing it."
-    },
     "“%@”" : {
       "comment" : "A note the task used, in its own words.\nThe task's words, quoted."
     },
@@ -349,6 +346,9 @@
     },
     "Choose which note to follow, then send." : {
       "comment" : "After Send is tapped too early: notes that disagree have no answer."
+    },
+    "chosen for you" : {
+      "comment" : "Under a row of the release sheet: something the person's agent chose where nothing the person said or wrote decides it, so they approve knowing it."
     },
     "Circumstance" : {
       "comment" : "A kind of vault entry: something about the person's situation."
@@ -1716,7 +1716,7 @@
       "comment" : "The grant sheet, after nothing matched."
     },
     "Your note" : {
-      "comment" : "A mark on an answer: one of the person's own notes points to it."
+      "comment" : "A mark on an answer: one of the person's own notes points to it.\nUnder a row of the release sheet: who the task is with, where the person said only what they are to them, such as \"my dentist\", and one of their own notes gives this name."
     },
     "Your note and headache summary went to %@ with Face ID." : {
       "comment" : "A task's detail: a visit's release, with the note and the journal's summary. The variable is the clinic's name."

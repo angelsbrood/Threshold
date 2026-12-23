@@ -25,9 +25,9 @@ struct PhoneAuthorizerTests {
     nonisolated static func ask(_ fields: [AutofillField], request: UUID = UUID(), endpoint: String = endpoint,
                                 profile: UUID = SyntheticProfile.id, label: String = SyntheticProfile.label,
                                 fromDefault: [AutofillField] = [], commitment: Commitment = .shirt,
-                                notHeld: [DecidedFact] = [], undecided: [Int] = []) -> LinkWire.AuthorizationAsk {
+                                notHeld: [DecidedFact] = [], undecided: [Int] = [], noted: [Int] = []) -> LinkWire.AuthorizationAsk {
         LinkWire.AuthorizationAsk(request: request, task: UUID(), endpoint: endpoint, fields: fields.sorted(), profile: profile, label: label,
-                                  fromDefault: fromDefault.sorted(), commitment: commitment, notHeld: notHeld, undecided: undecided, nonce: Data((0..<32).map { _ in UInt8.random(in: 0...255) }), expires: .distantFuture)
+                                  fromDefault: fromDefault.sorted(), commitment: commitment, notHeld: notHeld, undecided: undecided, noted: noted, nonce: Data((0..<32).map { _ in UInt8.random(in: 0...255) }), expires: .distantFuture)
     }
 
     /// The phone's answer to `ask`: `released`'s values (the ask's fields by default), from
@@ -46,7 +46,8 @@ struct PhoneAuthorizerTests {
                                      fields: ask.fields, fromDefault: fromDefault, approvedAt: signedAt)
             : ReleaseProof.message(request: ask.request, profile: signedProfile ?? profile, nonce: ask.nonce, endpoint: ask.endpoint,
                                    fields: ask.fields, fromDefault: fromDefault, commitment: signedOrder ?? ask.commitment,
-                                   notHeld: unshown ? [] : ask.notHeld ?? [], undecided: unshown ? [] : ask.undecided ?? [], approvedAt: signedAt)
+                                   notHeld: unshown ? [] : ask.notHeld ?? [], undecided: unshown ? [] : ask.undecided ?? [],
+                                   noted: unshown ? [] : ask.noted ?? [], approvedAt: signedAt)
         return LinkDesk.Answer(ask: ask, profile: profile, fromDefault: fromDefault, approvedAt: approvedAt,
                                signature: (try? key.signature(for: message).derRepresentation) ?? Data(),
                                values: (released ?? ask.fields).compactMap { field in SyntheticProfile.values[field].map { .init(field: field, value: $0) } })
@@ -66,6 +67,8 @@ struct PhoneAuthorizerTests {
         let notHeld = Mutex<[[DecidedFact]]>([])
         /// The places of what nobody decided, as each ask was made with.
         let undecided = Mutex<[[Int]]>([])
+        /// The places of who a note names, as each ask was made with.
+        let noted = Mutex<[[Int]]>([])
         let cleared = Mutex<[(UUID, Duration)]>([])
     }
 
@@ -74,10 +77,11 @@ struct PhoneAuthorizerTests {
     func authorizer(answerable: [AutofillField] = [.name, .email], choice: ReleaseChoice? = nil, releaseKey: Data = key.publicKey.x963Representation,
                     _ result: @escaping @Sendable () throws -> LinkDesk.Answer) -> (PhoneAuthorizer, Asks) {
         let asks = Asks()
-        let authorizer = PhoneAuthorizer(releaseKey: releaseKey, ask: { _, _, choice, fromDefault, order, notHeld, undecided in
+        let authorizer = PhoneAuthorizer(releaseKey: releaseKey, ask: { _, _, choice, fromDefault, order, notHeld, undecided, noted in
             asks.count.withLock { $0 += 1 }
             asks.notHeld.withLock { $0.append(notHeld) }
             asks.undecided.withLock { $0.append(undecided) }
+            asks.noted.withLock { $0.append(noted) }
             asks.made.withLock { $0.append((choice, fromDefault)) }
             asks.orders.withLock { $0.append(order) }
             return try result()
@@ -178,6 +182,34 @@ struct PhoneAuthorizerTests {
         #expect(try await plain.authorize(Self.request).authorization.undecided == nil)
     }
 
+    /// Who a note of the person's names (B2) goes the same way, apart from what nobody decided: a
+    /// phone that didn't show the mark is refused, and so is an ask that dropped it or turned it
+    /// into the other one; a fact marked both ways is never asked.
+    @Test func whoANoteNamesIsAskedAndSigned() async throws {
+        func request(_ undecided: [Int], _ noted: [Int]) -> AuthorizationRequest {
+            AuthorizationRequest(endpoint: Self.endpoint, fields: [.name], commitment: .shirt, undecided: undecided, noted: noted)
+        }
+        let ask = Self.ask([.name], undecided: [1], noted: [0])
+        let (authorizer, asks) = authorizer { Self.answer(ask) }
+        let release = try await authorizer.authorize(request([1], [0]))
+        #expect(asks.noted.withLock { $0 } == [[0]] && asks.undecided.withLock { $0 } == [[1]])
+        #expect(release.authorization.noted == [0] && authorizer.asked.map(\.noted) == [[0]])
+        let kept = try JSONDecoder().decode(Footprint.Release.self, from: JSONEncoder().encode(Footprint.Release(release.authorization)))
+        #expect(kept.noted == [0] && kept.undecided == [1])
+        let (unshown, _) = self.authorizer { Self.answer(ask, unshown: true) }
+        await #expect(throws: AuthorizationError.unverified("its signature isn't the paired release key's over this ask")) { try await unshown.authorize(request([1], [0])) }
+        for (undecided, noted) in [([1], []), ([0, 1], [])] as [([Int], [Int])] {
+            let (other, _) = self.authorizer { Self.answer(Self.ask([.name], undecided: undecided, noted: noted)) }
+            await #expect(throws: AuthorizationError.unverified("the ask it answers isn't this request")) { try await other.authorize(request([1], [0])) }
+        }
+        let (never, unasked) = self.authorizer { Self.answer(ask) }
+        await #expect(throws: AuthorizationError.noCommitment) { try await never.authorize(request([1], [1])) }
+        #expect(unasked.count.withLock { $0 } == 0)
+        // The control: none asked, none recorded.
+        let (plain, _) = self.authorizer { Self.answer(Self.ask([.name])) }
+        #expect(try await plain.authorize(Self.request).authorization.noted == nil)
+    }
+
     /// Rule 7 (milestone 6, item 5): what the card says the shop got is what the phone signed,
     /// part for part, so the message the card's release block makes is the signed one, byte for byte.
     @Test func theFootprintsReleaseIsTheSignedOne() async throws {
@@ -256,7 +288,7 @@ struct PhoneAuthorizerTests {
 
     @Test func itNeverAsksWithNoProfileChosen() async throws {
         let asks = Asks()
-        let authorizer = PhoneAuthorizer(releaseKey: Self.key.publicKey.x963Representation, ask: { _, _, _, _, _, _, _ in
+        let authorizer = PhoneAuthorizer(releaseKey: Self.key.publicKey.x963Representation, ask: { _, _, _, _, _, _, _, _ in
             asks.count.withLock { $0 += 1 }
             return Self.answer([.name])
         }, cleared: { _, _ in })

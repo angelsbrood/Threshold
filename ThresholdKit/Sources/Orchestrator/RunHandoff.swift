@@ -48,6 +48,8 @@ struct RunHandoff {
     /// The places of the commitment's chosen facts nobody decided (`RunJudgment.undecided`): the
     /// phone's sheet marks each, and the release signs them.
     let undecided: [Int]
+    /// The places a note of the person's decided (`RunJudgment.noted`): marked as theirs, and signed.
+    let noted: [Int]
     /// Whether the handoff takes a local frame: only where the screen shows the page, and only
     /// on a site whose page is filled with something. A message's is filled with nothing, so its
     /// screen doesn't change and text recognition has nothing to look for.
@@ -67,10 +69,11 @@ struct RunHandoff {
 
     init(run: RoomCheck, room: any RunRoom, seals: [any AgentSeal], checkout: CheckoutWatch, signal: ThresholdSignal?, endpoint: GroundEndpoint, claudes: [ClaudeProvider],
          authorizer: any Authorizer, options: Options, textRecognition: Task<Duration, Never>, notHeld: [DecidedFact] = [],
-         undecided: [Int] = []) throws {
+         undecided: [Int] = [], noted: [Int] = []) throws {
         self.run = run
         self.notHeld = notHeld
         self.undecided = undecided
+        self.noted = noted
         self.room = room
         self.seals = seals
         self.checkout = checkout
@@ -171,7 +174,7 @@ struct RunHandoff {
         // only where the screen shows the page, and something is filled in.
         var frame: (@MainActor ([AutofillField]) async throws -> LocalFrames)?
         if takesLocalFrame { frame = { @MainActor fields in try await localFrame(fields, browser) } }
-        let filler = Filler(endpoint: endpoint.origin, commitment: commitment, fulfilment: endpoint.family.fills, notHeld: notHeld, undecided: undecided, authorizer: witness, log: log,
+        let filler = Filler(endpoint: endpoint.origin, commitment: commitment, fulfilment: endpoint.family.fills, notHeld: notHeld, undecided: undecided, noted: noted, authorizer: witness, log: log,
                             hold: { [endpoint] in endpoint.hold(session: session) ?? Commitment(facts: []) },
                             localFrame: frame)
         switch try await filler.run(browser) {

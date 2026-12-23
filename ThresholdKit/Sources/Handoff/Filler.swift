@@ -223,6 +223,8 @@ public final class Filler {
     /// The places of the commitment's chosen facts nobody decided (milestone 9, C3): the ask marks
     /// each, and the release signs them.
     public let undecided: [Int]
+    /// The places a note of the person's decided, marked as theirs and signed in the same way (B2).
+    public let noted: [Int]
     private let authorizer: any Authorizer
     private let log: HandoffLog
     private let answerTimeout: Duration
@@ -250,6 +252,7 @@ public final class Filler {
         fulfilment: Set<AutofillField>,
         notHeld: [DecidedFact] = [],
         undecided: [Int] = [],
+        noted: [Int] = [],
         authorizer: any Authorizer,
         log: HandoffLog,
         answerTimeout: Duration = .seconds(30),
@@ -262,6 +265,7 @@ public final class Filler {
         self.fulfilment = fulfilment
         self.notHeld = notHeld
         self.undecided = undecided
+        self.noted = noted
         self.authorizer = authorizer
         self.log = log
         self.answerTimeout = answerTimeout
@@ -407,7 +411,7 @@ public final class Filler {
         let content = contentControls(form)
         do {
             return try await authorizer.withRelease(plan.request(endpoint: endpoint, commitment: Self.making(commitment, content.map(\.kind)), approvalOnly: fulfilment.isEmpty,
-                                                                 notHeld: notHeld, undecided: undecided)) { release in
+                                                                 notHeld: notHeld, undecided: undecided, noted: noted)) { release in
                 self.release = release
                 var approved = entry(.authorization)
                 approved.fields = release.authorization.fields

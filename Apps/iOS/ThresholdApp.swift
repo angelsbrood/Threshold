@@ -488,7 +488,8 @@ enum AuthSim {
         func letters(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
         // What was chosen for the person (C3) is on rows of its own under the lines: each its
         // label and value, with the mark.
-        let marked = review.undecided.flatMap { [commitment.facts[$0].label, Rendering().value(commitment.facts[$0]), String(localized: "chosen for you")] }
+        func rows(_ places: [Int], _ mark: String) -> [String] { places.flatMap { [commitment.facts[$0].label, Rendering().value(commitment.facts[$0]), mark] } }
+        let marked = rows(review.undecided, String(localized: "chosen for you")) + rows(review.noted, String(localized: "Your note"))
         let shown = [words.title] + words.lines + marked
         // Each line as shown, or but for OCR's look-alike glyphs (ScreenRead: a capital I and a
         // small l, the digit 0 and the letter O), each such line named with its class.

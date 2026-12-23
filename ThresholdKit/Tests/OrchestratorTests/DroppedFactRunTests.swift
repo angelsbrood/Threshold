@@ -1,6 +1,7 @@
 import Fields
 import Foundation
 import Handoff
+import Household
 import Link
 import Local
 import MockKit
@@ -26,8 +27,9 @@ struct DroppedFactRunTests {
     final class Noting: Authorizer {
         let stub = StubAuthorizer()
         var notHeld: [[DecidedFact]] = []
-        /// The facts each request marks as chosen with nothing deciding them, by label.
-        var undecided: [[String]] = []
+        /// The facts each request marks as chosen with nothing deciding them, by label, and those
+        /// it marks as named by a note.
+        var undecided: [[String]] = [], noted: [[String]] = []
         var answerable: Set<AutofillField> { stub.answerable }
         var asked: [Authorization.Asked] { stub.asked }
         var releaseKey: Data? { stub.releaseKey }
@@ -35,6 +37,7 @@ struct DroppedFactRunTests {
         func authorize(_ request: AuthorizationRequest) async throws -> Release {
             notHeld.append(request.notHeld)
             undecided.append(request.undecided.compactMap { request.commitment?.facts[$0].label })
+            noted.append(request.noted.compactMap { request.commitment?.facts[$0].label })
             return try await stub.authorize(request)
         }
     }
@@ -135,23 +138,39 @@ struct DroppedFactRunTests {
         func named(_ decided: [DecidedFact], items: [String]) async throws -> [[Double]] { decided.map { _ in items.map { _ in 1 / Double(items.count) } + [0] } }
     }
 
-    @Test("Orchestrator: a dentist the ask names only by what they are to the person is marked in the approval, the stranger of nearly the same name as well as the right one; read any other way, they aren't")
+    /// The synthetic household with one note more, a plain preference that says who the dentist is.
+    struct WithADentist: ContextSource {
+        let answering: Answering
+        func compartment() async throws -> Compartment {
+            var compartment = try await answering.compartment()
+            compartment.entries.append(Compartment.Entry(id: UUID(), text: "My dentist is Ferncroft Dental.", kind: .preference, sensitive: false, written: .distantPast, profile: nil))
+            return compartment
+        }
+        func ask(_ question: DrawQuestion) async throws -> DrawAnswer { try await answering.ask(question) }
+        func show(_ line: DrawLine) async { await answering.show(line) }
+    }
+
+    @Test("Orchestrator: a dentist the ask names only by what they are to the person is marked in the approval, the stranger of nearly the same name as well as the right one; read any other way, they aren't; one a note names is marked as from the note")
     func orchestratorMarksWhoARoleNames() async throws {
         let file = try RunOfferedTests.clinic("ferncroft-dental")
         let task = "Can you book me a check-up at my dentist?"
         let written = [WrittenFact(label: "Service", relation: .equal, type: .text, value: "check-up"), WrittenFact(label: "Where", relation: .equal, type: .party, value: "my dentist")]
-        for (item, asks) in [(0, ScriptedAskReader(roles: [task])), (1, ScriptedAskReader(roles: [task])), (1, ScriptedAskReader())] {
+        let named = WrittenFact(label: "Where", relation: .equal, type: .party, value: "Ferncroft Dental"), household = WithADentist(answering: try Answering())
+        for (item, asks, note) in [(0, ScriptedAskReader(roles: [task]), false), (1, ScriptedAskReader(roles: [task]), false), (1, ScriptedAskReader(), false), (0, ScriptedAskReader(roles: [task]), true), (0, ScriptedAskReader(), true)] {
             let dentist = file.site.items[item]
             let target = KitTarget(item: dentist.id, service: dentist.services?.first?.id)
             let family = try GroundFamily.kit(file.site, expect: file.site.expected(target, on: file.calendar), on: file.calendar), noting = Noting()
             let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: noting) { options in
                 (options.ground, options.family, options.task) = (Ground.standard.adding(family), family.name, task)
                 options.today = file.calendar.today
-                options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "book a check-up", facts: written)]), needs: ScriptedFactNeeds(),
+                if note { options.context = household }
+                options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "book a check-up", facts: written + (note ? [named] : []))]), needs: ScriptedFactNeeds(),
                                            pairer: Trusting(), asks: asks)
             }
             defer { try? FileManager.default.removeItem(at: out) }
-            let marked = record.counterparty == .role
+            let marked = record.counterparty == .role && !note, noted = record.counterparty == .role && note
+            #expect(noting.noted == [noted ? ["Where"] : []], "\(noting.noted)")
+            #expect(report.contains("named by a note, marked on the sheet as the person's: \"Where\"") == noted)
             #expect(noting.undecided == [marked ? ["When", "Where"] : ["When"]], "\(dentist.name): \(noting.undecided)")
             #expect(report.contains(marked ? "marked on the sheet: \"When\", \"Where\"" : "marked on the sheet: \"When\"") && report.contains("sheet: \"When\", ") == marked, "the report names it by label")
             guard case .completed? = record.endState else { Issue.record("\(String(describing: record.endState))\n\(report)"); continue }

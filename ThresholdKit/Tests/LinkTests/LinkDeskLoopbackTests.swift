@@ -129,11 +129,12 @@ final class FakeMac: Sendable {
                     return
                 }
                 let released = try await run.ask(endpoint: Desks.endpoint, fields: PushTests.DemoFields.asked, choice: choice, fromDefault: fromDefault,
-                                                  commitment: .shirt)
+                                                  commitment: .shirt, undecided: [1], noted: [0])
                 func verified(_ commitment: Commitment) -> Bool {
                     ReleaseProof.verify(signature: released.signature, releaseKey: key.publicKey.x963Representation, request: released.ask.request,
                                         profile: released.profile, nonce: released.ask.nonce, endpoint: released.ask.endpoint,
-                                        fields: released.ask.fields, fromDefault: released.fromDefault, commitment: commitment, approvedAt: released.approvedAt)
+                                        fields: released.ask.fields, fromDefault: released.fromDefault, commitment: commitment,
+                                        undecided: [1], noted: [0], approvedAt: released.approvedAt)
                 }
                 let another = Commitment.shirt("L")
                 outcomes.add("released \(released.values.count) from \(released.profile == studio ? "Studio" : "another"), \(released.fromDefault.count) from the default, verified: \(verified(released.ask.commitment)), over another commitment: \(verified(another))")
@@ -160,10 +161,12 @@ final class FakeMac: Sendable {
         #expect(ask.profile == studio && ask.label == "Studio")
         #expect(ask.fromDefault == [.ccCSC, .ccExp, .ccName, .ccNumber, .email])
         #expect(ask.commitment == .shirt, "the phone receives the order the Mac asked about")
+        #expect(ask.undecided == [1] && ask.noted == [0], "and what the sheet marks: what nobody decided, and who a note names")
         #expect(try #require(household.choice(studio)).admits(ask.fields, fromDefault: ask.fromDefault), "the phone's check of the split")
         let approvedAt = Date(timeIntervalSince1970: 1_800_000_000)
         let message = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
-                                           fromDefault: ask.fromDefault, commitment: ask.commitment, approvedAt: approvedAt)
+                                           fromDefault: ask.fromDefault, commitment: ask.commitment,
+                                           undecided: ask.undecided ?? [], noted: ask.noted ?? [], approvedAt: approvedAt)
         let values = ask.fields.compactMap { field in
             (ask.fromDefault.contains(field) ? SyntheticProfile.values : SyntheticHousehold.studioValues)[field].map { LinkWire.ReleasedValue(field: field, value: $0) }
         }

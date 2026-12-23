@@ -955,8 +955,10 @@ public enum Orchestrator {
                 // record, whatever kind of site it is, and never what the person picked on the phone. An
                 // ask that says who it's with only by a role has that name marked too (B2).
                 if let kit = endpoint.kit {
-                    judgment?.findsUndecided = { [showtimes, byRole = record.counterparty == .role] pairs, decided, held in
-                        Undecided.places(in: held, pairs: pairs, decided: decided, picked: showtimes?.pickedFacts(in: held) ?? [], byRole: byRole, spec: kit.spec, calendar: kit.calendar)
+                    judgment?.findsMarks = { [showtimes, byRole = record.counterparty == .role] pairs, decided, held in
+                        let picked = showtimes?.pickedFacts(in: held) ?? []
+                        return (Undecided.places(in: held, pairs: pairs, decided: decided, picked: picked, byRole: byRole, spec: kit.spec, calendar: kit.calendar),
+                                byRole ? Undecided.noted(in: held, pairs: pairs, decided: decided, picked: picked, spec: kit.spec) : [])
                     }
                 }
                 // On a site that commits to nothing, the page it stops on is held to what was asked
@@ -1251,7 +1253,7 @@ public enum Orchestrator {
                         outline?.close()
                         let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: checkout, signal: atSignal, endpoint: endpoint,
                                                      claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition,
-                                                     notHeld: judgment?.notHeld ?? [], undecided: judgment?.undecided ?? [])
+                                                     notHeld: judgment?.notHeld ?? [], undecided: judgment?.undecided ?? [], noted: judgment?.noted ?? [])
                         handoff = started
                         // The lines the judge was told on the outline, screened against the release
                         // as it's approved (C6): none of its values may be in them.
@@ -1552,9 +1554,8 @@ public struct RunRecord {
     /// person ("my plumber"), or not at all. Read by the facts layer from the ask alone, before the
     /// room; nil when it wasn't (no facts layer, a site that commits to nothing, a split task's
     /// part). By a role, the phone's sheet marks whoever the commitment is with (`Undecided`), but
-    /// for one the person picked. Still to come: the question on a site that lists several, and a
-    /// note whose whole name is one the site's records hold, exactly once, settling it with a mark
-    /// of its own (the planner, 2026-12-23).
+    /// for one the person picked, as theirs when one of their notes gives that name. Still to come:
+    /// the question on a site that lists several (the planner, 2026-12-23).
     public var counterparty: AskReading.Counterparty?
     /// On a site that commits to nothing, how each page the run stopped on was read to answer what
     /// was asked (milestone 9, B4), in order: a second after the loop went back. Empty on any other.

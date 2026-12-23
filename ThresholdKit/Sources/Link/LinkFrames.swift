@@ -203,12 +203,18 @@ extension LinkWire {
         /// release's signature covers them. Nil for none, and then not sent, as `notHeld` is; a
         /// phone that doesn't read it signs without them, and the Mac refuses its release.
         public var undecided: [Int]?
+        /// Who the commitment is with, by their place among its facts, where the ask said that only
+        /// by a role and a note of the person's names them (B2): the sheet marks it as theirs, and
+        /// the release's signature covers it. Nil for none, and then not sent, as `undecided` is.
+        public var noted: [Int]?
 
         /// Whether the phone can show all of it: its commitment, with each mark on a fact it holds.
-        public var isShowable: Bool { commitment.isShowable && commitment.canMark(undecided ?? []) }
+        public var isShowable: Bool { commitment.isShowable && commitment.canMark(undecided ?? [], noted: noted ?? []) }
 
         public init(request: UUID, task: UUID, endpoint: String, fields: [AutofillField], profile: UUID, label: String,
-                    fromDefault: [AutofillField], commitment: Commitment, notHeld: [DecidedFact] = [], undecided: [Int] = [], nonce: Data, expires: Date) {
+                    fromDefault: [AutofillField], commitment: Commitment, notHeld: [DecidedFact] = [], undecided: [Int] = [], noted: [Int] = [],
+                    nonce: Data, expires: Date) {
+            self.noted = noted.isEmpty ? nil : noted
             self.notHeld = notHeld.isEmpty ? nil : notHeld
             self.undecided = undecided.isEmpty ? nil : undecided
             self.request = request

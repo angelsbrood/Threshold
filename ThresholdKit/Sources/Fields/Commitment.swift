@@ -107,9 +107,11 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
     /// Whether each of `places` can be marked on the phone's sheet as chosen with nothing deciding it
     /// (milestone 9, C3): a fact of its own that the person or the agent chose or entered, never
     /// one the site set, but for a party: who it's with can be the site's own name, and nobody's
-    /// choice (B2). In order and each once.
-    public func canMark(_ places: [Int]) -> Bool {
-        places.allSatisfy { facts.indices.contains($0) && (facts[$0].origin != .site || facts[$0].value.type == .party) } && zip(places, places.dropFirst()).allSatisfy(<)
+    /// choice (B2). In order and each once. `noted`, what a note of the person's decided, the same,
+    /// and none of it in `places`: a fact has one mark.
+    public func canMark(_ places: [Int], noted: [Int] = []) -> Bool {
+        (places + noted).allSatisfy { facts.indices.contains($0) && (facts[$0].origin != .site || facts[$0].value.type == .party) }
+            && [places, noted].allSatisfy { zip($0, $0.dropFirst()).allSatisfy(<) } && Set(places).isDisjoint(with: noted)
     }
 
     // MARK: - Read from its facts

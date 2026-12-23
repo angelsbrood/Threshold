@@ -178,6 +178,19 @@ struct LinkFramesTests {
         let booking = Commitment(facts: [Fact("When", .date(CalendarDay(year: 2026, month: 12, day: 28)!), origin: .chosen), Fact("Where", .party("Linden Clinic"), origin: .site),
                                          Fact("Total", .money(Money(minorUnits: 4000, currency: "USD")), origin: .site)])
         #expect(booking.canMark([0, 1]) && booking.canMark([1]) && !booking.canMark([2]) && !booking.canMark([1, 2]))
+        // Or a note names them: a place among its own, as whole and in order as the others', and
+        // never marked both ways.
+        #expect(booking.canMark([0], noted: [1]) && booking.canMark([], noted: [1]))
+        for noted in [[0], [2], [5], [1, 1]] { #expect(!booking.canMark([0], noted: noted), "\(noted)") }
+        func named(_ noted: [Int]) -> LinkWire.AuthorizationAsk {
+            LinkWire.AuthorizationAsk(request: Self.one, task: Self.two, endpoint: "http://book.threshold.test", fields: [.name], profile: Self.three, label: "Studio", fromDefault: [],
+                                      commitment: booking, undecided: [0], noted: noted, nonce: Data([1, 2, 3]), expires: Date(timeIntervalSinceReferenceDate: 0))
+        }
+        let sent = try Self.body(named([1]))
+        #expect(sent.contains(#""noted":[1]"#))
+        #expect(try !Self.body(named([])).contains("noted"))
+        let read = try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: Data(sent.utf8))
+        #expect(read == named([1]) && read.noted == [1] && read.isShowable && !named([0]).isShowable)
     }
 
     /// Milestone 9, A1's proof: a commitment of facts alone, with labels no test has seen and

@@ -731,6 +731,11 @@ final class Fixture {
         }
     }
 
+    /// Who `commitment` is with, where a note of the person's names them (B2).
+    nonisolated static func noted(for text: String, in commitment: Commitment) -> [Int] {
+        text.contains("my usual dentist") ? commitment.facts.indices.filter { commitment.facts[$0].value.type == .party } : []
+    }
+
     nonisolated static let clinicSignIn = Commitment(facts: [
         Fact("Site", .party("Ferrowyn Clinic"), origin: .site),
         Fact("On this task", .text("a reason, a doctor and a time"), origin: .site),
@@ -825,7 +830,8 @@ final class Fixture {
         // in the commitment (milestone 9, A1).
         let ask = {
             try await run.ask(endpoint: endpoint.url, fields: fields, choice: choice, fromDefault: fromDefault, commitment: endpoint.commitment,
-                              notHeld: notHeld(for: text), undecided: undecided(for: text, in: endpoint.commitment))
+                              notHeld: notHeld(for: text), undecided: undecided(for: text, in: endpoint.commitment),
+                              noted: noted(for: text, in: endpoint.commitment))
         }
         if withdraws {
             // Not awaited: the runner returns, and the desk withdraws what it left open.
@@ -841,7 +847,7 @@ final class Fixture {
             let release = Footprint.Release(endpoint: answer.ask.endpoint, profile: answer.profile, fields: answer.ask.fields,
                                             fromDefault: answer.fromDefault, commitment: answer.ask.commitment, approvedAt: answer.approvedAt, faceID: true,
                                             content: answer.ask.commitment.makes, notHeld: answer.ask.notHeld,
-                                            undecided: answer.ask.undecided)
+                                            undecided: answer.ask.undecided, noted: answer.ask.noted)
             await run.update(footprint: footprint(brief(for: text), draw: draw, releases: [release], checksPassed: true))
             await run.update(.completed, result: "1000")
         } catch is CancellationError {

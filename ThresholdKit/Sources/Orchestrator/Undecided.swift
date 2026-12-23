@@ -26,22 +26,17 @@ public enum Undecided {
     /// But for one: `byRole`, the ask says who it's with only by what they are to the person ("my
     /// plumber"; B2, the planner, 2026-12-22). The rule can't tell theirs from a stranger who is one
     /// too, so whoever the record names is marked, whether the agent picked them or the site is
-    /// theirs alone, unless the person picked them or their own words name them, equal by code.
+    /// theirs alone, unless the person picked them or their own words or a note (`noted`) name them,
+    /// equal by code.
     public static func places(in held: [Fact], pairs: [RuleCheck.Pair], decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = false,
                               spec: KitSpec, calendar: KitCalendar) -> [Int] {
         let pairs = pairs.filter { $0.held != nil && $0.stands && decided.indices.contains($0.decided) && decided[$0.decided].source != .act }
         let record = SiteAnswers(spec: spec, calendar: calendar)
         // What the record takes from the item, the site or the action, which are no answer of a form.
-        let given = Set(spec.commitment.filter { !$0.sources.isEmpty && $0.sources.allSatisfy(SiteAnswers.isGiven) }.compactMap(\.label))
+        let given = given(spec)
 
-        // Who a commitment is with: the party its record takes from the item or the site.
-        let whom = byRole ? given.intersection(spec.commitment.filter { $0.held == .party }.compactMap(\.label)) : []
-
-        /// Whether the ask leaves the party at `place` to a role.
-        func isUnnamed(_ place: Int) -> Bool {
-            whom.contains(held[place].label) && held[place].value.type == .party && !picked.contains(place)
-                && !pairs.contains { $0.held == place && !$0.excludes && $0.outcome == .holds && decided[$0.decided].source == .ask }
-        }
+        // Who it's with, where neither the person nor a note of theirs says.
+        let unnamed = byRole ? whom(in: held, pairs: pairs, decided: decided, picked: picked, spec: spec).filter { !$0.noted }.map(\.place) : []
 
         /// Whether `answer`, the facts one answer puts in the record, is left open by what was decided
         /// about, and picked for, the facts at `places` it stands in for.
@@ -60,7 +55,7 @@ public enum Undecided {
 
         return held.indices.filter { place in
             let fact = held[place]
-            if isUnnamed(place) { return true }
+            if unnamed.contains(place) { return true }
             guard fact.origin == .chosen || fact.origin == .entered, !given.contains(fact.label), !picked.contains(place), fact.value != .count(1) else { return false }
             let beside = record.beside(place, in: held)
             guard let answers = record.choices(for: beside.map { held[$0] }).first(where: { $0.contains { $0.contains { $0.label == fact.label } } }) else {
@@ -69,6 +64,32 @@ public enum Undecided {
             return answers.contains { answer in
                 answer.contains { $0.label == fact.label && !SiteAnswers.alike($0.value, fact.value) } && isLeft(answer, for: beside)
             }
+        }
+    }
+
+    /// The places in `held` of who it's with, for an ask that gives only a role, where one of the
+    /// person's notes names them (B2; the planner, 2026-12-23): the sheet marks each as from their
+    /// note. The note's words are the whole name, equal by code, and the site has no other of it.
+    public static func noted(in held: [Fact], pairs: [RuleCheck.Pair], decided: [DecidedFact], picked: Set<Int> = [], spec: KitSpec) -> [Int] {
+        whom(in: held, pairs: pairs, decided: decided, picked: picked, spec: spec).filter(\.noted).map(\.place)
+    }
+
+    /// The labels of what the record takes from the item, the site or the action.
+    private static func given(_ spec: KitSpec) -> Set<String> {
+        Set(spec.commitment.filter { !$0.sources.isEmpty && $0.sources.allSatisfy(SiteAnswers.isGiven) }.compactMap(\.label))
+    }
+
+    /// Who the commitment is with, the party its record takes from the item or the site, where the
+    /// person neither picked them nor named them in the ask: each by its place, and whether a note
+    /// names them.
+    private static func whom(in held: [Fact], pairs: [RuleCheck.Pair], decided: [DecidedFact], picked: Set<Int>, spec: KitSpec) -> [(place: Int, noted: Bool)] {
+        let given = given(spec)
+        return held.indices.compactMap { place in
+            guard given.contains(held[place].label), held[place].value.type == .party, !picked.contains(place) else { return nil }
+            let named = pairs.filter { $0.held == place && !$0.excludes && $0.outcome == .holds && decided.indices.contains($0.decided) }.map { decided[$0.decided].source }
+            guard !named.contains(.ask) else { return nil }
+            let alike = spec.items.count { held[place].value.words.map(Rule.folded) == Rule.folded($0.name) }
+            return (place, alike < 2 && named.contains { if case .entry = $0 { true } else { false } })
         }
     }
 }

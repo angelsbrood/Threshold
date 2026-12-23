@@ -442,6 +442,8 @@ enum AskOnce {
         var commitment: Commitment
         /// The places in it marked as chosen for the person (milestone 9, C3).
         var undecided: [Int] = []
+        /// The places marked as from a note of the person's (B2).
+        var noted: [Int] = []
     }
 
     /// A commitment asked for by name: one of `samples`, a development ask's id, or the probe's bid.
@@ -520,7 +522,7 @@ enum AskOnce {
             Fact("Service", .text("Gentle back massage"), origin: .chosen, group: 1),
             Fact("When", tomorrow(17, 30, minutes: 60), origin: .chosen),
             Fact("Where", .party("Linden Clinic"), origin: .site),
-        ]), undecided: [1, 2]))
+        ]), undecided: [1], noted: [2]))
     }
 
     nonisolated static var message: Named {
@@ -627,7 +629,8 @@ enum AskOnce {
         }
         let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
         // As the filler asks: a site filled with nothing (a message's) is asked for the approval alone.
-        let request = AuthorizationRequest(endpoint: sample.endpoint, fields: sample.fields, commitment: sample.commitment, approvalOnly: sample.fields.isEmpty, undecided: sample.undecided)
+        let request = AuthorizationRequest(endpoint: sample.endpoint, fields: sample.fields, commitment: sample.commitment, approvalOnly: sample.fields.isEmpty, undecided: sample.undecided,
+                                           noted: sample.noted)
         if AutofillField.isSignIn(sample.fields) {
             // From the granted compartment's sign-ins entry for the site, checked as any release.
             guard let entry = signIns.first(where: { $0.origin == sample.endpoint }) else {
@@ -661,7 +664,7 @@ enum AskOnce {
                 // profile and split the ask named.
                 let commitment = sample.commitment
                 let signed = authorization.commitment != commitment ? "for ANOTHER \(name)"
-                    : "for the \(name) it asked about (\(commitment.facts.count) facts, \(authorization.undecided?.count ?? 0) of them marked as chosen)"
+                    : "for the \(name) it asked about (\(commitment.facts.count) facts, \(authorization.undecided?.count ?? 0) of them marked as chosen and \(authorization.noted?.count ?? 0) as from a note)"
                 // The person's own content (C5), by its name, never its words: the proof covers the names.
                 let pieces = request.content.filter { release.content($0).map { !$0.text.isEmpty } ?? false }
                 let content = request.content.isEmpty ? "" : "; \(pieces.count) of \(request.content.count) piece(s) of the person's own (\(pieces.map(\.rawValue).joined(separator: ", "))), the signature over what the commitment makes"

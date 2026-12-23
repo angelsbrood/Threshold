@@ -361,6 +361,28 @@ struct ReleaseProofTests {
         #expect(try verifies(signed([1]), [1]), "the control: signed with them, it verifies")
     }
 
+    /// Who a note of the person's names (B2), signed in the same way: a 3, their count and each
+    /// one's place, after what nobody decided. The two are never read as each other.
+    @Test func whoANoteNamesIsSignedOnlyWhenThereIsAny() throws {
+        func signed(_ undecided: [Int], _ noted: [Int]) -> Data {
+            ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name], fromDefault: [],
+                                 commitment: Self.order, undecided: undecided, noted: noted, approvedAt: Self.approvedAt)
+        }
+        let none = signed([], []), time = none.suffix(8)
+        #expect(none == Self.signed(Self.order), "with none, the bytes don't change")
+        #expect(signed([], [4]) == none.dropLast(8) + [3, 0, 0, 0, 1, 0, 0, 0, 4] + time)
+        #expect(signed([1], [4]) == signed([1], []).dropLast(8) + [3, 0, 0, 0, 1, 0, 0, 0, 4] + time, "after what nobody decided")
+        #expect(Set([none, signed([1], []), signed([], [1]), signed([1], [2]), signed([2], [1]), signed([1, 2], []), signed([], [1, 2])]).count == 7)
+        let key = P256.Signing.PrivateKey()
+        func verifies(_ signedOver: Data, _ noted: [Int]) throws -> Bool {
+            ReleaseProof.verify(signature: try key.signature(for: signedOver).derRepresentation, releaseKey: key.publicKey.x963Representation,
+                                request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name], fromDefault: [],
+                                commitment: Self.order, noted: noted, approvedAt: Self.approvedAt)
+        }
+        #expect(try !verifies(none, [1]) && !verifies(signed([1], []), [1]), "a phone that showed no mark, or the other one")
+        #expect(try verifies(signed([], [1]), [1]), "the control: signed with it, it verifies")
+    }
+
     /// An old phone signs `/6`, which signed the commitment's kind and typed parts, with the
     /// content's kinds after the time: the Mac's check, at `/7`, refuses it, though its order is
     /// the same.
