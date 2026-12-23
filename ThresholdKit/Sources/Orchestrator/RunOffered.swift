@@ -14,8 +14,10 @@ import Outlined
 /// each option is checked by the rule: by code for every type, a text or a party by meaning when
 /// its words differ, judged in one request for the group. One option that holds is marked chosen;
 /// several go to C3's choice path; none stops the run, naming the decided fact by its label and
-/// relation. Options the records don't type, or that nothing decided compares with, go on as
-/// before. A new domain needs no code here: the template's sources are its own data.
+/// relation. An answer to another of the site's own questions is that question's, on whatever page
+/// it's asked, and never read against this group. Options the records don't type, or that nothing
+/// decided compares with, go on as before. A new domain needs no code here: the template's sources
+/// are its own data.
 @MainActor
 final class OfferedCheck {
     let decided: [DecidedFact]
@@ -54,6 +56,9 @@ final class OfferedCheck {
     private(set) var paired: [String] = []
     /// The labels of the options' facts something decided paired with, across the groups.
     private(set) var pairedLabels: Set<String> = []
+    /// Whether a group's every option was refused: the run stops on this check, and never on a
+    /// step of the agent's (the planner, 2026-12-23).
+    private(set) var refusedAll = false
 
     init(decided: [DecidedFact], pairer: any Pairer, spec: KitSpec, calendar: KitCalendar) {
         self.decided = decided
@@ -74,7 +79,9 @@ final class OfferedCheck {
         let others = choice.beside.compactMap { Self.typed($0, spec: spec, calendar: calendar) }.map(Self.labels)
         let whole = Self.labels([held] + (items ?? []).map { spec.beside($0, calendar: calendar) } + others)
         let scores = try await pairer.pair(decided, held: whole)
-        let pairs = Self.pairs(decided, held: whole, scores: scores).filter { pair in held.contains { $0.label == pair.label } }
+        let pairs = Self.pairs(decided, held: whole, scores: scores).filter { pair in
+            held.contains { $0.label == pair.label } && !answersAnother(decided[pair.decided], than: choice, held: held)
+        }
         guard !pairs.isEmpty else { return .unchecked }
         pairedLabels.formUnion(pairs.map(\.label))
         var outcomes: [[Rule.Outcome?]] = facts.map { option in
@@ -116,7 +123,27 @@ final class OfferedCheck {
             verdict = Self.verdict(outcomes, byMeaning: byMeaning, pairs: pairs.map { decided[$0.decided] }, proves: false)
         }
         if case .narrowed(let open) = verdict { narrowed.append((open.count, facts.count)) }
+        if case .none = verdict { refusedAll = true }
         return verdict
+    }
+
+    /// Whether `fact` answers another of the choices the site's record says the person makes: it has
+    /// that choice's label and one of its options, both the site's own, as `SiteChoices` decides
+    /// them. The page's other groups are in view, but a form asked on a later page isn't, and its
+    /// answer paired with the nearest thing at hand rules every option out ("What you're doing:
+    /// Take this shift" against each shift's name; the planner, 2026-12-23, after tolliver-rota-a3).
+    /// This group is that choice when the site's records type its options under that label, or,
+    /// where only the page's words do, when it offers any of the choice's options.
+    private func answersAnother(_ fact: DecidedFact, than choice: OutlineHandlers.Choice, held: [Fact]) -> Bool {
+        let own = spec.choices.first { site in
+            Rule.folded(site.label) == Rule.folded(fact.label) && !fact.values.isEmpty && fact.values.allSatisfy { value in
+                value.words.map { words in site.options.contains { Rule.folded($0) == Rule.folded(words) } } ?? false
+            }
+        }
+        guard let own else { return false }
+        if held.contains(where: { Rule.folded($0.label) == Rule.folded(own.label) }) { return false }
+        guard Self.recorded(choice, spec: spec, calendar: calendar) == nil else { return true }
+        return Set(choice.options.map(Rule.folded)).isDisjoint(with: own.options.map(Rule.folded))
     }
 
     /// The items a choice's options lead to, on a site whose record is a basket's lines; nil for

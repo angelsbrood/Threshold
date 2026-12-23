@@ -4,9 +4,15 @@ import Handoff
 import Household
 
 extension StopReason {
-    /// Threshold turned the task down itself before anything was sent, a decision and no failure:
-    /// no site fits it, or what to do depends on something it can't weigh yet.
-    var turnedDown: Bool { [.noSite, .depends].contains(self) }
+    /// Threshold stopped the task itself, a decision and no failure: no site fits it, what to do
+    /// depends on something it can't weigh yet, or nothing the site offers fits what was asked.
+    var turnedDown: Bool { [.noSite, .depends, .nothingFits].contains(self) }
+
+    /// Why a run that began has no end: what stopped it; else Threshold's own check, when it
+    /// refused every option a page offered (`OfferedCheck.refusedAll`); else a step of the agent's.
+    static func shortOfAnEnd(_ stop: StopReason?, refusedAll: Bool) -> StopReason {
+        stop ?? (refusedAll ? .nothingFits : .providerFailed)
+    }
 
     /// Why a run stopped before its room, from the error that stopped it: a question or a
     /// release that went unanswered, was withdrawn or declined, a draw that failed its check,

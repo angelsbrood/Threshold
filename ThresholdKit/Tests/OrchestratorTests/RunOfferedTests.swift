@@ -15,9 +15,9 @@ import Testing
 /// pairing is B3's stand-in, by label, and the chooser C3's stand-in, by the ask's words.
 @MainActor
 struct RunOfferedTests {
-    static func clinic(_ name: String = "fernhollow-physio") throws -> ScenarioFile {
+    static func clinic(_ name: String = "fernhollow-physio", in folder: String = "scenarios") throws -> ScenarioFile {
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try ScenarioFile.read(Data(contentsOf: root.appending(path: "Eval/scenarios/\(name).json")))
+        return try ScenarioFile.read(Data(contentsOf: root.appending(path: "Eval/\(folder)/\(name).json")))
     }
 
     static func day(_ offset: Int, on calendar: KitCalendar) -> CalendarDay {
@@ -501,14 +501,48 @@ struct RunOfferedTests {
         // Each question's own answer, the other's in view.
         #expect(try await check(0, [why, what], inView: true) == .one(2))
         #expect(try await check(1, [why, what], inView: true) == .one(1))
-        // Mutation: out of view, the other's answer rules every option out, and the run stops.
-        #expect(try await check(0, [why, what], inView: false) == .none("\(what.label) ="))
-        #expect(try await check(1, [why, what], inView: false) == .none("\(why.label) ="))
+        // Out of view, the other's answer is still the other's, by the site's record.
+        #expect(try await check(0, [why, what], inView: false) == .one(2))
+        #expect(try await check(1, [why, what], inView: false) == .one(1))
         // A group the ask answers nothing for is left as it was, never stopped.
         #expect(try await check(1, [why], inView: true) == .unchecked)
-        #expect(try await check(1, [why], inView: false) == .none("\(why.label) ="))
+        #expect(try await check(1, [why], inView: false) == .unchecked)
         // Control: its own answer isn't offered, and it still stops, naming it.
         #expect(try await check(0, [why, what], inView: true, without: "Faulty") == .none("\(why.label) ="))
+    }
+
+    @Test("An answer to a question a later page asks is that question's: it never refuses this page's items, though it's paired with their names, nor one named like its answer; what's decided about the items still does")
+    func aQuestionOnALaterPage() async throws {
+        let file = try Self.clinic("tolliver-steps", in: "rehearsal")
+        let spec = file.site
+        let shifts = OutlineHandlers.Choice(kind: .choice, options: spec.items.map(\.name), whens: spec.items.map { _ in nil }, heading: "Open shifts", targets: spec.items.map { spec.path(.item, item: $0.id) })
+        let doing = DecidedFact("What you're doing", .equal, [.option("Take this shift")], source: .ask)
+        let give = DecidedFact("You give", .equal, [.option("Sunday early")], source: .ask)
+        let short = DecidedFact("Length", .atMost, [.quantity(Decimal(string: "4.5")!, unit: "hours")], source: .ask)
+        func check(_ decided: [DecidedFact], _ choice: OutlineHandlers.Choice) async throws -> (verdict: OutlineHandlers.Offered, refused: Bool) {
+            let check = OfferedCheck(decided: decided, pairer: Nearest(), spec: spec, calendar: file.calendar)
+            return (try await check.check(choice), check.refusedAll)
+        }
+        // Each pairs with the shift's name, the nearest at hand, and holds of none or of the wrong one.
+        #expect(try await check([doing], shifts) == (.unchecked, false))
+        #expect(try await check([give], shifts) == (.unchecked, false))
+        let short45 = try #require(spec.items.firstIndex { $0.id == "tue-early" })
+        #expect(try await check([doing, give, short], shifts) == (.one(short45), false))
+        // Control: the same words decided of the shift itself choose it, and a length none has refuses them all.
+        #expect(try await check([doing, DecidedFact("Shift", .equal, [.text("Sunday early")], source: .ask)], shifts).verdict == .one(1))
+        let none = DecidedFact("Length", .atMost, [.quantity(3, unit: "hours")], source: .ask)
+        #expect(try await check([doing, none], shifts) == (.none("Length ≤"), true))
+        // Another value under the question's label isn't the site's answer to it, and is read as anything decided is.
+        #expect(try await check([DecidedFact("You give", .equal, [.text("Monday close")], source: .ask)], shifts).verdict == .one(4))
+        // On its own page each still decides, by the record's label and by the page's words alone; one not offered stops.
+        var asked = Self.questions(spec)[0]
+        #expect(try await check([doing, give], asked).verdict == .one(2))
+        asked.options.removeLast()
+        asked.whens.removeLast()
+        #expect(try await check([doing], asked) == (.none("What you're doing ="), true))
+        // A menu no record types, of a question's own words, is still that question's.
+        let menu = OutlineHandlers.Choice(kind: .choice, options: ["Offer a swap", "Take back the offer"], whens: [nil, nil], heading: "Your request")
+        #expect(try await check([doing], menu).verdict == .none("What you're doing ="))
     }
 
     @Test("The handlers put the page's other groups beside each one they have checked, and the pick never sees them")
@@ -527,7 +561,7 @@ struct RunOfferedTests {
         #expect(picked.count == 2 && picked.allSatisfy(\.beside.isEmpty))
     }
 
-    @Test("The option-group pass reads each group on an ask's way: the right option known, the withheld answer stops, and the pages' other groups change the pairing alone")
+    @Test("The option-group pass reads each group on an ask's way: the right option known, the withheld answer stops, and an answer to the page's other question never rules one out, in view or not")
     func optionGroups() async throws {
         let file = try Self.clinic("marram-returns")
         let scenario = try #require(file.scenarios.first)
@@ -537,7 +571,7 @@ struct RunOfferedTests {
         let reads = try await OptionGroups.read(file.site, calendar: file.calendar, target: scenario.target, decided: answers, expects: expects, pairer: Nearest())
         let questions = reads.filter { $0.kind == .question }
         #expect(questions.map(\.right) == [[0], [0]] && questions.map(\.beside) == [1, 1] && questions.allSatisfy { $0.own && $0.another })
-        #expect(questions.map(\.alone.name) == ["none", "none"] && questions.map(\.inView.name) == ["one", "one"] && questions.map(\.inView.left) == [[0], [0]])
+        #expect(questions.map(\.alone.name) == ["one", "one"] && questions.map(\.inView.name) == ["one", "one"] && questions.map(\.inView.left) == [[0], [0]])
         #expect(questions.map { $0.withheld?.stopped } == [true, nil])
     }
 }

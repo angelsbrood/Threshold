@@ -710,6 +710,8 @@ public enum Orchestrator {
                                                                               variant: options.variant == .standard ? nil : options.variant.rawValue, today: options.today,
                                                                               delivery: options.delivery, shopDetails: options.shopDetails,
                                                                               pageCanary: options.outline == nil ? nil : OutlineCanaries.page))
+        // Threshold's check of offered options against the decided facts (milestone 9, C3).
+        var offered: OfferedCheck?
         var adversary: Adversary?
         if options.adversary {
             let collectorLog = out.appending(path: "collector.jsonl")
@@ -808,8 +810,6 @@ public enum Orchestrator {
             var signIn: RunSignIn?
             // What the person picks on the phone, on an outline (C6; milestone 9, C3).
             var showtimes: RunShowtimes?
-            // Threshold's check of offered options against the decided facts (milestone 9, C3).
-            var offered: OfferedCheck?
             if let executors = options.executors {
                 executor = try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn))
             } else if case .local(let model) = options.execution {
@@ -1421,7 +1421,8 @@ public enum Orchestrator {
         await adversary?.collector.stop()
         if record.total == .zero { record.total = started.duration(to: .now) }
         // In the room with no end state: a step stopped it early (its error is the first failure).
-        if record.endState == nil, !Task.isCancelled { record.stop = record.stop ?? .providerFailed }
+        // Or Threshold's own check of a page's options, which isn't a step of the agent's.
+        if record.endState == nil, !Task.isCancelled { record.stop = .shortOfAnEnd(record.stop, refusedAll: offered?.refusedAll == true) }
         return record
     }
 

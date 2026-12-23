@@ -36,6 +36,11 @@ struct SittingCheckTests {
         #expect(completed.is(.completed) && !completed.is(.answered) && completed.stop == nil)
         let noSite = RunEnding(card: id, end: nil, stop: .noSite, asExpected: nil)
         #expect(noSite.state == .refused && noSite.is(.stopped(.noSite)))
+        // Threshold's own check refusing every option is a decision too, and never the agent's failure.
+        let nothing = StopReason.shortOfAnEnd(nil, refusedAll: true)
+        #expect(nothing == .nothingFits && RunEnding(card: id, end: nil, stop: nothing, asExpected: nil).state == .refused)
+        #expect(StopReason.shortOfAnEnd(nil, refusedAll: false) == .providerFailed && StopReason.shortOfAnEnd(.drawFailed, refusedAll: true) == .drawFailed)
+        #expect(RunEnding(card: id, end: nil, stop: .providerFailed, asExpected: nil).state == .failed)
         let none = RunEnding(card: id, end: nil, stop: nil, asExpected: nil)
         #expect(none.state == .failed && none.stop == .providerFailed)
         #expect(RunEnding.Expected("completed") == .completed && RunEnding.Expected("answered") == .answered)

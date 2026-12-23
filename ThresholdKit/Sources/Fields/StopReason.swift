@@ -35,6 +35,10 @@ public enum StopReason: String, Sendable, Codable, CaseIterable {
     case drawFailed = "draw-failed"
     /// The local layer judged the page and stopped the run.
     case judged
+    /// Threshold's own check refused every option a page offered against what the person decided
+    /// (milestone 9, C3), so it stopped there: no step of the agent's failed. A phone from before
+    /// it reads `other`.
+    case nothingFits = "nothing-fits"
     /// The provider stopped before the threshold signal: before any commitment was ready.
     case providerStopped = "provider-stopped"
     /// The provider reached its step limit before the threshold signal.

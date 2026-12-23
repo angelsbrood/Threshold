@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Nothing the site offered fits what you asked for, so your Mac stopped the task there." : {
+      "comment" : "A card's line: the Mac checked every option on a page of the site against what the person asked for, and none fits."
+    },
     "“%@”" : {
       "comment" : "A note the task used, in its own words.\nThe task's words, quoted."
     },
