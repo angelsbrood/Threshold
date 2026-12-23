@@ -467,4 +467,18 @@ struct RunOfferedTests {
         #expect(seen.map(\.heading) == groups.map(\.heading) && seen.map { $0.beside.map(\.heading) } == [[groups[1].heading], [groups[0].heading]])
         #expect(picked.count == 2 && picked.allSatisfy(\.beside.isEmpty))
     }
+
+    @Test("The option-group pass reads each group on an ask's way: the right option known, the withheld answer stops, and the pages' other groups change the pairing alone")
+    func optionGroups() async throws {
+        let file = try Self.clinic("marram-returns")
+        let scenario = try #require(file.scenarios.first)
+        let expects = try #require(scenario.ask.expects)
+        let labels = Self.questions(file.site).map(\.heading)
+        let answers = expects.compactMap(\.decided).filter { labels.contains($0.label) }
+        let reads = try await OptionGroups.read(file.site, calendar: file.calendar, target: scenario.target, decided: answers, expects: expects, pairer: Nearest())
+        let questions = reads.filter { $0.kind == .question }
+        #expect(questions.map(\.right) == [[0], [0]] && questions.map(\.beside) == [1, 1] && questions.allSatisfy { $0.own && $0.another })
+        #expect(questions.map(\.alone.name) == ["none", "none"] && questions.map(\.inView.name) == ["one", "one"] && questions.map(\.inView.left) == [[0], [0]])
+        #expect(questions.map { $0.withheld?.stopped } == [true, nil])
+    }
 }
