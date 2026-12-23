@@ -509,7 +509,8 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # Health grant on, for the visits; then the probe's bid, which the test host asks for. Each
     # sheet's and card's words are checked by C1's rule. No oMLX: it isn't measured. About a
     # minute a site. TASK_SIM_SITES_FROM and TASK_SIM_SITES_COUNT run a part of the list (from 1),
-    # to fit between other tracks' measured windows.
+    # to fit between other tracks' measured windows. TASK_SIM_BOOK, with TASK_SIM_ROUTE=flat, is a
+    # folder of site files the book also takes (A3): a task can reach a site nothing was built with.
     if [[ -n ${TASK_SIM_SITES:-} ]]; then
       TASK_SIM_ASKS=$(/usr/bin/python3 -I - "$repo/Eval" "${TASK_SIM_SITES_FROM:-1}" "${TASK_SIM_SITES_COUNT:-}" <<'PY'
 import json, pathlib, sys
@@ -556,7 +557,7 @@ PY
     xcrun simctl install "$device" "$app" >&2
     xcrun simctl spawn "$device" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
     xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChanged
-    coproc "$bin" link serve --test --enroll --tasks --task-arrangement "$arrangement" --task-local "$layer" --task-route "$route" --out "$material" 2>"$material/server.txt"
+    coproc "$bin" link serve --test --enroll --tasks --task-arrangement "$arrangement" --task-local "$layer" --task-route "$route" ${TASK_SIM_BOOK:+--task-book} ${TASK_SIM_BOOK:+"$TASK_SIM_BOOK"} --out "$material" 2>"$material/server.txt"
     server=$!
     trap 'kill -INT $server 2>/dev/null; wait $server 2>/dev/null' EXIT
     read -r -t 30 -p payload || { print -u2 "No pairing code came from threshold-dev link serve --test --enroll --tasks."; exit 1; }
