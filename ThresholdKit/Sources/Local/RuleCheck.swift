@@ -379,6 +379,13 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         compares(decided, held) || (carried && Rule.check(decided, against: held) != .incomparable)
     }
 
+    /// The decided fact as held fact `index` must meet it: an amount the agent typed under a limit
+    /// at the limit's own number (`Rule.asHeld`), and one the person picked on the phone anywhere
+    /// within it, since the person gave it, whatever notes the writer had.
+    static func asHeld(_ fact: DecidedFact, at index: Int, held: [Fact], picked: Set<Int>) -> DecidedFact {
+        picked.contains(index) ? fact : Rule.asHeld(fact, by: held[index])
+    }
+
     /// Pairs `decided` (the brief carried those in `needed`; those in `carried` the site's record
     /// has no place for) with `held`, and checks each pair. `offerings` are the held facts naming
     /// the offering chosen, which must pair as a line must (`KitSpec.offerings`), and `items` the
@@ -396,7 +403,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             let row = scores.indices.contains(index) ? scores[index] : []
             let best = row.indices.filter { $0 < held.count && candidate(decided[index], held[$0].value, carried: carried.contains(index)) }.max { row[$0] < row[$1] }
             let chosen = best.flatMap { row[$0] > pairLine ? $0 : nil }
-            return Pair(decided: index, held: chosen, outcome: chosen.map { Rule.check(decided[index], against: held[$0].value) }, needed: needed.contains(index),
+            return Pair(decided: index, held: chosen, outcome: chosen.map { Rule.check(asHeld(decided[index], at: $0, held: held, picked: picked), against: held[$0].value) }, needed: needed.contains(index),
                         carried: carried.contains(index), excludes: decided[index].relation == .noneOf)
         }
         // The item chosen, against the site's items: by code, else one choice for every such pair.
@@ -438,9 +445,10 @@ public struct RuleCheck: Sendable, Equatable, Codable {
                                 picked: Set<Int>? = nil, notes: Notes? = nil) -> RuleCheck {
         let offered = offerings ?? Set(recorded.unpairedOfferings ?? []).union(recorded.underReference ?? []).union(recorded.byPick ?? [])
             .union(recorded.pairs.filter(\.itemChosen).compactMap(\.held))
+        let given = picked ?? Set(recorded.picked ?? [])
         let pairs = recorded.pairs.map { old -> Pair in
             var pair = old
-            pair.outcome = pair.held.map { Rule.check(decided[pair.decided], against: held[$0].value) }
+            pair.outcome = pair.held.map { Rule.check(asHeld(decided[pair.decided], at: $0, held: held, picked: given), against: held[$0].value) }
             // The item chosen read again against the site's items; a choice not recorded fails closed.
             let reading = pair.outcome == .textDiffers && offered.contains(pair.held!) ? itemReading(decided[pair.decided], held: held[pair.held!].value, items: items) : nil
             pair.itemChosen = reading != nil
@@ -459,7 +467,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         let askFirst = notes?.askFirst(in: decided) ?? recorded.askFirst.map(Set.init) ?? (recorded.picked == nil ? Notes.none.askFirst(in: decided) : [])
         let answers = askFirst.isEmpty && (notes.map { !$0.askFirst } ?? (picked == nil))
         return judged(pairs, decided: decided, held: held, offerings: offered, dropped: dropped, picks: picks,
-                      picked: answers ? picked ?? Set(recorded.picked ?? []) : [], askFirst: askFirst)
+                      picked: answers ? given : [], askFirst: askFirst)
     }
 
     /// The verdict on checked pairs: a fact grounding dropped, else the first pair that doesn't
@@ -519,7 +527,11 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         if let lost = dropped.first {
             failure = .dropped(label: lost.label, type: lost.type)
         } else if let pair = pairs.first(where: { !$0.stands && !marked.contains($0.decided) }) {
-            failure = .decided(index: pair.decided, label: decided[pair.decided].label, relation: decided[pair.decided].relation, paired: pair.held != nil)
+            // A typed amount within its limit but not at it is named as not equal: "over the most you
+            // allowed" would be untrue of it.
+            let fact = decided[pair.decided]
+            let within = pair.held.map { Rule.check(fact, against: held[$0].value) == .holds } ?? false
+            failure = .decided(index: pair.decided, label: fact.label, relation: within ? .equal : fact.relation, paired: pair.held != nil)
         } else if let unsaid = unsaid.min() {
             failure = .decided(index: unsaid, label: decided[unsaid].label, relation: decided[unsaid].relation, paired: false)
         } else if let group = unpairedLines.first {

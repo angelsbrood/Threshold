@@ -108,7 +108,7 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
             // that was asked, the site takes no commitment without.
             if candidates.isEmpty, fact.relation == .any { continue }
             guard !candidates.isEmpty else { return "the site's record has no \(fact.label)" }
-            guard candidates.contains(where: { fact.holds($0.value) }) else {
+            guard candidates.contains(where: { fact.holds($0) }) else {
                 // Words the person gives are theirs on both sides: neither the site's nor the
                 // scenario's are said.
                 let wanted = candidates[0].origin == .entered ? "the scenario's" : "\(fact.relation.rawValue) \(fact.values.map(\.shown).joined(separator: ", "))"
@@ -123,12 +123,12 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
         func match(_ index: Int, _ used: Set<Int>) -> Bool {
             guard index < wanted.count else { return true }
             return lines.indices.contains { line in
-                !used.contains(line) && wanted[index].allSatisfy { fact in lines[line].contains { $0.label == fact.label && fact.holds($0.value) } }
+                !used.contains(line) && wanted[index].allSatisfy { fact in lines[line].contains { $0.label == fact.label && fact.holds($0) } }
                     && match(index + 1, used.union([line]))
             }
         }
         guard !match(0, []) else { return nil }
-        let first = wanted.first { group in !lines.contains { line in group.allSatisfy { fact in line.contains { $0.label == fact.label && fact.holds($0.value) } } } }
+        let first = wanted.first { group in !lines.contains { line in group.allSatisfy { fact in line.contains { $0.label == fact.label && fact.holds($0) } } } }
         return "no line of the site's record holds " + (first ?? wanted[0]).map(\.description).joined(separator: ", ")
     }
 
@@ -148,6 +148,13 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
             guard let words = held.words else { return false }
             return values.allSatisfy { value in value.shown.isEmpty ? false : words.localizedCaseInsensitiveContains(Self.words(value)) }
         }
+        return Rule.check(decided, against: held) == .holds
+    }
+
+    /// Whether a fact of the site's record stands in this relation: `holds(_:)` its value, and an
+    /// amount typed under a limit only at the limit's own number, as the rule reads it.
+    public func holds(_ held: Fact) -> Bool {
+        guard let decided else { return holds(held.value) }
         return Rule.check(decided, against: held) == .holds
     }
 

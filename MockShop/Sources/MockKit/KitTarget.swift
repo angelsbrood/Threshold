@@ -182,7 +182,7 @@ extension KitSpec {
                         var chosen = KitRecordFacts.Chosen()
                         chosen.lines = [(item, option, count)]
                         let made = records.facts(chosen)
-                        if facts.allSatisfy({ fact in made.contains { $0.group == 1 && $0.label == fact.label && fact.holds($0.value) } }) {
+                        if facts.allSatisfy({ fact in made.contains { $0.group == 1 && $0.label == fact.label && fact.holds($0) } }) {
                             return KitLine(item: item.id, option: option, quantity: count)
                         }
                     }
@@ -194,7 +194,7 @@ extension KitSpec {
             var chosen = KitRecordFacts.Chosen()
             chosen.lines = (target.lines ?? []).compactMap { line in item(line.item).map { ($0, line.option, line.quantity) } }
             let made = records.facts(chosen)
-            if let fact = basket.first(where: { fact in !made.contains { $0.group == nil && $0.label == fact.label && fact.holds($0.value) } }) {
+            if let fact = basket.first(where: { fact in !made.contains { $0.group == nil && $0.label == fact.label && fact.holds($0) } }) {
                 throw refuse("the lines chosen don't hold \(fact.description)")
             }
         }
@@ -217,7 +217,7 @@ extension KitSpec {
                     chosen.service = service
                     chosen.reference = item.reference
                     let made = records.facts(chosen)
-                    if offered.allSatisfy({ fact in made.contains { ($0.group == nil) == (fact.group == nil) && $0.label == fact.label && fact.holds($0.value) } }) {
+                    if offered.allSatisfy({ fact in made.contains { ($0.group == nil) == (fact.group == nil) && $0.label == fact.label && fact.holds($0) } }) {
                         found = (item, service)
                         break search
                     }

@@ -51,7 +51,7 @@ public struct ScriptedPairer: Pairer {
     public func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] {
         decided.map { fact in
             let named = held.indices.filter { Rule.folded(held[$0].label) == Rule.folded(fact.label) }
-            let index = named.first { Rule.check(fact, against: held[$0].value) == .holds } ?? named.first
+            let index = named.first { Rule.check(fact, against: held[$0]) == .holds } ?? named.first
             return (0...held.count).map { $0 == (index ?? held.count) ? 1 : 0 }
         }
     }

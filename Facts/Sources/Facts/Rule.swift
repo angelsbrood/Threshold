@@ -39,6 +39,30 @@ public enum Rule {
         return .textDiffers
     }
 
+    /// `decided` against the fact the site holds: as `check(_:against:)` reads its value, but an
+    /// amount typed into the site's form under a limit must be the limit's own number (`asHeld`).
+    public static func check(_ decided: DecidedFact, against held: Fact) -> Outcome {
+        check(asHeld(decided, by: held), against: held.value)
+    }
+
+    /// `decided` as the fact `held` must meet it. A price the site sets can fall anywhere under
+    /// "at most $60"; an amount typed into its form can't, since nobody gave any number but the
+    /// limit (the planner, 2026-12-23, after a scripted bid of $1.00 passed). So a limit on money,
+    /// a number, a count or a quantity the site holds as entered is read as equal to its own
+    /// number. Days and times stay as they are: any day before a deadline does what was asked.
+    /// By the record's own origin and the types: no words, no kind.
+    public static func asHeld(_ decided: DecidedFact, by held: Fact) -> DecidedFact {
+        guard held.origin == .entered, decided.relation == .atMost || decided.relation == .atLeast else { return decided }
+        switch held.value {
+        case .money, .number, .count, .quantity:
+            var exact = decided
+            exact.relation = .equal
+            return exact
+        default:
+            return decided
+        }
+    }
+
     /// `decided` against `held` by the two types alone, a typed decided value against a held text
     /// left incomparable: what a fact can pair with by type, and what a site's record has a place
     /// for (`RuleCheck.carried`).

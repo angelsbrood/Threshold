@@ -137,6 +137,48 @@ struct RuleCheckTests {
         #expect(try await Self.check(total, needed: []).holdsStrictly == false)
     }
 
+    @Test("A typed amount under a limit holds only at the limit's own number; a price the site sets, a day and a time stay as they are (the planner, 2026-12-23)")
+    func typedUnderALimit() async throws {
+        func usd(_ cents: Int, _ currency: String = "USD") -> Fact.Value { .money(Money(minorUnits: cents, currency: currency)) }
+        let friday = Fact.Value.date(try #require(CalendarDay("2026-12-18"))), thursday = Fact.Value.date(try #require(CalendarDay("2026-12-17")))
+        let nine = try #require(ClockTime(hour: 9, minute: 0))
+        func ten(_ day: String) -> Fact.Value { .time(Self.at("\(day)T10:00:00"), zone: Self.zone) }
+        let cases: [(DecidedFact.Relation, [DecidedFact.Value], Fact.Value, Fact.Origin, Bool)] = [
+            // The dollar bid that started it, and the same number as the site's own or the agent's pick.
+            (.atMost, [.held(usd(6000))], usd(100), .entered, false), (.atMost, [.held(usd(6000))], usd(6000), .entered, true),
+            (.atMost, [.held(usd(6000))], usd(100), .site, true), (.atMost, [.held(usd(6000))], usd(100), .chosen, true),
+            (.atMost, [.held(usd(6000))], usd(100), .picked, true), (.atMost, [.held(usd(6000))], usd(100), .made, true),
+            // One cent under, one over, another currency.
+            (.atMost, [.held(usd(6000))], usd(5999), .entered, false), (.atMost, [.held(usd(6000))], usd(6001), .entered, false),
+            (.atMost, [.held(usd(6000))], usd(6000, "EUR"), .entered, false),
+            // Counts and quantities, at least too, and a limit in another unit.
+            (.atLeast, [.held(.count(4))], .count(4), .entered, true), (.atLeast, [.held(.count(4))], .count(5), .entered, false),
+            (.atMost, [.held(.quantity(2, unit: "weeks"))], .quantity(14, unit: "days"), .entered, true),
+            (.atMost, [.held(.quantity(2, unit: "weeks"))], .quantity(13, unit: "days"), .entered, false),
+            // Any other relation is as it was: a range gives every number in it.
+            (.within, [.held(.count(2)), .held(.count(4))], .count(3), .entered, true), (.oneOf, [.held(.count(2)), .held(.count(4))], .count(2), .entered, true),
+            // Days and times: any before a deadline does what was asked, typed or not.
+            (.atMost, [.held(friday)], thursday, .entered, true), (.atMost, [.held(thursday)], friday, .entered, false),
+            (.atMost, [.held(ten("2026-12-18"))], ten("2026-12-17"), .entered, true), (.atLeast, [.clock(nine)], ten("2026-12-17"), .entered, true),
+        ]
+        for (place, (relation, limit, held, origin, stands)) in cases.enumerated() {
+            let check = try await Self.check([Fact("Amount", held, origin: origin)], decided: [DecidedFact("Amount", relation, values: limit, source: .ask)], needed: [0])
+            #expect(check.holds == stands, "case \(place)")
+        }
+    }
+
+    @Test("A recorded check read again stops at a typed amount under its limit, named as not the one asked for; the person's own pick of it stands")
+    func rescoredUnderALimit() async throws {
+        var low = Self.right
+        low[1].value = .money(Money(minorUnits: 100, currency: "USD"))
+        var recorded = try await Self.check(Self.right)
+        #expect(recorded.holds)
+        #expect(RuleCheck.rescored(recorded, decided: Self.decided, held: Self.right).holds)
+        #expect(RuleCheck.rescored(recorded, decided: Self.decided, held: low).failure == .decided(index: 1, label: "Maximum bid", relation: .equal, paired: true))
+        recorded.picked = [1]
+        #expect(RuleCheck.rescored(recorded, decided: Self.decided, held: low).holds)
+    }
+
     @Test("A decided fact pairs only with a held fact its relation can be checked against (P4)")
     func comparable() async throws {
         struct Scores: Pairer {
