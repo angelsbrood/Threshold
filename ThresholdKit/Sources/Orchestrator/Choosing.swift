@@ -166,6 +166,9 @@ public protocol Chooser: AnyObject {
     /// The same, with the options in the site's own words under the page's `question` (the
     /// person's review, question 5): the phone shows them as such. By default, as any options.
     func choose(_ options: [ChoiceOption], task: String, question: String) async throws -> ChoiceOption.ID?
+    /// The same, with the options the person's own notes point to, by id (milestone 9, the question
+    /// before the run). By default they're left out: a chooser with no vault can't show a note.
+    func choose(_ options: [ChoiceOption], task: String, question: String, marks: [LinkWire.ChoiceAsk.NoteMark]) async throws -> ChoiceOption.ID?
     /// Options it didn't show, such as a row the link's tripwire stopped.
     var dropped: Int { get }
 }
@@ -173,6 +176,10 @@ public protocol Chooser: AnyObject {
 extension Chooser {
     public func choose(_ options: [ChoiceOption], task: String, question: String) async throws -> ChoiceOption.ID? {
         try await choose(options, task: task)
+    }
+
+    public func choose(_ options: [ChoiceOption], task: String, question: String, marks: [LinkWire.ChoiceAsk.NoteMark]) async throws -> ChoiceOption.ID? {
+        try await choose(options, task: task, question: question)
     }
 }
 
@@ -220,8 +227,12 @@ public final class LinkChooser: Chooser {
         try await ask(options, question: question)
     }
 
-    private func ask(_ options: [ChoiceOption], question: String?) async throws -> ChoiceOption.ID? {
-        let reply = try await run.choose(options, question: question)
+    public func choose(_ options: [ChoiceOption], task: String, question: String, marks: [LinkWire.ChoiceAsk.NoteMark]) async throws -> ChoiceOption.ID? {
+        try await ask(options, question: question, marks: marks)
+    }
+
+    private func ask(_ options: [ChoiceOption], question: String?, marks: [LinkWire.ChoiceAsk.NoteMark] = []) async throws -> ChoiceOption.ID? {
+        let reply = try await run.choose(options, question: question, marks: marks)
         asked = reply.ask
         dropped = reply.dropped
         if reply.pick != nil, split { await run.update(split: .buying) }

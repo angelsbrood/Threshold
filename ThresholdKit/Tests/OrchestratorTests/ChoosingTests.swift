@@ -156,17 +156,18 @@ struct ChoosingTests {
     }
 
     /// A pick puts the card at the buyer's part, so the Live Activity counts on; no pick
-    /// leaves it where it was.
-    @Test("The link's chooser asks on the desk: the person's pick, both ends' dropped rows, the ask as sent, and the card's part",
+    /// leaves it where it was. A question's marks go in the ask by id (milestone 9).
+    @Test("The link's chooser asks on the desk: the person's pick, both ends' dropped rows, the ask as sent with its notes' marks, and the card's part",
           arguments: [true, false])
     func theLinksChooser(picks: Bool) async throws {
         let options = [ChoiceOption(id: "white-graphic-t-shirt", name: "White graphic t-shirt", priceCents: 2400, host: DemoShop.host),
                        ChoiceOption(id: "plain-white-t-shirt", name: "Plain white t-shirt", priceCents: 1800, host: DemoShop.host)]
-        let outcome = Mutex<String?>(nil)
+        let outcome = Mutex<String?>(nil), marks = picks ? [LinkWire.ChoiceAsk.NoteMark(option: options[1].id, note: UUID())] : []
         let desk = LinkDesk { run in
             await run.update(split: .researching)
             let chooser = await LinkChooser(run: run)
-            let pick = try? await chooser.choose(options, task: "a white t-shirt")
+            let pick = marks.isEmpty ? try? await chooser.choose(options, task: "a white t-shirt")
+                : try? await chooser.choose(options, task: "a white t-shirt", question: "T-shirt", marks: marks)
             let line = await "picked \(pick ?? "none"), \(chooser.dropped) dropped, \(chooser.asked?.options.count ?? 0) asked"
             outcome.withLock { $0 = line }
         }
@@ -180,6 +181,7 @@ struct ChoosingTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         let request = try #require(ask?.request)
+        #expect(ask?.marks == marks && ask?.question == (picks ? "T-shirt" : nil))
         _ = await desk.receive(try Self.raw(LinkWire.ChoiceAnswer(request: request, pick: picks ? options[1].id : nil, dropped: 1)))
         for _ in 0..<500 where outcome.withLock({ $0 }) == nil { try await Task.sleep(for: .milliseconds(10)) }
         #expect(outcome.withLock { $0 } == "picked \(picks ? "plain-white-t-shirt" : "none"), 1 dropped, 2 asked")

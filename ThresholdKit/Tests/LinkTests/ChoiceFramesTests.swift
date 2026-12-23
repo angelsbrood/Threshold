@@ -130,12 +130,35 @@ struct ChoiceFramesTests {
         let options = (0..<LinkWire.ChoiceAsk.most).map { index in
             ChoiceOption(id: "\(index)" + control, host: control, facts: said, advisories: ShowingAdvisory.allCases)
         }
-        let ask = LinkWire.ChoiceAsk(task: UUID(), options: options, dropped: Int.max, expires: .distantFuture)
+        let ask = LinkWire.ChoiceAsk(task: UUID(), options: options, dropped: Int.max, expires: .distantFuture, question: control,
+                                      marks: options.prefix(LinkWire.ChoiceAsk.mostMarks).map { LinkWire.ChoiceAsk.NoteMark(option: $0.id, note: UUID()) })
         #expect(ask.options.count == LinkWire.ChoiceAsk.most)
         #expect(try FrameCodec.encode(ask).count - 4 <= Int(LinkWire.maxFrameLength))
         #expect(try JSONDecoder().decode(LinkWire.ChoiceAsk.self, from: Data(Self.body(ask).utf8)) == ask)
         let answer = LinkWire.ChoiceAnswer(request: UUID(), pick: options[0].id, dropped: Int.max)
         #expect(try FrameCodec.encode(answer).count - 4 <= Int(LinkWire.maxFrameLength))
+    }
+
+    @Test("A note's mark crosses by ids, only on an option shown, two at most; with none the frame is as before")
+    func notesMarks() throws {
+        typealias Mark = LinkWire.ChoiceAsk.NoteMark
+        let expires = Date(timeIntervalSinceReferenceDate: 800_000_000), note = UUID()
+        let marks = [Mark(option: Self.options[0].id, note: note), Mark(option: Self.options[2].id, note: UUID())]
+        let ask = LinkWire.ChoiceAsk(task: UUID(), options: Self.options, expires: expires, question: "Size", marks: marks)
+        #expect(try JSONDecoder().decode(LinkWire.ChoiceAsk.self, from: Data(Self.body(ask).utf8)) == ask)
+        var bare = ask
+        bare.marks = []
+        #expect(try !Self.body(bare).contains("marks"))
+        for bad in [[Mark(option: "another", note: note)], marks + [Mark(option: Self.options[1].id, note: note)]] {
+            var planted = ask
+            planted.marks = bad
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(LinkWire.ChoiceAsk.self, from: Data(Self.body(planted).utf8)) }
+        }
+        // A row a tripwire stops takes its mark with it.
+        var tripped = Self.options
+        tripped[0].detail = "ships to \(Desks.canary)"
+        let screened = LinkTripwire.profile.screened(LinkWire.ChoiceAsk(task: UUID(), options: tripped, expires: expires, marks: marks))
+        #expect(screened.dropped == 1 && screened.marks == [marks[1]])
     }
 
     @Test("Each end's tripwire drops a row holding a value and counts it; the rest go on")

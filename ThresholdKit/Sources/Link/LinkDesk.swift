@@ -111,8 +111,9 @@ public actor LinkDesk {
         /// Not Now, or the choice's expiry. Each option's row is screened first: one the
         /// tripwire refuses is dropped and counted, and with none left nothing is asked. With a
         /// `question`, the options are the site's own words, shown as such (`ChoiceAsk.question`).
-        public func choose(_ options: [ChoiceOption], question: String? = nil) async throws -> ChoiceReply {
-            try await desk.choose(task: task.id, options, question: question)
+        /// `marks` are the options the person's own notes point to, by id.
+        public func choose(_ options: [ChoiceOption], question: String? = nil, marks: [LinkWire.ChoiceAsk.NoteMark] = []) async throws -> ChoiceReply {
+            try await desk.choose(task: task.id, options, question: question, marks: marks)
         }
 
         /// The sources the phone runs grants on, from its latest `Hello` (milestone 6).
@@ -584,9 +585,9 @@ public actor LinkDesk {
                               notice: .granting(frame)) { .grant($0, grant) }
     }
 
-    fileprivate func choose(task: UUID, _ options: [ChoiceOption], question: String?) async throws -> ChoiceReply {
+    fileprivate func choose(task: UUID, _ options: [ChoiceOption], question: String?, marks: [LinkWire.ChoiceAsk.NoteMark]) async throws -> ChoiceReply {
         let ask = tripwire.screened(LinkWire.ChoiceAsk(task: task, options: options, expires: Date().addingTimeInterval(window / .seconds(1)),
-                                                       question: question))
+                                                       question: question, marks: marks))
         guard !ask.options.isEmpty else { return ChoiceReply(ask: ask, pick: nil, dropped: ask.dropped) }
         do {
             let answer: LinkWire.ChoiceAnswer = try await open(ask, request: ask.request, task: task, expires: ask.expires, window: window, waits: true,

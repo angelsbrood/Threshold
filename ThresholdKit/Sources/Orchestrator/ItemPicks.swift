@@ -8,7 +8,8 @@ import Outlined
 /// anything is built: on an outlined page the executor opens an item by its link, and a pick of
 /// its carries no source. This puts the site's items, as its record holds them, through what every
 /// other choice on an outline goes through, the check against the decided facts and then the
-/// sourced pick, with no page and no agent. Nothing in a run calls it. A new domain needs no code
+/// sourced pick, with no page and no agent. A run uses it only to settle which item's options to
+/// read and ask about (`SettledItem`), never to open one. A new domain needs no code
 /// here: the options are the site's own items.
 public enum ItemPicks {
     /// What settled the choice.
@@ -51,9 +52,22 @@ public enum ItemPicks {
     @MainActor
     public static func read(ask: String, decided: [DecidedFact], spec: KitSpec, calendar: KitCalendar, pairer: any Pairer,
                             chooser: any OptionChooser) async throws -> Read {
+        let checked = try await checked(decided: decided, spec: spec, calendar: calendar, pairer: pairer)
+        return try await picked(checked, ask: ask, decided: decided, spec: spec, chooser: chooser)
+    }
+
+    /// The items code leaves, by their place in the site's items, before any pick.
+    struct Checked {
+        var read: Read
+        var places: [Int]
+        var narrowed = false
+    }
+
+    /// The first half: the check against the decided facts, by the rule's own pairing.
+    @MainActor
+    static func checked(decided: [DecidedFact], spec: KitSpec, calendar: KitCalendar, pairer: any Pairer) async throws -> Checked {
         let choice = choice(spec)
         let check = OfferedCheck(decided: decided, pairer: pairer, spec: spec, calendar: calendar)
-        let local = RunChooser((chooser: chooser, wire: nil))
         var read = Read(settled: .person, verdict: "unchecked", left: choice.options.count,
                         recorded: OfferedCheck.recorded(choice, spec: spec, calendar: calendar) != nil, namePaired: false, requests: 0)
         var places = Array(choice.options.indices)
@@ -67,11 +81,20 @@ public enum ItemPicks {
         }
         read.left = places.count
         read.namePaired = spec.commitment.contains { ($0.from == "item.name" || $0.from == "line.name") && $0.label.map(check.pairedLabels.contains) == true }
-        if read.settled == .person,
-           let made = try await OutlineHandlers.pick(among: places, of: choice, narrowed: narrowed, by: { try await local.pick(ask: ask, decided: decided, $0) }) {
+        read.requests = check.asked
+        return Checked(read: read, places: places, narrowed: narrowed)
+    }
+
+    /// The second half: the sourced pick among the items code left, when it settled on none.
+    @MainActor
+    static func picked(_ checked: Checked, ask: String, decided: [DecidedFact], spec: KitSpec, chooser: any OptionChooser) async throws -> Read {
+        var read = checked.read
+        guard read.settled == .person else { return read }
+        let local = RunChooser((chooser: chooser, wire: nil))
+        if let made = try await OutlineHandlers.pick(among: checked.places, of: choice(spec), narrowed: checked.narrowed, by: { try await local.pick(ask: ask, decided: decided, $0) }) {
             (read.settled, read.item, read.fromAsk) = (.sourced, made.index, made.source == .ask)
         }
-        read.requests = check.asked + local.asked
+        read.requests += local.asked
         return read
     }
 }

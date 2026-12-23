@@ -30,11 +30,17 @@ extension LinkWire {
         /// Threshold's fixed words, "[site] offers these choices, in its own words". Empty when the
         /// page names no question; nil for rows typed from records, and then not sent.
         public var question: String?
+        /// The answers the person's own notes point to (milestone 9, the question before the run):
+        /// ids alone, never a note's words, which the phone shows from its own vault. Nothing is
+        /// picked by one. Written only when there are some.
+        public var marks: [NoteMark]
+        /// The most marks a choice holds: the note that decided it, and one that says otherwise.
+        public static let mostMarks = 2
         /// The most characters a question or an option in the site's own words keeps (`cut`).
         public static let siteWordsLimit = 60
 
         /// Options past the first `most` are left out.
-        public init(request: UUID = UUID(), task: UUID, options: [ChoiceOption], dropped: Int = 0, expires: Date, question: String? = nil) {
+        public init(request: UUID = UUID(), task: UUID, options: [ChoiceOption], dropped: Int = 0, expires: Date, question: String? = nil, marks: [NoteMark] = []) {
             self.request = request
             self.task = task
             let kept = Array(options.prefix(Self.most))
@@ -42,6 +48,18 @@ extension LinkWire {
             self.dropped = dropped
             self.expires = expires
             self.question = question.map(Self.cut)
+            self.marks = marks
+        }
+
+        /// A note that points to an option, by the option's id and the note's in the vault.
+        public struct NoteMark: Codable, Sendable, Equatable {
+            public var option: ChoiceOption.ID
+            public var note: UUID
+
+            public init(option: ChoiceOption.ID, note: UUID) {
+                self.option = option
+                self.note = note
+            }
         }
 
         /// Words of the site's as the phone shows them: on one line, its spaces runs of one, and
@@ -51,9 +69,10 @@ extension LinkWire {
             return line.count > siteWordsLimit ? String(line.prefix(siteWordsLimit - 1)) + "…" : line
         }
 
-        private enum CodingKeys: String, CodingKey { case request, task, options, dropped, expires, question }
+        private enum CodingKeys: String, CodingKey { case request, task, options, dropped, expires, question, marks }
 
-        /// A choice with more than `most` options, or the same option twice, doesn't decode.
+        /// A choice with more than `most` options, the same option twice, more than `mostMarks`
+        /// marks, or a mark on an option it doesn't hold, doesn't decode.
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             request = try container.decode(UUID.self, forKey: .request)
@@ -66,6 +85,11 @@ extension LinkWire {
                 throw DecodingError.dataCorruptedError(forKey: .options, in: container,
                                                        debugDescription: "a choice holds at most \(Self.most) options, each once")
             }
+            marks = try container.decodeIfPresent([NoteMark].self, forKey: .marks) ?? []
+            guard marks.count <= Self.mostMarks, marks.allSatisfy({ mark in options.contains { $0.id == mark.option } }) else {
+                throw DecodingError.dataCorruptedError(forKey: .marks, in: container,
+                                                       debugDescription: "a choice holds at most \(Self.mostMarks) marks, each on an option it shows")
+            }
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -76,6 +100,7 @@ extension LinkWire {
             if dropped > 0 { try container.encode(dropped, forKey: .dropped) }
             try container.encode(expires, forKey: .expires)
             try container.encodeIfPresent(question, forKey: .question)
+            if !marks.isEmpty { try container.encode(marks, forKey: .marks) }
         }
 
         /// Whether `answer` is one this choice admits: no pick, or one of the options it showed,
@@ -134,13 +159,14 @@ extension LinkWire {
 
 extension LinkTripwire {
     /// `ask` with each option whose row holds a value taken out and counted in `dropped`: what
-    /// each end does before the person can see it.
+    /// each end does before the person can see it. A mark on one of them goes with it.
     public func screened(_ ask: LinkWire.ChoiceAsk) -> LinkWire.ChoiceAsk {
         var screened = ask
         screened.options = ask.options.filter { option in
             (try? JSONEncoder().encode(option)).map(admits) ?? false
         }
         screened.dropped += ask.options.count - screened.options.count
+        screened.marks = ask.marks.filter { mark in screened.options.contains { $0.id == mark.option } }
         return screened
     }
 }
