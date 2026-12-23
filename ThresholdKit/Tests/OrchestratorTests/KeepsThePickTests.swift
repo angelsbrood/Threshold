@@ -53,7 +53,7 @@ struct KeepsThePickTests {
         return OutlineHandlers(list: try WordList(id: .probe, text: "home\nsearch\n"), signInOrigin: nil, deciders: deciders)
     }
 
-    @Test("The site's items are one choice for the phone, each row with its price and what the site says of it; the menu's links stay the agent's, and with the pick not kept nobody is asked")
+    @Test("The site's items are one choice for the phone, each row with its one service, that service's length and price, and what the site says of it; the menu's links stay the agent's, and with the pick not kept nobody is asked")
     func listingGoesToThePhone() async throws {
         let (site, folder) = try Self.rooms()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -66,7 +66,9 @@ struct KeepsThePickTests {
         #expect(phone.asked.map { $0.map(\.id) } == [spec.items.map(\.id)] && made.pickedItems.map(\.id) == [spec.items[1].id])
         for (row, item) in zip(try #require(phone.asked.first), spec.items) {
             let service = try #require(item.services?.first)
-            #expect(row.name == item.name && row.priceCents == service.priceMinor && row.facts.count == 2 + (item.facts ?? []).count && row.facts.count > 2)
+            #expect(row.name == item.name && row.priceCents == service.priceMinor && row.facts.count == 4 + (item.facts ?? []).count && row.facts.count > 4)
+            #expect(row.facts[1] == Fact("Service", .text(service.name), origin: .site)
+                    && row.facts[2] == Fact("Length", .quantity(Decimal(service.minutes), unit: "minutes"), origin: .site))
         }
         // Mutation: the ask doesn't keep the pick, and the page is left as it was.
         let other = Picks([spec.items[1].id])

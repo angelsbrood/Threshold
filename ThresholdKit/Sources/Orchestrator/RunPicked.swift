@@ -9,27 +9,66 @@ import MockKit
 /// type: no word of a page and no kind of site is named here. One reading for a run and for a
 /// recorded signal read again.
 public enum PickedFacts {
+    /// One pick of the person's: what the site's records call it, and the row they tapped for it, as
+    /// the phone showed it.
+    public struct Pick: Sendable {
+        public var offered: KitOffered
+        public var row: ChoiceOption
+
+        public init(_ offered: KitOffered, row: ChoiceOption) {
+            self.offered = offered
+            self.row = row
+        }
+
+        /// A pick of an item by the row its site's records make for it: a recorded signal read again.
+        public init(item: KitItem, site: KitSite) {
+            self.init(.item(item), row: SiteRows.row(item, spec: site.spec, calendar: site.calendar))
+        }
+
+        /// A pick of a time by its row, the facts the time puts in the record.
+        public init(time: KitCalendar.Time, site: KitSite) {
+            self.init(.time(time), row: ChoiceOption(id: time.id, host: site.spec.host, facts: site.spec.offered(.time(time), calendar: site.calendar)))
+        }
+
+        /// Whether the row said `fact` of the pick: as its name, whatever the record's label (its
+        /// first fact), as its price, or under the record's own label. Words by folding case,
+        /// accents and spacing; a value the record types from the option's words, by those words.
+        func says(_ fact: Fact) -> Bool {
+            let raw: String? = switch offered {
+            case .answer(_, let value), .option(_, let value): value
+            default: nil
+            }
+            return row.facts.enumerated().contains { place, shown in
+                guard place == 0 || shown.label == ChoiceOption.Label.price || shown.label == fact.label else { return false }
+                guard let words = shown.value.words else { return shown.value == fact.value }
+                return [fact.value.words, raw].compactMap(\.self).contains { Rule.folded($0) == Rule.folded(words) }
+            }
+        }
+    }
+
     /// The commitment's facts the picks put there, by index. `picks` are the person's alone, never
-    /// one the local layer or the agent made, as the site's records name them; `rows` are the ids of
-    /// the rows they tapped, an item's or a service's, which only a pick of a service's link needs.
+    /// one the local layer or the agent made.
+    /// - A pick claims a fact only where the row they tapped for it said it (`Pick.says`; the
+    ///   planner, 2026-12-23). What the row didn't show isn't theirs, so a fact added to a site's
+    ///   record later is never claimed unseen.
     /// - A pick claims its facts only where all of them are held, a line's all in the one line that
     ///   holds the pick: another line's equal price is not the person's.
-    /// - An item with exactly one service brings that service's facts. With several, the service is
-    ///   whoever picked it's: a doctor's link to their times names the reason chosen before it, so
-    ///   it brings the doctor for the doctor's row and the service for the service's.
+    /// - An item with exactly one service brings that service's facts, which its row shows too. With
+    ///   several, the service is whoever picked it's: a doctor's link to their times names the
+    ///   reason chosen before it, so it brings the doctor for the doctor's row and the service only
+    ///   for the service's.
     /// - A value of an item's option is claimed on a commitment of one line alone, as its record
     ///   doesn't say which line it was picked for.
-    public static func places(_ picks: [KitOffered], rows: Set<ChoiceOption.ID>, in held: [Fact], site: KitSite) -> Set<Int> {
-        let reading = Reading(site: site, held: held)
-        return picks.reduce(into: []) { places, pick in
-            switch pick {
+    /// - A time stands as its start, which its row said; when it ends follows from the service.
+    public static func places(_ picks: [Pick], in held: [Fact], site: KitSite) -> Set<Int> {
+        picks.reduce(into: []) { places, pick in
+            let reading = Reading(site: site, held: held, said: pick.says)
+            switch pick.offered {
             case .item(let item): places.formUnion(reading.places(ofItem: item))
-            case .service(let item, let service):
-                if rows.contains(item.id) { places.formUnion(reading.places(ofItem: item)) }
-                if rows.contains(service.id) { places.formUnion(reading.places(ofService: service, of: item)) }
+            case .service(let item, let service): places.formUnion(reading.places(ofItem: item).union(reading.places(ofService: service, of: item)))
             case .option:
-                if Set(held.compactMap(\.group)).count == 1 { places.formUnion(reading.places(of: reading.offered(pick))) }
-            case .time, .answer, .reason: places.formUnion(reading.places(of: reading.offered(pick)))
+                if Set(held.compactMap(\.group)).count == 1 { places.formUnion(reading.places(of: reading.offered(pick.offered))) }
+            case .time, .answer, .reason: places.formUnion(reading.places(of: reading.offered(pick.offered)))
             }
         }
     }
@@ -55,9 +94,13 @@ public enum PickedFacts {
     private struct Reading {
         let site: KitSite
         let held: [Fact]
+        /// Whether the row the person tapped said a fact.
+        let said: (Fact) -> Bool
 
         func offered(_ pick: KitOffered) -> [Fact] { site.spec.offered(pick, calendar: site.calendar) }
 
+        /// The item's facts, and its one service's beside them: none where nothing of the item is
+        /// both held and said.
         func places(ofItem item: KitItem) -> Set<Int> {
             let own = places(of: offered(.item(item)))
             guard !own.isEmpty, let service = item.services?.first, item.services?.count == 1 else { return own }
@@ -71,7 +114,8 @@ public enum PickedFacts {
         }
 
         /// Where `held` has every one of `own`, each group of the template's in exactly one of the
-        /// commitment's: the places of `claiming` (all of `own` by default). None when any is missing.
+        /// commitment's: the places of those of `claiming` (all of `own` by default) the tapped row
+        /// said. None when any of `own` is missing.
         func places(of own: [Fact], claiming: [Fact]? = nil) -> Set<Int> {
             let lines = Set(held.compactMap(\.group))
             var places: Set<Int> = []
@@ -82,7 +126,7 @@ public enum PickedFacts {
                 let needed = own.filter { $0.group == group }
                 let holding = (group == nil ? [nil] : lines.map { $0 }).filter { line in needed.allSatisfy { !at($0, line).isEmpty } }
                 guard holding.count == 1 else { return [] }
-                for fact in claiming ?? own where fact.group == group { places.formUnion(at(fact, holding[0])) }
+                for fact in claiming ?? own where fact.group == group && said(fact) { places.formUnion(at(fact, holding[0])) }
             }
             return places
         }
@@ -93,6 +137,6 @@ extension RunShowtimes {
     /// The commitment's facts the person's picks in this run put there, by index
     /// (`PickedFacts.places`): the local layer's never, and none for a pick no record names.
     func pickedFacts(in held: [Fact]) -> Set<Int> {
-        PickedFacts.places(picked, rows: Set(otherPicks + [pick].compactMap(\.self)), in: held, site: site)
+        PickedFacts.places(picks, in: held, site: site)
     }
 }

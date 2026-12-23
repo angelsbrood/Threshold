@@ -1,9 +1,11 @@
 import Bench
 import Facts
 import Foundation
+import Link
 @testable import MockKit
 import Outlined
 import Testing
+import Wording
 @testable import Orchestrator
 
 /// Milestone 9, C3 (the planner, 2026-12-22): which of the commitment's facts the person's own picks
@@ -66,6 +68,108 @@ struct PickedFactsTests {
             if services.count == 1 { alone += 1 } else if services.count > 1 { several += 1 }
         }
         #expect(alone >= 20 && several >= 3, "\(alone) with one service, \(several) with several")
+    }
+
+    /// What the phone writes for each of a row's facts, as its sheet joins them.
+    static func written(_ row: ChoiceOption) -> [String] { Rendering().shown(row.facts).map(\.shown) }
+
+    @Test("Over the development sites: an item's row says everything the commitment will hold of it and of its one service, in at most a frame; a pick claims exactly what its row says, so a fact the row leaves out isn't the person's")
+    func rowsSayWhatIsPicked() async throws {
+        var (sites, alone, facts) = (0, 0, 0)
+        for file in try Self.files() where !file.site.commitment.isEmpty && !file.site.items.isEmpty {
+            let spec = file.site, items = Array(spec.items.prefix(12))
+            let (site, folder) = try Self.site(spec)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            for item in items {
+                let service = item.services?.count == 1 ? item.services?.first : nil
+                let own = spec.offered(service.map { .service(item, $0) } ?? .item(item), calendar: site.calendar)
+                let pick = PickedFacts.Pick(item: item, site: site), said = Self.written(pick.row)
+                #expect(Rendering().shown(own).allSatisfy { said.contains($0.shown) }, "\(spec.host): \(item.id)")
+                #expect(Set(said).count == said.count || service == nil, "\(spec.host): nothing of the service's twice")
+                guard !spec.offered(.item(item), calendar: site.calendar).isEmpty else { continue }
+                let all = PickedFacts.places([pick], in: own, site: site)
+                #expect(all == Set(own.indices), "\(spec.host): \(item.id)")
+                // Each fact the record holds, left off the row: no longer claimed, and the rest still
+                // are; with nothing of the item itself said, nothing of its service is either.
+                let its = Self.written(ChoiceOption(id: "", host: "", facts: spec.offered(.item(item), calendar: site.calendar)))
+                for (fact, words) in zip(own, Self.written(ChoiceOption(id: "", host: "", facts: own))) {
+                    var less = pick
+                    less.row.facts = zip(pick.row.facts, said).filter { $0.1 != words }.map(\.0)
+                    if said.first == words { less.row.facts.insert(Fact(ChoiceOption.Label.name, .text("Another"), origin: .site), at: 0) }
+                    let left = Rendering().shown(own).enumerated().filter { $0.element.shown != words }.map(\.offset)
+                    #expect(PickedFacts.places([less], in: own, site: site) == (its.allSatisfy { $0 == words } ? [] : Set(left)), "\(spec.host): \(fact.label)")
+                    facts += 1
+                }
+                if service != nil { alone += 1 }
+            }
+            let ask = LinkWire.ChoiceAsk(task: UUID(), options: items.map { SiteRows.row($0, spec: spec, calendar: site.calendar) }, expires: Kept.today)
+            #expect(try JSONEncoder().encode(ask).count < Int(LinkWire.maxFrameLength), "\(spec.host)")
+            sites += 1
+        }
+        #expect(sites >= 100 && alone >= 60 && facts >= 500, "\(sites) sites, \(alone) items of one service, \(facts) facts")
+    }
+
+    @Test("A row says a fact as its name, as its price or under the fact's own label: an equal value under another label isn't it")
+    func saidUnderItsLabel() async throws {
+        let (site, folder) = try Kept.rooms()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func says(_ fact: Fact, _ row: Fact, at place: Int = 1) -> Bool {
+            var facts = [Fact(ChoiceOption.Label.name, .text("A room"), origin: .site)]
+            facts.insert(row, at: place)
+            return PickedFacts.Pick(.item(site.spec.items[0]), row: ChoiceOption(id: "a", host: "h", facts: facts)).says(fact)
+        }
+        let guests = Fact("Guests", .count(2), origin: .chosen), total = Fact("Total", .money(Money(minorUnits: 900, currency: "USD")), origin: .site)
+        #expect(says(guests, Fact("Guests", .count(2), origin: .site)) && !says(guests, Fact("Nights", .count(2), origin: .site)))
+        #expect(!says(guests, Fact("Guests", .count(3), origin: .site)))
+        #expect(says(total, Fact(ChoiceOption.Label.price, total.value, origin: .site)) && !says(total, Fact("Deposit", total.value, origin: .site)))
+        #expect(says(Fact("Where", .party("A ROOM"), origin: .site), guests) && says(Fact("Where", .party("B"), origin: .site), Fact("Name", .text("b"), origin: .site), at: 0))
+        #expect(!says(Fact("Where", .party("B"), origin: .site), Fact("By", .text("B"), origin: .site)))
+    }
+
+    @Test("Over the development sites: a row of one of an item's several services says all the commitment will hold of that service, nothing of the item, and an item's own row says none of them")
+    func rowsOfServices() async throws {
+        var checked = 0
+        for file in try Self.files() where !file.site.commitment.isEmpty {
+            let spec = file.site
+            let (site, folder) = try Self.site(spec)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            for item in spec.items where (2...12).contains(item.services?.count ?? 0) {
+                let services = item.services ?? [], own = spec.offered(.item(item), calendar: site.calendar)
+                let rows = try #require(RunShowtimes.recordRows(Kept.choice(services.map { .service(item, $0) }, spec: spec, site: site), site: site), "\(spec.host)")
+                let of = Self.written(SiteRows.row(item, spec: spec, calendar: site.calendar))
+                for (row, service) in zip(rows, services) {
+                    let held = spec.offered(.service(item, service), calendar: site.calendar).filter { fact in !own.contains { $0.label == fact.label } }
+                    let said = Self.written(row), words = Self.written(ChoiceOption(id: "", host: "", facts: held))
+                    #expect(!held.isEmpty && Set(words).isSubset(of: said) && !said.contains(item.name), "\(spec.host): \(service.id)")
+                    #expect(!of.contains(service.name), "\(spec.host): \(item.id)")
+                    checked += 1
+                }
+            }
+        }
+        #expect(checked >= 40, "\(checked)")
+    }
+
+    @Test("A row's text past what a frame of many rows keeps isn't what the record holds, and isn't claimed")
+    func cutRows() async throws {
+        let (rooms, folder) = try Kept.rooms()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var spec = rooms.spec
+        let long = String(repeating: "A long massage ", count: 8), item = spec.items[0], service = try #require(item.services?.first)
+        spec.items[0].services?[0].name = long
+        spec.items += [("fourth", "A fourth room")].map { id, name in
+            var item = item
+            (item.id, item.name) = (id, name)
+            return item
+        }
+        let (site, other) = try Self.site(spec)
+        defer { try? FileManager.default.removeItem(at: other) }
+        for (count, claimed) in [(3, true), (4, false)] {
+            let made = try await Self.picking(spec.items.prefix(count).map { .item($0) }, site)
+            let held = Self.held(site, item: spec.items[0], service: spec.items[0].services?.first)
+            let labels = Set(made.pickedFacts(in: held).map { held[$0].label })
+            #expect(labels.contains("Service") == claimed && labels.isSuperset(of: ["Where", "Length", "Total"]), "\(count) rows")
+        }
+        #expect(long.utf8.count > LinkWire.ChoiceAsk.manyTextLimit && service.name != long)
     }
 
     @Test("The item right and another service on the page: the service isn't the person's, whatever part of it differs")
@@ -137,7 +241,9 @@ struct PickedFactsTests {
         let both = RunShowtimes(chooser: Kept.Places([at, 0]), site: site, task: "")
         _ = try await both.wrapping(nil)(Kept.choice(reasons.map { .reason($0) }, spec: spec, site: site))
         _ = try await both.wrapping(nil)(Kept.choice(links, spec: spec, site: site))
-        #expect(labels(both) == own.union(served).intersection(held.map(\.label)))
+        // The reason's row, in the page's own words, says its name and not how long it takes.
+        let named = try #require(Self.labels(spec, ["service.name"]))
+        #expect(labels(both) == own.union(named).intersection(held.map(\.label)) && named != served && !named.isEmpty)
 
         let times = try ["d1-0930", "d2-1500"].map { KitOffered.time(try #require(KitCalendar.Time(id: $0))) }
         let (time, later) = (try await Self.picking(times, site), try await Self.picking(times, at: 1, site))

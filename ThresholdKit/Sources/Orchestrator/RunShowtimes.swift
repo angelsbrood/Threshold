@@ -28,10 +28,11 @@ final class RunShowtimes {
     /// Whether the ask keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22):
     /// the local layer picks nothing then, and the site's items are asked about even when one is left.
     let keepsThePick: Bool
-    /// What the person picked on the phone, as the site's records name it, in order: each must be
-    /// in the commitment (`holdsPicks`). A later pick of the same kind takes an earlier one's
-    /// place, except in a basket, which holds each.
-    private(set) var picked: [KitOffered] = []
+    /// What the person picked on the phone, in order, each with the row they tapped. A later pick
+    /// of the same kind takes an earlier one's place, except in a basket, which holds each.
+    private(set) var picks: [PickedFacts.Pick] = []
+    /// The same as the site's records name them: each must be in the commitment (`holdsPicks`).
+    var picked: [KitOffered] { picks.map(\.offered) }
     /// The picks no record of the site's names, which nothing can compare.
     private(set) var unnamedPicks = 0
     /// The site's items among them, a service's or a listing's link to its times included: the
@@ -141,14 +142,15 @@ final class RunShowtimes {
         return PickedFacts.held(picked, in: held, site: site)
     }
 
-    /// Remembers the person's pick of `choice`'s option at `index` as the site's records name it.
-    private func remember(_ choice: OutlineHandlers.Choice, at index: Int) {
+    /// Remembers the person's pick of `choice`'s option at `index` as the site's records name it,
+    /// by the row of `rows` they tapped, its texts as long as the phone's frame keeps them.
+    private func remember(_ choice: OutlineHandlers.Choice, at index: Int, by rows: [ChoiceOption], tapped: Int) {
         guard let pick = Self.offered(choice, at: index, site: site) else {
             unnamedPicks += 1
             return
         }
-        if !site.spec.holdsLines { picked.removeAll { Self.sameKind($0, pick) } }
-        picked.append(pick)
+        if !site.spec.holdsLines { picks.removeAll { Self.sameKind($0.offered, pick) } }
+        picks.append(PickedFacts.Pick(pick, row: LinkWire.ChoiceAsk(task: UUID(), options: rows, expires: .distantFuture).options[tapped]))
     }
 
     /// What the site's records call an option: what `OfferedCheck` types it as, what the address it
@@ -215,9 +217,9 @@ final class RunShowtimes {
         let spec = site.spec
         guard choice.kind == .choice, (atLeast...LinkWire.ChoiceAsk.most).contains(choice.options.count) else { return nil }
         if let items = items(choice, site: site) { return items.map { SiteRows.row($0, spec: spec, calendar: site.calendar) } }
-        let services = choice.targets.compactMap { $0.flatMap { OfferedCheck.service($0, spec: spec) }?.service }
-        if services.count == choice.options.count, Set(services.map(\.id)).count == services.count {
-            return services.map { ChoiceOption(id: $0.id, host: spec.host, facts: SiteRows.named($0.name, price: $0.priceMinor, spec: spec)) }
+        let services = choice.targets.compactMap { $0.flatMap { OfferedCheck.service($0, spec: spec) } }
+        if services.count == choice.options.count, Set(services.map(\.service.id)).count == services.count {
+            return services.map { SiteRows.row($0.service, of: $0.item, spec: spec, calendar: site.calendar) }
         }
         guard let question = spec.questions.first(where: { $0.style == .choice && $0.choices == choice.options }) else { return nil }
         return choice.options.map { ChoiceOption(id: answerID(question.id, $0), name: $0, host: spec.host) }
@@ -284,7 +286,7 @@ final class RunShowtimes {
                 asked.append(rows)
                 guard let index = try await person(rows) else { return nil }
                 pick = rows[index].id
-                remember(choice, at: index)
+                remember(choice, at: index, by: rows, tapped: index)
                 return OutlineHandlers.Pick(index: index, by: .person)
             }
             if !choice.forPerson, let picked = try await decided?(choice) {
@@ -296,15 +298,15 @@ final class RunShowtimes {
             // Nothing decided it: the site's option stays, or an optional control is left (C3).
             if choice.keepsThePage { return nil }
             if let times = Self.timeRows(choice, site: site) {
-                let made = try await pickTime(times)
-                if let made { remember(choice, at: made.index) }
-                return made
+                guard let (place, rows, tapped) = try await pickTime(times) else { return nil }
+                remember(choice, at: place, by: rows, tapped: tapped)
+                return OutlineHandlers.Pick(index: place, by: .person)
             }
             if let rows = Self.recordRows(choice, site: site, atLeast: least) {
                 others.append(rows)
                 guard let index = try await person(rows) else { return nil }
                 otherPicks.append(rows[index].id)
-                remember(choice, at: index)
+                remember(choice, at: index, by: rows, tapped: index)
                 return OutlineHandlers.Pick(index: index, by: .person)
             }
             // No record types it (question 5): the person picks in the site's own words, and the
@@ -316,7 +318,7 @@ final class RunShowtimes {
             answered.append(answer)
             guard let id = answer, let index = page.rows.firstIndex(where: { $0.id == id }) else { return nil }
             otherPicks.append(id)
-            remember(choice, at: index)
+            remember(choice, at: index, by: page.rows, tapped: index)
             return OutlineHandlers.Pick(index: index, by: .person)
         }
     }
@@ -354,8 +356,8 @@ final class RunShowtimes {
     /// `most`, among their days first, then the times of the day picked; on one day, or on more
     /// days than fit, among consecutive runs of them first, each a window from its first start to
     /// its last. Every ask is the person's, recorded as any other choice's; nothing is dropped and
-    /// nothing is picked for them.
-    private func pickTime(_ times: TimeRows) async throws -> OutlineHandlers.Pick? {
+    /// nothing is picked for them. Its place in the choice, and the rows it was tapped among last.
+    private func pickTime(_ times: TimeRows) async throws -> (place: Int, rows: [ChoiceOption], tapped: Int)? {
         let most = LinkWire.ChoiceAsk.most
         let zone = site.calendar.timeZone
         var calendar = Calendar(identifier: .gregorian)
@@ -392,7 +394,7 @@ final class RunShowtimes {
         others.append(rows)
         guard let index = try await person(rows) else { return nil }
         otherPicks.append(rows[index].id)
-        return OutlineHandlers.Pick(index: open[index], by: .person)
+        return (open[index], rows, index)
     }
 
     /// The person's pick among `rows`, by its place; nil for none.
@@ -405,15 +407,34 @@ final class RunShowtimes {
 
 /// A site's items as the phone's rows, from its own records alone (C6; milestone 9).
 public enum SiteRows {
-    /// An item as a row: its name, its price or its one service's, then what the site says of it
-    /// (where it is, when it starts, in the site's own zone), so the person has more than a name to
-    /// pick by; and its typed advisories, for the phone's check.
+    /// An item as a row: its name; what else the commitment will hold of it and of its one service,
+    /// under the record's own labels, so the person sees all that their tap picks (milestone 9, C3;
+    /// the planner, 2026-12-23); its price or that service's; then what the site says of it (where
+    /// it is, when it starts, in the site's own zone); and its typed advisories, for the phone's check.
     public static func row(_ item: KitItem, spec: KitSpec, calendar: KitCalendar) -> ChoiceOption {
-        let services = item.services ?? []
-        let price = item.priceMinor ?? (services.count == 1 ? services[0].priceMinor : nil)
+        let service = item.services?.count == 1 ? item.services?.first : nil
+        let held = spec.offered(service.map { .service(item, $0) } ?? .item(item), calendar: calendar)
         let said = (item.facts ?? []).map { Fact($0.label, $0.value.on(calendar), origin: .site) }
-        return ChoiceOption(id: item.id, host: spec.host, facts: named(item.name, price: price, spec: spec) + said,
+        return ChoiceOption(id: item.id, host: spec.host,
+                            facts: facts(named(item.name, price: item.priceMinor ?? service?.priceMinor, spec: spec), held: held, said: said),
                             advisories: (item.advisories ?? []).compactMap { ShowingAdvisory(rawValue: $0.rawValue) })
+    }
+
+    /// One of an item's services as a row: its name, what else the commitment will hold of it and
+    /// not of its item (how long it takes), and its price.
+    static func row(_ service: KitService, of item: KitItem, spec: KitSpec, calendar: KitCalendar) -> ChoiceOption {
+        let own = spec.offered(.item(item), calendar: calendar)
+        let held = spec.offered(.service(item, service), calendar: calendar).filter { fact in !own.contains { $0.label == fact.label && $0.value == fact.value } }
+        return ChoiceOption(id: service.id, host: spec.host, facts: facts(named(service.name, price: service.priceMinor, spec: spec), held: held, said: []))
+    }
+
+    /// A row's facts: `held` between the name and the price, but for what the row says anyway.
+    private static func facts(_ named: [Fact], held: [Fact], said: [Fact]) -> [Fact] {
+        func alike(_ a: Fact.Value, _ b: Fact.Value) -> Bool {
+            a == b || a.words.map(Rule.folded) == b.words.map(Rule.folded) && a.words != nil
+        }
+        let rest = held.filter { fact in !(named + said).contains { alike($0.value, fact.value) } }
+        return named.prefix(1) + rest.map { Fact($0.label, $0.value, origin: .site) } + named.dropFirst() + said
     }
 
     /// Every item of the site's, in its order.
