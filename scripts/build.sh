@@ -72,6 +72,22 @@ for runtime, devices in sorted(json.load(sys.stdin)["devices"].items(), reverse=
   print -r -- "$device"
 }
 
+# Enrols Face ID on a booted Simulator, and reads it back until it's kept. The setting is a
+# notification's state, which lasts only while a process there holds that name: for some seconds
+# after a boot none does, and one set then was lost, so the app found no Face ID set up (1 round in
+# 11, 2026-12-23).
+enrol_face_id() {
+  local name=com.apple.BiometricKit.enrollmentChanged state= try
+  for try in {1..60}; do
+    xcrun simctl spawn "$1" notifyutil -s $name 1
+    xcrun simctl spawn "$1" notifyutil -p $name
+    sleep 1
+    state=$(xcrun simctl spawn "$1" notifyutil -g $name)
+    [[ $state == *" 1" ]] && { print -u2 "[face-id] enrolled, at try $try"; return; }
+  done
+  print -u2 "Face ID wasn't kept enrolled on the Simulator, in 60 tries."; exit 1
+}
+
 # Builds an app's scheme for a destination, and prints the app's path.
 app_build() {
   local scheme=$1 destination=$2 products=$3
@@ -222,7 +238,8 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # pairing, the server asks for each development site's commitment in turn (--ask-sites:
     # each site's first ask the kit walks to its signal), then the probe's bid, and the app
     # sends each with one Face ID, its sheet's words checked by C1's rule and read off the
-    # screen (sheet-arrived-<host>.png each). The journal is seeded first, for the visits. A
+    # screen (sheet-arrived-<host>.png each). The journal is seeded first, for the visits, as
+    # it is for a visit's round or the showtimes' alone. A
     # match is posted again every few seconds until the app moves on (a fresh Simulator's first
     # Face ID can miss the first post); a non-match is posted once.
     device=$(simulator)
@@ -233,9 +250,13 @@ print(paired, spent, peers)' "$material/link.jsonl")
     mkdir -p "$material"
     xcrun simctl boot "$device" 2>/dev/null || true
     xcrun simctl bootstatus "$device" -b >&2
+    # The app goes first, and its Live Activities with it. One an earlier run left alive had its
+    # service open the app within 0.2 s of the launch below, whose arguments were then lost: the
+    # app sat there, and the round printed nothing for three minutes (2 of 5, 2026-12-23). Its
+    # Health grant goes too, so any round that reads the journal seeds it, below.
+    xcrun simctl uninstall "$device" moon.Threshold >&2 || true
     xcrun simctl install "$device" "$app" >&2
-    xcrun simctl spawn "$device" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
-    xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChanged
+    enrol_face_id "$device"
     # AUTH_SIM_ROUNDS: the rounds instead, such as "send:signIn" (milestone 8, C3: the clinic's sign-in)
     # or "send:visit" (C5: the clinic's visit, with the note and summary from the seeded journal),
     # or "pick:showtimes" alone (C6: the cinema's showtimes as a choice, the journal's marks
@@ -253,6 +274,8 @@ print(paired, spent, peers)' "$material/link.jsonl")
     if (( ${rounds[(I)send:sites]} )); then
       [[ ${rounds[-1]} == send:sites && ${#${(M)rounds:#*:sites}} == 1 ]] || { print -u2 "send:sites is the last round, once"; exit 1; }
       serving+=(--ask-sites)
+    fi
+    if [[ "${rounds[*]} " == *:(visit|showtimes|sites)\ * ]]; then
       "$0" journal-seed || { print -u2 "[auth-sim] the journal wasn't seeded, for the visits"; exit 1; }
     fi
     # The scenario's labels: the rows the seeded journal's trigger check marks, and the row picked.
@@ -555,8 +578,7 @@ PY
     xcrun simctl boot "$device" 2>/dev/null || true
     xcrun simctl bootstatus "$device" -b >&2
     xcrun simctl install "$device" "$app" >&2
-    xcrun simctl spawn "$device" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
-    xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChanged
+    enrol_face_id "$device"
     coproc "$bin" link serve --test --enroll --tasks --task-arrangement "$arrangement" --task-local "$layer" --task-route "$route" ${TASK_SIM_BOOK:+--task-book} ${TASK_SIM_BOOK:+"$TASK_SIM_BOOK"} --out "$material" 2>"$material/server.txt"
     server=$!
     trap 'kill -INT $server 2>/dev/null; wait $server 2>/dev/null' EXIT
