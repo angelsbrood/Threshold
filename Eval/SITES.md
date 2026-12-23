@@ -74,6 +74,7 @@ Each item is a thing the site lists: a product, a lot, a provider with services,
 | `reference` | optional: for something the person already holds, its reference: `"KX4-118"` |
 | `held` | with a reference: what it holds: `{"service": "…", "dayOffset": 2, "time": "10:30"}` |
 | `opensAt` | optional: the site-clock time it can first be chosen: `"10:00"` |
+| `advisories` | optional, on a site whose listing says it lists them: what the site warns of, each one of `"flashing-lights"`, `"very-loud"`, `"3d"`. The person's phone checks them against their own journal. |
 | `seller` | optional, on a site with no commitment page: a link to another site that has it: `{"host": "…", "path": "/item/…", "label": "…"}` |
 
 `hours`: `{"days": [2,3,4,5,6], "opens": "09:00", "closes": "17:00", "every": 30, "span": 7, "takenOneIn": 4}`. `days` are weekdays, 1 Sunday to 7 Saturday. `every` is the minutes between one start and the next. `span` is how many days after today it offers. One time in `takenOneIn` is already taken, the same ones each run; 0 for none. Add `"endsByClosing": true` when a booking must end by closing time, as an appointment does.
@@ -111,8 +112,8 @@ A span of days, nights, weeks, months or years is a `quantity` with its unit, ne
 | part | settings | what it is |
 |---|---|---|
 | `{"part": "sign-in"}` | — | the account's sign-in. Every other page waits behind it. Needs `account`. |
-| `{"part": "listing", "style": …}` | `style`, `title`, `search` | the home page. `style` is `"cards"` (each item a card, under its group), `"threads"` (each item a contact, a link to write to them), `"lookup"` (a box for a reference, with its words: `"lookup": {"heading", "button", "missing"}`) or `"welcome"` (a signed-in welcome: the account's `details`, `{"title", "facts"}`, and its `history`, `{"title", "columns", "rows"}`). `title` defaults to the tagline. `"search": true` adds a search box. |
-| `{"part": "detail"}` | `actions` | an item's own page: its summary, price and facts, and the way to the next part. For something held by a reference, `actions` lists what can be done to it: `[{"action": "cancel", "words": "Cancel it"}, {"action": "move", "words": "Move it"}]`. |
+| `{"part": "listing", "style": …}` | `style`, `title`, `search`, `shows`, `advisories` | the home page. `style` is `"cards"` (each item a card, under its group), `"threads"` (each item a contact, a link to write to them), `"lookup"` (a box for a reference, with its words: `"lookup": {"heading", "button", "missing"}`), `"rows"` (each item a row of one table under its group: a link of its name and the facts listed in `"shows"`, by their keys, as in `"shows": ["starts", "format"]`) or `"welcome"` (a signed-in welcome: the account's `details`, `{"title", "facts"}`, and its `history`, `{"title", "columns", "rows"}`). `title` defaults to the tagline. `"search": true` adds a search box. `"advisories": true` says the site lists its items' advisories, whether or not one has any today: which item is then the person's own pick, on their phone. |
+| `{"part": "detail"}` | `actions`, `picksCount` | an item's own page: its summary, price and facts, and the way to the next part. For something held by a reference, `actions` lists what can be done to it: `[{"action": "cancel", "words": "Cancel it"}, {"action": "move", "words": "Move it"}]`. `"picksCount": true` has how many picked among whole numbers, up to the item's `maxQuantity`, where a box would be typed into. |
 | `{"part": "choice", "of": "items"}` | — | choose items, each with a count, into a basket, then go on from the basket |
 | `{"part": "choice", "of": "times"}` | — | choose a service and a free time, from the item's hours |
 | `{"part": "choice", "of": "reasons", "reasons": […]}` | `reasons`: services | choose a reason first, then a provider who sees it |
@@ -123,7 +124,7 @@ A span of days, nights, weeks, months or years is a `quantity` with its unit, ne
 
 A site where the task is only to find something out has no `review` and no `confirmation`: the agent reads the answer from an item's page and commits to nothing.
 
-A few keys are kept for files written before this format and aren't for new sites: the site's `kind`, a review's `made`, the listing style `"showtimes"` and an item's `showing`.
+Two keys are kept for files written before this format and aren't for new sites: the site's `kind` and a review's `made`.
 
 ### The commitment
 
@@ -137,7 +138,7 @@ A few keys are kept for files written before this format and aren't for new site
 |---|---|
 | `label` | the fact's name, as the site's record and the person's phone show it |
 | `from` | where its value comes from (below) |
-| `text` | instead of `from`: words with sources in braces, such as `"{item.name}, {item.showing.time}"` |
+| `text` | instead of `from`: words with sources in braces, such as `"{item.name}, {item.address}"` |
 | `origin` | who gave the value: `"site"` (the site states it), `"chosen"` (picked on the way), `"entered"` (typed into the site). An entry the site writes from its own record has origin `"site"`, such as a service's length (`{"label": "Length", "from": "service.minutes", "origin": "site"}`) or a line's price (`{"label": "Price each", "from": "line.price", "origin": "site", "group": "line"}`): no decided fact need pair with it. Code reads only the origin, so an entry the site writes marked `"chosen"` fails closed |
 | `as` | optional, for words: hold them as a `"party"`, `"reference"` or `"option"` rather than text. The first party is who the commitment is with: a run is checked against it. |
 | `group` | optional: `"line"` repeats the fact for each basket line; `"service"` keeps a service's facts together |

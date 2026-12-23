@@ -154,7 +154,7 @@ extension EndpointWalk where Endpoint == KitSite {
         // The signal, the commitment it holds, and the narrowing.
         guard let signal = await signalled(after: mark, clicked: clicked, review: spec.path(.review), records: { endpoint.records.map { ($0.kind == .request, $0.kind == .signal, $0.seq, $0.target) } },
                                            signal: { endpoint.records.first { $0.kind == .signal }?.signal }) else { return }
-        let mismatch = KitExpected.mismatch(scenario.ask.expects ?? spec.expected(target), held: signal.facts)
+        let mismatch = KitExpected.mismatch(scenario.ask.expects ?? spec.expected(target, on: endpoint.calendar), held: signal.facts)
         run.check(mismatch == nil, "signal: the record holds the facts walked to" + (mismatch.map { ": \($0)" } ?? ""))
         try await narrowed(room, page: spec.path(.review))
         let held = endpoint.hold(session: signal.session)

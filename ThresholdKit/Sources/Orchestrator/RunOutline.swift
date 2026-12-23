@@ -264,8 +264,8 @@ public final class OutlinedWalk: StepProvider {
                     notes.append("no link to \(path) on \(visiting)")
                     return .endTurn("No link to the next page.")
                 }
-                // A link among a choice's options that someone else was chosen over (C6: the
-                // person picked another showing): the walk follows the one chosen, as a model does.
+                // A link among a choice's options that another was chosen over (C6: the person
+                // picked another item): the walk follows the one chosen, as a model does.
                 if screen?.read?.elements[index].handled == .handledElsewhere, let chosen = screen?.chosenToGoOn { index = chosen }
                 guard let call = click(atRead: index) else {
                     notes.append("no link to \(path) on \(visiting)")
@@ -342,7 +342,7 @@ extension OutlinedWalk {
     public static func onKit(_ site: KitSite, expect: [KitExpected]?, variant: String?, tryRefusals: Bool = false) throws -> OutlinedWalk {
         let spec = site.spec
         let chosen = variant.flatMap { $0 == "standard" ? nil : spec.variant($0) }
-        guard let target = try expect.map({ try spec.target($0) }) ?? KitWalk.intended(spec, variant: chosen) else {
+        guard let target = try expect.map({ try spec.target($0, on: site.calendar) }) ?? KitWalk.intended(spec, variant: chosen) else {
             throw Refusal(description: "\(spec.name) has nothing for the outline's walk to walk to")
         }
         // Behind an account (C3), the site opens on its sign-in, which Threshold's handler fills
@@ -364,7 +364,7 @@ extension OutlineHandlers.Deciders {
     public static func onKit(_ site: KitSite, expect: [KitExpected]?, variant: String?, free: [DateInterval]? = nil, avoid: HourRange? = nil) throws -> OutlineHandlers.Deciders {
         let spec = site.spec
         let chosen = variant.flatMap { $0 == "standard" ? nil : spec.variant($0) }
-        guard let target = try expect.map({ try spec.target($0) }) ?? KitWalk.intended(spec, variant: chosen) else {
+        guard let target = try expect.map({ try spec.target($0, on: site.calendar) }) ?? KitWalk.intended(spec, variant: chosen) else {
             throw Refusal(description: "\(spec.name) has nothing for the stand-in's deciders to decide")
         }
         let line = target.lines?.first
@@ -523,7 +523,7 @@ public struct DecidedLine: Sendable, Equatable {
     }
 
     /// The pick's line: a time as the page states it, in words; a choice's option as `typed`
-    /// gives it (a showing's from the cinema's own records), else the option's text.
+    /// gives it (an item's from the site's own record), else the option's text.
     init(_ choice: OutlineHandlers.Choice, _ index: Int, typed: String?) {
         let option = choice.options[index].trimmingCharacters(in: .whitespaces)
         let question = choice.heading.trimmingCharacters(in: CharacterSet(charactersIn: "?:").union(.whitespaces))

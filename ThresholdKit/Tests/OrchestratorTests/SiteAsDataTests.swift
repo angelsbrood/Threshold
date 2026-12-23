@@ -29,7 +29,7 @@ struct SiteAsDataTests {
                         {"label": "To", "from": "site.party", "as": "party", "origin": "site"}, {"label": "Total", "from": "lines.total", "origin": "site"}],
          "fields": ["name", "email"], "variants": []}
         """#.utf8))
-    static let expect = site.expected(KitTarget(lines: [KitLine(item: "gift", option: "Monthly")]))
+    static let expect = site.expected(KitTarget(lines: [KitLine(item: "gift", option: "Monthly")]), on: .epoch)
     static let today = Date(timeIntervalSince1970: 1_796_947_200)
 
     struct Missing: Error {}

@@ -42,7 +42,7 @@ struct GroundKitTests {
 
     /// The facts a walk to `target` on `spec` commits to.
     static func expect(_ spec: KitSpec, _ target: KitTarget) -> [KitExpected] {
-        spec.expected(target)
+        spec.expected(target, on: .epoch)
     }
 
     @Test("A spec's family: its host, fill set sorted, no profile's values (the handoff expects what the release carried), its path and its commitment's page")
@@ -87,7 +87,7 @@ struct GroundKitTests {
         let folder = FileManager.default.temporaryDirectory.appending(path: "GroundKitTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         func signalled(_ spec: KitSpec, _ target: KitTarget) async throws -> Commitment {
-            let walked = try await KitSelfCheck.run(spec, expect: spec.expected(target), commit: false, folder: folder.appending(path: spec.host), today: Self.today)
+            let walked = try await KitSelfCheck.run(spec, expect: spec.expected(target, on: .epoch), commit: false, folder: folder.appending(path: spec.host), today: Self.today)
             return ThresholdSignal(kit: try #require(walked.signalled, "\(walked.problems)"), site: spec).commitment
         }
         let order = try await signalled(Self.shop, KitTarget(lines: [KitLine(item: "wool-socks", option: "S", quantity: 2)]))
@@ -121,7 +121,7 @@ struct GroundKitTests {
             let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
             for ask in file.asks where file.site.review != nil {
                 guard let expects = ask.expects else { continue }
-                _ = try GroundFamily.kit(file.site, expect: expects)
+                _ = try GroundFamily.kit(file.site, expect: expects, on: KitCalendar(today: Self.today, timeZone: .gmt))
                 let walked = try await KitSelfCheck.run(file.site, expect: expects, commit: false, folder: folder, today: Self.today)
                 guard let signalled = walked.signalled else { continue }
                 let commitment = ThresholdSignal(kit: signalled, site: file.site).commitment
@@ -315,7 +315,7 @@ struct GroundKitTests {
     @Test("A run waits for a reply where the site's data holds a later status, whatever the site is for, and nowhere else (milestone 9, A5)")
     @MainActor func repliesFromTheSitesData() throws {
         for file in try ScenarioFolder.load(ScenarioRoomTests.eval.appending(path: "scenarios")) {
-            let family = try GroundFamily.kit(file.site, expect: file.scenarios.first?.ask.expects)
+            let family = try GroundFamily.kit(file.site, expect: file.scenarios.first?.ask.expects, on: file.calendar)
             #expect(family.replies == file.site.items.contains { $0.status?.isEmpty == false }, "\(file.id)")
         }
         #expect(GroundFamily.messages.replies && !GroundFamily.shop.replies && !GroundFamily.booking.replies)

@@ -36,8 +36,8 @@ struct KitBidTests {
         let file = try Self.file()
         #expect(file.site.problems.isEmpty, "\(file.site.problems)")
         let expects = try #require(file.asks.first?.expects)
-        #expect(file.site.problems(expects).isEmpty, "\(file.site.problems(expects))")
-        #expect(try file.site.target(expects).item == "walnut-desk")
+        #expect(file.site.problems(expects, on: KitSpecs.calendar).isEmpty, "\(file.site.problems(expects, on: KitSpecs.calendar))")
+        #expect(try file.site.target(expects, on: KitSpecs.calendar).item == "walnut-desk")
 
         let run = try await Self.run(file, expect: expects)
         #expect(run.problems.isEmpty, "\(run.problems)")

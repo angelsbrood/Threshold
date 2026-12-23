@@ -681,11 +681,12 @@ struct RunRule {
     /// What a stop at the rule names: the failure's decided fact, by label and relation in words.
     func failed(_ check: RuleCheck) -> String? { check.failure.flatMap(Self.named) }
 
-    /// The run's picks from what `showtimes` recorded when the signal comes: the person's and the
-    /// local layer's sourced ones, by id (`picks(_:sourced:site:)`).
+    /// The run's picks from what `showtimes` recorded when the signal comes: the person's, of a
+    /// site's items where it lists advisories and of any other choice, and the local layer's
+    /// sourced ones, by id (`picks(_:sourced:site:)`).
     @MainActor
     static func picks(from showtimes: RunShowtimes?, site: KitSpec?) -> [RuleCheck.Pick] {
-        picks(showtimes?.otherPicks ?? [], sourced: showtimes?.sourcedPicks ?? [], site: site)
+        picks([showtimes?.pick].compactMap(\.self) + (showtimes?.otherPicks ?? []), sourced: showtimes?.sourcedPicks ?? [], site: site)
     }
 
     /// Why it didn't hold, in the report's words: a label and a relation (the plan's B4), never a

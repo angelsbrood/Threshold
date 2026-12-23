@@ -221,9 +221,9 @@ public enum Orchestrator {
         /// A site behind a sign-in (milestone 8, C2): the agent has no room, and drives an outline
         /// Threshold draws from the real page in its own room. Nil: the agent drives the room.
         public var outline: OutlineOptions?
-        /// The person's pick, on the phone's "Which one?" sheet, for a choice on an outline whose
-        /// rows are the endpoint's own records (milestone 8, C6: a cinema's showtimes). Nil: such
-        /// a choice goes to the local layer, as any other.
+        /// The person's pick, on the phone's "Which one?" sheet, for a choice on an outline that's
+        /// theirs: a site's items where it lists advisories (milestone 8, C6), and any the local
+        /// layer can't make (milestone 9, C3). Nil: the local layer's alone.
         public var chooser: (any Chooser)?
         /// Whether an ask keeps the pick for the person ("let me choose"), read from the ask alone
         /// (milestone 9, C3; the planner, 2026-12-22): the local layer's scored question, or in a
@@ -311,7 +311,7 @@ public enum Orchestrator {
             let holds: [KitExpected] = switch part {
             case .researcher?: []
             case .buyer(let pick, _)?: [KitExpected("Item", .text(pick.option.name), group: 1), KitExpected("Quantity", .count(1), group: 1)]
-            case nil: expects ?? kitExpect ?? family.holds
+            case nil: expects ?? kitExpect ?? family.holds(KitCalendar(today: today ?? Date(), timeZone: .current))
             }
             let facts = holds.compactMap(\.decided)
             return (facts, holds.count - facts.count)
@@ -492,9 +492,9 @@ public enum Orchestrator {
                 options.family = routed.family.name
                 // A site behind a sign-in (C5: the clinic's portal) is never run unoutlined: every
                 // page of it holds private data.
-                // A cinema's showtimes (C6) are the person's, picked on the phone: the agent sees
-                // none of their advisories.
-                if routed.family.signsIn || routed.family.showtimes, options.outline == nil { options.outline = OutlineOptions(list: .run, kindChips: true) }
+                // Where the site lists advisories (C6), its items are the person's to pick on the
+                // phone: the agent sees none of them.
+                if routed.family.signsIn || routed.family.listsAdvisories, options.outline == nil { options.outline = OutlineOptions(list: .run, kindChips: true) }
                 route = routed
             } catch let none as RunRoute.NoSite {
                 routeWire?.close()
@@ -518,7 +518,7 @@ public enum Orchestrator {
         // The task's family, from the ground.
         let family = try options.ground.family(options.family)
         // An ask that keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22): the
-        // phone's choice is on the outline alone, so its run goes there, as a cinema's does. Read
+        // phone's choice is on the outline alone, so its run goes there. Read
         // from the ask before anything else; a reading that fails is no reading, and the run stops.
         // A site that commits to nothing has nothing to pick for.
         var keepsThePick = false
@@ -570,10 +570,10 @@ public enum Orchestrator {
         let startURL: String? = options.outline == nil ? siteStart : nil
         let brief: RunBrief?
         // A site with a brief by code on an outline (C5–C6: one carrying the person's own content,
-        // or listing showtimes) has no run without the local layer, whose absence would send the
+        // or listing advisories) has no run without the local layer, whose absence would send the
         // ask itself; its brief is one general sentence that says nothing of the ask
         // (`RunBrief.outlined`, since A5 part 3).
-        let byCode = carriesContent || (options.outline != nil && family.showtimes) ? RunBrief.outlined : nil
+        let byCode = carriesContent || (options.outline != nil && family.listsAdvisories) ? RunBrief.outlined : nil
         if byCode != nil, layer == nil {
             throw Refusal(description: "a site on an outline needs the local layer: its brief is by code and its judge is the layer's")
         }
@@ -740,7 +740,7 @@ public enum Orchestrator {
             defer { chooser?.close() }
             // The run's sign-in, when the site has one (C3).
             var signIn: RunSignIn?
-            // The cinema's showtimes, when the person picks one on the phone (C6).
+            // What the person picks on the phone, on an outline (C6; milestone 9, C3).
             var showtimes: RunShowtimes?
             // Threshold's check of offered options against the decided facts (milestone 9, C3).
             var offered: OfferedCheck?
@@ -780,9 +780,9 @@ public enum Orchestrator {
                 }
                 outlineDeciders = .forRun(free: free, avoid: grants?.health?.hours, choose: choose)
             }
-            // A cinema's showtimes go to the person on the phone (C6), each row from the
-            // cinema's own records; so does any other choice the local layer can't clearly pick,
-            // when the site's records type its rows (milestone 9, C3).
+            // The site's items go to the person on the phone where the site lists advisories (C6),
+            // each row from its own records; so does any other choice the local layer can't
+            // clearly pick (milestone 9, C3).
             if options.outline != nil, outlineDeciders != nil, let chooser = options.chooser, let site = endpoint.kit {
                 let made = RunShowtimes(chooser: chooser, site: site, task: options.task, keepsThePick: keepsThePick)
                 showtimes = made
@@ -802,6 +802,12 @@ public enum Orchestrator {
                 } else {
                     let decided = outlineDeciders?.pick
                     outlineDeciders?.pick = made.wrapping(decided)
+                    if site.spec.listsAdvisories {
+                        // Its items are the person's even when code leaves one, or the agent could
+                        // read them; every other group is decided as in any run.
+                        outlineDeciders?.listing = { made.listing($0) }
+                        outlineDeciders?.asksTheRest = false
+                    }
                 }
             } else if keepsThePick {
                 // No phone to ask: nothing picks in their place, the agent neither, and a choice
@@ -916,8 +922,8 @@ public enum Orchestrator {
             }
             // On an outlined site what the handlers decide goes to the judge with the brief (C6):
             // a brief by code names none of it. The count is Threshold's (the tickets, by the local
-            // layer from the ask); a showing is told from the cinema's own record. The provider
-            // gets none of it.
+            // layer from the ask); an item picked on the phone is told from the site's own record.
+            // The provider gets none of it.
             // The kinds of field the handoff fills after Face ID, only those the site's page is
             // filled with, are kept with a kept frame for C6's offline rejudge (the planner's (c)); the
             // judge isn't told them.
@@ -963,7 +969,7 @@ public enum Orchestrator {
                                                  signInPosts: EndpointLog.signInPosts(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host,
                                                                                       open: endpoint.open, signIns: signIn?.approvals.count ?? 0)),
                         catalog: family.catalog, outline: outline,
-                        chooser: chooser, signIn: signIn, showtimes: showtimes?.asked.first ?? [], offered: offered
+                        chooser: chooser, signIn: signIn, listed: showtimes?.frameWords ?? [], offered: offered
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
@@ -1267,8 +1273,8 @@ public enum Orchestrator {
                         }
                     }
                     if outlinedForThePick { run.note("the run went on the outline because the ask keeps the pick for the person (milestone 9, C3)") }
-                    // A cinema's showtimes (C6): to the phone once as the cinema's own rows, the
-                    // pick alone back, selected on the real page, and the order made for it.
+                    // What the person picked on the phone (C6; milestone 9, C3): the site's own
+                    // rows, the pick alone back, selected on the real page, and the commitment for it.
                     if let showtimes {
                         RunShowtimes.report(showtimes, signalled: endpoint.kit?.loggedSignals.last, into: run)
                     }

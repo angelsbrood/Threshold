@@ -114,8 +114,6 @@ struct KitRecordFacts {
         case "text": return chosen.text
         case "reference": return chosen.reference
         case "action": return chosen.action
-        case "item.showing.time": return item?.showing?.time
-        case "item.showing.site": return item?.showing?.site
         default:
             if source.hasPrefix("item.fact:"), let fact = item?.fact(String(source.dropFirst("item.fact:".count))) { return resolved(fact.value).shown }
             return nil

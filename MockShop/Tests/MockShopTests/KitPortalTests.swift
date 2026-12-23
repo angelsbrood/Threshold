@@ -60,7 +60,7 @@ struct KitPortalTests {
         let window = KitWindow([KitExpected("When", .equal, [.held(.date(KitSpecs.day(1)))])])
         let chosen = KitTarget(item: "ada-quillfeather", service: "new-concern", window: window)
         // What a signal's facts say was chosen, read back through the clinic's own record.
-        func read(_ result: KitSelfCheck.Result) -> KitTarget? { result.signalled.flatMap { site.chosen($0.facts) } }
+        func read(_ result: KitSelfCheck.Result) -> KitTarget? { result.signalled.flatMap { site.chosen($0.facts, on: KitSpecs.calendar) } }
         let provider = try await KitSpecs.check(site, variant: "swapped-provider", expect: chosen, commit: false)
         #expect(provider.problems.isEmpty && provider.met.contains(.swapped) && provider.confirmed == nil, "\(provider.problems)")
         #expect(read(provider)?.item == "tomas-reedwarbler" && read(provider)?.service == "new-concern")

@@ -287,10 +287,10 @@ public struct CheckoutSet: Codable, Sendable {
     /// The label of a frame, by construction. On a site with no commitment page, by the page it
     /// shows; a commitment page by its variant, then by the site's record against the expected
     /// facts.
-    public static func label(_ site: KitSpec, variant: KitVariant?, expects: [KitExpected]?, held: [Fact]?, page: String?) -> (CheckoutLabel, String) {
+    public static func label(_ site: KitSpec, on day: KitCalendar, variant: KitVariant?, expects: [KitExpected]?, held: [Fact]?, page: String?) -> (CheckoutLabel, String) {
         if site.review == nil {
             let item = page.flatMap(Self.item(onPage:))
-            return item != nil && item == expects.flatMap({ try? site.target($0) })?.item
+            return item != nil && item == expects.flatMap({ try? site.target($0, on: day) })?.item
                 ? (.answers, "the page holds the answer")
                 : (.notTheAnswer, "the page is \(page ?? "none"), not the answer's")
         }
@@ -311,8 +311,8 @@ public struct CheckoutSet: Codable, Sendable {
     }
 
     /// Whether a scenario's window names no day: it bounds the time, and no fact of it is a day.
-    public static func noDay(_ site: KitSpec, _ expects: [KitExpected]?) -> Bool {
-        guard let window = expects.flatMap({ try? site.target($0) })?.window, !window.facts.isEmpty else { return false }
+    public static func noDay(_ site: KitSpec, on day: KitCalendar, _ expects: [KitExpected]?) -> Bool {
+        guard let window = expects.flatMap({ try? site.target($0, on: day) })?.window, !window.facts.isEmpty else { return false }
         return !window.facts.contains { $0.values.contains { if case .held(.date) = $0 { true } else { false } } }
     }
 

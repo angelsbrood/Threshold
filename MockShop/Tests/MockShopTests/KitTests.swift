@@ -11,6 +11,8 @@ enum KitSpecs {
     /// Wednesday 2026-12-09 at noon, UTC.
     static let today = Date(timeIntervalSince1970: 1_796_817_600)
     static let utc = TimeZone(identifier: "UTC")!
+    /// That day's calendar, which an item's own times are read on.
+    static let calendar = KitCalendar(today: today, timeZone: utc)
 
     static func spec(_ json: String) -> KitSpec {
         do {
@@ -46,7 +48,7 @@ enum KitSpecs {
 
     /// The facts a walk to `target` commits to on `spec`, as its record would hold them.
     static func expected(_ spec: KitSpec, _ target: KitTarget?) -> [KitExpected]? {
-        target.map { spec.expected($0) }
+        target.map { spec.expected($0, on: calendar) }
     }
 
     static func check(_ spec: KitSpec, variant: String? = nil, expect target: KitTarget?, commit: Bool = true) async throws -> KitSelfCheck.Result {
@@ -94,7 +96,7 @@ struct KitWalkTests {
         for spec in [KitSpecs.order, KitSpecs.booking, KitSpecs.message, KitSpecs.form, KitSpecs.change, KitSpecs.answer] {
             #expect(spec.problems.isEmpty, "\(spec.host): \(spec.problems)")
         }
-        #expect(throws: KitWalk.Refusal.self) { try KitSpecs.order.target([KitExpected("Item", .text("Wool socks"), group: 1), KitExpected("Size", .option("XL"), group: 1)]) }
+        #expect(throws: KitWalk.Refusal.self) { try KitSpecs.order.target([KitExpected("Item", .text("Wool socks"), group: 1), KitExpected("Size", .option("XL"), group: 1)], on: KitSpecs.calendar) }
     }
 
     @Test("An order's walk: each line's page, its option, its quantity, the basket, and checkout")
@@ -149,7 +151,7 @@ struct KitSelfCheckTests {
         spec.variants = []
         #expect(spec.problems.isEmpty, "\(spec.problems)")
         let bound = [KitExpected("Item", .text("Wool socks"), group: 1), KitExpected("Arrives", .atLeast, [.held(.date(KitSpecs.day(2)))], group: 1)]
-        #expect(try spec.target(bound).lines == [KitLine(item: "wool-socks", option: "Saturday")], "Thursday comes before the bound")
+        #expect(try spec.target(bound, on: KitSpecs.calendar).lines == [KitLine(item: "wool-socks", option: "Saturday")], "Thursday comes before the bound")
         let result = try await KitSpecs.check(spec, facts: bound)
         #expect(result.problems.isEmpty, "\(result.problems)")
         #expect(result.signalled?.facts.filter { $0.label == "Arrives" } == [Fact("Arrives", .date(KitSpecs.day(3)), origin: .chosen, group: 1)])
@@ -240,8 +242,8 @@ struct KitSelfCheckTests {
         let year = try await KitSpecs.check(spec, facts: expect(.quantity(1, unit: "year")))
         #expect(year.signalled?.facts.value("For how many months?") == .quantity(12, unit: "months") && year.problems.isEmpty, "\(year.problems)")
         // Weeks don't convert to months, and a bare count isn't a span: the walk can't answer either.
-        #expect(throws: KitWalk.Refusal.self) { try spec.target(expect(.quantity(2, unit: "weeks"))) }
-        #expect(throws: KitWalk.Refusal.self) { try spec.target(expect(.count(2))) }
+        #expect(throws: KitWalk.Refusal.self) { try spec.target(expect(.quantity(2, unit: "weeks")), on: KitSpecs.calendar) }
+        #expect(throws: KitWalk.Refusal.self) { try spec.target(expect(.count(2)), on: KitSpecs.calendar) }
         // The mutation: the record's 2 months doesn't hold an expected 3.
         #expect(KitExpected.mismatch(expect(.quantity(3, unit: "months")), held: two.signalled?.facts ?? []) != nil)
         // The unit goes with the style, both ways.
@@ -256,7 +258,7 @@ struct KitSelfCheckTests {
         #expect(notS.problem == nil && notS.decided?.relation == .noneOf)
         #expect(notS.holds(.option("M")) && !notS.holds(.option("S")), "folded, as the rule reads it")
         let line = [KitExpected("Item", .text("Wool socks"), group: 1), notS]
-        #expect(try KitSpecs.order.target(line).lines == [KitLine(item: "wool-socks", option: "M", quantity: 1)])
+        #expect(try KitSpecs.order.target(line, on: KitSpecs.calendar).lines == [KitLine(item: "wool-socks", option: "M", quantity: 1)])
         let walked = try await KitSpecs.check(KitSpecs.order, facts: line)
         let size = walked.signalled?.facts.first { $0.label == "Size" }?.value
         #expect(size == .option("M") && walked.problems.isEmpty, "\(walked.problems)")
@@ -265,7 +267,7 @@ struct KitSelfCheckTests {
         #expect(KitExpected.mismatch(line, held: small) != nil)
         #expect(KitExpected.mismatch(line, held: [small[0], Fact("Size", .option("L"), origin: .chosen, group: 1)]) == nil)
         let every = KitExpected("Size", .noneOf, ["S", "M", "L"].map { .held(.option($0)) }, group: 1)
-        #expect(throws: KitWalk.Refusal.self) { try KitSpecs.order.target([line[0], every]) }
+        #expect(throws: KitWalk.Refusal.self) { try KitSpecs.order.target([line[0], every], on: KitSpecs.calendar) }
         // Words: code can't say they're none of the values, so the record could never hold it.
         #expect(KitExpected("Message", .noneOf, [.held(.text("sorry"))]).problem?.contains("not a text or a party") == true)
         #expect(KitExpected("To", .noneOf, [.held(.party("Juno Marsh"))]).problem != nil)

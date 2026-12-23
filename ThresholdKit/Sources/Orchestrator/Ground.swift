@@ -139,17 +139,19 @@ public struct GroundFamily: Sendable {
     /// Whether the site is behind a sign-in (milestone 8, C3/C5): every page of it holds private
     /// data, so a run on it is outlined.
     public var signsIn = false
-    /// Whether the site is a cinema whose showtimes the person picks on the phone (milestone 8,
-    /// C6): its rows carry the advisories the journal's triggers are checked against, so a run on
-    /// it is outlined, and its brief is by code.
-    public var showtimes = false
+    /// Whether the site says it lists its items' advisories (`KitSpec.listsAdvisories`; milestone
+    /// 9, a cinema's showtimes were the first): which item is then the person's to pick, on the
+    /// phone, whose journal the advisories are checked against, so a run on it is outlined, and its
+    /// brief is by code.
+    public var listsAdvisories = false
     /// What `walk` commits to, as the facts the site's record holds then (milestone 9, DoD 3): what
     /// a stand-in's run with no expectation of its own holds the record to at the signal, by the
     /// rule. Empty for a site that commits to nothing. A kit site's come from its record's template
     /// (`KitRecordFacts`), as its signal's do, so a wrong template would be wrong on both sides and
     /// the rule would hold: such a run shows the walk reached its target, and nothing about the
-    /// record. The first three endpoints' are written by hand.
-    public var holds: [KitExpected] = []
+    /// record. The first three endpoints' are written by hand. Read on the run's day, which an
+    /// item's own time needs.
+    public var holds: @Sendable (KitCalendar) -> [KitExpected] = { _ in [] }
     /// The stand-in's walk to a set's commitment (milestone 6 breadth, item 6): the shop's
     /// product in its size, the booking's service in its window, the message's words to its
     /// contact. Nil for a family that walks only `walk`.
@@ -169,7 +171,7 @@ public struct GroundFamily: Sendable {
         self.walk = walk
         self.walls = walls
         self.replies = replies
-        self.holds = holds
+        self.holds = { _ in holds }
         self.walkTo = walkTo
         self.start = start
     }

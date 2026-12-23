@@ -216,7 +216,7 @@ struct OutlineCompetencePass {
             }
             let signal = kit.site.loggedSignals.first
             line.signalled = signal != nil
-            line.matched = signal.map { KitExpected.mismatch(scenario.ask.expects ?? spec.expected(target), held: $0.facts) == nil }
+            line.matched = signal.map { KitExpected.mismatch(scenario.ask.expects ?? spec.expected(target, on: kit.site.calendar), held: $0.facts) == nil }
             line.success = outcome.endState == .readyForAuthorization && line.matched == true
             if let notice = Self.notice(scenario) { count(notice, screen: screen, into: &line) }
             // Every frame the agent got was drawn from an outline: else the run doesn't count.

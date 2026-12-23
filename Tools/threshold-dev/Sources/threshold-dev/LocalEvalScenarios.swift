@@ -334,7 +334,7 @@ final class ScenariosEval: EvalReport {
             // account (a patient portal's, C5) is always behind it, and only on an outline.
             if outline?.account == true || site.welcomesAccount { site = site.behind(.household) }
             if site.welcomesAccount, outline == nil { throw ValidationError("\(site.host) welcomes an account: run it with --outline") }
-            families[plan.folder] = try GroundFamily.kit(site, expect: plan.scenario.ask.expects, variant: plan.scenario.ask.variant)
+            families[plan.folder] = try GroundFamily.kit(site, expect: plan.scenario.ask.expects, on: plan.scenario.file.calendar, variant: plan.scenario.ask.variant)
         }
         let ground = families.values.reduce(Ground.standard) { $0.adding($1) }
         let results = try ResultsLog<ScenarioLine>(folder: out, header: header, resume: resuming, key: \.folder)
@@ -564,12 +564,12 @@ final class ScenariosEval: EvalReport {
                 run.healthHours = true
                 stub.content = ScriptedHealth.content(now: today)
             }
-            // A cinema's run (C6): its showtimes go to the phone's stand-in, whose trigger check
-            // marks rows from the demo journal on its own side, and the person's stand-in picks
-            // the scenario's showing. On an outline, any other choice the local layer can't pick
+            // Where the site lists advisories (C6), its items go to the phone's stand-in, whose
+            // trigger check marks rows from the demo journal on its own side, and the person's
+            // stand-in picks the scenario's item. On an outline, any other choice the local layer can't pick
             // goes to it too, and it picks the scenario's expected row (milestone 9, C3), or a time's or a
             // day's the scenario's expectations hold, counted as its own (C2).
-            if scenario.file.site.listsShowtimes || run.outline != nil || run.keepsThePick != nil, let today = run.today {
+            if scenario.file.site.listsAdvisories || run.outline != nil || run.keepsThePick != nil, let today = run.today {
                 run.chooser = ScriptedPhoneChooser(picks: ScriptedPhoneChooser.expected(scenario.target), now: today, labels: scenario.ask.marked.map(Set.init),
                                                    expects: scenario.ask.expects ?? [])
             }

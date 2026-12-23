@@ -169,7 +169,8 @@ struct ScenariosCommand: AsyncParsableCommand {
                 throw ValidationError("\(file) has no ask \(ask)")
             }
             guard let expects = chosen.expects else { throw ValidationError("\(chosen.id) expects no facts") }
-            let target = try scenario.site.target(expects)
+            // On the scenario's own day, for a fact expected by its date or its time of day.
+            let target = try scenario.site.target(expects, on: scenario.calendar)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             print(String(decoding: try encoder.encode(target), as: UTF8.self))

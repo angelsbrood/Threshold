@@ -1,4 +1,5 @@
 import Envelope
+import Fields
 import Foundation
 import Grants
 @testable import Link
@@ -10,9 +11,11 @@ struct ShowtimeChoiceTests {
     static let tonight = Date(timeIntervalSince1970: 1_800_050_000)
 
     static func showing(_ index: Int, advisories: [ShowingAdvisory] = []) -> ChoiceOption {
-        ChoiceOption(id: "showing-\(index)", name: "The Lantern Keepers", host: "ostlemere.threshold.test",
-                     showing: ChoiceShowing(site: index < 6 ? "Harbour Street" : "Millpond Lane", startsAt: tonight.addingTimeInterval(Double(index) * 1_800),
-                                            format: index % 3 == 0 ? "3D" : "2D", genre: "Adventure", advisories: advisories))
+        ChoiceOption(id: "showing-\(index)", host: "ostlemere.threshold.test", facts: [
+            Fact("Name", .text("The Lantern Keepers"), origin: .site), Fact("Cinema", .text(index < 6 ? "Harbour Street" : "Millpond Lane"), origin: .site),
+            Fact("Starts", .time(tonight.addingTimeInterval(Double(index) * 1_800), zone: "Europe/London"), origin: .site),
+            Fact("Format", .text(index % 3 == 0 ? "3D" : "2D"), origin: .site), Fact("Genre", .text("Adventure"), origin: .site),
+        ], advisories: advisories)
     }
 
     @Test("Twelve showings go, each with its site, time, format, genre and advisories; a thirteenth is left out")
@@ -22,8 +25,8 @@ struct ShowtimeChoiceTests {
         #expect(ask.options.count == 12)
         let decoded = try JSONDecoder().decode(LinkWire.ChoiceAsk.self, from: try FrameCodec.encode(ask).dropFirst(5))
         #expect(decoded == ask)
-        #expect(decoded.options[2].showing?.advisories == [.flashingLights, .threeD])
-        #expect(Set(decoded.options.compactMap(\.showing?.site)) == ["Harbour Street", "Millpond Lane"])
+        #expect(decoded.options[2].advisories == [.flashingLights, .threeD] && decoded.options[3].advisories.isEmpty)
+        #expect(Set(decoded.options.compactMap { row in row.facts.first { $0.label == "Cinema" }?.value.words }) == ["Harbour Street", "Millpond Lane"])
     }
 
     @Test("Three options or fewer keep their texts as before; past three, what a row shows is cut and its id kept")

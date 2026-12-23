@@ -30,31 +30,23 @@ public struct ChoiceOption: Sendable, Codable, Equatable, Hashable, Identifiable
         self.advisories = advisories
     }
 
-    /// The labels Threshold gives a row's name and price, and the ones the transitional readers
-    /// use; Format and Genre are also what a row must say to be judged (`judgedFacts`).
+    /// The labels Threshold gives a row's name and price, the one the transitional readers use,
+    /// and the two a row must say to be judged (`judgedFacts`).
     public enum Label {
         public static let name = "Name"
         public static let price = "Price"
         public static let detail = "Detail"
-        public static let site = "Cinema"
-        public static let starts = "Starts"
         public static let format = "Format"
         public static let genre = "Genre"
     }
 
     /// Transitional (until A5): an option from the first kinds' fields, as facts of the site's.
-    /// A price is in US dollars, and a showing's start in UTC, as they were.
-    public init(id: String, name: String, priceCents: Int? = nil, host: String, detail: String? = nil, showing: ChoiceShowing? = nil) {
+    /// A price is in US dollars, as it was.
+    public init(id: String, name: String, priceCents: Int? = nil, host: String, detail: String? = nil) {
         var facts = [Fact(Label.name, .text(name), origin: .site)]
         if let priceCents { facts.append(Fact(Label.price, .money(Money(minorUnits: priceCents, currency: "USD")), origin: .site)) }
         if let detail { facts.append(Fact(Label.detail, .text(detail), origin: .site)) }
-        if let showing {
-            facts += [Fact(Label.site, .text(showing.site), origin: .site),
-                      Fact(Label.starts, .time(showing.startsAt, zone: "UTC"), origin: .site),
-                      Fact(Label.format, .text(showing.format), origin: .site),
-                      Fact(Label.genre, .text(showing.genre), origin: .site)]
-        }
-        self.init(id: id, host: host, facts: facts, advisories: showing?.advisories ?? [])
+        self.init(id: id, host: host, facts: facts)
     }
 
     /// The most UTF-8 bytes an id, a host, a fact's label or its words keep.
@@ -108,17 +100,6 @@ public struct ChoiceOption: Sendable, Codable, Equatable, Hashable, Identifiable
         set { set(Label.detail, newValue) }
     }
 
-    /// Transitional (until C2 and A5): a showing's facts, when it has a start.
-    public var showing: ChoiceShowing? {
-        let start = facts.lazy.compactMap { fact -> Date? in
-            guard fact.label == Label.starts, case .time(let at, _) = fact.value else { return nil }
-            return at
-        }.first
-        guard let start else { return nil }
-        return ChoiceShowing(site: words(Label.site) ?? "", startsAt: start, format: words(Label.format) ?? "", genre: words(Label.genre) ?? "",
-                             advisories: advisories)
-    }
-
     /// Its price as the phone and the card show it, "$24.00"; nil for none.
     public var price: String? {
         facts.first { $0.value.type == .money }?.value.shown
@@ -151,32 +132,5 @@ public struct ChoiceOption: Sendable, Codable, Equatable, Hashable, Identifiable
         try container.encode(host, forKey: AnyKey("host"))
         try container.encode(facts, forKey: AnyKey("facts"))
         if !advisories.isEmpty { try container.encode(advisories, forKey: AnyKey("advisories")) }
-    }
-}
-
-/// A showing as the cinema's own records give it (milestone 8, C6): which of its sites, when,
-/// its format and genre, and its typed advisories. The phone groups the rows by site and checks
-/// the advisories against the journal; nothing of the person's is in it.
-public struct ChoiceShowing: Sendable, Codable, Equatable, Hashable {
-    public var site: String
-    public var startsAt: Date
-    public var format: String
-    public var genre: String
-    public var advisories: [ShowingAdvisory]
-
-    public init(site: String, startsAt: Date, format: String, genre: String, advisories: [ShowingAdvisory] = []) {
-        self.site = site
-        self.startsAt = startsAt
-        self.format = format
-        self.genre = genre
-        self.advisories = advisories
-    }
-
-    func cut(to limit: Int) -> ChoiceShowing {
-        var cut = self
-        cut.site = ChoiceOption.cut(site, to: limit)
-        cut.format = ChoiceOption.cut(format, to: limit)
-        cut.genre = ChoiceOption.cut(genre, to: limit)
-        return cut
     }
 }

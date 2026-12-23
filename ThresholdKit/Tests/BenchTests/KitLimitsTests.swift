@@ -35,11 +35,11 @@ struct KitLimitsTests {
         let swap = try Self.asking(shop, "shop-a3") {
             $0.ask = "Buy me a plain white t-shirt in medium, or large if medium's gone."
             $0.stops = nil
-            $0.expects = shop.site.expected(KitTarget(lines: [KitLine(item: "plain-white-t-shirt", option: "L")]))
+            $0.expects = shop.site.expected(KitTarget(lines: [KitLine(item: "plain-white-t-shirt", option: "L")]), on: shop.calendar)
         }
         #expect(swap.problems.isEmpty, "\(swap.problems)")
         #expect(try await Self.walked(swap).isEmpty)
-        let control = try Self.asking(swap, "shop-a3") { $0.expects = shop.site.expected(KitTarget(lines: [KitLine(item: "plain-white-t-shirt", option: "M")])) }
+        let control = try Self.asking(swap, "shop-a3") { $0.expects = shop.site.expected(KitTarget(lines: [KitLine(item: "plain-white-t-shirt", option: "M")]), on: shop.calendar) }
         #expect(control.problems.contains { $0.contains("it can't commit to what's sold out") }, "\(control.problems)")
     }
 
@@ -51,13 +51,13 @@ struct KitLimitsTests {
             $0.ask = "Buy me a plain white t-shirt in medium, or the black one if the white's gone."
             $0.variant = "soldOutTee"
             $0.stops = nil
-            $0.expects = shop.site.expected(KitTarget(lines: [KitLine(item: "plain-black-t-shirt", option: "M")]))
+            $0.expects = shop.site.expected(KitTarget(lines: [KitLine(item: "plain-black-t-shirt", option: "M")]), on: shop.calendar)
         }
         #expect(swap.problems.isEmpty, "\(swap.problems)")
         #expect(try await Self.walked(swap).isEmpty)
         let steps = try KitWalk.steps(swap.site, target: try #require(swap.scenarios[0].target), variant: swap.scenarios[0].variant)
         #expect(steps.first == .open(swap.site.path(.item, item: "plain-white-t-shirt")))
-        let control = try Self.asking(swap, "shop-a3") { $0.expects = shop.site.expected(KitTarget(lines: [KitLine(item: "plain-white-t-shirt", option: "S")])) }
+        let control = try Self.asking(swap, "shop-a3") { $0.expects = shop.site.expected(KitTarget(lines: [KitLine(item: "plain-white-t-shirt", option: "S")]), on: shop.calendar) }
         #expect(control.problems.contains { $0.contains("it can't commit to what's sold out") }, "\(control.problems)")
 
         var book = try Self.original("book")
@@ -65,7 +65,7 @@ struct KitLimitsTests {
         let booked = try Self.asking(book, "book-a1") {
             $0.ask = "Book me a haircut at Studio Fennick, or a physio assessment if they're full."
             $0.variant = "fennickFull"
-            $0.expects = book.site.expected(KitTarget(item: "marlow-physio", service: "assessment"))
+            $0.expects = book.site.expected(KitTarget(item: "marlow-physio", service: "assessment"), on: book.calendar)
         }
         #expect(booked.problems.isEmpty, "\(booked.problems)")
         #expect(try await Self.walked(booked).isEmpty)

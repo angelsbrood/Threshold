@@ -177,10 +177,17 @@ public struct KitSpec: Sendable, Codable, Equatable {
         actions.first { $0.action == action }
     }
 
-    /// Whether its home lists showtimes (milestone 8, C6: a cinema's), a listing style the site
-    /// names: any site that names it offers its times as a choice to the person (C3).
-    public var listsShowtimes: Bool {
-        listing.style == .showtimes
+    /// Whether the site says it lists its items' advisories (milestone 9), whichever items have
+    /// one today: then which item is the person's to pick, on the phone, where each row's
+    /// advisories are checked. A fact of the site's file, never on a page or on the wire.
+    public var listsAdvisories: Bool {
+        listing.advisories ?? false
+    }
+
+    /// The most of `item` its page offers as a choice of whole numbers, on a site whose item pages
+    /// have how many picked; nil where it's typed, or one at a time.
+    public func pickedCount(_ item: KitItem) -> Int? {
+        detail?.picksCount == true ? item.maxQuantity : nil
     }
 
     /// Whether its commitment form carries what the phone makes (C5): a note, a file.
@@ -211,7 +218,7 @@ public struct KitSpec: Sendable, Codable, Equatable {
 public enum KitPage: Sendable, Equatable, Codable {
     /// A sign-in every page waits behind (C3), with the site's `account`.
     case signIn
-    /// The home page: the catalogue as cards, contacts, a lookup, a welcome or tonight's showings.
+    /// The home page: the catalogue as cards, contacts, a lookup, a welcome or rows.
     case listing(KitListing)
     /// An item's own page: what it is, its facts, and the way to the next part.
     case detail(KitDetail)
@@ -329,8 +336,9 @@ public struct KitListing: Sendable, Equatable, Codable {
         /// A welcome behind an account (C5): the way to the next part, the account's `details`
         /// and its `history`.
         case welcome
-        /// Tonight's showings in one table, grouped by cinema (C6).
-        case showtimes
+        /// Each item a row of one table, under its `group`: a link of its name and the facts the
+        /// listing `shows`, its advisories beside it.
+        case rows
     }
 
     public var style: Style
@@ -343,19 +351,25 @@ public struct KitListing: Sendable, Equatable, Codable {
     public var details: KitDetails?
     /// A welcome's table of what the account did before.
     public var history: KitHistory?
+    /// Rows' facts beside each item's name, by their keys, in order.
+    public var shows: [String]?
+    /// Whether the site lists its items' advisories (`KitItem.advisories`), whichever have one today.
+    public var advisories: Bool?
 
     public init(style: Style = .cards, title: String? = nil, search: Bool? = nil, lookup: KitLookup? = nil, details: KitDetails? = nil,
-                history: KitHistory? = nil) {
+                history: KitHistory? = nil, shows: [String]? = nil, advisories: Bool? = nil) {
         self.style = style
         self.title = title
         self.search = search
         self.lookup = lookup
         self.details = details
         self.history = history
+        self.shows = shows
+        self.advisories = advisories
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case style, title, search, lookup, details, history
+        case style, title, search, lookup, details, history, shows, advisories
     }
 
     public init(from decoder: any Decoder) throws {
@@ -366,6 +380,8 @@ public struct KitListing: Sendable, Equatable, Codable {
         lookup = try c.maybe("lookup")
         details = try c.maybe("details")
         history = try c.maybe("history")
+        shows = try c.maybe("shows")
+        advisories = try c.maybe("advisories")
     }
 }
 
@@ -426,21 +442,27 @@ public struct KitHistory: Sendable, Equatable, Codable {
     }
 }
 
-/// An item page's settings: for an item held by a reference, the actions it offers.
+/// An item page's settings: for an item held by a reference, the actions it offers; for one
+/// chosen by how many, whether that's picked or typed.
 public struct KitDetail: Sendable, Equatable, Codable {
     public var actions: [KitAction]?
+    /// How many is picked among whole numbers, up to the item's `maxQuantity`, not typed: on an
+    /// outline a choice Threshold decides, where a box would be the agent's to type into.
+    public var picksCount: Bool?
 
-    public init(actions: [KitAction]? = nil) {
+    public init(actions: [KitAction]? = nil, picksCount: Bool? = nil) {
         self.actions = actions
+        self.picksCount = picksCount
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case actions
+        case actions, picksCount
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["part", "actions"])
+        let c = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue) + ["part"]))
         actions = try c.maybe("actions")
+        picksCount = try c.maybe("picksCount")
     }
 }
 
@@ -585,7 +607,7 @@ public struct KitMade: Sendable, Equatable, Codable {
 
 /// One fact the site's record holds of a commitment: its label, its origin, the group it repeats
 /// in, and where its value comes from: a source (`from`), or words made of sources in braces
-/// (`text`, "{item.name}, {item.showing.time}"). Words may be held as a party, a reference or an
+/// (`text`, "{item.name}, {item.address}"). Words may be held as a party, a reference or an
 /// option rather than text (`as`).
 public struct KitFactSpec: Sendable, Equatable, Codable {
     /// What it repeats with: once for each basket line, or once for the service.
@@ -632,13 +654,12 @@ public struct KitFactSpec: Sendable, Equatable, Codable {
 
     /// The fixed sources, each given by a part: the item chosen (in a line, the line's own), the
     /// site, a basket line and the basket, the service and time chosen, the words written, the
-    /// reference looked up and the action taken; and, transitional, a cinema's showing (C6).
+    /// reference looked up and the action taken.
     public static let sources: Set<String> = [
         "item.name", "item.summary", "item.address", "item.price", "site.party", "site.name",
         "line.name", "line.option", "line.count", "line.price", "lines.total",
         "service.name", "service.minutes", "service.price", "time",
         "text", "answers", "reference", "action",
-        "item.showing.time", "item.showing.site",
     ]
 
     /// Whether `source` is one: a fixed one, an item's fact (`item.fact:<key>`) or an answer
@@ -698,13 +719,14 @@ public struct KitItem: Sendable, Codable, Equatable {
     public var opensAt: String?
     /// Where it's had: a page on another site its own page links out to (milestone 7, A6).
     public var seller: KitSeller?
-    /// Transitional (A2 to A5): a cinema's showing tonight (C6).
-    public var showing: KitShowing?
+    /// Its advisories, typed, in the site's order (milestone 9): what the phone checks against the
+    /// journal by code. Nil or empty for none; on a site whose listing says it lists them.
+    public var advisories: [KitAdvisory]?
 
     public init(id: String, name: String, summary: String, group: String? = nil, address: String? = nil, priceMinor: Int? = nil,
                 option: KitOption? = nil, maxQuantity: Int? = nil, services: [KitService]? = nil, hours: KitHours? = nil, facts: [KitItemFact]? = nil,
                 status: [KitItemFact]? = nil, reference: String? = nil, held: KitHeld? = nil, opensAt: String? = nil, seller: KitSeller? = nil,
-                showing: KitShowing? = nil) {
+                advisories: [KitAdvisory]? = nil) {
         self.id = id
         self.name = name
         self.summary = summary
@@ -721,11 +743,11 @@ public struct KitItem: Sendable, Codable, Equatable {
         self.held = held
         self.opensAt = opensAt
         self.seller = seller
-        self.showing = showing
+        self.advisories = advisories
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, name, summary, group, address, priceMinor, option, maxQuantity, services, hours, facts, status, reference, held, opensAt, seller, showing
+        case id, name, summary, group, address, priceMinor, option, maxQuantity, services, hours, facts, status, reference, held, opensAt, seller, advisories
     }
 
     public init(from decoder: any Decoder) throws {
@@ -746,7 +768,7 @@ public struct KitItem: Sendable, Codable, Equatable {
         held = try c.maybe("held")
         opensAt = try c.maybe("opensAt")
         seller = try c.maybe("seller")
-        showing = try c.maybe("showing")
+        advisories = try c.maybe("advisories")
     }
 
     public func service(_ id: String) -> KitService? {
@@ -1147,49 +1169,19 @@ public struct KitAccount: Sendable, Equatable, Codable {
     }
 }
 
-/// A cinema's showing (milestone 8, C6), as the cinema's own records hold it: which of its sites,
-/// when tonight, its format and genre, and its typed advisories. The item's name is the film's.
-/// Transitional (A2 to A5).
-public struct KitShowing: Sendable, Codable, Equatable {
-    /// Which of the cinema's sites shows it: the showtimes page groups rows by it.
-    public var site: String
-    /// When it starts tonight, "19:10", on the site's calendar's first day.
-    public var startsAt: String
-    public var format: String
-    public var genre: String
-    /// Its advisories by kind (`advisoryKinds`), in the cinema's order; nil or empty for none.
-    public var advisories: [String]?
+/// An advisory a site types on an item, whatever it sells: one closed list for every site, each
+/// with the words a page shows for it. The Health grant's own list, by the same names.
+public enum KitAdvisory: String, Sendable, Codable, CaseIterable {
+    case flashingLights = "flashing-lights"
+    case veryLoud = "very-loud"
+    case threeD = "3d"
 
-    public init(site: String, startsAt: String, format: String, genre: String, advisories: [String]? = nil) {
-        self.site = site
-        self.startsAt = startsAt
-        self.format = format
-        self.genre = genre
-        self.advisories = advisories
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["site", "startsAt", "format", "genre", "advisories"])
-        site = try c.get("site")
-        startsAt = try c.get("startsAt")
-        format = try c.get("format")
-        genre = try c.get("genre")
-        advisories = try c.maybe("advisories")
-    }
-
-    /// The advisories a cinema types, by kind, and the words its pages show for each.
-    public static let advisoryKinds: [(key: String, words: String)] = [("flashing-lights", "Flashing lights"), ("very-loud", "Very loud"), ("3d", "3D")]
-
-    public static func words(_ advisory: String) -> String {
-        advisoryKinds.first { $0.key == advisory }?.words ?? advisory
-    }
-
-    /// Its start as its pages show it, "7:10 PM".
-    public var time: String {
-        let parts = startsAt.split(separator: ":").compactMap { Int($0) }
-        guard parts.count == 2 else { return startsAt }
-        let hour = parts[0] % 12 == 0 ? 12 : parts[0] % 12
-        return String(format: "%d:%02d %@", hour, parts[1], parts[0] < 12 ? "AM" : "PM")
+    public var words: String {
+        switch self {
+        case .flashingLights: "Flashing lights"
+        case .veryLoud: "Very loud"
+        case .threeD: "3D"
+        }
     }
 }
 

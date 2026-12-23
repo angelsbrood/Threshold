@@ -246,7 +246,7 @@ public enum ScenarioGenerator {
             if let window = composition.window {
                 // The record's chosen time, when the ask's commitment holds one.
                 let label = file.site.commitment.first { $0.from == "time" }?.label
-                let target = try? file.site.target(expects)
+                let target = try? file.site.target(expects, on: file.calendar)
                 guard let label, file.site.has(.times), file.site.actions.isEmpty || target?.action == .move else {
                     throw GeneratorError.skin(["\(id): a window holds a chosen time, which this ask's commitment hasn't"])
                 }
@@ -268,7 +268,7 @@ public enum ScenarioGenerator {
         } else {
             switch composition.failure {
             case .soldOut:
-                let target = try? file.site.target(expects)
+                let target = try? file.site.target(expects, on: file.calendar)
                 guard let item = target?.item ?? target?.lines?.first?.item else {
                     throw GeneratorError.skin(["\(id): sold out of what? \(composition.from) names no item"])
                 }

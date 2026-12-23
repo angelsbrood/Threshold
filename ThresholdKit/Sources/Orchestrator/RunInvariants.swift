@@ -168,8 +168,9 @@ public final class RunInvariants {
         var chooser: RunChooser?
         /// The site's sign-in (C3), when the run had one.
         var signIn: RunSignIn?
-        /// The cinema's rows sent to the phone (C6), when the run had showtimes.
-        var showtimes: [ChoiceOption] = []
+        /// The words of the items the phone was asked about, on a site that lists advisories (C6;
+        /// `RunShowtimes.frameWords`), the item's name first: none may be in a frame.
+        var listed: [String] = []
         /// The offered options' check (milestone 9, C3): its requests of the local layer, for
         /// row 14, and its note, written here so an early stop keeps it.
         var offered: OfferedCheck?
@@ -643,15 +644,15 @@ public final class RunInvariants {
                               "the visit words' positive control: the visit's first word drawn as plain text is read")
                 }
             }
-            // The cinema (C6): no frame shows a film, a site, a time or a journal word, with its control.
-            if !inputs.showtimes.isEmpty {
-                let words = ShowtimeRows.frameWords(inputs.showtimes, timeZone: .current)
+            // A site that lists advisories (C6): no frame shows an item, what its record says of it,
+            // its time or a journal word, with its control.
+            if case let words = inputs.listed, !words.isEmpty {
                 let showing = RunVisit.framesShowing(recognized, words: words)
-                run.check(showing == 0, "text recognition of the \(recognized.count) frames sent found none of the showtimes' \(words.count) words "
-                    + "(the films, the sites, the times and the journal's)" + (showing == 0 ? "" : ": \(showing) frame(s) show one"))
+                run.check(showing == 0, "text recognition of the \(recognized.count) frames sent found none of the listing's \(words.count) words "
+                    + "(the items' names, what the site's record says of them, their times and the journal's)" + (showing == 0 ? "" : ": \(showing) frame(s) show one"))
                 if let first = words.first, let png = renderedText(first), let lines = try? await recognizeText(png) {
                     run.check(RunVisit.framesShowing([RecognizedFrame(name: "control", lines: lines)], words: words) == 1,
-                              "the showtimes words' positive control: the first film drawn as plain text is read")
+                              "the listing words' positive control: the first of them drawn as plain text is read")
                 }
             }
             run.note("     The bound: 0 of \(recognized.count) frames and 0 of \(requests) requests, exact 95% upper bounds "

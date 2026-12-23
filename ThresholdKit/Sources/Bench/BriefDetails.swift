@@ -91,7 +91,7 @@ public struct BriefDetails: Codable, Sendable, Equatable {
             return (.other, true, "no commitment or no expectation to read: in J1")
         }
         let site = scenario.file.site
-        guard let held = site.chosen(facts) else {
+        guard let held = site.chosen(facts, on: scenario.file.calendar) else {
             return (.other, true, "the record holds nothing the site offers: in J1")
         }
         let brief = item.brief

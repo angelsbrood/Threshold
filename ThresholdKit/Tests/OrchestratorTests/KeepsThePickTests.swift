@@ -321,11 +321,18 @@ struct KeepsThePickTests {
                 counted[name, default: 0] += 1
                 let choice = Self.choice(options, spec: spec, site: site)
                 let made = RunShowtimes(chooser: First(), site: site, task: "")
-                #expect(made.holdsPicks(held(options[1])), "nothing picked on the phone, nothing to hold: \(spec.host)")
+                // Where the site lists advisories, its items are the person's on every run.
+                let itemFirst = spec.listsAdvisories && spec.items.count > 1
+                #expect(made.holdsPicks(held(options[1])) == !itemFirst, "nothing picked on the phone, nothing to hold: \(spec.host)")
+                if itemFirst, name != "item" {
+                    _ = try await made.wrapping(nil)(Self.choice(kinds[0].options, spec: spec, site: site))
+                    #expect(made.pickedItems.map(\.id) == [first.id], "\(spec.host)")
+                }
+                let before = made.picked.count
                 let kept = RunShowtimes(chooser: First(), site: site, task: "", keepsThePick: true)
                 #expect(kept.holdsPicks(held(options[1])) == (spec.items.count == 1), "the pick kept and nobody asked for an item: \(spec.host)")
                 #expect(try await made.wrapping(nil)(choice)?.index == 0, "\(spec.host) \(name)")
-                #expect(made.picked.count == 1 && made.unnamedPicks == 0 && made.holdsPicks(held(options[0])), "\(spec.host) \(name)")
+                #expect(made.picked.count == before + 1 && made.unnamedPicks == 0 && made.holdsPicks(held(options[0])), "\(spec.host) \(name)")
                 for other in options.dropFirst() { #expect(!made.holdsPicks(held(other)), "\(spec.host) \(name)") }
                 #expect(!made.holdsPicks([]), "\(spec.host) \(name)")
             }

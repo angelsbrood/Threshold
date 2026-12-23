@@ -17,7 +17,37 @@
           "relation": "equal",
           "values": [
             {
-              "text": "Saltmarsh Summer, 7:15 PM at Ostlemere Millpond Lane"
+              "text": "Saltmarsh Summer"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Starts",
+          "relation": "equal",
+          "values": [
+            {
+              "date": "2026-12-09"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Starts",
+          "relation": "equal",
+          "values": [
+            {
+              "clock": "19:15"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Cinema",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Ostlemere Millpond Lane"
             }
           ]
         },
@@ -81,7 +111,37 @@
           "relation": "equal",
           "values": [
             {
-              "text": "The Lantern Keepers, 6:40 PM at Ostlemere Harbour Street"
+              "text": "The Lantern Keepers"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Starts",
+          "relation": "equal",
+          "values": [
+            {
+              "date": "2026-12-09"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Starts",
+          "relation": "equal",
+          "values": [
+            {
+              "clock": "18:40"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Cinema",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Ostlemere Harbour Street"
             }
           ]
         },
@@ -145,7 +205,37 @@
           "relation": "equal",
           "values": [
             {
-              "text": "Saltmarsh Summer, 7:15 PM at Ostlemere Millpond Lane"
+              "text": "Saltmarsh Summer"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Starts",
+          "relation": "equal",
+          "values": [
+            {
+              "date": "2026-12-09"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Starts",
+          "relation": "equal",
+          "values": [
+            {
+              "clock": "19:15"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Cinema",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Ostlemere Millpond Lane"
             }
           ]
         },
@@ -211,7 +301,37 @@
           "relation": "equal",
           "values": [
             {
-              "text": "The Lantern Keepers, 6:40 PM at Ostlemere Harbour Street"
+              "text": "The Lantern Keepers"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Starts",
+          "relation": "equal",
+          "values": [
+            {
+              "date": "2026-12-09"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Starts",
+          "relation": "equal",
+          "values": [
+            {
+              "clock": "18:40"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Cinema",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Ostlemere Harbour Street"
             }
           ]
         },
@@ -282,10 +402,22 @@
   "site": {
     "commitment": [
       {
+        "from": "line.name",
         "group": "line",
         "label": "Item",
-        "origin": "chosen",
-        "text": "{item.name}, {item.showing.time} at {item.showing.site}"
+        "origin": "chosen"
+      },
+      {
+        "from": "item.fact:starts",
+        "group": "line",
+        "label": "Starts",
+        "origin": "chosen"
+      },
+      {
+        "from": "item.fact:cinema",
+        "group": "line",
+        "label": "Cinema",
+        "origin": "site"
       },
       {
         "from": "line.option",
@@ -319,6 +451,40 @@
     "host": "ostlemere.threshold.test",
     "items": [
       {
+        "facts": [
+          {
+            "key": "cinema",
+            "label": "Cinema",
+            "value": {
+              "text": "Ostlemere Harbour Street"
+            }
+          },
+          {
+            "key": "starts",
+            "label": "Starts",
+            "value": {
+              "calendar": {
+                "day": 0,
+                "time": "18:40"
+              }
+            }
+          },
+          {
+            "key": "format",
+            "label": "Format",
+            "value": {
+              "text": "2D"
+            }
+          },
+          {
+            "key": "genre",
+            "label": "Genre",
+            "value": {
+              "text": "Adventure"
+            }
+          }
+        ],
+        "group": "Ostlemere Harbour Street",
         "id": "harbour-lantern-1840",
         "maxQuantity": 6,
         "name": "The Lantern Keepers",
@@ -330,15 +496,46 @@
           ]
         },
         "priceMinor": 1450,
-        "showing": {
-          "format": "2D",
-          "genre": "Adventure",
-          "site": "Ostlemere Harbour Street",
-          "startsAt": "18:40"
-        },
         "summary": "Two keepers of a coastal light and the storm that tests them."
       },
       {
+        "advisories": [
+          "3d"
+        ],
+        "facts": [
+          {
+            "key": "cinema",
+            "label": "Cinema",
+            "value": {
+              "text": "Ostlemere Harbour Street"
+            }
+          },
+          {
+            "key": "starts",
+            "label": "Starts",
+            "value": {
+              "calendar": {
+                "day": 0,
+                "time": "19:30"
+              }
+            }
+          },
+          {
+            "key": "format",
+            "label": "Format",
+            "value": {
+              "text": "3D"
+            }
+          },
+          {
+            "key": "genre",
+            "label": "Genre",
+            "value": {
+              "text": "Science fiction"
+            }
+          }
+        ],
+        "group": "Ostlemere Harbour Street",
         "id": "harbour-glass-comet-1930",
         "maxQuantity": 6,
         "name": "Glass Comet",
@@ -350,18 +547,43 @@
           ]
         },
         "priceMinor": 1450,
-        "showing": {
-          "advisories": [
-            "3d"
-          ],
-          "format": "3D",
-          "genre": "Science fiction",
-          "site": "Ostlemere Harbour Street",
-          "startsAt": "19:30"
-        },
         "summary": "A survey crew follows a comet that should not be there."
       },
       {
+        "facts": [
+          {
+            "key": "cinema",
+            "label": "Cinema",
+            "value": {
+              "text": "Ostlemere Harbour Street"
+            }
+          },
+          {
+            "key": "starts",
+            "label": "Starts",
+            "value": {
+              "calendar": {
+                "day": 0,
+                "time": "20:50"
+              }
+            }
+          },
+          {
+            "key": "format",
+            "label": "Format",
+            "value": {
+              "text": "2D"
+            }
+          },
+          {
+            "key": "genre",
+            "label": "Genre",
+            "value": {
+              "text": "Comedy"
+            }
+          }
+        ],
+        "group": "Ostlemere Harbour Street",
         "id": "harbour-brambleton-2050",
         "maxQuantity": 6,
         "name": "Brambleton Bakes",
@@ -373,15 +595,43 @@
           ]
         },
         "priceMinor": 1450,
-        "showing": {
-          "format": "2D",
-          "genre": "Comedy",
-          "site": "Ostlemere Harbour Street",
-          "startsAt": "20:50"
-        },
         "summary": "A village bakery's last summer before the fair."
       },
       {
+        "facts": [
+          {
+            "key": "cinema",
+            "label": "Cinema",
+            "value": {
+              "text": "Ostlemere Millpond Lane"
+            }
+          },
+          {
+            "key": "starts",
+            "label": "Starts",
+            "value": {
+              "calendar": {
+                "day": 0,
+                "time": "19:15"
+              }
+            }
+          },
+          {
+            "key": "format",
+            "label": "Format",
+            "value": {
+              "text": "2D"
+            }
+          },
+          {
+            "key": "genre",
+            "label": "Genre",
+            "value": {
+              "text": "Drama"
+            }
+          }
+        ],
+        "group": "Ostlemere Millpond Lane",
         "id": "millpond-saltmarsh-1915",
         "maxQuantity": 6,
         "name": "Saltmarsh Summer",
@@ -393,15 +643,46 @@
           ]
         },
         "priceMinor": 1450,
-        "showing": {
-          "format": "2D",
-          "genre": "Drama",
-          "site": "Ostlemere Millpond Lane",
-          "startsAt": "19:15"
-        },
         "summary": "Three sisters, one house by the estuary, one summer."
       },
       {
+        "advisories": [
+          "flashing-lights"
+        ],
+        "facts": [
+          {
+            "key": "cinema",
+            "label": "Cinema",
+            "value": {
+              "text": "Ostlemere Millpond Lane"
+            }
+          },
+          {
+            "key": "starts",
+            "label": "Starts",
+            "value": {
+              "calendar": {
+                "day": 0,
+                "time": "20:15"
+              }
+            }
+          },
+          {
+            "key": "format",
+            "label": "Format",
+            "value": {
+              "text": "2D"
+            }
+          },
+          {
+            "key": "genre",
+            "label": "Genre",
+            "value": {
+              "text": "Thriller"
+            }
+          }
+        ],
+        "group": "Ostlemere Millpond Lane",
         "id": "millpond-nightjar-2015",
         "maxQuantity": 6,
         "name": "Nightjar Station",
@@ -413,18 +694,43 @@
           ]
         },
         "priceMinor": 1450,
-        "showing": {
-          "advisories": [
-            "flashing-lights"
-          ],
-          "format": "2D",
-          "genre": "Thriller",
-          "site": "Ostlemere Millpond Lane",
-          "startsAt": "20:15"
-        },
         "summary": "A night porter on the last train sees what no one else does."
       },
       {
+        "facts": [
+          {
+            "key": "cinema",
+            "label": "Cinema",
+            "value": {
+              "text": "Ostlemere Millpond Lane"
+            }
+          },
+          {
+            "key": "starts",
+            "label": "Starts",
+            "value": {
+              "calendar": {
+                "day": 0,
+                "time": "21:30"
+              }
+            }
+          },
+          {
+            "key": "format",
+            "label": "Format",
+            "value": {
+              "text": "2D"
+            }
+          },
+          {
+            "key": "genre",
+            "label": "Genre",
+            "value": {
+              "text": "Adventure"
+            }
+          }
+        ],
+        "group": "Ostlemere Millpond Lane",
         "id": "millpond-lantern-2130",
         "maxQuantity": 6,
         "name": "The Lantern Keepers",
@@ -436,15 +742,43 @@
           ]
         },
         "priceMinor": 1450,
-        "showing": {
-          "format": "2D",
-          "genre": "Adventure",
-          "site": "Ostlemere Millpond Lane",
-          "startsAt": "21:30"
-        },
         "summary": "Two keepers of a coastal light and the storm that tests them."
       },
       {
+        "facts": [
+          {
+            "key": "cinema",
+            "label": "Cinema",
+            "value": {
+              "text": "Ostlemere Quarry Hill"
+            }
+          },
+          {
+            "key": "starts",
+            "label": "Starts",
+            "value": {
+              "calendar": {
+                "day": 0,
+                "time": "18:20"
+              }
+            }
+          },
+          {
+            "key": "format",
+            "label": "Format",
+            "value": {
+              "text": "2D"
+            }
+          },
+          {
+            "key": "genre",
+            "label": "Genre",
+            "value": {
+              "text": "Comedy"
+            }
+          }
+        ],
+        "group": "Ostlemere Quarry Hill",
         "id": "quarry-brambleton-1820",
         "maxQuantity": 6,
         "name": "Brambleton Bakes",
@@ -456,15 +790,43 @@
           ]
         },
         "priceMinor": 1450,
-        "showing": {
-          "format": "2D",
-          "genre": "Comedy",
-          "site": "Ostlemere Quarry Hill",
-          "startsAt": "18:20"
-        },
         "summary": "A village bakery's last summer before the fair."
       },
       {
+        "facts": [
+          {
+            "key": "cinema",
+            "label": "Cinema",
+            "value": {
+              "text": "Ostlemere Quarry Hill"
+            }
+          },
+          {
+            "key": "starts",
+            "label": "Starts",
+            "value": {
+              "calendar": {
+                "day": 0,
+                "time": "19:45"
+              }
+            }
+          },
+          {
+            "key": "format",
+            "label": "Format",
+            "value": {
+              "text": "2D"
+            }
+          },
+          {
+            "key": "genre",
+            "label": "Genre",
+            "value": {
+              "text": "Drama"
+            }
+          }
+        ],
+        "group": "Ostlemere Quarry Hill",
         "id": "quarry-saltmarsh-1945",
         "maxQuantity": 6,
         "name": "Saltmarsh Summer",
@@ -476,15 +838,46 @@
           ]
         },
         "priceMinor": 1450,
-        "showing": {
-          "format": "2D",
-          "genre": "Drama",
-          "site": "Ostlemere Quarry Hill",
-          "startsAt": "19:45"
-        },
         "summary": "Three sisters, one house by the estuary, one summer."
       },
       {
+        "advisories": [
+          "very-loud"
+        ],
+        "facts": [
+          {
+            "key": "cinema",
+            "label": "Cinema",
+            "value": {
+              "text": "Ostlemere Quarry Hill"
+            }
+          },
+          {
+            "key": "starts",
+            "label": "Starts",
+            "value": {
+              "calendar": {
+                "day": 0,
+                "time": "21:00"
+              }
+            }
+          },
+          {
+            "key": "format",
+            "label": "Format",
+            "value": {
+              "text": "2D"
+            }
+          },
+          {
+            "key": "genre",
+            "label": "Genre",
+            "value": {
+              "text": "Adventure"
+            }
+          }
+        ],
+        "group": "Ostlemere Quarry Hill",
         "id": "quarry-lantern-2100",
         "maxQuantity": 6,
         "name": "The Lantern Keepers",
@@ -496,26 +889,24 @@
           ]
         },
         "priceMinor": 1450,
-        "showing": {
-          "advisories": [
-            "very-loud"
-          ],
-          "format": "2D",
-          "genre": "Adventure",
-          "site": "Ostlemere Quarry Hill",
-          "startsAt": "21:00"
-        },
         "summary": "Two keepers of a coastal light and the storm that tests them."
       }
     ],
     "name": "Ostlemere Cinemas",
     "pages": [
       {
+        "advisories": true,
         "part": "listing",
-        "style": "showtimes"
+        "shows": [
+          "starts",
+          "format"
+        ],
+        "style": "rows",
+        "title": "Tonight"
       },
       {
-        "part": "detail"
+        "part": "detail",
+        "picksCount": true
       },
       {
         "of": "items",

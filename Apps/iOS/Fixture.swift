@@ -448,8 +448,8 @@ final class Fixture {
             row("quarry-lantern-2100", "The Lantern Keepers", "Quarry Hill", 21, 0, "2D", "Adventure", [.veryLoud]),
         ]
     }
-    /// The cinema's brief, written by code in listed words (C6).
-    nonisolated static let cinemaBrief = "Get tickets for a movie here."
+    /// The cinema's brief, the one sentence code writes for an outlined run (C6).
+    nonisolated static let cinemaBrief = "Do each step here, then go on to the review page."
 
     /// A "movie" task, as an outlined run on the cinema does one (C6): the showings as a choice,
     /// the person's pick back alone, then two tickets for it with Face ID: asked, with
@@ -464,17 +464,17 @@ final class Fixture {
             if !(error is CancellationError) { await run.update(.failed, detail: "\(error)", reason: .withdrawn) }
             return
         }
-        guard let row = rows.first(where: { $0.id == reply.pick }), case .time(let starts, _)? = row.facts.first(where: { $0.label == "Starts" })?.value,
-              let cinema = row.facts.first(where: { $0.label == "Cinema" })?.value.words else {
+        guard let row = rows.first(where: { $0.id == reply.pick }), let starts = row.facts.first(where: { $0.label == "Starts" }),
+              let cinema = row.facts.first(where: { $0.label == "Cinema" }) else {
             await run.update(footprint: Self.footprint(cinemaBrief, draw: draw, releases: [], checksPassed: true))
             await run.update(.refused, detail: "no showing was picked", reason: .noPick)
             return
         }
         try? await Task.sleep(for: .milliseconds(400))
-        // As the kit cinema's checkout names the line: the showing whole, and the ticket type under
-        // its label (milestone 8, B4).
-        let order = Self.shopOrder([("\(row.name), \(starts.formatted(date: .omitted, time: .shortened)) at \(cinema)",
-                                 (label: "Ticket", words: "Adult"), 2, row.priceCents ?? 0)])
+        // As the kit cinema's checkout holds the line: the film, its start and its cinema each a
+        // fact, and the ticket type under its label (milestone 8, B4; milestone 9).
+        var order = Self.shopOrder([(row.name, (label: "Ticket", words: "Adult"), 2, row.priceCents ?? 0)])
+        order.facts.insert(contentsOf: [Fact(starts.label, starts.value, origin: .chosen, group: 1), Fact(cinema.label, cinema.value, origin: .site, group: 1)], at: 1)
         let endpoint = "http://\(row.host)"
         var release = Footprint.Release(endpoint: endpoint, profile: profile, fields: [.name, .email], fromDefault: [],
                                         commitment: order, approvedAt: Date(), faceID: true)

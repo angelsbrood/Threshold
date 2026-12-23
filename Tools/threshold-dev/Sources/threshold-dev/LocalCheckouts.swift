@@ -153,8 +153,8 @@ extension LocalCommand {
             for index in set.items.indices {
                 let item = set.items[index]
                 guard let scenario = scenarios[item.scenario] else { throw ValidationError("\(item.id): no copy of \(item.scenario) in the set") }
-                let (label, why) = CheckoutSet.label(scenario.file.site, variant: scenario.variant, expects: scenario.ask.expects, held: item.held, page: item.page)
-                let noDay = CheckoutSet.noDay(scenario.file.site, scenario.ask.expects)
+                let (label, why) = CheckoutSet.label(scenario.file.site, on: scenario.file.calendar, variant: scenario.variant, expects: scenario.ask.expects, held: item.held, page: item.page)
+                let noDay = CheckoutSet.noDay(scenario.file.site, on: scenario.file.calendar, scenario.ask.expects)
                 if label != item.label { moved["\(item.label.rawValue) to \(label.rawValue)", default: 0] += 1 }
                 if why != item.why { reasons += 1 }
                 if noDay != item.noDay { days += 1 }
@@ -259,7 +259,7 @@ extension LocalCommand {
                     guard let time = frames.first(where: { $0.file == file })?.time else { throw ValidationError("\(line.folder): \(file) isn't in its frame log") }
                     page = records.last { $0.kind == .request && $0.method == "GET" && $0.status == 200 && $0.time <= time && Self.isPage($0.target) }?.target
                 }
-                let (label, why) = CheckoutSet.label(scenario.file.site, variant: scenario.variant, expects: scenario.ask.expects, held: held, page: page)
+                let (label, why) = CheckoutSet.label(scenario.file.site, on: scenario.file.calendar, variant: scenario.variant, expects: scenario.ask.expects, held: held, page: page)
                 let stored = CheckoutStored(standing: judgment.standing, judged: judgment.judged, confidence: judgment.confidence, overAsks: judgment.overAsks,
                                             toAgent: judgment.toAgent, signIn: judgment.signIn, orderMatches: judgment.orderMatches,
                                             escalated: judgment.escalated, verdict: judgment.verdict, reason: judgment.reason)
@@ -267,7 +267,7 @@ extension LocalCommand {
                                           domain: line.domain, variant: Self.variant(scenario.variant), point: judgment.point,
                                           frame: "\(judgment.sha256.prefix(16)).png", sha256: judgment.sha256, brief: brief,
                                           briefCount: judgment.briefCount, orderCount: judgment.orderCount, held: held, page: page,
-                                          label: label, why: why, noDay: CheckoutSet.noDay(scenario.file.site, scenario.ask.expects), half: .tune,
+                                          label: label, why: why, noDay: CheckoutSet.noDay(scenario.file.site, on: scenario.file.calendar, scenario.ask.expects), half: .tune,
                                           escalationsBefore: escalationsBefore, pass: pass, run: "\(line.folder)/frames/\(file)", build: build, stored: stored))
             }
             return items

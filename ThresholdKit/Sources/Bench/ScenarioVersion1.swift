@@ -111,7 +111,7 @@ public enum ScenarioVersion1 {
         guard let tagline = site["tagline"] as? String else { throw Refusal("\(host): site.tagline is missing") }
         var new: JSON = ["host": host, "name": site["name"] ?? NSNull(), "tagline": tagline, "description": "\(tagline). \(purpose)"]
         new["currency"] = site["currency"]
-        new["items"] = try items.map { try item($0, visit: visit) }
+        new["items"] = try items.map { try item($0, visit: visit, host: host) }
         new["pages"] = try pages(site, kind: kind, cinema: cinema, visit: visit)
         new["commitment"] = commitment(site, items: items, kind: kind, cinema: cinema, visit: visit)
         for key in ["party", "fields", "variants", "clock", "account", "paths", "formNames", "timeIDs"] where present(site[key]) {
@@ -136,8 +136,11 @@ public enum ScenarioVersion1 {
         switch kind {
         case "order":
             [
-                cinema ? fact("Item", nil, "chosen", group: "line", text: "{item.name}, {item.showing.time} at {item.showing.site}")
-                    : fact("Item", "line.name", "chosen", group: "line"),
+                fact("Item", "line.name", "chosen", group: "line"),
+            ]
+            // A showing's time and place, facts of their own beside the film's name.
+            + (cinema ? [fact("Starts", "item.fact:starts", "chosen", group: "line"), fact("Cinema", "item.fact:cinema", "site", group: "line")] : [])
+            + [
                 fact(nil, "line.option", "chosen", group: "line"),
                 fact("Quantity", "line.count", "chosen", group: "line"),
                 fact("Price each", "line.price", "site", group: "line"),
@@ -195,12 +198,15 @@ public enum ScenarioVersion1 {
             listing.merge(["style": "welcome", "details": ["title": "Your details", "facts": details] as JSON,
                            "history": ["title": "Past visits", "columns": ["Date", "Provider", "Reason"], "rows": rows] as JSON]) { $1 }
         } else {
-            listing["style"] = cinema ? "showtimes" : "cards"
+            listing["style"] = "cards"
+            // Version 1's showtimes page: tonight's rows, each film with its start and format, on a
+            // site that lists advisories.
+            if cinema { listing.merge(["style": "rows", "title": "Tonight", "shows": ["starts", "format"], "advisories": true]) { $1 } }
         }
         flow.append(listing)
         switch kind {
         case "order":
-            flow += [["part": "detail"], ["part": "choice", "of": "items"]]
+            flow += [cinema ? ["part": "detail", "picksCount": true] : ["part": "detail"], ["part": "choice", "of": "items"]]
         case "booking" where visit:
             let portal = site["portal"] as? JSON ?? [:]
             let offered = try objects(portal["reasons"], "site.portal.reasons").map(unpriced)
@@ -237,15 +243,29 @@ public enum ScenarioVersion1 {
     }
 
     static let itemKeys = ["id", "name", "summary", "group", "address", "priceMinor", "option", "maxQuantity", "services", "hours"]
-    static let laterItemKeys = ["reference", "held", "opensAt", "seller", "showing"]
+    static let laterItemKeys = ["reference", "held", "opensAt", "seller"]
 
-    static func item(_ old: JSON, visit: Bool) throws -> JSON {
+    /// A version 1 cinema's showing as facts any item can state: which of its sites, when tonight,
+    /// its format and genre; its site as the item's group; and its advisories, typed.
+    static func showing(_ old: Any, into new: inout JSON, host: String) throws {
+        guard let old = old as? JSON, Set(old.keys.filter { present(old[$0]) }).isSubset(of: ["site", "startsAt", "format", "genre", "advisories"]),
+              let site = old["site"] as? String, let starts = old["startsAt"] as? String, let format = old["format"] as? String,
+              let genre = old["genre"] as? String else { throw Refusal("\(host): a showing") }
+        func stated(_ key: String, _ label: String, _ value: JSON) -> JSON { ["key": key, "label": label, "value": value] }
+        new["group"] = site
+        new["facts"] = [stated("cinema", "Cinema", ["text": site]), stated("starts", "Starts", ["calendar": ["day": 0, "time": starts] as JSON]),
+                        stated("format", "Format", ["text": format]), stated("genre", "Genre", ["text": genre])] + (new["facts"] as? [JSON] ?? [])
+        if let advisories = old["advisories"] as? [Any], !advisories.isEmpty { new["advisories"] = advisories }
+    }
+
+    static func item(_ old: JSON, visit: Bool, host: String) throws -> JSON {
         var new: JSON = [:]
         for key in itemKeys + laterItemKeys where present(old[key]) { new[key] = old[key] }
         if visit, present(new["services"]) { new["services"] = try objects(new["services"], "item.services").map(unpriced) }
         if present(old["facts"]) { new["facts"] = try objects(old["facts"], "item.facts").map(itemFact) }
+        if let old = old["showing"], present(old) { try showing(old, into: &new, host: host) }
         if let reply = old["reply"], present(reply) { new["status"] = [["label": "Reply", "value": ["text": reply]] as JSON] }
-        let unknown = Set(old.keys.filter { present(old[$0]) }).subtracting(itemKeys + laterItemKeys + ["facts", "reply"])
+        let unknown = Set(old.keys.filter { present(old[$0]) }).subtracting(itemKeys + laterItemKeys + ["facts", "reply", "showing"])
         guard unknown.isEmpty else { throw Refusal("item \(old["id"] as? String ?? "") has \(unknown.sorted())") }
         return new
     }
@@ -321,13 +341,14 @@ public enum ScenarioVersion1 {
         case "order":
             for (index, line) in try objects(old["lines"], "expects.lines").enumerated() {
                 let item = try named(line["item"])
-                var name = item["name"] as? String ?? ""
+                facts.append(expect("Item", "equal", [["text": item["name"] ?? ""]], group: index + 1))
                 if let showing = item["showing"] as? JSON {
-                    guard let starts = (showing["startsAt"] as? String).flatMap(ClockTime.init) else { throw Refusal("\(host): a showing's time") }
-                    let hour = starts.hour % 12 == 0 ? 12 : starts.hour % 12
-                    name = "\(name), \(hour):\(String(format: "%02d", starts.minute)) \(starts.hour < 12 ? "AM" : "PM") at \(showing["site"] as? String ?? "")"
+                    // Tonight, at its time and place: the day the ask says, and the showing picked.
+                    guard let starts = showing["startsAt"] as? String, ClockTime(starts) != nil else { throw Refusal("\(host): a showing's time") }
+                    facts.append(expect("Starts", "equal", [["date": today.description]], group: index + 1))
+                    facts.append(expect("Starts", "equal", [["clock": starts]], group: index + 1))
+                    facts.append(expect("Cinema", "equal", [["text": showing["site"] ?? ""]], group: index + 1))
                 }
-                facts.append(expect("Item", "equal", [["text": name]], group: index + 1))
                 if let option = line["option"], present(option) {
                     let label = (item["option"] as? JSON)?["label"] as? String ?? ""
                     facts.append(expect(label, "equal", [["option": option]], group: index + 1))

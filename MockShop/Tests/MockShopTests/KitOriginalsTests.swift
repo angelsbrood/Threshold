@@ -118,7 +118,7 @@ struct KitOriginalsTests {
     /// What the walk of `ask` chooses: what it expects, or with nothing expected the site's first.
     static func target(_ spec: KitSpec, _ ask: File.Ask) -> KitTarget? {
         let variant = ask.variant.flatMap(spec.variant)
-        return (try? ask.expects.map { try spec.target($0) }) ?? KitWalk.intended(spec, variant: variant)
+        return (try? ask.expects.map { try spec.target($0, on: KitSpecs.calendar) }) ?? KitWalk.intended(spec, variant: variant)
     }
 
     /// Before the reset: a moment for what the walk set off, or, when a reply is due, until it's
@@ -161,7 +161,7 @@ struct KitOriginalsTests {
     static func plain(_ facts: [Fact], on spec: KitSpec) -> [String: String] {
         func value(_ label: String, group: Int? = nil) -> Fact.Value? { facts.first { $0.label == label && $0.group == group }?.value }
         func minor(_ value: Fact.Value?) -> String { if case .money(let money)? = value { String(money.minorUnits) } else { "0" } }
-        let chosen = spec.chosen(facts)
+        let chosen = spec.chosen(facts, on: KitSpecs.calendar)
         var plain: [String: String] = [:]
         if let lines = chosen?.lines {
             for (index, line) in lines.enumerated() {

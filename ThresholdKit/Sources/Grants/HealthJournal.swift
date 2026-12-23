@@ -90,7 +90,7 @@ public enum JournalTrigger: String, Sendable, CaseIterable, Codable, Comparable 
     }
 }
 
-/// A showing's typed advisory, from the cinema's own records (C6).
+/// An item's typed advisory, from the site's own records, whatever it sells (C6; milestone 9).
 public enum ShowingAdvisory: String, Sendable, CaseIterable, Codable {
     case flashingLights = "flashing-lights"
     case veryLoud = "very-loud"

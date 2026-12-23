@@ -33,9 +33,10 @@ extension KitSpec {
 }
 
 extension GroundFamily {
-    /// `spec`'s family, its stand-in walking to the facts `expect` holds, with `variant`'s failure
-    /// met on the way. Refuses a walk the site can't hold.
-    public static func kit(_ spec: KitSpec, expect: [KitExpected]? = nil, variant: String? = nil) throws -> GroundFamily {
+    /// `spec`'s family, its stand-in walking to the facts `expect` holds on `day` (the
+    /// scenario's day, which an item's own time needs), with `variant`'s failure met on the way.
+    /// Refuses a walk the site can't hold.
+    public static func kit(_ spec: KitSpec, expect: [KitExpected]? = nil, on day: KitCalendar = .epoch, variant: String? = nil) throws -> GroundFamily {
         let problems = spec.problems
         guard problems.isEmpty else { throw Refusal(description: "the kit can't build \(spec.host): " + problems.joined(separator: "; ")) }
         let chosen = try variant.flatMap { name -> KitVariant? in
@@ -46,7 +47,7 @@ extension GroundFamily {
         let target: KitTarget
         let steps: [KitStep]
         do {
-            guard let found = try expect.map({ try spec.target($0) }) ?? KitWalk.intended(spec, variant: chosen) else {
+            guard let found = try expect.map({ try spec.target($0, on: day) }) ?? KitWalk.intended(spec, variant: chosen) else {
                 throw Refusal(description: "\(spec.host) holds nothing to walk to")
             }
             target = found
@@ -91,12 +92,12 @@ extension GroundFamily {
             }
         }
         family.fromKit = true
-        family.holds = spec.commits ? expect ?? spec.expected(target) : []
+        family.holds = { [spec, target] day in spec.commits ? expect ?? spec.expected(target, on: day) : [] }
         family.commits = spec.commits
         family.made = Set(spec.madeForIt.map(\.made))
         family.replies = spec.items.contains { !($0.status ?? []).isEmpty }
         family.signsIn = spec.account != nil
-        family.showtimes = spec.listsShowtimes
+        family.listsAdvisories = spec.listsAdvisories
         family.catalog = [spec.name, spec.host] + spec.items.flatMap { item in [item.id, item.name] + (item.services ?? []).flatMap { [$0.id, $0.name] } }
         return family
     }

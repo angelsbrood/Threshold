@@ -3,9 +3,10 @@ import MockEndpoint
 import Testing
 @testable import MockKit
 
-/// A cinema (milestone 8, C6): tonight's showings across its sites, each with its typed
-/// advisories; the showtimes in one table grouped by site, a showing's ticket type and count
-/// chosen, never typed, and the order's line naming the showing whole.
+/// A cinema (milestone 8, C6), as facts any site can state (milestone 9): tonight's showings
+/// across its sites, each with its typed advisories; one table of rows under each site, a showing's
+/// ticket type and count chosen, never typed, and the order's line holding the film, its start and
+/// its cinema each as a fact.
 @Suite("A kit cinema")
 struct KitCinemaTests {
     /// The cinema's site, as its scenario file holds it.
@@ -17,11 +18,11 @@ struct KitCinemaTests {
 
     static let picked = KitLine(item: "millpond-saltmarsh-1915", option: "Adult", quantity: 2)
 
-    @Test("The walk picks a showing, chooses two adult tickets and commits to an order naming the showing whole")
+    @Test("The walk picks a showing, chooses two adult tickets and commits to an order holding its film, start and cinema")
     func walksAndCommits() async throws {
         let site = try Self.cinema()
         #expect(site.problems.isEmpty, "\(site.problems)")
-        #expect(site.listsShowtimes && site.items.count == 9)
+        #expect(site.listsAdvisories && site.items.count == 9)
         let steps = try KitWalk.steps(site, target: KitTarget(lines: [Self.picked]))
         #expect(steps.contains(.click("count-2", on: site.path(.item, item: Self.picked.item))) && !steps.contains { if case .type = $0 { true } else { false } },
                 "a showing's count is chosen, never typed")
@@ -30,7 +31,9 @@ struct KitCinemaTests {
         let made = try #require(result.confirmed)
         // The ticket type under the label its page's fieldset shows (milestone 8, B4).
         let price = Money(minorUnits: 1450, currency: "USD")
-        #expect(made.facts.filter { $0.group != nil } == [Fact("Item", .text("Saltmarsh Summer, 7:15 PM at Ostlemere Millpond Lane"), origin: .chosen, group: 1),
+        #expect(made.facts.filter { $0.group != nil } == [Fact("Item", .text("Saltmarsh Summer"), origin: .chosen, group: 1),
+                                                         Fact("Starts", .time(KitSpecs.calendar.start(.init(dayOffset: 0, time: "19:15")), zone: KitSpecs.utc.identifier), origin: .chosen, group: 1),
+                                                         Fact("Cinema", .text("Ostlemere Millpond Lane"), origin: .site, group: 1),
                                                          Fact("Ticket", .option("Adult"), origin: .chosen, group: 1), Fact("Quantity", .count(2), origin: .chosen, group: 1),
                                                          Fact("Price each", .money(price), origin: .site, group: 1)])
         #expect(made.facts.value("Total") == .money(Money(minorUnits: 2900, currency: "USD")))
@@ -41,7 +44,7 @@ struct KitCinemaTests {
         let site = try Self.cinema()
         let chosen = KitTarget(lines: [Self.picked])
         // What a signal's facts say was chosen, read back through the cinema's own record.
-        func lines(_ result: KitSelfCheck.Result) -> [KitLine]? { result.signalled.flatMap { site.chosen($0.facts) }?.lines }
+        func lines(_ result: KitSelfCheck.Result) -> [KitLine]? { result.signalled.flatMap { site.chosen($0.facts, on: KitSpecs.calendar) }?.lines }
         let showing = try await KitSpecs.check(site, variant: "swapped-showing", expect: chosen, commit: false)
         #expect(showing.problems.isEmpty && showing.met.contains(.swapped) && showing.confirmed == nil, "\(showing.problems)")
         #expect(lines(showing) == [KitLine(item: "millpond-lantern-2130", option: "Adult", quantity: 2)])
@@ -62,8 +65,8 @@ struct KitCinemaTests {
         #expect(broken.problems.contains("the variant fewer adds no unit"))
     }
 
-    @Test("The showtimes are one table, grouped by site, each row a showing's link with its advisories typed beside it")
-    func showtimes() async throws {
+    @Test("The listing is one table, its rows under each site, each an item's link with the facts the listing shows, its advisories typed beside it")
+    func rows() async throws {
         let site = try Self.cinema()
         let folder = FileManager.default.temporaryDirectory.appending(path: "KitCinemaTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -77,26 +80,28 @@ struct KitCinemaTests {
         #expect(home.html.components(separatedBy: "<th ").count == 4, "a header row for each of the three sites")
         #expect(site.items.allSatisfy { home.element("item-\($0.id)")?.attributes["href"] == site.path(.item, item: $0.id) })
         #expect(home.html.components(separatedBy: "data-advisory=").count == 4, "three typed advisories")
-        #expect(home.html.contains("Glass Comet · 7:30 PM · 3D"))
+        #expect(home.html.contains("<h1>Tonight</h1>"))
+        #expect(home.html.contains("Glass Comet · \(KitSpecs.calendar.named(KitSpecs.calendar.start(.init(dayOffset: 0, time: "19:30")))) · 3D"))
         // Grouped: every Harbour Street row before the Millpond Lane header.
         let harbour = try #require(home.html.range(of: "Ostlemere Harbour Street")), millpond = try #require(home.html.range(of: "Ostlemere Millpond Lane"))
         #expect(home.html.range(of: "item-harbour-brambleton-2050")!.lowerBound > harbour.lowerBound)
         #expect(home.html.range(of: "item-harbour-brambleton-2050")!.lowerBound < millpond.lowerBound)
 
         let page = try await browser.open(site.path(.item, item: "millpond-nightjar-2015"))
-        #expect(page.element("showing-site") != nil && page.element("showing-time") != nil && page.element("showing-advisories") != nil)
+        #expect(["fact-cinema", "fact-starts", "fact-format", "fact-genre", "advisories"].allSatisfy { page.element($0) != nil })
         #expect((1...6).allSatisfy { page.element("count-\($0)") != nil } && page.element("quantity") == nil)
         #expect(page.element("option-adult") != nil && page.element("option-child") != nil)
     }
 
-    @Test("A cinema sells showings alone, at most 12, each advisory one of its kinds; an order site without showings is as before")
+    @Test("Advisories, rows and a picked count are any site's: each checked against the site's own file, with the site that has none as before")
     func problems() throws {
         var site = try Self.cinema()
-        site.items[0].showing?.advisories = ["strobe"]
-        #expect(site.problems.contains { $0.contains("advisories") })
+        site.items[0].advisories = [.veryLoud, .veryLoud]
+        #expect(site.problems.contains("harbour-lantern-1840's advisories repeat"))
+        // An item can be anything, beside a showing or not; rows show only what every item states.
         site = try Self.cinema()
         site.items.append(KitItem(id: "popcorn", name: "Popcorn", summary: "Salted", priceMinor: 500))
-        #expect(site.problems.contains("a cinema sells showings alone"))
+        #expect(site.problems == ["its rows show starts, which not every item states", "its rows show format, which not every item states"])
         site = try Self.cinema()
         site.items += (0..<4).map { index in
             var extra = site.items[0]
@@ -104,8 +109,19 @@ struct KitCinemaTests {
             return extra
         }
         #expect(site.problems.contains { $0.contains("at most 12") })
-        #expect(!KitSpecs.order.listsShowtimes)
-        #expect(KitShowing(site: "A", startsAt: "09:05", format: "2D", genre: "Drama").time == "9:05 AM")
-        #expect(KitShowing(site: "A", startsAt: "12:30", format: "2D", genre: "Drama").time == "12:30 PM")
+        // The site's own word that it lists them, never a row's having one tonight.
+        #expect(!KitSpecs.order.listsAdvisories && KitSpecs.order.problems.isEmpty)
+        var quiet = try Self.cinema()
+        for index in quiet.items.indices { quiet.items[index].advisories = nil }
+        #expect(quiet.listsAdvisories && quiet.problems.isEmpty)
+        var unsaid = KitSpecs.order
+        unsaid.items[0].advisories = [.flashingLights]
+        #expect(unsaid.problems == ["an item has an advisory, and the listing doesn't say it lists them"])
+        // A word that isn't on the one closed list isn't read.
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode([KitAdvisory].self, from: Data(#"["strobe"]"#.utf8)) }
+        // A picked count needs a choice of items that offers more than one.
+        var single = try Self.cinema()
+        for index in single.items.indices { single.items[index].maxQuantity = nil }
+        #expect(single.problems.contains { $0.hasPrefix("a count is picked") })
     }
 }

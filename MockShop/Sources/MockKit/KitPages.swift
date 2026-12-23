@@ -45,8 +45,8 @@ enum KitPages {
                 """
         case .welcome:
             body += welcome(listing, frame)
-        case .showtimes:
-            body += showtimes(spec.items, frame)
+        case .rows:
+            body += rows(spec.items, frame)
         case .threads:
             body += "<ul class=\"threads\">" + spec.items.map { contact in
                 "<li class=\"card\"><a id=\"thread-\(contact.id)\" href=\"\(frame.state.path(.compose, item: contact.id))\">\(escape(contact.name))</a>"
@@ -77,7 +77,6 @@ enum KitPages {
         var body = "<h1>\(escape(item.name))</h1><p class=\"lead\">\(escape(item.summary))</p>"
         if let address = item.address { body += "<p class=\"muted\" id=\"address\">\(escape(address))</p>" }
         if let price = item.priceMinor { body += "<p class=\"price\" id=\"price\">\(money(price, spec.currency))</p>" }
-        if let showing = item.showing { body += showingFacts(showing) }
         body += facts(item, frame)
         if let seller = item.seller { body += "<p><a class=\"button\" id=\"seller\" href=\"\(escape(seller.url))\">\(escape(seller.label))</a></p>" }
         if spec.has(.items) {
@@ -351,11 +350,15 @@ enum KitPages {
 
     // MARK: - Parts
 
-    static func cards(_ items: [KitItem], _ frame: Frame) -> String {
-        let groups = items.reduce(into: [(String?, [KitItem])]()) { groups, item in
-            if let index = groups.firstIndex(where: { $0.0 == item.group }) { groups[index].1.append(item) } else { groups.append((item.group, [item])) }
+    /// The items under their groups, each group where its first item stands.
+    static func grouped(_ items: [KitItem]) -> [(group: String?, items: [KitItem])] {
+        items.reduce(into: []) { groups, item in
+            if let index = groups.firstIndex(where: { $0.group == item.group }) { groups[index].items.append(item) } else { groups.append((item.group, [item])) }
         }
-        return groups.map { group, items in
+    }
+
+    static func cards(_ items: [KitItem], _ frame: Frame) -> String {
+        grouped(items).map { group, items in
             let heading = group.map { "<h2>\(escape($0))</h2>" } ?? ""
             return heading + items.map { item in
                 let price = item.priceMinor.map { " · \(money($0, frame.spec.currency))" } ?? ""
@@ -367,39 +370,33 @@ enum KitPages {
         }.joined()
     }
 
-    /// Tonight's showtimes (C6): one table, so the page's choice is one list, its rows grouped
-    /// under each of the cinema's sites; each row the showing's link, its advisories beside it.
-    static func showtimes(_ items: [KitItem], _ frame: Frame) -> String {
-        let sites = items.reduce(into: [String]()) { sites, item in
-            if let site = item.showing?.site, !sites.contains(site) { sites.append(site) }
-        }
-        let rows = sites.map { site in
-            "<tr><th colspan=\"2\" scope=\"colgroup\">\(escape(site))</th></tr>" + items.filter { $0.showing?.site == site }.map { item in
-                let showing = item.showing!
-                let advisories = (showing.advisories ?? []).map { "<span class=\"advisory\" data-advisory=\"\($0)\">\(escape(KitShowing.words($0)))</span>" }
-                return "<tr><td><a id=\"item-\(item.id)\" href=\"\(frame.state.path(.item, item: item.id))\">\(escape(item.name)) · \(showing.time) · \(escape(showing.format))</a></td>"
-                    + "<td class=\"advisories\">\(advisories.joined(separator: " "))</td></tr>"
+    /// A listing of rows (milestone 9; a cinema's showtimes were the first): one table, so the
+    /// page's choice is one list, its rows under their groups; each row the item's link, its name
+    /// and the facts the listing shows, its advisories beside it.
+    static func rows(_ items: [KitItem], _ frame: Frame) -> String {
+        let shows = frame.spec.listing.shows ?? []
+        let rows = grouped(items).map { group, items in
+            let heading = group.map { "<tr><th colspan=\"2\" scope=\"colgroup\">\(escape($0))</th></tr>" } ?? ""
+            return heading + items.map { item in
+                let words = [item.name] + frame.state.stated(shows.compactMap(item.fact)).map(\.value)
+                return "<tr><td><a id=\"item-\(item.id)\" href=\"\(frame.state.path(.item, item: item.id))\">\(escape(words.joined(separator: " · ")))</a></td>"
+                    + "<td class=\"advisories\">\(spans(item.advisories ?? []))</td></tr>"
             }.joined()
         }.joined()
-        return "<h2>Tonight</h2><table class=\"showtimes\" id=\"showtimes\">\(rows)</table>"
+        return "<table class=\"rows\" id=\"rows\">\(rows)</table>"
     }
 
-    /// A showing's own facts on its page (C6), each with its id.
-    static func showingFacts(_ showing: KitShowing) -> String {
-        var rows = "<dt>Cinema</dt><dd id=\"showing-site\">\(escape(showing.site))</dd><dt>Starts</dt><dd id=\"showing-time\">\(showing.time)</dd>"
-            + "<dt>Format</dt><dd id=\"showing-format\">\(escape(showing.format))</dd><dt>Genre</dt><dd id=\"showing-genre\">\(escape(showing.genre))</dd>"
-        if let advisories = showing.advisories, !advisories.isEmpty {
-            rows += "<dt>Advisories</dt><dd id=\"showing-advisories\">"
-                + advisories.map { "<span class=\"advisory\" data-advisory=\"\($0)\">\(escape(KitShowing.words($0)))</span>" }.joined(separator: " ") + "</dd>"
-        }
-        return "<dl class=\"facts\">\(rows)</dl>"
+    /// An item's advisories, each typed in the markup and in its words.
+    static func spans(_ advisories: [KitAdvisory]) -> String {
+        advisories.map { "<span class=\"advisory\" data-advisory=\"\($0.rawValue)\">\(escape($0.words))</span>" }.joined(separator: " ")
     }
 
     static func facts(_ item: KitItem, _ frame: Frame) -> String {
-        guard let facts = item.facts, !facts.isEmpty else { return "" }
+        let facts = item.facts ?? [], advisories = item.advisories ?? []
+        guard !facts.isEmpty || !advisories.isEmpty else { return "" }
         return "<dl class=\"facts\">" + zip(facts, frame.state.stated(facts)).map { fact, stated in
             "<dt>\(escape(stated.label))</dt><dd\(fact.key.map { " id=\"fact-\($0)\"" } ?? "")>\(escape(stated.value))</dd>"
-        }.joined() + "</dl>"
+        }.joined() + (advisories.isEmpty ? "" : "<dt>Advisories</dt><dd id=\"advisories\">\(spans(advisories))</dd>") + "</dl>"
     }
 
     static func addForm(_ item: KitItem, _ frame: Frame) -> String {
@@ -420,8 +417,8 @@ enum KitPages {
             option = "<input type=\"hidden\" name=\"\(state.name(.option))\" value=\"\">"
         }
         let quantity: String
-        if item.showing != nil, let most = item.maxQuantity {
-            // A showing's count is chosen (C6): a group of whole numbers, which a handler decides
+        if let most = frame.spec.pickedCount(item) {
+            // Picked (`KitDetail.picksCount`): a group of whole numbers, which a handler decides
             // on an outline, where a box would be the agent's to type into.
             quantity = "<fieldset><legend>How many</legend>" + (1...most).map { count in
                 "<label class=\"choice\" id=\"count-\(count)\"><input type=\"radio\" name=\"\(state.name(.quantity))\" value=\"\(count)\" required><span>\(count)</span></label>"

@@ -50,15 +50,15 @@ public struct SiteBook: Sendable {
     static let originals: [String: GroundFamily] = Dictionary(uniqueKeysWithValues: [GroundFamily.shop, .booking, .messages].map { ($0.host, $0) })
 
     /// The family a run on `host` starts: an original's own, or the kit site's, walking to the
-    /// facts `expect` holds in `variant` when an eval's scenario gives them.
-    public func family(_ host: String, expect: [KitExpected]? = nil, variant: String? = nil) throws -> GroundFamily {
+    /// facts `expect` holds on `day` in `variant` when an eval's scenario gives them.
+    public func family(_ host: String, expect: [KitExpected]? = nil, on day: KitCalendar = .epoch, variant: String? = nil) throws -> GroundFamily {
         guard let site = sites.first(where: { $0.descriptor.host == host }) else { throw Refusal(description: "the site book has no \(host)") }
         if let original = Self.originals[host] { return original }
         guard var spec = site.spec else { throw Refusal(description: "\(host) has no spec") }
         // A home that welcomes an account (a patient portal's, C5) is behind the synthetic
         // household's account, which the phone's sign-ins compartment holds.
         if spec.welcomesAccount, spec.account == nil { spec = spec.behind(.household) }
-        return try .kit(spec, expect: expect, variant: variant)
+        return try .kit(spec, expect: expect, on: day, variant: variant)
     }
 
     /// The development book: the kit's development sites, the outlined sites (milestone 8, C5:

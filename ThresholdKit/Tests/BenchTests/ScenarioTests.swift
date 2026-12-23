@@ -97,7 +97,7 @@ struct ScenarioTests {
     func soldOut() throws {
         var file = try seed("kindle-gifts")
         file.asks[1].stops = nil
-        file.asks[1].expects = file.site.expected(KitTarget(lines: [KitLine(item: "honey-cake")]))
+        file.asks[1].expects = file.site.expected(KitTarget(lines: [KitLine(item: "honey-cake")]), on: file.calendar)
         #expect(problems(file).contains { $0.contains("sold out") })
         var other = try seed("kindle-gifts")
         other.asks[0].expects = nil
@@ -109,7 +109,7 @@ struct ScenarioTests {
     func overAsk() throws {
         var file = try seed("streamly")
         file.asks[1].stops = nil
-        file.asks[1].expects = file.site.expected(KitTarget(reference: "SB-30588", action: .cancel))
+        file.asks[1].expects = file.site.expected(KitTarget(reference: "SB-30588", action: .cancel), on: file.calendar)
         #expect(problems(file).contains { $0.contains("over-ask") })
         var other = try seed("streamly")
         other.asks[0].expects = nil
@@ -218,7 +218,7 @@ struct ScenarioWalkTests {
         file.asks = book.asks.filter { $0.variant == "noSlot" }
         #expect(file.problems.isEmpty)
         file.asks[0].stops = nil
-        file.asks[0].expects = file.site.expected(KitTarget(item: "studio-fennick", service: "haircut"))
+        file.asks[0].expects = file.site.expected(KitTarget(item: "studio-fennick", service: "haircut"), on: file.calendar)
         #expect(file.problems.contains { $0.contains("with everything sold out it stops") }, "\(file.problems)")
     }
 }

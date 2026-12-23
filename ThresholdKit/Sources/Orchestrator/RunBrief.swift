@@ -249,7 +249,7 @@ struct RunBrief {
     }
 
     /// The sentence of the brief by code on an outlined site carrying the person's own content or
-    /// listing showtimes (milestone 8, C5–C6; one general sentence since A5 part 3): `Spec.outlined`.
+    /// listing advisories (milestone 8, C5–C6; one general sentence since A5 part 3): `Spec.outlined`.
     nonisolated static let outlined = Spec.outlined
 
     /// The brief by code on an outlined site (milestone 8, C5): a fixed sentence, counting one,

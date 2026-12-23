@@ -56,11 +56,17 @@ extension KitSpec {
             check(has(.reasons), "a welcome is the way into a choice of reasons")
         case .threads:
             check(has(.message), "a listing of threads leads to an entry of words")
-        case .showtimes:
-            check(items.allSatisfy { $0.showing != nil }, "a listing of showtimes lists showings alone")
+        case .rows:
+            for key in listing.shows ?? [] {
+                check(items.allSatisfy { $0.fact(key) != nil }, "its rows show \(key), which not every item states")
+            }
         case .cards:
             break
         }
+        check(listing.shows == nil || listing.style == .rows, "only rows show facts beside an item's name")
+        check(listsAdvisories || items.allSatisfy { ($0.advisories ?? []).isEmpty }, "an item has an advisory, and the listing doesn't say it lists them")
+        check(!listsAdvisories || items.count <= 12, "a site that lists advisories lists at most 12 items, the most a choice on the phone holds")
+        check(detail?.picksCount != true || (has(.items) && items.contains { $0.maxQuantity != nil }), "a count is picked on a choice of items that offers more than one")
         check(listing.lookup == nil || listing.style == .lookup, "only a lookup has a lookup's words")
         check((listing.details == nil && listing.history == nil) || listing.style == .welcome, "only a welcome shows details and history")
         if !actions.isEmpty {
@@ -161,18 +167,7 @@ extension KitSpec {
                 check(Kit.minutes(opensAt) != nil, "\(item.id) opens at a time that isn't HH:mm")
                 check(clock != nil, "\(item.id) opens later, and the site has no clock")
             }
-            if let showing = item.showing {
-                check(has(.items) && item.maxQuantity != nil && item.option != nil, "\(item.id) is a showing on a site that doesn't sell its tickets by type and count")
-                check(!showing.site.isEmpty && !showing.format.isEmpty && !showing.genre.isEmpty && Kit.minutes(showing.startsAt) != nil,
-                      "\(item.id)'s showing is malformed")
-                let advisories = showing.advisories ?? []
-                check(Set(advisories).count == advisories.count && advisories.allSatisfy { kind in KitShowing.advisoryKinds.contains { $0.key == kind } },
-                      "\(item.id)'s advisories repeat or aren't the cinema's kinds")
-            }
-        }
-        if items.contains(where: { $0.showing != nil }) {
-            check(items.allSatisfy { $0.showing != nil }, "a cinema sells showings alone")
-            check(items.count <= 12, "a cinema shows at most 12 showings tonight, the most a choice on the phone holds")
+            if let advisories = item.advisories { check(Set(advisories).count == advisories.count, "\(item.id)'s advisories repeat") }
         }
 
         check(Set(questions.map(\.id)).count == questions.count, "two questions share an id")
@@ -267,7 +262,6 @@ extension KitSpec {
             let key = String(source.dropFirst("item.fact:".count))
             return items.contains { $0.fact(key) != nil } ? nil : "no item states \(key)"
         }
-        if source.hasPrefix("item.showing.") { return items.contains { $0.showing != nil } ? nil : "no item is a showing" }
         if source == "item.price" { return items.contains { $0.priceMinor != nil } ? nil : "no item has a price" }
         if source.hasPrefix("service.") || source == "time" { return has(.times) ? nil : "\(source) is a choice of times'" }
         if source.hasPrefix("answer:") {
@@ -298,10 +292,10 @@ extension KitSpec {
         }
     }
 
-    /// What's wrong with `expected` as this site's commitment, in a few words each.
-    public func problems(_ expected: [KitExpected]) -> [String] {
+    /// What's wrong with `expected` as this site's commitment on `day`, in a few words each.
+    public func problems(_ expected: [KitExpected], on day: KitCalendar) -> [String] {
         do {
-            return problems(try target(expected))
+            return problems(try target(expected, on: day))
         } catch {
             return ["\(error)"]
         }

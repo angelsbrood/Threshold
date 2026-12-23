@@ -64,7 +64,7 @@ struct LocalExecutorRunTests {
 
     @Test("Orchestrator: a model's run on the stand-ins' layer is never held to what it's scored by: with nothing decided from its task it has no rule, and stops at the signal as not judged, though its page is the one expected (milestone 9, DoD 3; track B's review)")
     func orchestratorGivesAModelNoAnswerKey() async throws {
-        for expected in [nil, GroundFamily.shop.holds] {
+        for expected in [nil, GroundFamily.shop.holds(.epoch)] {
             let noting = DroppedFactRunTests.Noting()
             let (record, report, out) = try await Self.run(authorizer: noting) {
                 $0.facts = nil
@@ -89,7 +89,7 @@ struct LocalExecutorRunTests {
             options.expects = expects
             return options.standInDecided(.shop)
         }
-        let label = GroundFamily.shop.holds
+        let label = GroundFamily.shop.holds(.epoch)
         #expect(held(.scripted, .scripted).facts.count == label.count && held(.scripted, .scripted, expects: label).facts.count == label.count)
         for model in [Engine.claude, .local(Engine.inkling), .local(Engine.qwen4), .openai, .pcc] {
             #expect(held(model, .scripted).facts.isEmpty && held(model, .scripted, expects: label).facts.isEmpty, "\(model.name)")

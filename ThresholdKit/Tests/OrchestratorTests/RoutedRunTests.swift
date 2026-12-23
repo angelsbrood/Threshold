@@ -22,7 +22,7 @@ struct RoutedRunTests {
 
     static func routing(_ host: String?, for scenario: Scenario) -> RunRoute.Setup {
         RunRoute.Setup(book: book, router: Picks(host: host),
-                       scenario: .init(host: scenario.file.site.host, expect: scenario.ask.expects, variant: scenario.ask.variant))
+                       scenario: .init(host: scenario.file.site.host, expect: scenario.ask.expects, on: scenario.file.calendar, variant: scenario.ask.variant))
     }
 
     @Test func theBookIsTheDevelopmentSitesAndTheThreeOriginalsEachWithItsFamily() throws {

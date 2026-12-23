@@ -78,7 +78,7 @@ public enum OptionGroups {
             guard let item = spec.items.first(where: { $0.id == id }) else { continue }
             var page: [Group] = []
             if let option = item.option { page.append(written(.option, option.label, option.values)) }
-            if item.showing != nil, let most = item.maxQuantity { page.append(written(.count, "How many", (1...most).map(String.init))) }
+            if let most = spec.pickedCount(item) { page.append(written(.count, "How many", (1...most).map(String.init))) }
             if let services = item.services {
                 page.append(links(.service, item.name, services.map { ("See times", nil, spec.path(.slots, item: item.id, service: $0.id)) }))
             }

@@ -200,7 +200,7 @@ public final class ScriptedChooser: Chooser {
 @MainActor
 public final class LinkChooser: Chooser {
     private let run: LinkDesk.Run
-    /// Whether the pick moves a split task's card to its buyer; not for a cinema's showtimes
+    /// Whether the pick moves a split task's card to its buyer; not for a pick
     /// on an outline (milestone 8, C6), whose run goes on as one.
     private let split: Bool
     public private(set) var dropped = 0

@@ -397,8 +397,8 @@ enum ShowtimesOnce {
             struct File: Decodable { var site: KitSpec }
             let file = EvalOptions.repositorySet.appending(path: "outlined/ostlemere-cinemas.json")
             let spec = try JSONDecoder().decode(File.self, from: Data(contentsOf: file)).site
-            let rows = ShowtimeRows.rows(spec, calendar: KitCalendar(today: Date(), timeZone: .current))
-            tell("sending \(rows.count) showtimes across \(Set(rows.compactMap(\.showing?.site)).count) sites, \(rows.filter { !($0.showing?.advisories ?? []).isEmpty }.count) with the cinema's typed advisories")
+            let rows = SiteRows.rows(spec, calendar: KitCalendar(today: Date(), timeZone: .current))
+            tell("sending \(rows.count) showtimes across \(Set(spec.items.compactMap(\.group)).count) sites, \(rows.filter { !$0.advisories.isEmpty }.count) with the cinema's typed advisories")
             let reply = try await run.choose(rows)
             guard let pick = reply.pick, let index = reply.ask.options.firstIndex(where: { $0.id == pick }) else {
                 tell("CHOICE no pick (\(reply.dropped) dropped on the phone)")

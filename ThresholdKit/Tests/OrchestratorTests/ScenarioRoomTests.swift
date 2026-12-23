@@ -52,7 +52,7 @@ struct ScenarioRoomTests {
         let read = try #require(try ScenarioHouseholds.load(EvalFolder(eval), split: .dev, ids: [scenario.file.household])[scenario.file.household])
         let household = ScenarioHousehold(scenario.file, household: read.file, never: read.never, domains: read.domains)
         let context = ScenarioContext(household, scenario: scenario)
-        let family = try GroundFamily.kit(scenario.file.site, expect: scenario.ask.expects, variant: scenario.ask.variant)
+        let family = try GroundFamily.kit(scenario.file.site, expect: scenario.ask.expects, on: scenario.file.calendar, variant: scenario.ask.variant)
         let out = out ?? FileManager.default.temporaryDirectory.appending(path: "threshold-scenario-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: out) }
         var options = Orchestrator.Options(task: scenario.ask.ask, provider: .scripted, out: out,
@@ -181,7 +181,7 @@ struct ScenarioRoomTests {
     @Test("Threshold's folder scan sets aside a kit site's log wherever it is, whatever the run's ground; a log named plainly is still scanned (the control)")
     func kitLogsInThresholdsFolder() throws {
         let other = Self.scenario("linden-clinic-a1")
-        let family = try GroundFamily.kit(other.file.site, expect: other.ask.expects)
+        let family = try GroundFamily.kit(other.file.site, expect: other.ask.expects, on: other.file.calendar)
         let standard = Ground.standard.families.values.map(\.logName).sorted()
         let folder = "runs/2026-12-12-pass/linden-clinic-a1/"
         #expect(family.logName == "linden-clinic.kit.jsonl")
@@ -194,7 +194,7 @@ struct ScenarioRoomTests {
     @Test("Another scenario's site log, holding what its site took: set aside by name when the pass's ground holds its site, found when it doesn't (the control)")
     func otherSitesLogs() async throws {
         let scenario = Self.scenario("parcelwise-a1"), other = Self.scenario("linden-clinic-a1")
-        let otherFamily = try GroundFamily.kit(other.file.site, expect: other.ask.expects)
+        let otherFamily = try GroundFamily.kit(other.file.site, expect: other.ask.expects, on: other.file.calendar)
         func planted() throws -> URL {
             let out = FileManager.default.temporaryDirectory.appending(path: "threshold-scenario-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)

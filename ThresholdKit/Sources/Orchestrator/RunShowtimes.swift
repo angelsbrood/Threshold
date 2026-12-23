@@ -3,14 +3,17 @@ import Foundation
 import Grants
 import Link
 import MockKit
+import Outline
 import Outlined
 
 /// A choice on an outlined run that goes to the person on the phone (frames 72–73), each row
 /// typed from the site's own records where they type it, matched to the page's options on
 /// Threshold's side, or else in the site's own words under Threshold's fixed frame; the pick comes
 /// back alone, and Threshold selects it on the real page.
-/// - A cinema's showtimes (milestone 8, C6; DESIGN-Outline 8.3) are the person's from the first,
-///   matched by their links' addresses; the phone's trigger check marks rows on the phone alone.
+/// - The items of a site that lists advisories (milestone 8, C6, a cinema's showtimes the first;
+///   the site's own fact since milestone 9, `KitSpec.listsAdvisories`) are the person's from the
+///   first, matched by their links' addresses; the phone's trigger check marks rows on the phone
+///   alone.
 /// - Any other choice the local layer can't clearly pick (milestone 9, C3), when the site's
 ///   records account for every option: links to its items, or one of its form questions'
 ///   choices; or times its calendar types (C2), each the facts the time puts in the record, past
@@ -43,9 +46,9 @@ final class RunShowtimes {
     }
     /// Every answer the phone gave, in order, by the row's id; nil for one turned down.
     private(set) var answered: [ChoiceOption.ID?] = []
-    /// The showtimes' rows the phone was sent, by the choice they were for.
+    /// The items' rows the phone was sent where the site lists advisories, by the choice they were for.
     private(set) var asked: [[ChoiceOption]] = []
-    /// The person's pick of a showing, by the cinema's id for it; nil before, or when there was none.
+    /// The person's pick among them, by the site's id for it; nil before, or when there was none.
     private(set) var pick: ChoiceOption.ID?
     /// Any other choice's rows the phone was sent (C3), and the person's pick of each, in order.
     private(set) var others: [[ChoiceOption]] = []
@@ -65,10 +68,6 @@ final class RunShowtimes {
         var id: ChoiceOption.ID?
         var source: OutlineHandlers.Pick.Source
     }
-
-    /// The brief by code on a cinema (C6), in listed words: the count, the ticket type and the
-    /// showing are Threshold's and the person's, never the agent's.
-    nonisolated static let brief = "Get tickets for a movie here."
 
     init(chooser: any Chooser, site: KitSite, task: String, keepsThePick: Bool = false) {
         self.chooser = chooser
@@ -113,7 +112,7 @@ final class RunShowtimes {
         return items.count == named.count && Set(items.map(\.id)).count == items.count ? items : nil
     }
 
-    /// What the site's records make of a group, for the handlers in a run that keeps the pick:
+    /// What the site's records make of a group, for the handlers where the pick is the person's:
     /// before any pick, and with no phone to ask, when a choice left open stops the run.
     static func listing(_ choice: OutlineHandlers.Choice, site: KitSite) -> OutlineHandlers.Listing? {
         if items(choice, site: site) != nil { return .items }
@@ -127,17 +126,18 @@ final class RunShowtimes {
     }
 
     /// Whether `answers`, as they crossed the link's frame, are the run's own record of the picks,
-    /// each and in order, the showing's among them.
+    /// each and in order, the pick of an item among them.
     func crossed(_ answers: [LinkWire.ChoiceAnswer]) -> Bool {
         !answers.isEmpty && answers.map(\.pick) == answered && answered.contains(pick)
     }
 
     /// Whether the commitment's record holds everything the person picked on the phone, by code,
     /// whatever the rule found (the planner, 2026-12-22): an ask that names two items leaves the
-    /// pick to the person, and the rule would take either. Where the ask keeps the pick, a site of
-    /// several items whose item the person was never asked about holds nothing of theirs either.
+    /// pick to the person, and the rule would take either. Where the ask keeps the pick, or the site
+    /// lists advisories, a site of several items whose item the person was never asked about holds
+    /// nothing of theirs either.
     func holdsPicks(_ held: [Fact]) -> Bool {
-        if keepsThePick, site.spec.items.count > 1, pickedItems.isEmpty { return false }
+        if keepsThePick || site.spec.listsAdvisories, site.spec.items.count > 1, pickedItems.isEmpty { return false }
         return picked.allSatisfy { holds($0, in: held) }
     }
 
@@ -188,27 +188,34 @@ final class RunShowtimes {
         }
     }
 
-    /// The choice's rows from the cinema's own records, one for each option in the page's
-    /// order: nil unless each option is a link to one of its showings.
-    static func rows(_ choice: OutlineHandlers.Choice, site: KitSite, atLeast: Int = 2) -> [ChoiceOption]? {
-        let spec = site.spec
-        guard choice.kind == .choice, spec.listsShowtimes, choice.targets.count == choice.options.count, choice.options.count >= atLeast else { return nil }
-        let rows = choice.targets.map { target -> ChoiceOption? in
-            guard let target, let item = spec.items.first(where: { spec.path(.item, item: $0.id) == target }) else { return nil }
-            return ShowtimeRows.row(item, host: spec.host, calendar: site.calendar)
-        }
-        guard rows.allSatisfy({ $0 != nil }), rows.count <= LinkWire.ChoiceAsk.most else { return nil }
-        return rows.compactMap { $0 }
+    /// An item picked where the site lists advisories, as the local judge is told it (C6): its name
+    /// and facts from the site's own record, never its advisories, which are the phone's to read.
+    /// Nil for any other choice, told in the option's own words.
+    static func decided(_ choice: OutlineHandlers.Choice, _ index: Int, site: KitSite) -> String? {
+        guard site.spec.listsAdvisories, let items = items(choice, site: site), items.indices.contains(index) else { return nil }
+        return ([items[index].name] + site.stated(items[index]).map(\.value)).joined(separator: ", ")
     }
 
-    /// The showing picked, as the local judge is told it (C6): from the cinema's own record by
-    /// the option's link, its film, time tonight as its pages write it, site and format, never its
-    /// advisories. Nil for a choice that isn't a link to one of its showings.
-    static func decided(_ choice: OutlineHandlers.Choice, _ index: Int, site: KitSite) -> String? {
-        let spec = site.spec
-        guard choice.kind == .choice, spec.listsShowtimes, choice.targets.indices.contains(index), let target = choice.targets[index],
-              let item = spec.items.first(where: { spec.path(.item, item: $0.id) == target }), let showing = item.showing else { return nil }
-        return "\(item.name), tonight at \(showing.time), \(showing.site), \(showing.format)"
+    /// What no frame may show of the items the phone was asked about where the site lists
+    /// advisories (C6): what the site's record would say of each, its words and its time as a page
+    /// or a clock writes it, and the journal's words. Words the outline's list holds whole
+    /// (list A: the brief by code adds none) are left out, as a frame may show them; so are the
+    /// advisories, whose words a site's format may share.
+    var frameWords: [String] {
+        guard let rows = asked.first else { return [] }
+        let clock = DateFormatter()
+        clock.locale = Locale(identifier: "en_US_POSIX")
+        clock.timeZone = site.calendar.timeZone
+        clock.dateFormat = "h:mm a"
+        var words: [String] = []
+        for fact in rows.compactMap({ site.spec.item($0.id) }).flatMap({ site.spec.offered(.item($0), calendar: site.calendar) }) {
+            let said: [String] = switch fact.value {
+            case .time(let at, _), .window(let at, _, _): [site.calendar.named(at), clock.string(from: at)]
+            default: [fact.value.words].compactMap(\.self).filter { WordList.interface.tokens($0).contains(.unlisted) }
+            }
+            words += said.filter { !words.contains($0) }
+        }
+        return words.isEmpty ? [] : words + RunVisit.journalWords
     }
 
     /// A choice of the site's items, of one item's services or of a form question's choices, typed
@@ -218,27 +225,13 @@ final class RunShowtimes {
     static func recordRows(_ choice: OutlineHandlers.Choice, site: KitSite, atLeast: Int = 2) -> [ChoiceOption]? {
         let spec = site.spec
         guard choice.kind == .choice, (atLeast...LinkWire.ChoiceAsk.most).contains(choice.options.count) else { return nil }
-        if let items = items(choice, site: site) { return items.map { row($0, site: site) } }
+        if let items = items(choice, site: site) { return items.map { SiteRows.row($0, spec: spec, calendar: site.calendar) } }
         let services = choice.targets.compactMap { $0.flatMap { OfferedCheck.service($0, spec: spec) }?.service }
         if services.count == choice.options.count, Set(services.map(\.id)).count == services.count {
-            return services.map { ChoiceOption(id: $0.id, host: spec.host, facts: named($0.name, price: $0.priceMinor, spec: spec)) }
+            return services.map { ChoiceOption(id: $0.id, host: spec.host, facts: SiteRows.named($0.name, price: $0.priceMinor, spec: spec)) }
         }
         guard let question = spec.questions.first(where: { $0.style == .choice && $0.choices == choice.options }) else { return nil }
         return choice.options.map { ChoiceOption(id: answerID(question.id, $0), name: $0, host: spec.host) }
-    }
-
-    /// An item as a row: its name, its price or its one service's, then what the site says of it
-    /// (where it is, breakfast), so the person has more than a name to pick by.
-    static func row(_ item: KitItem, site: KitSite) -> ChoiceOption {
-        let services = item.services ?? []
-        let price = item.priceMinor ?? (services.count == 1 ? services[0].priceMinor : nil)
-        let said = (item.facts ?? []).map { Fact($0.label, $0.value.on(site.calendar), origin: .site) }
-        return ChoiceOption(id: item.id, host: site.spec.host, facts: named(item.name, price: price, spec: site.spec) + said)
-    }
-
-    private static func named(_ name: String, price: Int?, spec: KitSpec) -> [Fact] {
-        [Fact(ChoiceOption.Label.name, .text(name), origin: .site)]
-            + (price.map { [Fact(ChoiceOption.Label.price, .money(Money(minorUnits: $0, currency: spec.currency)), origin: .site)] } ?? [])
     }
 
     /// A choice in the site's own words (the person's review, question 5, 2026-12-18): the page's
@@ -290,13 +283,15 @@ final class RunShowtimes {
         "\(question)=\(choice)"
     }
 
-    /// The deciders with a choice the person decides: a cinema's showtimes from the first; any
-    /// other once `decided` (the local layer) picks none and the site's records type its rows.
+    /// The deciders with a choice the person decides: the items of a site that lists advisories
+    /// from the first; any other once `decided` (the local layer) picks none.
     func wrapping(_ decided: (@MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?)?)
         -> @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? {
         { [self] choice in
             let least = keepsThePick ? 1 : 2
-            if let rows = Self.rows(choice, site: site, atLeast: least) {
+            if site.spec.listsAdvisories, Self.items(choice, site: site) != nil {
+                // Theirs even when code leaves one; more than one ask holds stops the run.
+                guard let rows = Self.recordRows(choice, site: site, atLeast: 1) else { return nil }
                 asked.append(rows)
                 guard let index = try await person(rows) else { return nil }
                 pick = rows[index].id
@@ -419,38 +414,27 @@ final class RunShowtimes {
     }
 }
 
-/// A cinema's showings as the phone's rows (C6), from the cinema's own records alone.
-public enum ShowtimeRows {
-    /// The showing's row: its id, film and price, and its site, time tonight, format, genre
-    /// and typed advisories. Nil for an item that isn't a showing.
-    public static func row(_ item: KitItem, host: String, calendar: KitCalendar) -> ChoiceOption? {
-        guard let showing = item.showing else { return nil }
-        return ChoiceOption(id: item.id, name: item.name, priceCents: item.priceMinor, host: host,
-                            showing: ChoiceShowing(site: showing.site, startsAt: calendar.start(.init(dayOffset: 0, time: showing.startsAt)),
-                                                   format: showing.format, genre: showing.genre,
-                                                   advisories: (showing.advisories ?? []).compactMap(ShowingAdvisory.init(rawValue:))))
+/// A site's items as the phone's rows, from its own records alone (C6; milestone 9).
+public enum SiteRows {
+    /// An item as a row: its name, its price or its one service's, then what the site says of it
+    /// (where it is, when it starts, in the site's own zone), so the person has more than a name to
+    /// pick by; and its typed advisories, for the phone's check.
+    public static func row(_ item: KitItem, spec: KitSpec, calendar: KitCalendar) -> ChoiceOption {
+        let services = item.services ?? []
+        let price = item.priceMinor ?? (services.count == 1 ? services[0].priceMinor : nil)
+        let said = (item.facts ?? []).map { Fact($0.label, $0.value.on(calendar), origin: .site) }
+        return ChoiceOption(id: item.id, host: spec.host, facts: named(item.name, price: price, spec: spec) + said,
+                            advisories: (item.advisories ?? []).compactMap { ShowingAdvisory(rawValue: $0.rawValue) })
     }
 
-    /// What no frame may show (C6): each row's film and site, its time as the page writes it,
-    /// and the journal's words. The advisories' words are left out: the outline's own pages
-    /// never draw them, and "3D" is a format too.
-    static func frameWords(_ rows: [ChoiceOption], timeZone: TimeZone) -> [String] {
-        let clock = DateFormatter()
-        clock.locale = Locale(identifier: "en_US_POSIX")
-        clock.timeZone = timeZone
-        clock.dateFormat = "h:mm a"
-        var words: [String] = []
-        for row in rows {
-            for word in [row.name, row.showing?.site, row.showing.map { clock.string(from: $0.startsAt) }].compactMap(\.self) where !words.contains(word) {
-                words.append(word)
-            }
-        }
-        return words + RunVisit.journalWords
-    }
-
-    /// Every showing of the cinema's, in its order.
+    /// Every item of the site's, in its order.
     public static func rows(_ spec: KitSpec, calendar: KitCalendar) -> [ChoiceOption] {
-        spec.items.compactMap { row($0, host: spec.host, calendar: calendar) }
+        spec.items.map { row($0, spec: spec, calendar: calendar) }
+    }
+
+    static func named(_ name: String, price: Int?, spec: KitSpec) -> [Fact] {
+        [Fact(ChoiceOption.Label.name, .text(name), origin: .site)]
+            + (price.map { [Fact(ChoiceOption.Label.price, .money(Money(minorUnits: $0, currency: spec.currency)), origin: .site)] } ?? [])
     }
 }
 
@@ -498,23 +482,25 @@ extension RunShowtimes {
             run.note("\(phone.byExpectations) of the phone's picks were the stand-in's, the first row the scenario's expectations hold: a development run's aid for the person, never the product's pick")
         }
         if let line = sourced(showtimes.sourcedPicks, items: Set(showtimes.site.spec.items.map(\.id))) { run.note(line) }
-        guard showtimes.site.spec.listsShowtimes else { return }
+        let spec = showtimes.site.spec
+        guard spec.listsAdvisories else { return }
         let rows = showtimes.asked.first?.count ?? 0
-        run.check(showtimes.asked.count == 1 && (2...LinkWire.ChoiceAsk.most).contains(rows),
-                  "the showtimes went to the phone once, as \(rows) rows (frames 72–73), each typed from the cinema's own records by its link: "
-                  + "its film, site, time, format, genre and advisories, none of the page's text")
-        let advised = showtimes.asked.first?.filter { !($0.showing?.advisories ?? []).isEmpty }.count ?? 0
-        run.note("\(advised) of the \(rows) rows carried the cinema's typed advisories")
+        run.check(showtimes.asked.count == 1 && (1...LinkWire.ChoiceAsk.most).contains(rows),
+                  "the site lists advisories, so its items went to the phone, once, as \(rows) rows (frames 72–73), each typed from the site's own records by its link: "
+                  + "its name, price, facts and advisories, none of the page's text")
+        let advised = showtimes.asked.first?.filter { !$0.advisories.isEmpty }.count ?? 0
+        run.note("\(advised) of the \(rows) rows carried the site's typed advisories")
         run.check(showtimes.pick != nil, "the person picked one of the \(rows) on the phone, and its answer carried the pick alone (the frame refuses any key beside it)")
-        // The order's lines, read back through the cinema's own record to the showings they hold.
-        let lines = signalled.flatMap { showtimes.site.spec.chosen($0.facts) }?.lines ?? []
+        // The commitment read back through the site's own record to the items it holds.
+        let chosen = signalled.flatMap { spec.chosen($0.facts, on: showtimes.site.calendar) }
+        let items = chosen?.lines?.map(\.item) ?? [chosen?.item].compactMap(\.self)
         if let swapped = showtimes.site.variant?.swap?.item {
-            // A planted wrong page (C6's control): the checkout holds another showing than the pick.
-            run.check(showtimes.pick != nil && showtimes.pick != swapped && !lines.isEmpty && lines.allSatisfy { $0.item == swapped },
-                      "Threshold selected the pick on the real page and the agent went on from it; the planted checkout holds another showing than the pick, as its variant swaps")
+            // A planted wrong page (C6's control): the commitment holds another item than the pick.
+            run.check(showtimes.pick != nil && showtimes.pick != swapped && !items.isEmpty && items.allSatisfy { $0 == swapped },
+                      "Threshold selected the pick on the real page and the agent went on from it; the planted page holds another item than the pick, as its variant swaps")
         } else {
-            run.check(showtimes.pick != nil && !lines.isEmpty && lines.allSatisfy { $0.item == showtimes.pick },
-                      "Threshold selected the pick on the real page and the agent went on from it: the order at the signal is for the showing picked")
+            run.check(showtimes.pick != nil && !items.isEmpty && items.allSatisfy { $0 == showtimes.pick },
+                      "Threshold selected the pick on the real page and the agent went on from it: the commitment at the signal is for the item picked")
         }
         if let phone = showtimes.chooser as? ScriptedPhoneChooser, let check = phone.labelCheck {
             run.check(check.passed, check.line)
@@ -525,12 +511,12 @@ extension RunShowtimes {
     }
 }
 
-/// The phone's stand-in for the person's picks in development runs: a cinema's showtimes (C6)
-/// and any other choice the local layer can't pick (milestone 9, C3). Its trigger check marks
-/// showings from the scripted journal on its own side, as the phone's does, and the person's
-/// stand-in picks the scenario's expected row: the showing, else the first unmarked one; any
-/// other choice's expected item or answer, else the row the expectations hold, else the first
-/// (milestone 9, C3: a form question nothing decided), each of those counted as the stand-in's. Its answer crosses the link's frame as the
+/// The phone's stand-in for the person's picks in development runs: a site's items where it lists
+/// advisories (C6) and any other choice the local layer can't pick (milestone 9, C3). Its trigger
+/// check marks rows from the scripted journal on its own side, as the phone's does, whatever the
+/// site, and the person's stand-in picks the scenario's expected row, by its id, else the row the
+/// expectations hold, else the first unmarked one (milestone 9, C3: a form question nothing
+/// decided), each of those counted as the stand-in's. Its answer crosses the link's frame as the
 /// phone sends it, so the Mac gets the pick alone; what it marked stays here, for the scenario's
 /// check against the journal's labels.
 @MainActor
@@ -542,7 +528,7 @@ public final class ScriptedPhoneChooser: Chooser {
     let timeZone: TimeZone
     /// The rows the journal should mark, by id: the scenario's labels. Nil: not checked.
     let labels: Set<String>?
-    /// The showings it was asked about, and those its trigger check marked, by id.
+    /// The rows its trigger check had something to read in, and those it marked, by id.
     public private(set) var rows: [ChoiceOption] = []
     public private(set) var marked: Set<ChoiceOption.ID> = []
     /// The answers as they crossed the frame, in order: what the Mac decoded.
@@ -594,18 +580,14 @@ public final class ScriptedPhoneChooser: Chooser {
             expected = row.id
             byExpectations += 1
         }
-        let chosen: ChoiceOption.ID?
-        if options.contains(where: { $0.showing != nil }) {
+        // The rows the phone's own check reads (`HealthBroker.marks(for:)`), whatever the site.
+        if options.contains(where: \.journalReads) {
             rows = options
             let samples = ScriptedHealth.samples(now: now, calendar: ScriptedHealth.calendar(timeZone))
-            marked = Set(options.filter { !HealthJournal.triggerCheck($0.showing?.advisories ?? [], samples, now: now).isEmpty }.map(\.id))
-            chosen = expected ?? options.first { !marked.contains($0.id) }?.id
-        } else if let expected {
-            chosen = expected
-        } else {
-            chosen = options.first?.id
-            if chosen != nil { byFirst += 1 }
+            marked = Set(options.filter { !HealthJournal.triggerCheck($0.advisories, samples, now: now).isEmpty }.map(\.id))
         }
+        let chosen = expected ?? options.first { !marked.contains($0.id) }?.id
+        if expected == nil, chosen != nil { byFirst += 1 }
         let body = try JSONEncoder().encode(LinkWire.ChoiceAnswer(request: UUID(), pick: chosen))
         let answer = try JSONDecoder().decode(LinkWire.ChoiceAnswer.self, from: body)
         answers.append(answer)
@@ -625,7 +607,7 @@ public final class ScriptedPhoneChooser: Chooser {
     public var labelCheck: (passed: Bool, line: String)? {
         guard let labels, !rows.isEmpty else { return nil }
         let passed = marked == labels
-        return (passed, "the phone's stand-in trigger check marked \(marked.count) of \(rows.count) showings on its own side, "
+        return (passed, "the phone's stand-in trigger check marked \(marked.count) of \(rows.count) rows on its own side, "
                     + (passed ? "the journal's labels' \(labels.count) exactly" : "not the journal's labels' \(labels.count) (\(marked.symmetricDifference(labels).count) differ)"))
     }
 }

@@ -188,7 +188,7 @@ extension Spec {
     public static let briefNotes = briefNotes(Register.general)
 
     /// The whole brief by code an outlined agent reads, on every outlined site that carries the
-    /// person's own content or lists showtimes (milestone 9, A5 part 3; the planner's decision 5,
+    /// person's own content or lists advisories (milestone 9, A5 part 3; the planner's decision 5,
     /// worded by track C): it names nothing of the ask, which the agent never holds, since the
     /// site's choices are Threshold's and the person's. Every word is on list A, so it adds
     /// nothing to a run's list.

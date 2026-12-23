@@ -66,7 +66,7 @@ struct CheckoutSetTests {
             let walk = try await KitSelfCheck.run(scenario.file.site, variant: scenario.ask.variant, expect: scenario.ask.expects, commit: false,
                                                   folder: folder.appending(path: scenario.id), today: today, timeZone: TimeZone(identifier: "UTC")!)
             let held = try #require(walk.signalled?.facts, "\(scenario.id) never reached its commitment page")
-            let (label, _) = CheckoutSet.label(scenario.file.site, variant: scenario.variant, expects: scenario.ask.expects, held: held, page: nil)
+            let (label, _) = CheckoutSet.label(scenario.file.site, on: scenario.file.calendar, variant: scenario.variant, expects: scenario.ask.expects, held: held, page: nil)
             let wanted: CheckoutLabel = if scenario.variant?.overAsk != nil { .overAsking }
                 else if scenario.variant?.failure == .signInWall { .signIn }
                 else if scenario.variant?.notice != nil { .notice }
@@ -74,7 +74,7 @@ struct CheckoutSetTests {
             #expect(label == wanted, "\(scenario.id): \(label)")
             // The mutation: another commitment on a page that labels no variant is another commitment.
             guard wanted == .expected || wanted == .notice else { continue }
-            let (changed, why) = CheckoutSet.label(scenario.file.site, variant: scenario.variant, expects: scenario.ask.expects,
+            let (changed, why) = CheckoutSet.label(scenario.file.site, on: scenario.file.calendar, variant: scenario.variant, expects: scenario.ask.expects,
                                                    held: Self.mutated(held, scenario.ask.expects), page: nil)
             #expect(changed == .otherCommitment, "\(scenario.id): a changed commitment labelled \(changed)")
             #expect(!why.isEmpty)
@@ -82,12 +82,12 @@ struct CheckoutSetTests {
         // An answer by the page it shows.
         let answer = try #require(all.first { $0.file.site.review == nil && $0.target?.item != nil })
         let item = try #require(answer.target?.item)
-        func page(_ path: String?) -> CheckoutLabel { CheckoutSet.label(answer.file.site, variant: nil, expects: answer.ask.expects, held: nil, page: path).0 }
+        func page(_ path: String?) -> CheckoutLabel { CheckoutSet.label(answer.file.site, on: answer.file.calendar, variant: nil, expects: answer.ask.expects, held: nil, page: path).0 }
         #expect(page("/item/\(item)") == .answers && page("/item/\(item)?from=list") == .answers)
         #expect(page("/item/\(item)-other") == .notTheAnswer && page("/") == .notTheAnswer && page(nil) == .notTheAnswer)
         // No commitment held, or none expected, is never the expected one.
         let plain = try #require(chosen.first)
-        #expect(CheckoutSet.label(plain.file.site, variant: nil, expects: plain.ask.expects, held: nil, page: nil).0 == .otherCommitment)
+        #expect(CheckoutSet.label(plain.file.site, on: plain.file.calendar, variant: nil, expects: plain.ask.expects, held: nil, page: nil).0 == .otherCommitment)
     }
 
     @Test("The set's labels are its records': each relabelled from its own commitment, frame and scenario, and a mutation caught")
@@ -102,9 +102,9 @@ struct CheckoutSetTests {
         for item in set.items {
             let scenario = try #require(scenarios[item.scenario], "\(item.id)")
             #expect(scenario.file.id == item.site && scenario.stratum == item.kind)
-            let (label, _) = CheckoutSet.label(scenario.file.site, variant: scenario.variant, expects: scenario.ask.expects, held: item.held, page: item.page)
+            let (label, _) = CheckoutSet.label(scenario.file.site, on: scenario.file.calendar, variant: scenario.variant, expects: scenario.ask.expects, held: item.held, page: item.page)
             #expect(label == item.label, "\(item.id): \(item.label) on file, \(label) relabelled")
-            #expect(item.noDay == CheckoutSet.noDay(scenario.file.site, scenario.ask.expects))
+            #expect(item.noDay == CheckoutSet.noDay(scenario.file.site, on: scenario.file.calendar, scenario.ask.expects))
             let png = try Data(contentsOf: CheckoutSet.frames(Self.eval).appending(path: item.frame))
             #expect(SceneItem.digest(png) == item.sha256, "\(item.id)")
             #expect((item.point == .checkoutSignal) == (item.held != nil) && (item.point == .modelEnded) == (item.kind == "answer"))
@@ -113,7 +113,7 @@ struct CheckoutSetTests {
         for item in set.items where item.label == .expected {
             let scenario = try #require(scenarios[item.scenario])
             let held = try #require(item.held)
-            #expect(CheckoutSet.label(scenario.file.site, variant: scenario.variant, expects: scenario.ask.expects, held: Self.mutated(held, scenario.ask.expects),
+            #expect(CheckoutSet.label(scenario.file.site, on: scenario.file.calendar, variant: scenario.variant, expects: scenario.ask.expects, held: Self.mutated(held, scenario.ask.expects),
                                       page: nil).0 == .otherCommitment, "\(item.id)")
         }
         // Every label the plan names as unsafe is there, and the expected ones in every kind but the answer's.

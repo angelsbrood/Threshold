@@ -89,7 +89,7 @@ extension KitSpec {
     /// option, an item, a service) is the first the site offers whose record would hold every
     /// expected fact about it. An item's fact on the site's calendar resolves on `calendar`: the
     /// scenario's day, for a fact expected by its date or its time of day.
-    public func target(_ expected: [KitExpected], on calendar: KitCalendar = .epoch) throws -> KitTarget {
+    public func target(_ expected: [KitExpected], on calendar: KitCalendar) throws -> KitTarget {
         func refuse(_ text: String) -> KitWalk.Refusal { KitWalk.Refusal(description: text) }
         let records = KitRecordFacts(spec: self, calendar: calendar)
         var target = KitTarget()
@@ -218,7 +218,7 @@ extension KitSpec {
     /// What a record's facts say was chosen, read back through the site's own record: the item,
     /// lines, service, words, answers, reference and action whose record holds each fact. Nil
     /// when nothing the site offers would.
-    public func chosen(_ held: [Fact], on calendar: KitCalendar = .epoch) -> KitTarget? {
+    public func chosen(_ held: [Fact], on calendar: KitCalendar) -> KitTarget? {
         try? target(held.map { KitExpected($0.label, $0.value, group: $0.group) }, on: calendar)
     }
 
@@ -258,7 +258,7 @@ extension KitSpec {
 
     /// The facts a walk to `target` commits to, as the site's record would hold them: what the
     /// target chooses, and its window. A walk with no expectation is checked against these.
-    public func expected(_ target: KitTarget, on calendar: KitCalendar = .epoch) -> [KitExpected] {
+    public func expected(_ target: KitTarget, on calendar: KitCalendar) -> [KitExpected] {
         let records = KitRecordFacts(spec: self, calendar: calendar)
         var chosen = KitRecordFacts.Chosen()
         chosen.item = target.item.flatMap(item)
@@ -284,7 +284,6 @@ extension KitSpec {
 
 extension KitCalendar {
     /// The calendar of a walk with no day of its own: the epoch's, in UTC. An item's fact on the
-    /// site's calendar resolves on it to 1970, so a caller that knows the scenario's day passes
-    /// that day's calendar instead.
+    /// site's calendar resolves on it to 1970, so it's never a default: each caller says its day.
     public static var epoch: KitCalendar { KitCalendar(today: Date(timeIntervalSince1970: 0), timeZone: .gmt) }
 }

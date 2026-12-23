@@ -69,16 +69,16 @@ struct ChoiceFramesTests {
             == #"{"facts":[{"label":"Name","origin":"site","text":"Linen shirt, sand"},{"label":"Price","money":{"currency":"USD","minorUnits":6400},"origin":"site"},{"label":"Detail","origin":"site","text":"sizes S, M, L"}],"host":"shop.threshold.test","id":"linen-shirt-sand"}"#)
         #expect(Self.options[0].name == "Linen shirt, sand" && Self.options[0].priceCents == 6400 && Self.options[0].detail == "sizes S, M, L")
         #expect(Self.options[0].price == "$64.00" && Self.options[0].words == ["Linen shirt, sand"] && Self.options[2].detail == nil)
-        let showing = ChoiceShowing(site: "Ostlemere Picturehouse", startsAt: Date(timeIntervalSince1970: 1_797_613_200), format: "2D", genre: "Drama",
-                                    advisories: [.flashingLights])
-        let film = ChoiceOption(id: "frost-fair-1700", name: "The Frost Fair", priceCents: 1450, host: "ostlemere.threshold.test", showing: showing)
-        #expect(film.showing == showing && film.advisories == [.flashingLights])
+        // Any site's row may carry typed advisories.
+        let film = ChoiceOption(id: "frost-fair-1700", host: "ostlemere.threshold.test", facts: [
+            Fact("Name", .text("The Frost Fair"), origin: .site), Fact("Starts", .time(Date(timeIntervalSince1970: 1_797_613_200), zone: "Europe/London"), origin: .site),
+        ], advisories: [.flashingLights])
         #expect(try JSONDecoder().decode(ChoiceOption.self, from: encoder.encode(film)) == film)
         // Facts alone, under the site's own labels.
         let lot = ChoiceOption(id: "lot-14", host: "quillmoor.threshold.test", facts: [
             Fact("Lot", .text("Walnut writing desk"), origin: .site), Fact("Current bid", .money(Money(minorUnits: 4800, currency: "GBP")), origin: .site),
         ])
-        #expect(lot.words == ["Walnut writing desk"] && lot.price == "£48.00" && lot.showing == nil)
+        #expect(lot.words == ["Walnut writing desk"] && lot.price == "£48.00" && lot.advisories.isEmpty)
         #expect(try JSONDecoder().decode(ChoiceOption.self, from: encoder.encode(lot)) == lot)
         for broken in [
             #"{"id":"a","name":"Linen shirt, sand","host":"h","facts":[]}"#,
@@ -123,10 +123,12 @@ struct ChoiceFramesTests {
     @Test("The largest choice and its answer fit the frame cap: every text at its limit in characters the wire escapes")
     func theLargestFits() throws {
         let control = String(repeating: "\u{01}", count: ChoiceOption.textLimit)
-        // Each with a showing at its limits too (milestone 8, C6): twelve rows.
-        let showing = ChoiceShowing(site: control, startsAt: .distantFuture, format: control, genre: control, advisories: ShowingAdvisory.allCases)
+        // Twelve rows, each with a cinema's facts at their limits (milestone 8, C6).
+        let said = [Fact("Name", .text(control), origin: .site), Fact("Price", .money(Money(minorUnits: Int.max, currency: "USD")), origin: .site),
+                    Fact("Detail", .text(control), origin: .site), Fact("Cinema", .text(control), origin: .site),
+                    Fact("Starts", .time(.distantFuture, zone: "UTC"), origin: .site), Fact("Format", .text(control), origin: .site), Fact("Genre", .text(control), origin: .site)]
         let options = (0..<LinkWire.ChoiceAsk.most).map { index in
-            ChoiceOption(id: "\(index)" + control, name: control, priceCents: Int.max, host: control, detail: control, showing: showing)
+            ChoiceOption(id: "\(index)" + control, host: control, facts: said, advisories: ShowingAdvisory.allCases)
         }
         let ask = LinkWire.ChoiceAsk(task: UUID(), options: options, dropped: Int.max, expires: .distantFuture)
         #expect(ask.options.count == LinkWire.ChoiceAsk.most)

@@ -277,8 +277,12 @@ public final class OutlineHandlers {
         /// Set in a run whose ask keeps the pick for the person (milestone 9, C3; the planner,
         /// 2026-12-22): what the site's records make of a group. Then the site's items are one
         /// choice, however the page lays them out, and `pick` asks the person about every group
-        /// left open. Nil in every other run, which finds and decides what it did before.
+        /// left open. Set too on a site that lists advisories, whose items are the person's to pick
+        /// (`asksTheRest` false). Nil in every other run, which finds and decides what it did before.
         public var listing: (@MainActor (Choice) -> Listing?)?
+        /// With `listing`: whether the person is asked about the other groups left open too (their
+        /// ask keeps the pick), or about the site's items alone (milestone 9).
+        public var asksTheRest = true
         /// Told once of each field the handoff fills after the release's Face ID: a note, an
         /// attachment, or a detail with its autocomplete token (milestone 8, C6). Its kind alone:
         /// nothing is decided on the outline.
@@ -637,10 +641,12 @@ public final class OutlineHandlers {
                     }
                     // A group the agent can read is the person's too where they keep the pick: a
                     // control's options, or links the site's records type, never a menu's.
-                    let asksThem = deciders.listing != nil && (listing != nil || item.options.allSatisfy { page.elements[$0].kind == .option })
+                    // Where only the items are theirs, any other group is as in every run.
+                    let asksTheRest = deciders.listing != nil && deciders.asksTheRest
+                    let asksThem = listing == .items || (asksTheRest && (listing != nil || item.options.allSatisfy { page.elements[$0].kind == .option }))
                     if item.readable, checked == nil, !asksThem {
                         leftToAgent.insert(key)
-                        if deciders.listing != nil { menusLeft.append(choice.options.map { $0.trimmingCharacters(in: .whitespaces) }) }
+                        if asksTheRest { menusLeft.append(choice.options.map { $0.trimmingCharacters(in: .whitespaces) }) }
                         continue
                     }
                     if checked == nil, places.isEmpty {

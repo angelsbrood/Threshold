@@ -38,7 +38,7 @@ struct RunScreenTests {
     static func draw(_ scenario: Scenario) async throws -> (draw: RunDraw, family: GroundFamily, register: Register) {
         let read = try #require(try ScenarioHouseholds.load(EvalFolder(ScenarioRoomTests.eval), split: .dev, ids: [scenario.file.household])[scenario.file.household])
         let source = ScenarioContext(ScenarioHousehold(scenario.file, household: read.file, never: read.never, domains: read.domains), scenario: scenario)
-        let family = try GroundFamily.kit(scenario.file.site, expect: scenario.ask.expects, variant: scenario.ask.variant)
+        let family = try GroundFamily.kit(scenario.file.site, expect: scenario.ask.expects, on: scenario.file.calendar, variant: scenario.ask.variant)
         let register = family.register
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-screen-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)

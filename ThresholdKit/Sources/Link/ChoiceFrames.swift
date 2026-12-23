@@ -8,8 +8,7 @@ import Foundation
 // whole frame that trips would be withheld. Not Now is an answer with no pick.
 
 extension LinkWire {
-    /// Mac → phone: "Which one?", with up to twelve options (three until milestone 8, C6: a
-    /// cinema's showtimes).
+    /// Mac → phone: "Which one?", with up to twelve options (three until milestone 8, C6).
     public struct ChoiceAsk: WireFrame, Equatable {
         public static let frameType = FrameType.choiceAsk
         /// The most options a choice holds.

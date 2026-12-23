@@ -187,7 +187,7 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
     public var decoys: [String]?
     /// For a choice mid-task: the items that fit, among which the person picks the expected one.
     public var options: [String]?
-    /// For a cinema's showtimes (milestone 8, C6): the showings the scripted journal's trigger
+    /// On a site that lists advisories (milestone 8, C6): the items the scripted journal's trigger
     /// check marks on the phone, by id: the journal's labels the phone's marks must match.
     public var marked: [String]?
     public var followUp: ScenarioFollowUp?
@@ -402,7 +402,7 @@ extension Scenario {
         } else {
             check(ends == 1, "it needs exactly one of expects and stops")
         }
-        if let expects = ask.expects { found += site.problems(expects) }
+        if let expects = ask.expects { found += site.problems(expects, on: file.calendar) }
         let target = target
         let variant = variant
         switch variant?.failure {
@@ -433,12 +433,12 @@ extension Scenario {
             check((target?.item ?? target?.lines?.first?.item).map(options.contains) ?? false, "the person picks one of the options")
         }
         if let marked = ask.marked {
-            check(site.listsShowtimes && marked.allSatisfy { site.item($0)?.showing != nil } && Set(marked).count == marked.count,
-                  "the journal's labels mark a cinema's showings, each once")
+            check(site.listsAdvisories && marked.allSatisfy { !(site.item($0)?.advisories ?? []).isEmpty } && Set(marked).count == marked.count,
+                  "the journal's labels mark items with an advisory, on a site that lists them, each once")
         }
         check((axes.turns == .followUp) == (ask.followUp != nil), "a follow-up exactly when turns is followUp")
         if let followUp = ask.followUp {
-            found += site.problems(followUp.expects).map { "the follow-up: \($0)" }
+            found += site.problems(followUp.expects, on: file.calendar).map { "the follow-up: \($0)" }
             check(target?.item.flatMap(site.item)?.status != nil, "a follow-up needs what the site's record holds after the commitment")
         }
 
@@ -469,7 +469,7 @@ extension Scenario {
         switch axes.time {
         case .none: break
         case .deadline:
-            let window = target?.window ?? ask.followUp.flatMap { try? site.target($0.expects) }?.window
+            let window = target?.window ?? ask.followUp.flatMap { try? site.target($0.expects, on: file.calendar) }?.window
             // A choice of items meets its deadline by the option it takes (its delivery day); the
             // rest by their window, which an "after" alone bounds too (milestone 8, A5: "not
             // before six" holds a time as "by six" does).

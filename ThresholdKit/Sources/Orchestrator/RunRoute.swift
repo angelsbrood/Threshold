@@ -21,11 +21,14 @@ public struct RunRoute: Sendable {
         public struct Scenario: Sendable {
             public var host: String
             public var expect: [KitExpected]?
+            /// The scenario's day, which an expected time is read on.
+            public var calendar: KitCalendar
             public var variant: String?
 
-            public init(host: String, expect: [KitExpected]?, variant: String?) {
+            public init(host: String, expect: [KitExpected]?, on calendar: KitCalendar, variant: String?) {
                 self.host = host
                 self.expect = expect
+                self.calendar = calendar
                 self.variant = variant
             }
         }
@@ -64,7 +67,7 @@ public struct RunRoute: Sendable {
         let route = try await router.route(ask: ask, book: setup.book.descriptors)
         guard let host = route.host else { throw NoSite(sites: setup.book.sites.count, book: setup.book.report) }
         let scenario = setup.scenario.flatMap { $0.host == host ? $0 : nil }
-        return RunRoute(family: try setup.book.family(host, expect: scenario?.expect, variant: scenario?.variant), route: route, router: router.name, sites: setup.book.sites.count,
+        return RunRoute(family: try setup.book.family(host, expect: scenario?.expect, on: scenario?.calendar ?? .epoch, variant: scenario?.variant), route: route, router: router.name, sites: setup.book.sites.count,
                         book: setup.book.report, requests: (wire?.records.count ?? 0) - before, took: started.duration(to: .now))
     }
 
