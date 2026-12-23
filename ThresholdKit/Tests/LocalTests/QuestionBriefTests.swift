@@ -144,6 +144,42 @@ struct QuestionBriefTests {
         #expect(SHA256.hash(data: Data(Spec.wholeQuestion.utf8)).map { String(format: "%02x", $0) }.joined().hasPrefix("be8162f5b8b4"))
     }
 
+    @Test("The second question goes only for the ask's own facts the first leaves out, with the site and the task line and never what the record holds; with no task line, nothing speaks of one")
+    func tells() async throws {
+        final class Asked: FactNeeds, @unchecked Sendable {
+            let name = "asked", first: [Need]
+            var about: [[String]] = []
+            init(_ first: [Need]) { self.first = first }
+            func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { first }
+            func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] {
+                about.append(facts.map(\.label))
+                return facts.indices.map { $0 == 0 ? 0.8 : 0.5 }
+            }
+            func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
+        }
+        let facts = [DecidedFact("Item", .equal, [.text("ramp")], source: .ask), DecidedFact("Where", .equal, [.text("the jetty")], source: .ask),
+                     DecidedFact("Knee", .equal, [.text("sore")], source: .entry(UUID())), DecidedFact("For", .equal, [.party("Juno")], source: .ask)]
+        let judge = Asked([1, 0, 0, 0]), needs = try await judge.judged(facts, site: NeedsSite())
+        #expect(judge.about == [["Where", "For"]], "not a needed fact, and never a note's")
+        #expect(needs.map(\.answer) == [.line, .tells, .left, .left] && needs.map(\.tells) == [nil, 0.8, nil, 0.5], "a tie leaves it out")
+        let none = Asked([1, Need(line: 0.1, carried: 0.8), 0, 1])
+        #expect(try await none.judged(facts, site: NeedsSite()).map(\.answer) == [.line, .taskLine, .left, .line] && none.about.isEmpty, "nothing of the ask's left out: not asked")
+        let brief = FactBrief.brief(action: "find a ramp", site: nil, facts: facts, needs: needs)
+        #expect(brief.kept == ["Item", "Where"] && brief.dropped == ["sore", "Juno"] && brief.text.contains("Where: the jetty"))
+
+        func body(_ task: String?) async throws -> String {
+            try await Self.sent { models, wire in
+                _ = try await OMLXFactNeeds(models: models, key: "k", wire: wire).tells([facts[1]], site: NeedsSite(line: "Boats: a museum", task: task, record: ["Zebra (text)"], form: ["Quagga"]))
+            }
+        }
+        let with = try await body("Task: find a ramp."), without = try await body(nil)
+        for sent in [with, without] {
+            #expect(sent.contains("the jetty") && sent.contains("Boats: a museum") && sent.contains(Spec.FactTellsQuestion.yes) && sent.contains(Spec.FactTellsQuestion.no))
+            #expect(!sent.contains("Zebra") && !sent.contains("Quagga"), "the record's silence is why the first question left it out")
+        }
+        #expect(with.contains("the task line the agent reads") && !without.lowercased().contains("task line"))
+    }
+
     @Test("With no task line, the needs judge isn't offered \"the task line already carries it\", and nothing it reads speaks of one")
     func needs() async throws {
         let facts = [DecidedFact("Item", .equal, [.text("ramp")], source: .ask)]

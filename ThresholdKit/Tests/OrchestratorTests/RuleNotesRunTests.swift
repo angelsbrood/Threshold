@@ -31,6 +31,7 @@ struct RuleNotesRunTests {
     struct AskAlone: FactNeeds {
         var name: String { "scripted" }
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { facts.map { $0.source == .ask ? 1 : 0 } }
+        func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
         func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
     }
 

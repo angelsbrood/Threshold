@@ -535,6 +535,10 @@ final class RunJudgment {
                      + (undecided.isEmpty ? "" : "; chosen with nothing deciding it, marked on the sheet: "
                          + undecided.compactMap { place in signal.map { "\"\($0.commitment.facts[place].label)\"" } }.joined(separator: ", "))
                      + (rule.map { $0.leftOut > 0 ? "; \($0.leftOut) more, on a text's words, the rule doesn't check" : "" } ?? ""))
+            if let rule, case let untold = rule.untold(ruled).sorted(), !untold.isEmpty {
+                run.note("     said to tell which one is right, and not on the site's page, so on the phone's sheet: "
+                         + untold.filter(rule.decided.indices.contains).map { "\"\(rule.decided[$0].label)\"" }.joined(separator: ", "))
+            }
             if let unheld = rule?.unheld(ruled), !unheld.isEmpty {
                 run.note("     decided, and nothing held the site to \(unheld.count == 1 ? "it" : "them"): " + unheld.joined(separator: "; "))
             }
@@ -766,6 +770,8 @@ struct RunRule {
     /// The notes the writer was given (the planner, 2026-12-23): with an ask-first one among them the
     /// picks answer nothing, nor by default, when nobody said.
     var notes = RuleCheck.Notes.unknown
+    /// The facts in the brief only for telling which one is right (`RunBrief.telling`).
+    var telling: Set<Int> = []
 
     /// The run's picks that are the site's items, by its own item ids, named as its record names
     /// them (track C, 2026-12-18): the person's on the phone, then the local layer's on an outline
@@ -787,17 +793,22 @@ struct RunRule {
         return person + local
     }
 
-    /// The decided facts `check` marked not on the site's page, in the brief's order.
+    /// The decided facts to show the person as not on the site's page, in the brief's order: those
+    /// `check` marked, and what they said to tell which one is right that it paired with nothing.
+    /// The rule's answer doesn't read the second: it neither stops the run nor lets it go on.
     func notHeld(_ check: RuleCheck) -> [DecidedFact] {
-        (check.notOnPage ?? []).filter(decided.indices.contains).map { decided[$0] }
+        Set(check.notOnPage ?? []).union(untold(check)).sorted().filter(decided.indices.contains).map { decided[$0] }
     }
+
+    /// Of `telling`, those paired with nothing on the page.
+    func untold(_ check: RuleCheck) -> Set<Int> { Set(check.pairs.filter { $0.held == nil }.map(\.decided)).intersection(telling) }
 
     /// The decided facts the brief gave no line and the rule paired with nothing, so nothing held
     /// the site to them, whoever decided them (the planner, 2026-12-23: a run said nothing of one):
     /// each by its label and type, where it came from, and what the needs judge said of it. Never a
     /// value.
     func unheld(_ check: RuleCheck) -> [String] {
-        check.pairs.filter { $0.held == nil && !$0.needed && decided.indices.contains($0.decided) }.map { pair in
+        check.pairs.filter { $0.held == nil && !$0.needed && !telling.contains($0.decided) && decided.indices.contains($0.decided) }.map { pair in
             let fact = decided[pair.decided]
             let from = switch fact.source {
             case .ask: "from the ask"

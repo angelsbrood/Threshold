@@ -13,10 +13,32 @@ public protocol FactNeeds: Sendable {
     /// For each fact, the judge's answer: whether the agent needs it in a line of its own to do
     /// the task on `site`, the brief's task line already carries it, or it isn't needed.
     func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need]
+    /// For each fact, said in the ask and left out by `needs`: the probability that it helps tell
+    /// which of the site's things, options or places is the right one (`Spec.factTells`).
+    func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double]
     /// On a site that commits to nothing: how sure the judge is that `question` can go to the agent as
     /// it is, given what the person asked. The one judgment that reads the ask; it gives back a score,
     /// which can only hold the question back. With no default, so no judge lets one out unread.
     func goesOut(_ question: String, ask: String, site: String?) async throws -> Double
+}
+
+extension FactNeeds {
+    /// Both questions, as a run asks them (the planner, 2026-12-23): `needs` of every fact, then
+    /// `tells` of the ask's own facts it leaves out, and of no other. A note's fact is never asked
+    /// about: what a note says goes to the agent only when it's needed. Nor is one the site's
+    /// question already says, which `needs` never leaves out.
+    public func judged(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
+        try await again(facts, needs: needs(facts, site: site), site: site)
+    }
+
+    /// The second question alone, over `needs` already judged: what a pass of its words reads.
+    public func again(_ facts: [DecidedFact], needs first: [Need], site: NeedsSite) async throws -> [Need] {
+        var needs = first.map { Need(line: $0.line, carried: $0.carried) }
+        let left = zip(facts.indices, needs).filter { facts[$0].source == .ask && $1.answer == .left }.map(\.0)
+        guard !left.isEmpty else { return needs }
+        for (index, score) in zip(left, try await tells(left.map { facts[$0] }, site: site)) { needs[index].tells = score }
+        return needs
+    }
 }
 
 /// The needs judge's answer for one fact (milestone 9, B4; the planner, 2026-12-18, after
@@ -30,16 +52,22 @@ public struct Need: Sendable, Equatable, Codable, ExpressibleByFloatLiteral, Exp
         case line
         /// Carried by the brief's task line: no line of its own, and not left out.
         case taskLine = "task line"
+        /// Not needed, but the person said it and it helps tell which one is right: a line of its
+        /// own, and at the signal it never stops the run for having no place on the page.
+        case tells = "a line, for which one is right"
         /// Left out: its words arm the screens.
         case left = "left out"
     }
 
     public var line: Double
     public var carried: Double
+    /// The second question's answer (`FactNeeds.tells`); nil when it wasn't asked.
+    public var tells: Double?
 
-    public init(line: Double, carried: Double = 0) {
+    public init(line: Double, carried: Double = 0, tells: Double? = nil) {
         self.line = line
         self.carried = carried
+        self.tells = tells
     }
 
     public init(floatLiteral value: Double) { self.init(line: value) }
@@ -50,7 +78,8 @@ public struct Need: Sendable, Equatable, Codable, ExpressibleByFloatLiteral, Exp
 
     public var answer: Answer {
         if line > carried && line > left { return .line }
-        return carried > left && carried >= line ? .taskLine : .left
+        if carried > left && carried >= line { return .taskLine }
+        return (tells ?? 0) > FactBrief.line ? .tells : .left
     }
 }
 
@@ -92,22 +121,27 @@ public struct ScriptedFactNeeds: FactNeeds {
     public init() {}
     public var name: String { "scripted" }
     public func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { facts.map { _ in 1 } }
+    public func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
     public func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
 }
 
 public struct OMLXFactNeeds: FactNeeds {
     public let name: String
     private let clef: SystemOneLanguageModel
+    private let second: OMLXFactTells
     /// Held for as long as the judge is, as the drawer holds its own.
     private let wire: LocalWire
 
     public init(models: OMLXModels, key: String, wire: LocalWire) {
         self.wire = wire
+        second = OMLXFactTells(models: models, key: key, wire: wire)
         name = models.decision
         clef = SystemOneLanguageModel(name: models.decision, url: models.endpoint, apiKey: key, server: .omlx,
                                       instructionsPlacement: .state(key: "instructions"), additionalHeaders: wire.headers,
                                       urlSessionConfiguration: LocalWire.configuration)
     }
+
+    public func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { try await second.tells(facts, site: site) }
 
     /// A fact the question already says is carried by it; the others are judged, without the ask.
     public func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
@@ -198,11 +232,12 @@ public enum FactBrief {
     /// 2026-12-18): only a fact truly left out arms the screens.
     public static func brief(action: String?, question: String? = nil, site: String?, facts: [DecidedFact], needs: [Need], ending: String? = nil) -> Brief {
         let needed = zip(facts, needs).filter { $0.1.answer == .line }.map(\.0)
+        let lined = zip(facts, needs).filter { $0.1.answer == .line || $0.1.answer == .tells }.map(\.0)
         let left = zip(facts, needs).filter { $0.1.answer == .left }.map(\.0)
         var lines: [String] = []
         if let task = taskLine(action, question: question) { lines.append(task) }
         if let site { lines.append(siteLine(site).line) }
-        lines += needed.map(FactLines.line)
+        lines += lined.map(FactLines.line)
         if let ending = ending?.trimmingCharacters(in: .whitespaces), !ending.isEmpty { lines.append(ending) }
         // A left-out fact's words are what the screen looks for; a number or a day alone isn't
         // a detail the screen can tell from any page's.
@@ -211,7 +246,7 @@ public enum FactBrief {
             guard fact.relation == .equal, case .held(.count(let count))? = fact.values.first else { return nil }
             return count
         }
-        return Brief(text: lines.joined(separator: "\n"), kept: needed.map(\.label), dropped: dropped, count: counts.count == 1 ? counts.first : nil)
+        return Brief(text: lines.joined(separator: "\n"), kept: lined.map(\.label), dropped: dropped, count: counts.count == 1 ? counts.first : nil)
     }
 }
 

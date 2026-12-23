@@ -53,6 +53,10 @@ struct RunBrief {
     /// Of the decided facts, the ones the needs judge answered the brief's task line carries (B4;
     /// the planner, 2026-12-18): no line of their own, and not left out.
     var byTaskLine: Set<Int> = []
+    /// Of the decided facts, the ones the person said that aren't needed but help tell which one is
+    /// right (milestone 9, B2; the planner, 2026-12-23): a line of their own in the brief, and with
+    /// no place on the page at the signal, shown on the phone's sheet instead of stopping the run.
+    var telling: Set<Int> = []
     /// What the needs judge said of each decided fact, in their order, the act aside: for the
     /// report's line on the ones that end nowhere (`RunRule.unheld`).
     var needs: [Need] = []
@@ -112,7 +116,7 @@ struct RunBrief {
     /// which never judges the routed place or the act.
     var requests: Int {
         let writing = fromFacts || writer == "code" ? 0 : rewrote == nil ? 1 : 2
-        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + needsRequests + questionRequests : 0)
+        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + needsRequests + (needs.contains { $0.tells != nil } ? 1 : 0) + questionRequests : 0)
     }
 
     /// Why a brief can't be used. None of them names a detail or a value.
@@ -241,7 +245,7 @@ struct RunBrief {
         let decided = typed.decided + picked.facts
         let read = NeedsSite(line: site, task: FactBrief.taskLine(action, question: question), record: record, form: form,
                              stated: FactBrief.stated(decided, in: question))
-        let needs = try await facts.needs.needs(decided, site: read)
+        let needs = try await facts.needs.judged(decided, site: read)
         var goesOut: Double?
         if let question { goesOut = try await facts.needs.goesOut(question, ask: task, site: site) }
         let place = Typed.routedPlace(decided, party: routed)
@@ -273,6 +277,7 @@ struct RunBrief {
         given = decided.given
         needed = Set(decided.needs.indices.filter { decided.needs[$0].answer == .line && $0 < decided.facts.count })
         byTaskLine = Set(decided.needs.indices.filter { decided.needs[$0].answer == .taskLine && $0 < decided.facts.count })
+        telling = Set(decided.needs.indices.filter { decided.needs[$0].answer == .tells && $0 < decided.facts.count })
         needs = Array(decided.needs.prefix(decided.facts.count))
         factsDropped = decided.dropped.count
         droppedFacts = decided.dropped
@@ -293,7 +298,8 @@ struct RunBrief {
     /// Each decided fact by name with the needs judge's scores for it: a line of its own, carried by
     /// the task line, left out. For a pass's record: never a value.
     var neededNames: [String] {
-        zip(decidedNames, needs).map { "\($0): " + String(format: "line %.2f, task line %.2f, left out %.2f", $1.line, $1.carried, $1.left) }
+        zip(decidedNames, needs).map { "\($0): " + String(format: "line %.2f, task line %.2f, left out %.2f", $1.line, $1.carried, $1.left)
+            + ($1.tells.map { String(format: ", tells which %.2f", $0) } ?? "") }
     }
 
     /// What's carried, by label and type ("Day (date)"), for the run's record:
@@ -418,10 +424,10 @@ struct RunBrief {
         let forms = checks.contains(.leftOutForms)
         func holds(_ word: String, _ text: String) -> Bool { forms ? Phrase.forms(word, in: text) : Phrase.words(word, in: text) }
         let text = Self.apart(from: bookLines, brief.text), lines = text.components(separatedBy: "\n")
-        let neededLines = needed.sorted().filter { decided[$0].source != .routed }.map { (label: decided[$0].label, line: FactLines.line(decided[$0])) }
+        let neededLines = needed.union(telling).sorted().filter { decided[$0].source != .routed }.map { (label: decided[$0].label, line: FactLines.line(decided[$0])) }
         // The act is the task line itself, never a left-out fact.
         // A fact the task line carries isn't left out: only a fact truly left out conflicts with a line holding it.
-        return decided.indices.filter { decided[$0].source != .act && !needed.contains($0) && !byTaskLine.contains($0) }.compactMap { index in
+        return decided.indices.filter { decided[$0].source != .act && !needed.contains($0) && !byTaskLine.contains($0) && !telling.contains($0) }.compactMap { index in
             let fact = decided[index]
             let held = fact.values.compactMap(\.words).compactMap(Phrase.detail).filter { holds($0, text) }
             guard !held.isEmpty else { return nil }
@@ -503,6 +509,7 @@ struct RunBrief {
             run.note("     " + (fromFacts ? "from what may cross (milestone 9, B2)" : "the brief by code; the decided facts for the rule (milestone 9, B1)")
                      + ": \(decided.count) decided fact\(decided.count == 1 ? "" : "s") grounded and typed, \(needed.count) " + (fromFacts ? "carried" : "needed")
                      + (byTaskLine.isEmpty ? "" : ", \(byTaskLine.count) carried by the task line")
+                     + (telling.isEmpty ? "" : ", \(telling.count) more in a line for telling which one is right")
                      + "; \(factsDropped) dropped by grounding" + (droppedFacts.isEmpty ? "" : " (" + droppedFacts.map { "\($0.label) (\($0.type))" }.joined(separator: ", ") + "; the rule can't hold)")
                      + ", \(factsUnplaced) that couldn't be typed or placed; the judge of needs read the facts, not the task"
                      + (chosen.isEmpty ? "" : "; of the site's \(chosen.count) choice\(chosen.count == 1 ? "" : "s"), the person's words picked \(picked) among its own options")
@@ -762,6 +769,11 @@ extension Orchestrator {
         public var needs: [String]
         /// The decided facts the needs judge read: values, for the pass's own record only.
         public var decided: [DecidedFact]
+        /// The judge's answers for each, how many facts grounding dropped, and the brief's task line,
+        /// when it has one: for `local eval said`.
+        public var judged: [Need]
+        public var dropped: Int
+        public var task: String?
 
         @MainActor init(_ made: RunBrief, commits: Bool) {
             text = made.providerText
@@ -773,6 +785,9 @@ extension Orchestrator {
             leftOutHeld = made.leftOutHeld
             needs = made.neededNames
             decided = made.decidedForPages
+            judged = made.needs
+            dropped = made.factsDropped
+            task = made.brief.text.components(separatedBy: "\n").first { $0.hasPrefix("Task: ") || $0.hasPrefix("What to find out: ") }
         }
     }
 
@@ -785,10 +800,10 @@ extension Orchestrator {
         return FactsBrief(made, commits: spec.register.commits)
     }
 
-    /// The brief for an ask on a site that commits to nothing, known by its line alone and with no
-    /// notes: for a pass over asks whose site has no file (milestone 9, B2).
-    public static func questionBrief(_ layer: LocalLayer, _ facts: FactsLayer, ask: String, site: String, today: Date, zone: TimeZone = .current) async throws -> FactsBrief {
-        FactsBrief(try await RunBrief.fromFacts(layer, facts, task: ask, notes: [], entries: [], names: [], register: .general(asked: [], commits: false), site: site,
-                                                today: today, zone: zone), commits: false)
+    /// The brief for an ask on a site known by its line alone, one that commits to nothing unless
+    /// `commits`, and with no notes: for a pass over asks whose site has no file (milestone 9, B2).
+    public static func questionBrief(_ layer: LocalLayer, _ facts: FactsLayer, ask: String, site: String, commits: Bool = false, today: Date, zone: TimeZone = .current) async throws -> FactsBrief {
+        FactsBrief(try await RunBrief.fromFacts(layer, facts, task: ask, notes: [], entries: [], names: [], register: .general(asked: [], commits: commits), site: site,
+                                                today: today, zone: zone), commits: commits)
     }
 }

@@ -347,6 +347,7 @@ struct ActAndOfferingTests {
             judged.append(facts)
             return facts.map { _ in 1 }
         }
+        func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
     }
 
     @Test("The brief carries the act last, never judged and never a left-out fact; the needs judge reads the task line, the record's labels and the form's fields")

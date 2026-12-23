@@ -400,6 +400,33 @@ struct RunJudgmentTests {
         #expect(!run.report.joined().contains(/zebra|quagga|gnu/), "never a value")
     }
 
+    @Test("What was said to tell which one is right never stops the run for having no place on the page: it's shown on the sheet; paired with a fact that says otherwise, it stops as any other (the planner, 2026-12-23)")
+    func tellingWhich() async throws {
+        let signal = try #require(try Self.threshold([1]))
+        func judged(_ fact: DecidedFact, telling: Bool) async throws -> (RunJudgment.Decision, RunJudgment, RoomCheck) {
+            let out = try folder(), judging = try makeJudgment(Fixed(Self.judgment(.ready)), in: out)
+            var rule = try Self.rule(signal.commitment)
+            rule.decided.append(fact)
+            if telling { rule.telling = [rule.decided.count - 1] }
+            judging.rule = rule
+            let run = report(out)
+            return (await judging.atSignal(run, screen: Still(Self.png(0.9)), frames: try frames(out), step: 7, signal: signal, settle: .zero), judging, run)
+        }
+        let river = DecidedFact("Where", .equal, [.text("by the river")], source: .ask)
+        let (shown, sheet, run) = try await judged(river, telling: true)
+        #expect(shown == .goOn && sheet.notHeld == [river])
+        #expect(run.report.contains { $0.contains("not on the site's page, so on the phone's sheet: \"Where\"") } && !run.report.joined().contains("river"))
+        #expect(!run.report.contains { $0.contains("nothing held the site to") }, "the sheet says it, so the report doesn't count it as silent")
+        let (silent, without, quiet) = try await judged(river, telling: false)
+        #expect(silent == .goOn && without.notHeld.isEmpty && quiet.report.contains { $0.contains("nothing held the site to it: \"Where\"") })
+        // The same label as a fact the page holds, and another value: paired, and it stops, said to tell or not.
+        let label = try #require(signal.commitment.facts.first { if case .text = $0.value { true } else { false } }).label
+        for telling in [true, false] {
+            let (stopped, wrong, _) = try await judged(DecidedFact(label, .equal, [.text("another thing")], source: .ask), telling: telling)
+            #expect(stopped != .goOn && wrong.notHeld.isEmpty, "\(telling)")
+        }
+    }
+
     @Test("The judge reads the site's own record at the signal, the signal's commitment as it came, and nothing beside a frame elsewhere (milestone 8, A3)")
     func theHolding() async throws {
         let out = try folder()

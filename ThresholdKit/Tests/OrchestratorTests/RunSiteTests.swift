@@ -34,6 +34,7 @@ struct RunSiteTests {
             return written
         }
 
+        func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
             _ = try? await OMLXFactNeeds(models: .run, key: "k", wire: wire).needs(facts, site: site)
             return try await answers.needs(facts, site: site)

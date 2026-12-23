@@ -486,6 +486,7 @@ struct RunBriefTests {
                 asked = [question, ask, site ?? ""]
                 return goes
             }
+            func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
         }
         let leaving = LeavesOut()
         func made(_ question: String?, commits: Bool = false, facts written: [WrittenFact] = [], notes: [String] = [], names: [String] = []) async throws -> RunBrief {
@@ -529,9 +530,10 @@ struct RunBriefTests {
         }
         #expect(!"\(RunBrief.Refusal.questionTells)".contains("knee"))
         leaving.goes = 1
-        // The writer's request, the question's, and one for the facts the question doesn't say, when there are any.
+        // The writer's request and the question's; then, for the facts the question doesn't say, the needs judge's and
+        // the second question's, which reads what the person said that the first leaves out.
         let ramp = WrittenFact(label: "Item", relation: .equal, type: .text, value: "ramp")
-        for (written, requests) in [([], 2), ([knee], 3), ([ramp], 2), ([knee, ramp], 3)] { #expect(try await made(question, facts: written).requests == requests) }
+        for (written, requests) in [([], 2), ([knee], 4), ([ramp], 2), ([knee, ramp], 4)] { #expect(try await made(question, facts: written).requests == requests) }
         #expect(try await made(question, facts: [knee]).refusal == nil)
         #expect(leaving.stated.isEmpty)
         #expect(try await made(question, names: ["jetty"]).refusal == .holdsDrawnName(1))
@@ -579,11 +581,36 @@ struct RunBriefTests {
     struct NeedsByLabel: FactNeeds {
         let unneeded: Set<String>
         var byTaskLine: Set<String> = []
+        /// The labels the second question answers yes for.
+        var telling: Set<String> = []
         var name: String { "by label" }
+        func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { telling.contains($0.label) ? 0.9 : 0.1 } }
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
             facts.map { byTaskLine.contains($0.label) ? Need(line: 0.1, carried: 0.8) : unneeded.contains($0.label) ? 0 : 1 }
         }
         func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
+    }
+
+    @Test("What the person said that isn't needed but tells which one is right has a line in the brief, isn't needed at the signal, and is asked for in one more request; the rest stays home and arms the screens (the planner, 2026-12-23)")
+    func aFactThatTellsWhich() async throws {
+        let task = "Find a room by the river for Juno"
+        let written = [WrittenFact(label: "Item", relation: .equal, type: .text, value: "room"), WrittenFact(label: "Where", relation: .equal, type: .text, value: "by the river"),
+                       WrittenFact(label: "For", relation: .equal, type: .party, value: "Juno")]
+        func made(_ needs: NeedsByLabel) async throws -> RunBrief {
+            let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "find a room", facts: written)]),
+                                   chooser: ScriptedOptionChooser(), needs: needs, pairer: ScriptedPairer())
+            let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
+            return try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .general,
+                                                site: nil, today: Date(timeIntervalSince1970: 1_800_000_000))
+        }
+        let said = try await made(NeedsByLabel(unneeded: ["Where", "For"], byTaskLine: ["Item"], telling: ["Where"]))
+        #expect(said.refusal == nil && said.brief.text.contains("Where: by the river") && !said.brief.text.contains("Juno"))
+        #expect(said.telling == [1] && said.needed.isEmpty && said.brief.kept == ["Where"] && said.brief.dropped == ["Juno"] && said.leftOutHeld.isEmpty)
+        // Without the yes it's as before: both stay home, and one request fewer is made for it.
+        let before = try await made(NeedsByLabel(unneeded: ["Where", "For"], byTaskLine: ["Item"]))
+        #expect(before.telling.isEmpty && Set(before.brief.dropped) == ["by the river", "Juno"] && !before.brief.text.contains("river"))
+        let needed = try await made(NeedsByLabel(unneeded: []))
+        #expect(said.requests == needed.requests + 1 && before.requests == said.requests, "asked only when the first question leaves something out")
     }
 
     @Test("A fact the needs judge answers the task line carries has no line of its own and isn't left out, so the brief goes (brightwell-garage-a1's shape); the same fact left out, in the task line, still refuses it")
