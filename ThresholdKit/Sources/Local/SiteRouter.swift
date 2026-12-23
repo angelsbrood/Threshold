@@ -13,9 +13,6 @@ import FoundationModels
 public struct SiteDescriptor: Sendable, Hashable, Codable {
     public var host: String
     public var name: String
-    /// Transitional, for the draw's line until A5 (audit line A2-T1): the kind version 1 named
-    /// the site by, read from its parts. The router never reads it.
-    public var kind: String
     /// Its domain label: care, travel, auctions…
     public var domain: String
     /// Its one line: the site's own tagline.
@@ -23,10 +20,9 @@ public struct SiteDescriptor: Sendable, Hashable, Codable {
     /// What a person can do there, in the site's own words: what the router reads.
     public var description: String
 
-    public init(host: String, name: String, kind: String, domain: String, line: String, description: String) {
+    public init(host: String, name: String, domain: String, line: String, description: String) {
         self.host = host
         self.name = name
-        self.kind = kind
         self.domain = domain
         self.line = line
         self.description = description

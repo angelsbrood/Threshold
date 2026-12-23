@@ -103,16 +103,13 @@ struct DrawSiteTests {
             .filter { $0.pathExtension == "json" }.map { url in
                 let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
                 let site = try #require(json["site"] as? [String: Any])
-                // Its kind, transitional until A5 (A2-T1): the one version 1 named, read from the parts the site lists.
-                let shape = try JSONDecoder().decode(KitSpec.self, from: JSONSerialization.data(withJSONObject: site)).shape.rawValue
-                let entry = SiteDescriptor(host: try #require(site["host"] as? String), name: try #require(site["name"] as? String), kind: shape,
+                let entry = SiteDescriptor(host: try #require(site["host"] as? String), name: try #require(site["name"] as? String),
                                            domain: try #require(json["domain"] as? String), line: try #require(site["tagline"] as? String),
                                            description: try #require(site["description"] as? String))
                 return (entry.host, entry)
             })
         // The checkout set's labels by name, which no request may hold either.
         let labels = CheckoutLabel.allCases.map(\.rawValue).filter { $0.contains { $0.isUppercase } }
-        var forms = 0
         for descriptor in book.descriptors {
             #expect(descriptor == entries[descriptor.host], "\(descriptor.host)")
             let request = try await Self.request(fixes: LocalFixes(draw: [.formAsks]), register: .general, site: book.descriptor(host: descriptor.host))
@@ -121,9 +118,7 @@ struct DrawSiteTests {
             #expect(request.contains(Spec.DrawFixWords.formAsks), "\(descriptor.host)")
             #expect(!request.contains(token), "\(descriptor.host)")
             #expect(labels.allSatisfy { !request.contains($0) }, "\(descriptor.host)")
-            if descriptor.kind == "form" { forms += 1 }
         }
-        #expect(forms > 0)
         // The control: a token in the site's line, which the book reads, reaches every request.
         let lined = try Self.plantedBook(token, line: true).book
         for descriptor in lined.descriptors.prefix(5) {

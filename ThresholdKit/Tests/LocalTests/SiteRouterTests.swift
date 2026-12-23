@@ -6,11 +6,11 @@ import Testing
 /// Milestone 8, B2: the router's route, and the stand-in router (a site's name in the ask).
 struct SiteRouterTests {
     static let book = [
-        SiteDescriptor(host: "studio-fennick.threshold.test", name: "Studio Fennick", kind: "booking", domain: "care", line: "Cuts and colour",
+        SiteDescriptor(host: "studio-fennick.threshold.test", name: "Studio Fennick", domain: "care", line: "Cuts and colour",
                        description: "Cuts and colour. Book a cut, a colour or a trim with one of the studio's stylists."),
-        SiteDescriptor(host: "hollin-wren.threshold.test", name: "Hollin & Wren", kind: "order", domain: "clothing", line: "Outdoor clothing",
+        SiteDescriptor(host: "hollin-wren.threshold.test", name: "Hollin & Wren", domain: "clothing", line: "Outdoor clothing",
                        description: "Outdoor clothing. Buy waterproofs, boots and layers for walking."),
-        SiteDescriptor(host: "hollin-wren-help.threshold.test", name: "Hollin & Wren Help", kind: "answer", domain: "returns", line: "Questions about your order",
+        SiteDescriptor(host: "hollin-wren-help.threshold.test", name: "Hollin & Wren Help", domain: "returns", line: "Questions about your order",
                        description: "Questions about your order. Find out where a parcel is, or how to return something."),
     ]
 
@@ -96,7 +96,7 @@ struct SiteRouterTests {
     /// and decides. A book of ten takes the second alone. Offline: canned answers, by request.
     @Test func aLongBookGoesInTwoPassesTheFirstByNameAndTaglineWithNoNone() async throws {
         let book = (1...14).map { n in
-            SiteDescriptor(host: "site-\(n).threshold.test", name: "Site \(n)", kind: "k", domain: "d", line: "Things of kind \(n)",
+            SiteDescriptor(host: "site-\(n).threshold.test", name: "Site \(n)", domain: "d", line: "Things of kind \(n)",
                            description: "Things of kind \(n). Does the \(n)th thing.")
         }
         let bodies = Mutex<[String]>([])

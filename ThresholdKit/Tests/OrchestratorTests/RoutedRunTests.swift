@@ -32,7 +32,6 @@ struct RoutedRunTests {
         let development = try FileManager.default.contentsOfDirectory(at: ScenarioRoomTests.eval.appending(path: "scenarios"), includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "json" }.count
         #expect(development > 0 && hosts.count == development + 3 && Set(hosts).count == hosts.count)
-        #expect(Set(Self.book.descriptors.map(\.kind)) == ["order", "booking", "message", "form", "change", "answer"])
         #expect(try Self.book.family("shop.threshold.test").name == GroundFamily.shop.name)
         #expect(try Self.book.family("book.threshold.test").name == GroundFamily.booking.name)
         #expect(try Self.book.family("talk.threshold.test").name == GroundFamily.messages.name)

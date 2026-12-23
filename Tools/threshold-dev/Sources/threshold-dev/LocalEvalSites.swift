@@ -16,7 +16,7 @@ extension LocalCommand.Eval {
                 fits, whose label is none. Each distinct ask and site is routed once, flat, in two passes: the likeliest \
                 few by name and tagline, then one of them by its own description, or none (milestone 9, A3). The report \
                 gives exact accuracy, the right site among the first pass's few, \
-                the chosen site's kind and domain, by kind and domain, asks that name their site apart from those that \
+                the chosen site's domain, by domain, asks that name their site apart from those that \
                 don't, none on the misfits, and seconds an ask. --local scripted is the stand-in, a site's name in the \
                 ask, and asks nothing of any model. Never reads Eval/sealed/.
                 """
@@ -52,7 +52,7 @@ extension LocalCommand.Eval {
                 routers = [("name", ScriptedSiteRouter())]
             }
             defer { wire?.close() }
-            say("[sites] \(book.count) sites (\(Set(book.map(\.kind)).count) kinds, \(Set(book.map(\.domain)).count) domains); \(chosen.count) items "
+            say("[sites] \(book.count) sites (\(Set(book.map(\.domain)).count) domains); \(chosen.count) items "
                 + "(\(chosen.filter { $0.label == nil }.count) misfits, \(chosen.filter(\.lacks).count) their own site lacks); routers: \(routers.map { $0.router.name }.joined(separator: "; ")); results in \(folder.path)")
             let results = folder.appending(path: "results.jsonl")
             FileManager.default.createFile(atPath: results.path, contents: nil)
@@ -155,8 +155,7 @@ enum SiteProbe {
         for url in files {
             let file = try decoder.decode(File.self, from: Data(contentsOf: url))
             guard file.split == nil || file.split == "dev" else { throw ValidationError("\(url.lastPathComponent) isn't in the dev split") }
-            // The kind its parts make it, for the report's rows by kind until A4 (A2-T1); the router reads the description.
-            let site = SiteDescriptor(host: file.site.host, name: file.site.name, kind: file.site.shape.rawValue, domain: file.domain, line: file.site.tagline,
+            let site = SiteDescriptor(host: file.site.host, name: file.site.name, domain: file.domain, line: file.site.tagline,
                                       description: file.site.description)
             guard !book.contains(where: { $0.host == site.host }) else { throw ValidationError("\(site.host) is in the book twice") }
             book.append(site)
@@ -176,8 +175,8 @@ enum SiteProbe {
         return ScriptedSiteRouter.words(ask).contains(first)
     }
 
-    /// Per router: exact accuracy on the asks with a site, the chosen site's kind and domain,
-    /// by kind and domain, named and unnamed, none on the misfits, and seconds.
+    /// Per router: exact accuracy on the asks with a site, the chosen site's domain,
+    /// by domain, named and unnamed, none on the misfits, and seconds.
     static func report(_ lines: [Line], book: [SiteDescriptor]) -> [String] {
         let sites = Dictionary(book.map { ($0.host, $0) }, uniquingKeysWith: { first, _ in first })
         func percent(_ part: Int, _ whole: Int) -> String {
@@ -190,12 +189,11 @@ enum SiteProbe {
             let lacking = mine.filter(\.lacks)
             let errors = mine.filter { $0.error != nil }.count
             func exact(_ set: [Line]) -> Int { set.filter { $0.error == nil && $0.chosen == $0.label }.count }
-            let sameKind = fits.filter { line in line.chosen.flatMap { sites[$0]?.kind } == line.label.flatMap { sites[$0]?.kind } && line.chosen != nil }.count
             let sameDomain = fits.filter { line in line.chosen.flatMap { sites[$0]?.domain } == line.label.flatMap { sites[$0]?.domain } && line.chosen != nil }.count
             let noneOnFits = fits.filter { $0.error == nil && $0.chosen == nil }.count
             text.append("== \(router): \(mine.count) routings, \(errors) errors")
             text.append("   exact site: \(percent(exact(fits), fits.count)); named \(percent(exact(fits.filter(\.named)), fits.filter(\.named).count)), unnamed \(percent(exact(fits.filter { !$0.named }), fits.filter { !$0.named }.count))")
-            text.append("   the chosen site's kind right: \(percent(sameKind, fits.count)); its domain right: \(percent(sameDomain, fits.count)); none on an ask a site fits: \(noneOnFits)")
+            text.append("   the chosen site's domain right: \(percent(sameDomain, fits.count)); none on an ask a site fits: \(noneOnFits)")
             // The first pass (milestone 9, A3): its sites hold the ask's own, or the second can't
             // choose it. Each missed ask by id.
             let passed = fits.filter { $0.keptItsSite != nil }
@@ -217,14 +215,9 @@ enum SiteProbe {
                 text.append(String(format: "   the first ask %.2f s; the rest", mine[0].seconds)
                             + (rest.isEmpty ? ": none" : String(format: ": median %.2f, 90th %.2f, max %.2f", rest[rest.count / 2], rest[min(rest.count - 1, rest.count * 9 / 10)], rest.last!)))
             }
-            for (title, key) in [("by kind", \SiteDescriptor.kind), ("by domain", \SiteDescriptor.domain)] {
-                var rows: [String] = []
-                let groups = Dictionary(grouping: fits) { line in line.label.flatMap { sites[$0]?[keyPath: key] } ?? "?" }
-                for (group, members) in groups.sorted(by: { $0.key < $1.key }) {
-                    rows.append("\(group) \(percent(exact(members), members.count))")
-                }
-                text.append("   \(title): " + rows.joined(separator: ", "))
-            }
+            let domains = Dictionary(grouping: fits) { line in line.label.flatMap { sites[$0]?.domain } ?? "?" }
+            text.append("   by domain: " + domains.sorted { $0.key < $1.key }
+                .map { domain, members in "\(domain) \(percent(exact(members), members.count))" }.joined(separator: ", "))
             text.append("")
         }
         return text
