@@ -99,13 +99,16 @@ public enum SiteChoices {
         public var requests: Int { chosen.map(\.requests).reduce(0, +) }
     }
 
-    /// Whether a decided fact already names one of `choice`'s options by its words, folded.
-    static func named(_ choice: SiteChoice, by decided: [DecidedFact]) -> Bool {
-        let options = Set(choice.options.map(Rule.folded))
+    /// Whether a decided fact already names one of `choice`'s options by its words, folded. Words
+    /// that another of the site's `choices` offers too (a form may ask yes or no twice) name an
+    /// option of the choice whose label the fact has, and of no other: one yes never answers both
+    /// (the planner, 2026-12-23).
+    static func named(_ choice: SiteChoice, by decided: [DecidedFact], among choices: [SiteChoice]) -> Bool {
+        func offers(_ choice: SiteChoice, _ words: String) -> Bool { choice.options.contains { Rule.folded($0) == words } }
         return decided.contains { fact in
             fact.values.contains { value in
-                guard case .held(let held) = value, let words = held.words else { return false }
-                return options.contains(Rule.folded(words))
+                guard case .held(let held) = value, let words = held.words.map(Rule.folded), offers(choice, words) else { return false }
+                return choices.count { offers($0, words) } == 1 || Rule.folded(fact.label) == Rule.folded(choice.label)
             }
         }
     }
@@ -115,7 +118,7 @@ public enum SiteChoices {
     public static func decide(_ choices: [SiteChoice], ask: String, notes: [String], entries: [UUID], decided: [DecidedFact],
                               chooser: any OptionChooser) async throws -> Decided {
         var made = Decided()
-        for choice in choices where !choice.options.isEmpty && choice.options.count == choice.values.count && !named(choice, by: decided) {
+        for choice in choices where !choice.options.isEmpty && choice.options.count == choice.values.count && !named(choice, by: decided, among: choices) {
             let request = OptionRequest(ask: ask, question: choice.label, options: choice.options, notes: notes, facts: choice.facts.map(\.line))
             let answer = try await chooser.choose(request)
             var chosen = Chosen(label: choice.label, note: nil, picked: nil, scores: answer.scores, requests: 1, sources: answer.sources,

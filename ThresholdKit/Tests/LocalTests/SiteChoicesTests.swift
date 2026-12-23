@@ -100,6 +100,34 @@ struct SiteChoicesTests {
         #expect(skipped.facts.isEmpty && skipped.chosen.isEmpty)
     }
 
+    /// Yes to a question whose label the ask names, else none.
+    struct ByQuestion: OptionChooser {
+        var name: String { "by question" }
+        func choose(ask: String, question: String, options: [String]) async throws -> OptionChoice {
+            let says = ask.lowercased().contains(question.lowercased())
+            return OptionChoice(options: options.map { says && $0 == "Yes" ? 0.9 : 0.05 }, none: says ? 0.05 : 0.9)
+        }
+        func choose(_ request: OptionRequest) async throws -> SourcedChoice {
+            SourcedChoice(scores: try await choose(ask: request.ask, question: request.question, options: request.options), sources: [0.9], unsourced: 0.05)
+        }
+    }
+
+    @Test("A yes to one question never answers another with the same choices: the ask is read for each the fact's label doesn't name, whichever order the site asks them in", arguments: [false, true])
+    func sameChoices(_ turned: Bool) async throws {
+        let photos = SiteChoice(label: "Photos", options: ["Yes", "No"]), lunch = SiteChoice(label: "Packed lunch", options: ["Yes", "No"])
+        let choices = turned ? [lunch, photos] : [photos, lunch], ask = "Sign the form: yes to photos, and a packed lunch"
+        func asked(_ decided: [DecidedFact], _ choices: [SiteChoice]) async throws -> [String] {
+            let made = try await SiteChoices.decide(choices, ask: ask, notes: [], entries: [], decided: decided, chooser: ByQuestion())
+            #expect(made.facts.map(\.label) == made.chosen.filter { $0.picked != nil }.map(\.label) && made.facts.allSatisfy { $0.values == [.held(.option("Yes"))] })
+            return made.chosen.map(\.label)
+        }
+        #expect(try await asked([DecidedFact("photos", .equal, [.option("yes")], source: .ask)], choices) == ["Packed lunch"])
+        #expect(try await asked([DecidedFact("Packed Lunch", .equal, [.text("Yes")], source: .ask)], choices) == ["Photos"])
+        #expect(try await asked([DecidedFact("Consent", .equal, [.option("Yes")], source: .ask)], choices) == choices.map(\.label), "named by neither label, it answers neither")
+        #expect(try await asked([DecidedFact("Consent", .equal, [.option("Yes")], source: .ask)], [photos]).isEmpty, "alone with its words, it's named by them, whatever the label")
+        #expect(try await asked([DecidedFact("Consent", .equal, [.option("Yes")], source: .ask)], [photos, Self.access]) == ["Access needs"], "and only another with its words needs the label")
+    }
+
     @Test("The stand-in chooser decides as C3's outlined runs do: the option alone in sharing the most of the ask's words")
     func standIn() async throws {
         let made = try await SiteChoices.decide([Self.access], ask: "Book a class with a hearing loop", notes: [], entries: [], decided: [],
