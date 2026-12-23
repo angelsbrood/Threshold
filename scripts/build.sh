@@ -764,9 +764,10 @@ PY
       mkdir -p "$out/$pass"
       xcrun xcresulttool export attachments --path "$results/$run.xcresult" --output-path "$results/$run" >/dev/null
       # The manifest names each exported file; each goes out under its attachment's own name.
-      /usr/bin/python3 - "$results/$run" "$out/$pass" <<'PY'
+      /usr/bin/python3 - "$results/$run" "$out/$pass" "$repo/Apps/iOSUITests/MomentsShots.swift" <<'PY' || failed+=($run)
 import json, os, re, shutil, sys
-source, target = sys.argv[1:]
+source, target, tests = sys.argv[1:]
+shot = set()
 for test in json.load(open(os.path.join(source, "manifest.json"))):
     for attachment in test.get("attachments", []):
         name = attachment.get("suggestedHumanReadableName", "")
@@ -775,6 +776,15 @@ for test in json.load(open(os.path.join(source, "manifest.json"))):
         # Only the screens' own: XCTest adds its records of a failure.
         if not re.match(r"^\d\d-", stem): continue
         shutil.copy(os.path.join(source, exported), os.path.join(target, stem + os.path.splitext(exported)[1]))
+        shot.add(re.search(r"\w+(?=\(\)$|$)", test.get("testIdentifier", "")).group())
+# A screen's test that passed and shot nothing never ran its body: the Simulator failed the app's
+# launch in setUp, which lets that one failure through (milestone 9, turn e).
+passed = set(re.findall(r"^Test Case '-\[\S+ (test\d\d\w+)\]' passed", open(source + ".log").read(), re.M))
+bodies = re.split(r"\n    func (test\d\d\w+)\(\)", open(tests).read())
+shooting = {name for name, body in zip(bodies[1::2], bodies[2::2]) if "shoot(" in body.split("\n    }\n")[0]}
+if passed & shooting - shot:
+    print("[moments] passed without a screen: " + ", ".join(sorted(passed & shooting - shot)), file=sys.stderr)
+    sys.exit(1)
 PY
       # A report ends without a newline, so the files are read one by one: run together, two
       # "no issues" became one line, counted as an issue (milestone 7, A9). A passed control
