@@ -267,6 +267,10 @@ struct RunHomeNotesTests {
         #expect(fromANote(on.brief).isEmpty && on.brief.decided.filter { $0.source == .person }.compactMap { $0.values.first?.words } == ["Steady", "Keswick"])
         #expect(on.brief.brief.text.contains("Group: Steady") && !on.brief.brief.text.contains("Slow") && on.brief.refusal == nil)
         #expect(on.brief.usedFromHome == [Self.plain[1].id] && on.brief.home?.tookTheMark == ["Start from": Self.plain[1].id], "the row they tapped, not the one they passed over")
+        // One note's marks tapped on two answers: the card lists it once.
+        var twice = on.brief
+        twice.home?.tookTheMark = ["Group": Self.plain[1].id, "Start from": Self.plain[1].id]
+        #expect(twice.usedFromHome == [Self.plain[1].id])
         // The reads and their requests are as they were: one for each choice left open, of the settled item.
         #expect(on.chooser.requests.count == 5 && on.chooser.requests.dropFirst(3).allSatisfy { $0.question != "Boat" && $0.notes == Self.plain.map(\.words) })
         #expect(on.brief.requests - off.brief.requests == on.chooser.asked - off.chooser.asked && on.chooser.asked - off.chooser.asked == 4,
