@@ -37,15 +37,16 @@ struct CardDetail: View {
                 Section("What happened") {
                     // Each line carries the section's identifier, not the section: an identifier on
                     // a container replaces its rows' own, and Reply's is needed.
+                    let addresses = Self.addresses(entry.card?.footprint)
                     ForEach(Array(happened(entry).enumerated()), id: \.offset) { _, line in
-                        Text(line)
+                        AddressText(line, addresses: addresses)
                             .accessibilityIdentifier("detail.happened")
                     }
                     if let card = entry.card, let words = CardWords(card) {
-                        CardWorded(words: words, hidden: phase != .active)
+                        CardWorded(words: words, addresses: addresses, hidden: phase != .active)
                     }
                     ForEach(Array(ended(entry).enumerated()), id: \.offset) { _, line in
-                        Text(line)
+                        AddressText(line, addresses: addresses)
                             .accessibilityIdentifier("detail.happened")
                     }
                     if let replied = Self.replied(in: entry.card?.footprint) {
@@ -222,7 +223,17 @@ struct CardDetail: View {
 
     /// The site a release went to: the name its commitment gives (dialect 5), else its host.
     nonisolated static func site(_ release: Footprint.Release) -> String {
-        release.commitment?.site ?? URL(string: release.endpoint)?.host() ?? release.endpoint
+        release.commitment?.site ?? host(release)
+    }
+
+    /// The addresses a card's lines may hold: each site a release went to, and the one an answer is from.
+    nonisolated static func addresses(_ footprint: Footprint?) -> [String] {
+        guard let footprint else { return [] }
+        return footprint.releases.map(host) + [footprint.answer?.host].compactMap(\.self)
+    }
+
+    nonisolated private static func host(_ release: Footprint.Release) -> String {
+        URL(string: release.endpoint)?.host() ?? release.endpoint
     }
 
     /// An agent's row in What happened: what its part did, by its role and engine (milestone 7,
@@ -349,7 +360,7 @@ private struct Footprints: View {
                 site(release)
             } header: {
                 let host = CardDetail.site(release)
-                Label { Text(verbatim: host) } icon: { Image(systemName: "globe") }
+                Label { AddressText(verbatim: host, addresses: CardDetail.addresses(footprint)) } icon: { Image(systemName: "globe") }
                     // A host alone reads as an identifier, not words (87, milestone 8, B4).
                     .accessibilityLabel(Text("Sent to \(host)", comment: "A card's block header, read aloud: the site the details went to, by its address."))
             }
@@ -386,7 +397,7 @@ private struct Footprints: View {
                 }
                 Text("Read from the site's own records, not from what a model said.", comment: "The answer's block: where its rows came from.")
             } header: {
-                Label { Text(verbatim: answer.host) } icon: { Image(systemName: "text.magnifyingglass") }
+                Label { AddressText(answer.host) } icon: { Image(systemName: "text.magnifyingglass") }
                     // A host alone reads as an identifier, not words (35, milestone 8, B4).
                     .accessibilityLabel(Text("Found on \(answer.host)", comment: "A card's block header, read aloud: the site the answer was found on, by its address."))
             }
@@ -467,7 +478,7 @@ private struct Footprints: View {
                 if hidden {
                     Text("Hidden")
                 } else {
-                    Text(verbatim: briefShown.contains(index) ? brief : folded ?? brief)
+                    AddressText(verbatim: briefShown.contains(index) ? brief : folded ?? brief, addresses: CardDetail.addresses(footprint))
                         .accessibilityIdentifier("detail.brief")
                 }
                 if agent.briefCut, folded == nil || briefShown.contains(index) {
@@ -579,6 +590,8 @@ struct CardWords {
 private struct CardWorded: View {
     @Environment(PhoneLink.self) private var link
     let words: CardWords
+    /// The addresses its lines may hold.
+    let addresses: [String]
     let hidden: Bool
 
     var body: some View {
@@ -595,7 +608,7 @@ private struct CardWorded: View {
                     if hidden, words.holdsEntered {
                         Text("Hidden")
                     } else {
-                        Text(verbatim: line)
+                        AddressText(verbatim: line, addresses: addresses)
                     }
                 }
                 .fontWeight(place == 0 ? .semibold : nil)

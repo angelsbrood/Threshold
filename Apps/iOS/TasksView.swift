@@ -384,7 +384,7 @@ struct CardRow: View {
                     .font(.footnote)
                     .foregroundStyle(.homeSecondary)
                     .accessibilityIdentifier("card.waiting")
-            } else if let line {
+            } else {
                 line
                     .font(.footnote)
                     .foregroundStyle(.homeSecondary)
@@ -401,25 +401,40 @@ struct CardRow: View {
 
     /// The line under the phase: what it came to, or why it stopped, in the phone's words. What
     /// it came to is the card's words' title (milestone 9, C2), checked with its lines.
-    private var line: Text? {
-        guard let card = entry.card else { return nil }
-        switch card.state {
-        case .completed:
-            if let words { return link.wording.words(words.key, words.request).map { Text(verbatim: $0.title) } }
-            if let line = link.line(of: card) { return Text(line) }
-            // The confirmation's reference, such as an order's number (milestone 6 breadth).
-            return card.result.map { Text("Confirmed: reference \($0)", comment: "A finished card's line. The variable is the site's confirmation reference, such as an order's or a booking's number.") }
-        case .refused, .failed:
-            return link.line(of: card).map { Text($0) } ?? card.detail.map { Text(verbatim: $0) }
-        case .cancelled:
-            return Text(link.line(of: card) ?? LocalizedStringResource("You cancelled this task.", comment: "A cancelled card's line."))
-        case .working:
-            return card.provider.map { Text("\(CardDetail.name(of: $0)) is working on it.", comment: "A running card's line. The variable names the agent.") }
-        case .waitingForYou:
-            return Text("Ready to approve with Face ID.", comment: "A card whose task waits for the person's Face ID.")
-        case .accepted:
-            // Waiting its turn behind another run (milestone 8, B1): why it hasn't started.
-            return card.queued == true ? Text("Your Mac runs one task at a time.", comment: "A card's line while it waits its turn behind another task.") : nil
+    @ViewBuilder private var line: some View {
+        if let card = entry.card {
+            switch card.state {
+            case .completed:
+                if let words {
+                    if let wording = link.wording.words(words.key, words.request) {
+                        AddressText(verbatim: wording.title, addresses: CardDetail.addresses(card.footprint))
+                    }
+                } else if let line = link.line(of: card) {
+                    Text(line)
+                } else if let result = card.result {
+                    // The confirmation's reference, such as an order's number (milestone 6 breadth).
+                    Text("Confirmed: reference \(result)", comment: "A finished card's line. The variable is the site's confirmation reference, such as an order's or a booking's number.")
+                }
+            case .refused, .failed:
+                if let line = link.line(of: card) {
+                    Text(line)
+                } else if let detail = card.detail {
+                    Text(verbatim: detail)
+                }
+            case .cancelled:
+                Text(link.line(of: card) ?? LocalizedStringResource("You cancelled this task.", comment: "A cancelled card's line."))
+            case .working:
+                if let provider = card.provider {
+                    Text("\(CardDetail.name(of: provider)) is working on it.", comment: "A running card's line. The variable names the agent.")
+                }
+            case .waitingForYou:
+                Text("Ready to approve with Face ID.", comment: "A card whose task waits for the person's Face ID.")
+            case .accepted:
+                // Waiting its turn behind another run (milestone 8, B1): why it hasn't started.
+                if card.queued == true {
+                    Text("Your Mac runs one task at a time.", comment: "A card's line while it waits its turn behind another task.")
+                }
+            }
         }
     }
 }

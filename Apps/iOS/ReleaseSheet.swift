@@ -340,7 +340,7 @@ struct ReleaseSheet: View {
                     ReleaseHeader(review: review, task: link.task(of: review.ask), title: review.words?.title)
                 }
                 if let words = review.words {
-                    if !words.lines.isEmpty { WordedLines(lines: words.lines, hidden: review.hidesLines, id: "release.line") }
+                    if !words.lines.isEmpty { WordedLines(lines: words.lines, addresses: [review.host], hidden: review.hidesLines, id: "release.line") }
                     if !review.undecided.isEmpty || !review.noted.isEmpty {
                         MarkedRows(commitment: review.ask.commitment, undecided: review.undecided, noted: review.noted, hidden: review.hidesLines)
                     }
@@ -430,10 +430,11 @@ private struct ReleaseHeader: View {
                         .foregroundStyle(ending == .sent ? .green : .secondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(ending.words(site: review.site))
+                        AddressText(ending.words(site: review.site), addresses: [review.host])
                             .font(.title3.bold())
                         if ending == .withdrawn || ending == .expired {
-                            Text("Nothing was sent to \(review.site).", comment: "The release sheet, once the Mac withdrew the ask or it expired. The variable is the site's name.")
+                            AddressText(LocalizedStringResource("Nothing was sent to \(review.site).", comment: "The release sheet, once the Mac withdrew the ask or it expired. The variable is the site's name."),
+                                        addresses: [review.host])
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -443,7 +444,7 @@ private struct ReleaseHeader: View {
                 .accessibilityIdentifier("release.ended")
             default:
                 if let title {
-                    Text(verbatim: title)
+                    AddressText(verbatim: title, addresses: [review.host])
                         .font(.title2.bold())
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("release.title")
@@ -665,6 +666,8 @@ private struct SentWithIt: View {
 struct WordedLines: View {
     @Environment(\.scenePhase) private var phase
     let lines: [String]
+    /// The addresses a line may hold.
+    let addresses: [String]
     let hidden: Bool
     /// Each line's accessibility identifier: this, a full stop and its place.
     let id: String
@@ -676,7 +679,7 @@ struct WordedLines: View {
                     if hidden, phase != .active {
                         Text("Hidden")
                     } else {
-                        Text(verbatim: line)
+                        AddressText(verbatim: line, addresses: addresses)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -875,8 +878,10 @@ struct AskedFields: View {
     }
 
     private var whoSees: some View {
-        Text("\(Text(agent)) never sees these. They go straight to \(URL(string: ask.endpoint)?.host() ?? ask.endpoint) from a fresh browser on your Mac.",
-             comment: "Who sees the details. The first variable names the agent, such as Claude; the second is the site's address.")
+        let host = URL(string: ask.endpoint)?.host() ?? ask.endpoint
+        return AddressText(LocalizedStringResource("\(agent) never sees these. They go straight to \(host) from a fresh browser on your Mac.",
+                                                   comment: "Who sees the details. The first variable names the agent, such as Claude; the second is the site's address."),
+                           addresses: [host])
     }
 
     private func rows(_ title: String, _ values: [LinkWire.ReleasedValue], _ fields: [AutofillField]) -> some View {

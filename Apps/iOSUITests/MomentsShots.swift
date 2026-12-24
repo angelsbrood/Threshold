@@ -996,6 +996,55 @@ final class MomentsShots: XCTestCase {
         XCUIDevice.shared.press(.home)
     }
 
+    /// A site's address keeps its characters at the largest text size, where the system breaks a long
+    /// one with a hyphen it doesn't have, wherever this iPhone draws one: a title, a sheet's footer, a
+    /// choice's header, and a card's line and block. What's read aloud is the plain line, with
+    /// no character added.
+    func test99Address() {
+        let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-ThresholdWordingFallback"]
+        func keeps(_ name: String, _ words: String, _ address: String, below top: CGFloat = 0, in app: XCUIApplication) {
+            let line = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+            func inView() -> Bool { line.exists && line.frame.minY >= top && line.frame.maxY <= app.frame.maxY }
+            // Down, then up: the last screen's audit left the list where its own checks did.
+            func whole() -> Bool {
+                for way: CGFloat in [-150, 150] {
+                    for _ in 0..<40 where !inView() { drag(app, by: line.exists && line.frame.minY < top ? 150 : way) }
+                }
+                return inView()
+            }
+            _ = line.waitForExistence(timeout: 8)
+            XCTAssert(whole(), "\(name): “\(words)”, read aloud")
+            XCTAssertFalse(line.label.unicodeScalars.contains("\u{200B}"), "\(name): nothing added")
+            settle(app)
+            let drawn = read(line.screenshot()).filter { !$0.isWhitespace }
+            shoot("99-address-\(name)", app)
+            XCTAssert(drawn.contains(address), "\(name), as it's drawn: \(drawn)")
+        }
+        let site = "auction.threshold.test"
+        var app = launch(.linked, extra: household + largest, environment: [
+            "THRESHOLD_FIXTURE_CHECKOUT": #"{"url":"http://\#(site)","fields":["name","email"],"commitment":{"facts":[{"label":"Lot","origin":"chosen","text":"Walnut desk"}]}}"#])
+        send("Bid on the walnut desk, checkout", in: app)
+        keeps("title", "Approve this at \(site)?", site, in: app)
+        keeps("footer", "They go straight to \(site) from a fresh browser on your Mac.", site, in: app)
+        app.terminate()
+
+        app = launch(.linked, extra: largest)
+        send("Find linen shirts and let me choose", in: app)
+        keeps("options", "Options at shop.threshold.test", "shop.threshold.test", in: app)
+        app.terminate()
+
+        app = launch(.linked, extra: household + largest)
+        send("Check the bill: find out the direct debit day", in: app)
+        let found = card("Check the bi", in: app)
+        XCTAssert(wait(until: found.label.contains("Found at brook-help.threshold.test")), found.label)
+        XCTAssert(reveal(found, in: app))
+        found.tap()
+        // Under the bar a line shows blurred, and can't be read.
+        let bar = app.navigationBars.firstMatch.frame.maxY
+        keeps("line", "Found at brook-help.threshold.test", "brook-help.threshold.test", below: bar, in: app)
+        keeps("block", "Found on brook-help.threshold.test", "brook-help.threshold.test", below: bar, in: app)
+    }
+
     /// What a screenshot's text says, read by Vision, in small letters.
     private func read(_ shot: XCUIScreenshot) -> String {
         guard let image = shot.image.cgImage else { return "" }

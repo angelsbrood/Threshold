@@ -171,11 +171,13 @@ struct ChoiceSheet: View {
             } header: {
                 // In words, not the host alone, which reads as a code (C2's moments).
                 if choice.question != nil {
-                    Text("\(host) offers these choices, in its own words.",
-                         comment: "The choice sheet's header over options shown as the site writes them, with its question. The variable is the site's address.")
+                    AddressText(LocalizedStringResource("\(host) offers these choices, in its own words.",
+                                                        comment: "The choice sheet's header over options shown as the site writes them, with its question. The variable is the site's address."),
+                                addresses: [host])
                         .accessibilityIdentifier("choice.siteWords")
                 } else {
-                    Text("Options at \(host)", comment: "The choice sheet's header over a site's options. The variable is the site's address.")
+                    AddressText(LocalizedStringResource("Options at \(host)", comment: "The choice sheet's header over a site's options. The variable is the site's address."),
+                                addresses: [host])
                 }
             } footer: {
                 if host == hosts.last {
