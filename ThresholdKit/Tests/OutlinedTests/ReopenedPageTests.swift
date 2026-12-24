@@ -139,6 +139,29 @@ struct ReopenedPageTests {
         #expect(asked.choices.map(\.heading) == ["Quillon", "Corvanne"] && handlers.madeAgain == 0)
     }
 
+    @Test("A question left to the agent is left once, and another one at its place is checked and asked about: a form whose steps share one address")
+    func leftToTheAgent() async throws {
+        final class Checked { var headings: [String] = [] }
+        let checked = Checked(), asked = Asked()
+        let handlers = try OutlineHandlersTests.handlers(deciders: .init(pick: { choice in
+            asked.choices.append(choice)
+            return Handlers.Pick(index: 1, by: .localLayer)
+        }, offered: { choice in
+            checked.headings.append(choice.heading)
+            return .unchecked
+        }))
+        // Two words the agent reads, then two it can't, then the first two with one more.
+        let site = Site(Self.options(["Email", "Time"], legend: "Corvanne"))
+        for _ in 0..<2 { #expect(try await handlers.run(on: site.page, site: site).elements.allSatisfy { $0.handled == nil }) }
+        #expect(checked.headings == ["Corvanne"] && asked.choices.isEmpty)
+        site.open(Self.options(["Ferrowyn", "Sabran"], legend: "Quillon"))
+        #expect(Self.chosen(try await handlers.run(on: site.page, site: site)) == ["Sabran"])
+        #expect(checked.headings == ["Corvanne", "Quillon"] && asked.choices.map(\.heading) == ["Quillon"])
+        site.open(Self.options(["Email", "Time", "Next"], legend: "Corvanne"))
+        #expect(try await handlers.run(on: site.page, site: site).elements.allSatisfy { $0.handled == nil })
+        #expect(checked.headings == ["Corvanne", "Quillon", "Corvanne"])
+    }
+
     @Test("A link chosen to go on isn't clicked again; where the list has lost it, no other link at its place is marked")
     func links() async throws {
         let asked = Asked(), handlers = try Self.handlers(asked, picking: "Sabran")

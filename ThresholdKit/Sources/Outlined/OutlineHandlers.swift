@@ -370,8 +370,10 @@ public final class OutlineHandlers {
         var sent = false
     }
     /// The groups the agent can read that the offered options' check left to it, by the same
-    /// key, so a page read again isn't checked again.
-    private var leftToAgent: Set<String> = []
+    /// key, each with its question and options as the page wrote them, so a page read again isn't
+    /// checked again and another question at the same place is (review 3, finding 4: a form whose
+    /// steps share one address).
+    private var leftToAgent: [String: Choice] = [:]
     /// The menus left to the agent where the person keeps the pick, once a page: several links in
     /// one group, each of listed words alone, that no record of the site's names. The report counts
     /// them and gives those words, so a choice that only looks like a menu shows.
@@ -815,7 +817,7 @@ public final class OutlineHandlers {
                             put.append((key, item, chosen, true))
                         }
                     }
-                } else if leftToAgent.contains(key) {
+                } else if leftToAgent[key] == Self.asked(item, on: page) {
                     continue
                 } else {
                     var choice = Self.choice(item, on: page)
@@ -868,7 +870,7 @@ public final class OutlineHandlers {
                     let asksTheRest = deciders.listing != nil && deciders.asksTheRest
                     let asksThem = listing == .items || (asksTheRest && (listing != nil || item.options.allSatisfy { page.elements[$0].kind == .option }))
                     if item.readable, checked == nil, !asksThem {
-                        leftToAgent.insert(key)
+                        leftToAgent[key] = Self.asked(item, on: page)
                         if asksTheRest { menusLeft.append(choice.options.map { $0.trimmingCharacters(in: .whitespaces) }) }
                         continue
                     }
@@ -970,18 +972,18 @@ public final class OutlineHandlers {
         }
         guard !goingOn else { return }
         var proven: [(key: String, item: Found)] = []
-        for (key, item) in lone where earlier(key, item, on: page) == nil && !leftToAgent.contains(key) {
+        for (key, item) in lone where earlier(key, item, on: page) == nil && leftToAgent[key] != Self.asked(item, on: page) {
             let index = item.options[0]
             let element = page.elements[index]
             guard let target = element.structure.target, !visited.contains(Self.path(target, on: page)) else { continue }
             let choice = Choice(kind: .choice, options: [element.text], whens: [element.structure.when], heading: Self.heading(above: index, in: page), targets: [target])
-            if case .one(0)? = try await deciders.offered?(choice) { proven.append((key, item)) } else { leftToAgent.insert(key) }
+            if case .one(0)? = try await deciders.offered?(choice) { proven.append((key, item)) } else { leftToAgent[key] = Self.asked(item, on: page) }
         }
         if proven.count == 1 {
             decide(proven[0].key, proven[0].item, Pick(index: 0, by: .code, rule: .holds), on: page)
             log(proven[0].item, by: .code, rule: .holds, .draft)
         } else {
-            for (key, _) in proven { leftToAgent.insert(key) }
+            for (key, item) in proven { leftToAgent[key] = Self.asked(item, on: page) }
         }
         for (key, item) in lone where decided[key] != nil { marks[item.options[0]] = .chosenByThreshold }
     }
