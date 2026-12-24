@@ -565,6 +565,35 @@ struct SaidTests {
         ])
     }
 
+    @Test("What the words refuse is refused in every form: an hour, noon, so many packs; and a number that a comma joins, that's somebody's age or that's a time is no other value")
+    func refusedInEveryForm() {
+        Self.check([
+            (.duration, .equal, "90", "90 minutes instead of an hour"), (.duration, .equal, "60", "an hour rather than half an hour"), (.quantity, .equal, "10 days", "ten days rather than a week"),
+            (.clock, .equal, "13:00", "not at noon but at one"),
+        ], [
+            (.duration, .equal, "60", "90 minutes instead of an hour"), (.duration, .equal, "30", "an hour rather than half an hour"), (.duration, .equal, "30", "not half an hour but a full hour"),
+            (.duration, .equal, "60", "it won't be an hour this time"), (.quantity, .equal, "1 week", "ten days rather than a week"), (.quantity, .equal, "2 weeks", "ten days instead of a fortnight"),
+            (.duration, .equal, "90", "not an hour and a half, two hours"), (.clock, .equal, "12:00", "not at noon but at one"), (.clock, .equal, "12:00", "one o'clock instead of noon"),
+            (.clock, .equal, "00:00", "11 pm rather than midnight"), (.clock, .equal, "18:30", "not at half past six but at seven"), (.clock, .equal, "06:30", "not at half past six but at seven"),
+            (.clock, .equal, "19:15", "a quarter to eight instead of a quarter past seven"), (.duration, .equal, "120", "a table for 6,2 hours"), (.duration, .equal, "360", "a table for 6,2 hours"),
+            (.quantity, .equal, "10 mm", "8,10 mm drill bits"), (.quantity, .equal, "2 kg", "1,2 kg of flour"), (.quantity, .equal, "5 km", "a 2,5 km walk"), (.duration, .equal, "300", "2,5 hours"),
+            (.money, .equal, "10.00 GBP", "£8,10 each"), (.clock, .equal, "20:00", "at 7,8 pm"), (.count, .equal, "7", "my girl turns 7 on Friday"), (.count, .equal, "40", "she's turning 40 in May"),
+            (.count, .equal, "6", "Ida is turning 6 on Saturday"), (.count, .equal, "18", "he turned 18 last week"), (.count, .equal, "7", "dinner at 7 pm"), (.count, .equal, "7", "dinner 7 pm"),
+            (.count, .equal, "24", "on 24 December"), (.count, .equal, "17", "on the 17th"), (.count, .equal, "10", "10 May, please"), (.count, .equal, "5", "from 5 to 6 pm"), (.count, .equal, "6", "from 5 to 6 pm"),
+            (.count, .equal, "30", "at 7:30"), (.count, .equal, "7", "at 7:30"), (.count, .equal, "9", "9 o'clock for the boiler"), (.count, .equal, "19", "19:00 to 21:00"), (.count, .equal, "21", "19:00 to 21:00"),
+        ])
+        func kept(_ label: String, _ value: String, _ ask: String) -> Bool { !Grounding.ground([WrittenFact(label: label, relation: .equal, type: .count, value: value)], ask: ask, notes: [], today: Self.today).kept.isEmpty }
+        for (label, value, ask) in [("Eggs", "40", "40 loose eggs rather than three boxes of a dozen eggs"), ("Candles", "24", "2 packs of 12 candles"), ("Age", "7", "my girl turns 7 on Friday"), ("Age", "40", "she's turning 40 in May"),
+                                    ("Seats", "2", "two seats on the 8 am train")] {
+            #expect(kept(label, value, ask), "\(label) \(value) in \(ask)")
+        }
+        for (label, value, ask) in [("Cans", "24", "not 2 boxes of 12 cans, just the one box"), ("Eggs", "36", "instead of 3 boxes of 12 eggs, 5 loose ones"), ("Eggs", "36", "40 loose eggs rather than three boxes of a dozen eggs"),
+                                    ("Candles", "24", "don't send 2 packs of 12 candles"), ("Boxes", "2", "not 2 boxes of 12 cans, just the one box"), ("Guests", "7", "my girl turns 7 on Friday"), ("Candles", "6", "a cake for Ida, turning 6"),
+                                    ("Tables", "7", "a 7 pm table"), ("Trains", "8", "the 8 am train"), ("Seats", "8", "two seats on the 8 am train"), ("Slots", "3", "3 pm Friday")] {
+            #expect(!kept(label, value, ask), "\(label) \(value) in \(ask)")
+        }
+    }
+
     @Test("Words that give no one number say no value")
     func noOne() {
         Self.check([
