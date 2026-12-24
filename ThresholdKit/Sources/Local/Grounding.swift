@@ -387,6 +387,8 @@ public enum Grounding {
     static func besideATime(_ clock: (hour: Int, minute: Int), _ relation: WrittenFact.Relation, in said: Said, counted: Set<Int> = []) -> Bool {
         guard relation == .atMost || relation == .atLeast else { return false }
         let minute = clock.hour * 60 + clock.minute + (relation == .atMost ? 1 : -1)
+        // "Before midnight", by its name alone: 23:59.
+        if minute == 24 * 60 { return said.clocks.contains([0]) }
         return (0..<24 * 60).contains(minute) && time((minute / 60, minute % 60), in: said, counted: counted)
     }
 
@@ -420,7 +422,7 @@ public enum Grounding {
         return (0..<24 * 60).map { Grounding.words(format.string(from: Date(timeIntervalSince1970: TimeInterval($0 * 60)))).last ?? "" }
     }()
 
-    /// A day that the words beside it move is found whole (`Said`), and every other value in what's left.
+    /// A value that takes several words to say is found whole (`Said`), and every other in what's left.
     static func found(_ type: WrittenFact.ValueType, _ value: String, in said: Said, label: String, counted: Set<Int> = []) -> Bool {
         let haystack = said.folded
         switch type {
@@ -429,28 +431,31 @@ public enum Grounding {
             let words = Set(words(haystack))
             return Self.words(value).allSatisfy { has($0, in: haystack) || !words.isDisjoint(with: oneOrMany($0)) }
         case .count:
-            return Int(value).map { integer($0, in: said.rest) } ?? false
+            return Int(value).map { integer($0, in: said.rest) || said.isAmount(Decimal($0)) } ?? false
         case .number:
-            return number(value).map { amount($0, in: said.rest) } ?? false
+            return number(value).map { number in amount(number, in: said.rest) || said.isAmount(number) || said.measures.contains { $0.isCounted && $0.amount == number } } ?? false
         case .quantity:
             let parts = value.split(separator: " ", maxSplits: 1)
             guard parts.count == 2, let amount = number(String(parts[0])) else { return false }
             // The unit as written, or one and many of it ("a three-month break" for "3 months").
             let written = Self.folded(String(parts[1]))
             let units = [written, written.hasSuffix("s") ? String(written.dropLast()) : written + "s"]
-            return Self.amount(amount, in: said.rest) && units.contains { unit in
+            if let unit = Said.Unit.named(written), said.measures.contains(where: { $0.isAlso(amount, unit) }) { return true }
+            return (Self.amount(amount, in: said.rest) || said.isAmount(amount)) && units.contains { unit in
                 haystack.range(of: #"(?<![\p{L}])"# + NSRegularExpression.escapedPattern(for: unit) + #"(?![\p{L}])"#, options: .regularExpression) != nil
             }
         case .money:
             let parts = value.split(separator: " ").map(String.init)
             guard parts.count == 2, let sum = number(parts[0]) else { return false }
-            return amount(sum, in: said.rest) && !otherSign(sum, currency: parts[1], in: said.rest)
+            if amount(sum, in: said.rest) { return !otherSign(sum, currency: parts[1], in: said.rest) }
+            // "£2 million", and "half a million pounds", whose word is a weight's too.
+            return said.amounts.contains { $0.value == sum && ($0.sign.map(symbol(parts[1]).contains) ?? true) } || said.measures.contains { $0.amount == sum && $0.unit == .named("pound") }
         case .date:
             return date(value).map { day($0, in: said) } ?? false
         case .clock:
             return clock(value).map { time($0, in: said, counted: counted) } ?? false
         case .window:
-            if isNamed(value, in: said) { return true }
+            if isNamed(value, in: said) || spans(value, in: said) { return true }
             return value.components(separatedBy: " to ").allSatisfy { end in
                 let parts = end.split(separator: " ").map(String.init)
                 return parts.count == 2 ? found(.date, parts[0], in: said, label: label) && found(.clock, parts[1], in: said, label: label, counted: counted)
@@ -458,7 +463,8 @@ public enum Grounding {
             }
         case .duration:
             guard let minutes = Int(value) else { return false }
-            return integer(minutes, in: said.rest) || (minutes % 60 == 0 && integer(minutes / 60, in: said.rest))
+            let unit = Said.Unit(kind: .time, size: 60)
+            return said.measures.contains { $0.isAlso(Decimal(minutes), unit) } || integer(minutes, in: said.rest) || (minutes % 60 == 0 && integer(minutes / 60, in: said.rest))
                 || (minutes % 30 == 0 && amount(Decimal(minutes) / 60, in: said.rest))
         case .yesNo:
             // A yes or no has no words of its own: what it's about is found by the label's.
@@ -535,11 +541,7 @@ public enum Grounding {
     /// Whether `text` writes the amount only beside another currency's sign: "£50" is no 50 US dollars.
     /// The currency's own sign is its formatter's ("$" stands in "CA$" too); beside no sign, any will do.
     static func otherSign(_ value: Decimal, currency: String, in text: String) -> Bool {
-        let format = NumberFormatter()
-        format.locale = Locale(identifier: "en_US")
-        format.numberStyle = .currency
-        format.currencyCode = currency
-        let own = format.currencySymbol ?? currency, locale = Locale(identifier: "en_US")
+        let own = symbol(currency), locale = Locale(identifier: "en_US")
         let signs = forms(value).flatMap { [$0, grouped($0, locale: locale)] }.flatMap { form -> [String] in
             let pattern = #"(\p{Sc}?)\s?(?<![\p{N}.,:])"# + NSRegularExpression.escapedPattern(for: form) + #"(?![\p{N}]|[.,:][\p{N}])\s?(\p{Sc}?)"#
             guard let expression = try? NSRegularExpression(pattern: pattern) else { return [] }
@@ -548,6 +550,15 @@ public enum Grounding {
             }
         }
         return !signs.isEmpty && signs.allSatisfy { !$0.isEmpty && !own.contains($0) }
+    }
+
+    /// The sign the formatter writes a currency with.
+    static func symbol(_ currency: String) -> String {
+        let format = NumberFormatter()
+        format.locale = Locale(identifier: "en_US")
+        format.numberStyle = .currency
+        format.currencyCode = currency
+        return format.currencySymbol ?? currency
     }
 
     /// Digits standing alone, plain or in the locale's own groups ("1350", "1,350"): not inside a
@@ -583,11 +594,26 @@ public enum Grounding {
         return dayParts[minute...].prefix { $0 == dayParts[minute] }.count <= 60 ? dayParts[minute] : nil
     }
 
-    /// A clock time: "13:30", "1:30", "1.30" for one with minutes; for one on the hour, its hour on either clock as digits ("13", "1", "1pm", "13:00") or in
+    /// Whether a window of clock times starts at a time the words say and runs for the length beside it:
+    /// "from 2 pm for two and a half hours".
+    static func spans(_ value: String, in said: Said) -> Bool {
+        let ends = value.components(separatedBy: " to ").map { $0.split(separator: " ").map(String.init) }
+        guard ends.count == 2, ends[0].count == ends[1].count, let from = ends[0].last.flatMap(clock), let to = ends[1].last.flatMap(clock) else { return false }
+        var minutes = (to.hour - from.hour) * 60 + to.minute - from.minute
+        if ends[0].count == 2 {
+            guard let first = date(ends[0][0]), let start = said.calendar.date(from: first), let end = date(ends[1][0]).flatMap(said.calendar.date(from:)), day(first, in: said) else { return false }
+            minutes += (said.calendar.dateComponents([.day], from: start, to: end).day ?? 0) * 24 * 60
+        } else if minutes <= 0 { minutes += 24 * 60 }
+        return said.spans.contains { $0.from.contains(from.hour * 60 + from.minute) && $0.minutes == minutes }
+    }
+
+    /// A clock time: as several words say it ("half past ten"); "13:30", "1:30", "1.30" for one with
+    /// minutes; for one on the hour, its hour on either clock as digits ("13", "1", "1pm", "13:00") or in
     /// words ("one"), where that number says an hour; by its name (`called`). One that counts something,
     /// by the noun beside it or by another fact that is that number, says none: "a 7 pm table for 6".
     static func time(_ clock: (hour: Int, minute: Int), in said: Said, counted: Set<Int> = []) -> Bool {
         let minute = clock.hour * 60 + clock.minute
+        if said.clocks.contains(where: { $0.contains(minute) }) { return true }
         if let name = called(minute), has(name, in: said.rest) { return true }
         let hours = Set([clock.hour, clock.hour % 12 == 0 ? 12 : clock.hour % 12])
         if clock.minute != 0 {

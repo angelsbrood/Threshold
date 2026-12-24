@@ -1,23 +1,42 @@
 import Foundation
 import NaturalLanguage
 
-/// What a text says in several words that mean one thing together, read whole and exactly (milestone 9,
-/// D): a day that the words beside it move ("a week on Saturday"). `rest` is the text without them, so
-/// that no part of one is found as a value of its own: "a week on Saturday" isn't this Saturday. What
-/// the words only come near to ("around a week on Saturday") has no value, and neither has its part.
+/// What a text says in several words that mean one thing together, each read whole and exactly
+/// (milestone 9, D): a number or a measure with a fraction ("two and a half", "a metre and a quarter",
+/// "two dozen"), a length of time ("an hour and ten", "a fortnight"), a clock time ("half past ten")
+/// and a day that the words beside it move ("a week on Saturday"). The longest reading wins, and
+/// `rest` is the text without them, so that no part of one is found as a value of its own: "a week on
+/// Saturday" isn't this Saturday, nor "two and a half" two. What the words only come near to
+/// ("around half past ten") has no value, and neither has its part.
 ///
 /// Whole numbers, days, months, parts of the day and units are read by Foundation's formatters. The
 /// words here are the few they don't read, a small fixed part of the language like the number words:
 /// never a topic's, a trade's or a kind of site's.
 struct Said {
     let folded: String, today: Date, calendar: Calendar
+    /// Numbers of no unit, with their fraction or their dozens, 2.5, 24, 500000, and the currency's sign before one.
+    private(set) var amounts: [(value: Decimal, sign: String?)] = []
+    private(set) var measures: [Measure] = []
+    /// Clock times as minutes into the day, on both halves of it where the words leave it open.
+    private(set) var clocks: [Set<Int>] = []
+    /// A start and a length, as "from 2 pm for two and a half hours": the start's minutes, and how many follow.
+    private(set) var spans: [(from: Set<Int>, minutes: Int)] = []
     private(set) var days: [Date] = []
     /// The numbers that may be an hour, none with a noun of its own; `isTimed` when it's said as one: "7 pm", "at 7".
     private(set) var hours: [(hour: Int, isTimed: Bool)] = []
     /// How often each whole number outside `rest`'s marks is said.
     private(set) var numbers: [Int: Int] = [:]
-    /// The folded text with a mark in place of every such phrase.
+    /// The folded text with a mark in place of everything read above that is more than a number and its unit.
     private(set) var rest: String
+
+    struct Measure: Equatable {
+        var amount: Decimal
+        var unit: Unit
+        /// Whether the words say `amount` itself: "an hour and ten" says no 4,200 seconds.
+        var isCounted = true
+        /// Whether this is `amount` of `unit`, exactly: half a kilo is 500 g.
+        func isAlso(_ amount: Decimal, _ unit: Unit) -> Bool { self.unit.kind == unit.kind && self.amount * self.unit.size == amount * unit.size }
+    }
 
     /// A unit by what it measures and its size beside the others that measure the same.
     struct Unit: Equatable {
@@ -26,21 +45,43 @@ struct Said {
         var size: Decimal
     }
 
+    func isAmount(_ amount: Decimal) -> Bool { amounts.contains { $0.value == amount } }
+
     init(_ text: String, today: Date, calendar: Calendar) {
         let text = Grounding.folded(text)
         (folded, rest, self.today, self.calendar) = (text, text, today, calendar)
         let reader = Reader(text, today: today, calendar: calendar)
         var marked: [Range<String.Index>] = [], at = 0
+        var lengths: [(from: Int, to: Int, minutes: Int)] = [], starts: [(from: Int, to: Int, minutes: Set<Int>)] = []
         while at < reader.tokens.count {
-            guard let read = reader.day(at) else {
-                if let whole = reader.whole(at).flatMap({ Int(exactly: NSDecimalNumber(decimal: $0.value)) }) { numbers[whole, default: 0] += 1 }
+            let read = [reader.day(at), reader.clock(at), reader.amount(at)].compactMap(\.self).max { $0.next < $1.next }
+            if read?.isWhole != true, let whole = reader.whole(at).flatMap({ Int(exactly: NSDecimalNumber(decimal: $0.value)) }) { numbers[whole, default: 0] += 1 }
+            guard let read else {
                 if let hour = reader.onTheHour(at) { hours.append(hour) }
-                at = reader.whole(at)?.next ?? at + 1
+                if let start = reader.start(at) { starts.append((at, start.next, start.minutes)); at = start.next } else { at = reader.whole(at)?.next ?? at + 1 }
                 continue
             }
-            if !reader.isNear(at, read.next), case .days(let days) = read.value { self.days += days }
-            marked.append(reader.tokens[at].range.lowerBound..<reader.tokens[read.next - 1].range.upperBound)
+            let exact = !reader.isNear(at, read.next)
+            if exact {
+                switch read.value {
+                case .amount(let amount): amounts.append((amount, reader.sign(at - 1)))
+                case .measure(let measure):
+                    measures.append(measure)
+                    if measure.unit.kind == .time, let minutes = Int(exactly: NSDecimalNumber(decimal: measure.amount * measure.unit.size / 60)) { lengths.append((at, read.next, minutes)) }
+                case .clock(let minutes):
+                    clocks.append(minutes)
+                    if reader.isStart(at) { starts.append((at, reader.afterHalfOfDay(read.next), minutes)) }
+                case .days(let days): self.days += days
+                }
+            }
+            if read.isWhole { marked.append(reader.tokens[at].range.lowerBound..<reader.tokens[read.next - 1].range.upperBound) }
             at = read.next
+        }
+        for length in lengths {
+            // "From 2 pm for two hours", or "for two hours from 2 pm": nothing but a day between them.
+            for start in starts where reader.follows(start.to, "for", length.from) || (reader.word(length.from - 1) == "for" && (reader.follows(length.to, "from", start.from) || reader.follows(length.to, "at", start.from))) {
+                spans.append((start.minutes, length.minutes))
+            }
         }
         for range in marked.reversed() { rest.replaceSubrange(range, with: "•") }
     }
@@ -59,12 +100,13 @@ final class Reader {
         var isWord: Bool { number == nil && text.first?.isLetter == true }
     }
 
-    enum Value { case days([Date]) }
+    enum Value { case amount(Decimal), measure(Said.Measure), clock(Set<Int>), days([Date]) }
 
-    /// What's read from a token on, and the token after it.
+    /// What's read from a token on, and the token after it; `isWhole` when it's more than a number and a unit.
     struct Phrase {
         var value: Value
         var next: Int
+        var isWhole = true
     }
 
     let text: String, tokens: [Token], today: Date, calendar: Calendar
@@ -160,7 +202,116 @@ final class Reader {
         return scales
     }()
 
-    // MARK: - Units
+    /// A fraction in digits with a unit, or a whole number and one: "1/2 hour", "1 1/2 miles". "3/4 weeks" may be three or four.
+    private func slashed(_ index: Int) -> (value: Decimal, next: Int)? {
+        guard let first = tokens[index].number, Grounding.isWhole(first), tokens.count > index + 1 else { return nil }
+        let at = tokens[index + 1].number != nil && tokens[index + 1].gap == .space ? index + 1 : index
+        guard tokens.count > at + 3, tokens[at + 1].text == "/", let over = tokens[at].number, let under = tokens[at + 2].number, over > 0, over < under, [2, 4, 8].contains(under) else { return nil }
+        let isOf = next(at + 3) == "of", from = isOf ? at + 4 : at + 3
+        guard let unit = unit(isOne(word(from)) ? from + 1 : from), at != index || !tokens[unit.next - 1].text.hasSuffix("s") else { return nil }
+        return ((at == index ? 0 : first) + over / under, isOf || isOne(word(from)) ? unit.next - 1 : at + 3)
+    }
+
+    /// A half or some quarters: "half", "a half", "a quarter", "three quarters", "three-quarter".
+    private func fraction(_ index: Int) -> (value: Decimal, next: Int, isCounted: Bool)? {
+        if next(index) == "half" { return (Decimal(string: "0.5")!, index + 1, false) }
+        if next(index) == "quarter" { return (Decimal(string: "0.25")!, index + 1, false) }
+        guard tokens.indices.contains(index), tokens[index].gap != .other else { return nil }
+        let (count, after) = isOne(word(index)) ? (1, index + 1) : whole(index) ?? (0, index)
+        if count == 1, next(after) == "half" { return (Decimal(string: "0.5")!, after + 1, true) }
+        if (1...3).contains(count), next(after) == "quarter" || next(after) == "quarters" { return (count / 4, after + 1, true) }
+        return nil
+    }
+
+    // MARK: - Amounts and measures
+
+    func amount(_ index: Int) -> Phrase? {
+        guard tokens.indices.contains(index) else { return nil }
+        if let part = slashed(index) { return measured(part.value, part.next, isWhole: true) }
+        if let sum = sum(index) { return sum }
+        // "Half an hour", "half a dozen", "three-quarters of an hour", "a half-hour".
+        if let part = fraction(index) {
+            var at = part.next
+            if next(at) == "of" { at += 1 }
+            if isOne(next(at)) { at += 1 }
+            if let scale = next(at).flatMap(Self.scale) { return measured(part.value * scale, at + 1, isWhole: true) }
+            if let unit = unit(at) { return Phrase(value: .measure(.init(amount: part.value, unit: unit.unit)), next: unit.next) }
+        }
+        // "An hour", "a dozen": one of what follows, unless it's how often ("twice a week", "£15 an hour").
+        let one = isOne(word(index)), start = one && whole(index) == nil || word(index) == "a" ? (value: Decimal(1), next: index + 1) : whole(index)
+        guard let start = whole(index) ?? start else {
+            // "Hour-long", and "the hour-and-a-half one".
+            guard let unit = unit(index) else { return nil }
+            if next(unit.next) == "long", tokens[unit.next].gap == .hyphen { return Phrase(value: .measure(.init(amount: 1, unit: unit.unit)), next: unit.next, isWhole: false) }
+            guard let part = half(unit.next) else { return nil }
+            return Phrase(value: .measure(.init(amount: 1 + part.value, unit: unit.unit)), next: part.next)
+        }
+        let article = word(index) != "one" && one && whole(index) == nil
+        if article, isRate(index) { return nil }
+        // "Two and a half", "two and three-quarter hours", "two and a half thousand".
+        if !article, next(start.next) == "and", let part = fraction(start.next + 1) {
+            let ends = part.next, joins = tokens.indices.contains(ends) && tokens[ends].gap == .hyphen && tokens[start.next].gap != .hyphen
+            if !joins, part.isCounted || unit(ends) != nil {
+                if let scale = next(ends).flatMap(Self.scale) { return measured((start.value + part.value) * scale, ends + 1, isWhole: true) }
+                return measured(start.value + part.value, ends, isWhole: true)
+            }
+        }
+        // "Two dozen", "2.5 million", "a dozen and a half".
+        if let scale = next(start.next).flatMap(Self.scale) {
+            let part = half(start.next + 1)
+            return measured((start.value + (part?.value ?? 0)) * scale, part?.next ?? start.next + 1, isWhole: true)
+        }
+        let isMixed = !article && (word(index) == "a" || !Grounding.isWhole(start.value) && !tokens[index].text.contains("."))
+        guard let unit = unit(start.next) else { return isMixed ? Phrase(value: .amount(start.value), next: start.next) : nil }
+        // "An hour and a half", "two metres and a quarter".
+        if let part = half(unit.next) { return Phrase(value: .measure(.init(amount: start.value + part.value, unit: unit.unit)), next: part.next) }
+        // "An hour and forty minutes", "2 hours 10", "a year and three months".
+        if let more = smaller(unit.next, than: unit.unit) {
+            return Phrase(value: .measure(.init(amount: start.value * unit.unit.size + more.amount, unit: .init(kind: unit.unit.kind, size: 1), isCounted: false)), next: more.next)
+        }
+        return Phrase(value: .measure(.init(amount: start.value, unit: unit.unit)), next: unit.next, isWhole: isMixed)
+    }
+
+    /// Money said in two parts, in its hundredths or in thousands: "two pounds fifty", "50p", "£1.5k", "£2m".
+    private func sum(_ index: Int) -> Phrase? {
+        guard let start = whole(index), let after = next(start.next) else { return nil }
+        let isWritten = tokens[start.next].gap == .none
+        if sign(index - 1) != nil, isWritten, let scale: Decimal = ["k": 1000, "m": 1_000_000][after] { return Phrase(value: .amount(start.value * scale), next: start.next + 1) }
+        if start.value < 100, (after == "p" && isWritten) || ["pence", "penny", "cent", "cents"].contains(after) { return Phrase(value: .amount(start.value / 100), next: start.next + 1) }
+        guard Said.currencies.contains(after), let part = tokens.indices.contains(start.next + 1) && tokens[start.next + 1].gap == .space ? whole(start.next + 1) : nil,
+              (10..<100).contains(part.value), Grounding.isWhole(part.value), Grounding.isWhole(start.value), !isCounting(part.next), !isTimed(part.next) else { return nil }
+        return Phrase(value: .amount(start.value + part.value / 100), next: part.next)
+    }
+
+    private func measured(_ amount: Decimal, _ index: Int, isWhole: Bool) -> Phrase {
+        if let unit = unit(index) { return Phrase(value: .measure(.init(amount: amount, unit: unit.unit)), next: unit.next, isWhole: isWhole) }
+        return Phrase(value: .amount(amount), next: index, isWhole: isWhole)
+    }
+
+    /// "And a half" from `index` on, and not the start of something else: "and a half-price ticket".
+    private func half(_ index: Int) -> (value: Decimal, next: Int)? {
+        guard next(index) == "and", let part = fraction(index + 1), tokens.indices.contains(part.next) ? tokens[part.next].gap != .hyphen || tokens[index].gap == .hyphen : true else { return nil }
+        if !part.isCounted, isNoun(part.next) { return nil }
+        // "Two hours and a quarter of a mile" is no two and a quarter; "a pound and a half of mince" is one and a half.
+        let whose = isOne(next(part.next + 1)) ? part.next + 2 : part.next + 1
+        return next(part.next) == "of" && unit(whose) != nil ? nil : (part.value, part.next)
+    }
+
+    /// What's said in a smaller unit after `unit`'s, with or without "and", in the size of one of its kind: "two
+    /// pounds four ounces". A bare number is minutes after hours, inches after feet and hundredths after a metre:
+    /// "an hour and ten", "six foot two", "one metre twenty".
+    private func smaller(_ index: Int, than unit: Said.Unit) -> (amount: Decimal, next: Int)? {
+        guard let count = whole(next(index) == "and" ? index + 1 : index), tokens[count.next - 1].gap != .other,
+              tokens[next(index) == "and" ? index + 1 : index].gap != .other else { return nil }
+        if let part = self.unit(count.next, after: unit) {
+            guard part.unit.kind == unit.kind, part.unit.size < unit.size, count.value * part.unit.size < unit.size else { return nil }
+            return (count.value * part.unit.size, part.next)
+        }
+        let isAfterAnd = next(index) == "and"
+        guard Grounding.isWhole(count.value), !isCounting(count.next), !isTimed(count.next), let (few, size): (ClosedRange<Decimal>, Decimal) = unit == .named("hour") ? (1...59, 60)
+            : unit == .named("foot") && !isAfterAnd ? (1...11, unit.size / 12) : unit == .named("metre") && !isAfterAnd ? (10...99, unit.size / 100) : nil, few.contains(count.value) else { return nil }
+        return (count.value * size, count.next)
+    }
 
     /// Whether "a" at `index` says how often or for how much: right after a number or a number of something
     /// ("three lessons a week"), or as `isRepeated` has it.
@@ -180,18 +331,65 @@ final class Reader {
     /// Whether the words around a phrase only come near it.
     func isNear(_ index: Int, _ end: Int) -> Bool {
         if index > 0, tokens[index].gap != .other, let before = word(index - 1), ["about", "around", "roughly", "approximately", "nearly", "almost"].contains(before) { return true }
-        // "A week or so", and "a week or two".
+        // "An hour or so", and "an hour or two".
         return (next(end) == "or" && (next(end + 1) == "so" || (["a", "an"].contains(word(index)) && whole(end + 1) != nil))) || next(end) == "ish"
     }
 
     /// A unit's name at `index`, as the measurement and calendar formatters write it, of one word or two.
-    private func unit(_ index: Int) -> (unit: Said.Unit, next: Int)? {
+    private func unit(_ index: Int, after larger: Said.Unit? = nil) -> (unit: Said.Unit, next: Int)? {
         guard let word = next(index) else { return nil }
+        if larger?.size == 3600, word == "m" { return (Said.Unit(kind: .time, size: 60), index + 1) }
         if let second = next(index + 1), let unit = Said.Unit.named(word + " " + second) { return (unit, index + 2) }
         return Said.Unit.named(word.hasSuffix("s'") ? String(word.dropLast()) : word).map { ($0, index + 1) }
     }
 
     // MARK: - Clock times
+
+    func clock(_ index: Int) -> Phrase? {
+        if let minute = word(index).flatMap({ Self.named[$0] }) { return Phrase(value: .clock([minute]), next: index + 1, isWhole: false) }
+        let at = word(index) == "a" ? index + 1 : index
+        if ["half", "quarter"].contains(word(at)), at == index || next(at) != nil {
+            let minutes = word(at) == "half" ? 30 : 15
+            if next(at + 1) == "past" || (minutes == 15 && next(at + 1) == "after"), let hour = hour(at + 2) { return clock(hour, minutes) }
+            if minutes == 15, ["to", "till"].contains(next(at + 1)), let hour = hour(at + 2), !isCounting(hour.next) { return clock(hour, -15) }
+            // "Half ten" is half past it.
+            if minutes == 30, at == index, let hour = hour(at + 1), hour.isNumber, !isCounting(hour.next) { return clock(hour, 30) }
+            return nil
+        }
+        // "Ten past six", "ten minutes to six", "twenty to six"; "ten to six" may as well be from ten until six, and "at ten to six" isn't.
+        guard let count = whole(index), let minutes = Int(exactly: NSDecimalNumber(decimal: count.value)), (1..<60).contains(minutes) else {
+            // "Ten thirty", which the formatter reads as 1,030.
+            guard let both = whole(index), both.next == index + 2 || both.next == index + 3, tokens[index].number == nil, let value = Int(exactly: NSDecimalNumber(decimal: both.value)),
+                  (1...12).contains(value / 100), (10..<60).contains(value % 100), Grounding.words(Grounding.spelled(value / 100)! + " " + Grounding.spelled(value % 100)!) == (index..<both.next).flatMap({ Grounding.words(tokens[$0].text) }),
+                  !isCounting(both.next) else { return nil }
+            return clock((value / 100 * 60, both.next, true), value % 100).map { Phrase(value: $0.value, next: $0.next, isWhole: false) }
+        }
+        let named = ["minute", "minutes", "min", "mins"].contains(next(count.next)), link = named ? count.next + 1 : count.next
+        if next(link) == "past", let hour = hour(link + 1) { return clock(hour, minutes) }
+        let isAt = tokens[index].isWord && [5, 10].contains(minutes) && ["at", "by", "before", "after", "until", "till", "since"].contains(word(index - 1))
+        if next(link) == "to", named || isAt || [20, 25].contains(minutes), let hour = hour(link + 1), !isCounting(hour.next) { return clock(hour, -minutes) }
+        return nil
+    }
+
+    private func clock(_ hour: (minutes: Int, next: Int, isNumber: Bool), _ offset: Int) -> Phrase? {
+        let day = 24 * 60, minute = (hour.minutes + offset + day) % day
+        return Phrase(value: .clock(hour.isNumber ? [minute, (minute + day / 2) % day] : [minute]), next: hour.next)
+    }
+
+    /// An hour of the twelve, in digits or words, or noon or midnight.
+    private func hour(_ index: Int) -> (minutes: Int, next: Int, isNumber: Bool)? {
+        guard let word = next(index) ?? (tokens.indices.contains(index) && tokens[index].gap != .other ? tokens[index].text : nil) else { return nil }
+        if let minute = Self.named[word] { return (minute, index + 1, false) }
+        guard let hour = whole(index), (1...12).contains(hour.value), let value = Int(exactly: NSDecimalNumber(decimal: hour.value)) else { return nil }
+        return (value % 12 * 60, hour.next, true)
+    }
+
+    /// The times with a name of their own: noon, by the formatter's day periods, midday and midnight.
+    private static let named: [String: Int] = {
+        var named = ["midday": 12 * 60, "midnight": 0]
+        for minute in 0..<24 * 60 { if let name = Grounding.called(minute) { named[name] = minute } }
+        return named
+    }()
 
     /// Whether the token at `index` puts a clock time before it: "pm", "o'clock".
     private func isTimed(_ index: Int) -> Bool { afterHalfOfDay(index) != index || next(index) == "o'clock" }
@@ -227,6 +425,36 @@ final class Reader {
 
     /// Whether the number before `index` counts what's there, a noun, a unit or letters written onto it, and is no hour.
     private func isCounting(_ index: Int) -> Bool { !isTimed(index) && (isNoun(index) || unit(index) != nil || (word(index) != nil && tokens[index].gap == .none)) }
+
+    /// Whether a clock time at `index` may be where a length starts, and not the end of one or a limit.
+    func isStart(_ index: Int) -> Bool {
+        guard index > 0 else { return true }
+        return tokens[index].gap != .hyphen && !["–", "—"].contains(tokens[index - 1].text) && !["to", "until", "till", "by", "before", "after", "and", "or", "about", "around"].contains(word(index - 1))
+    }
+
+    /// A clock time in digits or a word that a length may follow: "2 pm", "14:00", "from 2".
+    func start(_ index: Int) -> (minutes: Set<Int>, next: Int)? {
+        guard tokens.indices.contains(index), isStart(index) else { return nil }
+        func open(_ minute: Int) -> Set<Int> { [minute % 720, minute % 720 + 720, minute] }
+        let parts = tokens[index].text.split(whereSeparator: { $0 == ":" || $0 == "." }).compactMap { Int($0) }
+        let isAfterLink = index > 0 && ["from", "at"].contains(word(index - 1))
+        if parts.count == 2, tokens[index].text.contains(":") || isAfterLink || afterHalfOfDay(index + 1) != index + 1, parts[0] < 24, parts[1] < 60 {
+            return (open(parts[0] * 60 + parts[1]), afterHalfOfDay(index + 1))
+        }
+        guard let hour = whole(index), (0..<24).contains(hour.value), let value = Int(exactly: NSDecimalNumber(decimal: hour.value)) else { return nil }
+        if isTimed(hour.next) { return (open(value * 60), next(hour.next) == "o'clock" ? hour.next + 1 : afterHalfOfDay(hour.next)) }
+        guard isAfterLink, !isCounting(hour.next) else { return nil }
+        return (open(value * 60), hour.next)
+    }
+
+    /// Whether `link` stands before `end`, with nothing between it and `index` but the words of a day.
+    func follows(_ index: Int, _ link: String, _ end: Int) -> Bool {
+        guard index < end, word(end - 1) == link else { return false }
+        return (index..<end - 1).allSatisfy { at in
+            let text = tokens[at].text
+            return text == "," || ["on", "the", "of", "this", "next", "th", "st", "nd", "rd"].contains(text) || tokens[at].number.map { (1...31).contains($0) } == true || isDay(at) || month(at) != nil
+        }
+    }
 
     // MARK: - Days
 
@@ -336,6 +564,14 @@ final class Reader {
         return Dictionary(uniqueKeysWithValues: tokens.indices.filter { tokens[$0].isWord }.compactMap { index in
             tagger.tag(at: tokens[index].range.lowerBound, unit: .word, scheme: .lexicalClass).0.map { (index, $0) }
         })
+    }()
+}
+
+extension Said {
+    /// What the system calls the world's currencies in the language, by the last word, as one or as many: "pound", "dollars", "euros".
+    static let currencies: Set<String> = {
+        let locale = Locale(identifier: "en_US")
+        return Set(Locale.commonISOCurrencyCodes.compactMap { locale.localizedString(forCurrencyCode: $0).flatMap { Grounding.words(Grounding.folded($0)).last } }.flatMap { [$0, $0 + "s"] })
     }()
 }
 

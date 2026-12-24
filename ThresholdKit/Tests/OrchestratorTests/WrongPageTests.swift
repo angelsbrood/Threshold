@@ -192,6 +192,21 @@ struct WrongPageTests {
               written: [fact("Day", .equal, .date, "2026-12-29"), fact("Guests", .equal, .count, "6"), fact("Time", .equal, .clock, "19:00")],
               about: ["Day": "When", "Guests": "Party", "Time": "When"],
               pages: [Page(held: [("Party", .count(6)), ("When", time("2026-12-29 19:00"))], right: true), Page(held: [("Party", .count(6)), ("When", time("2026-12-29 18:00"))], right: false)]),
+        // A length or a measure said with a fraction, written without it.
+        Plant(name: "two and a half hours, written as two", ask: "Book a court on Tuesday from 2 pm for two and a half hours",
+              written: [fact("Day", .equal, .date, "2026-12-29"), fact("Start", .equal, .clock, "14:00"), fact("Length", .equal, .duration, "120")],
+              about: ["Day": "When", "Start": "When", "Length": "When"],
+              pages: [Page(held: [("When", window("2026-12-29 14:00", "2026-12-29 16:00"))], right: false)]),
+        Plant(name: "two and a half hours", ask: "Book a court on Tuesday from 2 pm for two and a half hours",
+              written: [fact("Day", .equal, .date, "2026-12-29"), fact("Start", .equal, .clock, "14:00"), fact("Length", .equal, .duration, "150")],
+              about: ["Day": "When", "Start": "When", "Length": "When"],
+              pages: [Page(held: [("When", window("2026-12-29 14:00", "2026-12-29 16:30"))], right: true), Page(held: [("When", window("2026-12-29 14:00", "2026-12-29 16:00"))], right: false)]),
+        Plant(name: "two and a half metres, written as two", ask: "Order two and a half metres of the blue rope",
+              written: [fact("Length", .equal, .quantity, "2 metres")], about: ["Length": "Cut to"],
+              pages: [Page(held: [("Cut to", .quantity(2, unit: "metres"))], right: false)]),
+        Plant(name: "a metre and a quarter", ask: "Order a metre and a quarter of the blue rope",
+              written: [fact("Length", .equal, .quantity, "1.25 metres")], about: ["Length": "Cut to"],
+              pages: [Page(held: [("Cut to", .quantity(125, unit: "cm"))], right: true), Page(held: [("Cut to", .quantity(1, unit: "metres"))], right: false)]),
     ]
 
     /// Pairs each decided label with the held one the plant says it's about, but for `missed`, which
