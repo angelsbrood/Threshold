@@ -585,6 +585,7 @@ enum AuthSim {
             if review.stage == .ended(.sent) { await shot("sent", say: say) }
             check(review.stage == .ended(.sent) && review.prompts == 1,
                   "Approve signed and sent the values within the Face ID's \(Int(ReleaseWindow.reuse)) seconds, with \(review.prompts) Face ID in all")
+            check(review.asked?.contains(review.host) == true, "Face ID's reason names the site by its address")
             let cleared = await wait(seconds: 20, for: { link.cleared?.request == review.id ? link.cleared : nil })
             check(cleared != nil, "the Mac checked the release and cleared it\(cleared.map { " after \($0.heldMilliseconds) ms" } ?? "")")
         case .send:
@@ -597,6 +598,7 @@ enum AuthSim {
                 check(review.signedInAs != nil, "after Face ID, the sheet knows the account it signed in as")
                 await shot("sent-signIn", say: say)
             }
+            check(review.asked?.contains(review.host) == true, "Face ID's reason names the site by its address")
             let cleared = await wait(seconds: 20, for: { link.cleared?.request == review.id ? link.cleared : nil })
             check(cleared != nil, "the Mac checked the release and cleared it\(cleared.map { " after \($0.heldMilliseconds) ms" } ?? "")")
         case .late:
@@ -615,6 +617,7 @@ enum AuthSim {
             await review.release()
             check(review.stage == .ended(.sent) && review.prompts == 2,
                   "past the \(Int(ReleaseWindow.reuse)) seconds, Send asked for Face ID again (\(review.prompts) in all), then signed and sent")
+            check(review.asked?.contains(review.host) == true, "Face ID's reason names the site by its address")
             let cleared = await wait(seconds: 20, for: { link.cleared?.request == review.id ? link.cleared : nil })
             check(cleared != nil, "the Mac checked the release and cleared it\(cleared.map { " after \($0.heldMilliseconds) ms" } ?? "")")
         case .decline:

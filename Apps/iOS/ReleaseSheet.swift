@@ -71,6 +71,8 @@ final class ReleaseReview: Identifiable {
     @ObservationIgnored private var pending: LAContext?
     /// How many times Face ID has asked for this review, for auth-sim's checks.
     @ObservationIgnored private(set) var prompts = 0
+    /// The reason Face ID last gave for this review, for auth-sim's checks.
+    @ObservationIgnored private(set) var asked: String?
     @ObservationIgnored private let log = Logger(subsystem: "moon.Threshold", category: "release")
 
     init(ask: LinkWire.AuthorizationAsk, link: PhoneLink) {
@@ -177,7 +179,7 @@ final class ReleaseReview: Identifiable {
     private func sendUnseen() async {
         stage = .checking
         do {
-            let context = try await faceID(Self.approving(site))
+            let context = try await faceID(Self.approving(host))
             cover(context)
             stage = .sending
             let values = try link.values(for: ask, context: context)
@@ -224,14 +226,15 @@ final class ReleaseReview: Identifiable {
             }
             uncover()
         }
-        let again = try await faceID(Self.approving(site))
+        let again = try await faceID(Self.approving(host))
         cover(again)
         try await link.release(ask, values: values, context: again)
     }
 
-    /// Face ID's reason when approving, in fixed words that name no kind of task (milestone 9, C2).
-    static func approving(_ site: String) -> String {
-        String(localized: "Approve for \(site)", comment: "Face ID's reason, when approving what the sheet shows. The variable is the site's name.")
+    /// Face ID's reason when approving, in fixed words that name no kind of task (milestone 9, C2),
+    /// and the site by its address: its name is its own claim.
+    static func approving(_ host: String) -> String {
+        String(localized: "Approve for \(host)", comment: "Face ID's reason, when approving what the sheet shows. The variable is the site's address.")
     }
 
     /// Answers no. The context goes first, so nothing more can be read or signed. If the
@@ -286,6 +289,7 @@ final class ReleaseReview: Identifiable {
         context.localizedFallbackTitle = ""
         pending = context
         prompts += 1
+        asked = reason
         defer { if pending === context { pending = nil } }
         try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason)
         return context
@@ -411,8 +415,8 @@ struct ReleaseSheet: View {
     }
 }
 
-/// The sheet's title, the task's words, and how long the ask stays open; or, once the review
-/// has ended, how it ended. The title is C1's: Apple's on-device model's, checked, or the
+/// The sheet's title, the site's address, the task's words, and how long the ask stays open; or,
+/// once the review has ended, how it ended. The title is C1's: Apple's on-device model's, checked, or the
 /// fallback's fixed words (milestone 9, C2).
 private struct ReleaseHeader: View {
     @Environment(\.scenePhase) private var phase
@@ -437,6 +441,8 @@ private struct ReleaseHeader: View {
                                         addresses: [review.host])
                                 .foregroundStyle(.secondary)
                         }
+                        // The words above name the site as it names itself.
+                        SiteAddress(name: nil, host: review.host)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -453,6 +459,7 @@ private struct ReleaseHeader: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityLabel(Text("Writing what this approves", comment: "The release sheet, read aloud, for the moment its words are being written on this iPhone."))
                 }
+                SiteAddress(name: review.ask.commitment.site, host: review.host)
                 if let task {
                     Group {
                         if phase == .active {
@@ -470,6 +477,30 @@ private struct ReleaseHeader: View {
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+/// Where the site is, drawn by code on every ask, with fields or none (milestone 9; decided
+/// 2026-12-09): the name it gives itself, which is only its claim, and its address on a line of
+/// its own under it, so no name can pass for one.
+private struct SiteAddress: View {
+    /// Nil when the site gives none, or the words beside it say it.
+    let name: String?
+    let host: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let name { Text(verbatim: name) }
+            AddressText(host)
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+        // A host alone reads as an identifier, not words.
+        .accessibilityLabel(name.map { Text("\($0), at \(host)", comment: "The release sheet, read aloud, under its title: the site asking. The first variable is the name the site gives itself, the second its address.") }
+            ?? Text("At \(host)", comment: "The release sheet, read aloud, under its title or its ending: the site asking, which gives no name of its own there. The variable is its address."))
+        .accessibilityIdentifier("release.site")
     }
 }
 

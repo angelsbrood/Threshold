@@ -379,6 +379,27 @@ final class TasksUITests: XCTestCase {
         XCTAssertGreaterThan(line.frame.width, app.frame.width * 0.7)
     }
 
+    /// Every ask shows the site's address under its title, drawn by code: beside the name the site
+    /// gives itself, which is only its own claim, and with no field asked for too.
+    func testEveryAskShowsTheSitesAddress() {
+        var app = launch(.linked, fresh: true, extra: household, environment: checkout(at: "http://other.threshold.test", site: "Quillmoor Auctions", action: nil))
+        send("Bid on the walnut desk, checkout", in: app)
+        let site = app.descendants(matching: .any)["release.site"].firstMatch
+        XCTAssert(site.waitForExistence(timeout: 8), "the sheet says where the site is")
+        XCTAssertEqual(site.label, "Quillmoor Auctions, at other.threshold.test")
+        // Ended, it still says where nothing went, beside the name.
+        app.buttons["release.dontSend"].tap()
+        let ended = app.descendants(matching: .any)["release.ended"].firstMatch
+        XCTAssert(ended.waitForExistence(timeout: 3) && ended.label.contains("other.threshold.test"), ended.label)
+        app.terminate()
+
+        // A site that gives no name, asking for nothing.
+        app = launch(.linked, fresh: true, extra: household)
+        send("Send a message to Ash that I'm late, checkout", in: app)
+        XCTAssert(app.descendants(matching: .any)["release.site"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertEqual(app.descendants(matching: .any)["release.site"].firstMatch.label, "At talk.threshold.test")
+    }
+
     // MARK: - Helpers
 
     private func profileButton(_ label: String, in app: XCUIApplication) -> XCUIElement {

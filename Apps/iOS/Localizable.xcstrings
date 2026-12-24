@@ -110,6 +110,17 @@
         }
       }
     },
+    "%@, at %@" : {
+      "comment" : "The release sheet, read aloud, under its title: the site asking. The first variable is the name the site gives itself, the second its address.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, at %2$@"
+          }
+        }
+      }
+    },
     "%@, on this iPhone" : {
       "comment" : "A grant's Looks at row. The variable lists the calendars allowed, such as \"Home and Work\"."
     },
@@ -255,7 +266,7 @@
       "comment" : "The release sheet's button once the details are shown under a Face ID that still covers sending them."
     },
     "Approve for %@" : {
-      "comment" : "Face ID's reason, when approving what the sheet shows. The variable is the site's name."
+      "comment" : "Face ID's reason, when approving what the sheet shows. The variable is the site's address."
     },
     "Approve this at %@?" : {
       "comment" : "The release sheet's title when Apple's on-device model's text isn't shown: the facts follow as \"label: value\" lines. The variable is the site's name or address."
@@ -271,6 +282,9 @@
     },
     "Asks first" : {
       "comment" : "A vault entry's badge: it is marked to ask before it's used."
+    },
+    "At %@" : {
+      "comment" : "The release sheet, read aloud, under its title or its ending: the site asking, which gives no name of its own there. The variable is its address."
     },
     "at least %@" : {
       "comment" : "A decided value on the release sheet: no less than this, such as at least 2."
