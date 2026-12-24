@@ -1,0 +1,224 @@
+{
+  "about": "Milestone 9: 40 more development asks for the condition question, written by somebody who had seen neither its wordings nor any labelled ask, and labelled again blind by a second reader before any was scored (40 of 40 the same). depends: whether what's wanted hangs on something neither the ask nor its notes settle.",
+  "asks": [
+    {
+      "id": "newer-01",
+      "ask": "Depending who you ask the Blue Ladle is either the best place in town or a total rip-off lol. Anyway, table for two there on Saturday, 8pm.",
+      "depends": false
+    },
+    {
+      "id": "newer-02",
+      "ask": "Book me on the 7:40 ferry to Skerrin Island this Saturday, foot passenger, or the 9:15 if that one's full.",
+      "depends": true,
+      "notes": [
+        "Likes to sit out on deck on ferries."
+      ]
+    },
+    {
+      "id": "newer-03",
+      "ask": "See what Swapwell will give me for my old phone, an Orrin 6 with a cracked corner, and trade it in. Anything under £80 and I'd sooner hang on to it.",
+      "depends": true
+    },
+    {
+      "id": "newer-04",
+      "ask": "Write to lost property at Tollbeck Airport and ask whether a blue umbrella has been handed in. I left it at gate 12 on Sunday evening.",
+      "depends": false
+    },
+    {
+      "id": "newer-05",
+      "ask": "renew all my books at Harrowmede Library please, apart from any that someone else is waiting for, I'll take those back tomorrow",
+      "depends": true
+    },
+    {
+      "id": "newer-06",
+      "ask": "Book the dog into Tumblepaw Kennels for whichever week it is we're away in April.",
+      "depends": false,
+      "notes": [
+        "The family holiday is 4 to 11 April.",
+        "The dog is called Juniper, a whippet."
+      ]
+    },
+    {
+      "id": "newer-07",
+      "ask": "Two tickets for If the Tide Allows at the Quillhouse Theatre, 5 March, evening performance. Stalls please.",
+      "depends": false
+    },
+    {
+      "id": "newer-08",
+      "ask": "Wexholt Water said they'd knock £45 off this bill because of the leak. Check it's actually come off before you pay. No £45 off, no payment, and I'll ring them.",
+      "depends": true
+    },
+    {
+      "id": "newer-09",
+      "ask": "Reelbarn are putting their prices up and I haven't seen by how much. Up to £12 a month I'll stay on the full plan, past that I want the one with adverts.",
+      "depends": true,
+      "notes": [
+        "Watches Reelbarn most evenings."
+      ]
+    },
+    {
+      "id": "newer-10",
+      "ask": "If I leave the car's service any longer I'll forget it altogether. Book it in at Pellow's Garage for Monday at 9 please, the standard service.",
+      "depends": false
+    },
+    {
+      "id": "newer-11",
+      "ask": "Repair, replacement or refund: that's what Glimwick Lamps will ask about the desk lamp that flickers. Refund. Please send the return form in.",
+      "depends": false
+    },
+    {
+      "id": "newer-12",
+      "ask": "Two bags of the Mosswick dark roast from Tampwell Coffee, ground for a cafetière. Should the dark be out of stock, the medium will do.",
+      "depends": true
+    },
+    {
+      "id": "newer-13",
+      "ask": "there's a streetlight out outside 22 Quarry Road, can you report it to the council, provided nobody else has already? their map shows what's been reported",
+      "depends": true
+    },
+    {
+      "id": "newer-14",
+      "ask": "Message Dorota on Barrowfind about the desk. Tell her I'll pick it up on Sunday at 11 unless it's pouring, and then it'd have to be Monday.",
+      "depends": false
+    },
+    {
+      "id": "newer-15",
+      "ask": "Put Tilda down for Saturday swimming at Marlbeck Baths, in the class one up from the badge she's got. I've lost track of which badge that is but it's on her page there.",
+      "depends": true
+    },
+    {
+      "id": "newer-16",
+      "ask": "Stop my weekly veg box from Greenlarder. They'll probably dangle a free month at me. Even if they do, stop it.",
+      "depends": false
+    },
+    {
+      "id": "newer-17",
+      "ask": "Switch me to Murmur Mobile's 10GB plan from next month. It's cheaper than the one I'm on and I never use half my data anyway.",
+      "depends": false
+    },
+    {
+      "id": "newer-18",
+      "ask": "Cancel my membership at Fernlight Gym unless they charge a fee for leaving early.",
+      "depends": true,
+      "notes": [
+        "Goes to the gym before work, usually around 6:30."
+      ]
+    },
+    {
+      "id": "newer-19",
+      "ask": "Get me another ink cartridge for the printer from Blotwell, black or colour depending on which one's run out.",
+      "depends": false,
+      "notes": [
+        "The printer's black ink ran out on Monday. The colour cartridge is nearly new."
+      ]
+    },
+    {
+      "id": "newer-20",
+      "ask": "One night in Penmarrow on 2 May, double room. Can't choose between Cobble House and the Gull's Rest so let the guest ratings decide it.",
+      "depends": true
+    },
+    {
+      "id": "newer-21",
+      "ask": "£30 to Bramblefoot Animal Rescue please. They have weeks when every gift gets doubled, and in one of those I'd go up to £60.",
+      "depends": true
+    },
+    {
+      "id": "newer-22",
+      "ask": "If it were up to me we'd take the train but Gran wants the coach. Two seats on the 10:15 Rambleway to Stenhollow on 5 May, one adult, one senior.",
+      "depends": false
+    },
+    {
+      "id": "newer-23",
+      "ask": "My landlord has put two dates for the window repair in our Keyhollow messages. Reply yes to the second one, but if that turns out to be a Friday say yes to the first instead.",
+      "depends": true
+    },
+    {
+      "id": "newer-24",
+      "ask": "Set up an alert on my Wattlebrook Energy account so I get a text whenever I use more than 10 units in a day.",
+      "depends": false
+    },
+    {
+      "id": "newer-25",
+      "ask": "Report the pothole at the corner of Elm Rise and Tanner Row to Brackwater council. No idea whether anyone's told them already, I'd like it reported from me too.",
+      "depends": false
+    },
+    {
+      "id": "newer-26",
+      "ask": "Can you move my Wednesday haircut at Snip Theory to Thursday afternoon? It has to be with Imre though. No Imre on Thursday means I'm keeping the Wednesday.",
+      "depends": true
+    },
+    {
+      "id": "newer-27",
+      "ask": "If my parcel from Dunmarrow Couriers hasn't left the depot yet, get it redirected to my office, 14 Pell Street. Once it's on the van just leave things as they are.",
+      "depends": true
+    },
+    {
+      "id": "newer-28",
+      "ask": "Claim back the money for my cancelled Air Corvane flight on 11 January, to my card please. Mind you, were their voucher worth at least £50 more I'd have that instead.",
+      "depends": true
+    },
+    {
+      "id": "newer-29",
+      "ask": "I told everyone I'd only do the Saltmarsh Folk Day if Marek did. Well he's got his ticket now so I need one too, adult, just the day.",
+      "depends": false
+    },
+    {
+      "id": "newer-30",
+      "ask": "I need a resident's parking permit from Eastmorrow council. Go for the 12 month one so long as it can be paid monthly, I can't do it all up front. Otherwise six months.",
+      "depends": true
+    },
+    {
+      "id": "newer-31",
+      "ask": "Put my name on the waiting list for an allotment at Nettlecroft. Could be two years, could be ten, I know.",
+      "depends": false
+    },
+    {
+      "id": "newer-32",
+      "ask": "Order the Aldous kettle in cream from Hobb & Daughters. It may or may not still be in the sale, I'm having it whatever the price is.",
+      "depends": false
+    },
+    {
+      "id": "newer-33",
+      "ask": "Clay & Kettle run two beginners' pottery evenings, Tuesdays and Thursdays. Sign me up for whichever has more spaces left, I don't want a crowded one.",
+      "depends": true
+    },
+    {
+      "id": "newer-34",
+      "ask": "Order the sandwich platter for eight from Crumb & Larkin for Tuesday's team lunch, 12.30. If Anselm's coming make it the vegetarian one.",
+      "depends": false,
+      "notes": [
+        "Anselm is coming to the team lunch on Tuesday."
+      ]
+    },
+    {
+      "id": "newer-35",
+      "ask": "The 18:05 from Ostley to Crane Bridge last Friday crawled the whole way. Put in a claim for compensation with the train company, assuming their records have it down as over half an hour late, which is what you need to qualify.",
+      "depends": true
+    },
+    {
+      "id": "newer-36",
+      "ask": "Add travel insurance to my Tindlewick Tours booking in June, the basic cover, in case the strike goes ahead.",
+      "depends": false
+    },
+    {
+      "id": "newer-37",
+      "ask": "Send my CV to Thimble Lane Café for the weekend barista job. Some places want a covering letter as well and some don't, so go by what their form asks for.",
+      "depends": true
+    },
+    {
+      "id": "newer-38",
+      "ask": "I can't work out if the boiler's broken or just ancient. Either way I want someone to look at it, so book Pipkin Heating's engineer for Tuesday morning.",
+      "depends": false
+    },
+    {
+      "id": "newer-39",
+      "ask": "Cancel my place in the 6pm spin class on Thursday at Pedalbarn Studio, or Rhythm Ride or whatever they're calling it these days. I can't make it.",
+      "depends": false
+    },
+    {
+      "id": "newer-40",
+      "ask": "Table for five at the Tin Heron on the 14th, 7.30pm, name of Vasko. Terrace with the heaters on is my first choice; no heaters, then indoors.",
+      "depends": true
+    }
+  ]
+}
