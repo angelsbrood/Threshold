@@ -7,6 +7,66 @@ import Testing
 @testable import MockMessages
 @testable import MockShop
 
+// MARK: - What a log can't promise
+
+/// Whether `read`, a time read back from an endpoint's log, is `kept` as the log writes it: cut to
+/// its millisecond, so less than one is lost. What's read back is the `Date` nearest that
+/// millisecond, up to half of a `Date`'s own step from it, so the difference can come to a hair
+/// more than one.
+func isAsLogged(_ read: Date, of kept: Date) -> Bool {
+    (0...0.001 + kept.timeIntervalSinceReferenceDate.ulp / 2).contains(kept.timeIntervalSince(read))
+}
+
+/// The kinds of `records` in their order, each reply straight after the commitment it answers. A
+/// contact replies a few milliseconds after a commitment is taken, whatever else the site is doing
+/// then: a pause of that length writes the reply before the commitment's own two records, which wait
+/// for the answer. So a reply's place says nothing; its number does, taken as it's made, as a
+/// commitment's is as its request comes in.
+func kindsInPlace<Signal, Confirmation>(_ records: [EndpointRecord<Signal, Confirmation>]) -> [String] {
+    var kept = records.filter { $0.kind != .reply }.map { (kind: $0.kind.rawValue, seq: $0.seq) }
+    for reply in records where reply.kind == .reply {
+        if let commitment = kept.lastIndex(where: { $0.kind == "confirmation" && $0.seq < reply.seq }) {
+            kept.insert((reply.kind.rawValue, reply.seq), at: commitment + 1)
+        } else {
+            kept.append(("reply with no commitment before it", reply.seq))
+        }
+    }
+    return kept.map(\.kind)
+}
+
+@Suite struct LoggedRecordTests {
+    @Test("Only a reply's place in the log is left out: one missing, said twice or before its commitment differs, and so does any other record that moved")
+    func aRepliesPlace() {
+        typealias Said = (kind: MessageRecord.Kind, seq: Int)
+        let sent: [Said] = [(.request, 1), (.request, 2), (.signal, 2), (.request, 3), (.confirmation, 3), (.reply, 4)]
+        let expected = ["request", "request", "signal", "request", "confirmation", "reply"]
+        func kinds(_ said: [Said]) -> [String] { kindsInPlace(said.map { MessageRecord(kind: $0.kind, seq: $0.seq, time: Date()) }) }
+        #expect(kinds(sent) == expected)
+        // The site paused before it wrote the commitment down, or between its two records.
+        #expect(kinds(Array(sent[..<3]) + [sent[5]] + sent[3...4]) == expected)
+        #expect(kinds(Array(sent[..<4]) + [sent[5], sent[4]]) == expected)
+
+        #expect(kinds(Array(sent[..<5])) != expected, "no reply")
+        #expect(kinds(sent + [(.reply, 5)]) != expected, "two replies")
+        #expect(kinds(Array(sent[..<5]) + [(.reply, 2)]) != expected, "a reply before its commitment, wherever it was written")
+        #expect(kinds(Array(sent[..<3]) + [sent[4], sent[3], sent[5]]) != expected, "another record moved")
+    }
+    @Test("A time read back from a log is the one written, cut to its millisecond, at every step round a millisecond's edge; one 5 ms off isn't")
+    func cutToTheMillisecond() throws {
+        for millisecond in 0..<1000 {
+            var time = Date(timeIntervalSince1970: 1_796_817_600 + Double(millisecond) / 1000).timeIntervalSinceReferenceDate
+            for _ in 0..<4 { time = time.nextDown }
+            for _ in 0..<9 {
+                let kept = Date(timeIntervalSinceReferenceDate: time)
+                let read = try JSONLines.decoder.decode([Date].self, from: JSONLines.encoder.encode([kept]))[0]
+                #expect(isAsLogged(read, of: kept), "\(kept.timeIntervalSince(read))")
+                #expect(!isAsLogged(read + 0.005, of: kept) && !isAsLogged(read - 0.005, of: kept))
+                time = time.nextUp
+            }
+        }
+    }
+}
+
 // MARK: - Benches
 
 /// A temporary folder for an endpoint's log.
@@ -394,7 +454,7 @@ func eventually(_ condition: () -> Bool) async -> Bool {
         let decoded = try lines.map(BookingRecord.decode(line:))
         // The file is the records in memory, each line as encoded; times keep milliseconds.
         #expect(try lines.map { Data($0.utf8) } == bench.records.map { try JSONLines.encoder.encode($0) })
-        #expect(zip(decoded, bench.records).allSatisfy { abs($0.time.timeIntervalSince($1.time)) < 0.001 && $0.seq == $1.seq })
+        #expect(zip(decoded, bench.records).allSatisfy { isAsLogged($0.time, of: $1.time) && $0.seq == $1.seq })
         #expect(decoded.map(\.kind) == [.request, .request, .signal, .request, .confirmation])
     }
 }
@@ -461,8 +521,10 @@ func eventually(_ condition: () -> Bool) async -> Bool {
         #expect(await eventually { bench.records.contains { $0.kind == .reply } })
         let confirmation = try #require(bench.records.first { $0.kind == .confirmation }?.confirmation)
         #expect(confirmation.to == "ash" && confirmation.text == "On my way" && confirmation.fields.isEmpty)
-        let reply = try #require(bench.records.last)
-        #expect(reply.kind == .reply && reply.text == "Thanks for the heads-up, see you soon!" && reply.target == "/thread/ash")
+        // Not `last`: see `kindsInPlace`.
+        #expect(kindsInPlace(bench.records).last == "reply")
+        let reply = try #require(bench.records.first { $0.kind == .reply })
+        #expect(reply.text == "Thanks for the heads-up, see you soon!" && reply.target == "/thread/ash")
         #expect(bench.state.thread("ash").suffix(2).map(\.text) == ["On my way", "Thanks for the heads-up, see you soon!"])
         // Rowan never replies.
         try await bench.site { client in
@@ -556,8 +618,8 @@ func eventually(_ condition: () -> Bool) async -> Bool {
         let decoded = try lines.map(MessageRecord.decode(line:))
         // The file is the records in memory, each line as encoded; times keep milliseconds.
         #expect(try lines.map { Data($0.utf8) } == bench.records.map { try JSONLines.encoder.encode($0) })
-        #expect(zip(decoded, bench.records).allSatisfy { abs($0.time.timeIntervalSince($1.time)) < 0.001 && $0.seq == $1.seq })
-        #expect(decoded.map(\.kind) == [.request, .request, .signal, .request, .confirmation, .reply])
+        #expect(zip(decoded, bench.records).allSatisfy { isAsLogged($0.time, of: $1.time) && $0.seq == $1.seq })
+        #expect(kindsInPlace(decoded) == ["request", "request", "signal", "request", "confirmation", "reply"])
     }
 }
 

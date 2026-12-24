@@ -152,7 +152,7 @@ struct KitOriginalsTests {
         try await settle(replying: replies(spec, ask)) { served.site.records.contains { $0.kind == .reply } }
         served.site.reset()
         walked.requests = requests(served.site.requests)
-        walked.kinds = served.site.records.map(\.kind.rawValue)
+        walked.kinds = kindsInPlace(served.site.records)
         walked.signal = served.site.loggedSignals.first.map { plain($0.facts, on: spec) }
         walked.confirmed = served.site.confirmations.first.map { plain($0.facts, on: spec).merging(fields($0.fields)) { $1 } }
         return walked
@@ -235,7 +235,7 @@ struct KitOriginalsTests {
         state.reset()
         let records = state.core.records
         walked.requests = requests(records.compactMap(\.loggedRequest))
-        walked.kinds = records.map(\.kind.rawValue)
+        walked.kinds = kindsInPlace(records)
         walked.signal = records.first { $0.kind == .signal }?.signal.map(plain)
         walked.confirmed = records.compactMap(\.confirmation).first.map { made in
             ["party": Messages.contact(made.to)?.name ?? "", "item": made.to, "text": made.text].merging(fields(made.fields)) { $1 }

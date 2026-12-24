@@ -377,7 +377,7 @@ extension String {
         // The file keeps times to the millisecond; everything else is as in memory.
         #expect(records.count == bench.records.count)
         for (read, kept) in zip(records, bench.records) {
-            #expect(abs(read.time.timeIntervalSince(kept.time)) < 0.001)
+            #expect(isAsLogged(read.time, of: kept.time))
             var read = read
             read.time = kept.time
             #expect(read == kept)
