@@ -111,6 +111,21 @@ public final class LocalWire: Sendable {
         }
     }
 
+    /// One request a model was sent and what came back, whole: what a practice run that keeps its
+    /// words is told (`Orchestrator.Options.words`). The wire itself logs shapes alone.
+    public struct Exchange: Sendable {
+        /// The request's record's.
+        public var time: Date
+        public var model: String?
+        public var status: Int?
+        /// The name of the log its record is in.
+        public var log: String
+        /// The bytes sent.
+        public var body: Data
+        /// Nil when nothing came back.
+        public var answer: Data?
+    }
+
     /// Sends a checked request on, and returns oMLX's answer. Tests inject one.
     public typealias Transport = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
 
@@ -124,6 +139,7 @@ public final class LocalWire: Sendable {
     private let tripwire: LinkTripwire
     private let transport: Transport
     private let shut = Atomic<Bool>(false)
+    private let listener = Mutex<(@Sendable (Exchange) -> Void)?>(nil)
     /// Between unloading models and asking oMLX whether they're out.
     private let unloadPause: Duration
 
@@ -148,6 +164,19 @@ public final class LocalWire: Sendable {
     /// From now on, every request is refused.
     public func close() {
         shut.store(true, ordering: .releasing)
+    }
+
+    /// From now on, `listener` is told each exchange once it's over. It's given copies: what's sent
+    /// and what the model's caller gets don't change. A refused request, which went nowhere, is
+    /// never told.
+    public func tell(_ listener: @escaping @Sendable (Exchange) -> Void) {
+        self.listener.withLock { $0 = listener }
+    }
+
+    /// The end of a request that was sent: its record, and the exchange to whoever listens.
+    private func ended(_ record: Record, body: Data, answer: Data?) {
+        lines.append(record)
+        listener.withLock { $0 }?(Exchange(time: record.time, model: record.model, status: record.status, log: url.lastPathComponent, body: body, answer: answer))
     }
 
     /// The headers each model on this wire sends: oMLX's cache switch, off, and the route here.
@@ -212,7 +241,7 @@ public final class LocalWire: Sendable {
                     record.outcome = refusal
                     record.status = response.statusCode
                     record.seconds = started.duration(to: .now).inSeconds
-                    lines.append(record)
+                    ended(record, body: body, answer: data)
                     throw Refused(outcome: refusal)
                 }
                 (data, response) = try await transport(forwarded)
@@ -220,14 +249,14 @@ public final class LocalWire: Sendable {
             record.status = response.statusCode
             record.seconds = started.duration(to: .now).inSeconds
             (record.promptTokens, record.outputTokens, record.reasoningTokens) = Self.usage(in: data)
-            lines.append(record)
+            ended(record, body: body, answer: data)
             return (data, response)
         } catch let refused as Refused {
             throw refused
         } catch {
             record.outcome = .failed
             record.seconds = started.duration(to: .now).inSeconds
-            lines.append(record)
+            ended(record, body: body, answer: nil)
             throw error
         }
     }

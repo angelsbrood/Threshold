@@ -84,7 +84,7 @@ struct RunSetupTests {
             ("executorEffort", { $0.executorEffort = "medium" }), ("executorScreens", { $0.executorScreens = 3 }), ("overseeEvery", { $0.overseeEvery = 3 }),
             ("outline", { $0.outline = OutlineOptions() }), ("keepsThePick", { $0.keepsThePick = { _ in true } }), ("depends", { $0.depends = { _ in true } }), ("healthHours", { $0.healthHours = true }),
             ("local", { $0.local = .omlx(key: "not-a-key") }), ("local", { $0.local = .scripted }), ("planning", { $0.planning = .claude }),
-            ("shopDetails", { $0.shopDetails = true }), ("wholeContext", { $0.wholeContext = true }),
+            ("shopDetails", { $0.shopDetails = true }), ("wholeContext", { $0.wholeContext = true }), ("words", { $0.words = { _ in } }),
         ]
         for (name, change) in changes {
             var changed = run

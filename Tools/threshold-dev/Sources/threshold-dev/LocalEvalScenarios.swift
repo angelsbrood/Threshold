@@ -94,6 +94,9 @@ extension LocalCommand.Eval {
         @Option(help: "With --outline (C6's offline rejudge): a folder for the local judge's frames of Threshold's room and what it was told, each run's by its name. A development pass's only.")
         var keepJudged: String?
 
+        @Flag(help: "Keep Inkling's words, as the writer and as the agent (milestone 9): what it was asked with, its thinking, its answer and its calls, in words.jsonl in each run's folder, its owner's alone to read; its pictures by their hash, as in frames.jsonl. Nothing a run sends or decides changes. A practice pass's only, on its invented households: never with --sealed or --unseen, and a run with a paired iPhone or a real vault is refused.")
+        var keepWords = false
+
         @Flag(help: "Only the asks that need the calendar, each with a scripted one whose answer agrees with what its labels expect (milestone 9, B2). Read beside a pass, whose calendar is off, and never in a sealed one.")
         var calendar = false
 
@@ -145,6 +148,10 @@ extension LocalCommand.Eval {
                 throw ValidationError("--claude-cap is for Claude in a seat: give --arrangement")
             }
             if outline == nil, keepJudged != nil { throw ValidationError("--keep-judged is an outlined run's: give --outline") }
+            if keepWords {
+                if options.sealed || options.split != .dev || unseen != nil { throw ValidationError("--keep-words writes the asks out beside each run: a practice pass's only, never with --sealed or --unseen") }
+                if options.local != .omlx { throw ValidationError("--keep-words keeps Inkling's words: give --local omlx, as the stand-ins say none") }
+            }
             if maxSteps < 1 { throw ValidationError("--max-steps must be at least 1") }
             if !(1...8).contains(parallel) { throw ValidationError("--parallel takes 1 to 8 rooms at once (probe 2 measured up to 8)") }
             if options.sample != nil { throw ValidationError("--sample is the asks' sampler: --stratified takes stage 1's sample of the scenarios") }
@@ -173,11 +180,11 @@ extension LocalCommand.Eval {
             let households = try unseen.map(ScenariosEval.unseenHouseholds) ?? householdPaths.map { URL(filePath: $0) }
             let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on, account: account, keepJudged: keepJudged.map { URL(filePath: $0) }) }
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
-            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links, drawn: drawn)
+            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links, drawn: drawn), keepWords = keepWords
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
                                         plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets,
-                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar, shapes: shapes).run()
+                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar, shapes: shapes, keepWords: keepWords).run()
             }
         }
 
@@ -233,6 +240,9 @@ final class ScenariosEval: EvalReport {
     let calendar: Bool
     /// What the pass puts on every site (milestone 9); none in every earlier pass.
     let shapes: SiteShapes
+    /// Each run keeps Inkling's words beside it (`KeptWords`). Outside the pass's configuration, as it
+    /// changes nothing a run does: a pass with it compares with one without.
+    let keepWords: Bool
     /// The judge's candidates the runs judge with (A3); none, a run's judge.
     let knobs: JudgeKnobs
     /// Stage 1's sample: each cell's least and about how many in all; nil for every scenario.
@@ -247,8 +257,9 @@ final class ScenariosEval: EvalReport {
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
          parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil,
          screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil, households: [URL] = [], unseen: URL? = nil,
-         calendar: Bool = false, shapes: SiteShapes = SiteShapes()) {
+         calendar: Bool = false, shapes: SiteShapes = SiteShapes(), keepWords: Bool = false) {
         self.calendar = calendar
+        self.keepWords = keepWords
         self.shapes = shapes
         self.picksFromData = options.local == .scripted
         self.households = households
@@ -350,6 +361,7 @@ final class ScenariosEval: EvalReport {
         }
         if let suite { note("the suite's sample: \(chosen.count) of \(all.count) scenarios, \(suite.name) (\(suite.hash.prefix(12)))") }
         if options.only != nil { note("only \(chosen.count) of \(all.count) scenarios: \(options.only!)") }
+        if keepWords { note("Inkling's words are kept in each run's \(KeptWords.name), its owner's alone to read; nothing a run sends or decides changes") }
         if let stratified { note("stage 1's sample: \(chosen.count) of \(all.count) scenarios, every axis value and domain \(stratified.least) times or more, seeded") }
         let households = try ScenarioHouseholds.load(folder, split: options.split, ids: Set(chosen.map(\.file.household)), access: access, adding: self.households)
         var planned = chosen.map { Planned(scenario: $0, withheld: false) }
@@ -383,7 +395,7 @@ final class ScenariosEval: EvalReport {
         let siteBook = local == .omlx && layerModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet).complete() : nil
         let seats = RunSeats(local: setup, arrangement: arrangement ?? Arrangement(orchestration: setup.engine, execution: provider.engine), maxSteps: maxSteps,
                              executorEffort: executorEffort, executorScreens: executorScreens, plannerEffort: plannerEffort, overseeEvery: overseeEvery, claudeBudget: budget)
-        let pass = Pass(out: out, seats: seats, room: room, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook, picksFromData: picksFromData, calendar: calendar)
+        let pass = Pass(out: out, seats: seats, room: room, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook, picksFromData: picksFromData, calendar: calendar, keepWords: keepWords)
         if let first = left.first, let read = households[first.scenario.file.household] {
             let apart = try await Self.apartFromTheApp(first, family: families[first.folder]!, household: read, pass: pass)
             note(apart.isEmpty ? "set as the app sets its own runs, but for the phone's stand-ins and the scenario's labels" : "set apart from the app's own runs: \(apart.joined(separator: ", "))")
@@ -536,6 +548,8 @@ final class ScenariosEval: EvalReport {
         var picksFromData = false
         /// A scripted calendar answers the asks that need one.
         var calendar = false
+        /// Each run keeps Inkling's words beside it.
+        var keepWords = false
     }
 
     /// A plan's run: its options, its stand-in for Face ID, and its household and the scripted answers
@@ -606,7 +620,9 @@ final class ScenariosEval: EvalReport {
         let started = ContinuousClock.now
         do {
             let made = try Self.made(plan, family: family, household: read, pass: pass)
-            let run = made.options, stub = made.stub, household = made.household, context = made.context
+            let stub = made.stub, household = made.household, context = made.context
+            var run = made.options
+            if pass.keepWords { run.words = try KeptWords(in: run.out).keep }
             let record = try await Orchestrator.run(run, authorizer: stub)
             let completed: Bool = if case .completed? = record.endState { true } else { false }
             let ending = ScenarioEnding(completed: completed, answered: record.endState?.answer != nil, stop: record.endState?.stop ?? record.stop,

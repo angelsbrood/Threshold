@@ -256,6 +256,13 @@ public enum Orchestrator {
         /// (milestone 6 breadth, item 6): a set's `never` phrases, by the set's matcher. The
         /// record's `heard` holds what it found.
         public var watch: (@Sendable (String) -> [String])?
+        /// Told each exchange of the local layer and of the agents on oMLX, whole: a practice run that
+        /// keeps its words (`Bench.KeptWords`), so what an agent was asked, thought and said can be
+        /// read afterwards. It changes nothing the run sends or decides. The route's request goes
+        /// before it listens: Clef's, which says nothing. threshold-dev's scenario passes alone set
+        /// it; the app never does, and `check(approvedBy:)` refuses it wherever the person or the
+        /// household isn't a stand-in. Nil: nobody, and the run's logs hold shapes alone.
+        public var words: (@Sendable (LocalWire.Exchange) -> Void)?
         /// The families a run can reach.
         public var ground = Ground.standard
         /// Route the task to a site of a book, or to none, before anything else (milestone 8,
@@ -435,12 +442,25 @@ public enum Orchestrator {
         /// paired iPhone would approve is refused before anything of it starts, whichever setting
         /// left the layer out. Only a run the stub approves may have none, as
         /// `threshold-dev run --local off` does.
+        ///
+        /// And a run whose words are kept is refused unless everything the person would give it is a
+        /// stand-in's: whoever approves, the household, the grants and the picks. Each is asked for
+        /// by what it is, so one added later is refused until it's known.
         @MainActor
         public func check(approvedBy authorizer: any Authorizer) throws {
             try check()
             guard authorizer.releaseKey == nil || local != nil else {
                 throw Refusal(description: "the iPhone isn't asked to approve what nothing on this Mac has checked, and \(arrangement) has no local layer: "
                     + "start the arrangement with L, as \(Leader.arrangement) does (TaskArrangement, in Threshold for macOS's settings; deleted, it's \(Leader.arrangement))")
+            }
+            if words != nil {
+                let real: String? = if !(authorizer is StubAuthorizer) { "a person approves this one" }
+                    else if context?.isInvented != true { "nothing says this one's household is invented" }
+                    else if let grants, !(grants is ScriptedGrants) { "an iPhone's Calendar or Health answers this one" }
+                    else if let chooser, !(chooser is ScriptedPhoneChooser || chooser is ScriptedChooser) { "a person picks in this one" }
+                    else if servesTheLink { "this one's process serves an iPhone" }
+                    else { nil }
+                if let real { throw Refusal(description: "the models' words are kept in practice runs on invented people alone: \(real)") }
             }
         }
     }
@@ -537,6 +557,7 @@ public enum Orchestrator {
         let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
                                              wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts, notesFirst: options.notesFirst)
         defer { layer?.close() }
+        if let words = options.words { layer?.wire?.tell(words) }
         // An ask that keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22): the
         // phone's choice is on the outline alone, so its run goes there. The facts layer reads that
         // from the ask alone, with how it says who it's with (B2), before anything else and in the
@@ -952,6 +973,7 @@ public enum Orchestrator {
                 planner = (planGate, agent)
                 agents.append(agent)
             }
+            if let words = options.words { for agent in agents { agent.local?.wire.tell(words) } }
             // An inside planner's words to an outside executor cross an edge (row 17), screened as the requests are.
             let wordsEdge = planner.flatMap { planner in
                 planner.agent.isInside && !options.execution.isInside

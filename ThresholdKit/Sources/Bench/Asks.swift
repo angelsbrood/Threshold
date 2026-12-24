@@ -238,6 +238,8 @@ public final class LabeledContext: ContextSource {
     /// The kinds of the questions asked, in order.
     public var questions: [String] { asked.withLock { $0 } }
 
+    public var isInvented: Bool { true }
+
     public func compartment() async throws -> Compartment {
         household.compartment
     }

@@ -31,6 +31,7 @@ final class Answering: ContextSource {
         scripted = try ScriptedContext(household: .synthetic, answers: answers.compactMap(ScriptedContext.Answer.init))
     }
 
+    var isInvented: Bool { scripted.isInvented }
     func compartment() async throws -> Compartment { try await scripted.compartment() }
 
     func ask(_ question: DrawQuestion) async throws -> DrawAnswer {

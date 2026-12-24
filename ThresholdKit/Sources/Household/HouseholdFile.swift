@@ -121,6 +121,8 @@ public struct ScriptedContext: ContextSource {
         self.answers = answers
     }
 
+    public var isInvented: Bool { true }
+
     public func compartment() async throws -> Compartment {
         household.compartment
     }

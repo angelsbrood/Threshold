@@ -97,6 +97,7 @@ public final class ScenarioContext: ContextSource {
     /// The person cancelled the task at the draw's question.
     public var cancelled: Bool { cancelling.withLock { $0 } }
 
+    public var isInvented: Bool { true }
     public func compartment() async throws -> Compartment { household.file.compartment }
 
     public func ask(_ question: DrawQuestion) async throws -> DrawAnswer {

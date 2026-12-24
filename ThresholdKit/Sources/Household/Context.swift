@@ -363,4 +363,11 @@ public protocol ContextSource: Sendable {
     func ask(_ question: DrawQuestion) async throws -> DrawAnswer
     /// Puts the draw's line on the task's card, where there is one.
     func show(_ line: DrawLine) async
+    /// Whether its people are invented: true only of a source that reads a household made for
+    /// practice. The phone's never says so, nor does one that says nothing.
+    var isInvented: Bool { get }
+}
+
+extension ContextSource {
+    public var isInvented: Bool { false }
 }
