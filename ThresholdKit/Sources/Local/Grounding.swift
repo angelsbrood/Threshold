@@ -52,6 +52,8 @@ public enum Grounding {
             order += [nil] + notes.indices.map { Optional($0) }
             if let found = order.first(where: { index in grounded(read, in: index.map { notes[$0] } ?? ask, label: fact.label, today: today, calendar: calendar) }) {
                 read = byWeekday(read, in: found.map { notes[$0] } ?? ask, today: today, calendar: calendar)
+                // "This week" is any day of it, however it was written: the person set no ends.
+                if read.type == .window, isNamed(read.value, in: found.map { notes[$0] } ?? ask, today: today, calendar: calendar) { read.relation = .within }
                 read.source = found.map { "note \($0 + 1)" } ?? "ask"
                 kept.append(Kept(fact: read, note: found))
             } else {
@@ -417,7 +419,7 @@ public enum Grounding {
         case .clock:
             return clock(value).map { time($0, in: haystack) } ?? false
         case .window:
-            if named(window: value, today: today, calendar: calendar).contains(where: { has($0, in: haystack) }) { return true }
+            if isNamed(value, in: text, today: today, calendar: calendar) { return true }
             return value.components(separatedBy: " to ").allSatisfy { end in
                 let parts = end.split(separator: " ").map(String.init)
                 return parts.count == 2 ? found(.date, parts[0], in: text, label: label, today: today, calendar: calendar) && found(.clock, parts[1], in: text, label: label, today: today, calendar: calendar)
@@ -569,6 +571,12 @@ public enum Grounding {
             let onTheHour = text.range(of: #"(?<![\p{N}.,:])(\#(hour)|\#(padded))(?:[.:]00)?(?![\p{N}]|[.,:][\p{N}])"#, options: .regularExpression) != nil
             return onTheHour || spelled(hour).map { has($0, in: text) } == true
         }
+    }
+
+    /// Whether `text` says a window by its name alone (`named(window:)`).
+    static func isNamed(_ window: String, in text: String, today: Date, calendar: Calendar) -> Bool {
+        let haystack = folded(text)
+        return named(window: window, today: today, calendar: calendar).contains { has($0, in: haystack) }
     }
 
     /// What a window of whole days is called from `today`, in the formatter's own words: "this

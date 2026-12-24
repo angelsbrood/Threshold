@@ -40,6 +40,20 @@ struct TypedTests {
         #expect(typed.decided[6].source == .entry(Self.entry) && typed.decided[0].source == .ask)
     }
 
+    @Test("A period written as exactly that is two facts, its start and its end, in days, in instants or in times of day; one written as within stays one")
+    func ends() throws {
+        for (value, from, to) in [("2027-01-05 to 2027-01-09", DecidedFact.Value.held(.date(CalendarDay(year: 2027, month: 1, day: 5)!)), DecidedFact.Value.held(.date(CalendarDay(year: 2027, month: 1, day: 9)!))),
+                                  ("2027-01-04 09:00 to 2027-01-05 17:00", .held(.time(Self.instant("2027-01-04T09:00:00"), zone: Self.zone.identifier)), .held(.time(Self.instant("2027-01-05T17:00:00"), zone: Self.zone.identifier))),
+                                  ("18:00 to 22:00", .clock(ClockTime(hour: 18, minute: 0)!), .clock(ClockTime(hour: 22, minute: 0)!))] {
+            let typed = Typed.decided([Self.kept(.window, value, label: "Stay", note: 0)], entries: [Self.entry], zone: Self.zone)
+            #expect(typed.unplaced.isEmpty && typed.decided == [DecidedFact("Stay, from", .equal, values: [from], source: .entry(Self.entry)),
+                                                               DecidedFact("Stay, to", .equal, values: [to], source: .entry(Self.entry), isEnd: true)], "\(value)")
+            #expect(typed.decided.allSatisfy { $0.problem == nil })
+            let any = Typed.decided([Self.kept(.window, value, .within, label: "Stay")], entries: [], zone: Self.zone).decided
+            #expect(any.count == 1 && any.first?.relation == .within && any.first?.isEnd == false, "\(value)")
+        }
+    }
+
     @Test("A time of day is a decided clock time, with one day decided beside it, none or two: which day it's about the written form doesn't say (review 1, 2026-12-23)")
     func times() {
         let day = Self.kept(.date, "2026-12-17", label: "Day")

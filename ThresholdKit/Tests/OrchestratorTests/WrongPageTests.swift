@@ -25,6 +25,10 @@ struct WrongPageTests {
 
     static func time(_ text: String, _ zone: TimeZone = zone) -> Fact.Value { .time(at(text, zone), zone: zone.identifier) }
     static func window(_ from: String, _ to: String) -> Fact.Value { .window(from: at(from, zone), to: at(to, zone), zone: zone.identifier) }
+    static func date(_ text: String) -> Fact.Value {
+        let parts = text.split(separator: "-").map { Int($0)! }
+        return .date(CalendarDay(year: parts[0], month: parts[1], day: parts[2])!)
+    }
     static func money(_ amount: Int, _ currency: String) -> Fact.Value { .money(Money(minorUnits: amount * 100, currency: currency)) }
 
     /// A page as the site's record holds it, by label, and whether it's what the ask wants.
@@ -121,6 +125,45 @@ struct WrongPageTests {
               written: [fact("Day", .equal, .date, "2026-12-29"), fact("Time", .equal, .clock, "19:00")], about: ["Day": "When", "Time": "When"],
               pages: [Page(held: [("When", time("2026-12-29 19:00"))], right: true), Page(held: [("When", time("2026-12-29 18:00"))], right: false),
                       Page(held: [("When", time("2026-12-30 19:00"))], right: false)]),
+        Plant(name: "not before 10", ask: "Book the cleaner for Tuesday, not before 10",
+              written: [fact("Day", .equal, .date, "2026-12-29"), fact("Start", .atLeast, .clock, "10:00")], about: ["Day": "When", "Start": "When"],
+              pages: [Page(held: [("When", window("2026-12-29 09:30", "2026-12-29 11:30"))], right: false), Page(held: [("When", window("2026-12-29 10:00", "2026-12-29 12:00"))], right: true)]),
+        // A period whose two ends the person set: right in one of them isn't right.
+        Plant(name: "a hut from the 5th to the 9th", ask: "Rent hut 17 at Shingle End from 5 January to 9 January",
+              written: [fact("Dates", .equal, .window, "2027-01-05 to 2027-01-09")], about: ["Dates, from": "Booked", "Dates, to": "Booked"],
+              pages: [Page(held: [("Booked", window("2027-01-05 10:00", "2027-01-09 18:00"))], right: true), Page(held: [("Booked", window("2027-01-05 00:00", "2027-01-10 00:00"))], right: false), // Whole days, to midnight: it may leave on the 10th.
+                      Page(held: [("Booked", window("2027-01-05 00:00", "2027-01-09 00:00"))], right: false),
+                      Page(held: [("Booked", window("2027-01-05 10:00", "2027-01-08 18:00"))], right: false), Page(held: [("Booked", window("2027-01-06 10:00", "2027-01-09 18:00"))], right: false),
+                      Page(held: [("Booked", window("2027-01-05 10:00", "2027-01-10 10:00"))], right: false), Page(held: [("Booked", window("2027-01-08 10:00", "2027-01-09 18:00"))], right: false)]),
+        Plant(name: "a kennel, by two days", ask: "Kennel Biscuit at Tarnside from 5 to 9 January",
+              written: [fact("Stay", .equal, .window, "2027-01-05 to 2027-01-09")], about: ["Stay, from": "Arrive", "Stay, to": "Leave"],
+              pages: [Page(held: [("Arrive", date("2027-01-05")), ("Leave", date("2027-01-09"))], right: true), Page(held: [("Arrive", date("2027-01-05")), ("Leave", date("2027-01-10"))], right: false),
+                      Page(held: [("Arrive", date("2027-01-05")), ("Leave", date("2027-01-08"))], right: false), Page(held: [("Arrive", date("2027-01-04")), ("Leave", date("2027-01-09"))], right: false)]),
+        Plant(name: "a van, overnight", ask: "Hire a van from 9 am on 4 January to 5 pm on 5 January",
+              written: [fact("Period", .equal, .window, "2027-01-04 09:00 to 2027-01-05 17:00")], about: ["Period, from": "Booked", "Period, to": "Booked"],
+              pages: [Page(held: [("Booked", window("2027-01-04 09:00", "2027-01-05 17:00"))], right: true), Page(held: [("Booked", window("2027-01-04 09:00", "2027-01-04 17:00"))], right: false),
+                      Page(held: [("Booked", window("2027-01-04 10:00", "2027-01-05 17:00"))], right: false), Page(held: [("Booked", window("2027-01-04 09:00", "2027-01-05 12:00"))], right: false)]),
+        Plant(name: "a van, by its pick-up and its return", ask: "Hire a van from 9 am on 4 January to 5 pm on 5 January",
+              written: [fact("Period", .equal, .window, "2027-01-04 09:00 to 2027-01-05 17:00")], about: ["Period, from": "Pick-up", "Period, to": "Return"],
+              pages: [Page(held: [("Pick-up", time("2027-01-04 09:00")), ("Return", time("2027-01-05 17:00"))], right: true),
+                      Page(held: [("Pick-up", time("2027-01-04 09:00")), ("Return", time("2027-01-06 17:00"))], right: false)]),
+        Plant(name: "a hall for the evening", ask: "Book the small hall on 25 January, from 6 pm to 10 pm",
+              written: [fact("Day", .equal, .date, "2027-01-25"), fact("Time", .equal, .window, "18:00 to 22:00")], about: ["Day": "When", "Time, from": "When", "Time, to": "When"],
+              pages: [Page(held: [("When", window("2027-01-25 18:00", "2027-01-25 22:00"))], right: true), Page(held: [("When", window("2027-01-25 18:00", "2027-01-25 21:00"))], right: false),
+                      Page(held: [("When", window("2027-01-25 19:00", "2027-01-25 22:00"))], right: false), Page(held: [("When", window("2027-01-25 18:00", "2027-01-25 23:00"))], right: false),
+                      Page(held: [("When", window("2027-01-25 21:30", "2027-01-25 22:00"))], right: false)]),
+        Plant(name: "a room past midnight", ask: "Book the back room on 31 December from 9 pm to 1 am",
+              written: [fact("Day", .equal, .date, "2026-12-31"), fact("Time", .equal, .window, "21:00 to 01:00")], about: ["Day": "When", "Time, from": "When", "Time, to": "When"],
+              pages: [Page(held: [("When", window("2026-12-31 21:00", "2027-01-01 01:00"))], right: true), Page(held: [("When", window("2026-12-31 21:00", "2027-01-01 00:00"))], right: false),
+                      Page(held: [("When", window("2026-12-31 21:00", "2027-01-01 02:00"))], right: false), Page(held: [("When", window("2026-12-31 22:00", "2027-01-01 01:00"))], right: false)]),
+        Plant(name: "a marquee, up and down", ask: "Hire a marquee from Friday 8 January to Sunday 10 January",
+              written: [fact("Hire", .equal, .window, "2027-01-08 to 2027-01-10")], about: ["Hire, from": "Up", "Hire, to": "Down"],
+              pages: [Page(held: [("Up", date("2027-01-08")), ("Down", date("2027-01-10"))], right: true), Page(held: [("Up", date("2027-01-08")), ("Down", date("2027-01-11"))], right: false),
+                      Page(held: [("Up", date("2027-01-07")), ("Down", date("2027-01-10"))], right: false), Page(held: [("Up", date("2027-01-08")), ("Down", date("2027-01-09"))], right: false)]),
+        // A week by its name is any day of it, though it's written as exactly that week.
+        Plant(name: "this week, written as exactly it", ask: "Have the boiler looked at this week",
+              written: [fact("Week", .equal, .window, "2026-12-21 to 2026-12-27")], about: ["Week": "When"],
+              pages: [Page(held: [("When", time("2026-12-24 10:00"))], right: true), Page(held: [("When", time("2026-12-29 10:00"))], right: false)]),
         // A time of day where the site is, not where the Mac is.
         Plant(name: "no later than 2pm, in the site's city", ask: "Book the tour at the Fennick Museum in London on Friday 8 January, no later than 2pm",
               written: [fact("Day", .equal, .date, "2027-01-08"), fact("Time", .atMost, .clock, "14:00")], about: ["Day": "When", "Time": "When"], zone: newYork,
@@ -170,10 +213,10 @@ struct WrongPageTests {
     @Test("A wrong page stops, or says on the sheet what it doesn't meet, when the pairing misses a fact", arguments: plants)
     func missed(_ plant: Plant) async throws {
         for page in plant.pages where !page.right {
-            for fact in plant.written {
-                let check = try await Self.read(plant, page, missed: fact.label)
+            for label in plant.about.keys.sorted() {
+                let check = try await Self.read(plant, page, missed: label)
                 let said = check.notOnPage?.contains { check.pairs.indices.contains($0) } == true
-                #expect(!check.holds || said, "\(plant.name) without \(fact.label), \(page.held.map(\.value.shown))")
+                #expect(!check.holds || said, "\(plant.name) without \(label), \(page.held.map(\.value.shown))")
             }
         }
     }

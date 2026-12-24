@@ -157,6 +157,28 @@ struct RuleTests {
         #expect(Self.check(.within, [Self.usd(1000), Self.usd(2000)], Self.usd(2500)) == .fails)
     }
 
+    @Test("A period's end is held to a booked window's end, on the day its last moment falls; an offered time says no end; a day or a time is itself")
+    func anEnd() {
+        func window(_ from: String, _ to: String) -> Fact.Value { .window(from: Self.at(from), to: Self.at(to), zone: Self.zone) }
+        func ends(_ value: DecidedFact.Value, _ held: Fact.Value) -> Rule.Outcome { Rule.check(DecidedFact("Stay, to", .equal, values: [value], source: .ask, isEnd: true), against: held) }
+        let day = DecidedFact.Value.held(Self.day(17)), ten = DecidedFact.Value.clock(ClockTime("22:00")!), instant = DecidedFact.Value.held(Self.time("2026-12-17T22:00:00"))
+        for value in [day, ten, instant] {
+            #expect(ends(value, window("2026-12-15T18:00:00", "2026-12-17T22:00:00")) == .holds)
+            #expect(ends(value, window("2026-12-17T22:00:00", "2026-12-18T09:00:00")) == .fails, "its start isn't its end")
+            #expect(ends(value, window("2026-12-17T22:00:00", "2026-12-17T22:00:00")) == .incomparable, "a start alone")
+        }
+        // To midnight: the 17th, whole, or a stay that leaves on the 18th. No day is met or missed, and a time still is.
+        for to in ["2026-12-17T00:00:00", "2026-12-18T00:00:00"] { #expect(ends(day, window("2026-12-15T00:00:00", to)) == .incomparable) }
+        #expect(ends(.clock(ClockTime("00:00")!), window("2026-12-17T18:00:00", "2026-12-18T00:00:00")) == .holds && ends(ten, window("2026-12-17T18:00:00", "2026-12-18T00:00:00")) == .fails)
+        #expect(ends(day, Self.day(17)) == .holds && ends(day, Self.day(18)) == .fails && ends(ten, Self.time("2026-12-17T22:00:00")) == .holds)
+        // A limit that isn't a period's end goes by the start, as before: an arrival "before nine" meets a slot of 08:00 to 11:00.
+        #expect(Rule.check(DecidedFact("Arrival", .atMost, values: [.clock(ClockTime("09:00")!)], source: .ask), against: window("2026-12-17T08:00:00", "2026-12-17T11:00:00")) == .holds)
+        // Its day isn't told, but the page does say when it ends: it's no page without a place for that, which would go on without a word.
+        let end = DecidedFact("Stay, to", .equal, values: [day], source: .ask, isEnd: true)
+        #expect(Rule.likeness(end, to: window("2026-12-15T00:00:00", "2026-12-18T00:00:00")) == .same && Rule.likeness(end, to: window("2026-12-17T22:00:00", "2026-12-17T22:00:00")) == .none)
+        #expect(DecidedFact("Seats", .equal, values: [.held(.count(2))], source: .ask, isEnd: true).problem != nil && DecidedFact("Stay, to", .atMost, values: [day], source: .ask, isEnd: true).problem != nil)
+    }
+
     @Test("A length decided against a booked window is held to the window's own length; an offered time, a start alone, has none")
     func lengthOfAWindow() {
         func q(_ amount: Decimal, _ unit: String) -> Fact.Value { .quantity(amount, unit: unit) }

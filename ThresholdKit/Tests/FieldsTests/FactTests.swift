@@ -285,6 +285,14 @@ struct FactTests {
         #expect(DecidedFact.Relation.allCases.map(\.symbol) == ["=", "≤", "≥", "within", "one of", "none of"])
     }
 
+    /// A period's end says so, and no other fact's JSON changes for it.
+    @Test func aPeriodsEnd() throws {
+        let end = DecidedFact("Stay, to", .equal, values: [.held(.date(CalendarDay(year: 2027, month: 1, day: 9)!))], source: .ask, isEnd: true)
+        #expect(try Self.json(end).contains(#""end":true"#) && !Self.json(Self.ceiling).contains(#""end""#))
+        let read = try JSONDecoder().decode(DecidedFact.self, from: JSONEncoder().encode(end))
+        #expect(read == end && read.isEnd)
+    }
+
     /// A time of day with no day is a decided value only (milestone 9, for track B): "after 4 on
     /// any day next week" is a date window and a clock time, and no held fact has the type.
     @Test func aDecidedTimeOfDay() throws {

@@ -9,21 +9,25 @@ import Foundation
 ///
 /// JSON: `{"label", "relation", "values": [value, …], "source"}`, each value an object with
 /// exactly one type's key, as a fact's, or `{"clock": "16:00"}`; the source `"ask"` or
-/// `{"entry": id}`, among others. Any other key is refused, at every level, as a fact's are.
+/// `{"entry": id}`, among others; and `"end": true` on a period's end alone. Any other key is refused, at every level, as a fact's are.
 public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible {
     /// In the person's terms: "Maximum bid", "Time".
     public var label: String
     public var relation: Relation
     public var values: [Value]
     public var source: Source
+    /// Whether it's when a period ends whose two ends the person set, "from 5 to 9 January", its
+    /// start being a fact of its own (milestone 9): a booked window is held to it by its end.
+    public var isEnd = false
 
-    public init(_ label: String, _ relation: Relation, values: [Value], source: Source) {
+    public init(_ label: String, _ relation: Relation, values: [Value], source: Source, isEnd: Bool = false) {
         // Settled as a fact's words are: the sheet draws what was decided too, and the release signs
         // it. A text the person's ask says keeps its line breaks.
         self.label = label.settled()
         self.relation = relation
         self.values = values.map { if case .held(let value) = $0 { .held(value.settled(breaks: source == .ask)) } else { $0 } }
         self.source = source
+        self.isEnd = isEnd
     }
 
     /// Decided values of a held fact's types.
@@ -203,6 +207,7 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
         if label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "a decided fact with no label" }
         if let problem = values.lazy.compactMap(\.problem).first { return problem }
         let keys = Set(values.map(\.key))
+        if isEnd, relation != .equal || !keys.isSubset(of: ["date", "time", "clock"]) { return "a period ends on a day or at a time" }
         switch relation {
         case .equal:
             return values.count == 1 ? nil : "= takes one value"
@@ -237,15 +242,25 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
 
     // MARK: Coding
 
-    private enum CodingKeys: String, CodingKey, CaseIterable { case label, relation, values, source }
+    private enum CodingKeys: String, CodingKey, CaseIterable { case label, relation, values, source, end }
 
     public init(from decoder: any Decoder) throws {
         let container = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
         self.init(try container.decode(String.self, forKey: AnyKey("label")), try container.decode(Relation.self, forKey: AnyKey("relation")),
-                  values: try container.decode([Value].self, forKey: AnyKey("values")), source: try container.decode(Source.self, forKey: AnyKey("source")))
+                  values: try container.decode([Value].self, forKey: AnyKey("values")), source: try container.decode(Source.self, forKey: AnyKey("source")),
+                  isEnd: try container.decodeIfPresent(Bool.self, forKey: AnyKey("end")) ?? false)
         if let problem {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: problem))
         }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(label, forKey: .label)
+        try container.encode(relation, forKey: .relation)
+        try container.encode(values, forKey: .values)
+        try container.encode(source, forKey: .source)
+        if isEnd { try container.encode(true, forKey: .end) }
     }
 }
 

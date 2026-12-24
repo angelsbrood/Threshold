@@ -38,9 +38,21 @@ public enum Typed {
             guard let source = Self.source(item.note, entries: entries, granted: granted) else { facts.unplaced.append(fact); continue }
             guard let typed = Self.typed(fact, zone: zone) else { facts.unplaced.append(fact); continue }
             let decided = DecidedFact(fact.label, typed.relation, values: typed.values, source: source)
-            if decided.problem == nil { facts.decided.append(decided) } else { facts.unplaced.append(fact) }
+            if decided.problem == nil { facts.decided += fact.relation == .equal ? ends(decided) : [decided] } else { facts.unplaced.append(fact) }
         }
         return facts
+    }
+
+    /// A period the person set both ends of ("from 5 to 9 January", written as exactly that) as two
+    /// plain facts, its start and its end, so each is said, filled in and checked by itself, and a page
+    /// right in one end alone isn't right (milestone 9; reviews 1 and 5, 2026-12-23). Any other fact as it is.
+    static func ends(_ period: DecidedFact) -> [DecidedFact] {
+        guard period.relation == .within else { return [period] }
+        let two: [DecidedFact.Value] = if case .held(.window(let from, let to, let zone))? = period.values.first { [.held(.time(from, zone: zone)), .held(.time(to, zone: zone))] }
+            else { period.values }
+        guard two.count == 2 else { return [period] }
+        return [DecidedFact(period.label + ", from", .equal, values: [two[0]], source: period.source),
+                DecidedFact(period.label + ", to", .equal, values: [two[1]], source: period.source, isEnd: true)]
     }
 
     /// Where a fact comes from: the ask with no `note`, else the note's entry, or the grant that gave

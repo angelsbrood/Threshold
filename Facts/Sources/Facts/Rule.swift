@@ -67,7 +67,8 @@ public enum Rule {
     /// left incomparable: what a fact can pair with by type, and what a site's record has a place
     /// for (`RuleCheck.carried`).
     public static func byType(_ decided: DecidedFact, against held: Fact.Value) -> Outcome {
-        guard decided.problem == nil, held.problem == nil else { return .incomparable }
+        guard decided.problem == nil, held.problem == nil,
+              let held = decided.isEnd ? ending(held, by: decided.values[0]) : held else { return .incomparable }
         switch decided.relation {
         case .equal:
             return stands(held, to: decided.values[0]).map { $0 == .orderedSame ? .holds : .fails } ?? text(decided.values[0], held)
@@ -104,7 +105,8 @@ public enum Rule {
         /// They may be one measure, and only the pairing can say: a bare number beside one with a unit, or
         /// two units of no one measure code knows ("2 weeks" and 2; "30 miles" and "3 pairs").
         case perhaps
-        /// One measure with no exact conversion: two currencies, weeks and months, nights and days.
+        /// One measure with no exact conversion: two currencies, weeks and months, nights and days; and a
+        /// period's end beside a booked window whose last day code can't tell (`lastDay`).
         case same
         public static func < (a: Likeness, b: Likeness) -> Bool { a.rawValue < b.rawValue }
     }
@@ -112,7 +114,8 @@ public enum Rule {
     /// The likeness of the nearest of `decided`'s values to `held`. It says nothing of whether they agree:
     /// `check` does, and where it can't, a value of the same measure isn't one that was met.
     public static func likeness(_ decided: DecidedFact, to held: Fact.Value) -> Likeness {
-        decided.values.map { value -> Likeness in
+        if decided.isEnd, case .window(let from, let to, _) = held, to > from { return .same }
+        return decided.values.map { value -> Likeness in
             guard case .held(let value) = value else { return .none }
             switch (value, held) {
             case (.money, .money): return .same
@@ -123,6 +126,26 @@ public enum Rule {
                 return sizes(x, y) != nil || (spans[folded(x)] != nil && spans[folded(y)] != nil) ? .same : .perhaps
             }
         }.max() ?? .none
+    }
+
+    /// What a held value says of when a period ends, for a fact that is its end: a booked window's own
+    /// end, or, against a day, the day it falls on (`lastDay`). A day or a time is itself. Nil for an
+    /// offered time, a start alone, which says no end.
+    static func ending(_ held: Fact.Value, by decided: DecidedFact.Value) -> Fact.Value? {
+        guard case .window(let from, let to, let zone) = held else { return held }
+        guard to > from else { return nil }
+        guard case .held(.date) = decided else { return .time(to, zone: zone) }
+        return lastDay(to, zone: zone).map { .date($0) }
+    }
+
+    /// The day a booked window ends on, in its zone; nil for one that ends at midnight. Some records write
+    /// a stay to the 11th as the 11th's first moment, and others mean the 10th, whole, by it: nothing on
+    /// the page says which, so it fails closed (the rehearsal's kit holds one the first way).
+    static func lastDay(_ to: Date, zone: String) -> CalendarDay? {
+        guard let zoned = TimeZone(identifier: zone) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zoned
+        return calendar.startOfDay(for: to) == to ? nil : day(to, zone: zone)
     }
 
     /// How a held value stands to a decided one: by `compare` for a held type's value; for a time
