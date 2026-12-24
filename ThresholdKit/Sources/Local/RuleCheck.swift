@@ -686,10 +686,11 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     }
 
     /// Whether a decided reference holds, by code, against a reference the page holds (the planner,
-    /// 2026-12-18): a booking the ask names only by its reference is the site's record of it.
+    /// 2026-12-18): a booking the ask names only by its reference is the site's record of it. One the
+    /// ask rules out by its reference names no other (review 6, 2026-12-23).
     static func referenceHeld(_ pairs: [Pair], decided: [DecidedFact], held: [Fact]) -> Bool {
         pairs.contains { pair in
-            guard pair.outcome == .holds, let index = pair.held, case .reference = held[index].value else { return false }
+            guard pair.outcome == .holds, !pair.excludes, let index = pair.held, case .reference = held[index].value else { return false }
             return decided[pair.decided].values.contains { if case .held(.reference) = $0 { true } else { false } }
         }
     }
