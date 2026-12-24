@@ -1,5 +1,6 @@
 import Fields
 import Foundation
+import Grants
 import Link
 
 /// The words this iPhone says for what the Mac sends as types (milestone 6): why a task
@@ -38,6 +39,60 @@ extension StopReason {
         case .noEndState: LocalizedStringResource("Didn't finish: the run ended without saying why.", comment: "A card's line: the run ended with no end state.")
         case .other: LocalizedStringResource("Stopped.", comment: "A card's line: a reason this version doesn't know.")
         }
+    }
+}
+
+/// Why this iPhone answered an ask no by itself, the person tapping nothing (milestone 9): each has
+/// a card's line of its own, true of it alone, where the Mac knows only that the answer was no.
+enum OwnNo: String {
+    /// The ask's facts can't all be shown.
+    case notShowable = "not-showable"
+    case vaultUnreadable = "vault-unreadable"
+    /// The ask needs the headache journal, and its standing grant isn't on.
+    case journalOff = "journal-off"
+    case journalShort = "journal-short"
+    case journalUnreadable = "journal-unreadable"
+    /// The sign-in it names isn't here, is for another site, or lacks a field it asks for.
+    case signIn = "sign-in"
+    /// The profile it names isn't here, or its fields are split otherwise than this iPhone would.
+    case profile
+
+    /// Why the journal gave no summary.
+    init(journal outcome: GrantOutcome) {
+        switch outcome {
+        case .notFound: self = .journalShort
+        case .unavailable(.notGranted): self = .journalOff
+        default: self = .journalUnreadable
+        }
+    }
+
+    var line: LocalizedStringResource {
+        switch self {
+        case .notShowable: LocalizedStringResource("Your iPhone couldn't show what the site asked you to approve, so nothing was sent.", comment: "A card's line: this iPhone's own check refused the ask before showing it; the person declined nothing.")
+        case .vaultUnreadable: LocalizedStringResource("Your iPhone couldn't read your vault, so nothing was sent.", comment: "A card's line: this iPhone answered the ask no by itself, since it couldn't read the vault; the person declined nothing.")
+        case .journalOff: LocalizedStringResource("This needed your headache journal, which is off in Settings, so nothing was sent.", comment: "A card's line: this iPhone answered the ask no by itself, since the headache journal isn't on for Threshold; the person declined nothing.")
+        case .journalShort: LocalizedStringResource("Your headache journal had too few headaches in the last 90 days for a summary, so nothing was sent.", comment: "A card's line: this iPhone answered the ask no by itself, since the journal gives no summary; the person declined nothing.")
+        case .journalUnreadable: LocalizedStringResource("Your iPhone couldn't read your headache journal, so nothing was sent.", comment: "A card's line: this iPhone answered the ask no by itself, since it couldn't read the journal; the person declined nothing.")
+        case .signIn: LocalizedStringResource("The sign-in your Mac asked for doesn't match one on this iPhone, so nothing was sent.", comment: "A card's line: this iPhone answered the ask no by itself: it has no such sign-in, or one for another site or without a detail asked for; the person declined nothing.")
+        case .profile: LocalizedStringResource("The details your Mac asked for don't match the profiles on this iPhone, so nothing was sent.", comment: "A card's line: this iPhone answered the ask no by itself: it has no such profile, or would take the details from its profiles otherwise; the person declined nothing.")
+        }
+    }
+
+    // MARK: Kept across launches, by task
+
+    private static let key = "refusedTasks"
+
+    /// What was kept: by task, or as the list of tasks an earlier version kept, all of whose cards
+    /// have said the ask couldn't be shown.
+    static func kept() -> [UUID: OwnNo] {
+        let defaults = UserDefaults.standard
+        let kept = defaults.dictionary(forKey: key) as? [String: String]
+            ?? Dictionary(uniqueKeysWithValues: Set(defaults.stringArray(forKey: key) ?? []).map { ($0, OwnNo.notShowable.rawValue) })
+        return Dictionary(kept.compactMap { id, no in UUID(uuidString: id).flatMap { id in OwnNo(rawValue: no).map { (id, $0) } } }) { first, _ in first }
+    }
+
+    static func keep(_ noes: [UUID: OwnNo]) {
+        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: noes.map { ($0.key.uuidString, $0.value.rawValue) }), forKey: key)
     }
 }
 

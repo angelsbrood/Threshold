@@ -303,6 +303,50 @@ final class TasksUITests: XCTestCase {
         XCTAssert(detail(of: mug, in: app, says: "It used Home.", absent: "Threshold followed the task."), "the control: no conflict, no line")
     }
 
+    // MARK: - What the approval sheet and its card say (milestone 9)
+
+    /// A checkout given at launch, with a name the site gives itself, an act and no fields; its
+    /// facts, or none.
+    private func checkout(at url: String, site: String?, action: String?, facts: String = #"{"label":"Lot","origin":"chosen","text":"Walnut writing desk"}"#) -> [String: String] {
+        let named = [("site", site), ("action", action)].compactMap { key, words in words.map { "\"\(key)\":\"\($0)\"," } }.joined()
+        return ["THRESHOLD_FIXTURE_CHECKOUT": #"{"url":"\#(url)","fields":[],"commitment":{\#(named)"facts":[\#(facts)]}}"#]
+    }
+
+    /// A no this iPhone gave by itself is never the person's, and says what's true of it: a journal
+    /// with too few headaches for a summary, one that's off, and an ask with nothing to show. It
+    /// still says so after a relaunch.
+    func testANoThisIPhoneGaveIsNotThePersons() {
+        let mine = "You chose not to go ahead."
+        func stopped(_ task: String, _ app: XCUIApplication, says line: String) {
+            send(task, in: app)
+            let card = card(String(task.prefix(12)), in: app)
+            XCTAssert(wait(for: card, toSay: "Stopped", line), card.label)
+            XCTAssertFalse(card.label.contains(mine), card.label)
+        }
+        let few = "Your headache journal had too few headaches in the last 90 days for a summary, so nothing was sent."
+        var app = launch(.linked, fresh: true, extra: household + ["-ThresholdFixtureHealth", "-ThresholdFixtureShortJournal"])
+        stopped("Book a visit at the clinic, checkout", app, says: few)
+        app.terminate()
+        app = launch(.unreachable, fresh: false)
+        XCTAssert(wait(for: card("Book a visit", in: app), toSay: few), "after a relaunch too")
+        app.terminate()
+
+        app = launch(.linked, fresh: true, extra: household)
+        stopped("Book a visit at the clinic, checkout", app, says: "This needed your headache journal, which is off in Settings, so nothing was sent.")
+        app.terminate()
+
+        app = launch(.linked, fresh: true, extra: household, environment: checkout(at: "http://auction.threshold.test", site: nil, action: nil, facts: ""))
+        stopped("Bid on the walnut desk, checkout", app, says: "Your iPhone couldn't show what the site asked you to approve, so nothing was sent.")
+        app.terminate()
+
+        // The person's own no is theirs.
+        app = launch(.linked, fresh: true, extra: household)
+        send("Send a message to Ash that I'm late, checkout", in: app)
+        XCTAssert(app.buttons["release.dontSend"].waitForExistence(timeout: 8))
+        app.buttons["release.dontSend"].tap()
+        XCTAssert(wait(for: card("Send a message", in: app), toSay: "Stopped", mine))
+    }
+
     // MARK: - Helpers
 
     private func profileButton(_ label: String, in app: XCUIApplication) -> XCUIElement {
@@ -314,9 +358,10 @@ final class TasksUITests: XCTestCase {
         case unreachable
     }
 
-    private func launch(_ fixture: Fixture, fresh: Bool, extra: [String] = []) -> XCUIApplication {
+    private func launch(_ fixture: Fixture, fresh: Bool, extra: [String] = [], environment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-ThresholdFixture", fixture.rawValue] + (fresh ? ["-ThresholdFixtureFresh"] : []) + extra
+        app.launchEnvironment.merge(environment) { _, given in given }
         app.launch()
         return app
     }

@@ -59,10 +59,10 @@ final class PhoneLink {
     /// The asks answered no here, so an ask the Mac sends again on catch-up is answered no
     /// again, unseen: the Mac may not have heard the first no.
     @ObservationIgnored private var declined: Set<UUID> = []
-    /// The tasks whose ask this iPhone's own check refused on arrival, never shown (milestone 9,
-    /// C2): the Mac reads any no as the person's, so the card says it was this iPhone's. Kept
-    /// across launches, as the cards are.
-    private(set) var refusedTasks: Set<UUID> = Set((UserDefaults.standard.array(forKey: PhoneLink.refusedTasksKey) as? [String] ?? []).compactMap(UUID.init))
+    /// The tasks whose ask this iPhone answered no by itself, and why (milestone 9, C2): the Mac
+    /// reads any no as the person's, so the card says it was this iPhone's. Kept across launches,
+    /// as the cards are.
+    private(set) var ownNoes: [UUID: OwnNo] = OwnNo.kept()
     /// The person's own content each open ask names (milestone 8, C5: a visit's note and
     /// summary), by request, made by code from the headache journal on arrival: what the sheet
     /// shows word for word before Face ID and the release carries. Gone with its ask.
@@ -476,18 +476,18 @@ final class PhoneLink {
     private func take(_ event: PhoneDesk.Event) {
         switch event {
         case .ask(let ask):
-            if let why = refusal(of: ask) {
-                log.notice("ask: declined on arrival: \(why, privacy: .public)")
-                refusedTasks.insert(ask.task)
-                UserDefaults.standard.set(refusedTasks.map(\.uuidString), forKey: Self.refusedTasksKey)
+            if let refusal = refusal(of: ask) {
+                log.notice("ask: declined on arrival: \(refusal.why, privacy: .public)")
+                keep(refusal.no, for: ask.task)
                 let desk = desk
-                Task { try? await desk.decline(ask.request, reason: why) }
+                Task { try? await desk.decline(ask.request, reason: refusal.why) }
                 return
             }
             if declined.contains(ask.request) {
                 log.notice("ask: sent again after a no here; no again")
                 let desk = desk
-                Task { try? await desk.decline(ask.request, reason: "the person tapped Don't Approve") }
+                let why = ownNoes[ask.task] == nil ? "the person tapped Don't Approve" : "this iPhone answered no by itself"
+                Task { try? await desk.decline(ask.request, reason: why) }
                 return
             }
             var open = asks.filter { $0.request != ask.request }
@@ -540,15 +540,12 @@ final class PhoneLink {
         task(ask.task)
     }
 
-    /// Why `card` stopped, in the person's terms: its reason's line, except a no this iPhone's
-    /// own check gave on arrival, which is never worded as the person's (milestone 9, C2), and a
+    /// Why `card` stopped, in the person's terms: its reason's line, except a no this iPhone gave
+    /// by itself, which is never worded as the person's (milestone 9, C2) and says why, and a
     /// stop on a decided fact, which says the fact's label and how it failed in fixed words.
     func line(of card: LinkWire.Card) -> LocalizedStringResource? {
         guard let reason = card.reason else { return nil }
-        if reason == .declined, refusedTasks.contains(card.id) {
-            return LocalizedStringResource("Your iPhone couldn't show what the site asked you to approve, so nothing was sent.",
-                                           comment: "A card's line: this iPhone's own check refused the ask before showing it; the person declined nothing.")
-        }
+        if reason == .declined, let no = ownNoes[card.id] { return no.line }
         if reason != .declined, let stop = card.footprint?.stop, !stop.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return stop.line
         }
@@ -567,32 +564,33 @@ final class PhoneLink {
     /// Why this iPhone declines `ask` before it's shown, or nil: a commitment it can't show, a
     /// profile it doesn't hold, or fields split between that profile and the default otherwise
     /// than it would split them (an address is never put together from two profiles).
-    func refusal(of ask: LinkWire.AuthorizationAsk) -> String? {
+    /// `why` is the Mac's and the log's, `no` the card's.
+    func refusal(of ask: LinkWire.AuthorizationAsk) -> (no: OwnNo, why: String)? {
         // The sheet shows the commitment's facts before Face ID, and the release signs them: any
         // commitment whose facts each show in words can be shown, in the model's checked words
         // or as "label: value" lines (milestone 9, C2; `Commitment.isShowable` reads facts, no
         // kind); one with none, or with a fact the person couldn't see, names nothing to approve. Nor
         // does one that marks a fact it doesn't hold as chosen for the person (C3).
-        guard ask.isShowable else { return "the ask names no facts this iPhone can show" }
-        guard let directory = vault.state?.directory else { return "this iPhone's vault can't be read" }
+        guard ask.isShowable else { return (.notShowable, "the ask names no facts this iPhone can show") }
+        guard let directory = vault.state?.directory else { return (.vaultUnreadable, "this iPhone's vault can't be read") }
         // The person's own content (milestone 8, C5): what the commitment makes, signed with it
         // since dialect 5, and only from a headache journal this iPhone gives.
         if !ask.commitment.made.isEmpty {
-            guard healthGrant?.isOn == true else { return "this iPhone doesn't give its headache journal" }
+            guard healthGrant?.isOn == true else { return (.journalOff, "this iPhone doesn't give its headache journal") }
         }
         // A sign-in (milestone 8, C3), by its fields (milestone 9, C2): it names an entry of the
         // sign-ins compartment, for its own site, and asks only for the fields it holds.
         if AutofillField.isSignIn(ask.fields) {
-            guard let entry = directory.signIn(ask.profile) else { return "this iPhone holds no such sign-in" }
-            guard entry.origin == ask.endpoint else { return "the sign-in is for another site" }
+            guard let entry = directory.signIn(ask.profile) else { return (.signIn, "this iPhone holds no such sign-in") }
+            guard entry.origin == ask.endpoint else { return (.signIn, "the sign-in is for another site") }
             guard ask.fromDefault.isEmpty, !ask.fields.isEmpty, Set(ask.fields).isSubset(of: Set(entry.fields)) else {
-                return "the ask asks the sign-in for fields it doesn't hold"
+                return (.signIn, "the ask asks the sign-in for fields it doesn't hold")
             }
             return nil
         }
-        guard let choice = directory.choice(ask.profile) else { return "this iPhone holds no such profile" }
+        guard let choice = directory.choice(ask.profile) else { return (.profile, "this iPhone holds no such profile") }
         guard choice.admits(ask.fields, fromDefault: ask.fromDefault) else {
-            return "the ask splits its fields between the profiles otherwise than this iPhone would"
+            return (.profile, "the ask splits its fields between the profiles otherwise than this iPhone would")
         }
         return nil
     }
@@ -877,7 +875,6 @@ final class PhoneLink {
     // MARK: - Grants (milestone 6 grants, item 5)
 
     static let calendarChoicesKey = "calendarChoices"
-    static let refusedTasksKey = "refusedTasks"
     /// Simulator Debug builds: the scripted judge in place of Apple's model, which the
     /// Simulator may not have (`scripts/build.sh grant-sim`).
     static let scriptedJudge = "-ThresholdScriptedJudge"
@@ -1236,14 +1233,21 @@ final class PhoneLink {
     /// the release to carry. With no summary (too few headaches, or the grant stopped), the ask
     /// is answered no.
     private func prepare(_ ask: LinkWire.AuthorizationAsk) async {
-        let (_, summary) = await healthBroker.summary(task: ask.task)
+        let (outcome, summary) = await healthBroker.summary(task: ask.task)
         guard asks.contains(where: { $0.request == ask.request }) else { return }
         guard let summary else {
             log.notice("ask: the headache journal gives no summary; declined")
+            keep(OwnNo(journal: outcome), for: ask.task)
             await decline(ask, reason: "the headache journal gives no summary")
             return
         }
         contents[ask.request] = summary.content(ask.commitment.makes)
+    }
+
+    /// Keeps why this iPhone answered `task`'s ask no by itself, for its card.
+    private func keep(_ no: OwnNo, for task: UUID) {
+        ownNoes[task] = no
+        OwnNo.keep(ownNoes)
     }
 
     /// Answers `ask` with no. Nothing is read or signed. It's no here even when the Mac can't

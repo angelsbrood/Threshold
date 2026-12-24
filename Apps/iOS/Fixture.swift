@@ -42,7 +42,8 @@ import Phases
 /// - "headache": asks the standing Health grant's hours to avoid, after the draw (milestone 8,
 ///   C4). The journal is the demo's, scripted (`SyntheticJournal.demo`), unless the Simulator's
 ///   own Health was seeded (`-ThresholdSeedJournal`); `-ThresholdFixtureHealth` turns the
-///   standing grant on at launch.
+///   standing grant on at launch, and with `-ThresholdFixtureShortJournal` the journal has too
+///   few headaches for a summary.
 /// - "hold": works until it's cancelled.
 /// - "refuse": refused, as when the person declines.
 /// - "fail": failed, as when a check fails.
@@ -135,6 +136,8 @@ final class Fixture {
     static let standingLog = URL.temporaryDirectory.appending(path: "fixture-standing.json")
     /// `-ThresholdFixtureHealth`: the standing Health grant is on at launch.
     static let healthOn = "-ThresholdFixtureHealth"
+    /// `-ThresholdFixtureShortJournal`: the journal has too few headaches for a summary.
+    static let shortJournal = "-ThresholdFixtureShortJournal"
     /// The demo headache journal, as a source with no predicate; nil when the Simulator's own
     /// Health was seeded, which the app then reads through HealthKit (`JournalSeed`).
     let journal: (any JournalSource)?
@@ -184,7 +187,9 @@ final class Fixture {
             calendarChoices = CalendarChoices(overrides: [SyntheticCalendar.home.id: true, SyntheticCalendar.work.id: true])
         }
         judge = arguments.contains(Self.noModel) ? ScriptedJudge(available: .unavailable("the fixture has no model")) : ScriptedJudge()
-        journal = arguments.contains(JournalSeed.argument) ? nil : SyntheticJournal.Unfiltered(records: SyntheticJournal.demo(now: Date(), calendar: .current).records)
+        let short = arguments.contains(Self.shortJournal) ? SyntheticJournal.set(count: 30, seed: 1, now: Date(), calendar: .current).first { $0.kind == .tooFew } : nil
+        let scripted = short ?? SyntheticJournal.demo(now: Date(), calendar: .current)
+        journal = arguments.contains(JournalSeed.argument) ? nil : SyntheticJournal.Unfiltered(records: scripted.records)
         try? FileManager.default.removeItem(at: Self.standingLog)
         if arguments.contains(Self.healthOn) {
             try? JSONEncoder().encode([StandingGrants.Entry(source: .health, given: Date())]).write(to: Self.standingLog)

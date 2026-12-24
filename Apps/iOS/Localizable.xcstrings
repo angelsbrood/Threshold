@@ -1215,6 +1215,9 @@
     "The calendars you allow, on this iPhone" : {
       "comment" : "The grant's Looks At row, before iOS has allowed calendar access."
     },
+    "The details your Mac asked for don't match the profiles on this iPhone, so nothing was sent." : {
+      "comment" : "A card's line: this iPhone answered the ask no by itself: it has no such profile, or would take the details from its profiles otherwise; the person declined nothing."
+    },
     "the date" : {
       "comment" : "Completes \"Your Mac gets …\" on the grant sheet, for an event."
     },
@@ -1241,6 +1244,9 @@
     },
     "The scripted agent" : {
       "comment" : "The test agent that runs a fixed walk on the Mac."
+    },
+    "The sign-in your Mac asked for doesn't match one on this iPhone, so nothing was sent." : {
+      "comment" : "A card's line: this iPhone answered the ask no by itself: it has no such sign-in, or one for another site or without a detail asked for; the person declined nothing."
     },
     "The site notes %@ for this one. Your headache journal on this iPhone noted bright or flashing light before ^[%lld migraine](inflect: true)." : {
       "comment" : "Why an option is marked Journal, for light. The first variable is the site's advisories; the second is a count.",
@@ -1347,6 +1353,9 @@
     },
     "This is its beginning." : {
       "comment" : "The agent's block: the brief was longer than the card carries."
+    },
+    "This needed your headache journal, which is off in Settings, so nothing was sent." : {
+      "comment" : "A card's line: this iPhone answered the ask no by itself, since the headache journal isn't on for Threshold; the person declined nothing."
     },
     "this note" : {
       "comment" : "Mid-sentence, for one vault note: \"Threshold thinks this note may matter…\"."
@@ -1640,6 +1649,9 @@
     "Your headache journal had too few headaches in the last 90 days for a summary, so none was made." : {
       "comment" : "A task's detail: the Health grant's summary, with too few headaches."
     },
+    "Your headache journal had too few headaches in the last 90 days for a summary, so nothing was sent." : {
+      "comment" : "A card's line: this iPhone answered the ask no by itself, since the journal gives no summary; the person declined nothing."
+    },
     "Your headache journal isn't on for Threshold, so nothing was read." : {
       "comment" : "A task's detail: a Health grant asked while the standing grant is off."
     },
@@ -1657,6 +1669,12 @@
     },
     "Your headache journal: this iPhone read the start times of ^[%lld headache](inflect: true) from the last 90 days, found no usual time, and gave your Mac nothing." : {
       "comment" : "A task's detail: the Health grant's hours to avoid, when the journal shows no usual time. The variable is a count."
+    },
+    "Your iPhone couldn't read your headache journal, so nothing was sent." : {
+      "comment" : "A card's line: this iPhone answered the ask no by itself, since it couldn't read the journal; the person declined nothing."
+    },
+    "Your iPhone couldn't read your vault, so nothing was sent." : {
+      "comment" : "A card's line: this iPhone answered the ask no by itself, since it couldn't read the vault; the person declined nothing."
     },
     "Your iPhone couldn't share your notes, so the task stopped before it began." : {
       "comment" : "A card's line: the vault's notes couldn't be granted."
