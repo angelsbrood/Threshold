@@ -129,6 +129,7 @@ struct SaidTests {
     @Test("A measure said in two units, a time that a word leads to, and lengths of a unit alone are read whole")
     func inTwoParts() {
         Self.check([
+            (.duration, .equal, "10", "sessions of 10 minutes and 2 hours"), (.duration, .equal, "120", "sessions of 10 minutes and 2 hours"), (.quantity, .equal, "1 week", "a week and half board"),
             (.duration, .equal, "75", "an hour and a quarter"), (.quantity, .equal, "18 months", "a year and a half"), (.clock, .equal, "22:30", "half past ten"), (.clock, .equal, "08:40", "twenty to nine"),
             (.clock, .equal, "17:50", "at ten to six"), (.clock, .equal, "17:55", "leave by five to six"), (.window, .equal, "10:00 to 18:00", "open ten to six"),
             (.window, .equal, "10:00 to 18:00", "from ten to six"), (.count, .equal, "18", "a dozen and a half"), (.quantity, .equal, "125 miles", "a hundred and twenty-five miles"),
@@ -143,6 +144,7 @@ struct SaidTests {
             (.quantity, .equal, "6 feet", "6 feet of ribbon and 2 buttons"), (.count, .equal, "2", "6 feet of ribbon, 2 buttons"), (.window, .equal, "17:00 to 18:00", "from 5 to 6"),
             (.quantity, .equal, "5 weeks", "after five to six weeks"), (.money, .equal, "20.00 GBP", "20 pounds for ten metres"), (.quantity, .equal, "2 metres", "2 metres 6 people"),
         ], [
+            (.duration, .equal, "130", "sessions of 10 minutes and 2 hours"), (.quantity, .equal, "1.5 weeks", "a week and half board"), (.number, .equal, "4200", "one that lasts an hour and ten"),
             (.duration, .equal, "90", "an hour and a quarter"), (.duration, .equal, "60", "an hour and a quarter"), (.duration, .equal, "15", "an hour and a quarter"),
             (.quantity, .equal, "1 year", "a year and a half"), (.quantity, .equal, "2 years", "a year and a half"), (.quantity, .equal, "2 weeks", "two and a half weeks"), (.clock, .equal, "22:00", "half past ten"),
             (.clock, .equal, "11:30", "half past ten"), (.clock, .equal, "09:20", "twenty to nine"), (.clock, .equal, "08:20", "twenty to nine"), (.clock, .equal, "18:10", "at ten to six"),
