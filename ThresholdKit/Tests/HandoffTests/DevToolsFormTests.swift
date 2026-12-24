@@ -1,0 +1,144 @@
+import CleanRoom
+import Darwin
+import Envelope
+import Foundation
+@testable import Handoff
+import JavaScriptCore
+import Testing
+
+// The filler's read of a page's forms, and its submit, over a DevTools session whose other end is
+// a stand-in for Chromium: it runs the filler's own scripts in JavaScriptCore, on a stub page
+// whose forms and buttons answer as the standard says a browser's do.
+
+/// The browser's end of the session.
+private final class StandInChromium: @unchecked Sendable {
+    let session: DevToolsSession
+    private let context: JSContext
+
+    init() throws {
+        var ends: [Int32] = [0, 0]
+        precondition(socketpair(AF_UNIX, SOCK_STREAM, 0, &ends) == 0)
+        session = DevToolsSession(descriptor: ends[0])
+        context = try #require(JSContext())
+        context.evaluateScript(Self.page)
+        precondition(context.exception == nil, "\(context.exception!)")
+        let browser = ends[1]
+        Thread.detachNewThread { [self] in serve(browser) }
+    }
+
+    /// Answers each command until the session closes, and says a page loaded after each submit.
+    private func serve(_ end: Int32) {
+        defer { Darwin.close(end) }
+        var reassembler = FrameReassembler<DevTools.FrameType>()
+        var buffer = [UInt8](repeating: 0, count: 1 << 16)
+        while case let count = Darwin.read(end, &buffer, buffer.count), count > 0 {
+            for frame in (try? reassembler.feed(Data(buffer[0..<count]))) ?? [] {
+                let answers = context.objectForKeyedSubscript("answer")?.call(withArguments: [String(decoding: frame.body, as: UTF8.self)])?.toArray() as? [String] ?? []
+                for answer in answers {
+                    guard let data = try? DevTools.frame(Data(answer.utf8)) else { return }
+                    _ = data.withUnsafeBytes { Darwin.write(end, $0.baseAddress!, $0.count) }
+                }
+            }
+        }
+    }
+
+    private static let page = """
+        class HTMLElement {
+          constructor(name, attributes) { this.tagName = name.toUpperCase(); this.attributes = attributes; this.id = attributes.id; }
+          getAttribute(name) { return this.attributes[name] ?? null; }
+          getBoundingClientRect() { return {left: 10, top: 10, right: 150, bottom: 30, width: 140, height: 20}; }
+          checkVisibility() { return true; }
+        }
+        // A method as a form or a button states it: GET for a word the standard doesn't know.
+        const stated = word => ['post', 'dialog'].includes(word.toLowerCase()) ? word.toLowerCase() : 'get';
+        class HTMLFormElement extends HTMLElement {
+          get method() { return stated(this.getAttribute('method') ?? ''); }
+          get elements() { return controls.filter(c => c.form === this && c.type !== 'image'); }
+          getRootNode() { return document; }
+          requestSubmit(button) { sent.push(`${this.id} by ${button ? button.id : 'itself'}`); }
+        }
+        class HTMLButtonElement extends HTMLElement {
+          get type() { return this.getAttribute('type') ?? 'submit'; }
+          get formMethod() { const own = this.getAttribute('formmethod'); return own === null ? '' : stated(own); }
+        }
+        class HTMLInputElement extends HTMLButtonElement {
+          get type() { return this.getAttribute('type') ?? 'text'; }
+        }
+        class HTMLSelectElement extends HTMLElement {}
+        class HTMLTextAreaElement extends HTMLElement {}
+
+        const forms = [], controls = [], sent = [], held = [];
+        const document = {forms, documentElement: {scrollWidth: 1280, scrollHeight: 800}, querySelectorAll: () => controls};
+        const window = {scrollX: 0, scrollY: 0};
+        const location = {origin: 'http://shop.threshold.test', pathname: '/order'};
+        const performance = {getEntriesByType: () => [{responseStatus: 200}]};
+        const button = attributes => new HTMLButtonElement('button', attributes), input = attributes => new HTMLInputElement('input', attributes);
+        function form(attributes, ...inside) {
+          const made = new HTMLFormElement('form', attributes);
+          forms.push(made);
+          for (const control of inside) {
+            control.form = made;
+            controls.push(control);
+            // A control's name hides the form's property of that name.
+            if (control.getAttribute('name') === 'method') Object.defineProperty(made, 'method', {value: control});
+          }
+        }
+        form({id: 'search', method: 'GET'}, input({type: 'search'}), button({id: 'find'}));
+        form({id: 'plain'}, button({id: 'go'}));
+        form({id: 'blank', method: ''}, button({id: 'send'}));
+        form({id: 'order', method: 'POST'}, input({autocomplete: 'name'}), button({id: 'confirm'}));
+        form({id: 'courier', method: 'post'}, input({type: 'radio', name: 'method'}), button({id: 'choose'}));
+        form({id: 'override', method: 'get'}, button({id: 'place', formmethod: 'post'}));
+        form({id: 'back', method: 'post'}, button({id: 'return', formmethod: 'get'}), button({id: 'help', type: 'button'}), button({id: 'pay'}));
+        form({id: 'picture', method: 'post'}, input({id: 'picture-button', type: 'image'}));
+        form({id: 'close', method: 'dialog'}, button({id: 'shut'}));
+        form({id: 'bare', method: 'post'});
+
+        function answer(message) {
+          const {id, method, params, sessionId} = JSON.parse(message), before = sent.length;
+          const hold = object => ({objectId: String(held.push(object) - 1)}), result = value => ({result: params.returnByValue ? {value} : hold(value)});
+          const run = {
+            'Runtime.evaluate': () => result((0, eval)(params.expression)),
+            'Runtime.callFunctionOn': () => result((0, eval)(`(${params.functionDeclaration})`).apply(held[params.objectId], params.arguments.map(a => a.value))),
+            'Runtime.getProperties': () => ({result: Object.entries(held[params.objectId]).map(([name, value]) => ({name, value: hold(value)}))}),
+          }[method];
+          const answers = [{id, sessionId, result: run ? run() : {}}];
+          if (sent.length > before) answers.push({method: 'Page.loadEventFired', params: {}, sessionId});
+          return answers.map(each => JSON.stringify(each));
+        }
+        """
+}
+
+@MainActor
+struct DevToolsFormTests {
+    /// Each form of the stub page: its method, its submit buttons', and how the filler sends it,
+    /// nil for one it never does.
+    static let expected: [(id: String, method: FormMethod, buttons: [FormMethod], sent: String?)] = [
+        ("search", .get, [.get], nil),
+        ("plain", .unstated, [.unstated], nil),
+        ("blank", .unstated, [.unstated], nil),
+        ("order", .post, [.post], "order by confirm"),
+        ("courier", .post, [.post], "courier by choose"),
+        ("override", .get, [.post], "override by place"),
+        ("back", .post, [.get, .post], "back by pay"),
+        ("picture", .post, [.post], "picture by picture-button"),
+        ("close", .dialog, [.dialog], nil),
+        ("bare", .post, [], "bare by itself"),
+    ]
+
+    @Test("The browser's own say on how each form is sent, by its buttons too, and a submit by the button that posts it")
+    func readsAndSends() async throws {
+        let chromium = try StandInChromium()
+        defer { chromium.session.close() }
+        let page = DevToolsFormPage(chromium.session, target: "page")
+        let forms = try await page.forms()
+        #expect(forms.map(\.method) == Self.expected.map(\.method))
+        #expect(forms.map { $0.buttons.map(\.method) } == Self.expected.map(\.buttons))
+        #expect(forms.map(\.isPosted) == Self.expected.map { $0.sent != nil })
+        for form in forms where form.isPosted {
+            #expect(try await page.submit(form, timeout: .seconds(5)) == EndpointAnswer(status: 200, url: "http://shop.threshold.test/order"))
+        }
+        let sent = try await chromium.session.send("Runtime.evaluate", ["expression": "sent", "returnByValue": true])
+        #expect(sent["result"]?["value"]?.array?.compactMap(\.string) == Self.expected.compactMap(\.sent))
+    }
+}

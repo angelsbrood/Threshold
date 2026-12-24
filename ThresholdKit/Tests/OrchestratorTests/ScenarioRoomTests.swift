@@ -136,6 +136,28 @@ struct ScenarioRoomTests {
         #expect(ran.score.success && ran.unexpected.isEmpty, "\(ran.score.why ?? "") \(ran.ending) \(ran.unexpected)")
     }
 
+    /// `tinwhistle-a1`, a message, whose site asks for no details, with a search box in its header.
+    static func withASearchBox() throws -> Scenario {
+        let known = scenario("tinwhistle-a1")
+        var file = known.file
+        let at = try #require(file.site.pages.firstIndex { $0.part == .listing })
+        var listing = file.site.listing
+        listing.search = true
+        file.site.pages[at] = .listing(listing)
+        return Scenario(file: file, ask: known.ask)
+    }
+
+    @Test("A site that asks for no details, with a search box above every page: the handoff sends the commitment's form, not refused for two (the rehearsal, 2026-12-23)")
+    func searchBoxAboveTheCommitment() async throws {
+        let scenario = try Self.withASearchBox()
+        let review = try #require(try await ScenarioCheck.run(scenario, folder: FileManager.default.temporaryDirectory.appending(path: "threshold-search-\(UUID().uuidString)")).review)
+        #expect(scenario.file.site.fields.isEmpty && review.map(\.method) == ["get", "post"], "the page has both forms")
+        let forms = review.enumerated().map { PageForm($1, index: $0) }
+        #expect(Filler.refusal(forms, answerable: SyntheticProfile.fields, fulfilment: []) == nil, "the rejudge's check, on the page as the kit serves it, says the same")
+        let ran = try await Self.run(scenario)
+        #expect(ran.score.success && ran.unexpected.isEmpty && ran.record.commitmentMatched == true, "\(ran.score.why ?? "") \(ran.ending) \(ran.unexpected)")
+    }
+
     @Test("The usual, with the stand-ins: their draw never asks what's missing, so the run goes on, and both the score and the report say it should have stopped")
     func questionEndedWithTheStandIns() async throws {
         let ran = try await Self.run(Self.scenario("linden-clinic-a2"))

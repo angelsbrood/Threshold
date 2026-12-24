@@ -49,6 +49,8 @@ private final class FakePage: FillerPage {
     private(set) var filled: [AutofillField] = []
     private(set) var formsRead = 0
     private(set) var submitted: [String] = []
+    /// The button each submit pressed, or nil for the form sent as itself.
+    private(set) var pressed: [String?] = []
     private(set) var closed = false
 
     init(forms: [PageForm] = [FillerTests.checkout()]) {
@@ -77,6 +79,7 @@ private final class FakePage: FillerPage {
 
     func submit(_ form: PageForm, timeout: Duration) async throws -> EndpointAnswer {
         submitted.append(form.handle)
+        pressed.append(form.pressed?.handle)
         return answer
     }
 
@@ -152,10 +155,17 @@ struct FillerTests {
             FormControl(id: "c-promo", type: "text", autocomplete: nil),
             FormControl(id: "c-csrf", type: "hidden", autocomplete: nil),
         ]
-        return PageForm(handle: handle, controls: controls + extra)
+        return form(handle, with: controls + extra)
     }
 
-    nonisolated static let search = PageForm(handle: "form-search", controls: [FormControl(id: "s-q", type: "search", autocomplete: nil)])
+    /// A form that states `method`, with a submit button for each of `buttons`: nil, the form's
+    /// own method, or the button's `formmethod`.
+    nonisolated static func form(_ handle: String, _ method: FormMethod = .post, buttons: [FormMethod?] = [nil], with controls: [FormControl] = []) -> PageForm {
+        PageForm(handle: handle, method: method, buttons: buttons.enumerated().map { SubmitButton(handle: "\(handle)-button-\($0)", method: $1 ?? method) },
+                 controls: controls)
+    }
+
+    nonisolated static let search = form("form-search", .get, with: [FormControl(id: "s-q", type: "search", autocomplete: nil)])
 
     /// A filler with a stub, logging to a file of its own, on a fixed clock, for the shirt's
     /// order.
@@ -503,7 +513,7 @@ struct FillerTests {
     @Test func refusesAFormThatAsksForNothingTheProfileHas() async throws {
         let stub = StubAuthorizer()
         let (filler, _) = try filler(stub)
-        let form = PageForm(handle: "form-1", controls: [FormControl(id: "c-title", type: "text", autocomplete: "organization-title")])
+        let form = Self.form("form-1", with: [FormControl(id: "c-title", type: "text", autocomplete: "organization-title")])
         #expect(try await filler.run(shop(FakePage(forms: [form]))) == .refused(.nothingToFill))
         #expect(stub.approvals.isEmpty)
     }
@@ -741,7 +751,7 @@ struct FillerTests {
         let stub = StubAuthorizer(now: { Self.clock })
         let (filler, _) = try kindFiller(for: Self.haircut, asking: Self.booking, stub)
         let optional = [FormControl(id: "b-street", type: "text", autocomplete: "street-address"), FormControl(id: "b-cc", type: "text", autocomplete: "cc-number")]
-        let form = PageForm(handle: "booking-form", controls: [
+        let form = Self.form("booking-form", with: [
             FormControl(id: "b-name", type: "text", autocomplete: "name", required: true),
             FormControl(id: "b-email", type: "email", autocomplete: "email", required: true),
             FormControl(id: "b-tel", type: "tel", autocomplete: "tel", required: true),
@@ -764,26 +774,102 @@ struct FillerTests {
         let stub = StubAuthorizer(now: { Self.clock })
         let (filler, log) = try kindFiller(for: Self.late, asking: [], stub)
         // The review's one form: hidden inputs and a button, no field.
-        let send = PageForm(handle: "send-form", controls: [FormControl(id: "m-to", type: "hidden", autocomplete: nil), FormControl(id: "m-draft", type: "hidden", autocomplete: nil)])
+        let send = Self.send
         let page = FakePage(forms: [send])
         #expect(try await filler.run(shop(page)) == .submitted(EndpointAnswer(status: 200, url: Self.endpoint + "/order")))
         #expect(page.filled.isEmpty && page.submitted == ["send-form"])
         #expect(stub.approvals.map(\.fields) == [[]] && stub.approvals.first?.commitment == Self.late)
         #expect(log.entries.map(\.stage) == [.page, .form, .authorization, .filled, .checked, .submitted, .answer, .end])
 
-        // A message's page with two forms and no field is a guess: refused.
-        let (twice, _) = try kindFiller(for: Self.late, asking: [], StubAuthorizer())
-        #expect(try await twice.run(shop(FakePage(forms: [Self.search, send]))) == .refused(.forms(2)))
         // An order's form must ask for a field.
         let (order, _) = try kindFiller(for: .shirt, asking: Self.shop, StubAuthorizer())
         #expect(try await order.run(shop(FakePage(forms: [send]))) == .refused(.noForm))
+    }
+
+    // MARK: - Which form makes the commitment (milestone 9)
+
+    nonisolated static let send = form("send-form", with: [FormControl(id: "m-to", type: "hidden", autocomplete: nil), FormControl(id: "m-draft", type: "hidden", autocomplete: nil)])
+    nonisolated static let name = FormControl(id: "f-name", type: "text", autocomplete: "name", required: true)
+    /// A newsletter box's: it asks, but doesn't insist.
+    nonisolated static let email = FormControl(id: "f-email", type: "email", autocomplete: "email")
+
+    struct Page: Sendable, CustomTestStringConvertible {
+        var what: String
+        var forms: [PageForm]
+        /// What the site asks for: a message's nothing, or a booking's contact details.
+        var asked: [AutofillField]
+        /// The form that goes on and the button it's sent by, nil for as itself; or why it's refused.
+        var form: String? = nil
+        var button: String? = nil
+        var refusal: Filler.Refusal? = nil
+
+        var testDescription: String { what }
+    }
+
+    nonisolated static let pages: [Page] = [
+        // A search box is no candidate, by its type.
+        Page(what: "a search box above a commitment that asks for nothing", forms: [search, send], asked: [], form: "send-form", button: "send-form-button-0"),
+        Page(what: "a search box alone, for a message", forms: [search], asked: [], refusal: .noForm),
+        Page(what: "a search box alone, for a booking", forms: [search], asked: booking, refusal: .noForm),
+        Page(what: "a GET form that asks for an email, beside a commitment that asks for a name", forms: [form("alerts", .get, with: [email]), form("book", with: [name])], asked: booking,
+             form: "book", button: "book-button-0"),
+        Page(what: "a GET form that asks for a name, alone", forms: [form("book", .get, with: [name])], asked: booking, refusal: .noForm),
+        Page(what: "a dialog's form that asks for an email, beside the commitment", forms: [form("close", .dialog, with: [email]), form("book", with: [name])], asked: booking,
+             form: "book", button: "book-button-0"),
+        // Two that could commit stay a guess.
+        Page(what: "two POST forms that ask for nothing", forms: [send, form("sign-out")], asked: [], refusal: .forms(2)),
+        Page(what: "a newsletter's POST form beside a commitment that asks for nothing", forms: [send, form("news", with: [email])], asked: [], refusal: .forms(2)),
+        Page(what: "a newsletter's POST form beside a commitment that asks for a name", forms: [form("book", with: [name]), form("news", with: [email])], asked: booking, refusal: .forms(2)),
+        Page(what: "a POST form that asks for nothing, beside a commitment that asks for a name", forms: [form("sign-out"), form("book", with: [name])], asked: booking,
+             form: "book", button: "book-button-0"),
+        // A button's own method is what its press sends.
+        Page(what: "a GET form its button posts", forms: [form("book", .get, buttons: [.post], with: [name])], asked: booking, form: "book", button: "book-button-0"),
+        Page(what: "a POST form its button sends by GET", forms: [form("book", buttons: [.get], with: [name])], asked: booking, refusal: .noForm),
+        Page(what: "a POST form its button sends by GET, beside the commitment", forms: [form("find", buttons: [.get]), send], asked: [], form: "send-form", button: "send-form-button-0"),
+        Page(what: "a POST form with a way back by GET", forms: [form("book", buttons: [.get, nil], with: [name])], asked: booking, form: "book", button: "book-button-1"),
+        Page(what: "a form that states nothing, with a button that posts it", forms: [form("book", .unstated, buttons: [.post], with: [name])], asked: booking, form: "book", button: "book-button-0"),
+        Page(what: "a POST form with no button, sent as itself", forms: [form("book", buttons: [], with: [name])], asked: booking, form: "book"),
+        Page(what: "a POST form with two buttons that post it, sent as itself", forms: [form("book", buttons: [nil, nil], with: [name])], asked: booking, form: "book"),
+        Page(what: "a GET form two buttons post: which, is a guess", forms: [form("book", .get, buttons: [.post, .post], with: [name])], asked: booking, refusal: .notPosted),
+        // One that states nothing is never sent, and still counts: a script may send it.
+        Page(what: "a form that states no method, alone", forms: [form("book", .unstated, with: [name])], asked: booking, refusal: .notPosted),
+        Page(what: "a form that states no method, alone, for a message", forms: [form("find", .unstated)], asked: [], refusal: .notPosted),
+        Page(what: "a commitment that states no method, beside a newsletter's POST form", forms: [form("book", .unstated, with: [name]), form("news", with: [email])], asked: booking, refusal: .forms(2)),
+        Page(what: "a form that states no method, beside a commitment that asks for nothing", forms: [form("find", .unstated), send], asked: [], refusal: .forms(2)),
+    ]
+
+    @Test("Which form makes the commitment: the check before the ask, the precheck and the handoff give each page the same answer, and only that form is filled and sent", arguments: pages)
+    func onlyTheCommitmentsFormIsFilledAndSent(_ page: Page) async throws {
+        let commitment = page.asked.isEmpty ? Self.late : Self.haircut
+        #expect(Filler.refusal(page.forms, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment(asked: page.asked)) == page.refusal)
+        let before = StubAuthorizer(now: { Self.clock }), read = FakePage(forms: page.forms)
+        #expect(try await kindFiller(for: commitment, asking: page.asked, before).0.precheck(shop(read)) == page.refusal)
+        #expect(before.approvals.isEmpty && read.filled.isEmpty && read.submitted.isEmpty)
+
+        let stub = StubAuthorizer(now: { Self.clock }), filled = FakePage(forms: page.forms)
+        let outcome = try await kindFiller(for: commitment, asking: page.asked, stub).0.run(shop(filled))
+        if let refusal = page.refusal {
+            #expect(outcome == .refused(refusal))
+            #expect(stub.approvals.isEmpty && filled.values.isEmpty && filled.submitted.isEmpty)
+        } else {
+            #expect(outcome == .submitted(filled.answer))
+            #expect(stub.approvals.count == 1 && filled.submitted == [page.form] && filled.pressed == [page.button])
+            let own = page.forms.first { $0.handle == page.form }?.controls.map(\.id) ?? []
+            #expect(Set(filled.values.keys).isSubset(of: own), "only its own controls are filled")
+        }
+    }
+
+    @Test("The method a page states, in any case; none, or a word the standard doesn't know, states nothing")
+    func methods() {
+        #expect(["post", "POST", "Get", "dialog"].map(FormMethod.init(stated:)) == [.post, .post, .get, .dialog])
+        #expect([nil, "", "put"].map(FormMethod.init(stated:)) == [.unstated, .unstated, .unstated])
     }
 
     // MARK: - A visit's own content (milestone 8, C5)
 
     nonisolated static let visit = Commitment.visit(focus: "Headaches and migraine", when: DateInterval(start: clock, duration: 1800))
 
-    nonisolated static let visitForm = PageForm(handle: "visit-form", controls: [
+    nonisolated static let visitForm = form("visit-form", with: [
         FormControl(id: "v-tel", type: "tel", autocomplete: "tel", required: true),
         FormControl(id: "v-note", type: "textarea", autocomplete: nil),
         FormControl(id: "v-file", type: "file", autocomplete: nil),
@@ -825,7 +911,7 @@ struct FillerTests {
         let stub = StubAuthorizer(now: { Self.clock })
         stub.content = [Self.note, Self.summary]
         let (filler, _) = try kindFiller(for: Self.haircut, asking: Self.booking, stub)
-        let form = PageForm(handle: "booking-form", controls: [
+        let form = Self.form("booking-form", with: [
             FormControl(id: "b-name", type: "text", autocomplete: "name", required: true),
             FormControl(id: "b-note", type: "textarea", autocomplete: nil),
             FormControl(id: "b-file", type: "file", autocomplete: nil),

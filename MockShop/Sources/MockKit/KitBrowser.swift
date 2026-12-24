@@ -47,7 +47,7 @@ public final class KitBrowser {
         /// never a value (milestone 9, the planner's 17:12: the controls a filler's plan reads).
         public var forms: [KitBrowser.Form] {
             KitBrowser.forms(all, in: html).map { form in
-                KitBrowser.Form(id: form.open.attributes["id"], controls: KitBrowser.controls(all, inside: form.inner).map(KitBrowser.Control.init))
+                KitBrowser.Form(id: form.open.attributes["id"], method: form.open.attributes["method"], controls: KitBrowser.controls(all, inside: form.inner).map(KitBrowser.Control.init))
             }
         }
     }
@@ -58,13 +58,16 @@ public final class KitBrowser {
         var range: Range<String.Index>
     }
 
-    /// A form as a browser reads it: its id and its controls, in document order.
+    /// A form as a browser reads it: its id, the method it states, or nil, and its controls, in
+    /// document order. No button of the kit's states a method of its own.
     public struct Form: Sendable, Equatable, Codable {
         public var id: String?
+        public var method: String?
         public var controls: [Control]
 
-        public init(id: String?, controls: [Control]) {
+        public init(id: String?, method: String?, controls: [Control]) {
             self.id = id
+            self.method = method
             self.controls = controls
         }
     }

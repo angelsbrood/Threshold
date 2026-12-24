@@ -9,7 +9,8 @@ import Foundation
 /// - Selects, and number, month and date inputs, take the native value setter, then `input`
 ///   and `change`.
 /// - The form is submitted by `requestSubmit()`, which runs its validation and fires its
-///   submit event, and needs no place on the screen.
+///   submit event, and needs no place on the screen. Given the button that posts the form, it
+///   sends the form as that button's press would: its `formmethod`, `formaction` and name.
 @MainActor
 public final class DevToolsBrowser: FillerBrowser {
     private let session: DevToolsSession
@@ -87,9 +88,22 @@ final class DevToolsFormPage: FillerPage {
             guard described.count == handles.count else {
                 throw FillerPageError(description: "a form's controls changed while they were read")
             }
-            result.append(PageForm(handle: form, controls: zip(handles, described).map(Self.control)))
+            let (method, buttons) = try await sending(form)
+            result.append(PageForm(handle: form, method: method, buttons: buttons, controls: zip(handles, described).map(Self.control)))
         }
         return result
+    }
+
+    /// How a form is sent: its own method, and each submit button's.
+    private func sending(_ form: String) async throws -> (FormMethod, [SubmitButton]) {
+        let buttons = try await call(form, Self.buttonsOfForm, byValue: false)
+        guard let list = buttons["objectId"]?.string else { throw FillerPageError(description: "a form's buttons came back without a handle") }
+        let handles = try await items(of: list)
+        let method = try await call(form, Self.methodOfForm)["value"]?.string
+        let own = try await call(list, Self.methodsOfButtons)["value"]?.array ?? []
+        guard own.count == handles.count else { throw FillerPageError(description: "a form's buttons changed while they were read") }
+        // A button with no `formmethod` sends the form by the form's own method.
+        return (FormMethod(stated: method), zip(handles, own).map { SubmitButton(handle: $0, method: FormMethod(stated: $1.string ?? method)) })
     }
 
     func fill(_ fill: Fill) async throws {
@@ -148,7 +162,11 @@ final class DevToolsFormPage: FillerPage {
 
     func submit(_ form: PageForm, timeout: Duration) async throws -> EndpointAnswer {
         let load = session.expect("Page.loadEventFired", session: target)
-        try await call(form.handle, "function() { this.requestSubmit(); }")
+        if let button = form.pressed {
+            try await call(button.handle, "function() { this.form.requestSubmit(this); }")
+        } else {
+            try await call(form.handle, "function() { this.requestSubmit(); }")
+        }
         _ = try await load.wait(timeout: timeout)
         let answer = try await evaluate("({url: location.origin + location.pathname, status: performance.getEntriesByType('navigation')[0]?.responseStatus ?? 0})")
         return EndpointAnswer(status: answer["status"]?.int ?? 0, url: answer["url"]?.string ?? "")
@@ -165,6 +183,28 @@ final class DevToolsFormPage: FillerPage {
         function() {
           return [...this.elements].filter(e => e instanceof HTMLInputElement || e instanceof HTMLSelectElement || e instanceof HTMLTextAreaElement);
         }
+        """
+
+    /// The form's submit buttons, wherever they are on the page. `elements` leaves out an image.
+    private static let buttonsOfForm = """
+        function() {
+          return [...this.getRootNode().querySelectorAll('button, input')].filter(e => e.form === this && (e.type === 'submit' || e.type === 'image'));
+        }
+        """
+
+    /// The method the browser would send the form by, or null for one the page doesn't state: the
+    /// browser says GET for that too. Read by the prototype's getter, since a control named
+    /// "method" hides the form's own.
+    private static let methodOfForm = """
+        function() {
+          const method = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'method').get.call(this);
+          return method === 'get' && (this.getAttribute('method') ?? '').toLowerCase() !== 'get' ? null : method;
+        }
+        """
+
+    /// Each button's own method, which overrides its form's, or null when it has none.
+    private static let methodsOfButtons = """
+        function() { return this.map(e => e.formMethod || null); }
         """
 
     /// Each control, with where the page shows it (the field check's rule A, probe 5): one

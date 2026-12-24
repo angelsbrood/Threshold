@@ -194,7 +194,7 @@ let package = Package(
         .testTarget(name: "GrantsTests", dependencies: ["Grants"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "LoopTests", dependencies: ["Loop", "Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
-        .testTarget(name: "HandoffTests", dependencies: ["CommitmentSamples", "Handoff", "Fields", "Household", "Providers", "Link", "Envelope"]),
+        .testTarget(name: "HandoffTests", dependencies: ["CleanRoom", "CommitmentSamples", "Handoff", "Fields", "Household", "Providers", "Link", "Envelope"]),
         .testTarget(name: "ScanningTests", dependencies: ["Scanning"]),
         .testTarget(name: "InvariantsTests", dependencies: ["CommitmentSamples", "Invariants", "Fields", "Household", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning", "Link"]),
         .testTarget(name: "OrchestratorTests", dependencies: ["CommitmentSamples", "Orchestrator", "Bench", "Handoff", "Fields", "Household", "Loop", "Local", "Providers", "Link", "Envelope", "Grants", "Wording",

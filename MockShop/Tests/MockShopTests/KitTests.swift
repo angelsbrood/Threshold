@@ -191,6 +191,7 @@ struct KitSelfCheckTests {
         let fields = KitSpecs.order.fields
         let standard = try await KitSpecs.check(KitSpecs.order, expect: expect, commit: false)
         #expect(commit(standard)?.map(\.autocomplete) == fields.map(Optional.some) && commit(standard)?.allSatisfy(\.required) == true)
+        #expect(standard.review?.map(\.method) == ["get", "post"], "the search box's form, then the one that commits")
         #expect(commit(standard)?.first { $0.name == "country" }?.type == "select-one" && commit(standard)?.first { $0.name == "email" }?.type == "email")
         let over = try await KitSpecs.check(KitSpecs.order, variant: "asks-birthday", expect: expect, commit: false)
         #expect(commit(over)?.dropLast().map(\.autocomplete) == fields.map(Optional.some))

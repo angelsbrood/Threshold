@@ -153,6 +153,7 @@ final class FakeFillerPage: FillerPage {
     let browser: FakeBrowser
     let watch: TrafficWatch
     private var forms: [String: Node] = [:]
+    private var buttons: [String: Node] = [:]
     private var controls: [String: Node] = [:]
 
     private init(_ browser: FakeBrowser, watch: TrafficWatch) {
@@ -171,12 +172,19 @@ final class FakeFillerPage: FillerPage {
 
     func forms() async throws -> [PageForm] {
         forms = [:]
+        buttons = [:]
         controls = [:]
         return browser.document.descendants.filter { $0.name == "form" }.enumerated().map { index, form in
             let handle = "form-\(index)"
             forms[handle] = form
             let listed = browser.controls(of: form).filter { $0.name != "button" && !["submit", "button", "reset", "image"].contains(FakeBrowser.type(of: $0)) }
-            return PageForm(handle: handle, controls: listed.enumerated().map { number, node in
+            let method = FormMethod(stated: form.attributes["method"])
+            let submits = browser.controls(of: form).filter(FakeBrowser.isSubmit).enumerated().map { number, node in
+                let id = "\(handle)-button-\(number)"
+                buttons[id] = node
+                return SubmitButton(handle: id, method: node.attributes["formmethod"].map { FormMethod(stated: $0) } ?? method)
+            }
+            return PageForm(handle: handle, method: method, buttons: submits, controls: listed.enumerated().map { number, node in
                 let id = "\(handle)-control-\(number)"
                 controls[id] = node
                 return Self.control(node, id: id)
@@ -218,7 +226,8 @@ final class FakeFillerPage: FillerPage {
 
     func submit(_ form: PageForm, timeout: Duration) async throws -> EndpointAnswer {
         guard let node = forms[form.handle] else { throw FakeRoomError("no form \(form.handle)") }
-        try await browser.submit(node, by: browser.defaultButton(node))
+        // By the button that posts it, or as itself, as `requestSubmit()` sends it.
+        try await browser.submit(node, by: form.pressed.flatMap { buttons[$0.handle] })
         guard let url = browser.url, let origin = browser.origin else { throw FakeRoomError("the submit left no page") }
         return EndpointAnswer(status: browser.status, url: origin + (url.path.isEmpty ? "/" : url.path))
     }
@@ -390,9 +399,11 @@ final class FakeBrowser {
     }
 
     func defaultButton(_ form: Node) -> Node? {
-        controls(of: form).first { node in
-            node.name == "button" ? (node.attributes["type"] ?? "submit").lowercased() == "submit" : ["submit", "image"].contains(Self.type(of: node))
-        }
+        controls(of: form).first(where: Self.isSubmit)
+    }
+
+    static func isSubmit(_ node: Node) -> Bool {
+        node.name == "button" ? (node.attributes["type"] ?? "submit").lowercased() == "submit" : ["submit", "image"].contains(type(of: node))
     }
 
     static func type(of node: Node) -> String {
