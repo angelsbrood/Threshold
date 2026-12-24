@@ -67,9 +67,9 @@ final class PhoneWording {
     nonisolated static func title(_ request: WordingRequest, site: String?) -> String {
         switch (request.moment, request.act, site) {
         case (.approve, let act?, let site?):
-            String(localized: "\(act) at \(site)?", comment: "The release sheet's title, such as Place bid at Quillmoor Auctions? The first variable is the site's own words for what approving does, such as its button's; the second its name or address.")
+            String(localized: "“\(act)” at \(site)?", comment: "The release sheet's title, such as “Place bid” at Quillmoor Auctions? The first variable is the site's own words for what approving does, such as its button's; the second its name or address.")
         case (.approve, let act?, nil):
-            String(localized: "\(act)?", comment: "The release sheet's title where the lines under it name the site, such as Place bid? The variable is the site's own words for what approving does, such as its button's.")
+            String(localized: "“\(act)”?", comment: "The release sheet's title where the lines under it name the site, such as “Place bid”? The variable is the site's own words for what approving does, such as its button's.")
         case (.approve, nil, let site?):
             String(localized: "Approve this at \(site)?", comment: "The release sheet's title where the site names no act. The variable is the site's name or address.")
         case (.approve, nil, nil):

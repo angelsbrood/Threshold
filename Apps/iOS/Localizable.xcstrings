@@ -29,13 +29,13 @@
         }
       }
     },
-    "%@ at %@?" : {
-      "comment" : "The release sheet's title, such as Place bid at Quillmoor Auctions? The first variable is the site's own words for what approving does, such as its button's; the second its name or address.",
+    "“%@” at %@?" : {
+      "comment" : "The release sheet's title, such as “Place bid” at Quillmoor Auctions? The first variable is the site's own words for what approving does, such as its button's; the second its name or address.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@ at %2$@?"
+            "value" : "“%1$@” at %2$@?"
           }
         }
       }
@@ -146,8 +146,8 @@
         }
       }
     },
-    "%@?" : {
-      "comment" : "The release sheet's title where the lines under it name the site, such as Place bid? The variable is the site's own words for what approving does, such as its button's."
+    "“%@”?" : {
+      "comment" : "The release sheet's title where the lines under it name the site, such as “Place bid”? The variable is the site's own words for what approving does, such as its button's."
     },
     "%lld of %lld" : {
       "comment" : "Under a vault entry's text as it's typed: characters written so far, of the most allowed, such as 120 of 500.",

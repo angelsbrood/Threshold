@@ -450,7 +450,7 @@ final class TasksUITests: XCTestCase {
         send("Bid on the walnut desk, checkout", in: app)
         let title = app.descendants(matching: .any)["release.title"].firstMatch
         XCTAssert(title.waitForExistence(timeout: 8))
-        XCTAssertEqual(title.label, "Place bid at Quillmoor Auctions?")
+        XCTAssertEqual(title.label, "“Place bid” at Quillmoor Auctions?")
         XCTAssertEqual(app.descendants(matching: .any)["release.site"].firstMatch.label, "At auction.threshold.test")
     }
 
