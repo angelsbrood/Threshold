@@ -447,6 +447,33 @@ struct RunBriefTests {
         #expect(actingAlone.providerText == withWish.providerText && actingAlone.checks == withWish.checks && actingAlone.decided == withWish.decided)
     }
 
+    /// A window code can't find in the ask is answered by the pick whose option falls inside it: the
+    /// brief says which decided fact that is, and the report says the rule holds the page to it
+    /// (milestone 9, after the fourth unseen set). With no such pick the rule can't hold, as before.
+    @Test func aLostWindowIsAnsweredByThePickThatSaysIt() async throws {
+        let ask = "Put me down for Grade 2 cello this summer"
+        func made(_ window: String, _ options: [String], also: [WrittenFact] = [], notes: [String] = []) async throws -> RunBrief {
+            let written = [WrittenFact(label: "Exam", relation: .equal, type: .text, value: "Grade 2 cello"), WrittenFact(label: "When", relation: .within, type: .window, value: window)] + also
+            let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: "put down", facts: written)]), chooser: ScriptedOptionChooser(), needs: ScriptedFactNeeds(), pairer: ScriptedPairer())
+            let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
+            return try await RunBrief.fromFacts(layer, facts, task: ask, notes: notes, entries: notes.map { _ in UUID() }, names: [], register: .general(asked: [], commits: true), site: "Exams: music",
+                                                choices: [SiteChoice(label: "Session", options: options)], today: Date(timeIntervalSince1970: 1_799_755_200))
+        }
+        let options = ["Spring, 8 to 27 March", "Summer, 14 June to 3 July"], summer = "2027-06-01 to 2027-08-31"
+        let answered = try await made(summer, options), session = try #require(answered.decided.firstIndex { $0.label == "Session" })
+        #expect(answered.droppedFacts == [.init(label: "When", type: "window", answer: session)])
+        #expect(RunBrief.lost(answered.droppedFacts[...]).hasSuffix("which a pick among the site's options says too; the rule holds the page to that pick)"))
+        for (window, options) in [("2027-06-20 to 2027-08-31", options), (summer, ["Spring", "Summer"]), (summer, ["Spring, 14 June to 3 July", "Autumn, 14 June to 3 July"])] {
+            let open = try await made(window, options)
+            #expect(open.droppedFacts == [.init(label: "When", type: "window")], "\(window), \(options)")
+            #expect(RunBrief.lost(open.droppedFacts[...]).hasSuffix("(When (window); the rule can't hold)"))
+        }
+        // With a second date about, lost beside it or in a note the writer had, code can't tell what the window was of.
+        for beside in [try await made(summer, options, also: [WrittenFact(label: "Books sent", relation: .equal, type: .date, value: "2027-06-10")]), try await made(summer, options, notes: ["Mum's away from 12 July"])] {
+            #expect(!beside.droppedFacts.isEmpty && beside.droppedFacts.allSatisfy { $0.answer == nil } && beside.decided.contains { $0.label == "Session" })
+        }
+    }
+
     /// The rule is told each note the writer was given, by its entry, and one with no entry as such:
     /// a health grant's, which nobody marked plain. A calendar grant's only says when (milestone 9, C3).
     @Test func theBriefKeepsWhichNotesTheWriterWasGiven() async throws {

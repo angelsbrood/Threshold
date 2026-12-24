@@ -30,7 +30,8 @@ struct RunHomeNotesTests {
             let count = 1 + request.notes.count + request.facts.count
             let isAChoice = site.choices.contains { $0.label == request.question }
             for (source, words) in ([request.ask] + request.notes).enumerated() where settles || isAChoice {
-                guard let option = request.options.firstIndex(where: { words.localizedCaseInsensitiveContains($0) }) else { continue }
+                // By its whole name, or by what comes before its comma: "this summer" is "Summer, 14 June to 3 July".
+                guard let option = request.options.firstIndex(where: { words.localizedCaseInsensitiveContains($0.prefix { $0 != "," }) }) else { continue }
                 return SourcedChoice(scores: OptionChoice(options: request.options.indices.map { $0 == option ? 0.9 : 0.02 }, none: 0.05),
                                      sources: (0..<count).map { $0 == source ? 0.9 : 0.01 }, unsourced: 0.02)
             }
@@ -252,6 +253,19 @@ struct RunHomeNotesTests {
         let phone = Phone(["Group": "Slow", "Start from": "Grange"])
         let lost = try await Self.asked([Self.walk, WrittenFact(label: "Lunch", relation: .equal, type: .text, value: "a hot pie", source: "ask")], HomeNotes(askFirst: [Self.slowForMyHeart]), phone: phone)
         #expect(!lost.brief.droppedFacts.isEmpty && phone.asked.isEmpty && !lost.chooser.requests.contains { $0.notes.contains(Self.slowForMyHeart.words) })
+    }
+
+    @Test("A window that was lost, which a pick from the same words says too, leaves the questions as they are: the run can still finish well")
+    func aLostWindowThatAPickSays() async throws {
+        let summer = "Summer, 14 June to 3 July", ask = "Book me on the ridge walk this summer"
+        var terms = Self.spec
+        terms.pages = [.items, .questions([KitQuestion(id: "term", label: "Term", style: .choice, choices: ["Spring, 8 to 27 March", summer])])]
+        for (window, asks) in [("2027-06-01 to 2027-08-31", ["Group"]), ("2027-06-20 to 2027-08-31", [])] {
+            let phone = Phone(["Group": "Slow"]), when = WrittenFact(label: "When", relation: .within, type: .window, value: window, source: "ask")
+            let made = try await Self.asked([Self.walk, when], HomeNotes(askFirst: [Self.slowForMyHeart]), phone: phone, spec: terms, ask: ask)
+            #expect(made.brief.droppedFacts.map(\.label) == ["When"] && made.brief.droppedFacts.allSatisfy { ($0.answer != nil) == !asks.isEmpty })
+            #expect(phone.asked.map(\.question) == asks, "\(window)")
+        }
     }
 
     static let walk = WrittenFact(label: "Walk", relation: .equal, type: .text, value: "ridge walk", source: "ask")

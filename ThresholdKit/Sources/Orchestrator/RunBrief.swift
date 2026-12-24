@@ -282,7 +282,7 @@ struct RunBrief {
         typed.decided = SiteChoices.asOffered(typed.decided, by: choices)
         // Who it's with comes first: which services and options are open is theirs to say. A brief
         // that lost a fact stops at the signal whatever the person taps, so they aren't asked.
-        let lost = grounded.dropped.map { RuleCheck.Dropped($0) } + typed.unplaced.map { RuleCheck.Dropped($0) }
+        var lost = grounded.dropped.map { RuleCheck.Dropped($0) } + typed.unplaced.map { RuleCheck.Dropped($0) }
         var (choices, home) = (choices, home)
         var whom = lost.isEmpty ? try await who?.settle(task, decided: typed.decided, reader: facts.chooser) : nil
         if let who, let choice = who.spec.who, let item = whom?.item, let answer = whom?.fact {
@@ -294,6 +294,11 @@ struct RunBrief {
         }
         let answered = whom?.fact.map { [$0] } ?? []
         let picked = try await SiteChoices.decide(choices, ask: task, notes: notes, entries: entries, granted: granted, decided: typed.decided, chooser: facts.chooser)
+        // What was lost may be what a pick says: the page is then held to it by the pick.
+        for (place, dropped) in grounded.dropped.enumerated() {
+            lost[place].answer = picked.answer(to: dropped.fact, among: grounded.dropped.map(\.fact) + typed.unplaced, decided: typed.decided, texts: [task] + notes, today: today, calendar: calendar)
+                .map { typed.decided.count + $0 }
+        }
         var homeChoices: [SiteChoice] = [], counts: HomeChoices?, otherwise: [SiteChoices.Otherwise] = []
         if let home {
             let (found, reads) = try await SiteChoices.otherwise(choices, ask: task, decided: typed.decided, chooser: facts.chooser)
@@ -336,8 +341,10 @@ struct RunBrief {
     }
 
     /// The facts the brief lost as its report names them, never by value.
-    private static func lost(_ facts: ArraySlice<RuleCheck.Dropped>) -> String {
-        facts.isEmpty ? "" : " (" + facts.map { "\($0.label) (\($0.type))" }.joined(separator: ", ") + "; the rule can't hold)"
+    static func lost(_ facts: ArraySlice<RuleCheck.Dropped>) -> String {
+        let answered = facts.filter { $0.answer != nil }.count
+        return facts.isEmpty ? "" : " (" + facts.map { "\($0.label) (\($0.type))" + ($0.answer == nil ? "" : ", which a pick among the site's options says too") }.joined(separator: ", ")
+            + (answered < facts.count ? "; the rule can't hold)" : "; the rule holds the page to that pick)")
     }
 
     /// How a calendar grant's note starts (`RunGrants`).

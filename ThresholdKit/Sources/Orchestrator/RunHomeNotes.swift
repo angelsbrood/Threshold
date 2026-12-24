@@ -109,7 +109,7 @@ extension RunBrief {
     /// `NoAnswer` when the person stops.
     @MainActor
     mutating func askOpen(_ home: HomeRead, facts: FactsLayer, chooser: (any Chooser)?) async throws {
-        guard var made, refusal == nil, droppedFacts.isEmpty else { return }
+        guard var made, refusal == nil, droppedFacts.allSatisfy({ $0.answer != nil }) else { return }
         var counts = made.home ?? HomeChoices(), done: Set<String> = []
         // A round for the questions the answers so far bring on, as the site's pages do.
         while true {

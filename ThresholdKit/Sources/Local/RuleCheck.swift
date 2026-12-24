@@ -253,9 +253,13 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     public struct Dropped: Sendable, Equatable, Hashable, Codable {
         public var label: String
         public var type: String
-        public init(label: String, type: String) {
+        /// The decided fact, by index, that answers it too: a pick among the site's own options whose
+        /// words say what it says (`SiteChoices.Decided.answer`). Nil for most.
+        public var answer: Int?
+        public init(label: String, type: String, answer: Int? = nil) {
             self.label = label
             self.type = type
+            self.answer = answer
         }
         public init(_ dropped: Grounding.Dropped) { self.init(dropped.fact) }
         /// One that grounded and couldn't be typed, which the rule can no more check.
@@ -699,7 +703,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         let notOnPage = marked.union(alone.filter { $0.stands && unmet.contains($0.decided) }.map(\.decided))
             .union(unnamed).union(unsettled(pairs, decided: decided, held: held)).subtracting(unsaid)
         var failure: Failure?
-        if let lost = dropped.first {
+        if let lost = dropped.first(where: { !isAnswered($0, pairs, held: held, picked: picked) }) {
             failure = .dropped(label: lost.label, type: lost.type)
         } else if let pair = pairs.first(where: { !$0.stands && !marked.contains($0.decided) }) {
             // A typed amount within its limit but not at it is named as not equal: "over the most you

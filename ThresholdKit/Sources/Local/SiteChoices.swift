@@ -91,15 +91,29 @@ public enum SiteChoices {
         }
     }
 
+    /// The option a pick took, in the site's words, and the note it follows from, nil for the ask.
+    public struct Option: Sendable, Equatable {
+        public var words: String
+        public var note: Int?
+
+        public init(words: String, note: Int?) {
+            self.words = words
+            self.note = note
+        }
+    }
+
     public struct Decided: Sendable, Equatable {
         public var facts: [DecidedFact] = []
+        /// Each of `facts`' option, in their order.
+        public var options: [Option] = []
         public var chosen: [Chosen] = []
         /// Picks from a note with no vault entry behind it: dropped, as `Typed` drops such a fact.
         public var unplaced = 0
         public var requests: Int { chosen.map(\.requests).reduce(0, +) }
 
-        public init(facts: [DecidedFact] = [], chosen: [Chosen] = [], unplaced: Int = 0) {
+        public init(facts: [DecidedFact] = [], options: [Option] = [], chosen: [Chosen] = [], unplaced: Int = 0) {
             self.facts = facts
+            self.options = options
             self.chosen = chosen
             self.unplaced = unplaced
         }
@@ -163,7 +177,9 @@ public enum SiteChoices {
             guard let picked = chosen.picked else { continue }
             guard let source = Typed.source(chosen.note, entries: entries, granted: granted) else { made.unplaced += 1; continue }
             let fact = DecidedFact(choice.label, .equal, values: [.held(choice.values[picked])], source: source)
-            if fact.problem == nil { made.facts.append(fact) } else { made.unplaced += 1 }
+            guard fact.problem == nil else { made.unplaced += 1; continue }
+            made.facts.append(fact)
+            made.options.append(Option(words: choice.options[picked], note: chosen.note))
         }
         return made
     }

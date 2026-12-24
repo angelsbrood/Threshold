@@ -308,6 +308,30 @@ final class RuleEval: EvalReport {
         }, uniquingKeysWith: { first, _ in first })
     }
 
+    /// The facts a decided pass's line lost, each with the pick that says it too, as a run finds it.
+    nonisolated static func lost(_ line: DecidedEval.Line, scenario: Scenario?) -> [RuleCheck.Dropped] {
+        let unplaced = line.unplaced.map { RuleCheck.Dropped($0) }
+        guard let scenario, let today = ScenarioCheck.today(scenario) else { return line.dropped.map { RuleCheck.Dropped($0) } + unplaced }
+        var picks = SiteChoices.Decided(), places: [Int] = []
+        for chosen in line.chosen ?? [] {
+            guard let picked = chosen.picked, let choice = scenario.file.site.choices.first(where: { $0.label == chosen.label }), choice.options.indices.contains(picked),
+                  let place = line.decided.lastIndex(where: { $0.label == choice.label && $0.values == [.held(choice.values[picked])] }) else { continue }
+            picks.facts.append(line.decided[place])
+            picks.options.append(.init(words: choice.options[picked], note: chosen.note))
+            places.append(place)
+        }
+        // The pass kept how many notes the writer had, and not which: the entries the ask needs, by its
+        // label. Where one is the household's own, which this pass doesn't read, code can't tell.
+        let rest = line.decided.indices.filter { !places.contains($0) }.map { line.decided[$0] }
+        let notes = scenario.file.context.filter { scenario.ask.needs.contains($0.id) }.map(\.text), texts = [scenario.ask.ask] + notes
+        guard notes.count >= line.notes else { return line.dropped.map { RuleCheck.Dropped($0) } + unplaced }
+        return line.dropped.map { dropped in
+            var lost = RuleCheck.Dropped(dropped)
+            lost.answer = picks.answer(to: dropped.fact, among: line.dropped.map(\.fact) + line.unplaced, decided: rest, texts: texts, today: today, calendar: Grounding.calendar(in: .current)).map { places[$0] }
+            return lost
+        } + unplaced
+    }
+
     let decided: URL
     let rescore: URL?
     let half: CheckoutHalf?
@@ -342,7 +366,7 @@ final class RuleEval: EvalReport {
         let actions = Dictionary(kept.compactMap { line in line.actionKept.map { (line.id, $0) } }, uniquingKeysWith: { first, _ in first })
         // The facts grounding dropped, and those that couldn't be typed, by label and type: the written arm
         // can't hold with any (the planner, 2026-12-18). The arms read the page alone, and the scenario's expected facts drop none.
-        let lost = Dictionary(kept.map { ($0.id, $0.dropped.map { RuleCheck.Dropped($0) } + $0.unplaced.map { RuleCheck.Dropped($0) }) }, uniquingKeysWith: { first, _ in first })
+        let lost = Dictionary(kept.map { ($0.id, Self.lost($0, scenario: scenarios[$0.id])) }, uniquingKeysWith: { first, _ in first })
         func act(_ ask: String) -> Int? { written[ask]?.firstIndex { $0.source == .act } }
         // A rescore reads a past pass's pairings and judgments, by frame, again by the rule's code.
         var recorded: [String: Line] = [:]
