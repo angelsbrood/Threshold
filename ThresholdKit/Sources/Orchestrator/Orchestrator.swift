@@ -1058,7 +1058,7 @@ public enum Orchestrator {
                     // failure), or the person did, or Threshold itself, which isn't a step of the agent's.
                     if record.endState == nil, !Task.isCancelled {
                         let closed = if let last = showtimes?.answered.last { last == nil } else { false }
-                        record.stop = .inTheRoom(run.stoppedBy, refusedAll: offered?.refusedAll == true,
+                        record.stop = .inTheRoom(run.stoppedBy,
                                                  turnedDown: closed ? .noPick : (signIn?.declined ?? 0) > 0 ? .declined : nil,
                                                  agentBegan: agents.contains { !$0.requests.records.isEmpty })
                     }

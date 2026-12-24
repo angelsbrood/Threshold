@@ -284,6 +284,19 @@ struct OutlineScreenTests {
         await #expect(throws: OutlineScreen.Stop.self) { try await screen.act(.wait(milliseconds: 0)) }
     }
 
+    @Test("A handler's stop comes out of the screen as it was, so the run can say why: a day the page requires and nobody gave, or options none of which fits")
+    func aStopKeepsItsReason() async throws {
+        typealias T = OutlineHandlersTests
+        func stopped(_ elements: [PageElement], _ deciders: OutlineHandlers.Deciders) async throws -> OutlineScreen.Stop? {
+            let screen = OutlineScreen(site: T.Site(T.page(elements)), list: try T.list(), origin: T.origin)
+            screen.handlers = try T.handlers(deciders: deciders)
+            return await #expect(throws: OutlineScreen.Stop.self) { try await screen.screenshot() }
+        }
+        #expect(try await stopped(DateBoxTests.box(.date), .init(value: { _, _, _ in nil }))?.missing == .dateAndTime)
+        let none = try await stopped([T.option("Ferrowyn", group: 0), T.option("Quillon", group: 0)], .init(offered: { _ in .none("Where =") }))
+        #expect(none?.nothingFits == true && none?.missing == nil)
+    }
+
     @Test("Each outline's ids are fresh")
     func freshIDs() async throws {
         let site = FakeSite()

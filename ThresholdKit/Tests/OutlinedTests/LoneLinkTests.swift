@@ -23,8 +23,6 @@ struct LoneLinkTests {
 
     final class Asked {
         var targets: [[String?]] = []
-        /// Whether any was asked as a choice the run stops on.
-        var stops = false
         var picks = 0
     }
 
@@ -34,7 +32,6 @@ struct LoneLinkTests {
             return nil
         }, offered: { choice in
             asked.targets.append(choice.targets)
-            asked.stops = asked.stops || choice.stopsOnNone
             return verdict(choice)
         }))
     }
@@ -63,7 +60,7 @@ struct LoneLinkTests {
             let page = try await handlers.run(on: T.page(Self.home), site: T.Site(T.page(Self.home)))
             #expect(page.elements.allSatisfy { $0.handled == nil } && handlers.fired.isEmpty && asked.picks == 0)
             _ = try await handlers.run(on: T.page(Self.home), site: T.Site(T.page(Self.home)))
-            #expect(asked.targets.count == 1 && !asked.stops)
+            #expect(asked.targets.count == 1)
         }
     }
 

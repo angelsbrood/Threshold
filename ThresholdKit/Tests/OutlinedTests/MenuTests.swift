@@ -104,7 +104,7 @@ struct MenuTests {
         #expect(try await picks(half, Self.handlers(asked, keeps: true), asked))
         // One that holds nothing decided still stops, where the page doesn't say it's a menu.
         let refused = Reopened.Site(Self.menu())
-        await #expect(throws: Handlers.Stop(description: "no option the page offers holds what the person decided: Day =")) {
+        await #expect(throws: Handlers.Stop(description: "no option the page offers holds what the person decided: Day =", nothingFits: true)) {
             try await Self.handlers(Reopened.Asked(), says: Handlers.Offered.none("Day =")).run(on: refused.page, site: refused)
         }
     }

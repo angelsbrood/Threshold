@@ -56,7 +56,7 @@ struct OfferedHandlersTests {
 
         // Mutation: none holds, and the run stops naming the decided fact; no pick is asked.
         let none = try T.handlers(deciders: .init(pick: pick, offered: { _ in .none("When ≥") }))
-        await #expect(throws: OutlineHandlers.Stop(description: "no option the page offers holds what the person decided: When ≥")) {
+        await #expect(throws: OutlineHandlers.Stop(description: "no option the page offers holds what the person decided: When ≥", nothingFits: true)) {
             try await none.run(on: T.page(Self.slots), site: T.Site(T.page(Self.slots)))
         }
         #expect(asked.options.count == 2)

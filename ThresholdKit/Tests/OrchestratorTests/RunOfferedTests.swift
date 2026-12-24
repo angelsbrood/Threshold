@@ -140,13 +140,6 @@ struct RunOfferedTests {
         let option = [DecidedFact("Duration", .equal, [.option("two months")], source: .ask)]
         let stopped = OfferedCheck(decided: option, pairer: Misreads(), spec: rail.site, calendar: rail.calendar)
         #expect(try await stopped.check(Self.forms(rail)) == .none("Duration =") && stopped.left == 0 && stopped.asked == 1)
-        // Every option refused is the run's stop. The same of a link read by itself isn't: it stays
-        // the agent's, and a run that ends later didn't end for that.
-        #expect(stopped.refusedAll)
-        let alone = OfferedCheck(decided: option, pairer: Misreads(), spec: rail.site, calendar: rail.calendar)
-        var link = Self.forms(rail)
-        link.stopsOnNone = false
-        #expect(try await alone.check(link) == .none("Duration =") && !alone.refusedAll)
         #expect(!stopped.note.contains("left to the chooser") && stopped.note.hasSuffix("outcomes 0 hold, 2 fail by code, 0 not the same, 0 not comparable; paired Duration → \(form) by code"))
     }
 
@@ -533,30 +526,29 @@ struct RunOfferedTests {
         let doing = DecidedFact("What you're doing", .equal, [.option("Take this shift")], source: .ask)
         let give = DecidedFact("You give", .equal, [.option("Sunday early")], source: .ask)
         let short = DecidedFact("Length", .atMost, [.quantity(Decimal(string: "4.5")!, unit: "hours")], source: .ask)
-        func check(_ decided: [DecidedFact], _ choice: OutlineHandlers.Choice) async throws -> (verdict: OutlineHandlers.Offered, refused: Bool) {
-            let check = OfferedCheck(decided: decided, pairer: Nearest(), spec: spec, calendar: file.calendar)
-            return (try await check.check(choice), check.refusedAll)
+        func check(_ decided: [DecidedFact], _ choice: OutlineHandlers.Choice) async throws -> OutlineHandlers.Offered {
+            try await OfferedCheck(decided: decided, pairer: Nearest(), spec: spec, calendar: file.calendar).check(choice)
         }
         // Each pairs with the shift's name, the nearest at hand, and holds of none or of the wrong one.
-        #expect(try await check([doing], shifts) == (.unchecked, false))
-        #expect(try await check([give], shifts) == (.unchecked, false))
+        #expect(try await check([doing], shifts) == .unchecked)
+        #expect(try await check([give], shifts) == .unchecked)
         let short45 = try #require(spec.items.firstIndex { $0.id == "tue-early" })
-        #expect(try await check([doing, give, short], shifts) == (.one(short45), false))
+        #expect(try await check([doing, give, short], shifts) == .one(short45))
         // Control: the same words decided of the shift itself choose it, and a length none has refuses them all.
-        #expect(try await check([doing, DecidedFact("Shift", .equal, [.text("Sunday early")], source: .ask)], shifts).verdict == .one(1))
+        #expect(try await check([doing, DecidedFact("Shift", .equal, [.text("Sunday early")], source: .ask)], shifts) == .one(1))
         let none = DecidedFact("Length", .atMost, [.quantity(3, unit: "hours")], source: .ask)
-        #expect(try await check([doing, none], shifts) == (.none("Length ≤"), true))
+        #expect(try await check([doing, none], shifts) == .none("Length ≤"))
         // Another value under the question's label isn't the site's answer to it, and is read as anything decided is.
-        #expect(try await check([DecidedFact("You give", .equal, [.text("Monday close")], source: .ask)], shifts).verdict == .one(4))
+        #expect(try await check([DecidedFact("You give", .equal, [.text("Monday close")], source: .ask)], shifts) == .one(4))
         // On its own page each still decides, by the record's label and by the page's words alone; one not offered stops.
         var asked = Self.questions(spec)[0]
-        #expect(try await check([doing, give], asked).verdict == .one(2))
+        #expect(try await check([doing, give], asked) == .one(2))
         asked.options.removeLast()
         asked.whens.removeLast()
-        #expect(try await check([doing], asked) == (.none("What you're doing ="), true))
+        #expect(try await check([doing], asked) == .none("What you're doing ="))
         // A menu no record types, of a question's own words, is still that question's.
         let menu = OutlineHandlers.Choice(kind: .choice, options: ["Offer a swap", "Take back the offer"], whens: [nil, nil], heading: "Your request")
-        #expect(try await check([doing], menu).verdict == .none("What you're doing ="))
+        #expect(try await check([doing], menu) == .none("What you're doing ="))
     }
 
     @Test("The handlers put the page's other groups beside each one they have checked, and the pick never sees them")

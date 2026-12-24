@@ -39,7 +39,7 @@ struct SittingCheckTests {
         let noSite = RunEnding(card: id, end: nil, stop: .noSite, asExpected: nil)
         #expect(noSite.state == .refused && noSite.is(.stopped(.noSite)))
         // Threshold's own check refusing every option is a decision too, and never the agent's failure.
-        let nothing = StopReason.inTheRoom(OutlineScreen.Stop(description: "none"), refusedAll: true, agentBegan: false)
+        let nothing = StopReason.inTheRoom(OutlineHandlers.Stop(description: "none", nothingFits: true), agentBegan: false)
         #expect(nothing == .nothingFits && RunEnding(card: id, end: nil, stop: nothing, asExpected: nil).state == .refused)
         #expect(RunEnding(card: id, end: nil, stop: .providerFailed, asExpected: nil).state == .failed)
         // A decision, Threshold's own or the person's, is refused; a task that ended under an open

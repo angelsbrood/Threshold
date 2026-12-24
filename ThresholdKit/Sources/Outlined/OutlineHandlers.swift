@@ -130,10 +130,13 @@ public final class OutlineHandlers {
         /// What the page requires and nothing decided gives: a number (`count`), or a date or a time
         /// (`dateAndTime`), so the card can say which (the planner, 2026-12-23). Nil otherwise.
         public var missing: Kind?
+        /// Whether every option the page offers was ruled out by what the person decided.
+        public var nothingFits: Bool
 
-        public init(description: String, missing: Kind? = nil) {
+        public init(description: String, missing: Kind? = nil, nothingFits: Bool = false) {
             self.description = description
             self.missing = missing
+            self.nothingFits = nothingFits
         }
     }
 
@@ -165,9 +168,6 @@ public final class OutlineHandlers {
         /// meaning, where it settled on none (the planner, 2026-12-23): of more options than one ask
         /// holds, they come first. No pick reads it.
         public var fits: [Int] = []
-        /// Whether the run stops when the check rules every option out. Not for links read one by one,
-        /// which stay the agent's.
-        public var stopsOnNone = true
 
         public init(kind: Kind, options: [String], whens: [String?], heading: String, targets: [String?]? = nil, narrowed: Bool = false,
                     preset: Int? = nil, required: Bool = true, beside: [Choice] = []) {
@@ -1063,7 +1063,7 @@ public final class OutlineHandlers {
                         choice.fits = fits.filter(places.contains)
                         byChooser = true
                     case .none(let fact):
-                        throw Stop(description: "no option the page offers holds what the person decided: \(fact)")
+                        throw Stop(description: "no option the page offers holds what the person decided: \(fact)", nothingFits: true)
                     case .one:
                         break
                     case .unchecked:
@@ -1191,8 +1191,7 @@ public final class OutlineHandlers {
             let index = item.options[0]
             let element = page.elements[index]
             guard let target = element.structure.target, !visited.contains(Self.path(target, on: page)) else { continue }
-            var choice = Choice(kind: .choice, options: [element.text], whens: [element.structure.when], heading: Self.heading(above: index, in: page), targets: [target])
-            choice.stopsOnNone = false
+            let choice = Choice(kind: .choice, options: [element.text], whens: [element.structure.when], heading: Self.heading(above: index, in: page), targets: [target])
             if case .one(0)? = try await deciders.offered?(choice) { proven.append((key, item)) } else { leftToAgent[key] = Self.asked(item, on: page) }
         }
         if proven.count == 1 {

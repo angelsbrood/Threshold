@@ -56,9 +56,6 @@ final class OfferedCheck {
     private(set) var paired: [String] = []
     /// The labels of the options' facts something decided paired with, across the groups.
     private(set) var pairedLabels: Set<String> = []
-    /// Whether a group's every option was refused: the run stops on this check, and never on a
-    /// step of the agent's (the planner, 2026-12-23).
-    private(set) var refusedAll = false
 
     init(decided: [DecidedFact], pairer: any Pairer, spec: KitSpec, calendar: KitCalendar) {
         self.decided = decided
@@ -123,7 +120,6 @@ final class OfferedCheck {
             verdict = Self.verdict(outcomes, byMeaning: byMeaning, pairs: pairs.map { decided[$0.decided] }, proves: false)
         }
         if case .narrowed(let open, _) = verdict { narrowed.append((open.count, facts.count)) }
-        if case .none = verdict, choice.stopsOnNone { refusedAll = true }
         return verdict
     }
 

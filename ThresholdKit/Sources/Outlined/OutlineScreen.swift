@@ -13,10 +13,9 @@ import Outline
 /// next screenshot exist.
 @MainActor
 public final class OutlineScreen: Screen {
-    /// Ends the run: the site went somewhere it mustn't, or the page can't be outlined.
-    public struct Stop: Error, CustomStringConvertible, Equatable {
-        public var description: String
-    }
+    /// Ends the run: the site went somewhere it mustn't, the page can't be outlined, or a handler
+    /// stopped on it, with its reason.
+    public typealias Stop = OutlineHandlers.Stop
 
     /// One step, as the outline's log keeps it: counts and kinds, never a string.
     public struct StepRecord: Sendable, Equatable, Codable {
@@ -284,13 +283,7 @@ public final class OutlineScreen: Screen {
         var page = try await site.read()
         guard page.origin == origin else { throw Stop(description: "a page off the site's origin") }
         // Stage 3: the handlers, on the real page, before it's outlined.
-        if let handlers {
-            do {
-                page = try await handlers.run(on: page, site: site, sent: sent(sending, navigated: navigated, to: page.path))
-            } catch let stop as OutlineHandlers.Stop {
-                throw Stop(description: stop.description)
-            }
-        }
+        if let handlers { page = try await handlers.run(on: page, site: site, sent: sent(sending, navigated: navigated, to: page.path)) }
         let samePage = !navigated && page.path == read?.path
         if !samePage { pagesSeen += 1 }
         let built: OutlineBuilder.Built
