@@ -11,6 +11,15 @@
       }
     },
     {
+      "identity" : "decisionfoundationmodels",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/angelsbrood/DecisionFoundationModels.git",
+      "state" : {
+        "revision" : "81135aeac475b08c3a6b580ca40a4dd5320c1718",
+        "version" : "0.1.0"
+      }
+    },
+    {
       "identity" : "eventsource",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/mattt/eventsource.git",
@@ -26,6 +35,15 @@
       "state" : {
         "revision" : "aa61ccf3fe6e6c012823a0c08a45d79855a26ee0",
         "version" : "2.29.0"
+      }
+    },
+    {
+      "identity" : "omlxfoundationmodels",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/angelsbrood/OMLXFoundationModels.git",
+      "state" : {
+        "revision" : "b02c12184eafc3994add49a63650c8858dace253",
+        "version" : "0.2.0"
       }
     },
     {

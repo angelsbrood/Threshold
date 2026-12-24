@@ -48,6 +48,8 @@ Build products are kept out of the source tree, under `~/Library/Caches/threshol
 
 A second worktree builds beside the first under its own root: with `THRESHOLD_CACHE` set, `scripts/build.sh` puts the products in `$THRESHOLD_CACHE/spm` and the apps' and the iOS tests' derived data in `$THRESHOLD_CACHE/xcode`, so it never overwrites the first worktree's apps. Unset, the paths here stay as they are.
 
+Every build in `scripts/build.sh` keeps to the package versions that the `Package.resolved` files name, and fails if it can't. A package added or moved goes in those files, in a commit.
+
 ```bash
 scripts/build.sh host
 ```

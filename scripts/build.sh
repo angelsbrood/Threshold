@@ -55,6 +55,13 @@ else
   xcode_data=$HOME/Library/Caches/threshold-xcode
 fi
 guest_swift=6.4.3   # must match the installed Static Linux SDK
+# Every build keeps to the versions its Package.resolved names, and fails if it can't (milestone 9):
+# left to itself, a tool build in a cache from another checkout moved 12 packages to newer ones.
+# That stops a version the manifest refuses, not another one it allows: git shows such a change, and
+# the tool's .source says "+uncommitted". Xcode reads ThresholdKit's file. A package added or moved
+# is a change to those files, committed.
+swift_pins=--only-use-versions-from-resolved-file
+xcode_pins=-onlyUsePackageVersionsFromResolvedFile
 apps_data=$xcode_data/Apps
 kit_data=$xcode_data/ThresholdKit
 
@@ -91,14 +98,14 @@ enrol_face_id() {
 # Builds an app's scheme for a destination, and prints the app's path.
 app_build() {
   local scheme=$1 destination=$2 products=$3
-  xcodebuild build -project "$repo/Apps/Threshold.xcodeproj" -scheme "$scheme" -configuration Debug \
+  xcodebuild build $xcode_pins -project "$repo/Apps/Threshold.xcodeproj" -scheme "$scheme" -configuration Debug \
     -destination "$destination" -derivedDataPath "$apps_data" -allowProvisioningUpdates >&2
   print -r -- "$apps_data/Build/Products/$products/Threshold.app"
 }
 
 case ${1:-} in
   host)
-    args=(--package-path "$repo/Tools/threshold-dev" --scratch-path "$cache/threshold-dev")
+    args=(--package-path "$repo/Tools/threshold-dev" --scratch-path "$cache/threshold-dev" $swift_pins)
     swift build "${args[@]}" >&2
     bin=$(swift build "${args[@]}" --show-bin-path)/threshold-dev
     # Signed with the Apple Development identity, by its hash, when there is one: then the
@@ -124,7 +131,7 @@ case ${1:-} in
       exit 1
     fi
     id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$toolchain/Info.plist")
-    args=(--package-path "$repo/Guest/helper" --scratch-path "$cache/guest-helper"
+    args=(--package-path "$repo/Guest/helper" --scratch-path "$cache/guest-helper" $swift_pins
           --swift-sdk aarch64-swift-linux-musl -c release
           # Stripped at link time: with Foundation and its ICU data, unstripped is 137 MB, stripped 54 MB.
           -Xlinker --strip-all)
@@ -137,7 +144,7 @@ case ${1:-} in
     # LinkSimulatorTests skip here: they need link-sim's server.
     device=$(simulator)
     cd "$repo/ThresholdKit"
-    xcodebuild test -scheme ThresholdKit-iOS -destination "platform=iOS Simulator,id=$device" \
+    xcodebuild test $xcode_pins -scheme ThresholdKit-iOS -destination "platform=iOS Simulator,id=$device" \
       -derivedDataPath "$kit_data" >&2
     ;;
   link-sim)
@@ -157,7 +164,7 @@ case ${1:-} in
     export TEST_RUNNER_LINK_CLIENT=$(base64 -i "$material/client.p12")
     export TEST_RUNNER_LINK_FOREIGN=$(base64 -i "$material/foreign.p12")
     cd "$repo/ThresholdKit"
-    xcodebuild test -scheme ThresholdKit-iOS -destination "platform=iOS Simulator,id=$device" \
+    xcodebuild test $xcode_pins -scheme ThresholdKit-iOS -destination "platform=iOS Simulator,id=$device" \
       -only-testing:LinkSimulatorTests -derivedDataPath "$kit_data" >&2
     ;;
   pair-sim)
@@ -692,7 +699,7 @@ PY
     # card state, cancelling, and the cards surviving a relaunch. The vault's editor
     # (milestone 5, item 1). On an iPhone that doesn't fold, so swipes scroll.
     device=$(simulator unfolded)
-    xcodebuild test -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
+    xcodebuild test $xcode_pins -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
       -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$apps_data" \
       -skip-testing:Threshold-iOS-UITests/MomentsShots -skip-testing:Threshold-iOS-UITests/JournalSeedTests >&2
     ;;
@@ -706,7 +713,7 @@ PY
     device=$(simulator unfolded)
     xcrun simctl boot "$device" 2>/dev/null || true
     xcrun simctl bootstatus "$device" -b >&2
-    xcodebuild test -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
+    xcodebuild test $xcode_pins -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
       -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$apps_data" \
       -only-testing:Threshold-iOS-UITests/JournalSeedTests >&2
     report="$(xcrun simctl get_app_container "$device" moon.Threshold data)/Documents/journal-seed.txt"
@@ -735,7 +742,7 @@ PY
     # String Catalog, as an Xcode build does; xcodebuild build doesn't. The export itself goes
     # to the cache.
     rm -rf "$cache/xcloc"
-    xcodebuild -exportLocalizations -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
+    xcodebuild $xcode_pins -exportLocalizations -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
       -localizationPath "$cache/xcloc" -exportLanguage en -derivedDataPath "$apps_data" >&2
     for catalog in iOS iOSActivity; do
       print -u2 "[strings] $catalog: $(/usr/bin/python3 -c 'import json, sys; d = json.load(open(sys.argv[1]))["strings"]; print(len(d), "strings,", sum(1 for v in d.values() if not v.get("comment")), "without a comment")' "$repo/Apps/$catalog/Localizable.xcstrings")"
@@ -757,7 +764,7 @@ PY
     xcrun simctl boot "$device" 2>/dev/null || true
     xcrun simctl bootstatus "$device" -b >&2
     destination="platform=iOS Simulator,id=$device"
-    xcodebuild build-for-testing -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
+    xcodebuild build-for-testing $xcode_pins -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
       -destination "$destination" -derivedDataPath "$apps_data" >&2
     trap 'xcrun simctl ui "$device" appearance light; xcrun simctl ui "$device" content_size large' EXIT
     failed=()
