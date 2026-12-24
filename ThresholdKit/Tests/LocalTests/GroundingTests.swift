@@ -149,6 +149,30 @@ struct GroundingTests {
         #expect(Self.kept(Self.fact(.date, "2026-12-17"), ask: "on 17 January") == nil)
     }
 
+    @Test("A number, a time or a day said another way is found where the system's own formatters read it, and only as what it says")
+    func otherWays() {
+        let found: [(WrittenFact.ValueType, WrittenFact.Relation, String, String)] = [
+            (.money, .atMost, "250.00 GBP", "up to two hundred and fifty pounds"), (.count, .equal, "1500", "fifteen hundred flyers"), (.count, .equal, "31", "thirty-one places"),
+            (.count, .equal, "2", "two or three bags"), (.count, .equal, "3", "two or three bags"), (.count, .equal, "21", "twenty one bags"), (.count, .equal, "3", "a table for two, three chairs"), (.quantity, .equal, "250 grams", "two hundred and fifty grams of flour"),
+            (.clock, .equal, "12:00", "at noon"), (.clock, .atMost, "12:00", "no later than noon"), (.clock, .atMost, "11:59", "before noon"),
+            (.date, .equal, "2026-12-24", "on 24/12"), (.date, .equal, "2026-12-24", "12/24, please"), (.date, .equal, "2026-12-24", "24/12/2026"), (.date, .equal, "2026-12-24", "24/12/26"),
+            (.date, .equal, "2026-12-15", "on Tues"), (.date, .equal, "2027-09-05", "5 Sept"), (.date, .equal, "2027-02-01", "from the first of February"), (.date, .equal, "2027-02-01", "February the first"),
+            (.date, .equal, "2027-01-31", "on the thirty-first of January"),
+        ]
+        for (type, relation, value, ask) in found { #expect(Self.kept(Self.fact(type, value, relation), ask: ask) != nil, "\(value) in \(ask)") }
+        let not: [(WrittenFact.ValueType, WrittenFact.Relation, String, String)] = [
+            (.count, .equal, "1", "first thing on Friday"), (.count, .equal, "2", "a second bag"), (.count, .equal, "200", "two hundred and fifty flyers"), (.count, .equal, "6", "six hundred"), (.count, .equal, "50", "two hundred and fifty flyers"), (.count, .equal, "203", "a table for two, three chairs"),
+            (.money, .atMost, "150.00 GBP", "up to two hundred and fifty pounds"), (.clock, .equal, "12:00", "in the afternoon"), (.clock, .atMost, "13:00", "before noon"), (.clock, .equal, "00:00", "at noon"),
+            (.date, .equal, "2027-05-09", "on 5/9"), (.date, .equal, "2026-09-05", "on 5/9"), (.date, .equal, "2026-12-24", "on 24/12/2027"), (.date, .equal, "2026-12-24", "24/11"),
+            (.date, .equal, "2027-02-01", "a first aid course in February"), (.date, .equal, "2027-02-01", "the first of March, or February"), (.date, .equal, "2026-12-17", "on Tues"), (.date, .equal, "2027-02-02", "a table for two in February"),
+        ]
+        for (type, relation, value, ask) in not { #expect(Self.kept(Self.fact(type, value, relation), ask: ask) == nil, "\(value) in \(ask)") }
+        // A part of the day that lasts for hours says no time, not even its first.
+        for part in ["in the morning", "in the afternoon", "in the evening", "at night"] {
+            #expect(!(0..<24 * 60).contains { Grounding.time(($0 / 60, $0 % 60), in: part) }, "\(part)")
+        }
+    }
+
     @Test("An amount beside another currency's sign isn't found; beside its own, or none, it is")
     func signs() {
         for (value, ask) in [("50.00 GBP", "no more than £50"), ("50.00 USD", "no more than 50"), ("50.00 CAD", "under $50"), ("50.00 EUR", "50 € at most"), ("1350.00 GBP", "£1,350"),

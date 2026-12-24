@@ -73,7 +73,7 @@ public enum Grounding {
         let names = fact.value.components(separatedBy: " | ").map { value -> String? in
             guard let parts = date(value), let day = calendar.date(from: parts), !dated(parts, in: haystack, today: today, calendar: calendar) else { return nil }
             let weekday = calendar.component(.weekday, from: day) - 1
-            return [format.weekdaySymbols[weekday], format.shortWeekdaySymbols[weekday]].contains { has(folded($0), in: haystack) } ? format.weekdaySymbols[weekday] : nil
+            return hasName(format.weekdaySymbols[weekday], in: haystack) ? format.weekdaySymbols[weekday] : nil
         }
         guard names.allSatisfy({ $0 != nil }) else { return fact }
         var said = fact
@@ -362,6 +362,8 @@ public enum Grounding {
         func part(_ minute: Int) -> String? { parts.indices.contains(minute) ? parts[minute] : nil }
         guard let at = part(limit) else { return false }
         guard let beyond = part(limit - inward), beyond != at else { return false }
+        // "Before noon": the time just past the limit, by its name.
+        if inward < 0, let name = called(limit + 1), has(name, in: text) { return true }
         // The next part on from the edge, inward.
         var minute = limit, next: String?
         while let here = part(minute), next == nil {
@@ -440,9 +442,39 @@ public enum Grounding {
         text.range(of: #"(?<![\p{L}\p{N}])"# + NSRegularExpression.escapedPattern(for: word) + #"(?![\p{L}\p{N}])"#, options: .regularExpression) != nil
     }
 
-    /// A whole number as digits, or in its spelled-out words.
+    /// A whole number as digits, or in words as the formatter reads them, whole ("two hundred and
+    /// fifty", "fifteen hundred"): no two hundred, nor fifty, is said there.
     static func integer(_ value: Int, in text: String) -> Bool {
-        digits("\(value)", in: text) || spelled(value).map { has($0, in: text) } == true
+        digits("\(value)", in: text) || spoken(in: text).contains { $0.value == value && !$0.ordinal }
+    }
+
+    /// The numbers `text` says in words, each the longest run of words the formatter reads as one;
+    /// an ordinal ("first") when it doesn't end as the number itself is spelled.
+    static func spoken(in text: String) -> [(value: Int, ordinal: Bool, words: Range<String.Index>)] {
+        let format = NumberFormatter()
+        format.locale = Locale(identifier: "en_US")
+        format.numberStyle = .spellOut
+        format.isLenient = true  // "twenty one", with no hyphen
+        var tokens: [Range<String.Index>] = [], from = text.startIndex
+        while let next = text.range(of: #"\p{L}+"#, options: .regularExpression, range: from..<text.endIndex) {
+            tokens.append(next)
+            from = next.upperBound
+        }
+        var found: [(value: Int, ordinal: Bool, words: Range<String.Index>)] = [], index = 0
+        while index < tokens.count {
+            // Words with only spaces or hyphens between them, and no more than a long number has.
+            var last = index
+            while last + 1 < tokens.count, last < index + 9, text[tokens[last].upperBound..<tokens[last + 1].lowerBound].allSatisfy({ $0.isWhitespace || $0 == "-" }) { last += 1 }
+            let read = (index...last).reversed().lazy.compactMap { last -> (last: Int, value: Int)? in
+                let run = tokens[index].lowerBound..<tokens[last].upperBound
+                return format.number(from: String(text[run])).flatMap { Int(exactly: $0.doubleValue) }.map { (last, $0) }
+            }.first
+            guard let read else { index += 1; continue }
+            let ends = spelled(read.value).flatMap { words($0).last }
+            found.append((read.value, String(text[tokens[read.last]]) != ends, tokens[index].lowerBound..<tokens[read.last].upperBound))
+            index = read.last + 1
+        }
+        return found
     }
 
     /// An amount as digits ("60", "60.00", "12.5", "12.50"), or a whole one in its words.
@@ -506,9 +538,16 @@ public enum Grounding {
         return format.string(from: NSNumber(value: value))
     }
 
+    /// The day period's name for a time that starts one no longer than an hour, "noon": it says the time.
+    static func called(_ minute: Int) -> String? {
+        guard dayParts.indices.contains(minute), !dayParts[minute].isEmpty, minute == 0 || dayParts[minute - 1] != dayParts[minute] else { return nil }
+        return dayParts[minute...].prefix { $0 == dayParts[minute] }.count <= 60 ? dayParts[minute] : nil
+    }
+
     /// A clock time: "13:30", "1:30", "1.30" for one with minutes; for one on the hour, its hour
-    /// on either clock as digits ("13", "1", "1pm", "13:00") or in words ("one").
+    /// on either clock as digits ("13", "1", "1pm", "13:00") or in words ("one"); by its name (`called`).
     static func time(_ clock: (hour: Int, minute: Int), in text: String) -> Bool {
+        if let name = called(clock.hour * 60 + clock.minute), has(name, in: text) { return true }
         let twelve = clock.hour % 12 == 0 ? 12 : clock.hour % 12
         let hours = Set([clock.hour, twelve])
         if clock.minute != 0 {
@@ -580,7 +619,22 @@ public enum Grounding {
         format.locale = Locale(identifier: "en_US")
         let weekday = calendar.component(.weekday, from: date) - 1
         return (-6...13).contains(ahead(date, of: today, calendar: calendar))
-            && [format.weekdaySymbols[weekday], format.shortWeekdaySymbols[weekday]].contains { has(folded($0), in: text) }
+            && hasName(format.weekdaySymbols[weekday], in: text)
+    }
+
+    /// Whether `text` has a month's or a weekday's name, whole or cut short to three letters or more
+    /// ("Sept", "Tues").
+    static func hasName(_ name: String, in text: String) -> Bool {
+        let name = folded(name)
+        return words(text).contains { $0 == name || ($0.count >= 3 && name.hasPrefix($0)) }
+    }
+
+    /// A day in digits that reads one way only: "24/12", "12/24", "24/12/2026"; "5/9" could be two days.
+    static func slashed(_ components: DateComponents, in text: String) -> Bool {
+        guard let year = components.year, let month = components.month, let day = components.day, day > 12 || day == month else { return false }
+        return [(day, month), (month, day)].contains { first, second in
+            text.range(of: #"(?<![\p{N}/])0?\#(first)/0?\#(second)(/(\#(year)|\#(String(format: "%02d", year % 100))))?(?![\p{N}/])"#, options: .regularExpression) != nil
+        }
     }
 
     /// Days from `today` to `date`.
@@ -598,7 +652,15 @@ public enum Grounding {
         format.calendar = calendar
         (format.locale, ordinal.locale) = (Locale(identifier: "en_US"), Locale(identifier: "en_US"))
         ordinal.numberStyle = .ordinal
-        let own = [format.monthSymbols[month - 1], format.shortMonthSymbols[month - 1]].contains { has(folded($0), in: text) }
+        if slashed(components, in: text) { return true }
+        // "The first of February", "February the first": the ordinal in words, beside its month.
+        let pattern = NSRegularExpression.escapedPattern(for: folded(format.monthSymbols[month - 1]))
+        if spoken(in: text).contains(where: { number in
+            number.value == day && number.ordinal
+                && (text[number.words.upperBound...].range(of: #"^(\s+\p{L}+)?\s+\#(pattern)(?![\p{L}\p{N}])"#, options: .regularExpression) != nil
+                    || text[..<number.words.lowerBound].range(of: #"(?<![\p{L}\p{N}])\#(pattern)(\s+\p{L}+)?\s+$"#, options: .regularExpression) != nil)
+        }) { return true }
+        let own = hasName(format.monthSymbols[month - 1], in: text)
         // "The 17th of January" is no 17 December; "the 17th" alone may be.
         if let nth = ordinal.string(from: NSNumber(value: day)), has(folded(nth), in: text) {
             return own || !(format.monthSymbols + format.shortMonthSymbols).contains { name in

@@ -610,6 +610,8 @@ struct RuleCheckTests {
             let never = try #require(decided([written], ask: "Book a window clean, any day but Monday", today: 9).first)
             #expect(Rule.check(never, against: slot(14)) == .fails && Rule.check(never, against: slot(21)) == .fails && Rule.check(never, against: slot(22)) == .holds)
         }
+        let tues = try #require(decided([WrittenFact(label: "Day", relation: .noneOf, type: .date, value: "2026-12-15")], ask: "Any day but Tues", today: 9).first)
+        #expect(Rule.check(tues, against: slot(22)) == .fails && Rule.check(tues, against: slot(23)) == .holds, "a name cut short is the same day of the week")
         let once = try #require(decided([WrittenFact(label: "Day", relation: .noneOf, type: .date, value: "2026-12-14")], ask: "Any day but Monday the 14th", today: 9).first)
         #expect(Rule.check(once, against: slot(14)) == .fails && Rule.check(once, against: slot(21)) == .holds)
         // The writer's one Monday, in a window with two: neither.
