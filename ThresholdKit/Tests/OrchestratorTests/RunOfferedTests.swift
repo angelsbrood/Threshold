@@ -47,12 +47,17 @@ struct RunOfferedTests {
         #expect(check.checked == 4)
     }
 
-    /// Reads one page; clicks and keys change nothing.
+    /// Reads one page, whose options a click chooses, as a browser's; nothing else changes it.
     final class StillSite: OutlineSite {
-        let page: PageRead
+        private var page: PageRead
         init(_ page: PageRead) { self.page = page }
         func read() async throws -> PageRead { page }
-        func click(_ element: Int) async throws {}
+        func click(_ element: Int) async throws {
+            let group = page.elements[element].structure.group
+            for index in page.elements.indices where page.elements[index].kind == .option && (index == element || (group != nil && page.elements[index].structure.group == group)) {
+                page.elements[index].value = .selected(index == element)
+            }
+        }
         func focus(_ element: Int) async throws {}
         func insert(_ text: String) async throws {}
         func press(_ key: OutlineKey) async throws {}

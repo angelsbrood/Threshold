@@ -329,7 +329,7 @@ public final class OutlineHandlers {
     private var lastPath: String?
     /// The paths of the pages the run has been on: a lone link to one is never marked.
     private var visited: Set<String> = []
-    /// What's been decided, by page, kind and first element, so a page read again isn't asked
+    /// What's been decided, by page, kind and question (`keyed`), so a page read again isn't asked
     /// again: an option's index, or a field filled.
     private var decided: [String: Pick] = [:]
     /// Each choice or value decided, as the page asked for it, by the same key: what tells the same
@@ -361,6 +361,8 @@ public final class OutlineHandlers {
         var seen: [(asked: Choice, place: Int)]
         /// The words put in a free field.
         var words: String?
+        /// Whether Threshold has clicked it or typed it on the page, once at least.
+        var isPut = false
         /// What the page showed once Threshold had chosen or filled it; nil: Threshold put nothing
         /// there, or the page doesn't show what it holds.
         var shown: PageElement.Value?
@@ -374,6 +376,9 @@ public final class OutlineHandlers {
     /// checked again and another question at the same place is (review 3, finding 4: a form whose
     /// steps share one address).
     private var leftToAgent: [String: Choice] = [:]
+    /// Pages whose one item was put to the person: there it stays their choice once they've picked
+    /// it, and isn't the way back to it.
+    private var askedAlone: Set<String> = []
     /// The menus left to the agent where the person keeps the pick, once a page: several links in
     /// one group, each of listed words alone, that no record of the site's names. The report counts
     /// them and gives those words, so a choice that only looks like a menu shows.
@@ -511,7 +516,7 @@ public final class OutlineHandlers {
                 }
             }
             func isWayBack(_ index: Int) -> Bool {
-                made(index) == .picked(0) || elements.contains { $0.structure.when != nil }
+                made(index) == .picked(0) && !askedAlone.contains(page.path) || elements.contains { $0.structure.when != nil }
             }
             let links = elements.indices.filter {
                 !taken.contains($0) && elements[$0].kind == .link && elements[$0].structure.target != nil && elements[$0].structure.group == nil && isItem($0)
@@ -604,26 +609,40 @@ public final class OutlineHandlers {
     /// its words, its time and its address together. Anything else at that place is another
     /// question, or an option that's gone: it's decided afresh, and never by its place alone.
     private func earlier(_ key: String, _ item: Found, on page: PageRead) -> Pick? {
-        guard let pick = decided[key], let known = made[key] else { return nil }
+        guard var pick = decided[key], made[key] != nil else { return nil }
+        guard let place = place(of: key, item, on: page) else {
+            decided[key] = nil
+            made[key] = nil
+            return nil
+        }
+        pick.index = place
+        return pick
+    }
+
+    /// Where `item` has what was decided under `key`, by its place among the options, or nil.
+    private func place(of key: String, _ item: Found, on page: PageRead) -> Int? {
+        guard let known = made[key] else { return nil }
         let now = Self.asked(item, on: page)
-        if let same = known.seen.last(where: { $0.asked == now }) { return at(same.place) }
+        if let same = known.seen.last(where: { $0.asked == now }) { return same.place }
         func option(_ choice: Choice, _ place: Int) -> [String?]? {
             choice.options.indices.contains(place) ? [choice.options[place], choice.whens[place], choice.targets[place]] : nil
         }
         let picked = known.seen.filter { $0.asked.kind == now.kind && $0.asked.heading == now.heading }.compactMap { option($0.asked, $0.place) }
         let places = now.options.indices.filter { place in option(now, place).map(picked.contains) ?? false }
-        guard places.count == 1 else {
-            decided[key] = nil
-            made[key] = nil
-            return nil
-        }
+        guard places.count == 1 else { return nil }
         made[key]?.seen.append((now, places[0]))
-        return at(places[0])
+        return places[0]
+    }
 
-        func at(_ place: Int) -> Pick {
-            var pick = pick
-            pick.index = place
-            return pick
+    /// Each item found, with the key what's decided for it is kept under: its page, its kind and its
+    /// question, and its place among the items there that ask the same. Never its place on the page,
+    /// which a question that comes or goes above it moves (review 3, finding 2).
+    private static func keyed(_ found: [Found], on page: PageRead) -> [(key: String, item: Found)] {
+        var alike: [String: Int] = [:]
+        return found.map { item in
+            let question = "\(page.path)#\(item.kind.rawValue)#\(asked(item, on: page).heading)"
+            defer { alike[question, default: 0] += 1 }
+            return ("\(question)#\(alike[question, default: 0])", item)
         }
     }
 
@@ -669,48 +688,169 @@ public final class OutlineHandlers {
         return Decimal(string: (written.contains(where: minus.contains) ? "-" : "") + digits, locale: posix) == number
     }
 
-    /// Reads back what Threshold put on the page. One put `back` must show as it did the first
-    /// time, or the run stops: the outline never calls a choice made that the page doesn't hold.
-    private func confirm(_ key: String, _ item: Found, _ element: Int, back: Bool, on page: PageRead) throws {
-        let value = page.elements[element].value
-        if back {
-            guard holds(key, page.elements[element]) else { throw Stop(description: "the page didn't take back \(item.kind == .choice ? "a choice" : item.kind == .count ? "a count" : "a date or time") made on it earlier") }
-            madeAgain += 1
-        } else {
-            switch value {
-            case .selected(true): made[key]?.shown = value
-            // The page says it isn't chosen, so the outline can't say it is (review 3).
-            case .selected(false): throw Stop(description: "the page didn't take a choice made on it")
-            case .text(let words) where !words.isEmpty: made[key]?.shown = value
-            case .none, .checked, .text: break
-            }
-        }
-        // Choosing may change how the page writes the question or its options.
-        let now = Self.asked(item, on: page)
-        if let known = made[key], let place = decided[key]?.index, known.seen.last?.asked != now { made[key]?.seen.append((now, place)) }
+    /// Whether what was decided under `key` has yet to be put on the page, or the page has lost it.
+    private func needsPutting(_ key: String, _ element: PageElement) -> Bool {
+        made[key].map { !$0.isPut || isLost(key, element) } ?? false
     }
+
+    /// How often each decision was made and put on the page in one run of the handlers, so a page
+    /// that never settles stops the run.
+    private struct Tries {
+        var decided: [String: Int] = [:]
+        var put: [String: Int] = [:]
+        static let most = 2
+    }
+
+    /// The page read again, after a click, a typed value or an answer from the phone. It must still
+    /// be the same page.
+    private func same(_ page: PageRead, _ site: any OutlineSite) async throws -> PageRead {
+        let again = try await site.read()
+        guard again.origin == page.origin, again.path == page.path else { throw Stop(description: "the page changed under a handler") }
+        return again
+    }
+
+    private static func notTaken(_ kind: Kind, back: Bool) -> Stop {
+        let what = kind == .choice ? "a choice" : kind == .count ? "a count" : "a date or time"
+        return Stop(description: back ? "the page didn't take back \(what) made on it earlier" : "the page didn't take \(what) made on it")
+    }
+
+    /// Clicks or types what was decided under `key` on the page as it was just read, and reads the
+    /// page back.
+    private func put(_ key: String, _ kind: Kind, _ element: Int, on page: PageRead, site: any OutlineSite, _ tries: inout Tries) async throws -> PageRead {
+        let back = made[key]?.shown != nil
+        tries.put[key, default: 0] += 1
+        guard tries.put[key, default: 0] <= Tries.most else { throw Self.notTaken(kind, back: back) }
+        if let words = made[key]?.words {
+            try await site.focus(element)
+            try await site.insert(words)
+        } else {
+            try await site.click(element)
+        }
+        made[key]?.isPut = true
+        _ = try await site.settle()
+        let again = try await same(page, site)
+        try confirm(key, kind, element, back: back, from: page, on: again)
+        return again
+    }
+
+    /// Reads back what Threshold put on the page: the outline never calls a choice made that the
+    /// page doesn't hold. A page that says it doesn't hold it stops the run. One that no longer asks
+    /// the question can't say, and nothing on it is called chosen.
+    private func confirm(_ key: String, _ kind: Kind, _ element: Int, back: Bool, from page: PageRead, on again: PageRead) throws {
+        let items = Self.keyed(try find(again), on: again)
+        var at: Int?, keys = [key]
+        if let item = items.first(where: { $0.key == key })?.item, let place = place(of: key, item, on: again) {
+            at = item.options.isEmpty ? item.elements.first : item.options[place]
+        } else if again.elements.count == page.elements.count, again.elements[element].kind == .option, again.elements[element].value == .selected(true),
+                  let (now, item) = items.first(where: { $0.item.options.contains(element) }), let place = item.options.firstIndex(of: element) {
+            // Choosing made the page write the question or its options another way: what was
+            // clicked, where it was clicked, is chosen.
+            made[key]?.seen.append((Self.asked(item, on: again), place))
+            (decided[now], made[now]) = (decided[key], made[key])
+            decided[now]?.index = place
+            keys.append(now)
+            at = element
+        }
+        guard let at else { return }
+        let value = again.elements[at].value
+        switch value {
+        case .selected(false): throw Self.notTaken(kind, back: back)
+        case .text(let words):
+            let holds = back ? holds(key, again.elements[at])
+                : !words.trimmingCharacters(in: .whitespaces).isEmpty && (again.elements[at].kind != .field(.number) || made[key]?.words.map { $0 == words || Self.isNumber($0, written: words) } ?? true)
+            guard holds else { throw Self.notTaken(kind, back: back) }
+        case .none, .checked: return
+        case .selected(true): break
+        }
+        if back { madeAgain += 1 }
+        for key in keys { made[key]?.shown = value }
+    }
+
+    /// The control that had the keyboard's focus when the agent last acted, as the page writes it.
+    private struct Held {
+        var kind: OutlineKind
+        var text: String
+        var place: Int
+
+        init?(on page: PageRead) {
+            guard let index = page.elements.firstIndex(where: \.focused), OutlineHandlers.isControl(page.elements[index].kind), page.elements[index].kind != .option else { return nil }
+            (kind, text) = (page.elements[index].kind, page.elements[index].text)
+            place = Self.alike(kind, text, on: page).firstIndex(of: index) ?? 0
+        }
+        func index(on page: PageRead) -> Int? {
+            let alike = Self.alike(kind, text, on: page)
+            return alike.indices.contains(place) ? alike[place] : nil
+        }
+        private static func alike(_ kind: OutlineKind, _ text: String, on page: PageRead) -> [Int] {
+            page.elements.indices.filter { page.elements[$0].kind == kind && page.elements[$0].text == text }
+        }
+    }
+
+    /// What one look at the page came to.
+    private enum Pass {
+        /// Everything on it is decided and there: its marks.
+        case done([Int: PageElement.Handling])
+        /// Something was decided, or `put` on the page: the page as it is since.
+        case again(PageRead, put: Bool)
+        case signedIn
+    }
+
+    /// The most looks one run of the handlers takes at a page: two for each choice and one more, on a
+    /// page of 32 choices.
+    static let mostPasses = 65
 
     /// Finds each handler's structure on the page, has it decided and applied on the real page,
     /// and returns the page read again with the handlers' marks, for the builder. `sent`: the form
     /// the agent's last action sent, when it went on to another page.
+    ///
+    /// One thing at a time (review 3, finding 2): after each click, each value typed and each answer
+    /// from the phone the page is read again, what was decided is found there by its own words, and
+    /// what's new is handled too. A page may change what it asks once it has an answer, or while the
+    /// person is deciding.
     public func run(on page: PageRead, site: any OutlineSite, sent: Sent? = nil) async throws -> PageRead {
         if let sent {
             for (key, known) in made where known.path == sent.path && known.form == sent.form && known.shown != nil { made[key]?.sent = true }
         }
         if page.path != lastPath { (pages, lastPath) = (pages + 1, page.path) }
         visited.insert(page.path)
+        let held = Held(on: page)
+        var now = page, moved = false, tries = Tries()
+        for _ in 0..<Self.mostPasses {
+            switch try await pass(on: now, site: site, &tries) {
+            case .done(let marks):
+                // The keyboard's focus goes back to where the agent had it, so what it types next
+                // lands in its own box. One that can't have it any more is left: the agent clicks again.
+                if moved, let held, let index = held.index(on: now), !now.elements[index].focused {
+                    moved = false
+                    try? await site.focus(index)
+                    _ = try await site.settle()
+                    now = try await same(now, site)
+                    continue
+                }
+                for (index, mark) in marks { now.elements[index].handled = mark }
+                return naming(now)
+            case .again(let next, let put):
+                now = next
+                moved = moved || put
+            case .signedIn:
+                // Signed in, the site goes on to its next page: its handlers run there, and it's what
+                // the agent first sees. The same page back (a refused sign-in) isn't asked again.
+                _ = try await site.settle()
+                return try await run(on: try await site.read(), site: site)
+            }
+        }
+        throw Stop(description: "the page kept changing under the handlers")
+    }
+
+    /// One look at the page: the first thing on it to decide, or to put there, else its marks.
+    private func pass(on page: PageRead, site: any OutlineSite, _ tries: inout Tries) async throws -> Pass {
         let found = try find(page)
-        guard !found.isEmpty || !checkedValues.isEmpty else { return naming(page) }
-        var changed = false
-        var signedIn = false
+        guard !found.isEmpty || !checkedValues.isEmpty else { return .done([:]) }
         var marks: [Int: PageElement.Handling] = [:]
         var lone: [(key: String, item: Found)] = []
-        // What Threshold put on the page in this pass, and whether it was there before.
-        var put: [(key: String, item: Found, element: Int, back: Bool)] = []
         // The forms that went with what Threshold put in them, on a page that came back empty.
         var spent: Set<Int?> = []
-        for item in found {
-            let key = "\(page.path)#\(item.kind.rawValue)#\((item.elements + item.options).min() ?? 0)"
+        for (key, item) in Self.keyed(found, on: page) {
             if item.lone {
                 lone.append((key, item))
                 continue
@@ -736,31 +876,28 @@ public final class OutlineHandlers {
                 // Threshold signs in itself, before the agent's first step (DESIGN-Outline 8.1):
                 // Return in the last field filled submits the form, and no agent is asked to.
                 try await site.press(.returnKey)
-                signedIn = true
                 decided[key] = Pick(index: 0, by: .person)
                 log(item, by: .person, .signIn)
+                return .signedIn
             case .choice, .dateAndTime, .count:
                 if item.options.isEmpty {
                     // A free field: a value of its kind.
                     guard let index = item.elements.first, case .field(let field) = page.elements[index].kind else { continue }
                     if let earlier = earlier(key, item, on: page) {
                         marks[index] = earlier.by == .site ? .handledElsewhere : .filledByThreshold
-                        // The page was opened again and lost it: the same words go back, unless its
-                        // form has gone with them.
-                        if let words = made[key]?.words, isLost(key, page.elements[index]) {
+                        // Decided and not there yet, or the page was opened again and lost it: the
+                        // same words go in, unless its form has gone with them.
+                        if made[key]?.words != nil, needsPutting(key, page.elements[index]) {
                             guard made[key]?.sent == false else {
                                 marks[index] = .sentAlready
                                 spent.insert(made[key]?.form)
                                 continue
                             }
-                            try await site.focus(index)
-                            try await site.insert(words)
-                            changed = true
-                            put.append((key, item, index, true))
+                            return .again(try await put(key, item.kind, index, on: page, site: site, &tries), put: true)
                         }
                         continue
                     }
-                    marks[index] = .filledByThreshold
+                    try decidable(key, &tries)
                     // The field's label as the page writes it, on Threshold's side (milestone 9,
                     // C3): what its value is decided against.
                     let label = page.elements[index].text
@@ -789,37 +926,32 @@ public final class OutlineHandlers {
                         log(item, by: .site, .draft)
                         continue
                     }
-                    try await site.focus(index)
-                    try await site.insert(words)
-                    changed = true
                     decide(key, item, Pick(index: 0, by: by), words: words, on: page)
-                    put.append((key, item, index, false))
                     log(item, by: by, .draft)
-                    continue
+                    return .again(try await same(page, site), put: false)
                 }
                 let pick: Pick
                 if let earlier = earlier(key, item, on: page) {
                     pick = earlier
-                    // The page was opened again and lost it (milestone 9; the planner, 2026-12-23,
+                    // Decided and not chosen on the page yet; or the page was opened again and lost it (milestone 9; the planner, 2026-12-23,
                     // after thimble-and-skein-a2): the same option is chosen again before the
                     // outline calls it chosen, whoever picked it. Not once its form has gone with
                     // it: an empty page then takes a new entry (review 3).
-                    if item.options.indices.contains(pick.index) {
+                    if pick.by != .site, item.options.indices.contains(pick.index) {
                         let chosen = item.options[pick.index]
-                        if page.elements[chosen].kind == .option, isLost(key, page.elements[chosen]) {
+                        if page.elements[chosen].kind == .option, needsPutting(key, page.elements[chosen]) {
                             guard made[key]?.sent == false else {
                                 for index in item.elements + item.options { marks[index] = .sentAlready }
                                 spent.insert(made[key]?.form)
                                 continue
                             }
-                            try await site.click(chosen)
-                            changed = true
-                            put.append((key, item, chosen, true))
+                            return .again(try await put(key, item.kind, chosen, on: page, site: site, &tries), put: true)
                         }
                     }
                 } else if leftToAgent[key] == Self.asked(item, on: page) {
                     continue
                 } else {
+                    try decidable(key, &tries)
                     var choice = Self.choice(item, on: page)
                     choice.beside = found.filter { $0 != item && !$0.lone && !$0.options.isEmpty && [.choice, .dateAndTime, .count].contains($0.kind) }
                         .map { Self.choice($0, on: page) }
@@ -830,12 +962,13 @@ public final class OutlineHandlers {
                     // is left, and they're asked once: the item they picked is chosen wherever the
                     // site lists its items again, and no other.
                     let listing = deciders.listing?(choice)
+                    if listing == .items, item.options.count == 1 { askedAlone.insert(page.path) }
                     if case .picked(let place)? = listing {
                         decide(key, item, Pick(index: place ?? -1, by: .person), on: page)
                         log(item, by: .person, .draft)
-                        for (at, index) in item.options.enumerated() { marks[index] = at == place ? .chosenByYou : .handledElsewhere }
-                        for index in item.elements { marks[index] = .handledElsewhere }
-                        continue
+                        // Marked on the next look, once it's chosen on the page too where it's a
+                        // form's option and not a link.
+                        return .again(page, put: false)
                     }
                     var places = Array(choice.options.indices)
                     var checked: Pick?
@@ -896,19 +1029,13 @@ public final class OutlineHandlers {
                     guard let made = found, item.options.indices.contains(made.index) else {
                         throw Stop(description: "nothing picked a \(item.kind == .choice ? "choice" : item.kind == .count ? "count" : "time") the agent can't read")
                     }
-                    pick = made
                     decide(key, item, made, on: page)
                     log(item, by: made.by, rule: made.rule, .draft)
                     // Chosen and checked: the check found it holds what the person decided.
                     if checked != nil || held, let value = choice.whens[made.index].flatMap(Stated.init) { checkedValues.insert(value) }
-                    // A select's option or a radio is chosen here; a link or button is the
-                    // agent's to follow, marked.
-                    let chosen = item.options[made.index]
-                    if page.elements[chosen].kind == .option {
-                        try await site.click(chosen)
-                        changed = true
-                        put.append((key, item, chosen, false))
-                    }
+                    // A select's option or a radio is chosen on the page as it reads now; a link or
+                    // button is the agent's to follow, marked.
+                    return .again(try await same(page, site), put: false)
                 }
                 for (place, index) in item.options.enumerated() {
                     marks[index] = place == pick.index ? (pick.by == .person ? .chosenByYou : .chosenByThreshold) : .handledElsewhere
@@ -923,12 +1050,6 @@ public final class OutlineHandlers {
             }
         }
         try await markLone(lone, on: page, marks: &marks)
-        // Signed in, the site goes on to its next page: its handlers run there, and it's what
-        // the agent first sees. The same page back (a refused sign-in) isn't asked again.
-        if signedIn {
-            _ = try await site.settle()
-            return try await run(on: try await site.read(), site: site)
-        }
         // A restatement (milestone 9, C3): an element outside every handler, not a control, whose
         // stated value is one Threshold chose and checked, typed, gets the same chip. A time's own
         // page restating the time chosen on the list before it is chosen there too. Nothing else:
@@ -939,24 +1060,15 @@ public final class OutlineHandlers {
             marks[index] = .chosenByThreshold
             if restatedKeys.insert("\(page.path)#\(index)").inserted { restated.append(Restatement(value: value.shape, page: pages)) }
         }
-        var marked = page
-        if changed {
-            // The keyboard's focus goes back to where the agent had it, so what it types next lands
-            // in its own box. One that can't have it any more is left: the agent clicks again.
-            if let held = page.elements.firstIndex(where: \.focused), Self.isControl(page.elements[held].kind), page.elements[held].kind != .option {
-                try? await site.focus(held)
-            }
-            _ = try await site.settle()
-            let again = try await site.read()
-            // The page must be the same one, with its elements where they were, for the marks.
-            guard again.origin == page.origin, again.path == page.path, again.elements.count == page.elements.count else {
-                throw Stop(description: "the page changed under a handler")
-            }
-            marked = again
-            for (key, item, element, back) in put { try confirm(key, item, element, back: back, on: again) }
-        }
-        for (index, mark) in marks where marked.elements.indices.contains(index) { marked.elements[index].handled = mark }
-        return naming(marked)
+        return .done(marks)
+    }
+
+    /// Counts one more decision for `key`: a page whose question changes each time it's answered
+    /// stops the run, so nobody is asked it over and over.
+    private func decidable(_ key: String, _ tries: inout Tries) throws {
+        tries.decided[key, default: 0] += 1
+        guard tries.decided[key, default: 0] <= Tries.most else { throw Stop(description: "the page kept changing under the handlers") }
+        tries.put[key] = nil
     }
 
     /// Lone links (milestone 9, C3; the planner's (i), 2026-12-17): each a group of one for the
@@ -1004,7 +1116,7 @@ public final class OutlineHandlers {
 
     /// A control the agent acts on: a restatement's chip never lands on one, so it never names a
     /// link or button to follow.
-    static func isControl(_ kind: OutlineKind) -> Bool {
+    nonisolated static func isControl(_ kind: OutlineKind) -> Bool {
         switch kind {
         case .button, .link, .field, .checkbox, .option: true
         case .heading, .text, .listItem, .row, .cell, .padding: false

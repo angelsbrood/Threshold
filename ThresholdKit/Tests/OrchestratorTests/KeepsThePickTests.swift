@@ -123,7 +123,11 @@ struct KeepsThePickTests {
         let alone = Picks([spec.items[2].id])
         let first = RunShowtimes(chooser: alone, site: site, task: "", keepsThePick: true)
         let results = Self.listing(spec, path: "/results", [spec.items[2]])
-        #expect(try await Self.handlers(first).run(on: results, site: RunOfferedTests.StillSite(results)).elements.last?.handled == .chosenByYou)
+        let asking = try Self.handlers(first)
+        // Marked as theirs there, and again when the page is opened again; on another page it's the way back.
+        for _ in 0..<2 { #expect(try await asking.run(on: results, site: RunOfferedTests.StillSite(results)).elements.last?.handled == .chosenByYou) }
+        let elsewhere = Self.listing(spec, path: "/details", [spec.items[2]])
+        #expect(try await asking.run(on: elsewhere, site: RunOfferedTests.StillSite(elsewhere)).elements.last?.handled == nil)
         #expect(alone.asked.map { $0.map(\.id) } == [[spec.items[2].id]])
     }
 
