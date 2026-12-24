@@ -64,7 +64,9 @@ public enum DependsSpec {
     /// The probability above which the ask depends on something open. Set on the development asks
     /// (2026-12-23): the 31 that do score 0.89 or more, the others 0.75 or less but one whose note
     /// settles it. "As soon as they open" and "whichever's cheaper" score 0.6 to 0.75: they
-    /// lean to a condition, and one thing is wanted all the same.
+    /// lean to a condition, and one thing is wanted all the same. A partial floor: on 40 new asks
+    /// by somebody who had seen none of these it found 14 of 20 and stopped none of the other 20.
+    /// It misses conditions put as an exception, a second choice or a doubt.
     public static let line = 0.8
 
     public static let instructions = """

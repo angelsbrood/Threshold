@@ -1,0 +1,223 @@
+{
+  "about": "Milestone 9: 40 development asks for the condition question, written by somebody who had seen neither its wordings nor the labelled asks, and labelled again blind by a second reader before any was scored (40 of 40 the same). depends: whether what's wanted hangs on something neither the ask nor its notes settle.",
+  "asks": [
+    {
+      "id": "new-01",
+      "ask": "There's a weekend barista job going at Moth & Marrow Coffee and I'd love it, but I can't work Sundays, ever. Look at which shifts they're after. Saturdays only, send my application in. Sundays as well, leave it.",
+      "depends": true
+    },
+    {
+      "id": "new-02",
+      "ask": "In the Pellmere Court residents' poll about the new fence, vote for 'wait for more quotes'.",
+      "depends": false
+    },
+    {
+      "id": "new-03",
+      "ask": "renew all my books at wender vale library please. anything another person is waiting for, leave it alone and i'll drop it back",
+      "depends": true
+    },
+    {
+      "id": "new-04",
+      "ask": "Change my driving lesson with Gribben Driving School to Thursday at 5. Unless I'm mistaken it's down for Tuesday at the moment.",
+      "depends": false
+    },
+    {
+      "id": "new-05",
+      "ask": "I kept going back and forth between the Thursday spin class and the Friday one at Pellmere Leisure Centre, depending on how tired I'd be after work. Thursday at 6.30, final answer. Book me in.",
+      "depends": false
+    },
+    {
+      "id": "new-06",
+      "ask": "February half term with Fernhay Stays please, Monday to Friday, two adults and two kids. Tarn Cottage is our favourite but I've a feeling they don't allow dogs there, and Poppy's coming with us. Weir Cottage is the backup.",
+      "depends": true
+    },
+    {
+      "id": "new-07",
+      "ask": "Cancel my Larkhollow Gym membership but only if there's nothing to pay for leaving early",
+      "depends": true
+    },
+    {
+      "id": "new-08",
+      "ask": "Someone's made an offer on the cot I'm selling on Bartersby. £40 or more, accept it. Anything less, tell them thanks but no.",
+      "depends": true
+    },
+    {
+      "id": "new-09",
+      "ask": "Get me the blue Ferrow kettle from Dapplewood Home, whether it's still in the sale or not.",
+      "depends": false
+    },
+    {
+      "id": "new-10",
+      "ask": "My Tellwick Broadband contract is nearly up. With the new fibre in on our road I'd happily sign for another two years, without it I want to give notice. No idea how far they've got.",
+      "depends": true
+    },
+    {
+      "id": "new-11",
+      "ask": "register my new Brindlow toaster with them so i'm covered if it packs up",
+      "depends": false
+    },
+    {
+      "id": "new-12",
+      "ask": "Add cancellation cover to our Sunmarrow Holidays booking in case Joe can't get the time off.",
+      "depends": false
+    },
+    {
+      "id": "new-13",
+      "ask": "Sign Milo up for pottery club at Dunmarrow Arts Centre, provided it isn't on at the same time as his swimming.",
+      "depends": true,
+      "notes": [
+        "Milo has swimming on Tuesdays, 4 to 5."
+      ]
+    },
+    {
+      "id": "new-14",
+      "ask": "Two tickets for the play Unless the Geese Object at the Pocket Theatre in Ostlebury, Saturday matinee",
+      "depends": false
+    },
+    {
+      "id": "new-15",
+      "ask": "I said I'd only go if Nina was going. She is! So one ticket for Thursday's quiz night at the Crooked Thimble please.",
+      "depends": false
+    },
+    {
+      "id": "new-16",
+      "ask": "The dumped mattress on Tolley Road might have been reported already. Report it to the council again anyway.",
+      "depends": false
+    },
+    {
+      "id": "new-17",
+      "ask": "Move me to the next size down at Hobbin Self Storage, assuming it really does work out cheaper than what I'm on now.",
+      "depends": true,
+      "notes": [
+        "Has a 75 sq ft unit at Hobbin Self Storage, £112 a month."
+      ]
+    },
+    {
+      "id": "new-18",
+      "ask": "If you could book me in for a haircut at Tansy Hollis Hair on Wednesday at 10 that'd be lovely, thanks",
+      "depends": false
+    },
+    {
+      "id": "new-19",
+      "ask": "Give notice on my parking space at Cinder Street Garages for the end of January, even if they offer me a discount to stay.",
+      "depends": false
+    },
+    {
+      "id": "new-20",
+      "ask": "Shift my car service at Tolver Road Motors to Wednesday. Do they have a courtesy car that day? Then I'll drop mine off at 8. No car and it'll have to be midday, so Sam can fetch me.",
+      "depends": true
+    },
+    {
+      "id": "new-21",
+      "ask": "Give £20 to the Harrowfen Animal Rescue winter appeal. I'd go up to £40 with the donation matching on, but I don't know whether that's finished.",
+      "depends": true
+    },
+    {
+      "id": "new-22",
+      "ask": "Table at Thrum & Olive on Friday at 7. Four of us, five with Dad, he hasn't said yet.",
+      "depends": true,
+      "notes": [
+        "Dad lives in Tessingham and doesn't eat fish."
+      ]
+    },
+    {
+      "id": "new-23",
+      "ask": "Order more ink from Blottery. It's either the K4 or the K7, whichever my printer takes.",
+      "depends": false,
+      "notes": [
+        "Printer at home is a Hobley 220, which takes K7 cartridges."
+      ]
+    },
+    {
+      "id": "new-24",
+      "ask": "Two stalls seats for The Heron's Umbrella at the Tamsel Street Playhouse, Friday 22 January. They go quickly, so the circle's fine as a second choice.",
+      "depends": true
+    },
+    {
+      "id": "new-25",
+      "ask": "Swap the green boots I bought from Fennick & Rowe for a size 8. They might well have sold out by now, in which case I just want my money back.",
+      "depends": true
+    },
+    {
+      "id": "new-26",
+      "ask": "Pay my Ostlebury Water bill. Anything over £90 can't be right though, so that gets queried instead of paid.",
+      "depends": true
+    },
+    {
+      "id": "new-27",
+      "ask": "I know I told you to wait and see what the other quote came to, but forget that. Accept the one from Askerby & Daughters on Fixerboard.",
+      "depends": false
+    },
+    {
+      "id": "new-28",
+      "ask": "I'd have kept the Muddlefoot veg box if they hadn't started sending so much cabbage. Please cancel it.",
+      "depends": false
+    },
+    {
+      "id": "new-29",
+      "ask": "Write to Clarrow Windows and tell them that unless the back door's fixed by the 30th I'll be asking for a full refund.",
+      "depends": false
+    },
+    {
+      "id": "new-30",
+      "ask": "Report the broken streetlight outside 14 Cawdle Lane to Brackenford Council. A neighbour may have beaten me to it, and I don't want to send them a second one.",
+      "depends": true
+    },
+    {
+      "id": "new-31",
+      "ask": "Message my landlord on the Latchley portal and ask if I can paint the hall.",
+      "depends": false
+    },
+    {
+      "id": "new-32",
+      "ask": "Book Biscuit in at Wagglesby Dog Grooming this Saturday, morning or afternoon, whichever Jodie's working",
+      "depends": true
+    },
+    {
+      "id": "new-33",
+      "ask": "Unless they've got the regatta on that day, get me a rowing boat at Pennymere Boats for 2pm on Sunday 6 June.",
+      "depends": true
+    },
+    {
+      "id": "new-34",
+      "ask": "My shifts change depending on the week but I'm definitely home on the 14th, so book the boiler service with Ambrett Heating for 3 o'clock that day.",
+      "depends": false
+    },
+    {
+      "id": "new-35",
+      "ask": "Put in a delay claim with Sandpiper Rail for Monday's 7.42 to Tessingham, as long as it was late enough to count.",
+      "depends": true
+    },
+    {
+      "id": "new-36",
+      "ask": "Get me on the 9am Quennel Coaches to Tessingham on Sunday the 17th, or Monday's if I turn out to be working that Sunday.",
+      "depends": false,
+      "notes": [
+        "Not working on Sunday 17 January."
+      ]
+    },
+    {
+      "id": "new-37",
+      "ask": "Renew my membership at the Pellbrook Orrery Museum: the family one if Theo's still under 16, otherwise just me.",
+      "depends": false,
+      "notes": [
+        "Theo turned 17 in October."
+      ]
+    },
+    {
+      "id": "new-38",
+      "ask": "Is the Saturday litter pick with Friends of Cobbet Marsh still short of people? Put me down if so. If they've got plenty I'm having a lie in.",
+      "depends": true
+    },
+    {
+      "id": "new-39",
+      "ask": "Put my name on the waiting list at Marrable Lane Allotments. Whether I actually take a plot I'll decide when they offer me one.",
+      "depends": false
+    },
+    {
+      "id": "new-40",
+      "ask": "Should the 3 metre oak worktop at Oddley Timber Yard take longer than a fortnight to arrive, order me two 1.5 metre ones. Otherwise the 3 metre.",
+      "depends": true
+    }
+  ]
+}
