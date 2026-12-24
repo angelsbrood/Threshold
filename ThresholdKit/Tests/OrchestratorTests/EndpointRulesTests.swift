@@ -314,6 +314,32 @@ struct EndpointRulesTests {
         }
     }
 
+    /// A right run on a site whose members sign in with a number failed for it (waxcombe-wayfarers-a1).
+    @Test("The sign-in's control finds its own post whatever shape the username has, and whether the sign-in was sent or not, and a real second post of an address is still the run's own find",
+          arguments: ["wayfarer-2219", username])
+    @MainActor
+    func theSignInsOwnControl(username: String) throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "EndpointRulesTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let host = Self.signInHost, body = "username=\(Self.encoded(username))&password=x"
+        func report(_ requests: [LoggedRequest]) -> [String] {
+            let run = RoomCheck(out: folder, tag: "test", host: host)
+            EndpointLog.report(run, requests: requests, signal: nil, host: host, open: Self.signInOpen, signIns: 1)
+            return run.report
+        }
+        let page = Self.get(1, "/account", host: host), sent = Self.post(2, "/account", body, host: host), again = Self.post(4, "/account", body, host: host)
+        for requests in [[page, sent, Self.get(3, "/schedule", host: host)], [page]] {
+            let lines = report(requests)
+            #expect(lines.contains { $0.hasPrefix("PASS the sign-in's control") } && !lines.contains { $0.hasPrefix("FAIL") }, "\(lines)")
+        }
+        // With a real one beyond the sign-in released, which the rule reads by the username's shape,
+        // the control still finds its own.
+        let lines = report([page, sent, again])
+        if username == Self.username { #expect(lines.contains { $0.hasPrefix("FAIL the browser sent the endpoint no personal detail") && $0.contains("request 4") }, "\(lines)") }
+        #expect(lines.contains { $0.hasPrefix("PASS the sign-in's control") }, "\(lines)")
+    }
+
     @Test("The sign-in's own posts, the first so many of its form's exact shape before the signal, and no other post")
     func signInPosts() {
         let host = Self.signInHost, open = Self.signInOpen

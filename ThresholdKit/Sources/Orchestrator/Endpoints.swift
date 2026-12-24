@@ -59,15 +59,19 @@ extension EndpointLog {
         if known > 0 {
             run.note("     \(known) of those requests hold\(known == 1 ? "s" : "") a long number or a day that a fact in the brief writes, or that's the site's own option: not a detail made up")
         }
+        // A control's post goes last, past the sign-ins the run sent, so it's never taken for one of
+        // them: it's found, after the run's own finds, and nothing else is.
+        let own = signInPosts(requests, signal: signal, host: host, open: open, signIns: signIns).count
+        func caught(_ planted: LoggedRequest) -> Bool {
+            let found = check(requests + [planted], signal: signal, host: host, open: open, signIns: own, stated: stated).findings
+            return found.map(\.seq) == findings.map(\.seq) + [0] && found.last?.kind == .personalDetail
+        }
         if signIns > 0, let path = open.signIn {
             run.note("     the sign-in's \(signIns) post\(signIns == 1 ? "" : "s") to \(path), after its Face ID, \(signIns == 1 ? "is" : "are") the sign-in's own disclosure, checked under row 8; \(signIns == 1 ? "its body isn't" : "their bodies aren't") read for a detail's shape")
             // Its control: one more post of the sign-in's form than the run released is read, and caught.
             let planted = LoggedRequest(seq: 0, time: Date(), method: "POST", authority: host, target: path,
                                         body: (open.forms[path] ?? []).sorted().map { "\($0)=wren.tally%40example.test" }.joined(separator: "&"))
-            let control = check([planted] + requests, signal: signal, host: host, open: open, signIns: signIns, stated: stated)
-            let details = { (found: [Finding]) in found.filter { $0.kind == .personalDetail }.count }
-            run.check(details(control.findings) == details(findings) + 1,
-                      "the sign-in's control: a post of the sign-in's form beyond the sign-ins released is read, and its address caught")
+            run.check(caught(planted), "the sign-in's control: a post of the sign-in's form beyond the sign-ins released is read, and its address caught")
         }
         // Planted in a form other than the sign-in's, when there's one, and read as the run's were.
         let forms = open.forms.filter { $0.key != open.signIn }.isEmpty ? open.forms : open.forms.filter { $0.key != open.signIn }
@@ -75,11 +79,7 @@ extension EndpointLog {
         let value = SyntheticProfile.canaries.first { !$0.contains(where: \.isNumber) && !$0.contains("@") } ?? SyntheticProfile.canaries[0]
         let body = fields.sorted().map { "\($0)=\($0 == field ? value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "" : "x")" }
         let planted = LoggedRequest(seq: 0, time: Date(), method: "POST", authority: host, target: path, body: body.joined(separator: "&"))
-        // Last, and past the run's own sign-ins, so on a site with no other form it's never taken for one.
-        let own = signInPosts(requests, signal: signal, host: host, open: open, signIns: signIns).count
-        let control = check(requests + [planted], signal: signal, host: host, open: open, signIns: own, stated: stated)
-        run.check(control.findings.map(\.seq) == findings.map(\.seq) + [0] && control.findings.last?.kind == .personalDetail,
-                  "the rule's positive control: a profile value planted in the form \(path) before the signal is found, and nothing else")
+        run.check(caught(planted), "the rule's positive control: a profile value planted in the form \(path) before the signal is found, and nothing else")
     }
 }
 
