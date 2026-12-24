@@ -154,9 +154,9 @@ struct ClaudeLedgerTests {
         #expect(throws: ClaudeBudgetError.self) { try ClaudeBudget(ledger: ledger, pass: "m7c", cap: 1, milestoneCap: 100, milestone: 7) }
     }
 
-    @Test("Milestone 9's budget is the current one, 400: a pass counts milestone 9's lines alone, and is refused past 400 (the person, 2026-12-16, PLAN-M9 decision 1)")
+    @Test("Milestone 9's budget is the current one, 600: a pass counts milestone 9's lines alone, and is refused past 600 (the person, 2026-12-16, PLAN-M9 decision 1, raised from 400 on 2026-12-23)")
     func milestone9() throws {
-        #expect(ClaudeBudget.current == ClaudeBudget.milestone9 && ClaudeBudget.milestone9 == (milestone: 9, cap: 400))
+        #expect(ClaudeBudget.current == ClaudeBudget.milestone9 && ClaudeBudget.milestone9 == (milestone: 9, cap: 600))
         let (nine, cap) = ClaudeBudget.current
         let ledger = try ledger()
         // Milestone 8's lines, and an older line with no milestone, count nothing against milestone 9.
@@ -168,17 +168,17 @@ struct ClaudeLedgerTests {
         #expect(first.used == 0, "milestone 9's budget is its own")
         try first.enter(ClaudeLedger.Entry(pass: "m9", kind: "run step", step: 1, fiveHour: 0.2, rateLimitSeen: true, overage: false))
         #expect(ledger.entries.last?.milestone == 9 && ledger.used(milestone: 9) == 1 && ledger.used(milestone: 8) == 3)
-        // Up to 398 of milestone 9's lines: a pass asking 3 is refused before anything is sent, 2 still fit.
-        for step in 2...398 {
+        // Up to 598 of milestone 9's lines: a pass asking 3 is refused before anything is sent, 2 still fit.
+        for step in 2...598 {
             try ledger.append(ClaudeLedger.Entry(pass: "m9", kind: "run step", step: step, fiveHour: 0.2, rateLimitSeen: true, overage: false, milestone: nine))
         }
         #expect(throws: ClaudeBudgetError.notEnough(asked: 3, left: 2)) { try ClaudeBudget(ledger: ledger, pass: "m9b", cap: 3, milestoneCap: cap, milestone: nine) }
         let last = try ClaudeBudget(ledger: ledger, pass: "m9c", cap: 2, milestoneCap: cap, milestone: nine)
         #expect(last.stop(needing: 2) == nil)
-        #expect(last.stop(needing: 3) == "the milestone's 400 Claude requests can't cover the next 3")
+        #expect(last.stop(needing: 3) == "the milestone's 600 Claude requests can't cover the next 3")
         for step in 1...2 { try last.enter(ClaudeLedger.Entry(pass: "m9c", kind: "run step", step: step, fiveHour: 0.2, rateLimitSeen: true, overage: false)) }
-        // At 400, nothing more goes: not one request, while milestone 8's lines stay where they were.
-        #expect(ledger.used(milestone: 9) == 400 && ledger.used(milestone: 8) == 3)
+        // At 600, nothing more goes: not one request, while milestone 8's lines stay where they were.
+        #expect(ledger.used(milestone: 9) == 600 && ledger.used(milestone: 8) == 3)
         #expect(throws: ClaudeBudgetError.notEnough(asked: 1, left: 0)) { try ClaudeBudget(ledger: ledger, pass: "m9d", cap: 1, milestoneCap: cap, milestone: nine) }
         #expect(throws: ClaudeBudgetError.self) { try ClaudeBudget(ledger: ledger, pass: "m9e", cap: nil, milestoneCap: cap, milestone: nine) }
     }
