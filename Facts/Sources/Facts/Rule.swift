@@ -94,12 +94,12 @@ public enum Rule {
 
     /// What a decided value has in common with a held one that code can't put in order with it: whether
     /// the page may still be saying something else about the same thing (review 1's finding 2, 2026-12-23:
-    /// a limit in pounds read as having no place on a page in dollars). By the types and `exact`'s units.
+    /// a limit in pounds read as having no place on a page in dollars). By the types and the units code knows.
     public enum Likeness: Int, Sendable, Comparable {
         /// Nothing: a count and a day.
         case none
         /// They may be one measure, and only the pairing can say: a bare number beside one with a unit, or
-        /// two units code knows no scale of ("2 weeks" and 2; "30 miles" and "3 pairs").
+        /// two units of no one measure code knows ("2 weeks" and 2; "30 miles" and "3 pairs").
         case perhaps
         /// One measure with no exact conversion: two currencies, weeks and months, nights and days.
         case same
@@ -113,11 +113,11 @@ public enum Rule {
             guard case .held(let value) = value else { return .none }
             switch (value, held) {
             case (.money, .money): return .same
-            case (.duration, .quantity(_, let unit)), (.quantity(_, let unit), .duration): return exact[folded(unit)] == nil ? .perhaps : .same
+            case (.duration, .quantity(_, let unit)), (.quantity(_, let unit), .duration): return spans[folded(unit)] == nil ? .perhaps : .same
             default:
                 guard let a = numeric(value), let b = numeric(held) else { return .none }
                 guard let x = a.unit, let y = b.unit else { return a.unit == b.unit ? .same : .perhaps }
-                return sizes(x, y) != nil || (exact[folded(x)] != nil && exact[folded(y)] != nil) ? .same : .perhaps
+                return sizes(x, y) != nil || (spans[folded(x)] != nil && spans[folded(y)] != nil) ? .same : .perhaps
             }
         }.max() ?? .none
     }
@@ -167,7 +167,7 @@ public enum Rule {
     }
 
     /// How `a` stands to `b`, when they're of one scale: numbers and counts; quantities in units
-    /// that convert exactly (`converted`: "14 days" against "2 weeks"), never against a bare
+    /// that convert (`converted`: "14 days" against "2 weeks", 3.65 metres against 365 cm), never against a bare
     /// number or count, since a unit on one side only says nothing of the other's ("2 weeks"
     /// against a site's count under "For how many months?"); amounts in one currency, durations,
     /// a duration against a quantity of time on the clock ("90" minutes written against a site's
@@ -177,7 +177,11 @@ public enum Rule {
         if let x = numeric(a), let y = numeric(b) {
             switch (x.unit, y.unit) {
             case (nil, nil): return order(x.amount, y.amount)
-            case (let u?, let v?): return sizes(u, v).map { order(x.amount * $0.0, y.amount * $0.1) }
+            case (let u?, let v?):
+                guard let (from, to) = sizes(u, v) else { return nil }
+                let (one, other) = (x.amount * from, y.amount * to)
+                // Two weights the system's own sizes can't tell apart, 1 stone and 14 pounds, are one.
+                return from != to && weights[folded(u)] != nil && abs(one - other) <= abs(other) * rounding ? .orderedSame : order(one, other)
             default: return nil
             }
         }
@@ -195,20 +199,56 @@ public enum Rule {
         }
     }
 
-    /// Units of one scale that convert exactly, each as its scale and its size in the scale's
+    /// Units of time of one scale that convert exactly, each as its scale and its size in the scale's
     /// smallest: an hour is 60 minutes, a day 24 hours, a week 7 days (the clock's: a length of
     /// time, milestone 9, the planner's 20:50 of 2026-12-18), a year 12 months (milestone 9: spans
     /// are quantities). A night counts alone, since a stay's nights aren't its days, and a month is
-    /// no whole number of days or weeks, so neither converts. Any other unit converts only to itself.
-    static let exact: [String: (scale: String, size: Decimal)] = [
+    /// no whole number of days or weeks, so neither converts. A unit that's neither one of these nor a
+    /// length or a weight (`measures`) converts only to itself.
+    static let spans: [String: (scale: String, size: Decimal)] = [
         "minute": ("minute", 1), "minutes": ("minute", 1), "hour": ("minute", 60), "hours": ("minute", 60),
         "day": ("minute", 1440), "days": ("minute", 1440), "week": ("minute", 10080), "weeks": ("minute", 10080),
         "night": ("night", 1), "nights": ("night", 1),
         "month": ("month", 1), "months": ("month", 1), "year": ("month", 12), "years": ("month", 12),
     ]
 
-    /// `amount` in `unit` as an amount in `other`, when the two convert exactly: the same unit,
-    /// its words folded, or two of one scale (`exact`). Nil for units with no exact conversion
+    /// Lengths and weights, by the system's own names for them and its own sizes (milestone 9, the
+    /// planner's of 2026-12-24): a person says 3.65 metres, and the site's form asks for centimetres. The
+    /// everyday units alone, and none whose name says two sizes: a ton is one weight in the US and another
+    /// in Britain, as a pint and a gallon are.
+    static let lengths = measures([UnitLength.kilometers, .meters, .centimeters, .millimeters, .inches, .feet, .yards, .miles], scale: "metre")
+    static let weights = measures([UnitMass.metricTons, .kilograms, .grams, .milligrams, .ounces, .pounds, .stones], scale: "kilogram")
+        // How a kilogram is said, which the system's names for one leave out.
+        .merging(["kilo": ("kilogram", 1), "kilos": ("kilogram", 1)]) { system, _ in system }
+
+    /// How far apart two weights in different units may be and still be one: the system's sizes of an
+    /// ounce, a pound and a stone are rounded to their sixth figure.
+    static let rounding = Decimal(sign: .plus, exponent: -5, significand: 1)
+
+    /// Each unit under every name the system writes it by, in full and short, for one and for more, as the
+    /// US and Britain spell it. A sign (″, #) is left out, since it stands for other things too.
+    private static func measures(_ units: [Dimension], scale: String) -> [String: (scale: String, size: Decimal)] {
+        var named: [String: (scale: String, size: Decimal)] = [:]
+        let formatter = MeasurementFormatter()
+        formatter.unitOptions = .providedUnit
+        for unit in units {
+            guard let size = (unit.converter as? UnitConverterLinear).flatMap({ Decimal(string: "\($0.coefficient)", locale: Locale(identifier: "en_US_POSIX")) }) else { continue }
+            for region in ["en_US", "en_GB"] {
+                formatter.locale = Locale(identifier: region)
+                for style in [Formatter.UnitStyle.long, .medium] {
+                    formatter.unitStyle = style
+                    for count in [1.0, 2.0] {
+                        let name = folded(formatter.string(from: Measurement(value: count, unit: unit)).filter { $0.isLetter || $0.isWhitespace })
+                        if !name.isEmpty { named[name] = (scale, size) }
+                    }
+                }
+            }
+        }
+        return named
+    }
+
+    /// `amount` in `unit` as an amount in `other`, when the two convert: the same unit, its words
+    /// folded, or two of one scale (`spans`, `lengths`, `weights`). Nil for units with no conversion
     /// (weeks and months), and never a guess.
     public static func converted(_ amount: Decimal, from unit: String, to other: String) -> Decimal? {
         sizes(unit, other).map { amount * $0.0 / $0.1 }
@@ -219,14 +259,16 @@ public enum Rule {
     static func sizes(_ unit: String, _ other: String) -> (Decimal, Decimal)? {
         let from = folded(unit), to = folded(other)
         if from == to { return (1, 1) }
-        guard let a = exact[from], let b = exact[to], a.scale == b.scale else { return nil }
-        return (a.size, b.size)
+        for known in [spans, lengths, weights] {
+            if let a = known[from], let b = known[to] { return a.scale == b.scale ? (a.size, b.size) : nil }
+        }
+        return nil
     }
 
-    /// A unit of time on the clock (`exact`'s minutes to weeks) as seconds, so a duration compares
+    /// A unit of time on the clock (`spans`' minutes to weeks) as seconds, so a duration compares
     /// with a quantity in it; nil for any other unit, a night or a month among them.
     static func seconds(_ unit: String) -> Decimal? {
-        exact[folded(unit)].flatMap { $0.scale == "minute" ? $0.size * 60 : nil }
+        spans[folded(unit)].flatMap { $0.scale == "minute" ? $0.size * 60 : nil }
     }
 
     /// A number, a count or a quantity as an amount and its unit.

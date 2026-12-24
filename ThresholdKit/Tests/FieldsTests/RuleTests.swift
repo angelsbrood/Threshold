@@ -114,6 +114,34 @@ struct RuleTests {
         #expect(Rule.converted(90, from: "minutes", to: "hours") == 1.5 && Rule.converted(1, from: "hour", to: "nights") == nil)
     }
 
+    @Test("Lengths and weights convert by the system's own names and sizes (the planner's of 2026-12-24): one length in two units is one, a different one isn't; a name with two sizes, two measures or a unit on one side only fail closed")
+    func measures() {
+        func q(_ amount: Decimal, _ unit: String) -> Fact.Value { .quantity(amount, unit: unit) }
+        #expect(Self.check(.equal, [q(3.65, "metres")], q(365, "cm")) == .holds)
+        #expect(Self.check(.equal, [q(3.65, "metres")], q(366, "cm")) == .fails, "the mutation: a centimetre more")
+        #expect(Self.check(.equal, [q(8000, "kilos")], q(8000, "Kilograms")) == .holds)
+        #expect(Self.check(.equal, [q(8000, "kilos")], q(8, "kg")) == .fails)
+        #expect(Self.check(.atMost, [q(2, "meters")], q(1999, "millimetres")) == .holds)
+        #expect(Self.check(.atMost, [q(2, "meters")], q(2001, "mm")) == .fails)
+        #expect(Self.check(.equal, [q(1, "foot")], q(12, "inches")) == .holds && Self.check(.equal, [q(1, "yard")], q(3, "feet")) == .holds)
+        #expect(Self.check(.equal, [q(1, "mile")], q(1760, "yards")) == .holds && Self.check(.equal, [q(1, "mile")], q(1761, "yards")) == .fails)
+        // The system rounds a pound's size and a stone's: 14 pounds are still one stone, both ways round a limit.
+        for relation in [DecidedFact.Relation.equal, .atMost, .atLeast] {
+            #expect(Self.check(relation, [q(1, "stone")], q(14, "pounds")) == .holds)
+            #expect(Self.check(relation, [q(14, "lb")], q(1, "stone")) == .holds)
+        }
+        #expect(Self.check(.atMost, [q(1, "stone")], q(Decimal(string: "14.1")!, "pounds")) == .fails, "the mutation: a tenth of a pound more")
+        #expect(Self.check(.equal, [q(1, "pound")], q(16, "ounces")) == .holds)
+        // A ton is two weights, so it's only itself; a length is no weight; a sign and a bare number say no unit.
+        #expect(Self.check(.equal, [q(2, "tons")], q(2, "tons")) == .holds && Self.check(.equal, [q(1, "ton")], q(907.185, "kg")) == .incomparable)
+        #expect(Self.check(.equal, [q(2, "metres")], q(2, "kg")) == .incomparable && Self.check(.equal, [q(2, "metres")], q(2, "hours")) == .incomparable)
+        #expect(Self.check(.equal, [q(3, "feet")], q(36, "″")) == .incomparable && Self.check(.equal, [q(3, "feet")], .number(3)) == .incomparable)
+        // Two of one measure are alike, whatever they say; two measures code tells apart by nothing but their names may not be.
+        func likeness(_ decided: Fact.Value, _ held: Fact.Value) -> Rule.Likeness { Rule.likeness(DecidedFact("x", .equal, [decided], source: .ask), to: held) }
+        #expect(likeness(q(2, "metres"), q(9, "feet")) == .same && likeness(q(2, "metres"), q(2, "kg")) == .perhaps && likeness(q(2, "weeks"), q(2, "metres")) == .perhaps)
+        #expect(Rule.converted(3.65, from: "metres", to: "cm") == 365 && Rule.converted(8000, from: "kilos", to: "kg") == 8000 && Rule.converted(1, from: "metre", to: "kg") == nil)
+    }
+
     @Test("Within: a window holds a time or a window that starts in it; two days hold a time on either; a held window by its start")
     func within() {
         let window = Fact.Value.window(from: Self.at("2026-12-17T09:00:00"), to: Self.at("2026-12-17T11:00:00"), zone: Self.zone)
