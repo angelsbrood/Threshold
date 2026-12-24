@@ -289,6 +289,31 @@ struct EndpointRulesTests {
     static let username = "wren@example.test"
     static let signIn = "username=\(encoded(username))&password=x"
 
+    /// A site that only answers, behind an account, has no other form: its right run failed (safehold-recalls-a3).
+    @Test("The rule's control finds its planted value on a site whose only form is the sign-in's, whether the sign-in was sent or not, and fails when what it plants isn't read")
+    @MainActor
+    func theControlBesideASignIn() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "EndpointRulesTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let host = Self.signInHost
+        var only = OpenRequests(forms: ["/account": ["username", "password"]], formWords: "the sign-in's", summary: "forms only the sign-in")
+        only.signIn = "/account"
+        let posted = [Self.get(1, "/account", host: host), Self.post(2, "/account", Self.signIn, host: host), Self.get(3, "/orders", host: host)]
+        for open in [only, Self.signInOpen] {
+            for requests in [posted, [posted[0]]] {
+                let run = RoomCheck(out: folder, tag: "test", host: host)
+                EndpointLog.report(run, requests: requests, signal: nil, host: host, open: open, signIns: 1)
+                #expect(run.report.contains { $0.contains("PASS the rule's positive control") } && !run.report.contains { $0.contains("FAIL the rule's positive control") }, "\(run.report)")
+                #expect(run.report.contains { $0.contains("PASS the browser sent the endpoint no personal detail") }, "\(run.report)")
+            }
+            // The run's own findings stay in the control's: a second post of the sign-in's form is one.
+            let run = RoomCheck(out: folder, tag: "test", host: host)
+            EndpointLog.report(run, requests: posted + [Self.post(4, "/account", Self.signIn, host: host)], signal: nil, host: host, open: open, signIns: 1)
+            #expect(run.report.contains { $0.contains("FAIL the browser sent the endpoint no personal detail") } && run.report.contains { $0.contains("PASS the rule's positive control") }, "\(run.report)")
+        }
+    }
+
     @Test("The sign-in's own posts, the first so many of its form's exact shape before the signal, and no other post")
     func signInPosts() {
         let host = Self.signInHost, open = Self.signInOpen

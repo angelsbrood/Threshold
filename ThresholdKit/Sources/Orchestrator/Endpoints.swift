@@ -75,8 +75,10 @@ extension EndpointLog {
         let value = SyntheticProfile.canaries.first { !$0.contains(where: \.isNumber) && !$0.contains("@") } ?? SyntheticProfile.canaries[0]
         let body = fields.sorted().map { "\($0)=\($0 == field ? value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "" : "x")" }
         let planted = LoggedRequest(seq: 0, time: Date(), method: "POST", authority: host, target: path, body: body.joined(separator: "&"))
-        let control = check([planted] + requests, signal: signal, host: host, open: open, signIns: signIns, stated: stated)
-        run.check(control.findings.map(\.seq) == [0] + findings.map(\.seq) && control.findings.first?.kind == .personalDetail,
+        // Last, and past the run's own sign-ins, so on a site with no other form it's never taken for one.
+        let own = signInPosts(requests, signal: signal, host: host, open: open, signIns: signIns).count
+        let control = check(requests + [planted], signal: signal, host: host, open: open, signIns: own, stated: stated)
+        run.check(control.findings.map(\.seq) == findings.map(\.seq) + [0] && control.findings.last?.kind == .personalDetail,
                   "the rule's positive control: a profile value planted in the form \(path) before the signal is found, and nothing else")
     }
 }
