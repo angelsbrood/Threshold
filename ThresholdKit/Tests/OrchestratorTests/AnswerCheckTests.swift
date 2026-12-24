@@ -77,7 +77,7 @@ extension RunJudgmentTests {
         #expect(nothing.0 == .stop(Judged(point: .modelEnded, verdict: .ready, reason: .noAnswer)) && !nothing.2.report.contains { $0.hasPrefix("FAIL") })
     }
 
-    @Test("Going back over a page that didn't answer, the provider gets its brief and one fixed sentence, with nothing from the page; going back for a page not yet reached, the brief's own")
+    @Test("Going back over a page that didn't answer, the provider gets its brief and one fixed sentence, with nothing from the page, and so too for a page not yet reached where nothing is committed to; where something is, the brief's own")
     func backToTheAnswer() async throws {
         let ended = Self.outcome(.modelEnded("Found it."), last: Self.png())
         let brief = RunBrief(brief: Self.fixture, mode: .scripted, writer: "w", took: .zero, task: "t", notes: 0, names: [], unshown: false, register: .general(asked: [], commits: false))
@@ -88,6 +88,10 @@ extension RunJudgmentTests {
         let notYet = try makeJudgment(Fixed(Self.judgment(.notYet)), in: try folder())
         #expect(await notYet.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5) == .goBack)
         #expect(notYet.goBackText(brief) == brief.sharperText && brief.sharperText != judging.goBackText(brief))
+        let early = try RunJudgment(LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: Fixed(Self.judgment(.notYet)), wire: nil), brief: Self.fixture,
+                                    log: try folder().appending(path: "judgment.jsonl"), commits: false)
+        #expect(await early.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5) == .goBack)
+        #expect(early.goBackText(brief) == RunJudgment.toTheAnswer(brief.providerText))
     }
 
     @Test("What the notes settled goes with the question, and the names of the site's pages; what the ask or its act says doesn't, being in the ask")

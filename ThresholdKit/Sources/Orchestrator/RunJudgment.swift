@@ -470,10 +470,11 @@ final class RunJudgment {
         return (.goBack, reading)
     }
 
-    /// What the provider is told when the loop goes back: over a page that didn't answer, its brief
-    /// and one fixed sentence; else the brief's own (`RunBrief.sharperText`).
+    /// What the provider is told when the loop goes back: over a page that didn't answer, and on any
+    /// site that commits to nothing, its brief and one fixed sentence, since no page there commits to
+    /// what the brief asks for; else the brief's own (`RunBrief.sharperText`).
     func goBackText(_ brief: RunBrief) -> String {
-        lines.last?.answer == nil ? brief.sharperText : Self.toTheAnswer(brief.providerText)
+        commits && lines.last?.answer == nil ? brief.sharperText : Self.toTheAnswer(brief.providerText)
     }
 
     /// The brief, then one fixed sentence: nothing from the page, and none of its scores.
@@ -730,6 +731,7 @@ final class RunJudgment {
         switch decision {
         case .goOn: run.note("     → ready, and the rule holds: on to the phone")
         case .goBack where overAnswer: run.note("     → not the answer: the loop goes back once, with the brief and a fixed sentence")
+        case .goBack where !commits: run.note("     → not yet: the loop goes back (\(wentBackCount) of \(goBacks)), with the brief and a fixed sentence")
         case .goBack: run.note(rule == nil ? "     → not yet: the loop goes back once, with the brief and a fixed sentence"
                                : "     → not yet: the loop goes back (\(wentBackCount) of \(goBacks)), with the brief and its facts' labels still to reach")
         case .stop(let judged): run.note("     → the run stops here, before any ask: \(judged); the card says \"\(judged.card)\"")
