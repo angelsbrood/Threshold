@@ -104,13 +104,13 @@ public enum OutlineRenderer {
             case .listItem:
                 draw("•  " + label, in: context, at: CGPoint(x: x, y: baseline), font: font(18), color: gray(0), width: row.rect.width)
             case .button:
-                let used = draw(label, in: context, at: CGPoint(x: x + 12, y: baseline), font: font(18, bold: true), color: gray(0), width: row.rect.width - 24)
+                let used = draw(label, in: context, at: CGPoint(x: x + 12, y: baseline), font: font(18, bold: true), color: gray(0), width: labelWidth(row))
                 stroke(CGRect(x: x, y: row.rect.minY + 4, width: used + 24, height: row.rect.height - 8), in: context, width: focused ? 3 : 1.5)
                 if case .chip(let chip) = element.value {
                     draw(words(chip, onLinkOrButton: true), in: context, at: CGPoint(x: x + used + 40, y: baseline), font: font(18, italic: true), color: gray(0.35))
                 }
             case .link:
-                let used = draw(label, in: context, at: CGPoint(x: x, y: baseline), font: font(18), color: gray(0), width: row.rect.width)
+                let used = draw(label, in: context, at: CGPoint(x: x, y: baseline), font: font(18), color: gray(0), width: labelWidth(row))
                 context.setFillColor(gray(0))
                 context.fill(CGRect(x: x, y: baseline + 20, width: used, height: 1.5))
                 if case .chip(let chip) = element.value {
@@ -118,7 +118,7 @@ public enum OutlineRenderer {
                 }
                 if focused { stroke(row.rect.insetBy(dx: -4, dy: 2), in: context, width: 3) }
             case .field(let kind):
-                draw(label, in: context, at: CGPoint(x: x, y: baseline), font: font(18), color: gray(0), width: CGFloat(OutlineLayout.fieldBoxX) - x - 16)
+                draw(label, in: context, at: CGPoint(x: x, y: baseline), font: font(18), color: gray(0), width: labelWidth(row))
                 guard kind != .choice else { break }
                 stroke(row.target, in: context, width: focused ? 3 : 1)
                 draw(value: element.value, typed: typed, in: context, box: row.target)
@@ -145,6 +145,32 @@ public enum OutlineRenderer {
         CGImageDestinationAddImage(destination, image, nil)
         guard CGImageDestinationFinalize(destination) else { throw Refusal(description: "the PNG wasn't written") }
         return data as Data
+    }
+
+    /// How wide an actionable row's label may be drawn before it's cut.
+    private static func labelWidth(_ row: OutlineLayout.Row) -> CGFloat {
+        switch row.element.kind {
+        case .button: row.rect.width - 24
+        case .field: CGFloat(OutlineLayout.fieldBoxX) - row.rect.minX - 16
+        // Its box or circle and the space after it come first.
+        case .checkbox, .option: row.rect.width - 32
+        default: row.rect.width
+        }
+    }
+
+    /// An actionable row's label as the picture shows it, for Threshold's own words about it: the
+    /// words that fit whole, and "…" for a label the picture cuts.
+    public static func labelDrawn(_ row: OutlineLayout.Row, list: WordList) -> String {
+        let label = list.text(row.element.label)
+        let font = Self.font(18, bold: row.element.kind == .button)
+        func fits(_ text: String) -> Bool {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]))
+            return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) <= labelWidth(row)
+        }
+        guard !fits(label) else { return label }
+        var words = label.split(separator: " ")
+        while !words.isEmpty, !fits(words.joined(separator: " ") + " …") { words.removeLast() }
+        return (words + ["…"]).joined(separator: " ")
     }
 
     private static func draw(value: OutlineValue, typed: [String], in context: CGContext, box: CGRect) {

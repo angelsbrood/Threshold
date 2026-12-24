@@ -108,7 +108,9 @@ struct OutlineScreenTests {
         let screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
         _ = try await screen.screenshot()
         let heading = try Self.point(screen, 0), link = try Self.point(screen, 2)
-        await #expect(throws: Door.ActionError("there's nothing there to click")) { try await screen.act(.click(x: heading.x, y: heading.y, button: .left, count: 1)) }
+        await #expect(throws: Door.ActionError("there's nothing there to click: the nearest thing to click is the link \u{201C}Next\u{201D}, at \(link.x), \(link.y)")) {
+            try await screen.act(.click(x: heading.x, y: heading.y, button: .left, count: 1))
+        }
         await #expect(throws: Door.ActionError.self) { try await screen.act(.click(x: link.x, y: link.y, button: .right, count: 1)) }
         await #expect(throws: Door.ActionError.self) { try await screen.act(.click(x: link.x, y: link.y, button: .left, count: 2)) }
         await #expect(throws: Door.ActionError.self) { try await screen.act(.drag(fromX: 10, fromY: 10, toX: 20, toY: 20)) }

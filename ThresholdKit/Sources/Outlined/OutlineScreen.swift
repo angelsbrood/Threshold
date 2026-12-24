@@ -105,11 +105,15 @@ public final class OutlineScreen: Screen {
             case .click(let x, let y, let button, let count):
                 guard button == .left, count == 1 else { throw Door.ActionError("Threshold's outline takes single left clicks only") }
                 guard let element = OutlineLayout.hit(outline, x: x, y: y), let index = handles[element.id] else {
-                    // A click on nothing, and where the element chosen on the page is, as for a click
-                    // on a handled one (milestone 9, C3; the planner's (i), 2026-12-17).
-                    let refusal = "there's nothing there to click"
-                    guard let pointer = try pointToChosen() else { throw Door.ActionError(refusal) }
-                    throw Door.ActionError(refusal + ": " + pointer)
+                    // Threshold's own "more below" and "more above" do what they say: the outline
+                    // scrolls, and nothing reaches the site (milestone 9; the planner, 2026-12-23).
+                    if let rows = OutlineLayout.scrollAt(outline, x: x, y: y) {
+                        self.outline = OutlineLayout.scrolled(outline, by: rows)
+                        act = .scroll
+                        try draw()
+                        break
+                    }
+                    throw Door.ActionError(try nothingThere(outline, y: y))
                 }
                 row = OutlineLayout.rows(outline).firstIndex { $0.element.id == element.id }
                 try clickable(read?.elements[index])
@@ -173,6 +177,29 @@ public final class OutlineScreen: Screen {
             guard let pointer = try pointToChosen() else { throw Door.ActionError(refusal) }
             throw Door.ActionError(refusal + ": " + pointer)
         }
+    }
+
+    /// A click on nothing, in the refusal's words: that a "▢" on that row is no button, then where
+    /// the element chosen on the page is, as for a click on a handled one (milestone 9, C3; the
+    /// planner's (i), 2026-12-17), else the nearest thing in view a click is taken on (the planner,
+    /// 2026-12-23, after jury-office-a2). It gives that by its label as the picture draws it and by
+    /// its place there, so the agent is told nothing the picture doesn't already show.
+    private func nothingThere(_ outline: Outline, y: Int) throws -> String {
+        let rows = OutlineLayout.rows(outline), at = CGFloat(y)
+        var says: [String] = []
+        if rows.first(where: { $0.rect.minY <= at && at < $0.rect.maxY })?.element.label.contains(.unlisted) == true {
+            says.append("\u{201C}▢\u{201D} on that row stands for words Threshold can't show you and isn't a button")
+        }
+        let takes = rows.filter { row in
+            row.element.isActionable && handles[row.element.id].map { (try? clickable(read?.elements[$0])) != nil } ?? false
+        }
+        if let pointer = try pointToChosen() {
+            says.append(pointer)
+        } else if let nearest = takes.min(by: { abs($0.rect.midY - at) < abs($1.rect.midY - at) }) {
+            says.append("the nearest thing to click is the \(Self.noun(nearest.element.kind)) \u{201C}\(OutlineRenderer.labelDrawn(nearest, list: list))\u{201D}, "
+                + "at \(Int(nearest.target.midX)), \(Int(nearest.target.midY))")
+        }
+        return "there's nothing there to click" + (says.isEmpty ? "" : ": " + says.joined(separator: "; "))
     }
 
     /// Where the element chosen on the page is, in a refusal's words, with its row brought into

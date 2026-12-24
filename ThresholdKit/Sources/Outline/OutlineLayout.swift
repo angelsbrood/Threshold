@@ -52,6 +52,21 @@ public enum OutlineLayout {
     public static func moreAbove(_ outline: Outline) -> Bool { outline.window > 0 }
     public static func moreBelow(_ outline: Outline) -> Bool { outline.window + rowsInView < outline.elements.count }
 
+    /// How far a click on "more above" or "more below" scrolls: the rows in view but two, so the
+    /// last ones seen stay on the picture.
+    public static let rowsPerPage = rowsInView - 2
+    /// The width kept for those words at the right edge, their margin aside.
+    public static let moreWidth = 100
+
+    /// The rows a click at the point scrolls, when it's on Threshold's own "more above" or "more
+    /// below" and the picture draws them there; nil anywhere else.
+    public static func scrollAt(_ outline: Outline, x: Int, y: Int) -> Int? {
+        guard x >= width - margin - moreWidth else { return nil }
+        if y < header, moreAbove(outline) { return -rowsPerPage }
+        if y >= height - footer, moreBelow(outline) { return rowsPerPage }
+        return nil
+    }
+
     /// The outline with row `row` in view: as it is when the row is in view already, else with
     /// its window moved so the row sits two rows from the top, kept in the outline.
     public static func revealing(_ outline: Outline, row: Int) -> Outline {
