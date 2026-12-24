@@ -1081,7 +1081,8 @@ public enum Orchestrator {
                         brief: brief, judgment: judgment, draw: draw, route: route, reading: reading, agents: agents, edges: edges, screen: runScreen,
                         pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal,
                                                  signInPosts: EndpointLog.signInPosts(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host,
-                                                                                      open: endpoint.open, signIns: signIn?.approvals.count ?? 0)),
+                                                                                      open: endpoint.open, signIns: signIn?.approvals.count ?? 0),
+                                                 host: endpoint.host, open: endpoint.open),
                         catalog: family.catalog, outline: outline,
                         chooser: chooser, signIn: signIn, listed: showtimes?.frameWords ?? [], offered: offered
                     )

@@ -91,12 +91,19 @@ public enum EndpointLog {
     /// and its target and body decoded. The layout reports are the stand-in's, not the browser's,
     /// and the sign-in's own posts (`signInPosts`, milestone 8) are Threshold's, after the
     /// person's Face ID, not the browser's.
-    static func pages(_ requests: [LoggedRequest], signal: Int?, signInPosts: Set<Int> = []) -> [(seq: Int, text: String)] {
+    ///
+    /// The names of a form's fields are the site's words, not what anyone put in them: a message form
+    /// posts "text=…", and a left-out "text" was found there (milestone 9, B2). So a request to `host`
+    /// that is one of `open`'s forms or queries, its path and its fields exactly, is read by its values;
+    /// any other is read whole.
+    static func pages(_ requests: [LoggedRequest], signal: Int?, signInPosts: Set<Int> = [], host: String? = nil, open: OpenRequests? = nil) -> [(seq: Int, text: String)] {
         requests.filter { request in
             !request.target.hasPrefix("/__layout") && (signal.map { request.seq < $0 } ?? true) && !signInPosts.contains(request.seq)
         }.map { request in
-            let body = request.bodyEncoding == nil ? request.body ?? "" : ""
-            return (request.seq, [decoded(request.target), decoded(body)].joined(separator: "\n"))
+            let body = request.bodyEncoding == nil ? request.body ?? "" : "", (path, query) = split(request.target)
+            let open = request.authority == host ? open : nil
+            let target = query.flatMap { values($0, of: open?.queries[path]) }.map { decoded(path) + "\n" + $0 } ?? decoded(request.target)
+            return (request.seq, [target, (request.method == "POST" ? values(body, of: open?.forms[path]) : nil) ?? decoded(body)].joined(separator: "\n"))
         }
     }
 
@@ -139,6 +146,12 @@ public enum EndpointLog {
             fields[decoded(String(parts[0]))] = parts.count > 1 ? decoded(String(parts[1])) : ""
         }
         return fields
+    }
+
+    /// The values of a form or a query whose fields are exactly `own`, a line each; nil for any other.
+    private static func values(_ text: String, of own: Set<String>?) -> String? {
+        guard let own, Set(form(text).keys) == own else { return nil }
+        return text.split(separator: "&").map { pair in decoded(pair.firstIndex(of: "=").map { String(pair[pair.index(after: $0)...]) } ?? "") }.joined(separator: "\n")
     }
 
     private static func decoded(_ text: String) -> String {

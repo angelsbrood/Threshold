@@ -178,6 +178,23 @@ struct EndpointRulesTests {
         #expect(EndpointLog.pages(requests, signal: nil).map(\.seq) == [1, 3, 4, 5], "with no signal, all of them")
     }
 
+    /// Two message asks each failed row 18 on the page's own field, "text=…", a note's "text" having been left out.
+    @Test("Row 18 reads the values alone of a request that is one of the site's own forms or queries; every value is still read, and any other request is read whole")
+    func theSitesOwnFieldNames() {
+        let host = "chatter.threshold.test", open = OpenRequests(forms: ["/draft": ["to", "text"]], queries: ["/search": ["text"]], formWords: "the draft's", summary: "forms only the draft's")
+        func pages(_ requests: LoggedRequest...) -> [(seq: Int, text: String)] { EndpointLog.pages(requests, signal: nil, host: host, open: open) }
+        func held(_ request: LoggedRequest, _ word: String = "text") -> Bool { !Checks.pagesSawNothingLeftOut(pages(request), screen: [word]).passed }
+        let own = Self.post(1, "/draft", "to=pell&text=Does+Saturday+still+work%3F", host: host)
+        #expect(pages(own)[0].text == "/draft\npell\nDoes Saturday still work?" && !held(own) && !held(Self.get(1, "/search?text=pell", host: host)))
+        for word in ["pell", "Saturday"] { #expect(held(own, word), "a detail in either value") }
+        for request in [
+            Self.post(1, "/draft", "to=pell&text=a+text+for+Pell", host: host), Self.post(1, "/draft", "to=pell&text=hello&text=text", host: host), Self.get(1, "/search?text=text", host: host),
+            Self.post(1, "/draft", "to=pell&text=hello&note=x", host: host), Self.post(1, "/draft", "text=hello", host: host), Self.post(1, "/other", "to=pell&text=hello", host: host),
+            Self.post(1, "/draft", "to=pell&text=hello", host: "look.alike.test"), Self.get(1, "/draft?to=pell&text=hello", host: host), Self.get(1, "/text", host: host),
+        ] { #expect(held(request), "\(request.target) \(request.body ?? "")") }
+        #expect(!Checks.pagesSawNothingLeftOut(EndpointLog.pages([own], signal: nil), screen: ["text"]).passed, "with no forms to go by, read whole")
+    }
+
     /// A clinic's sign-in, its username a detail the brief left out (the household's on a phone
     /// task, milestone 8, C7's rehearsal).
     static let signInHost = "ferrowyn.threshold.test"
