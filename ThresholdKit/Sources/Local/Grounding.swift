@@ -176,6 +176,9 @@ public enum Grounding {
 
     private static func content(_ text: String) -> [String] { words(possessive(text)).filter { !articles.contains($0) } }
 
+    /// Whether every word of `text`, articles apart, is one of `line`'s, in this form or another.
+    static func says(_ line: String, _ text: String) -> Bool { foreign(content(text), ask: line).isEmpty }
+
     /// Of `content`, the words that are none of the ask's.
     private static func foreign(_ content: [String], ask: String) -> [String] {
         let asked = Set(words(possessive(ask)).flatMap(stems))

@@ -631,6 +631,10 @@ struct RunBriefTests {
         #expect(carried.brief.kept == ["Service"] && carried.brief.dropped.isEmpty && carried.brief.text.hasPrefix("Task: book my car in."))
         #expect(carried.byTaskLine == [0] && carried.needed == [1], "carried, not needed: unpaired at the signal, it stands")
         #expect(carried.needs.map(\.answer) == [.taskLine, .line], "and what the judge said of each is kept for the report")
+        // One the task line doesn't say, though the judge said it did, is judged once more, in a request of its own.
+        let unsaid = try await made(NeedsByLabel(unneeded: [], byTaskLine: ["Item", "Service"], telling: ["Service"]))
+        #expect(unsaid.needs.map(\.again) == [nil, true] && unsaid.byTaskLine == [0] && unsaid.brief.kept == ["Service"])
+        #expect(unsaid.requests == carried.requests + 2, "that one, and the question about what it then leaves out")
         let left = try await made(NeedsByLabel(unneeded: ["Item"]))
         #expect(left.refusal == .holdsLeftOut(1) && left.leftOutHeld == ["Item (text), in the task line"] && left.byTaskLine.isEmpty)
         #expect(Need(line: 0.6).answer == .line && Need(line: 0.5).answer == .left && Need(line: 0.3, carried: 0.5).answer == .taskLine

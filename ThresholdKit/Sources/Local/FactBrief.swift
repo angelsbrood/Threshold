@@ -28,12 +28,20 @@ extension FactNeeds {
     /// about: what a note says goes to the agent only when it's needed. Nor is one the site's
     /// question already says, which `needs` never leaves out.
     public func judged(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
-        try await again(facts, needs: needs(facts, site: site), site: site)
+        var needs = try await needs(facts, site: site)
+        // "Carried by the task line" is only so when the line says it: "after work" isn't in "Task: get a
+        // manicure.", and the agent never heard it. One that isn't there is judged once more, with no such answer.
+        let unsaid = needs.indices.filter { needs[$0].answer == .taskLine && !site.stated.contains($0) && FactBrief.unsaid(facts[$0], in: site.task) }
+        if !unsaid.isEmpty {
+            let alone = NeedsSite(line: site.line, record: site.record, form: site.form)
+            for (index, need) in zip(unsaid, try await self.needs(unsaid.map { facts[$0] }, site: alone)) { needs[index] = Need(line: need.line, again: true) }
+        }
+        return try await again(facts, needs: needs, site: site)
     }
 
     /// The second question alone, over `needs` already judged: what a pass of its words reads.
     public func again(_ facts: [DecidedFact], needs first: [Need], site: NeedsSite) async throws -> [Need] {
-        var needs = first.map { Need(line: $0.line, carried: $0.carried) }
+        var needs = first.map { Need(line: $0.line, carried: $0.carried, again: $0.again) }
         let left = zip(facts.indices, needs).filter { facts[$0].source == .ask && $1.answer == .left }.map(\.0)
         guard !left.isEmpty else { return needs }
         for (index, score) in zip(left, try await tells(left.map { facts[$0] }, site: site)) { needs[index].tells = score }
@@ -63,11 +71,14 @@ public struct Need: Sendable, Equatable, Codable, ExpressibleByFloatLiteral, Exp
     public var carried: Double
     /// The second question's answer (`FactNeeds.tells`); nil when it wasn't asked.
     public var tells: Double?
+    /// Whether it was judged once more, the task line not saying what it was said to carry; nil when it wasn't.
+    public var again: Bool?
 
-    public init(line: Double, carried: Double = 0, tells: Double? = nil) {
+    public init(line: Double, carried: Double = 0, tells: Double? = nil, again: Bool? = nil) {
         self.line = line
         self.carried = carried
         self.tells = tells
+        self.again = again
     }
 
     public init(floatLiteral value: Double) { self.init(line: value) }
@@ -212,6 +223,13 @@ public enum FactBrief {
     public static func stated(_ facts: [DecidedFact], in question: String?) -> Set<Int> {
         guard let question else { return [] }
         return Set(facts.indices.filter { facts[$0].values.compactMap(\.words).compactMap(Phrase.detail).contains { Phrase.forms($0, in: question) } })
+    }
+
+    /// Whether `task`, the brief's first line, lacks a word of `fact`'s, by code: the ask's own reading of
+    /// words, so "windows" says "window". A day, a number and a yes have none, and are the judge's to say.
+    public static func unsaid(_ fact: DecidedFact, in task: String?) -> Bool {
+        guard let task else { return false }
+        return fact.values.compactMap(\.words).contains { !Grounding.says(task, $0) }
     }
 
     /// The brief from the grounded action (nil for none), the routed site's line, and the decided

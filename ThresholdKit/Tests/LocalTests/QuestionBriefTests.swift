@@ -180,6 +180,33 @@ struct QuestionBriefTests {
         #expect(with.contains("the task line the agent reads") && !without.lowercased().contains("task line"))
     }
 
+    /// Of 124 facts the recorded briefs left to the task line, 12 weren't in it: "after work", "New Year swim".
+    @Test("A fact the task line is said to carry and doesn't say is judged once more without that answer; one it says, in another form too, and one with no words, aren't")
+    func notCarried() async throws {
+        final class Asked: FactNeeds, @unchecked Sendable {
+            let name = "asked", alone: Double
+            var sites: [NeedsSite] = [], about: [[String]] = []
+            init(_ alone: Double) { self.alone = alone }
+            func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
+                (sites, about) = (sites + [site], about + [facts.map(\.label)])
+                return facts.map { _ in site.task == nil ? Need(line: alone) : Need(line: 0.1, carried: 0.8) }
+            }
+            func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
+            func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
+        }
+        let facts = [DecidedFact("Item", .equal, [.text("long ramps")], source: .ask), DecidedFact("Start", .equal, [.text("after work")], source: .ask),
+                     DecidedFact("Count", .equal, [.count(2)], source: .ask), DecidedFact("Lift", .equal, [.yesNo(true)], source: .ask)]
+        let site = NeedsSite(line: "Boats: a museum", task: "Task: find a long ramp.", record: ["Ramp (text)"], form: ["Start"])
+        let judge = Asked(0.7), needs = try await judge.judged(facts, site: site)
+        #expect(judge.about == [["Item", "Start", "Count", "Lift"], ["Start"]] && judge.sites[1] == NeedsSite(line: site.line, record: site.record, form: site.form))
+        #expect(needs.map(\.answer) == [.taskLine, .line, .taskLine, .taskLine] && needs.map(\.again) == [nil, true, nil, nil])
+        #expect(try await Asked(0.3).judged(facts, site: site).map(\.answer) == [.taskLine, .left, .taskLine, .taskLine], "left out, it's looked for")
+        // One the question states isn't judged at all, so not again either.
+        let stated = Asked(0.7)
+        _ = try await stated.judged([facts[1]], site: NeedsSite(task: "What to find out: a ramp.", stated: [0]))
+        #expect(stated.sites.count == 1)
+    }
+
     @Test("With no task line, the needs judge isn't offered \"the task line already carries it\", and nothing it reads speaks of one")
     func needs() async throws {
         let facts = [DecidedFact("Item", .equal, [.text("ramp")], source: .ask)]
