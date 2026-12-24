@@ -144,6 +144,22 @@ struct QuestionBriefTests {
         #expect(SHA256.hash(data: Data(Spec.wholeQuestion.utf8)).map { String(format: "%02x", $0) }.joined().hasPrefix("be8162f5b8b4"))
     }
 
+    @Test("Whether a line is a text the person dictated is asked in a request of its own that reads the ask, and what's read of the reply is how sure Clef is that it is")
+    func dictated() async throws {
+        let ask = "Print \"Well done Juno\" on the mug", line = "Message: Well done Juno"
+        let body = try await Self.sent { models, wire in
+            _ = try await OMLXFactNeeds(models: models, key: "k", wire: wire).dictated(line, ask: ask, note: "Mugs always say Well done Juno", site: "Mugs: printed")
+        }
+        for said in ["The line: \(line)", "The person's note the line's words come from: Mugs always say Well done Juno", "The site: Mugs: printed", Spec.DictatedLine.asked, Spec.DictatedLine.yes, Spec.DictatedLine.no] { #expect(body.contains(said), "\(said)") }
+        #expect(!body.contains(Spec.WholeQuestion.goes) && Spec.dictatedLinePrompt(line, ask: ask, note: nil, site: nil) == "What the person asked: \(ask)\nThe line: \(line)")
+        for (yes, no) in [(0.82, 0.18), (0.09, 0.91)] {
+            let reply = Data(#"{"model":"clef-oQ4e","answers":{"line":{"type":"choice","choice":"\#(yes > no ? "dictated" : "other")","confidence":\#(max(yes, no)),"probabilities":{"dictated":\#(yes),"other":\#(no)}}}}"#.utf8)
+            let forwarded = Forwarded { _ in (reply, "application/json") }, models = OMLXModels.run
+            let wire = try LocalWire(endpoint: models.endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
+            #expect(try await OMLXFactNeeds(models: models, key: "k", wire: wire).dictated(line, ask: ask, note: nil, site: nil) == yes)
+        }
+    }
+
     @Test("The second question goes only for the ask's own facts the first leaves out, with the site and the task line and never what the record holds; with no task line, nothing speaks of one")
     func tells() async throws {
         final class Asked: FactNeeds, @unchecked Sendable {

@@ -36,6 +36,9 @@ public struct ScenarioLine: Codable, Sendable {
     /// How many details the brief left out the site's own catalog names (milestone 9, B2); nil for a
     /// run stopped before its screens, and in a line from before.
     public var catalogNamed: Int? = nil
+    /// How many of the brief's lines went with a left-out detail in them, as words the person dictated
+    /// (milestone 9, B2); nil for a run with no brief, and in a line from before.
+    public var dictated: Int? = nil
     /// Why the brief got a second request (milestone 8, A4: `BriefRewrite`'s raw value), or nil
     /// when it got none, and in a line from before.
     public var briefRewrote: String? = nil
@@ -316,6 +319,10 @@ public enum ScenarioReport {
         let briefed = ran.filter { $0.score?.briefNamesCounterparty != nil }
         lines.append("the counterparty at the signal is the scenario's: \(signalled.filter { $0.score?.counterpartyRight == true }.count)/\(signalled.count); "
                      + "the brief named it: \(briefed.filter { $0.score?.briefNamesCounterparty == true }.count)/\(briefed.count)")
+        let dictated = ran.filter { $0.dictated ?? 0 > 0 }
+        if !dictated.isEmpty {
+            lines.append("a left-out detail went out inside words the person dictated: \(dictated.reduce(0) { $0 + ($1.dictated ?? 0) }) lines in \(dictated.count) runs (\(dictated.map(\.id).joined(separator: ", ")))")
+        }
         let screened = ran.filter { $0.catalogNamed != nil }
         if !screened.isEmpty {
             let naming = screened.filter { $0.catalogNamed != 0 }, details = naming.reduce(0) { $0 + ($1.catalogNamed ?? 0) }

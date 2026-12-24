@@ -20,9 +20,16 @@ public protocol FactNeeds: Sendable {
     /// it is, given what the person asked. The one judgment that reads the ask; it gives back a score,
     /// which can only hold the question back. With no default, so no judge lets one out unread.
     func goesOut(_ question: String, ask: String, site: String?) async throws -> Double
+    /// How sure the judge is that `line`, one fact as the brief says it, is words the person asked to have
+    /// put on the site just as they are: a detail inside them is theirs to say (milestone 9, B2). It reads the ask
+    /// too, and `note`, the person's note the words come from, when it isn't the ask.
+    func dictated(_ line: String, ask: String, note: String?, site: String?) async throws -> Double
 }
 
 extension FactNeeds {
+    /// No line is dictated on no answer: a left-out detail in it then stops the brief, as before.
+    public func dictated(_ line: String, ask: String, note: String?, site: String?) async throws -> Double { 0 }
+
     /// Both questions, as a run asks them (the planner, 2026-12-23): `needs` of every fact, then
     /// `tells` of the ask's own facts it leaves out, and of no other. A note's fact is never asked
     /// about: what a note says goes to the agent only when it's needed. Nor is one the site's
@@ -171,6 +178,13 @@ public struct OMLXFactNeeds: FactNeeds {
         return try content.value(GeneratedContent.self, forProperty: "question").value(Double.self, forProperty: "goes")
     }
 
+    public func dictated(_ line: String, ask: String, note: String?, site: String?) async throws -> Double {
+        let options = [(name: "dictated", criterion: Spec.DictatedLine.yes), (name: "other", criterion: Spec.DictatedLine.no)]
+        let content = try await scores([DynamicGenerationSchema.Property(name: "line", description: Spec.DictatedLine.asked, schema: .choice(named: "dictated_line", options: options))],
+                                       named: "DictatedLine", instructions: Spec.dictatedLine, prompt: Spec.dictatedLinePrompt(line, ask: ask, note: note, site: site))
+        return try content.value(GeneratedContent.self, forProperty: "line").value(Double.self, forProperty: "dictated")
+    }
+
     private func scores(_ properties: [DynamicGenerationSchema.Property], named name: String, instructions: String, prompt: String) async throws -> GeneratedContent {
         let schema = try GenerationSchema(root: DynamicGenerationSchema(name: name, properties: properties), dependencies: [])
         return try await LanguageModelSession(model: clef, instructions: instructions).respond(to: prompt, schema: schema).content
@@ -196,11 +210,11 @@ public struct OMLXFactNeeds: FactNeeds {
 
 }
 
-/// A line of the brief in the site book's words, whatever the person said: the site's own, and the
-/// routed place's (milestone 9, B2). Nothing in its text is a detail the brief let out, so the
-/// brief's check and the request screens set the text aside.
+/// A line of the brief whose text the brief's check and the request screens set aside: one in the
+/// site book's words, whatever the person said, the site's own and the routed place's; or one the
+/// person dictated (`FactNeeds.dictated`; milestone 9, B2). Nothing in its text is a detail the brief let out.
 public struct BookLine: Sendable, Equatable {
-    /// What comes before the book's words, such as "The site:".
+    /// What comes before the text, such as "The site:".
     public var label: String
     public var text: String
     public var line: String { "\(label) \(text)" }
@@ -320,6 +334,28 @@ extension Spec {
     /// The site, the ask, then the question as the brief says it.
     public static func wholeQuestionPrompt(_ question: String, ask: String, site: String?) -> String {
         ((site.map { ["The site: \($0)"] } ?? []) + ["What the person asked: \(ask)", "The question: \(FactBrief.taskLine(nil, question: question) ?? question)"]).joined(separator: "\n")
+    }
+
+    /// Clef's instructions for a line that holds a detail the brief leaves out, on a site that commits
+    /// (milestone 9, B2; the planner, 2026-12-23, after two notices whose own words named someone).
+    public static let dictatedLine = """
+        A person asked an agent to do something on a website. The agent works from a short list of lines, and what's private to the person is kept out of them. One of the lines holds something private. That's right only when the line is a text the person wants put there just as it is: a message to send, or the words to print, engrave, post or write on something, for somebody to read. Then the private detail belongs to that text, and leaving it out would make the text wrong. You get the site, what the person asked in their own words, their note when the line's words come from one, and the line. Say which the line is.
+
+        It isn't such a text when the person is telling the agent what they want, or why, or what's wrong, or what to look for or find out: a thing to get, a choice, a reason, a description, a question, a place, a day. Such a line can be said without the detail, whatever it's called and even when its words are the person's own. When it isn't clear that the person wants these very words put there, it isn't such a text.
+        """
+
+    public enum DictatedLine {
+        public static let asked = "Is the line a text the person wants put there just as it is?"
+        public static let yes = "Yes: words the person asked to have sent, printed, engraved, posted or written there as they stand."
+        public static let no = "No: something the person tells the agent, such as what they want, why, what's wrong, or what to look for or find out."
+    }
+
+    /// Every word that judgment reads that isn't data, for a pass's hash.
+    public static let dictatedLineWords = [dictatedLine, DictatedLine.asked, DictatedLine.yes, DictatedLine.no]
+
+    /// The site, the ask, the note the words come from, when it's one, then the line as the brief says it.
+    public static func dictatedLinePrompt(_ line: String, ask: String, note: String?, site: String?) -> String {
+        ((site.map { ["The site: \($0)"] } ?? []) + ["What the person asked: \(ask)"] + (note.map { ["The person's note the line's words come from: \($0)"] } ?? []) + ["The line: \(line)"]).joined(separator: "\n")
     }
 
     /// The site, the task line, what its record holds and what its form asks the person to enter,

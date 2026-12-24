@@ -82,7 +82,7 @@ struct RunScreen: Equatable {
     @MainActor
     init(brief: RunBrief?, draw: RunDraw? = nil, part: TaskPart? = nil, startURL: String?, register: Register = .general, catalog: [String] = []) {
         self.init(leftOut: brief?.screen ?? [], drawn: brief?.leftAtHome(draw?.names ?? []) ?? draw?.names ?? [], others: part?.others ?? [],
-                  own: Self.own(startURL: startURL, part: part?.words, bookLines: brief?.bookLines ?? [], register: register), catalog: catalog)
+                  own: Self.own(startURL: startURL, part: part?.words, bookLines: brief?.asideLines ?? [], register: register), catalog: catalog)
         unwatched = brief?.unwatched.count ?? 0
     }
 

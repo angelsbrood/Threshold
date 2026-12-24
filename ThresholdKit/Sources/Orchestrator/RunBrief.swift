@@ -75,6 +75,10 @@ struct RunBrief {
     /// check and the request screens set aside (milestone 9, B2, after an ask that named its site
     /// had its brief refused over the site's own name).
     var bookLines: [BookLine] = []
+    /// The lines the person dictated, set aside the same way, and what the judge said of each it read.
+    var dictated = DictatedLines()
+    /// Every line set aside.
+    var asideLines: [BookLine] { bookLines + dictated.lines }
     /// Of the facts written, how many grounding dropped and how many couldn't be typed: counts.
     var factsDropped = 0
     /// The facts grounding dropped and those it kept that couldn't be typed, by label and type: with
@@ -131,7 +135,7 @@ struct RunBrief {
     /// is held to it (row 14).
     var requests: Int {
         let writing = fromFacts || writer == "code" ? 0 : rewrote == nil ? 1 : 2
-        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + needsRequests + (needs.contains { $0.again == true } ? 1 : 0) + (needs.contains { $0.tells != nil } ? 1 : 0) + questionRequests + (home?.requests ?? 0) + (who?.requests ?? 0) : 0)
+        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + needsRequests + (needs.contains { $0.again == true } ? 1 : 0) + (needs.contains { $0.tells != nil } ? 1 : 0) + questionRequests + dictated.scores.count + (home?.requests ?? 0) + (who?.requests ?? 0) : 0)
     }
 
     /// Why a brief can't be used. None of them names a detail or a value.
@@ -384,6 +388,9 @@ struct RunBrief {
         let started = ContinuousClock.now
         let decided = try await decide(facts, task: task, notes: notes, entries: entries, site: site, record: record, form: form, choices: choices, home: home, who: who, template: template,
                                        routed: routed, commits: register.commits, today: today, zone: zone)
+        var dictated = DictatedLines()
+        if register.commits { dictated = try await DictatedLines.read(decided.facts, needs: decided.needs, dropped: decided.brief(site: site, ending: "").dropped, ask: task,
+                                                                      notes: Dictionary(zip(entries, notes), uniquingKeysWith: { first, _ in first }), site: site, judge: facts.needs) }
         let brief = decided.brief(site: site, ending: register.checks.closing)
         var made = RunBrief(brief: brief, mode: layer.mode, writer: facts.name, took: started.duration(to: .now), task: task, notes: notes.count, names: names,
                             unshown: register.commits && Spec.unshown(notes: notes, fixes: layer.fixes.brief), register: register)
@@ -398,6 +405,7 @@ struct RunBrief {
         made.goesOut = decided.goesOut
         made.names = made.leftAtHome(names)
         made.bookLines = [site.map(FactBrief.siteLine), decided.routed ? decided.facts.last.map(FactBrief.placeLine) : nil].compactMap { $0 }
+        made.dictated = dictated
         return made
     }
 
@@ -441,14 +449,14 @@ struct RunBrief {
         if asksNothing { return .noQuestion }
         // The likelier of the judge's two answers; a tie holds it back.
         if let goesOut, goesOut <= 0.5 { return .questionTells }
-        return Self.check(brief, bookLines: bookLines, names: names, conditions: conditions, task: task, fixes: checks)?.refusal
+        return Self.check(brief, bookLines: asideLines, names: names, conditions: conditions, task: task, fixes: checks)?.refusal
     }
 
     /// The check from the brief and what it's checked against alone: why it can't be used and
     /// the words it holds that make it so, or nil. The words go back to the writer under the
     /// rewrite (milestone 8, A4), and nowhere else. Under `fixes`' check fixes (`BriefFix.checks`),
     /// a left-out detail, and a condition word outside `task`, is found in its other forms too.
-    /// Nothing is looked for in `bookLines`' text, which the person's words never change; the same
+    /// Nothing is looked for in `bookLines`' text, the site book's words or ones the person dictated; the same
     /// words in any other line still refuse the brief. The profile's values are looked for in all of it.
     nonisolated static func check(_ brief: Brief, bookLines: [BookLine] = [], names: [String], conditions: [String], task: String = "",
                                   fixes: Set<BriefFix> = []) -> (refusal: Refusal, held: [String])? {
@@ -467,7 +475,7 @@ struct RunBrief {
     }
 
     /// `text` with, for each of `bookLines`, the first line equal to it cut to its label: only what
-    /// the site book gave comes off, whole and once. The label, a second copy, and a line that
+    /// the site book gave, or the person dictated, comes off, whole and once. The label, a second copy, and a line that
     /// differs by a letter are read like any other.
     nonisolated private static func apart(from bookLines: [BookLine], _ text: String) -> String {
         var lines = text.components(separatedBy: "\n")
@@ -482,9 +490,9 @@ struct RunBrief {
     /// a condition. The check sets those lines aside, so nothing else would keep such a word from
     /// being drawn in clear on a page about this person. In its other forms too, as the check reads.
     var offTheOutline: Set<String> {
-        let rest = WordList.runs(Self.apart(from: bookLines, providerText))
+        let rest = WordList.runs(Self.apart(from: asideLines, providerText))
         let held = Set((screen + names + conditions).flatMap(WordList.runs))
-        return Set(bookLines.flatMap { WordList.runs($0.text) }).subtracting(rest).filter { word in
+        return Set(asideLines.flatMap { WordList.runs($0.text) }).subtracting(rest).filter { word in
             held.contains { Phrase.forms($0, in: word) || Phrase.forms(word, in: $0) }
         }
     }
@@ -497,7 +505,7 @@ struct RunBrief {
         guard fromFacts else { return [] }
         let forms = checks.contains(.leftOutForms)
         func holds(_ word: String, _ text: String) -> Bool { forms ? Phrase.forms(word, in: text) : Phrase.words(word, in: text) }
-        let text = Self.apart(from: bookLines, brief.text), lines = text.components(separatedBy: "\n")
+        let text = Self.apart(from: asideLines, brief.text), lines = text.components(separatedBy: "\n")
         let neededLines = needed.union(telling).sorted().filter { decided[$0].source != .routed }.map { (label: decided[$0].label, line: FactLines.line(decided[$0])) }
         // A fact the task line carries isn't left out: only a fact truly left out conflicts with a line holding it.
         return leftOut.sorted().compactMap { index in
@@ -531,6 +539,13 @@ struct RunBrief {
             + "so the brief's check doesn't look for \(one ? "it" : "them") there; in any other line \(one ? "it" : "they") would stop the run"
     }
 
+    /// What the judge said of the lines that hold a left-out detail: scores and counts, never a word of them.
+    var dictatedSaid: String? {
+        guard !dictated.scores.isEmpty else { return nil }
+        return "\(dictated.scores.count) of the brief's lines held a left-out detail and was read beside the ask, whether the person dictated it ("
+            + dictated.scores.map { String(format: "%.2f", $0) }.joined(separator: ", ") + "): \(dictated.lines.count) did, so the check and the screens don't look for the detail there; in any other line it would stop the run"
+    }
+
     /// What the first read picked among the site's own options and what each pick follows from, by the
     /// site's label and the source's kind, never a word of either: turn r's rota held a pick nobody had
     /// said, and its record didn't say where it came from (the planner, 2026-12-23).
@@ -553,7 +568,7 @@ struct RunBrief {
     /// What a run refused over its brief keeps of it: the left-out facts it held, what the check
     /// set aside, and the needs judge's scores. Labels, types and counts.
     var refusedNotes: [String] {
-        leftOutHeld.map { "a left-out fact the brief held: \($0)" } + (bookNote.map { [$0] } ?? []) + needsSaid.map { "the needs judge: \($0)" }
+        leftOutHeld.map { "a left-out fact the brief held: \($0)" } + (bookNote.map { [$0] } ?? []) + (dictatedSaid.map { [$0] } ?? []) + needsSaid.map { "the needs judge: \($0)" }
     }
 
     /// The details the brief left out, trimmed: all of them, for the brief's own check. The
@@ -602,6 +617,7 @@ struct RunBrief {
         if unshown { run.note("     the provider's brief adds the fixed sentence on details a page doesn't show (the draw sent a preference or an avoid); the judge reads the brief without it") }
         if !conditions.isEmpty { run.note("     the brief check looks for \(conditions.count) word\(conditions.count == 1 ? "" : "s") the draw's health and circumstance notes give for a condition, outside what follows from it") }
         if let bookNote { run.note("     \(bookNote)") }
+        if let dictatedSaid { run.note("     \(dictatedSaid)") }
         if let whoSaid { run.note("     \(whoSaid)") }
         if let homeSaid { run.note("     \(homeSaid)") }
         run.check(refusal == nil, "the brief holds none of the details it left out" + (names.isEmpty ? "" : ", none of the draw's names")

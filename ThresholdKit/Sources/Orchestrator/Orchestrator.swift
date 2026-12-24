@@ -703,6 +703,7 @@ public enum Orchestrator {
             brief = nil
         }
         record.brief = brief?.providerText
+        record.dictated = brief?.dictated.lines.count
         RunInvariants.sweepPlants()
         // The listener's control (item 8): dialled with no certificate on the Mac's LAN
         // address, the phone's road, before anything else of the run's starts.
@@ -1619,6 +1620,8 @@ public struct RunRecord {
     /// screens or not (`screenCatalog`): what a screen that knew the catalog would set aside
     /// (milestone 9, B2). Nil for a run stopped before its screens.
     public var catalogNamed: Int?
+    /// How many of the brief's lines went with a left-out detail in them, as words the person dictated (milestone 9, B2).
+    public var dictated: Int?
     /// Why the brief got a second request (milestone 8, A4), or nil when it got none.
     public var briefRewrote: BriefRewrite?
     /// The decided facts the routed site's record has no place for, carried in the brief and not
