@@ -266,7 +266,8 @@ public final class DevToolsOutlineSite: OutlineSite {
                     control: controlOf(e), required: !!input.required, form: form ? forms.indexOf(form) : null,
                     group: groupOf(e), when: whenOf(e), target: e.tagName === 'A' ? e.getAttribute('href') : null, legend: legendOf(e),
                     asks: !!form && (form.getAttribute('method') || '').toLowerCase() === 'get',
-                    disabled: input.matches(':disabled') || e.getAttribute('aria-disabled') === 'true'};
+                    disabled: input.matches(':disabled') || e.getAttribute('aria-disabled') === 'true',
+                    landmark: !!e.closest('nav,footer,[role=navigation],[role=contentinfo]')};
           };
           return this.map(e => {
             const base = {type: e.type || '', autocomplete: e.getAttribute ? (e.getAttribute('autocomplete') || '') : '', focused: e === document.activeElement, depth: 0,
@@ -316,7 +317,7 @@ public final class DevToolsOutlineSite: OutlineSite {
         return PageStructure(autocomplete: value["autocomplete"]?.array?.compactMap(\.string) ?? [], control: value["control"]?.string ?? "",
                              required: value["required"]?.bool ?? false, form: value["form"]?.int, group: value["group"]?.int, when: value["when"]?.string,
                              target: value["target"]?.string, legend: value["legend"]?.string, asks: value["asks"]?.bool ?? false,
-                             disabled: value["disabled"]?.bool ?? false)
+                             disabled: value["disabled"]?.bool ?? false, landmark: value["landmark"]?.bool ?? false)
     }
 
     static func kindOf(_ described: JSONValue) -> PageElement {

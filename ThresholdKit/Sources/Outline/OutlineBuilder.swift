@@ -79,9 +79,12 @@ public struct PageStructure: Sendable, Equatable {
     public var asks: Bool
     /// Whether the site has closed it: a disabled option or button, which no click chooses.
     public var disabled: Bool
+    /// Whether the page writes it as part of its own navigation or footer (a `nav` or `footer`, or
+    /// their roles): the way around the site, never a choice of its content.
+    public var landmark: Bool
 
     public init(autocomplete: [String] = [], control: String = "", required: Bool = false, form: Int? = nil, group: Int? = nil, when: String? = nil,
-                target: String? = nil, legend: String? = nil, asks: Bool = false, disabled: Bool = false) {
+                target: String? = nil, legend: String? = nil, asks: Bool = false, disabled: Bool = false, landmark: Bool = false) {
         self.autocomplete = autocomplete
         self.control = control
         self.required = required
@@ -92,6 +95,7 @@ public struct PageStructure: Sendable, Equatable {
         self.legend = legend
         self.asks = asks
         self.disabled = disabled
+        self.landmark = landmark
     }
 }
 

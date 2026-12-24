@@ -193,7 +193,7 @@ public final class RunOutline {
             }
             if !handlers.menusLeft.isEmpty {
                 let count = handlers.menusLeft.count, menus = Set(handlers.menusLeft.map { $0.joined(separator: ", ") }).sorted()
-                run.note("outline: \(count) group\(count == 1 ? "" : "s") of links in listed words alone, that no record of the site's names, left to the agent as menus (counted once a page): "
+                run.note("outline: \(count) group\(count == 1 ? "" : "s") of links that no record of the site's names, left to the agent as menus (counted once a page; ▢: a word off the list): "
                          + menus.joined(separator: "; "))
             }
             if !handlers.restated.isEmpty {

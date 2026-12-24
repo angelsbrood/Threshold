@@ -288,6 +288,11 @@ public final class OutlineHandlers {
         /// left open. Set too on a site that lists advisories, whose items are the person's to pick
         /// (`asksTheRest` false). Nil in every other run, which finds and decides what it did before.
         public var listing: (@MainActor (Choice) -> Listing?)?
+        /// Whether a record of the site's names what a link at this address leads to (milestone 9;
+        /// review 5, finding 3): what tells a menu from a choice of the site's own. Nil: nothing is
+        /// known of the site's records, and a group of links with a word the agent can't read needs
+        /// a pick, as before.
+        public var names: (@MainActor (String) -> Bool)?
         /// With `listing`: whether the person is asked about the other groups left open too (their
         /// ask keeps the pick), or about the site's items alone (milestone 9).
         public var asksTheRest = true
@@ -382,9 +387,9 @@ public final class OutlineHandlers {
     /// Pages whose one item was put to the person: there it stays their choice once they've picked
     /// it, and isn't the way back to it.
     private var askedAlone: Set<String> = []
-    /// The menus left to the agent where the person keeps the pick, once a page: several links in
-    /// one group, each of listed words alone, that no record of the site's names. The report counts
-    /// them and gives those words, so a choice that only looks like a menu shows.
+    /// The menus left to the agent, once a page: several links in one group that no record of the
+    /// site's names. The report counts them and gives their listed words, any other as "▢", so a
+    /// choice that only looks like a menu shows.
     public private(set) var menusLeft: [[String]] = []
     /// Whether the site's own box of words was shown under Threshold's name for it.
     public private(set) var namedOwnBox = false
@@ -954,6 +959,12 @@ public final class OutlineHandlers {
                 } else if leftToAgent[key] == Self.asked(item, on: page) {
                     continue
                 } else {
+                    let menu = isMenu(item, on: page)
+                    // The page's own navigation or footer is never a choice, whoever keeps the pick.
+                    if menu, item.options.allSatisfy({ page.elements[$0].structure.landmark }) {
+                        leaveMenu(key, item, on: page)
+                        continue
+                    }
                     try decidable(key, &tries)
                     var choice = Self.choice(item, on: page)
                     choice.beside = found.filter { $0 != item && !$0.lone && !$0.options.isEmpty && [.choice, .dateAndTime, .count].contains($0.kind) }
@@ -995,6 +1006,13 @@ public final class OutlineHandlers {
                         // Nothing decided pairs with it (milestone 9, C3): a form's control keeps
                         // what the site set, or an optional one is left as it is, once nothing
                         // picks it from the ask; links and buttons need a pick to go on.
+                        // Links no record of the site's names, which nothing decided is about, are
+                        // the way around it, not a choice: the agent's (review 5, finding 3). A
+                        // person who keeps the pick is still asked.
+                        if menu, deciders.offered != nil, deciders.listing == nil || !deciders.asksTheRest {
+                            leaveMenu(key, item, on: page)
+                            continue
+                        }
                         if item.options.allSatisfy({ page.elements[$0].kind == .option }) {
                             choice.preset = item.options.firstIndex { page.elements[$0].value == .selected(true) }
                             choice.required = (item.elements + item.options).contains { page.elements[$0].structure.required }
@@ -1007,7 +1025,7 @@ public final class OutlineHandlers {
                     let asksThem = listing == .items || (asksTheRest && (listing != nil || item.options.allSatisfy { page.elements[$0].kind == .option }))
                     if item.readable, checked == nil, !asksThem {
                         leftToAgent[key] = Self.asked(item, on: page)
-                        if asksTheRest { menusLeft.append(choice.options.map { $0.trimmingCharacters(in: .whitespaces) }) }
+                        if asksTheRest { menusLeft.append(choice.options.map(asListed)) }
                         continue
                     }
                     if checked == nil, places.isEmpty {
@@ -1064,6 +1082,24 @@ public final class OutlineHandlers {
             if restatedKeys.insert("\(page.path)#\(index)").inserted { restated.append(Restatement(value: value.shape, page: pages)) }
         }
         return .done(marks)
+    }
+
+    /// Whether a group is links alone, to addresses that no record of the site's names.
+    private func isMenu(_ item: Found, on page: PageRead) -> Bool {
+        guard item.kind == .choice, !item.lone, let names = deciders.names else { return false }
+        return item.options.allSatisfy { page.elements[$0].kind == .link && page.elements[$0].structure.target.map { !names(Self.path($0, on: page)) } ?? false }
+    }
+
+    /// Leaves a menu to the agent, unmarked, and counts it once a page.
+    private func leaveMenu(_ key: String, _ item: Found, on page: PageRead) {
+        leftToAgent[key] = Self.asked(item, on: page)
+        menusLeft.append(item.options.map { asListed(page.elements[$0].text) })
+    }
+
+    /// An option's words as a report may give them: listed ones, or "▢".
+    private func asListed(_ words: String) -> String {
+        let words = words.trimmingCharacters(in: .whitespaces)
+        return readable(words) ? words : "▢"
     }
 
     /// Counts one more decision for `key`: a page whose question changes each time it's answered
