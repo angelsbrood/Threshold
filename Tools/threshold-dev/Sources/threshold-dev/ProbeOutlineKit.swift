@@ -308,6 +308,7 @@ final class KitOutlineSite: OutlineSite {
                 case .open(let path) where path != spec.path(.home): links.insert(path)
                 case .click(let id, _, _, _) where id.hasPrefix("q-") || id.hasPrefix("option-"): picks.insert(id)
                 case .type(let text, let id, _): fills[id] = text
+                case .date(let day, let id, _): fills[id] = day.description
                 case .freeTime(_, _, let within): window = within
                 default: break
                 }

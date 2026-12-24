@@ -139,10 +139,16 @@ extension KitSpec {
                 target.action = action.action
             case "answers"?:
                 guard let question else { throw refuse("no question is \(fact.label)") }
-                answered[question.id] = try answer(question, fact)
+                answered[question.id] = try answer(question, fact, on: calendar)
+            case let source? where source.hasPrefix("answer:") && entry?.to != nil:
+                // A span: a day for each of its two questions, the ends it's expected to have.
+                guard [.equal, .any].contains(fact.relation), case .held(.window(let from, let to, _))? = fact.values.first, let days = calendar.days(from: from, to: to) else {
+                    throw refuse("\(fact.label) is expected as one window, equal, from the start of its first day to the start of its last")
+                }
+                for (source, day) in [(source, days.from), (entry?.to ?? "", days.to)] { answered[String(source.dropFirst("answer:".count))] = day.description }
             case let source? where source.hasPrefix("answer:"):
                 guard let question = self.question(String(source.dropFirst("answer:".count))) else { throw refuse("no question answers \(fact.label)") }
-                answered[question.id] = try answer(question, fact)
+                answered[question.id] = try answer(question, fact, on: calendar)
             case .some:
                 offered.append(fact)
             case nil where commitment.isEmpty:
@@ -257,8 +263,15 @@ extension KitSpec {
 
     /// What the walk answers `question` with for `fact`: its words; for an amount the most or the
     /// least it may be; for a choice, the first of its choices the fact allows; what an answer in
-    /// words must mention; what an answer the ask doesn't decide (`any`) says to enter.
-    func answer(_ question: KitQuestion, _ fact: KitExpected) throws -> String {
+    /// words must mention; what an answer the ask doesn't decide (`any`) says to enter; for a
+    /// date, the first day the question takes that the fact allows.
+    func answer(_ question: KitQuestion, _ fact: KitExpected, on calendar: KitCalendar) throws -> String {
+        if question.style == .date, fact.relation != .any {
+            guard let day = days(question, on: calendar, where: { fact.holds(.date($0)) }).first else {
+                throw KitWalk.Refusal(description: "\(question.label) takes no day that's \(fact.description)")
+            }
+            return day
+        }
         if question.style == .choice, [.oneOf, .noneOf].contains(fact.relation) {
             guard let choice = question.choices?.first(where: { fact.holds(.option($0)) }) else {
                 throw KitWalk.Refusal(description: "\(question.label) has no choice that's \(fact.description)")

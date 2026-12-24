@@ -741,9 +741,17 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             guard question.admits(answer) || (question.optional == true && answer.isEmpty) else { throw HTTPError(.badRequest) }
             given[question.id] = answer
         }
-        // An answer that's no longer asked for goes with the one that brought it on.
-        let asked = Set(spec.asked(given).joined().map(\.id))
-        let answers = given.filter { asked.contains($0.key) }
+        // A date the site doesn't take: the page again, with why, and nothing of it kept.
+        let refused = spec.refusals(given, of: spec.asked(given)[page], on: state.calendar)
+        guard refused.isEmpty else {
+            let about = item ?? state.begun(state.session(context.session))?.item
+            return html(KitPages.questions(page, about: about, state.frame(context.session), refused: refused, given: given))
+        }
+        // An answer that's no longer asked for goes with the one that brought it on, and a date with
+        // the one it no longer comes after.
+        let asked = spec.asked(given).joined(), late = Set(spec.refusals(given, of: Array(asked), on: state.calendar).map(\.id))
+        let ids = Set(asked.map(\.id)).subtracting(late)
+        let answers = given.filter { ids.contains($0.key) }
         guard state.change(context.session, { session in
             if let item {
                 session.form = item.id

@@ -82,6 +82,8 @@ struct KitOriginalsTests {
                 _ = try await browser.click(site.id(id))
             case .type(let text, let id, _):
                 try browser.type(text, into: site.id(id))
+            case .date(let day, let id, _):
+                try browser.type(day.description, into: site.id(id))
             case .freeTime(_, let slot, let window):
                 let free = (browser.page?.elements(prefix: "time-") ?? []).compactMap { element -> KitCalendar.Time? in
                     guard element.tag == "a", let id = element.attributes["id"] else { return nil }
@@ -118,7 +120,7 @@ struct KitOriginalsTests {
     /// What the walk of `ask` chooses: what it expects, or with nothing expected the site's first.
     static func target(_ spec: KitSpec, _ ask: File.Ask) -> KitTarget? {
         let variant = ask.variant.flatMap(spec.variant)
-        return (try? ask.expects.map { try spec.target($0, on: KitSpecs.calendar) }) ?? KitWalk.intended(spec, variant: variant)
+        return (try? ask.expects.map { try spec.target($0, on: KitSpecs.calendar) }) ?? KitWalk.intended(spec, on: KitSpecs.calendar, variant: variant)
     }
 
     /// Before the reset: a moment for what the walk set off, or, when a reply is due, until it's

@@ -70,6 +70,10 @@ struct KitRecordFacts {
             return [(label, chosen.lines[line].item.option?.recorded(option, on: calendar) ?? .option(option))]
         }
         guard let label = entry.label, let value = value(source, chosen, line: line, held: entry.held) else { return [] }
+        if let to = entry.to {
+            guard case .date(let first) = value, case .date(let last)? = self.value(to, chosen, line: line, held: nil) else { return [] }
+            return [(label, .window(from: calendar.start(of: first), to: calendar.start(of: last), zone: zone))]
+        }
         return [(label, value)]
     }
 
@@ -145,7 +149,7 @@ struct KitRecordFacts {
 
     /// An answer's value, typed as its question asks (milestone 9, after B's P4): an amount for
     /// a money question, a count for a count, a quantity in its unit for a quantity, one of a
-    /// choice's values as an option, else words.
+    /// choice's values as an option, a day for a date, else words.
     func answer(_ question: KitQuestion, _ value: String) -> Fact.Value {
         switch question.style {
         case .money:
@@ -156,6 +160,8 @@ struct KitRecordFacts {
             if let count = Int(value.trimmingCharacters(in: .whitespaces)), count >= 0, let unit = question.unit { return .quantity(Decimal(count), unit: unit) }
         case .choice:
             return .option(value)
+        case .date:
+            if let day = CalendarDay(value) { return .date(day) }
         case .text:
             break
         }

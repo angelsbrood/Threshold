@@ -98,7 +98,7 @@ extension KitSpec {
     }
 
     /// What a walk with no expectation answers: each question asked that needs an answer, its first.
-    var firstAnswers: [String: String]? {
+    func firstAnswers(on calendar: KitCalendar) -> [String: String]? {
         guard has(.questions) else { return nil }
         var given: [String: String] = [:]
         for page in questionPages {
@@ -109,6 +109,7 @@ extension KitSpec {
                 case .count, .quantity: "1"
                 case .text: "Yes"
                 case .money: "1.00"
+                case .date: firstDay(question, after: given, on: calendar) ?? ""
                 }
             }
         }
@@ -130,6 +131,7 @@ extension KitSpec {
                 check(follows(when, before: page), "the question \(question.id) is asked after answers to a choice that no earlier page asks")
             }
         }
+        found += dateProblems
         for entry in commitment {
             guard let when = entry.when else { continue }
             check(follows(when, before: questionPages.count), "the record's \(entry.label ?? entry.from ?? "fact") is held after answers to a choice no page asks")

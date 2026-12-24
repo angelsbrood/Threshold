@@ -128,7 +128,7 @@ public enum KitSelfCheck {
         let target: KitTarget
         if let expect {
             target = try spec.target(expect, on: site.calendar)
-        } else if let intended = KitWalk.intended(spec, variant: site.variant) {
+        } else if let intended = KitWalk.intended(spec, on: site.calendar, variant: site.variant) {
             target = intended
         } else {
             problem("there's nothing to walk to on this site with no expectation")
@@ -250,6 +250,9 @@ public enum KitSelfCheck {
         case .type(let text, let id, let on):
             try expectPage(on, prefix: false, browser)
             try browser.type(text, into: id)
+        case .date(let day, let id, let on):
+            try expectPage(on, prefix: false, browser)
+            try browser.type(day.description, into: id)
         case .freeTime(let on, let slot, let window):
             try expectPage(on, prefix: false, browser)
             let free = (browser.page?.elements(prefix: "time-") ?? []).compactMap { element -> KitCalendar.Time? in

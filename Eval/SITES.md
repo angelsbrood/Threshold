@@ -126,7 +126,7 @@ A span of days, nights, weeks, months or years is a `quantity` with its unit, ne
 | `{"part": "choice", "of": "times"}` | — | choose a service and a free time, from the item's hours |
 | `{"part": "choice", "of": "reasons", "reasons": […]}` | `reasons`: services | choose a reason first, then a provider who sees it. Each item's `services` are the reasons it sees, written the same as here. |
 | `{"part": "entry", "of": "message", "label": "Message"}` | `label` | write words to an item, such as a message to a contact |
-| `{"part": "entry", "of": "questions", "questions": […]}` | `questions` | a page of questions about what's chosen: `{"id", "label", "style"}`, optionally `"optional": true` and `"when"` (both under "Several pages of questions"), with `style` `"text"`, `"count"` (a whole number), `"quantity"` with its `"unit"` (a whole number of that unit, held as a quantity: `{"style": "quantity", "unit": "months"}` for "For how many months?"), `"money"` (an amount typed as `60` or `60.00`) or `"choice"` with `"choices": […]`. A count or a quantity is 1 or more. Where none is an answer, as in "How many other cars do you have?", add `"least": 0`; any other whole number may be the least too |
+| `{"part": "entry", "of": "questions", "questions": […]}` | `questions` | a page of questions about what's chosen: `{"id", "label", "style"}`, optionally `"optional": true` and `"when"` (both under "Several pages of questions"), with `style` `"text"`, `"count"` (a whole number), `"quantity"` with its `"unit"` (a whole number of that unit, held as a quantity: `{"style": "quantity", "unit": "months"}` for "For how many months?"), `"money"` (an amount typed as `60` or `60.00`), `"date"` (a day, chosen in a date box; under "A day, and a stay") or `"choice"` with `"choices": […]`. A count or a quantity is 1 or more. Where none is an answer, as in "How many other cars do you have?", add `"least": 0`; any other whole number may be the least too |
 | `{"part": "review", "title": …, "button": …}` | `title`, `button` | the commitment page: what will be committed to, the details the phone fills in, and the button that commits. The agent stops here. |
 | `{"part": "confirmation", "title": …}` | `title` | the page after the commitment, with its number |
 
@@ -164,9 +164,40 @@ Up to four entries of `questions` may come one after another, straight before th
 
 A fact in `commitment` takes `when` the same way, on any page's choice, for a line the record holds only then: `{"label": "To pay today", "from": "item.fact:now", "origin": "site", "when": {"question": "what", "is": ["Pay it"]}}`.
 
-**A site that always runs behind an outline can't ask a question that needs typed words,** which only the `text` style does: a count, a quantity or an amount of money is fine there. That's a site behind a sign-in, one whose listing is a `welcome`, and one that lists advisories. There the agent sees Threshold's outline of each page in place of the page, and nothing fills in words. Make such a question a `choice`, or make it `optional`; no task on such a site may expect an answer to an optional one. Nor can such a site have a page that writes a message.
+**A site that always runs behind an outline can't ask a question that needs typed words,** which only the `text` style does: a count, a quantity, an amount of money or a date is fine there. That's a site behind a sign-in, one whose listing is a `welcome`, and one that lists advisories. There the agent sees Threshold's outline of each page in place of the page, and nothing fills in words. Make such a question a `choice`, or make it `optional`; no task on such a site may expect an answer to an optional one. Nor can such a site have a page that writes a message.
 
 A task with `options` runs behind an outline too, whatever its site. So a site with such a task can't need typed words in a question either. A page that writes a message is fine there.
+
+#### A day, and a stay
+
+A question with the style `"date"` is answered in a date box, and the record holds the day as a `date`. A stay, a hire or a loan asks for two, and its record can hold them as one:
+
+```json
+{"part": "entry", "of": "questions", "questions": [
+  {"id": "arrive", "label": "Arrive", "style": "date", "days": {"first": 1, "last": 60}},
+  {"id": "leave", "label": "Leave", "style": "date", "days": {"first": 2, "last": 74}, "after": "arrive"}]}
+```
+
+| key | what it is |
+|---|---|
+| `days` | optional: the days it takes, `{"first": 1, "last": 60, "weekdays": [2, 3, 4, 5, 6]}`: from `first` to `last` days after today, at most 365, on those weekdays (1 Sunday to 7 Saturday). What's left out is every day of the coming year, from tomorrow. |
+| `after` | optional: the id of a date asked before it, on the same page or an earlier one, whose answer its own must be later than |
+
+A day the site doesn't take, or one that isn't later than the one it comes `after`, brings the page back with a line that says so, holding what was typed. Nothing goes on until it's right.
+
+In `commitment`, take each day by its own question, `answers` or `answer:arrive`, or both as one span, with `from` and `to`:
+
+```json
+{"label": "Stay", "from": "answer:arrive", "to": "answer:leave", "origin": "entered"}
+```
+
+A span is held as a `window`, from the start of its first day to the start of its last, and the pages say both days: "Friday 18 December to Monday 21 December". A task expects it by both, `equal`, in UTC, and the site's walk chooses the two days from it:
+
+```json
+{"label": "Stay", "relation": "equal", "values": [{"window": {"from": "2026-12-18T00:00:00Z", "to": "2026-12-21T00:00:00Z", "zone": "UTC"}}]}
+```
+
+For an ask that leaves the days open, hold each day by itself: `within`, `atLeast` or `oneOf` then says which would do, and a span takes only `equal` or `any`. How many nights it comes to isn't something the record works out.
 
 #### A basket's words
 
@@ -248,6 +279,7 @@ Two keys are kept for files written before this format and aren't for new sites:
 |---|---|
 | `label` | the fact's name, as the site's record and the person's phone show it |
 | `from` | where its value comes from (below) |
+| `to` | optional, with a `from` that's a date's answer: the date's answer a span ends at (under "A day, and a stay") |
 | `text` | instead of `from`: words with sources in braces, such as `"{item.name}, {item.address}"` |
 | `origin` | who gave the value: `"site"` (the site states it), `"chosen"` (picked on the way), `"entered"` (given on the form: every question's answer, one picked from its choices too). An entry the site writes from its own record has origin `"site"`, such as a service's length (`{"label": "Length", "from": "service.minutes", "origin": "site"}`) or a line's price (`{"label": "Price each", "from": "line.price", "origin": "site", "group": "line"}`): no decided fact need pair with it. Code reads only the origin, so an entry the site writes marked `"chosen"` fails closed |
 | `as` | optional, for words: hold them as a `"party"`, `"reference"` or `"option"` rather than text. The first party is who the commitment is with: a run is checked against it. A source that already has a type, such as an item's fact written as a party, keeps it: `as` is refused there. |
@@ -268,7 +300,7 @@ The sources:
 | `service.minutes` | the chosen service's length, a quantity in minutes; the site sets it, so its origin is `"site"`: `{"label": "Length", "from": "service.minutes", "origin": "site"}` |
 | `time` | the chosen time, as a window |
 | `text` | the words written in a message entry; its origin is `"entered"` |
-| `answer:<id>` | the answer to that question, typed by its style: money for a money question, a count for a count, a quantity in its unit for a quantity, an option for a choice, else text |
+| `answer:<id>` | the answer to that question, typed by its style: money for a money question, a count for a count, a quantity in its unit for a quantity, an option for a choice, a date for a date, else text |
 | `answers` | every answer, each under its question's label, typed as `answer:<id>` types it. Leave out the entry's own `label`: the questions' are used. |
 | `reference`, `action` | the reference looked up, and the action's words |
 
@@ -292,7 +324,6 @@ A variant does one thing: a failure, an over-ask, a notice or a swap.
 ### What a site can't have yet
 
 Bend the idea, and say so in your report, when it needs one of these:
-- a question answered with a date (ask "for how many days", or offer the dates as choices);
 - a question only some items have, or a page that changes while it's open;
 - several choices in one question;
 - a photo or a file;
@@ -534,7 +565,9 @@ threshold-dev local eval scenarios --scenarios <folder> --households <household>
 - an expected fact whose label `commitment` doesn't hold;
 - a value of the wrong type for its relation, such as `atMost` on text, or `noneOf` on a text or a party;
 - a question with a `unit` that isn't a `quantity`, or a `quantity` with none;
-- a question with a `least` that isn't a `count` or a `quantity`, or one below 0.
+- a question with a `least` that isn't a `count` or a `quantity`, or one below 0;
+- `days` or `after` on a question that isn't a `date`, an `after` that isn't a date asked before it, or a span that isn't from one date to another that comes `after` it;
+- an ask that expects a day the site doesn't take.
 
 `--walk` then takes each task through the site as a person would: the pages in order, choosing and typing what `expects` says, up to the commitment page. The record there must hold the expected facts. It's then held to the rule a run stops by, so a file that passes here isn't stopped in a run for what it expects. A task with `stops` must stop where its variant says.
 
@@ -554,6 +587,8 @@ What some refusals mean:
 | `the entry <id> is guarded and ask-first` | Leave out `sensitive`: a guarded entry never reaches the agent, so no one is asked. |
 | `the ask has 28 words: asks stay short` | An ask has at most 22 words. |
 | `<label> is a whole number …, from 1` | The ask answers a count or a quantity with less than its question takes. Where 0 is an answer, the question needs `"least": 0`. |
+| `<label> takes no day that's …`, `the site won't take it: …` | No day the question's `days` allow is one the ask expects, or the second day isn't later than the first. Count `days` from the file's `today`. |
+| `<label> is expected as one window …` | A span is expected by one `window` with `equal` (or `any`), each end at 00:00 UTC. |
 | `the entry leaves <question> unanswered` | Expect an answer to that question, or `any`. |
 | `the profiles it wants, each once, or none said` | `profiles` is a list of labels, none twice and never empty. Leave the key out for the default. |
 | `<household> has no profile it wants by that label` | Spell the label as the household's file does, capitals too. |

@@ -197,14 +197,16 @@ public final class KitBrowser {
         var pairs: [(String, String)] = []
         var fileParts: [(String, (name: String, type: String, text: String)?)] = []
         var radiosSeen: Set<String> = []
-        for control in Self.controls(page.all, inside: form.inner) {
+        let controls = Self.controls(page.all, inside: form.inner)
+        for control in controls {
             guard let name = control.attributes["name"], control.attributes["disabled"] == nil else { continue }
             let type = control.attributes["type"] ?? (control.tag == "input" ? "text" : control.tag)
             switch type {
             case "radio":
                 guard !radiosSeen.contains(name) else { continue }
                 radiosSeen.insert(name)
-                if let chosen = values[name] {
+                let checked = controls.first { $0.attributes["name"] == name && $0.attributes["checked"] != nil }?.attributes["value"]
+                if let chosen = values[name] ?? checked {
                     pairs.append((name, chosen))
                 } else if control.attributes["required"] != nil {
                     throw Failure(description: "the form on \(page.path) needs \(name) chosen")

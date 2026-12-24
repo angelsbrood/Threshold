@@ -47,7 +47,7 @@ extension GroundFamily {
         let target: KitTarget
         let steps: [KitStep]
         do {
-            guard let found = try expect.map({ try spec.target($0, on: day) }) ?? KitWalk.intended(spec, variant: chosen) else {
+            guard let found = try expect.map({ try spec.target($0, on: day) }) ?? KitWalk.intended(spec, on: day, variant: chosen) else {
                 throw Refusal(description: "\(spec.host) holds nothing to walk to")
             }
             target = found
@@ -205,6 +205,9 @@ enum KitMoves {
                 moves.append(.click(id, on: on, prefix: prefix))
             case .type(let text, let id, let on):
                 moves += [.click(id, on: on), .key("ctrl+a"), .type(text)]
+            case .date(let day, let id, let on):
+                // The click may land in any of the box's three parts: back to the first.
+                moves += [.click(id, on: on), .key("Left"), .key("Left"), .type(KitStep.keys(day))]
             case .freeTime(let on, let slot, let window):
                 moves += [
                     addressBar((on, false)),

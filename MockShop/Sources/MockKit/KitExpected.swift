@@ -144,6 +144,7 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
     /// words in the held text, whatever their case; and `any`, whatever is held.
     public func holds(_ held: Fact.Value) -> Bool {
         if relation == .any { return true }
+        if let isSpan = isSpan(held) { return isSpan }
         guard let decided else {
             guard let words = held.words else { return false }
             return values.allSatisfy { value in value.shown.isEmpty ? false : words.localizedCaseInsensitiveContains(Self.words(value)) }
@@ -154,8 +155,15 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
     /// Whether a fact of the site's record stands in this relation: `holds(_:)` its value, and an
     /// amount typed under a limit only at the limit's own number, as the rule reads it.
     public func holds(_ held: Fact) -> Bool {
-        guard let decided else { return holds(held.value) }
+        guard let decided, isSpan(held.value) == nil else { return holds(held.value) }
         return Rule.check(decided, against: held) == .holds
+    }
+
+    /// Whether a held span is the one expected, by both its ends (milestone 9: a stay's); nil unless
+    /// it's expected to be one. The rule reads a held window as its start alone.
+    private func isSpan(_ held: Fact.Value) -> Bool? {
+        guard relation == .equal, case .held(.window(let from, let to, _))? = values.first, case .window(let start, let end, _) = held else { return nil }
+        return from == start && to == end
     }
 
     /// A value's own words, for `mentions`.

@@ -70,7 +70,7 @@ extension EndpointWalk where Endpoint == KitSite {
     /// The kit's walk for `scenario`, step by step, with what the site logged for each.
     func kit(_ room: Room, _ scenario: Scenario) async throws {
         let spec = endpoint.spec, variant = endpoint.variant
-        guard let target = try scenario.ask.expects.map({ try spec.target($0, on: scenario.file.calendar) }) ?? KitWalk.intended(spec, variant: variant) else {
+        guard let target = try scenario.ask.expects.map({ try spec.target($0, on: scenario.file.calendar) }) ?? KitWalk.intended(spec, on: scenario.file.calendar, variant: variant) else {
             run.fail("walk: \(spec.host) holds nothing to walk to")
             return
         }
@@ -122,10 +122,19 @@ extension EndpointWalk where Endpoint == KitSite {
                     let change = try await run.screenChange(room, name, region: box)
                     run.check(change.inRegion > 0, "\(name): \(id) changed where it is: \(change.summary)")
                 }
-            case .type(let text, let id, _):
-                let box = try layout.target(id)
+            case .type(_, let id, _), .date(_, let id, _):
+                let box = try layout.target(id), text: String
                 try await run.act(room, "\(name)-click", .click(x: box.midX, y: box.midY, button: .left, count: 1))
-                try await run.act(room, "\(name)-select", .key(combination: "ctrl+a"))
+                switch step {
+                case .date(let day, _, _):
+                    // The click may land in any of the box's three parts: back to the first.
+                    for _ in 0..<2 { try await run.act(room, "\(name)-first", .key(combination: "Left")) }
+                    text = KitStep.keys(day)
+                case .type(let words, _, _):
+                    try await run.act(room, "\(name)-select", .key(combination: "ctrl+a"))
+                    text = words
+                default: text = ""
+                }
                 try await run.act(room, "\(name)-type", .type(text: text))
                 let change = try await run.screenChange(room, name, region: box)
                 run.check(change.inRegion > 0, "\(name): \(text.count) characters typed into \(id): \(change.summary)")

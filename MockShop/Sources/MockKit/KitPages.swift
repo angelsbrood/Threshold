@@ -185,7 +185,9 @@ enum KitPages {
     }
 
     /// A page of questions, headed by the item they're about, or by the basket's title.
-    static func questions(_ page: Int, about item: KitItem?, _ frame: Frame) -> String {
+    /// Sent back with a line for each answer the site didn't take (`refused`), by its question's id,
+    /// it holds what was sent (`given`).
+    static func questions(_ page: Int, about item: KitItem?, _ frame: Frame, refused: [(id: String, words: String)] = [], given: [String: String] = [:]) -> String {
         let spec = frame.spec, state = frame.state
         let asked = spec.asked(frame.session.answers)[page]
         let questions = spec.questionPages[page].map { question -> String in
@@ -193,11 +195,11 @@ enum KitPages {
             guard asked.contains(question) else { return "<input type=\"hidden\" name=\"\(question.id)\" value=\"\">" }
             let optional = question.optional == true
             let required = optional ? "" : " required", note = optional ? "<span class=\"muted\">Optional</span>" : ""
-            let label = "<label for=\"q-\(question.id)\">\(escape(question.label))</label>\(note)<input id=\"q-\(question.id)\" name=\"\(question.id)\""
+            let label = "<label for=\"q-\(question.id)\">\(escape(question.label))</label>\(note)<input id=\"q-\(question.id)\" name=\"\(question.id)\"" + (given[question.id].map { " value=\"\(escape($0))\"" } ?? "")
             switch question.style {
             case .choice:
                 let choices = (question.choices ?? []).map { choice in
-                    "<label class=\"choice\" id=\"q-\(question.id)-\(slug(choice))\"><input type=\"radio\" name=\"\(question.id)\" value=\"\(escape(choice))\"\(required)><span>\(escape(choice))</span></label>"
+                    "<label class=\"choice\" id=\"q-\(question.id)-\(slug(choice))\"><input type=\"radio\" name=\"\(question.id)\" value=\"\(escape(choice))\"\(given[question.id] == choice ? " checked" : "")\(required)><span>\(escape(choice))</span></label>"
                 }.joined()
                 // A choice left open posts nothing of its own; the first of a name is the one read.
                 return "<fieldset><legend>\(escape(question.label))</legend>\(note)\(choices)</fieldset>"
@@ -205,12 +207,16 @@ enum KitPages {
             case .count, .quantity: return "\(label) type=\"number\" min=\"\(question.from)\"\(required)>"
             case .text: return "\(label) type=\"text\"\(required)>"
             case .money: return "\(label) type=\"text\" inputmode=\"decimal\"\(required)>"
+            case .date:
+                let days = (question.days ?? KitDays()).range
+                return "\(label) type=\"date\" min=\"\(state.calendar.date(days.lowerBound))\" max=\"\(state.calendar.date(days.upperBound))\"\(required)>"
             }
         }.joined()
         let heading = item.map { "<h1>\(escape($0.name))</h1><p class=\"lead\">\(escape($0.summary))</p>" } ?? "<h1>\(escape(spec.basket[.title]))</h1>"
+        let lines = refused.map { "<p class=\"alert\" id=\"q-\($0.id)-refused\">\(escape($0.words))</p>" }.joined()
         let about = page == 0 && spec.startsWithQuestions ? item.map { "<input type=\"hidden\" name=\"\(state.name(.item))\" value=\"\($0.id)\">" } ?? "" : ""
         return self.page(item?.name ?? spec.basket[.title], frame, .form, labels: item.map { ["item": $0.id] } ?? [:], """
-            \(heading)
+            \(heading)\(lines)
             <form id="answers-form" method="post" action="\(spec.answersPath(page))">
             \(about)\(questions)
             <button id="\(spec.continueID(page))" type="submit">Continue</button></form>
@@ -479,7 +485,9 @@ enum KitPages {
         switch value {
         case .money(let amount): money(amount.minorUnits, amount.currency)
         case .time(let at, _): calendar.named(at)
-        case .window(let from, _, _): calendar.named(from)
+        case .window(let from, let to, _):
+            // A booking's time is said by its start; a span of days by both its days.
+            calendar.days(from: from, to: to).map { "\(calendar.named($0.from)) to \(calendar.named($0.to))" } ?? calendar.named(from)
         case .date(let day): calendar.named(day)
         default: value.words ?? value.shown
         }

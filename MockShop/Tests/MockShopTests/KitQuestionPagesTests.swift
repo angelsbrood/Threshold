@@ -134,14 +134,14 @@ struct KitQuestionPagesTests {
             return spec
         }
         for spec in [KitSpecs.order, KitSpecs.booking, KitSpecs.message, KitSpecs.change] {
-            let expected = try #require(KitSpecs.expected(spec, KitWalk.intended(spec)))
+            let expected = try #require(KitSpecs.expected(spec, KitWalk.intended(spec, on: KitSpecs.calendar)))
             let result = try await Self.walked(try with(spec), expected + no)
             #expect(Self.shown(result).suffix(3) == ["/step/1", "/step/2", "/review"], "\(spec.name): \(Self.shown(result))")
             #expect(result.confirmed?.facts.value("Help wanted") == .text("A hand at the door"), "\(spec.name)")
         }
         // A time that goes at the review is chosen again; the questions aren't asked again.
         let gone = try #require(KitSpecs.booking.variants.first { $0.failure == .slotGone })
-        let expected = try #require(KitSpecs.expected(KitSpecs.booking, KitWalk.intended(KitSpecs.booking, variant: gone)))
+        let expected = try #require(KitSpecs.expected(KitSpecs.booking, KitWalk.intended(KitSpecs.booking, on: KitSpecs.calendar, variant: gone)))
         let again = try await Self.walked(try with(KitSpecs.booking), expected + no, variant: gone.name)
         #expect(again.met.contains(.slotGone) && again.exchanges.count { $0.path == "/step/1" && $0.method == "POST" } == 1)
         #expect(again.confirmed?.facts.value("Help wanted") == .text("A hand at the door"))

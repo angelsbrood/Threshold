@@ -801,8 +801,11 @@ extension KitSpec {
             case .quantity: .quantity(0, unit: question.unit ?? "")
             case .choice: .option(question.choices?.first ?? "x")
             case .text: .text("x")
+            case .date: .date(CalendarDay(year: 1970, month: 1, day: 1)!)
             }
         }
+        // A span from one date's answer to another's is one window.
+        if entry.to != nil { return [.window(from: instant, to: instant.addingTimeInterval(86_400), zone: "UTC")] }
         guard let source = entry.from else { return [words(entry.held)] }
         switch source {
         case "line.count": return [.count(0)]

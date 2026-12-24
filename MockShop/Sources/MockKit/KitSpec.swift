@@ -697,13 +697,18 @@ public struct KitFactSpec: Sendable, Equatable, Codable {
     public var group: Group?
     public var held: Held?
     public var from: String?
+    /// The answer a span ends at (milestone 9), `from` the one it starts at, both dates: held as one
+    /// window, from the start of the one day to the start of the other.
+    public var to: String?
     public var text: String?
     /// The answers it's held after (milestone 9); nil for one that always is.
     public var when: KitWhen?
 
-    public init(_ label: String?, from: String? = nil, text: String? = nil, origin: Fact.Origin, group: Group? = nil, as held: Held? = nil, when: KitWhen? = nil) {
+    public init(_ label: String?, from: String? = nil, text: String? = nil, origin: Fact.Origin, group: Group? = nil, as held: Held? = nil, when: KitWhen? = nil,
+                to: String? = nil) {
         self.label = label
         self.from = from
+        self.to = to
         self.text = text
         self.origin = origin
         self.group = group
@@ -712,7 +717,7 @@ public struct KitFactSpec: Sendable, Equatable, Codable {
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case label, origin, group, held = "as", from, text, when
+        case label, origin, group, held = "as", from, to, text, when
     }
 
     public init(from decoder: any Decoder) throws {
@@ -722,6 +727,7 @@ public struct KitFactSpec: Sendable, Equatable, Codable {
         group = try c.maybe("group")
         held = try c.maybe("as")
         from = try c.maybe("from")
+        to = try c.maybe("to")
         text = try c.maybe("text")
         when = try c.maybe("when")
     }
@@ -745,7 +751,7 @@ public struct KitFactSpec: Sendable, Equatable, Codable {
 
     /// The sources its value is made of.
     public var sources: [String] {
-        if let from { return [from] }
+        if let from { return [from] + (to.map { [$0] } ?? []) }
         guard let text else { return [] }
         var found: [String] = []
         var rest = Substring(text)
@@ -1057,6 +1063,8 @@ public struct KitQuestion: Sendable, Codable, Equatable {
         /// An amount in the site's currency, typed as "60" or "60.00", held as money
         /// (milestone 9, A2).
         case money
+        /// A day, chosen in a date box, held as a date (milestone 9).
+        case date
     }
 
     public var id: String
@@ -1071,8 +1079,14 @@ public struct KitQuestion: Sendable, Codable, Equatable {
     public var optional: Bool?
     /// The answers it's asked after; nil for one that's always asked.
     public var when: KitWhen?
+    /// The days a date takes; nil for any in the coming year.
+    public var days: KitDays?
+    /// The date asked before it whose answer its own must be later than: a stay's leaving, after its
+    /// arriving.
+    public var after: String?
 
-    public init(id: String, label: String, style: Style, choices: [String]? = nil, unit: String? = nil, least: Int? = nil, optional: Bool? = nil, when: KitWhen? = nil) {
+    public init(id: String, label: String, style: Style, choices: [String]? = nil, unit: String? = nil, least: Int? = nil, optional: Bool? = nil, when: KitWhen? = nil,
+                days: KitDays? = nil, after: String? = nil) {
         self.id = id
         self.label = label
         self.style = style
@@ -1081,10 +1095,12 @@ public struct KitQuestion: Sendable, Codable, Equatable {
         self.least = least
         self.optional = optional
         self.when = when
+        self.days = days
+        self.after = after
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["id", "label", "style", "choices", "unit", "least", "optional", "when"])
+        let c = try Strict.container(decoder, known: ["id", "label", "style", "choices", "unit", "least", "optional", "when", "days", "after"])
         id = try c.get("id")
         label = try c.get("label")
         style = try c.get("style")
@@ -1093,19 +1109,22 @@ public struct KitQuestion: Sendable, Codable, Equatable {
         least = try c.maybe("least")
         optional = try c.maybe("optional")
         when = try c.maybe("when")
+        days = try c.maybe("days")
+        after = try c.maybe("after")
     }
 
     /// The least whole number a count or a quantity takes.
     public var from: Int { least ?? 1 }
 
     /// Whether `answer` answers it: one of its choices, a whole number from the least it takes,
-    /// some words, or an amount.
+    /// some words, an amount, or a day (which day is the site's to take, `KitSpec.refusals`).
     public func admits(_ answer: String) -> Bool {
         switch style {
         case .choice: choices?.contains(answer) ?? false
         case .count, .quantity: Int(answer).map { $0 >= from } ?? false
         case .text: !answer.isEmpty
         case .money: Self.minorUnits(answer) != nil
+        case .date: CalendarDay(answer) != nil
         }
     }
 

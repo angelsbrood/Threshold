@@ -307,7 +307,8 @@ extension KitSpec {
     /// What's wrong with `expected` as this site's commitment on `day`, in a few words each.
     public func problems(_ expected: [KitExpected], on day: KitCalendar) -> [String] {
         do {
-            return problems(try target(expected, on: day)) + problems(hanging: expected)
+            let target = try target(expected, on: day), given = target.answers ?? [:]
+            return problems(target) + problems(hanging: expected) + refusals(given, of: Array(asked(given).joined()), on: day).map { "the site won't take it: \($0.words)" }
         } catch {
             return ["\(error)"]
         }

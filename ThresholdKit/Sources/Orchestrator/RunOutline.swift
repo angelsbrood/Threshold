@@ -340,7 +340,7 @@ public final class OutlinedWalk: StepProvider {
                     visiting = slot + calendar.id(first.1)
                 }
                 return .toolCall(call)
-            case .click(let id, _, _, _), .type(_, let id, _):
+            case .click(let id, _, _, _), .type(_, let id, _), .date(_, let id, _):
                 if case .click(_, _, _, let to?) = step { visiting = to }
                 // A choice or field a handler took (C6: a ticket type, a count) is Threshold's:
                 // the walk goes on past it, as a model does on seeing its chip.
@@ -356,6 +356,7 @@ public final class OutlinedWalk: StepProvider {
                 if call.name == "scroll" { return .toolCall(call) }
                 next += 1
                 if case .type(let text, _, _) = step { queued.append(ToolCall(name: "type", arguments: ["text": .string(text)])) }
+                if case .date(let day, _, _) = step { queued.append(ToolCall(name: "type", arguments: ["text": .string(day.description)])) }
                 return .toolCall(call)
             }
         }
@@ -404,7 +405,7 @@ extension OutlinedWalk {
     public static func onKit(_ site: KitSite, expect: [KitExpected]?, variant: String?, tryRefusals: Bool = false) throws -> OutlinedWalk {
         let spec = site.spec
         let chosen = variant.flatMap { $0 == "standard" ? nil : spec.variant($0) }
-        guard let target = try expect.map({ try spec.target($0, on: site.calendar) }) ?? KitWalk.intended(spec, variant: chosen) else {
+        guard let target = try expect.map({ try spec.target($0, on: site.calendar) }) ?? KitWalk.intended(spec, on: site.calendar, variant: chosen) else {
             throw Refusal(description: "\(spec.name) has nothing for the outline's walk to walk to")
         }
         // Behind an account (C3), the site opens on its sign-in, which Threshold's handler fills
@@ -427,7 +428,7 @@ extension OutlineHandlers.Deciders {
     public static func onKit(_ site: KitSite, expect: [KitExpected]?, variant: String?, free: [DateInterval]? = nil, avoid: HourRange? = nil) throws -> OutlineHandlers.Deciders {
         let spec = site.spec
         let chosen = variant.flatMap { $0 == "standard" ? nil : spec.variant($0) }
-        guard let target = try expect.map({ try spec.target($0, on: site.calendar) }) ?? KitWalk.intended(spec, variant: chosen) else {
+        guard let target = try expect.map({ try spec.target($0, on: site.calendar) }) ?? KitWalk.intended(spec, on: site.calendar, variant: chosen) else {
             throw Refusal(description: "\(spec.name) has nothing for the stand-in's deciders to decide")
         }
         /// An order's line (C6): its option, such as a ticket type, and its count. A basket's are

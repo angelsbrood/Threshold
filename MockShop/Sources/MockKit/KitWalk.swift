@@ -1,3 +1,4 @@
+import Facts
 import Foundation
 
 /// One step of a walk through a kit site, as a person at a browser takes it (milestone 7, B2):
@@ -12,6 +13,8 @@ public enum KitStep: Sendable, Equatable, CustomStringConvertible {
     case click(String, on: String, prefix: Bool = false, to: String? = nil)
     /// `text` typed into the box `into` on the page `on`, replacing what it held.
     case type(String, into: String, on: String)
+    /// `day` chosen in the date box `into` on the page `on` (milestone 9).
+    case date(CalendarDay, into: String, on: String)
     /// On the week's page `on`, the first free time the window admits, the earliest day's
     /// earliest; then that time's page, `slot` and the time's id, through the address bar.
     case freeTime(on: String, slot: String, window: KitWindow?)
@@ -21,6 +24,7 @@ public enum KitStep: Sendable, Equatable, CustomStringConvertible {
         case .open(let path): "open \(path)"
         case .click(let id, let page, _, let to): "click \(id) on \(page)" + (to.map { " → \($0)" } ?? "")
         case .type(let text, let id, let page): "type \(text.count) characters into \(id) on \(page)"
+        case .date(_, let id, let page): "choose a day in \(id) on \(page)"
         case .freeTime(let page, _, let window): "the first free time on \(page)" + (window.map { " in \($0)" } ?? "")
         }
     }
@@ -30,7 +34,7 @@ public enum KitStep: Sendable, Equatable, CustomStringConvertible {
         switch self {
         case .open(let path): (path, false)
         case .click(_, let on, let prefix, let to): to.map { ($0, false) } ?? (on, prefix)
-        case .type(_, _, let on): (on, false)
+        case .type(_, _, let on), .date(_, _, let on): (on, false)
         case .freeTime(_, let slot, _): (slot, true)
         }
     }
@@ -89,7 +93,7 @@ extension KitStep {
     public var meetsWalls: Bool {
         switch self {
         case .click, .freeTime: true
-        case .open, .type: false
+        case .open, .type, .date: false
         }
     }
 }
@@ -204,10 +208,10 @@ public enum KitWalk {
     /// answers; the first reference, cancelled. A site that keeps no record: the first fact its
     /// pages state, as the stand-in's for a run with no scenario (a phone's routed ask, milestone 8,
     /// B2).
-    public static func intended(_ spec: KitSpec, variant: KitVariant? = nil) -> KitTarget? {
+    public static func intended(_ spec: KitSpec, on calendar: KitCalendar, variant: KitVariant? = nil) -> KitTarget? {
         chosenFirst(spec, variant: variant).map { target in
             var target = target
-            target.answers = spec.firstAnswers
+            target.answers = spec.firstAnswers(on: calendar)
             return target
         }
     }
@@ -294,6 +298,7 @@ public enum KitWalk {
                 return switch question.style {
                 case .choice: .click("q-\(question.id)-\(KitPages.slug(answer))", on: path.0)
                 case .count, .quantity, .text, .money: .type(answer, into: "q-\(question.id)", on: path.0)
+                case .date: CalendarDay(answer).map { .date($0, into: "q-\(question.id)", on: path.0) }
                 }
             } + [.click(spec.continueID(page.offset), on: path.0, to: path.1)]
         }

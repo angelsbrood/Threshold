@@ -311,7 +311,7 @@ struct KitSelfCheckTests {
         let flaky = try await KitSpecs.check(KitSpecs.answer, variant: "flaky", expect: KitTarget(item: "account", fact: "due", value: "18 December"))
         #expect(flaky.met == [.errorPage, .fact] && flaky.problems.isEmpty, "\(flaky.problems)")
         // With nothing expected, as for a phone's routed ask (milestone 8, B2): the first fact.
-        #expect(KitWalk.intended(KitSpecs.answer) == KitTarget(item: "account", fact: "due", value: "18 December"))
+        #expect(KitWalk.intended(KitSpecs.answer, on: KitSpecs.calendar) == KitTarget(item: "account", fact: "due", value: "18 December"))
         let unexpected = try await KitSpecs.check(KitSpecs.answer, expect: nil)
         #expect(unexpected.met == [.fact] && unexpected.problems.isEmpty, "\(unexpected.problems)")
     }
