@@ -431,9 +431,27 @@ public enum Grounding {
             let words = Set(words(haystack))
             return Self.words(value).allSatisfy { has($0, in: haystack) || !words.isDisjoint(with: oneOrMany($0)) }
         case .count:
-            return Int(value).map { number in (integer(number, in: said.rest) && said.says(Decimal(number)) { !$0.isVague && !$0.isCode && !$0.isMoney && !$0.isDayOrTime }) || said.isAmount(Decimal(number)) } ?? false
+            // "A 6-week course" is six of a fact in weeks alone.
+            let units = Self.words(label).compactMap(Said.Unit.named)
+            let names = Set(Self.words(label))
+            guard let number = Int(value).map({ Decimal($0) }) else { return false }
+            let forms: Set<String> = names.reduce(into: []) { $0.formUnion(oneOrMany($1)) }
+            if let isPacked = said.isPacked(number, forms, own: names) { return isPacked }
+            // "Cabin 5 for 2 adults": two adults, and no five.
+            if let own = said.counts(of: forms), !own.contains(number) { return false }
+            // "A cake for 30 people" is no thirty cakes, and "we're 6 and want a taxi" no six taxis.
+            let last = Self.words(label).last.flatMap { $0.hasSuffix("s") ? $0 : nil }, isNamed = last.map { has($0, in: haystack) && !has("the " + $0, in: haystack) && !has("our " + $0, in: haystack) } == true
+            let single = last.map { has($0, in: haystack) } == true ? nil : last.flatMap { last in oneOrMany(last).first { one in one != last && haystack.range(of: #"(?<!\p{L})(?:an?|one) (?:\p{L}+ ){0,2}"# + NSRegularExpression.escapedPattern(for: one) + #"(?!\p{L})"#, options: .regularExpression) != nil } }
+            return said.isAmount(number) || said.says(number) { one in
+                guard !one.isVague, !one.isCode, !one.isMoney, !one.isDayOrTime, one.words != ["%"], !one.isEitherM, one.unit == nil || units.contains(where: { $0 == one.unit }), isOf(one, names, in: said) else { return false }
+                if one.unit == nil, let single, one.words.isEmpty ? one.isUs || one.isFor : !one.words.contains(where: { isAlike(single, $0) }) { return false }
+                if one.isUs, isNamed { return false }
+                if one.isAt, one.isBare || one.isOf { return false }
+                if let name = one.single, !names.contains(name), !names.isDisjoint(with: oneOrMany(name)) { return false }
+                return !one.isDescribing || one.words.contains { word in names.contains { isAlike(word, $0) } }
+            }
         case .number:
-            return number(value).map { number in (amount(number, in: said.rest) && said.says(number) { !$0.isVague && !$0.isCode }) || said.isAmount(number) || said.measures.contains { $0.isCounted && $0.amount == number } } ?? false
+            return number(value).map { number in said.amounts.contains { $0.value == number && $0.sign == nil } || said.says(number) { !$0.isVague && !$0.isCode } || said.measures.contains { $0.isCounted && $0.amount == number } } ?? false
         case .quantity:
             let parts = value.split(separator: " ", maxSplits: 1)
             guard parts.count == 2, let amount = number(String(parts[0])) else { return false }
@@ -442,10 +460,14 @@ public enum Grounding {
             let units = [written, written.hasSuffix("s") ? String(written.dropLast()) : written + "s"]
             let unit = Said.Unit.named(written), forms = Self.words(written).reduce(into: Set([written])) { $0.formUnion(oneOrMany($1)) }
             if let unit, said.measures.contains(where: { $0.isAlso(amount, unit) }) { return true }
+            if unit == nil, let isPacked = said.isPacked(amount, forms) { return isPacked }
+            if unit == nil, let own = said.counts(of: forms), !own.contains(amount) { return false }
             // The two of "two rooms for three nights" is of the rooms.
-            let isOfIt = said.says(amount) { !$0.isVague && !$0.isCode && !$0.isMoney && !$0.isDayOrTime && ($0.isBare || ($0.unit != nil && $0.unit == unit) || !forms.isDisjoint(with: $0.words)) }
+            let isOfIt = said.says(amount) { one in
+                !one.isVague && !one.isCode && !one.isMoney && !one.isDayOrTime && (one.isBare ? !one.isFor && !one.isEitherM && !one.isUs && isOf(one, forms, in: said) && (one.isRun || !said.measures.contains { $0.unit.kind == unit?.kind }) : unit == nil && one.unit == nil && !forms.isDisjoint(with: one.words))
+            }
             if written == "dozen" { return said.isAmount(amount * 12) }
-            return ((Self.amount(amount, in: said.rest) && isOfIt) || said.isAmount(amount, of: forms)) && units.contains { unit in
+            return (isOfIt || said.isAmount(amount, of: forms)) && units.contains { unit in
                 haystack.range(of: #"(?<![\p{L}])"# + NSRegularExpression.escapedPattern(for: unit) + #"(?![\p{L}])"#, options: .regularExpression) != nil
             }
         case .money:
@@ -453,21 +475,27 @@ public enum Grounding {
             guard parts.count == 2, let sum = number(parts[0]) else { return false }
             /// Whether a currency said by its name may be this one: "fifty pounds" is no 50 US dollars.
             func isOwn(_ named: Set<String>?) -> Bool { named?.contains(parts[1]) != false }
-            if amount(sum, in: said.rest) {
-                // Beside money said as money, a number of something else is none: "4 tickets, £30 each".
-                let isMarked = said.numbers.contains { $0.isMoney || $0.currency != nil }
-                return !otherSign(sum, currency: parts[1], in: said.rest) && said.says(sum) { !$0.isVague && ($0.isMoney || $0.currency != nil || $0.words.isEmpty || !isMarked) && !$0.isDayOrTime && ($0.unit == nil || $0.unit == .named("pound")) && isOwn($0.currency) }
-            }
+            // "£300 deposit, £1,200 in total": the deposit is 300.
+            if let own = said.counts(of: Set(Self.words(label)), isMoney: true), !own.contains(sum) { return false }
+            // Beside money said as money, a number of something else is none: "4 tickets, £30 each".
+            let isMarked = said.numbers.contains { $0.isMoney || $0.currency != nil } || said.amounts.contains { $0.sign != nil || $0.currency != nil }
+            let isSaid = said.says(sum) { !$0.isVague && !$0.isDayOrTime && ($0.unit == nil || ($0.unit == .named("pound") && $0.currency != nil)) && isOwn($0.currency) && ($0.isMoney || $0.currency != nil || (!isMarked && (!$0.isFor || $0.words.isEmpty))) }
             // "£2 million", and "half a million pounds", whose word is a weight's too.
-            return said.amounts.contains { $0.value == sum && ($0.sign.map(symbol(parts[1]).contains) ?? isOwn($0.currency)) }
-                || said.measures.contains { $0.amount == sum && $0.unit == .named("pound") && isOwn(Said.currencies["pound"]) }
+            // "A table for 6, 40 a head", "6 adults, budget 80": the price is what's of each, or what isn't said of something else.
+            let own = said.numbers.filter { !$0.isDayOrTime && !$0.isMoney && $0.unit == nil }, isRate = own.contains(where: \.isEach)
+            func isOther(_ number: Said.Number) -> Bool { !number.isEach && (isRate || number.isFor || !number.words.isEmpty) }
+            if !isMarked, own.contains(where: { !isOther($0) }), own.contains(where: { $0.value == sum }), !own.contains(where: { $0.value == sum && !isOther($0) }) { return false }
+            return (isSaid && !otherSign(sum, currency: parts[1], in: said.rest)) || said.amounts.contains { $0.value == sum && ($0.sign.map(symbol(parts[1]).contains) ?? isOwn($0.currency)) && ($0.sign != nil || $0.currency != nil || (!isMarked && $0.words.isEmpty)) }
+                || said.measures.contains { $0.amount == sum && $0.unit == .named("pound") && !$0.isWeight && isOwn(Said.currencies["pound"]) }
         case .date:
             return date(value).map { day($0, in: said) } ?? false
         case .clock:
             return clock(value).map { time($0, in: said, counted: counted) } ?? false
         case .window:
-            if isNamed(value, in: said) || spans(value, in: said) { return true }
-            return value.components(separatedBy: " to ").allSatisfy { end in
+            if isNamed(value, in: said) { return true }
+            if isTooLong(value, in: said) { return false }
+            if let isJoined = spans(value, in: said) { return isJoined }
+            return isInOrder(value, in: said) && value.components(separatedBy: " to ").allSatisfy { end in
                 let parts = end.split(separator: " ").map(String.init)
                 return parts.count == 2 ? found(.date, parts[0], in: said, label: label) && found(.clock, parts[1], in: said, label: label, counted: counted)
                     : found(parts[0].contains(":") ? .clock : .date, parts[0], in: said, label: label, counted: counted)
@@ -476,12 +504,20 @@ public enum Grounding {
             guard let minutes = Int(value) else { return false }
             // In minutes or hours, and else minutes with no unit of its own: "a slot of 45".
             let unit = Said.Unit(kind: .time, size: 60)
-            func isBare(_ value: Decimal) -> Bool { amount(value, in: said.rest) && said.says(value) { $0.isBare } }
-            return said.measures.contains { $0.isAlso(Decimal(minutes), unit) } || isBare(Decimal(minutes))
+            return said.measures.contains { $0.isAlso(Decimal(minutes), unit) } || said.says(Decimal(minutes)) { one in one.isBare && !one.isUs && isOf(one, Set(Self.words(label)), in: said) && (one.isRun || !said.measures.contains { $0.unit.kind == .time }) }
         case .yesNo:
             // A yes or no has no words of its own: what it's about is found by the label's.
             return words(label).contains { $0.count >= 3 && has($0, in: haystack) }
         }
+    }
+
+    /// Whether two words are one but for their ends: "storey" and "stories".
+    private static func isAlike(_ one: String, _ other: String) -> Bool { oneOrMany(one).contains(other) || one.commonPrefix(with: other).count >= max(4, min(one.count, other.count) - 2) }
+
+    /// Whether a number that counts nothing after it may be of what `names` name: the 12 of "room 12" is a room's, and no guests'.
+    /// In a list, "Room: 12, guests: 3", each is of its own.
+    private static func isOf(_ number: Said.Number, _ names: Set<String>, in said: Said) -> Bool {
+        number.of.isEmpty || !names.isDisjoint(with: number.of) || (number.isListed ? said.numbers.count(where: \.isListed) == 1 : !number.words.isEmpty)
     }
 
     /// Case and accents folded, typographic apostrophes plain.
@@ -497,12 +533,6 @@ public enum Grounding {
     /// Whether `word` is in `folded` as a whole word.
     static func has(_ word: String, in text: String) -> Bool {
         text.range(of: #"(?<![\p{L}\p{N}])"# + NSRegularExpression.escapedPattern(for: word) + #"(?![\p{L}\p{N}])"#, options: .regularExpression) != nil
-    }
-
-    /// A whole number as digits, or in words as the formatter reads them, whole ("two hundred and
-    /// fifty", "fifteen hundred"): no two hundred, nor fifty, is said there.
-    static func integer(_ value: Int, in text: String) -> Bool {
-        digits("\(value)", in: text) || spoken(in: text).contains { $0.value == value && !$0.ordinal }
     }
 
     /// The numbers `text` says in words, each the longest run of words the formatter reads as one;
@@ -543,12 +573,6 @@ public enum Grounding {
             return (number, way.last != own.last)
         }
         return nil
-    }
-
-    /// An amount as digits ("60", "60.00", "12.5", "12.50"), or a whole one in its words.
-    static func amount(_ value: Decimal, in text: String) -> Bool {
-        if forms(value).contains(where: { digits($0, in: text) }) { return true }
-        return isWhole(value) && Int(exactly: NSDecimalNumber(decimal: value)).map { integer($0, in: text) } == true
     }
 
     static func isWhole(_ value: Decimal) -> Bool {
@@ -617,17 +641,40 @@ public enum Grounding {
         return dayParts[minute...].prefix { $0 == dayParts[minute] }.count <= 60 ? dayParts[minute] : nil
     }
 
-    /// Whether a window of clock times starts at a time the words say and runs for the length beside it:
-    /// "from 2 pm for two and a half hours".
-    static func spans(_ value: String, in said: Said) -> Bool {
+    /// Whether a window of clock times ends where the words end it, by what they join to its start: "from 2 pm for two and a half
+    /// hours", "nine to five". Nil where they join nothing at all, and each end is then said by itself.
+    static func spans(_ value: String, in said: Said) -> Bool? {
         let ends = value.components(separatedBy: " to ").map { $0.split(separator: " ").map(String.init) }
-        guard ends.count == 2, ends[0].count == ends[1].count, let from = ends[0].last.flatMap(clock), let to = ends[1].last.flatMap(clock) else { return false }
-        var minutes = (to.hour - from.hour) * 60 + to.minute - from.minute
-        if ends[0].count == 2 {
-            guard let first = date(ends[0][0]), let start = said.calendar.date(from: first), let end = date(ends[1][0]).flatMap(said.calendar.date(from:)), day(first, in: said) else { return false }
-            minutes += (said.calendar.dateComponents([.day], from: start, to: end).day ?? 0) * 24 * 60
-        } else if minutes <= 0 { minutes += 24 * 60 }
-        return said.spans.contains { $0.from.contains(from.hour * 60 + from.minute) && $0.minutes == minutes }
+        guard ends.count == 2, ends[0].count == ends[1].count, let from = ends[0].last.flatMap(clock), let to = ends[1].last.flatMap(clock) else { return nil }
+        let joined = said.spans.filter { $0.from == from.hour * 60 + from.minute }
+        // "10 to 12 or 3 to 5" is no window from 12.
+        guard !joined.isEmpty else { return said.spans.isEmpty ? nil : false }
+        let minutes = (to.hour - from.hour) * 60 + to.minute - from.minute
+        guard ends[0].count == 2 else { return joined.contains { $0.minutes == (minutes > 0 ? minutes : minutes + 1440) } }
+        guard let first = date(ends[0][0]), let last = date(ends[1][0]), let start = said.calendar.date(from: first), let end = said.calendar.date(from: last), day(first, in: said) else { return false }
+        let all = minutes + (said.calendar.dateComponents([.day], from: start, to: end).day ?? 0) * 1440
+        // "From 10 pm on Friday until 7 am on Saturday" is no night from Saturday.
+        let before = said.calendar.date(byAdding: .day, value: -1, to: start).map { said.calendar.dateComponents([.year, .month, .day], from: $0) }
+        if start != end, !day(last, in: said), before.map({ day($0, in: said) }) == true { return false }
+        // "From 2 pm on Friday to 4 pm on Sunday" names the other day too.
+        return joined.contains { $0.minutes == all || (!$0.isLength && all > 0 && (all - $0.minutes).isMultiple(of: 1440) && day(last, in: said)) }
+    }
+
+    /// Whether a window's last day is one that its weekday alone says, and not the first such day after the window's start: "Friday to Sunday" is three days.
+    static func isTooLong(_ value: String, in said: Said) -> Bool {
+        let ends = value.components(separatedBy: " to ").compactMap { date(String($0.prefix(10))) }
+        guard ends.count == 2, let first = said.calendar.date(from: ends[0]), let last = said.calendar.date(from: ends[1]), ahead(last, of: first, calendar: said.calendar) > 7 else { return false }
+        let name = folded(said.calendar.weekdaySymbols[said.calendar.component(.weekday, from: last) - 1])
+        return !dated(ends[1], in: said) && !["week", name].contains { has((Reader.near.next ?? "") + " " + $0, in: said.folded) }
+    }
+
+    /// Whether the words say the start of a window of clock times before its end, or say of the one before that it's an end: "Friday at 3 pm,
+    /// out Monday at 11 am" is no window that starts at 11.
+    static func isInOrder(_ value: String, in said: Said) -> Bool {
+        let ends = value.components(separatedBy: " to ").map { $0.split(separator: " ").last.flatMap { clock(String($0)) } }
+        guard ends.count == 2, let from = ends[0], let to = ends[1] else { return true }
+        let starts = said.times.indices.filter { said.times[$0].minutes.contains(from.hour * 60 + from.minute) }, stops = said.times.indices.filter { said.times[$0].minutes.contains(to.hour * 60 + to.minute) }
+        return starts.contains { start in stops.contains { $0 > start || ($0 < start && said.times[$0].isEnd) } }
     }
 
     /// A clock time: as several words say it ("half past ten"); "13:30", "1:30", "1.30" for one with
@@ -700,7 +747,12 @@ public enum Grounding {
         format.calendar = calendar
         format.locale = Locale(identifier: "en_US")
         let weekday = calendar.component(.weekday, from: date) - 1
-        return (-6...13).contains(ahead(date, of: said.today, calendar: calendar))
+        // "A Saturday in February" is none of the next two.
+        let isElsewhere = format.monthSymbols.enumerated().contains { month in
+            let name = folded(month.element)
+            return month.offset + 1 != components.month && said.rest.range(of: #"(?<!\p{L})\#(folded(format.weekdaySymbols[weekday]))s?(?: \p{L}+)? (?:in|of) (?:\p{L}+ )?(?:\#(name)|\#(name.prefix(3)))(?!\p{L})"#, options: .regularExpression) != nil
+        }
+        return !isElsewhere && (-6...13).contains(ahead(date, of: said.today, calendar: calendar))
             && hasName(format.weekdaySymbols[weekday], in: said.rest)
     }
 
@@ -753,6 +805,6 @@ public enum Grounding {
                 return text.range(of: #"(?<![\p{L}\p{N}])(\#(nth)(\s+\p{L}+)?\s+\#(name)|\#(name)\s+\#(nth))(?![\p{L}\p{N}])"#, options: .regularExpression) != nil
             }
         }
-        return own && digits("\(day)", in: text) && said.says(Decimal(day)) { $0.isDay || ($0.isBare && !said.numbers.contains(where: \.isDay)) }
+        return own && said.says(Decimal(day), \.isDay)
     }
 }
