@@ -64,6 +64,9 @@ final class OfferedCheck {
     private var open: Open?
     /// How many of the site's items code or the local layer would have marked, but for that.
     private(set) var leftOpen = 0
+    /// The site's items picked so far, the person's pick or the local layer's, by id.
+    private var picked: Set<String> = []
+
     init(decided: [DecidedFact], pairer: any Pairer, spec: KitSpec, calendar: KitCalendar, lost: Bool = false) {
         self.decided = decided
         self.lost = lost
@@ -142,12 +145,23 @@ final class OfferedCheck {
         return try await !leavesOpen(but: .itsMessage)
     }
 
-    /// Whether `item`, the one left that holds every decided fact here, is proven to be the one: always
-    /// when the person named it and no other (milestone 9; the planner, 2026-12-24); in a basket only then; else when nothing decided is open.
+    /// Whether `item`, the one left that holds every decided fact here, is proven to be the one: never
+    /// beside another already picked (milestone 9; the planner, 2026-12-24); always when the person named
+    /// it and no other; in a basket only then; else when nothing decided is open.
     private func proves(_ item: KitItem) async throws -> Bool {
+        guard picked.isEmpty || picked.contains(item.id) else { return false }
         if named == [item.id] { return true }
         if spec.holdsLines { return false }
         return try await !leavesOpen(but: .nothing)
+    }
+
+    /// `pick`, with the items it picks remembered: code proves no other after it.
+    func remembering(_ pick: @escaping @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?) -> @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? {
+        { [self] choice in
+            let made = try await pick(choice)
+            if let made, let item = item(choice, at: made.index) { picked.insert(item.id) }
+            return made
+        }
     }
 
     /// What's open of what was decided: nothing; only what a message is to say; or something else.

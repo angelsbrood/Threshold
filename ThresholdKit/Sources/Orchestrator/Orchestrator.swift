@@ -934,6 +934,7 @@ public enum Orchestrator {
             // asks for (`PageFacts`), which never reads the act either.
             if let check = offered, outlineDeciders != nil, let site = endpoint.kit {
                 outlineDeciders?.offered = { try await check.check($0) }
+                if let pick = outlineDeciders?.pick { outlineDeciders?.pick = check.remembering(pick) }
                 if let pageFacts { outlineDeciders?.value = FreeFields.decider(pageFacts, zone: site.calendar.timeZone) { [spec = site.spec] in FreeFields.measure($0, spec: spec) } }
             }
             // The site's sign-in (C3): the iPhone's sign-ins entry for it, with Face ID, or a kit

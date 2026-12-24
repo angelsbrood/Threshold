@@ -134,6 +134,27 @@ struct OpenFactsTests {
     }
 }
 
+extension OpenFactsTests {
+    @Test("Once an item is picked, code proves no other: one that holds all by itself on a later page isn't marked beside the person's, which stays proven; with nothing picked it's marked")
+    func noOtherAfterAPick() async throws {
+        for picks in [true, false] {
+            let (site, spec, folder) = try Self.rooms { spec in for place in spec.items.indices { spec.items[place].priceMinor = 12_000 } }
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let phone = KeepsThePickTests.Picks([spec.items[1].id]), made = RunShowtimes(chooser: phone, site: site, task: ""), check = Self.check([Self.under(spec)], spec, site)
+            let handlers = try KeepsThePickTests.handlers(made, keeps: false, offered: { try await check.check($0) })
+            if let pick = handlers.deciders.pick { handlers.deciders.pick = check.remembering(pick) }
+            func marked(_ page: PageRead) async throws -> [PageElement.Handling?] {
+                try await handlers.run(on: page, site: RunOfferedTests.StillSite(page)).elements.map(\.handled)
+            }
+            if picks { #expect(try await marked(Self.list(spec, Array(spec.items.prefix(2)))) == [nil, .handledElsewhere, .chosenByYou] && phone.asked.count == 1) }
+            #expect(try await marked(KeepsThePickTests.listing(spec, path: "/more", [spec.items[2]])) == [nil, nil, picks ? nil : .chosenByThreshold])
+            var theirs = ItemPicks.choice(spec)
+            (theirs.options, theirs.whens, theirs.targets) = ([theirs.options[1]], [nil], [theirs.targets[1]])
+            #expect(try await check.check(theirs) == .one(0))
+        }
+    }
+}
+
 /// The same in whole runs: `Orchestrator.run`'s scans plant their controls in Threshold's folder, so its
 /// tests' names start with "orchestrator".
 @Suite("Something decided the site's record doesn't hold, in a run (milestone 9)", .serialized)
@@ -186,5 +207,27 @@ struct OpenFactsRunTests {
             let ran = try await Self.run(ask, spec, picks: "rowan", on: ["/"], facts: facts, family: family)
             #expect(ran.asked == asks, "\(facts.map(\.label)): \(ran.report.joined(separator: "\n"))")
         }
+    }
+
+    /// The run opens the site's first page itself: all the rooms, in one list to pick from, or each a
+    /// card, where all hold and code marks none.
+    @Test("Orchestrator: the person picks a room from the list, and a later page shows another by itself that holds all that was decided: only theirs is marked; with nothing picked first, code marks it",
+          arguments: [(KitListing.Style.rows, 1, ["by person"]), (.cards, 0, ["by code"])])
+    func orchestratorMarksNoOtherAfterAPick(first: KitListing.Style, asks: Int, by: [String]) async throws {
+        var file = try RunOfferedTests.clinic("merriwade-rooms")
+        file.site.commitment.append(KitFactSpec("Price", from: "item.price", origin: .site))
+        for place in file.site.items.indices { file.site.items[place].priceMinor = 12_000 + place * 100 }
+        file.site.pages = file.site.pages.map { page in
+            guard case .listing(var listing) = page else { return page }
+            (listing.style, listing.search) = (first, true)
+            return .listing(listing)
+        }
+        let spec = file.site, family = try GroundFamily.kit(spec, on: file.calendar), theirs = spec.items[1], other = spec.items[2]
+        let search = spec.path(.search) + "?\(spec.formName(.query))=" + (try #require(other.name.addingPercentEncoding(withAllowedCharacters: .alphanumerics)))
+        let limit = WrittenFact(label: "Price", relation: .atMost, type: .money, value: "200.00 USD")
+        let ran = try await Self.run("Book somewhere for at most $200", spec, picks: theirs.id, on: [search], facts: [limit], family: family)
+        let fired = ran.report.first { $0.contains("outline: the handlers fired") } ?? ""
+        let sources = ["by person", "by code", "by localLayer"].flatMap { source in Array(repeating: source, count: fired.components(separatedBy: source).count - 1) }
+        #expect(ran.asked == asks && sources == by, "\(fired)\n\(ran.report.joined(separator: "\n"))")
     }
 }
