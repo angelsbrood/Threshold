@@ -18,7 +18,7 @@ struct SentPageTests {
         var calls: [String] = []
         /// What was sent, each time its form went.
         var sent: [[String]] = []
-        var remembers = false
+        var remembers = false, leaves = false
         private var navigated = false
         private var kept: [PageElement]?
         private let item: [PageElement]
@@ -56,10 +56,10 @@ struct SentPageTests {
             }
         }
         /// As a browser sends a form: not while a required choice of its own is open. A form with
-        /// nothing to choose does its work on the page.
+        /// nothing to choose does its work on the page, or goes on to another with `leaves`.
         private func send(_ form: Int) {
             let options = page.elements.filter { $0.kind == .option && $0.structure.form == form }
-            guard !options.isEmpty else { return }
+            guard !options.isEmpty else { return leaves ? go("/basket") : () }
             let chosen = options.filter { $0.value == .selected(true) }
             guard Set(chosen.map(\.structure.group)) == Set(options.map(\.structure.group)) else { return }
             sent.append(chosen.map(\.text))
@@ -149,6 +149,18 @@ struct SentPageTests {
         #expect(shop.sent.count == 1)
     }
 
+    @Test("The page's other form takes nothing Threshold chose with it: the choices are put back, and go once")
+    func theOtherFormWent() async throws {
+        let shop = Shop(Self.item()), asked = Asked(), screen = try Self.screen(shop, asked)
+        shop.leaves = true
+        try await Self.click("Confirm", screen)
+        #expect(shop.page.path == "/basket" && shop.sent.isEmpty)
+        try await Self.click("Next", screen)
+        #expect(Self.marks(screen) == ["Sabran", "2"] && screen.handlers?.madeAgain == 2 && screen.handlers?.sentAlready == 0)
+        try await Self.click("Continue", screen)
+        #expect(shop.sent == [["Sabran", "2"]] && asked.count == 2)
+    }
+
     @Test("A page that still shows what was chosen after its form went, and a form that only asks (a GET), can go again")
     func canGoAgain() async throws {
         for (remembers, asks) in [(true, false), (false, true)] {
@@ -208,7 +220,7 @@ struct SentPageTests {
         #expect(screen.read?.elements[0].handled == .filledByThreshold && screen.handlers?.madeAgain == 0)
     }
 
-    @Test("Another number isn't the amount: it's put back, and the focus goes back to the agent's box", arguments: ["", "3", "12,500", "-1250.00", "125"])
+    @Test("Another number isn't the amount: it's put back, and the focus goes back to the agent's box", arguments: ["", "3", "12,500", "12,50", "-1250.00", "125"])
     func anotherNumber(shown: String) async throws {
         let site = Amounts { $0 }, screen = try Self.screen(site)
         try await Self.click("Reference", screen)
