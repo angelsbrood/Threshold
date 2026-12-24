@@ -5,7 +5,7 @@
       "comment" : "A card's line: the Mac checked every option on a page of the site against what the person asked for, and none fits."
     },
     "“%@”" : {
-      "comment" : "A note the task used, in its own words.\nThe task's words, quoted."
+      "comment" : "A finished task's line in the list, under the word Done: the site's own words for what was done, such as its button's.\nA note the task used, in its own words.\nThe task's words, quoted."
     },
     "%@ (%@)" : {
       "comment" : "An agent's block's title: its role and its engine, such as Researcher (Claude).",
@@ -25,6 +25,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ (%2$@) worked for %3$@."
+          }
+        }
+      }
+    },
+    "“%@” at %@" : {
+      "comment" : "A finished task's line in the list, under the word Done, such as “Place order” at Harbor & Pine. The first variable is the site's own words for what was done, such as its button's; the second its name or address.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” at %2$@"
           }
         }
       }
@@ -298,7 +309,7 @@
       "comment" : "A vault entry's badge: it is marked to ask before it's used."
     },
     "At %@" : {
-      "comment" : "The release sheet, read aloud, under its title or its ending: the site asking, which gives no name of its own there. The variable is its address."
+      "comment" : "A finished task's line in the list, under the word Done, where the site names no act. The variable is the site's name or address.\nThe release sheet, read aloud, under its title or its ending: the site asking, which gives no name of its own there. The variable is its address."
     },
     "at least %@" : {
       "comment" : "A decided value on the release sheet: no less than this, such as at least 2."

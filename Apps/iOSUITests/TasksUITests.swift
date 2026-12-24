@@ -424,15 +424,26 @@ final class TasksUITests: XCTestCase {
 
         app = launch(.linked, fresh: true, extra: household)
         send("Message Ash that I'm running late", in: app)
-        XCTAssert(wait(for: card("running late", in: app), toSay: "Done at talk.threshold.test"))
+        let done = card("running late", in: app)
+        XCTAssert(wait(for: done, toSay: "At talk.threshold.test"))
+        XCTAssertEqual(done.label.components(separatedBy: "Done").count, 2, "Done is said once: \(done.label)")
+        done.tap()
+        XCTAssert(wait(until: app.staticTexts["detail.worded.0"].firstMatch.exists))
+        XCTAssertEqual(app.staticTexts["detail.worded.0"].firstMatch.label, "Done at talk.threshold.test")
     }
 
     /// A finished card's title is the app's own too: it quotes the site's words for the act, and so
-    /// says no more was done than they do, and names no act for what a task only found out.
+    /// says no more was done than they do, and names no act for what a task only found out. In the
+    /// list, under the word Done, its line doesn't say it again.
     func testAFinishedCardsTitleQuotesTheSite() {
         var app = launch(.linked, fresh: true, extra: household, environment: checkout(at: "http://returns.threshold.test", site: "Lantern & Weft Returns", action: "Submit!"))
         send("Send the desk back, ordered", in: app)
-        XCTAssert(wait(for: card("the desk", in: app), toSay: "Done: “Submit” at Lantern & Weft Returns"))
+        let desk = card("the desk", in: app)
+        XCTAssert(wait(for: desk, toSay: "“Submit” at Lantern & Weft Returns"))
+        XCTAssertEqual(desk.label.components(separatedBy: "Done").count, 2, "Done is said once: \(desk.label)")
+        desk.tap()
+        XCTAssert(wait(until: app.staticTexts["detail.worded.0"].firstMatch.exists))
+        XCTAssertEqual(app.staticTexts["detail.worded.0"].firstMatch.label, "Done: “Submit” at Lantern & Weft Returns")
         app.terminate()
 
         app = launch(.linked, fresh: true, extra: household)

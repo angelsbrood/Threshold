@@ -93,6 +93,21 @@ final class PhoneWording {
         }
     }
 
+    /// A finished card's line in the list, under its state: `wording`'s title, less the Done the state
+    /// has just said where the task ended with a commitment. Nil where that leaves nothing to say.
+    nonisolated static func line(_ request: WordingRequest, _ wording: Wording) -> String? {
+        guard request.moment == .done else { return wording.title }
+        return switch (request.act, request.siteApart) {
+        case (let act?, let site?):
+            String(localized: "“\(act)” at \(site)", comment: "A finished task's line in the list, under the word Done, such as “Place order” at Harbor & Pine. The first variable is the site's own words for what was done, such as its button's; the second its name or address.")
+        case (let act?, nil):
+            String(localized: "“\(act)”", comment: "A finished task's line in the list, under the word Done: the site's own words for what was done, such as its button's.")
+        case (nil, let site?):
+            String(localized: "At \(site)", comment: "A finished task's line in the list, under the word Done, where the site names no act. The variable is the site's name or address.")
+        case (nil, nil): nil
+        }
+    }
+
     /// What's shown when no written text passes: the facts' "label: value" lines under the
     /// app's title.
     nonisolated static func fallback(_ request: WordingRequest) -> Wording {

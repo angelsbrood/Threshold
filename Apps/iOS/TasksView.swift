@@ -400,8 +400,8 @@ struct CardRow: View {
     private var words: CardWords? { entry.card.flatMap(CardWords.init) }
 
     /// The line under the phase: what it came to, or why it stopped, in the phone's words. What
-    /// it came to is the card's words' title (milestone 9, C2), checked with its lines; a check of
-    /// Threshold's that failed afterwards is said in its place.
+    /// it came to is the card's words' title (milestone 9, C2), checked with its lines, less a Done
+    /// the phase says already; a check of Threshold's that failed afterwards is said in its place.
     @ViewBuilder private var line: some View {
         if let card = entry.card {
             switch card.state {
@@ -409,8 +409,8 @@ struct CardRow: View {
                 if card.reason == .checkFailed, let line = link.line(of: card) {
                     Text(line)
                 } else if let words {
-                    if let wording = link.wording.words(words.key, words.request) {
-                        AddressText(verbatim: wording.title, addresses: CardDetail.addresses(card.footprint))
+                    if let wording = link.wording.words(words.key, words.request), let line = PhoneWording.line(words.request, wording) {
+                        AddressText(verbatim: line, addresses: CardDetail.addresses(card.footprint))
                     }
                 } else if let line = link.line(of: card) {
                     Text(line)
