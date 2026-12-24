@@ -169,7 +169,8 @@ struct GroundingTests {
         for (type, relation, value, ask) in not { #expect(Self.kept(Self.fact(type, value, relation), ask: ask) == nil, "\(value) in \(ask)") }
         // A part of the day that lasts for hours says no time, not even its first.
         for part in ["in the morning", "in the afternoon", "in the evening", "at night"] {
-            #expect(!(0..<24 * 60).contains { Grounding.time(($0 / 60, $0 % 60), in: part) }, "\(part)")
+            let said = Said(part, today: Self.today, calendar: Grounding.calendar)
+            #expect(!(0..<24 * 60).contains { Grounding.time(($0 / 60, $0 % 60), in: said) }, "\(part)")
         }
     }
 

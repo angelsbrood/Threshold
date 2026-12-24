@@ -176,6 +176,13 @@ struct WrongPageTests {
         Plant(name: "at 2pm, in the site's city", ask: "Book the tour at the Fennick Museum in London on Friday 8 January, at 2pm",
               written: [fact("Day", .equal, .date, "2027-01-08"), fact("Time", .equal, .clock, "14:00")], about: ["Day": "When", "Time": "When"], zone: newYork,
               pages: [Page(held: [("When", time("2027-01-08 19:00"))], right: false), Page(held: [("When", time("2027-01-08 14:00"))], right: true)]),
+        // A day that the words beside its name move.
+        Plant(name: "a week on Saturday, written as this Saturday", ask: "Book the hall, our party is a week on Saturday",
+              written: [fact("Day", .equal, .date, "2026-12-26")], about: ["Day": "When"],
+              pages: [Page(held: [("When", time("2026-12-26 10:00"))], right: false)]),
+        Plant(name: "a week on Saturday", ask: "Book the hall, our party is a week on Saturday",
+              written: [fact("Day", .equal, .date, "2027-01-02")], about: ["Day": "When"],
+              pages: [Page(held: [("When", time("2027-01-02 10:00"))], right: true), Page(held: [("When", time("2026-12-26 10:00"))], right: false)]),
     ]
 
     /// Pairs each decided label with the held one the plant says it's about, but for `missed`, which

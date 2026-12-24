@@ -39,6 +39,14 @@ public enum Grounding {
     public static func ground(_ facts: [WrittenFact], ask: String, notes: [String], today: Date,
                               calendar: Calendar = Grounding.calendar) -> (kept: [Kept], dropped: [Dropped]) {
         var kept: [Kept] = [], dropped: [Dropped] = []
+        let said = Said(ask, today: today, calendar: calendar), noted = notes.map { Said($0, today: today, calendar: calendar) }
+        /// The text a value is found in: the stated source first, then the ask and every note.
+        func place(_ fact: WrittenFact) -> Int?? {
+            var order: [Int?] = []
+            if let stated = Self.note(fact.source), notes.indices.contains(stated) { order.append(stated) }
+            order += [nil] + notes.indices.map { Optional($0) }
+            return order.first { grounded(fact, in: $0.map { noted[$0] } ?? said, label: fact.label) }
+        }
         for fact in facts {
             guard let value = read(fact) else {
                 dropped.append(Dropped(fact: fact, why: .unread))
@@ -46,14 +54,11 @@ public enum Grounding {
             }
             var read = fact
             read.value = value
-            // The stated source first, then the ask and every note: where it's found is kept.
-            var order: [Int?] = []
-            if let stated = Self.note(fact.source), notes.indices.contains(stated) { order.append(stated) }
-            order += [nil] + notes.indices.map { Optional($0) }
-            if let found = order.first(where: { index in grounded(read, in: index.map { notes[$0] } ?? ask, label: fact.label, today: today, calendar: calendar) }) {
-                read = byWeekday(read, in: found.map { notes[$0] } ?? ask, today: today, calendar: calendar)
+            // Where it's found is kept.
+            if let found = place(read) {
+                read = byWeekday(read, in: found.map { noted[$0] } ?? said)
                 // "This week" is any day of it, however it was written: the person set no ends.
-                if read.type == .window, isNamed(read.value, in: found.map { notes[$0] } ?? ask, today: today, calendar: calendar) { read.relation = .within }
+                if read.type == .window, isNamed(read.value, in: found.map { noted[$0] } ?? said) { read.relation = .within }
                 read.source = found.map { "note \($0 + 1)" } ?? "ask"
                 kept.append(Kept(fact: read, note: found))
             } else {
@@ -66,21 +71,20 @@ public enum Grounding {
     /// An exclusion written as dates that `text` says only by their weekday's names, as those names
     /// (`weekdays` reads them in the ask's window): the writer picks one Monday for "not Monday", and
     /// the person ruled out them all. One said as a date itself, "not Monday the 14th", stays that day.
-    static func byWeekday(_ fact: WrittenFact, in text: String, today: Date, calendar: Calendar) -> WrittenFact {
+    static func byWeekday(_ fact: WrittenFact, in said: Said) -> WrittenFact {
         guard fact.type == .date, fact.relation == .noneOf else { return fact }
         let format = DateFormatter()
-        format.calendar = calendar
+        format.calendar = said.calendar
         format.locale = Locale(identifier: "en_US")
-        let haystack = folded(text)
         let names = fact.value.components(separatedBy: " | ").map { value -> String? in
-            guard let parts = date(value), let day = calendar.date(from: parts), !dated(parts, in: haystack, today: today, calendar: calendar) else { return nil }
-            let weekday = calendar.component(.weekday, from: day) - 1
-            return hasName(format.weekdaySymbols[weekday], in: haystack) ? format.weekdaySymbols[weekday] : nil
+            guard let parts = date(value), let day = said.calendar.date(from: parts), !dated(parts, in: said) else { return nil }
+            let weekday = said.calendar.component(.weekday, from: day) - 1
+            return hasName(format.weekdaySymbols[weekday], in: said.rest) ? format.weekdaySymbols[weekday] : nil
         }
         guard names.allSatisfy({ $0 != nil }) else { return fact }
-        var said = fact
-        (said.type, said.value) = (.text, names.compactMap(\.self).joined(separator: " | "))
-        return said
+        var named = fact
+        (named.type, named.value) = (.text, names.compactMap(\.self).joined(separator: " | "))
+        return named
     }
 
     /// A day of the week the ask names, written as text, typed as a date (milestone 9, B4; the
@@ -334,10 +338,14 @@ public enum Grounding {
 
     /// Whether `fact`'s canonical value is in `text`.
     public static func grounded(_ fact: WrittenFact, in text: String, label: String, today: Date, calendar: Calendar = Grounding.calendar) -> Bool {
+        grounded(fact, in: Said(text, today: today, calendar: calendar), label: label)
+    }
+
+    static func grounded(_ fact: WrittenFact, in said: Said, label: String) -> Bool {
         let values = [.oneOf, .noneOf].contains(fact.relation) ? fact.value.components(separatedBy: " | ") : [fact.value]
         return values.allSatisfy { value in
-            (found(fact.type, value, in: text, label: label, today: today, calendar: calendar) && !otherYear(fact, value, in: text, today: today, calendar: calendar))
-                || (fact.type == .clock && clock(value).map { partOfDay($0, fact.relation, in: folded(text)) || besideATime($0, fact.relation, in: folded(text)) } == true)
+            (found(fact.type, value, in: said, label: label) && !otherYear(fact, value, in: said))
+                || (fact.type == .clock && clock(value).map { partOfDay($0, fact.relation, in: said.folded) || besideATime($0, fact.relation, in: said) } == true)
         }
     }
 
@@ -345,10 +353,11 @@ public enum Grounding {
     /// being written: they mean the next such day from today, today counting, or the last one where
     /// that's nearer. "From 3 January", written as last January's, would let every day through. A day
     /// that must be the site's own needs no such reading: in another year it meets nothing.
-    static func otherYear(_ fact: WrittenFact, _ value: String, in text: String, today: Date, calendar: Calendar) -> Bool {
+    static func otherYear(_ fact: WrittenFact, _ value: String, in said: Said) -> Bool {
+        let calendar = said.calendar
         guard fact.type == .date, [.atMost, .atLeast, .noneOf].contains(fact.relation), let parts = date(value), let day = calendar.date(from: parts),
-              let year = parts.year, !has("\(year)", in: folded(text)), !has(value, in: text) else { return false }
-        let start = calendar.startOfDay(for: today), named = DateComponents(month: parts.month, day: parts.day)
+              let year = parts.year, !has("\(year)", in: said.folded), !has(value, in: said.folded) else { return false }
+        let start = calendar.startOfDay(for: said.today), named = DateComponents(month: parts.month, day: parts.day)
         if day == start { return false }
         guard let next = calendar.nextDate(after: start, matching: named, matchingPolicy: .strict),
               let last = calendar.nextDate(after: start, matching: named, matchingPolicy: .strict, direction: .backward) else { return false }
@@ -357,10 +366,10 @@ public enum Grounding {
 
     /// A clock-time limit a minute inside a time the words say, found by that time: "before 10" as at most
     /// 09:59, "before noon" as at most 11:59, "after 10" as at least 10:01.
-    static func besideATime(_ clock: (hour: Int, minute: Int), _ relation: WrittenFact.Relation, in text: String) -> Bool {
+    static func besideATime(_ clock: (hour: Int, minute: Int), _ relation: WrittenFact.Relation, in said: Said) -> Bool {
         guard relation == .atMost || relation == .atLeast else { return false }
         let minute = clock.hour * 60 + clock.minute + (relation == .atMost ? 1 : -1)
-        return (0..<24 * 60).contains(minute) && time((minute / 60, minute % 60), in: text)
+        return (0..<24 * 60).contains(minute) && time((minute / 60, minute % 60), in: said)
     }
 
     /// A clock-time limit at the edge of a part of the day, found by that part's name in the
@@ -393,45 +402,46 @@ public enum Grounding {
         return (0..<24 * 60).map { Grounding.words(format.string(from: Date(timeIntervalSince1970: TimeInterval($0 * 60)))).last ?? "" }
     }()
 
-    static func found(_ type: WrittenFact.ValueType, _ value: String, in text: String, label: String, today: Date, calendar: Calendar) -> Bool {
-        let haystack = Self.folded(text)
+    /// A day that the words beside it move is found whole (`Said`), and every other value in what's left.
+    static func found(_ type: WrittenFact.ValueType, _ value: String, in said: Said, label: String) -> Bool {
+        let haystack = said.folded
         switch type {
         case .text, .party, .reference, .option:
             // Each word as written, or as one or many of it ("hoodie" in "three grey hoodies").
-            let said = Set(words(text))
-            return words(value).allSatisfy { has($0, in: haystack) || !said.isDisjoint(with: oneOrMany($0)) }
+            let words = Set(words(haystack))
+            return Self.words(value).allSatisfy { has($0, in: haystack) || !words.isDisjoint(with: oneOrMany($0)) }
         case .count:
-            return Int(value).map { integer($0, in: haystack) } ?? false
+            return Int(value).map { integer($0, in: said.rest) } ?? false
         case .number:
-            return number(value).map { amount($0, in: haystack) } ?? false
+            return number(value).map { amount($0, in: said.rest) } ?? false
         case .quantity:
             let parts = value.split(separator: " ", maxSplits: 1)
             guard parts.count == 2, let amount = number(String(parts[0])) else { return false }
             // The unit as written, or one and many of it ("a three-month break" for "3 months").
             let written = Self.folded(String(parts[1]))
             let units = [written, written.hasSuffix("s") ? String(written.dropLast()) : written + "s"]
-            return Self.amount(amount, in: haystack) && units.contains { unit in
+            return Self.amount(amount, in: said.rest) && units.contains { unit in
                 haystack.range(of: #"(?<![\p{L}])"# + NSRegularExpression.escapedPattern(for: unit) + #"(?![\p{L}])"#, options: .regularExpression) != nil
             }
         case .money:
             let parts = value.split(separator: " ").map(String.init)
             guard parts.count == 2, let sum = number(parts[0]) else { return false }
-            return amount(sum, in: haystack) && !otherSign(sum, currency: parts[1], in: haystack)
+            return amount(sum, in: said.rest) && !otherSign(sum, currency: parts[1], in: said.rest)
         case .date:
-            return date(value).map { day($0, in: haystack, today: today, calendar: calendar) } ?? false
+            return date(value).map { day($0, in: said) } ?? false
         case .clock:
-            return clock(value).map { time($0, in: haystack) } ?? false
+            return clock(value).map { time($0, in: said) } ?? false
         case .window:
-            if isNamed(value, in: text, today: today, calendar: calendar) { return true }
+            if isNamed(value, in: said) { return true }
             return value.components(separatedBy: " to ").allSatisfy { end in
                 let parts = end.split(separator: " ").map(String.init)
-                return parts.count == 2 ? found(.date, parts[0], in: text, label: label, today: today, calendar: calendar) && found(.clock, parts[1], in: text, label: label, today: today, calendar: calendar)
-                    : found(parts[0].contains(":") ? .clock : .date, parts[0], in: text, label: label, today: today, calendar: calendar)
+                return parts.count == 2 ? found(.date, parts[0], in: said, label: label) && found(.clock, parts[1], in: said, label: label)
+                    : found(parts[0].contains(":") ? .clock : .date, parts[0], in: said, label: label)
             }
         case .duration:
             guard let minutes = Int(value) else { return false }
-            return integer(minutes, in: haystack) || (minutes % 60 == 0 && integer(minutes / 60, in: haystack))
-                || (minutes % 30 == 0 && amount(Decimal(minutes) / 60, in: haystack))
+            return integer(minutes, in: said.rest) || (minutes % 60 == 0 && integer(minutes / 60, in: said.rest))
+                || (minutes % 30 == 0 && amount(Decimal(minutes) / 60, in: said.rest))
         case .yesNo:
             // A yes or no has no words of its own: what it's about is found by the label's.
             return words(label).contains { $0.count >= 3 && has($0, in: haystack) }
@@ -557,7 +567,8 @@ public enum Grounding {
 
     /// A clock time: "13:30", "1:30", "1.30" for one with minutes; for one on the hour, its hour
     /// on either clock as digits ("13", "1", "1pm", "13:00") or in words ("one"); by its name (`called`).
-    static func time(_ clock: (hour: Int, minute: Int), in text: String) -> Bool {
+    static func time(_ clock: (hour: Int, minute: Int), in said: Said) -> Bool {
+        let text = said.rest
         if let name = called(clock.hour * 60 + clock.minute), has(name, in: text) { return true }
         let twelve = clock.hour % 12 == 0 ? 12 : clock.hour % 12
         let hours = Set([clock.hour, twelve])
@@ -576,10 +587,9 @@ public enum Grounding {
         }
     }
 
-    /// Whether `text` says a window by its name alone (`named(window:)`).
-    static func isNamed(_ window: String, in text: String, today: Date, calendar: Calendar) -> Bool {
-        let haystack = folded(text)
-        return named(window: window, today: today, calendar: calendar).contains { has($0, in: haystack) }
+    /// Whether the text says a window by its name alone (`named(window:)`).
+    static func isNamed(_ window: String, in said: Said) -> Bool {
+        named(window: window, today: said.today, calendar: said.calendar).contains { has($0, in: said.folded) }
     }
 
     /// What a window of whole days is called from `today`, in the formatter's own words: "this
@@ -628,23 +638,23 @@ public enum Grounding {
 
     /// A date: as the text says that day itself (`dated`), or by its weekday within the past week or
     /// the next fortnight (a day already gone is the past week's: "Monday's sailing was cancelled", P4).
-    static func day(_ components: DateComponents, in text: String, today: Date, calendar: Calendar) -> Bool {
+    static func day(_ components: DateComponents, in said: Said) -> Bool {
+        let calendar = said.calendar
         guard let date = calendar.date(from: components) else { return false }
-        if dated(components, in: text, today: today, calendar: calendar) { return true }
+        if dated(components, in: said) { return true }
         let format = DateFormatter()
         format.calendar = calendar
         format.locale = Locale(identifier: "en_US")
         let weekday = calendar.component(.weekday, from: date) - 1
-        return (-6...13).contains(ahead(date, of: today, calendar: calendar))
-            && hasName(format.weekdaySymbols[weekday], in: text)
+        return (-6...13).contains(ahead(date, of: said.today, calendar: calendar))
+            && hasName(format.weekdaySymbols[weekday], in: said.rest)
     }
 
     /// Whether `text` has a month's or a weekday's name, whole or cut short to three letters or more
     /// ("Sept", "Tues").
-    static func hasName(_ name: String, in text: String) -> Bool {
-        let name = folded(name)
-        return words(text).contains { $0 == name || ($0.count >= 3 && name.hasPrefix($0)) }
-    }
+    static func hasName(_ name: String, in text: String) -> Bool { words(text).contains { isName($0, of: name) } }
+
+    static func isName(_ word: String, of name: String) -> Bool { word == folded(name) || (word.count >= 3 && folded(name).hasPrefix(word)) }
 
     /// A day in digits that reads one way only: "24/12", "12/24", "24/12/2026"; "5/9" could be two days.
     static func slashed(_ components: DateComponents, in text: String) -> Bool {
@@ -659,12 +669,16 @@ public enum Grounding {
         calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: date)).day ?? -1
     }
 
-    /// A date said as that one day: written as itself, by what a day beside today is called
+    /// A date said as that one day: as the words beside a day's name move it ("a week on Saturday"),
+    /// written as itself, by what a day beside today is called
     /// (`named(dayAhead:)`), or by its day of the month with its month's name or as an ordinal.
-    static func dated(_ components: DateComponents, in text: String, today: Date, calendar: Calendar) -> Bool {
+    static func dated(_ components: DateComponents, in said: Said) -> Bool {
+        let calendar = said.calendar
         guard let date = calendar.date(from: components), let day = components.day, let month = components.month else { return false }
+        if said.days.contains(date) { return true }
+        let text = said.rest
         if has(String(format: "%04d-%02d-%02d", components.year ?? 0, month, day), in: text) { return true }
-        if named(dayAhead: ahead(date, of: today, calendar: calendar)).contains(where: { has($0, in: text) }) { return true }
+        if named(dayAhead: ahead(date, of: said.today, calendar: calendar)).contains(where: { has($0, in: text) }) { return true }
         let format = DateFormatter(), ordinal = NumberFormatter()
         format.calendar = calendar
         (format.locale, ordinal.locale) = (Locale(identifier: "en_US"), Locale(identifier: "en_US"))
