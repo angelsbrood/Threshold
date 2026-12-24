@@ -605,7 +605,7 @@ final class FakeBrowser {
         }
         let request = Data((lines.joined(separator: "\r\n") + "\r\n\r\n").utf8) + payload
         let egress = egress
-        let raw = try await Task.detached { try SocksWire.exchange(egress, host: host, port: port, request: request) }.value
+        let raw = try await SocksWire.answer(egress, host: host, port: port, request: request)
         let response = try HTTPResponseData(raw)
         for (name, value) in response.headers where name.lowercased() == "set-cookie" {
             let pair = value.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
@@ -661,6 +661,17 @@ struct HTTPResponseData: Sendable {
 /// The guest's side of the egress proxy: SOCKS5 CONNECT by name over one end of a socket pair,
 /// the proxy serving the other, then one HTTP exchange.
 enum SocksWire {
+    /// One exchange, on a thread of its own: it blocks until the answer is whole. The mock sites
+    /// answer on Swift's own few threads, one a core, so as many exchanges waiting on those would
+    /// leave none to answer them.
+    static func answer(_ egress: EgressProxy, host: String, port: UInt16, request: Data) async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            Thread.detachNewThread {
+                continuation.resume(with: Result { try exchange(egress, host: host, port: port, request: request) })
+            }
+        }
+    }
+
     static func exchange(_ egress: EgressProxy, host: String, port: UInt16, request: Data) throws -> Data {
         var pair: [Int32] = [-1, -1]
         guard socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0 else { throw FakeRoomError("socketpair failed: \(errno)") }
@@ -669,7 +680,8 @@ enum SocksWire {
         defer { Darwin.close(socket) }
         var on: Int32 = 1
         setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-        var timeout = timeval(tv_sec: 15, tv_usec: 0)
+        // A minute: every suite at once can keep a site from answering for longer than its page takes.
+        var timeout = timeval(tv_sec: 60, tv_usec: 0)
         setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
 
         try send(socket, [5, 1, 0])
