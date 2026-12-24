@@ -130,13 +130,14 @@ public struct Rendering: Sendable {
         return Self.unique([(from..<max(from, to)).formatted(interval), "\(from.formatted(start.withWeekday)) to \(endShown)"])
     }
 
-    /// "1 hour, 30 minutes", "1 hr, 30 min", and "90 minutes".
+    /// "1 hour, 30 minutes", "1 hr, 30 min", and "90 minutes"; its seconds too when it has any:
+    /// "45 seconds".
     public func duration(seconds: Int) -> [String] {
         var calendar = locale.calendar
         calendar.locale = locale
         let formatter = DateComponentsFormatter()
         formatter.calendar = calendar
-        formatter.allowedUnits = [.day, .hour, .minute]
+        formatter.allowedUnits = seconds % 60 == 0 ? [.day, .hour, .minute] : [.day, .hour, .minute, .second]
         var forms: [String?] = []
         for style in [DateComponentsFormatter.UnitsStyle.full, .short] {
             formatter.unitsStyle = style
