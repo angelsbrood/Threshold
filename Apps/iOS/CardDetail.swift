@@ -123,7 +123,12 @@ struct CardDetail: View {
                 case "answered": lines.append(LocalizedStringResource("You chose \(label).", comment: "A task's detail: the person chose the profile. The variable is its label."))
                 case "drawn": lines.append(LocalizedStringResource("Threshold chose \(label) from your notes.",
                                                                    comment: "A task's detail: the draw chose the profile. The variable is its label."))
-                default: lines.append(LocalizedStringResource("It used \(label).", comment: "A task's detail: the profile used. The variable is its label."))
+                default:
+                    // No one chose it: it only names whose details a site gets, and chooses nothing
+                    // else, so with none sent, nothing used it.
+                    if footprint?.committed.contains(where: { !$0.fields.isEmpty }) == true {
+                        lines.append(LocalizedStringResource("It used \(label).", comment: "A task's detail: the profile used. The variable is its label."))
+                    }
                 }
             }
             if draw.followedTheAsk {

@@ -131,9 +131,9 @@ final class TasksUITests: XCTestCase {
 
     func testEveryTaskReadsTheContextAndItsCardShowsTheDraw() {
         let app = launch(.linked, fresh: true, extra: household)
-        send("Buy a 26 cm cast iron pan", in: app)
+        send("Buy a 26 cm cast iron pan, ordered", in: app)
         let card = card("cast iron pan", in: app)
-        XCTAssert(wait(for: card, toSay: "Done", "reference 1000"), "\(card.label)")
+        XCTAssert(wait(for: card, toSay: "Done"), "\(card.label)")
         XCTAssert(detail(of: card, in: app, says: "Your Mac read your notes and used none.", "It used Home.",
                          "It read 13 notes to understand the task, and used 0."), "nothing drawn, and the default profile")
     }
@@ -277,7 +277,7 @@ final class TasksUITests: XCTestCase {
         XCTAssert(wait(for: lamp, toSay: "Done"), "and the task went on")
         XCTAssert(detail(of: lamp, in: app, says: "You chose Studio.", "It went on without a detail your vault doesn't have."))
 
-        send("Buy wool socks, missing", in: app)
+        send("Buy wool socks, missing, ordered", in: app)
         line = app.staticTexts["Your notes don't have a detail this task needs."]
         let goOn = app.buttons["question.goOn"]
         XCTAssert(goOn.waitForExistence(timeout: 8) && goOn.isHittable && line.exists, "Go On is in front, under the line")
@@ -285,7 +285,7 @@ final class TasksUITests: XCTestCase {
         goOn.tap()
         XCTAssert(wait(until: !goOn.isHittable), "one tap answered it, and the sheet went")
         let socks = card("wool socks", in: app)
-        XCTAssert(wait(for: socks, toSay: "Done", "reference 1000"), "the task went on")
+        XCTAssert(wait(for: socks, toSay: "Done"), "the task went on")
         XCTAssert(detail(of: socks, in: app, says: "It used Home.", "It went on without a detail your vault doesn't have."))
     }
 
@@ -297,7 +297,7 @@ final class TasksUITests: XCTestCase {
         let kettle = card("kettle", in: app)
         XCTAssert(wait(for: kettle, toSay: "Done"))
         XCTAssert(detail(of: kettle, in: app, says: "Threshold followed the task."), "the conflict's detail")
-        send("Buy a mug", in: app)
+        send("Buy a mug, ordered", in: app)
         let mug = card("mug", in: app)
         XCTAssert(wait(for: mug, toSay: "Done"))
         XCTAssert(detail(of: mug, in: app, says: "It used Home.", absent: "Threshold followed the task."), "the control: no conflict, no line")
@@ -345,6 +345,23 @@ final class TasksUITests: XCTestCase {
         XCTAssert(app.buttons["release.dontSend"].waitForExistence(timeout: 8))
         app.buttons["release.dontSend"].tap()
         XCTAssert(wait(for: card("Send a message", in: app), toSay: "Stopped", mine))
+    }
+
+    /// With nobody choosing, the default profile only says whose details a site gets: a message asks
+    /// for none, so its card doesn't name one; an order's card does.
+    func testACardSaysWhoseDetailsOnlyWhenSomeWent() {
+        let app = launch(.linked, fresh: true, extra: household)
+        for (task, details) in [("Message Ash that I'm running late", false), ("Buy a rug, ordered", true)] {
+            send(task, in: app)
+            let card = card(String(task.prefix(9)), in: app)
+            XCTAssert(wait(for: card, toSay: "Done"), card.label)
+            card.tap()
+            XCTAssert(app.descendants(matching: .any)["detail.happened"].firstMatch.waitForExistence(timeout: 5))
+            let line = app.staticTexts["It used Home."]
+            XCTAssertEqual(details ? reveal(line, in: app) : line.waitForExistence(timeout: 2), details, task)
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssert(wait(until: card.isHittable))
+        }
     }
 
     // MARK: - Helpers
