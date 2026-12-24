@@ -3,7 +3,9 @@ import Testing
 @testable import Local
 
 /// Values that take several words to say are read whole and exactly, and their parts not at all
-/// (milestone 9, D). Today is Wednesday 9 December 2026.
+/// (milestone 9, D). Today is Wednesday 9 December 2026. One after the other: together
+/// they take every core for seconds, and a test that waits for a timeout beside them runs out of time.
+@Suite(.serialized)
 struct SaidTests {
     private static let today = Grounding.calendar.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 12))!
 
