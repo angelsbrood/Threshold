@@ -31,7 +31,9 @@ final class ChoicePrompt: Identifiable {
 /// never a model's words, grouped under the site they're on; or, for a choice nothing decided and
 /// no record types (the person's review, question 5), the page's question and options as the site
 /// writes them, plain text cut to a set length, under Threshold's fixed words. One tap
-/// sends the pick. Not Now, or swiping the sheet down, puts it off: the card then says it needs
+/// sends the pick. A choice of more options than the sheet holds comes in parts, those that fit what
+/// was decided first: a last row of its own says how many others there are, and brings them on. Not Now, or
+/// swiping the sheet down, puts it off: the card then says it needs
 /// an answer, and a tap opens it again. Stop This Task stops the task. A row that held one of
 /// the person's details never shows, and the footer counts it. While Threshold isn't in front,
 /// the task's words and the rows are hidden.
@@ -51,7 +53,7 @@ struct ChoiceSheet: View {
     init(prompt: ChoicePrompt, fullHeight: Bool) {
         self.prompt = prompt
         // More than three rows (a cinema's showtimes, C6, hold up to twelve): full height from the start.
-        self.detent = fullHeight || prompt.choice.options.count > 3 ? .large : Self.rows
+        self.detent = fullHeight || prompt.choice.options.count > 3 || prompt.choice.more > 0 ? .large : Self.rows
     }
 
     /// The sheet's height for its rows.
@@ -66,6 +68,7 @@ struct ChoiceSheet: View {
                     QuestionHeader(ended: prompt.isEnded, title: title, task: link.task(choice.task))
                 }
                 if !prompt.isEnded { options }
+                if !prompt.isEnded, choice.more > 0 { Section { others } }
                 if actionsInline {
                     Section { actions }
                         .listRowBackground(Color.clear)
@@ -116,6 +119,29 @@ struct ChoiceSheet: View {
     private func pick(_ option: ChoiceOption) {
         picked = option.id
         Task { await link.choose(prompt, option.id) }
+    }
+
+    /// The row under a part's options, in a group of its own, never among the site's words (track C,
+    /// 2026-12-23): how many others the choice has. A tap brings on the next part,
+    /// round to the first again, and picks nothing.
+    private var others: some View {
+        Button {
+            picked = LinkWire.ChoiceAsk.others
+            Task { await link.choose(prompt, LinkWire.ChoiceAsk.others) }
+        } label: {
+            HStack {
+                Text("Show ^[\(choice.more) Other Option](inflect: true)",
+                     comment: "The choice sheet's last row, when the choice has more options than the sheet holds: it shows the next of them. The variable is how many aren't shown here.")
+                Spacer(minLength: 8)
+                if picked == LinkWire.ChoiceAsk.others, prompt.stage == .sending {
+                    ProgressView()
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .disabled(busy)
+        .accessibilityIdentifier("choice.others")
     }
 
     /// The options, grouped by the site they're on, in the choice's order (milestone 9, C2: any

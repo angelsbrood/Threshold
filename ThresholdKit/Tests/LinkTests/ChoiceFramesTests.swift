@@ -139,6 +139,25 @@ struct ChoiceFramesTests {
         #expect(try FrameCodec.encode(answer).count - 4 <= Int(LinkWire.maxFrameLength))
     }
 
+    @Test("One part of a longer choice says how many others there are; only then does the answer name them, and no option may take their name (the planner, 2026-12-23)")
+    func oneOfSeveralParts() throws {
+        let others = LinkWire.ChoiceAsk.others
+        let part = LinkWire.ChoiceAsk(task: UUID(), options: Self.options, expires: Date(timeIntervalSinceReferenceDate: 800_000_000), more: 9)
+        #expect(try JSONDecoder().decode(LinkWire.ChoiceAsk.self, from: Data(Self.body(part).utf8)) == part && Self.body(part).contains(#""more":9"#))
+        #expect(part.admits(LinkWire.ChoiceAnswer(request: part.request, pick: others)))
+        #expect(part.admits(LinkWire.ChoiceAnswer(request: part.request, pick: Self.options[0].id)) && !part.admits(LinkWire.ChoiceAnswer(request: part.request, pick: "another")))
+        var whole = part
+        whole.more = 0
+        #expect(try !Self.body(whole).contains("more"), "with none the frame is as before")
+        #expect(!whole.admits(LinkWire.ChoiceAnswer(request: whole.request, pick: others)))
+        var posing = part
+        posing.options[1] = ChoiceOption(id: others, name: "Linen shirt", host: "shop.threshold.test")
+        // Fewer than none is never written, so it's planted in the frame's own text.
+        for bad in [try Self.body(part).replacing(#""more":9"#, with: #""more":-1"#), try Self.body(posing)] {
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(LinkWire.ChoiceAsk.self, from: Data(bad.utf8)) }
+        }
+    }
+
     @Test("A note's mark crosses by ids, only on an option shown, two at most; with none the frame is as before")
     func notesMarks() throws {
         typealias Mark = LinkWire.ChoiceAsk.NoteMark
@@ -348,8 +367,18 @@ struct ChoiceFramesTests {
         let ask = LinkWire.ChoiceAsk(task: UUID(), options: Self.options, expires: clock.now.addingTimeInterval(300))
         _ = await phone.receive(try raw(ask))
         #expect(await events() == .choice(ask))
+        await #expect(throws: PhoneDesk.DeskError.notOpen) { try await phone.choose(ask.request, pick: LinkWire.ChoiceAsk.others) }
         try await phone.choose(ask.request, pick: nil)
         #expect(wire.of(LinkWire.ChoiceAnswer.self) == [LinkWire.ChoiceAnswer(request: ask.request, pick: nil)])
+        // One part of a longer choice, a row of it stopped here: the others may be asked for.
+        var tripped = Self.options
+        tripped[0].detail = "to \(Self.written)"
+        let part = LinkWire.ChoiceAsk(task: UUID(), options: tripped, expires: clock.now.addingTimeInterval(300), more: 4)
+        _ = await phone.receive(try raw(part))
+        guard case .choice(let shown)? = await events() else { Issue.record("the part wasn't shown"); return }
+        #expect(shown.options.count == 2 && shown.more == 4)
+        try await phone.choose(part.request, pick: LinkWire.ChoiceAsk.others)
+        #expect(wire.of(LinkWire.ChoiceAnswer.self).last == LinkWire.ChoiceAnswer(request: part.request, pick: LinkWire.ChoiceAsk.others, dropped: 1))
 
         let everyRow = Self.options.map { option in
             var option = option

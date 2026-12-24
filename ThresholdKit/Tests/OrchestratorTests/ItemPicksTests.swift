@@ -97,7 +97,8 @@ struct ItemPicksTests {
         let (verdict, ids) = try await Self.check([same])
         #expect(verdict == .several(["plain-white-t-shirt", "plain-black-t-shirt"].compactMap(ids.firstIndex)))
         // One item left under the ceiling: the others are ruled out, and the pick still decides.
-        #expect(try await Self.check([Self.most("Price each", 1500)]).verdict == .narrowed([try #require(ids.firstIndex(of: "wool-socks"))]))
+        let socks = try #require(ids.firstIndex(of: "wool-socks"))
+        #expect(try await Self.check([Self.most("Price each", 1500)]).verdict == .narrowed([socks], fits: [socks]))
     }
 
     @Test("An ask for two lines: code marks neither item as the whole answer, whether both facts pair with the item or one does")
@@ -106,7 +107,7 @@ struct ItemPicksTests {
         #expect(Self.shop.rightItems.count == 2 && expected.count == 6)
         for decided in [expected, [Self.item("Grey hoodie"), Self.item("Wool socks", label: "Also")]] {
             let (verdict, ids) = try await Self.check(decided)
-            guard case .narrowed(let open) = verdict else { Issue.record("\(verdict)"); return }
+            guard case .narrowed(let open, _) = verdict else { Issue.record("\(verdict)"); return }
             #expect(Set(open).isSuperset(of: Self.shop.rightItems))
             for lone in ["grey-hoodie", "wool-socks"] { #expect(try await Self.check(decided, among: [lone]).verdict != .one(0), "\(lone) of \(ids.count)") }
         }
@@ -139,7 +140,7 @@ struct ItemPicksTests {
         #expect(try await Self.check([Self.most("Budget", 2000)], pairer: Weighs(weights: ["Total": 0.5, "Price each": 0.5])).verdict == .unchecked)
         // Control: a ceiling on each item's price rules the hoodie out.
         let (verdict, _) = try await Self.check(decided, pairer: Weighs(weights: ["Total": 0.1, "Price each": 0.9]))
-        guard case .narrowed(let open) = verdict else { Issue.record("\(verdict)"); return }
+        guard case .narrowed(let open, _) = verdict else { Issue.record("\(verdict)"); return }
         #expect(!open.contains(4) && !open.isEmpty)
     }
 }

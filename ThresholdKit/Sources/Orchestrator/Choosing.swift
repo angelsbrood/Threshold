@@ -169,6 +169,10 @@ public protocol Chooser: AnyObject {
     /// The same, with the options the person's own notes point to, by id (milestone 9, the question
     /// before the run). By default they're left out: a chooser with no vault can't show a note.
     func choose(_ options: [ChoiceOption], task: String, question: String, marks: [LinkWire.ChoiceAsk.NoteMark]) async throws -> ChoiceOption.ID?
+    /// One part of a choice with more options than one ask holds (milestone 9, C3): `more` others are
+    /// left out of `options`, and `LinkWire.ChoiceAsk.others` for a pick brings on the next part.
+    /// By default the part alone, for a chooser with no way to ask for the others.
+    func choose(_ options: [ChoiceOption], more: Int, task: String, question: String?) async throws -> ChoiceOption.ID?
     /// Options it didn't show, such as a row the link's tripwire stopped.
     var dropped: Int { get }
 }
@@ -180,6 +184,10 @@ extension Chooser {
 
     public func choose(_ options: [ChoiceOption], task: String, question: String, marks: [LinkWire.ChoiceAsk.NoteMark]) async throws -> ChoiceOption.ID? {
         try await choose(options, task: task, question: question)
+    }
+
+    public func choose(_ options: [ChoiceOption], more: Int, task: String, question: String?) async throws -> ChoiceOption.ID? {
+        if let question { try await choose(options, task: task, question: question) } else { try await choose(options, task: task) }
     }
 }
 
@@ -231,8 +239,12 @@ public final class LinkChooser: Chooser {
         try await ask(options, question: question, marks: marks)
     }
 
-    private func ask(_ options: [ChoiceOption], question: String?, marks: [LinkWire.ChoiceAsk.NoteMark] = []) async throws -> ChoiceOption.ID? {
-        let reply = try await run.choose(options, question: question, marks: marks)
+    public func choose(_ options: [ChoiceOption], more: Int, task: String, question: String?) async throws -> ChoiceOption.ID? {
+        try await ask(options, question: question, more: more)
+    }
+
+    private func ask(_ options: [ChoiceOption], question: String?, marks: [LinkWire.ChoiceAsk.NoteMark] = [], more: Int = 0) async throws -> ChoiceOption.ID? {
+        let reply = try await run.choose(options, question: question, marks: marks, more: more)
         asked = reply.ask
         dropped = reply.dropped
         if reply.pick != nil, split { await run.update(split: .buying) }

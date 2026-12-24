@@ -1083,6 +1083,9 @@
     "Settings" : {
       "comment" : "The settings screen's title, and the button that opens it."
     },
+    "Show ^[%lld Other Option](inflect: true)" : {
+      "comment" : "The choice sheet's last row, when the choice has more options than the sheet holds: it shows the next of them. The variable is how many aren't shown here."
+    },
     "Show All" : {
       "comment" : "Unfolds the brief the agent was told, on the task's detail."
     },

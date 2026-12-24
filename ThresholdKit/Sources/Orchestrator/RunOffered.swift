@@ -122,7 +122,7 @@ final class OfferedCheck {
         if case .one(let place) = verdict, let items, named != [items[place].id] {
             verdict = Self.verdict(outcomes, byMeaning: byMeaning, pairs: pairs.map { decided[$0.decided] }, proves: false)
         }
-        if case .narrowed(let open) = verdict { narrowed.append((open.count, facts.count)) }
+        if case .narrowed(let open, _) = verdict { narrowed.append((open.count, facts.count)) }
         if case .none = verdict { refusedAll = true }
         return verdict
     }
@@ -272,7 +272,7 @@ final class OfferedCheck {
             }
         }
         let open = outcomes.indices.filter { option in !pairs.indices.contains { ruledOut(option, $0) } }
-        if !open.isEmpty { return .narrowed(open) }
+        if !open.isEmpty { return .narrowed(open, fits: open.filter { option in outcomes[option].allSatisfy { $0 == .holds } }) }
         let ruled = pairs.indices.filter { pair in outcomes.indices.contains { ruledOut($0, pair) } }
         if let unmet = ruled.first(where: { pair in !outcomes.contains { $0[pair] == .holds } }) { return .none(Self.named(pairs[unmet])) }
         return .none(ruled.map { Self.named(pairs[$0]) }.joined(separator: " with "))

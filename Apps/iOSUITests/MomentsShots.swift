@@ -916,6 +916,32 @@ final class MomentsShots: XCTestCase {
         XCTAssert(reveal(cut, in: app, seconds: 30), "the long option cut, ending in an ellipsis")
     }
 
+    /// A choice of more options than the sheet holds (milestone 9, C3): twelve, then a row that says how
+    /// many others there are and brings them on, and from there back to the first.
+    func test99ChoiceParts() {
+        let app = launch(.linked)
+        send("Buy something for the garden and let me choose a kind", in: app)
+        XCTAssert(choice(in: app))
+        let first = options(in: app).firstMatch.label
+        shoot("99-choice-parts", app)
+        let others = app.buttons.matching(identifier: "choice.others").firstMatch
+        XCTAssert(reveal(others, in: app, seconds: 30), "a row for the others, under the twelve")
+        XCTAssert(others.label.contains("3") && others.label.hasSuffix("Options"), "it says how many: \(others.label)")
+        shoot("99-choice-parts-others", app)
+        // The audit can leave the row under the pinned bar, where it counts as hittable and a tap doesn't reach it.
+        app.swipeUp()
+        let bar = app.descendants(matching: .any).matching(identifier: "pinned.bar")
+        XCTAssert(wait(until: others.frame.maxY <= bar.allElementsBoundByIndex.map(\.frame.minY).min() ?? 0), "the row clear of the bar")
+        others.tap()
+        let back = app.buttons.matching(identifier: "choice.others").firstMatch
+        XCTAssert(wait(until: back.exists && back.label.contains("12")), "the others in their place, and a row for the twelve before them")
+        XCTAssert(options(in: app).count == 3 && options(in: app).firstMatch.label != first, "the last three")
+        shoot("99-choice-parts-second", app)
+        XCTAssert(reveal(back, in: app, seconds: 30))
+        back.tap()
+        XCTAssert(wait(until: options(in: app).firstMatch.exists && options(in: app).firstMatch.label == first), "round to the first again")
+    }
+
     /// Away from Threshold, in the app switcher, the options can't be read: the sheet is there, its
     /// rows are covered (milestone 9). In front they are read first, as the control. The largest
     /// text size shows no row unscrolled, so this one is for the others.

@@ -112,9 +112,10 @@ public actor LinkDesk {
         /// Not Now, or the choice's expiry. Each option's row is screened first: one the
         /// tripwire refuses is dropped and counted, and with none left nothing is asked. With a
         /// `question`, the options are the site's own words, shown as such (`ChoiceAsk.question`).
-        /// `marks` are the options the person's own notes point to, by id.
-        public func choose(_ options: [ChoiceOption], question: String? = nil, marks: [LinkWire.ChoiceAsk.NoteMark] = []) async throws -> ChoiceReply {
-            try await desk.choose(task: task.id, options, question: question, marks: marks)
+        /// `marks` are the options the person's own notes point to, by id; `more`, how many others the
+        /// choice has, where it's asked in parts.
+        public func choose(_ options: [ChoiceOption], question: String? = nil, marks: [LinkWire.ChoiceAsk.NoteMark] = [], more: Int = 0) async throws -> ChoiceReply {
+            try await desk.choose(task: task.id, options, question: question, marks: marks, more: more)
         }
 
         /// The sources the phone runs grants on, from its latest `Hello` (milestone 6).
@@ -586,9 +587,9 @@ public actor LinkDesk {
                               notice: .granting(frame)) { .grant($0, grant) }
     }
 
-    fileprivate func choose(task: UUID, _ options: [ChoiceOption], question: String?, marks: [LinkWire.ChoiceAsk.NoteMark]) async throws -> ChoiceReply {
+    fileprivate func choose(task: UUID, _ options: [ChoiceOption], question: String?, marks: [LinkWire.ChoiceAsk.NoteMark], more: Int) async throws -> ChoiceReply {
         let ask = tripwire.screened(LinkWire.ChoiceAsk(task: task, options: options, expires: Date().addingTimeInterval(window / .seconds(1)),
-                                                       question: question, marks: marks))
+                                                       question: question, marks: marks, more: more))
         guard !ask.options.isEmpty else { return ChoiceReply(ask: ask, pick: nil, dropped: ask.dropped) }
         do {
             let answer: LinkWire.ChoiceAnswer = try await open(ask, request: ask.request, task: task, expires: ask.expires, window: window, waits: true,

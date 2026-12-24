@@ -75,7 +75,7 @@ public enum ItemPicks {
         switch try await check.check(choice) {
         case .one(let place): (read.settled, read.item, read.verdict, places) = (.code, place, "one", [place])
         case .several(let holding): (read.verdict, places) = ("several", holding)
-        case .narrowed(let open): (read.verdict, places, narrowed) = ("narrowed", open, true)
+        case .narrowed(let open, _): (read.verdict, places, narrowed) = ("narrowed", open, true)
         case .none(let unmet): (read.settled, read.verdict, read.unmet, places) = (.none, "none", unmet, [])
         case .unchecked: break
         }

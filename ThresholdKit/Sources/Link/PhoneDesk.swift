@@ -340,7 +340,7 @@ public actor PhoneDesk {
     /// with the rows the phone's tripwire dropped. A pick the choice didn't show isn't sent.
     public func choose(_ request: UUID, pick: ChoiceOption.ID?) throws {
         guard case .choice(let ask, let droppedHere)? = requests[request] else { throw DeskError.notOpen }
-        guard pick.map({ pick in ask.options.contains { $0.id == pick } }) ?? true else { throw DeskError.notOpen }
+        guard pick.map(ask.offers) ?? true else { throw DeskError.notOpen }
         let frame = LinkWire.ChoiceAnswer(request: request, pick: pick, dropped: droppedHere)
         try tripwire.check(frame)
         let current = try answering(request)

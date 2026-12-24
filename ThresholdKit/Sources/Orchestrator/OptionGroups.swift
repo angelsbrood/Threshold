@@ -101,7 +101,7 @@ public enum OptionGroups {
             switch try await check.check(choice) {
             case .one(let place): (made.name, made.left) = ("one", [place])
             case .several(let holding): (made.name, made.left) = ("several", holding)
-            case .narrowed(let open): (made.name, made.left) = ("narrowed", open)
+            case .narrowed(let open, _): (made.name, made.left) = ("narrowed", open)
             case .none(let unmet): (made.name, made.left, made.unmet) = ("none", [], unmet)
             case .unchecked: break
             }

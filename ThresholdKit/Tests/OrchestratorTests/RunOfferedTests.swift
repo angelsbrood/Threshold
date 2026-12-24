@@ -228,7 +228,7 @@ struct RunOfferedTests {
         let rail = try Self.clinic("ardvane-coast-rail")
         let words = [DecidedFact("Form", .equal, [.text("pause my season ticket")], source: .ask)]
         let one = OfferedCheck(decided: words, pairer: Misreads(same: [0]), spec: rail.site, calendar: rail.calendar)
-        #expect(try await one.check(Self.forms(rail)) == .narrowed([0, 1]) && one.left == 1)
+        #expect(try await one.check(Self.forms(rail)) == .narrowed([0, 1], fits: [0]) && one.left == 1, "what fits is only shown first to the person who keeps the pick")
         // Mutation: the first form decided by its own name, which code compares: marked.
         let named = [DecidedFact("Form", .equal, [.option(rail.site.items[rail.site.items.startIndex].name)], source: .ask)]
         let proven = OfferedCheck(decided: named, pairer: Misreads(), spec: rail.site, calendar: rail.calendar)
@@ -327,7 +327,7 @@ struct RunOfferedTests {
         // the first: it holds by meaning, which code didn't prove, so the chooser picks among it alone.
         let notFirst = [DecidedFact("Where", .noneOf, [.party(items[0].name)], source: .ask)]
         let first = OfferedCheck(decided: notFirst, pairer: ScriptedPairer(), spec: clinics.site, calendar: clinics.calendar)
-        #expect(try await first.check(providers) == .narrowed([1]))
+        #expect(try await first.check(providers) == .narrowed([1], fits: [1]))
         #expect(first.outcomes.holds == 1 && first.outcomes.fails == 1 && first.outcomes.notSame == 0, "the second holds by meaning, the first fails by code")
         let neither = [DecidedFact("Where", .noneOf, [.party(items[0].name), .party(items[1].name)], source: .ask)]
         #expect(try await OfferedCheck(decided: neither, pairer: ScriptedPairer(), spec: clinics.site, calendar: clinics.calendar).check(providers) == .none("Where none of"))

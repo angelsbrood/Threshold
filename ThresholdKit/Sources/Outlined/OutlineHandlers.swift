@@ -157,6 +157,10 @@ public final class OutlineHandlers {
         /// in view when the check pairs what was decided with this one, so an answer to another of
         /// the page's questions is never read as about it. The pick never sees them.
         public var beside: [Choice]
+        /// The options Threshold's check found to fit what the person decided, by place, by code or by
+        /// meaning, where it settled on none (the planner, 2026-12-23): of more options than one ask
+        /// holds, they come first. No pick reads it.
+        public var fits: [Int] = []
 
         public init(kind: Kind, options: [String], whens: [String?], heading: String, targets: [String?]? = nil, narrowed: Bool = false,
                     preset: Int? = nil, required: Bool = true, beside: [Choice] = []) {
@@ -233,7 +237,8 @@ public final class OutlineHandlers {
         /// None holds every decided fact, and code ruled out the rest; these, by place, were
         /// ruled out by nothing code decided (the judgment of meaning, or a value code can't
         /// compare): C3's choice path decides among them, unchecked, as it would among all.
-        case narrowed([Int])
+        /// `fits` are those of them that hold every decided fact, by code or by meaning.
+        case narrowed([Int], fits: [Int] = [])
         /// None holds: the run stops, naming the decided fact by its label and relation, never
         /// a value.
         case none(String)
@@ -530,9 +535,10 @@ public final class OutlineHandlers {
             all.beside = []
             return try await pick(all)
         }
-        let narrowed = Choice(kind: choice.kind, options: places.map { choice.options[$0] }, whens: places.map { choice.whens[$0] }, heading: choice.heading,
+        var narrowed = Choice(kind: choice.kind, options: places.map { choice.options[$0] }, whens: places.map { choice.whens[$0] }, heading: choice.heading,
                               targets: places.map { choice.targets[$0] }, narrowed: byChooser, preset: choice.preset.flatMap { places.firstIndex(of: $0) },
                               required: choice.required)
+        narrowed.fits = choice.fits.compactMap { places.firstIndex(of: $0) }
         guard let made = try await pick(narrowed), places.indices.contains(made.index) else { return nil }
         return Pick(index: places[made.index], by: made.by, rule: made.rule, source: made.source)
     }
@@ -660,8 +666,9 @@ public final class OutlineHandlers {
                     case .several(let holding):
                         places = holding.filter { choice.options.indices.contains($0) }
                         held = true
-                    case .narrowed(let left):
+                    case .narrowed(let left, let fits):
                         places = left.filter { choice.options.indices.contains($0) }
+                        choice.fits = fits.filter(places.contains)
                         byChooser = true
                     case .none(let fact):
                         throw Stop(description: "no option the page offers holds what the person decided: \(fact)")

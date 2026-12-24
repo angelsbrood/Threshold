@@ -553,6 +553,10 @@ final class Fixture {
             await chooseInSiteWords(run)
             return
         }
+        if text.contains("a kind") {
+            await chooseInParts(run)
+            return
+        }
         if text.contains("before it starts") {
             await askBeforeTheRun(run, disagree: text.contains("both answers"), who: text.contains("my partner"))
             return
@@ -623,6 +627,25 @@ final class Fixture {
         guard let time = try? await run.choose(times).pick, times.contains(where: { $0.id == time }) else {
             await run.update(.refused, detail: "no time was picked", reason: .noPick)
             return
+        }
+        await run.update(.completed, result: "1000")
+    }
+
+    /// A choice of more options than the sheet holds (milestone 9, C3): fifteen, asked in two parts, the
+    /// two that fit first; the last row brings on the others, and the pick ends the run.
+    nonisolated private static func chooseInParts(_ run: LinkDesk.Run) async {
+        let kinds = ["Bat box", "Owl box", "Bee block", "Bird table", "Bug hotel", "Feeder", "Frog house", "Hedgehog house", "Ladder feeder", "Nest box", "Pond kit", "Seed tray",
+                     "Squirrel box", "Swift box", "Window feeder"]
+        let rows = kinds.enumerated().map { place, name in ChoiceOption(id: "kind-\(place)", name: name, priceCents: 1_200 + place * 150, host: "wrenfield.threshold.test") }
+        var part = 0
+        while true {
+            let shown = part == 0 ? Array(rows.prefix(LinkWire.ChoiceAsk.most)) : Array(rows.dropFirst(LinkWire.ChoiceAsk.most))
+            guard let pick = try? await run.choose(shown, more: rows.count - shown.count).pick else {
+                await run.update(.refused, detail: "no option was picked", reason: .noPick)
+                return
+            }
+            if pick != LinkWire.ChoiceAsk.others { break }
+            part = 1 - part
         }
         await run.update(.completed, result: "1000")
     }

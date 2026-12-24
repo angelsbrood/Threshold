@@ -36,11 +36,17 @@ extension LinkWire {
         public var marks: [NoteMark]
         /// The most marks a choice holds: the note that decided it, and one that says otherwise.
         public static let mostMarks = 2
+        /// How many more options the choice has than the ones here (milestone 9, C3; the planner,
+        /// 2026-12-23): it's asked in parts, and the phone says how many others there are. Written
+        /// only when there are some.
+        public var more: Int
+        /// What the answer names for the others, no option's own id: it brings on the next part.
+        public static let others: ChoiceOption.ID = "…"
         /// The most characters a question or an option in the site's own words keeps (`cut`).
         public static let siteWordsLimit = 60
 
         /// Options past the first `most` are left out.
-        public init(request: UUID = UUID(), task: UUID, options: [ChoiceOption], dropped: Int = 0, expires: Date, question: String? = nil, marks: [NoteMark] = []) {
+        public init(request: UUID = UUID(), task: UUID, options: [ChoiceOption], dropped: Int = 0, expires: Date, question: String? = nil, marks: [NoteMark] = [], more: Int = 0) {
             self.request = request
             self.task = task
             let kept = Array(options.prefix(Self.most))
@@ -49,6 +55,7 @@ extension LinkWire {
             self.expires = expires
             self.question = question.map(Self.cut)
             self.marks = marks
+            self.more = more
         }
 
         /// A note that points to an option, by the option's id and the note's in the vault.
@@ -69,10 +76,10 @@ extension LinkWire {
             return line.count > siteWordsLimit ? String(line.prefix(siteWordsLimit - 1)) + "…" : line
         }
 
-        private enum CodingKeys: String, CodingKey { case request, task, options, dropped, expires, question, marks }
+        private enum CodingKeys: String, CodingKey { case request, task, options, dropped, expires, question, marks, more }
 
-        /// A choice with more than `most` options, the same option twice, more than `mostMarks`
-        /// marks, or a mark on an option it doesn't hold, doesn't decode.
+        /// A choice with more than `most` options, the same option twice, one that takes the others'
+        /// name, more than `mostMarks` marks, or a mark on an option it doesn't hold, doesn't decode.
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             request = try container.decode(UUID.self, forKey: .request)
@@ -81,7 +88,8 @@ extension LinkWire {
             dropped = try container.decodeIfPresent(Int.self, forKey: .dropped) ?? 0
             expires = try container.decode(Date.self, forKey: .expires)
             question = try container.decodeIfPresent(String.self, forKey: .question).map(Self.cut)
-            guard options.count <= Self.most, Set(options.map(\.id)).count == options.count, dropped >= 0 else {
+            more = try container.decodeIfPresent(Int.self, forKey: .more) ?? 0
+            guard options.count <= Self.most, Set(options.map(\.id)).count == options.count, dropped >= 0, more >= 0, !options.contains(where: { $0.id == Self.others }) else {
                 throw DecodingError.dataCorruptedError(forKey: .options, in: container,
                                                        debugDescription: "a choice holds at most \(Self.most) options, each once")
             }
@@ -101,12 +109,18 @@ extension LinkWire {
             try container.encode(expires, forKey: .expires)
             try container.encodeIfPresent(question, forKey: .question)
             if !marks.isEmpty { try container.encode(marks, forKey: .marks) }
+            if more > 0 { try container.encode(more, forKey: .more) }
         }
 
-        /// Whether `answer` is one this choice admits: no pick, or one of the options it showed,
-        /// and no more dropped on the phone than it was sent.
+        /// Whether `pick` is one of the options it shows, or the others where it has some.
+        public func offers(_ pick: ChoiceOption.ID) -> Bool {
+            options.contains { $0.id == pick } || (more > 0 && pick == Self.others)
+        }
+
+        /// Whether `answer` is one this choice admits: no pick, or one it offers, and no more dropped
+        /// on the phone than it was sent.
         public func admits(_ answer: ChoiceAnswer) -> Bool {
-            (answer.pick.map { pick in options.contains { $0.id == pick } } ?? true) && (0...options.count).contains(answer.dropped)
+            (answer.pick.map(offers) ?? true) && (0...options.count).contains(answer.dropped)
         }
     }
 
