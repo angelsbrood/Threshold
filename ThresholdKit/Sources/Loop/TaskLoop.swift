@@ -20,6 +20,9 @@ public enum TaskLoop {
         /// Threshold's own instructions. Nil for the standard ones, sized to the screen.
         public var instructions: String?
         public var maxSteps: Int
+        /// When it stops for time, as at its step limit: read before each step, so one under way is
+        /// finished. Nil: never. Only a run that went back has one (milestone 9).
+        public var until: ContinuousClock.Instant?
         /// How long to let the page react to an action before the screenshot.
         public var settle: Duration
         /// The planning seat's plan (milestone 7, A2), which the provider gets after the task. Nil
@@ -179,16 +182,12 @@ public enum TaskLoop {
 
         let first = (previous?.lastStep ?? 0) + 1
         guard first <= settings.maxSteps else { return outcome(checkout.fired ? .readyForAuthorization : .stepLimit) }
-        if previous == nil, let startURL = settings.startURL {
-            try await screen.act(.key(combination: "ctrl+l"))
-            try await screen.act(.type(text: startURL))
-            try await screen.act(.key(combination: "Return"))
-            try await Task.sleep(for: settings.settle)
-        }
+        if previous == nil, let startURL = settings.startURL { try await open(startURL, screen: screen, settle: settings.settle) }
         var latest = try await frame(screen)
 
         for step in first...settings.maxSteps {
             if checkout.fired { return outcome(.readyForAuthorization) }
+            if let until = settings.until, .now >= until { return outcome(.stepLimit) }
             let request = StepRequest(step: step, instructions: instructions, brief: settings.brief, history: history, screenshot: latest)
             try frames.log(latest, step: step)
             let started = ContinuousClock.now
@@ -249,6 +248,15 @@ public enum TaskLoop {
             }
         }
         return outcome(checkout.fired ? .readyForAuthorization : .stepLimit)
+    }
+
+    /// Opens `address` from the address bar, as a run starts and as one that went back starts again.
+    @MainActor
+    public static func open(_ address: String, screen: some Screen, settle: Duration) async throws {
+        try await screen.act(.key(combination: "ctrl+l"))
+        try await screen.act(.type(text: address))
+        try await screen.act(.key(combination: "Return"))
+        try await Task.sleep(for: settle)
     }
 
     /// The provider's reply, or nil when the signal fires first. Then the step is cancelled,
@@ -328,9 +336,25 @@ public final class CheckoutWatch {
         }
     }
 
-    /// The first call fires it; `endpoint` is whose signal it was.
+    /// The watch that waits for the signal after this one's, for a run that went back to put its last
+    /// page right (milestone 9): this one stays fired, with whatever it sealed, and hands on every
+    /// later signal. Nil until this one has fired.
+    public func next() -> CheckoutWatch? {
+        guard fired else { return nil }
+        if let following { return following }
+        let watch = CheckoutWatch()
+        following = watch
+        return watch
+    }
+
+    private var following: CheckoutWatch?
+
+    /// The first call fires it; `endpoint` is whose signal it was. A later one is the next watch's.
     public func fire(from endpoint: String? = nil) {
-        guard firedAt == nil else { return }
+        guard firedAt == nil else {
+            following?.fire(from: endpoint)
+            return
+        }
         firedAt = Date()
         firedBy = endpoint
         let actions = actions

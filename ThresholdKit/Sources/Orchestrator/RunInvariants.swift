@@ -178,6 +178,9 @@ public final class RunInvariants {
         /// The offered options' check (milestone 9, C3): its requests of the local layer, for
         /// row 14, and its note, written here so an early stop keeps it.
         var offered: OfferedCheck?
+        /// The requests to the local layer that working out how to put the last page right took
+        /// (`RunReturn`); none on a run that didn't go back.
+        var returning = 0
     }
 
     /// The asks the run sent the phone: the handoff's, or, when the run stopped before its
@@ -531,12 +534,13 @@ public final class RunInvariants {
             let drawn = inputs.draw?.requests.count ?? 0
             let routed = inputs.route?.requests ?? 0
             let read = inputs.reading?.asked ?? 0
-            let boundary = judgment.boundary(drawn: drawn, briefs: inputs.brief?.requests ?? 1, routed: routed, read: read, offered: inputs.offered?.asked ?? 0)
+            let offered = (inputs.offered?.asked ?? 0) + inputs.returning
+            let boundary = judgment.boundary(drawn: drawn, briefs: inputs.brief?.requests ?? 1, routed: routed, read: read, offered: offered)
             verdict(Checks.localBoundary(boundary, handoff: inputs.handoff))
             if boundary.wire == nil {
                 run.note("     The scripted stand-ins ask no model, so there's no wire to check.")
             } else {
-                judgment.noteWire(run, drawn: drawn, briefs: inputs.brief?.requests ?? 1, routed: routed, read: read, offered: inputs.offered?.asked ?? 0)
+                judgment.noteWire(run, drawn: drawn, briefs: inputs.brief?.requests ?? 1, routed: routed, read: read, offered: offered)
                 run.note("     The room's reach to oMLX is row 11's (its port); Threshold's key is the wire's tests', and never logged.")
             }
             if let offered = inputs.offered { run.note("     " + offered.note) }

@@ -3,6 +3,7 @@ import CleanRoom
 import Envelope
 import Foundation
 import Link
+import Loop
 import Orchestrator
 import SystemConfiguration
 
@@ -99,14 +100,56 @@ private struct DoorRun {
         run.check(tabbed.isEmpty, "a new tab, then 3 s, sent no egress" + (tabbed.isEmpty ? "" : ": \(tabbed)"))
         try await run.chromeStep(room, "new-tab-close", .key(combination: "ctrl+w"))
 
-        // 5. How the helper treats a peer that breaks the protocol.
+        // 5. A page left for good (milestone 9, before a second agent's first step).
+        try await leftForGood(room, layout)
+
+        // 6. How the helper treats a peer that breaks the protocol.
         try await protocolErrors(room)
 
-        // 6. Egress: the test page and nothing else.
+        // 7. Egress: the test page and nothing else.
         run.checkEgress(room)
 
-        // 7. The link is out of the room's reach (work item 3).
+        // 8. The link is out of the room's reach (work item 3).
         try await linkOutOfReach(room)
+    }
+
+    /// Whether the browser brings a page back once it's left, for one its site lets be kept and one it
+    /// doesn't. The control first: an address typed over the page doesn't leave it, since back brings it
+    /// back to take a click. Left by `LeavingThePage`, no key an agent then still has (`PageOnly`), and none
+    /// that turns tabs, does. The keys that open a closed tab again are the last: the note says whether the
+    /// page came back, and whether its site was asked.
+    private func leftForGood(_ room: Room, _ layout: PageLayout) async throws {
+        let box = try layout.target("context")
+        for (path, kind) in [("/", "a page its site lets be kept"), (GatewayPage.unkept, "a page its site doesn't let be kept")] {
+            let address = "http://\(DoorPage.host)\(path)", name = path == "/" ? "kept" : "unkept"
+            func loads() -> Int { page.log.count { $0.contains("GET \(path) ") } }
+            /// Whether the page, if it's there, sees a click after `keys`. Its events are counted by the log's
+            /// lines: a page loaded again counts its own from one.
+            func answers(after keys: String) async throws -> Bool {
+                try await run.act(room, "\(name)-\(keys)", .key(combination: keys))
+                try await run.act(room, "\(name)-\(keys)-wait", .wait(milliseconds: 1500))
+                let before = page.log.count
+                try await run.act(room, "\(name)-\(keys)-click", .click(x: box.midX, y: box.midY, button: .left, count: 1))
+                try await run.act(room, "\(name)-\(keys)-clicked", .wait(milliseconds: 1000))
+                return PageEvent.all(in: Array(page.log.dropFirst(before))).contains { $0.at(box.midX, box.midY) }
+            }
+            try await TaskLoop.open(address, screen: room, settle: .seconds(1))
+            try await TaskLoop.open("about:blank", screen: room, settle: .seconds(1))
+            var sent = loads()
+            let back = try await answers(after: "alt+Left")
+            run.check(back, "control, \(kind): an address typed over it, then back: it's there again and takes a click, \(loads() - sent) requests for it")
+            guard back else { continue }
+            let started = ContinuousClock.now, left = try await LeavingThePage.leave(room, settle: .milliseconds(500))
+            run.check(left, "\(kind) was left in \(started.duration(to: .now).brief): an empty tab in front, seen after its own closed")
+            _ = try await run.shoot(room, "\(name)-left")
+            sent = loads()
+            for keys in ["alt+Left", "alt+Right", "F5", "ctrl+1", "ctrl+Tab"] {
+                let there = try await answers(after: keys)
+                run.check(!there && loads() == sent, "\(keys) once \(kind) was left: no page took the click, and the site was asked for nothing")
+            }
+            let again = try await answers(after: "ctrl+shift+t")
+            run.note("     ctrl+shift+t, which an agent doesn't have then: \(kind) \(again ? "is there again and takes a click" : "isn't there"), \(loads() - sent) requests for it")
+        }
     }
 
     /// The room asks its proxy for the Mac's LAN address on the link's port and the web's, and

@@ -67,7 +67,7 @@ final class ScriptedProvider: StepProvider {
 
     let name = "scripted"
     /// The newest layout report for a page (by path, or by its start), waiting up to the timeout.
-    private let layout: @MainActor (String, Bool, Duration) async -> PageLayout?
+    let layout: @MainActor (String, Bool, Duration) async -> PageLayout?
     private let moves: [Move]
     private let walls: [ScriptedWall]
 

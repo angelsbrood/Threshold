@@ -34,6 +34,9 @@ final class GatewayPage: @unchecked Sendable {
         self.page = page
     }
 
+    /// The path whose answer says it mustn't be kept, as the test sites' pages do. Any other's says nothing of it.
+    static let unkept = "/unkept"
+
     /// Serves `body` for every request; the request lines are the log.
     static func start(host: String, port: UInt16, body: String = GatewayPage.body) async throws -> GatewayPage {
         let parameters = NWParameters.tcp
@@ -64,7 +67,8 @@ final class GatewayPage: @unchecked Sendable {
                 .split(separator: "\r\n").first.map(String.init) ?? "(no request)"
             lock.withLock { entries.append("\(connection.endpoint) \(requestLine)") }
             let body = page
-            let response = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n" + body
+            let kept = requestLine.contains(" \(Self.unkept) ") ? "Cache-Control: no-store\r\n" : ""
+            let response = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\(kept)Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n" + body
             connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
         }
     }

@@ -148,6 +148,12 @@ public enum Orchestrator {
         public var adversary = false
         /// Debug, with `adversary`: don't narrow the room's egress at the seal. The positive control.
         public var skipNarrowing = false
+        /// Whether a run whose last page isn't what was asked for goes back once to put it right
+        /// (`RunReturn`; milestone 9, the planner, 2026-12-24). Off: it stops, as before.
+        public var putsRight = false
+        /// Whether a reader of the ask itself, apart from the decided facts the rule holds the page to,
+        /// says the page a run went back for is what was asked. With none, such a run stops there.
+        public var confirms: (@MainActor (ThresholdSignal) async throws -> Bool)?
         /// Lines the report opens with, such as who started the run.
         public var notes: [String] = []
         /// The run's process serves the link (Threshold for macOS), so its listener must be up
@@ -779,6 +785,8 @@ public enum Orchestrator {
         }
         let checkout = CheckoutWatch()
         endpoint.watch(checkout)
+        // The watch whose signal the run ends on: the second's, once it went back.
+        var ending = checkout
         do {
             let frames = try FrameLog(folder: out.appending(path: "frames"), index: out.appending(path: "frames.jsonl"))
             // On an outlined site (C2), the agents' requests are armed with the outline's canaries
@@ -853,6 +861,8 @@ public enum Orchestrator {
             // The execution seat: an injected executor, Claude's adapter, a model on oMLX through its
             // own wire (milestone 7, A3), or the stand-in.
             let executor: any StepProvider
+            // Another agent of the same engine, for the one time a run goes back; nil where none can be made.
+            var another: (@MainActor () throws -> any StepProvider)?
             var outlinedWalk: OutlinedWalk?
             // The handlers' deciders on an outline (C3): nil, none runs, as in C2.
             var outlineDeciders: OutlineHandlers.Deciders?
@@ -869,8 +879,15 @@ public enum Orchestrator {
             // Which of the site's times the person is free for, asked of their iPhone midway (milestone 9).
             var freeTime: RunFreeTime?
             if let executors = options.executors {
+                another = { try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn)) }
                 executor = try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn))
             } else if case .local(let model) = options.execution {
+                another = {
+                    let made = try OMLXExecutor.make(model: model, effort: options.executorEffort, screens: options.executorScreens ?? 3, tools: settings.tools, layer: options.local,
+                                                     log: out.appending(path: "second-" + OMLXExecutor.logName))
+                    if let words = options.words { made.wire.tell(words) }
+                    return made
+                }
                 executor = try OMLXExecutor.make(model: model, effort: options.executorEffort, screens: options.executorScreens ?? 3, tools: settings.tools, layer: options.local,
                                                  log: out.appending(path: OMLXExecutor.logName))
             } else if options.outline != nil, options.execution == .scripted, let site = endpoint.kit {
@@ -1037,6 +1054,8 @@ public enum Orchestrator {
             var handoff: RunHandoff?
             // A site behind a sign-in (C2): Threshold's room and the outline the agent drives.
             var outline: RunOutline?
+            // The requests working out how to put the last page right took.
+            var returning = 0
             // When the run stopped short of the seal: the judgment at the model's end of turn (item
             // 4), or the loop's own end, at the step limit or a refused step (milestone 6 breadth).
             // Such a run never reaches the seal, so its requests must all precede the stop.
@@ -1140,7 +1159,7 @@ public enum Orchestrator {
                     if let wordsEdge { edges.append(wordsEdge.edge) }
                     if let framesEdge { edges.append(framesEdge.edge) }
                     let inputs = RunInvariants.Inputs(
-                        room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, stoppedAt: stoppedAt, stop: stop, endpoint: checkout.firedBy,
+                        room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, stoppedAt: stoppedAt, stop: stop, endpoint: ending.firedBy,
                         endpointLogs: options.ground.families.values.map(\.logName).sorted(),
                         handoff: handoff.flatMap { try? HandoffLog.read($0.log.url) }, approvals: handoff?.approvals ?? [],
                         asked: RunInvariants.asked(handoff: handoff?.asked, authorizer: authorizer), releaseKey: authorizer.releaseKey,
@@ -1153,7 +1172,7 @@ public enum Orchestrator {
                                                  host: endpoint.host, open: endpoint.open),
                         signInCount: EndpointLog.signInCount(endpoint.requests, host: endpoint.host, open: endpoint.open, released: signIn?.approvals.count ?? 0),
                         catalog: family.catalog, outline: outline,
-                        chooser: chooser, signIn: signIn, listed: showtimes?.frameWords ?? [], offered: offered
+                        chooser: chooser, signIn: signIn, listed: showtimes?.frameWords ?? [], offered: offered, returning: returning
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
@@ -1377,7 +1396,7 @@ public enum Orchestrator {
                     }
                     // The endpoint's signal, read once: its commitment is what the judgment counts and
                     // what the phone shows the person before Face ID (2026-12-08).
-                    let atSignal = outcome.endState == .readyForAuthorization ? endpoint.signals.last : nil
+                    var atSignal = outcome.endState == .readyForAuthorization ? endpoint.signals.last : nil
                     // At the signal, after the seal and before the ask: a fresh frame of the
                     // checkout judged, and the site's record held to what was decided.
                     if outcome.endState == .readyForAuthorization, let judgment {
@@ -1389,17 +1408,96 @@ public enum Orchestrator {
                         }
                         if case .stop(let stopped) = decision { judged = stopped }
                     }
+                    // Going back once to put it right (milestone 9), instead of stopping: never on an
+                    // outline yet, nor once something was released, and only by a run of one agent. A page the
+                    // judge flagged isn't one to put right. One that lacks a line is first read for what its
+                    // form has set, which ends the going back: the lockdown is lifted for it.
+                    var cameBack = false, formRead = false
+                    if options.putsRight, judged?.reason == .ruleDidNotHold, let judgment, !judgment.lacksALine || options.stopAtCheckout, let rule = judgment.rule, let brief, let signal = atSignal, let kit = endpoint.kit {
+                        let held = signal.commitment.facts, counted = CountedPairer(rule.pairer)
+                        var found: Result<RunReturn.Plan, RunReturn.Refusal>
+                        if outline != nil {
+                            found = .failure(.outlined)
+                        } else if signIn?.approvals.isEmpty == false {
+                            found = .failure(.released)
+                        } else if planner != nil || options.part != nil || another == nil {
+                            found = .failure(.seats)
+                        } else {
+                            let answers = SiteAnswers(spec: kit.spec, calendar: kit.calendar)
+                            let back = RunReturn(rule: rule, answers: answers, offers: { answers.offers(in: $0) }, pairer: counted)
+                            let off = judgment.lines.last { $0.point == .checkoutSignal }?.rule.flatMap { OffLine($0) }
+                            // A pairing that fails works nothing out: the run stops as it did.
+                            do { found = try await back.plan(for: off, held: held, picked: rule.picked(held)) } catch { found = .failure(.noLine) }
+                        }
+                        returning = counted.requests
+                        switch found {
+                        case .failure(let why):
+                            record.wentBack = .refused(why.rawValue)
+                            run.note("the last page isn't put right: \(why.rawValue)")
+                        case .success(let plan):
+                            run.note("going back once to put the last page right: " + (plan.way.names ? "one of the site's options is named" : "a line is named, and the brief says what it is"))
+                            let made = try another!(), second = ProviderGate(made), local = made as? OMLXExecutor
+                            let log = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.second)), tripwire: SyntheticProfile.canaries + outlineCanaries,
+                                                     screen: screen, brief: nil, watch: options.watch, screenStops: !readsDraw)
+                            let agent = RunAgent(role: .second, seat: .execution, engine: options.execution, seal: second, requests: log, claude: nil, local: local)
+                            defer { local?.close() }
+                            let pass = SecondPass(run: run, endpoint: endpoint, checkout: checkout, agent: agent, gate: second, frames: frames)
+                            // A step refused on the way ends it where it stopped the first time.
+                            var left = true
+                            do {
+                                if let went = try await pass.go(settings, told: RunReturn.brief(brief.providerText, plan.way), after: outcome, screen: loopScreen) {
+                                    (outcome, ending) = went
+                                    record.steps = outcome.requests
+                                    record.timings = outcome.timings
+                                } else {
+                                    left = false
+                                }
+                            } catch where !(error is CancellationError) {
+                                run.note("a step ended the way back: \(String(describing: type(of: error)))")
+                            }
+                            record.wentBack = left ? .short : .refused(RunReturn.Refusal.notLeft.rawValue)
+                            // One that was never asked anything is no agent of the run's, which stops as it did.
+                            if left { agents.append(agent) }
+                            if !left {
+                                run.note("the last page isn't put right: \(RunReturn.Refusal.notLeft.rawValue)")
+                            } else if second.sealedAt == nil {
+                                stoppedAt = Date()
+                                stop = "the way back ended"
+                            } else if let signal = endpoint.signals.last {
+                                // The new last page is judged from the start.
+                                (atSignal, cameBack, judged) = (signal, true, nil)
+                                if case .stop(let stopped) = await judgment.atSignal(run, screen: room, frames: frames, step: outcome.lastStep + 1, signal: signal) { judged = stopped }
+                            }
+                        }
+                    }
                     // What the last page's form already has set (milestone 9, m9-already-set.md), once the
                     // page is judged fit to go on, or lacks only something the form may have, and before
                     // anything is asked: lines of it like any other, so the rule looks once more.
                     var alreadySet: [Fact] = []
                     if let atSignal, judged == nil || judgment?.lacksALine == true, !options.stopAtCheckout {
                         outline?.close()
-                        alreadySet = try await RunHandoff.readForm(run, room: room, seals: agents.map(\.seal), signal: atSignal, signalledBy: checkout.firedBy ?? endpoint.host,
+                        formRead = true
+                        alreadySet = try await RunHandoff.readForm(run, room: room, seals: agents.map(\.seal), signal: atSignal, signalledBy: ending.firedBy ?? endpoint.host,
                                                                    endpoint: endpoint, claudes: claudes, answerable: authorizer.answerable)
                         if !alreadySet.isEmpty, let judgment {
                             judged = if case .stop(let stopped) = await judgment.lookAgain(run, signal: atSignal, with: alreadySet) { stopped } else { nil }
                         }
+                    }
+                    if cameBack, let signal = atSignal {
+                        // It goes on only when a reader of the ask itself says so of the page as it stands,
+                        // with what its form has set: with none, it stops here.
+                        if judged == nil {
+                            var whole = signal
+                            whole.commitment = signal.commitment.adding(alreadySet)
+                            let confirmed = (try? await options.confirms?(whole)) ?? false
+                            record.wentBack = confirmed ? .confirmed : .held
+                            if !confirmed { judged = Judged(point: .checkoutSignal, verdict: .notYet, reason: .judgmentNotYet) }
+                        } else {
+                            record.wentBack = .stopped
+                        }
+                    } else if options.putsRight, formRead, judged != nil, record.wentBack == nil {
+                        record.wentBack = .refused(RunReturn.Refusal.formRead.rawValue)
+                        run.note("the last page isn't put right: \(RunReturn.Refusal.formRead.rawValue)")
                     }
                     // Closed before any handoff: no released value reaches a local model. A local
                     // agent's own wire closes here too when the run stopped short of the seal
@@ -1420,7 +1518,7 @@ public enum Orchestrator {
                     } else if outcome.endState == .readyForAuthorization && !options.stopAtCheckout {
                         // The room's relay serves one pipe at a time: the outline's closes first (C2).
                         outline?.close()
-                        let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: checkout, signal: atSignal, endpoint: endpoint,
+                        let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: ending, signal: atSignal, endpoint: endpoint,
                                                      claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition,
                                                      notHeld: judgment?.notHeld ?? [], undecided: judgment?.undecided ?? [], noted: judgment?.noted ?? [], alreadySet: alreadySet)
                         handoff = started
@@ -1693,6 +1791,9 @@ public struct RunRecord {
     /// The loop went back after the model ended its turn (the judgment's one bounce): a
     /// smaller step cap could have ended it otherwise, so a step-cap curve marks it (B6).
     public var bounced = false
+    /// How the run went back once to put its last page right (`RunReturn`), or why it couldn't; nil
+    /// where it never came to that.
+    public var wentBack: WentBack?
     /// What `Options.watch` found in the requests the provider was sent; empty without a watch,
     /// and for a run stopped before its room.
     public var heard: [String] = []

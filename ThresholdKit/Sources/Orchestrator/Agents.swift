@@ -16,6 +16,9 @@ public final class RunAgent {
     public enum Role: String, Sendable, CaseIterable {
         case executor
         case planner
+        /// A second executor, for the one time a run goes back to put its last page right (milestone
+        /// 9): the first's seal closed at the signal, and never opens again.
+        case second = "second executor"
     }
 
     public let role: Role
@@ -46,7 +49,11 @@ public final class RunAgent {
 
     /// The request log's file for a role: the executor's keeps milestone 1's name.
     static func requestLogName(_ role: Role) -> String {
-        role == .executor ? "requests.jsonl" : "requests-\(role.rawValue).jsonl"
+        switch role {
+        case .executor: "requests.jsonl"
+        case .planner: "requests-planner.jsonl"
+        case .second: "requests-second.jsonl"
+        }
     }
 
     /// Row 17's edge 1, for an outside agent: the brief, in every request it was sent, screened by

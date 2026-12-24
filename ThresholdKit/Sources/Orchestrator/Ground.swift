@@ -266,8 +266,17 @@ public final class GroundEndpoint {
     public var origin: String { family.origin }
     /// Every request logged, as received.
     public var requests: [LoggedRequest] { readRequests() }
-    /// The first signal's sequence number, which is its request's.
-    public var firstSignal: Int? { readFirstSignal() }
+    /// The first signal's sequence number, which is its request's. Once the run went back from it, the
+    /// first since (milestone 9): what's sent on the way to the next last page is held to what may be
+    /// sent before a signal, all the same.
+    public var firstSignal: Int? {
+        guard let wentBackFrom else { return readFirstSignal() }
+        return signals.first { $0.sequence > wentBackFrom }?.sequence
+    }
+    /// The signal the run went back from, by its sequence number.
+    private var wentBackFrom: Int?
+    /// The run goes back from its last signal.
+    func goBack() { wentBackFrom = signals.last?.sequence }
     /// Every signal logged, as the threshold.
     public var signals: [ThresholdSignal] { readSignals() }
     /// Every confirmation logged.

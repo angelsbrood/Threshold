@@ -31,6 +31,8 @@ struct FakeRoomError: Error, CustomStringConvertible {
 @MainActor
 final class FakeRooms: RoomOpener {
     let settings: RoomManager.Settings
+    /// The keys its browser never gets, as a slow or busy one loses them.
+    var lost: Set<String> = []
     /// What comes back when the handoff submits its form, in place of the site's answer; the site gets nothing.
     private let answer: (@MainActor () throws -> EndpointAnswer)?
     /// Whether the handoff gets the room's browser once the lockdown is lifted.
@@ -46,6 +48,7 @@ final class FakeRooms: RoomOpener {
     func withRunRoom<T>(beforeDelete: (@MainActor (any RunRoom) async -> Void)?, _ body: @MainActor (any RunRoom) async throws -> T) async throws -> T {
         let room = FakeRoom(settings: settings)
         room.browser.answer = answer
+        room.browser.lost = lost
         room.opensForTheHandoff = opensForTheHandoff
         opened.append(room)
         do {
@@ -97,7 +100,7 @@ final class FakeRoom: RunRoom {
     func narrowEgress(to endpoint: String) -> EgressProxy.Narrowing { egress.narrow(to: endpoint) }
 
     func screenshot() async throws -> Door.Image {
-        Door.Image(width: width, height: height, png: FakeBrowser.blank)
+        Door.Image(width: width, height: height, png: browser.url == nil ? FakeBrowser.blank : FakeBrowser.shown)
     }
 
     @discardableResult
@@ -296,18 +299,25 @@ final class FakeBrowser {
     static let chrome = 80
     /// `FakeRooms.answer`.
     var answer: (@MainActor () throws -> EndpointAnswer)?
-    /// A blank screen, as the fake's every screenshot.
-    nonisolated static let blank: Data = {
+    /// `FakeRooms.lost`.
+    var lost: Set<String> = []
+    /// An empty tab, and the same with something on the page: all the fake's screenshots tell.
+    nonisolated static let blank = picture(page: false), shown = picture(page: true)
+    private nonisolated static func picture(page: Bool) -> Data {
         let context = CGContext(data: nil, width: 1280, height: 800, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                                 bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
         context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: 1280, height: 800))
+        if page {
+            context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 200, y: 300, width: 400, height: 40))
+        }
         let data = NSMutableData()
         let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)!
         CGImageDestinationAddImage(destination, context.makeImage()!, nil)
         CGImageDestinationFinalize(destination)
         return data as Data
-    }()
+    }
 
     struct Box {
         let node: Node
@@ -330,6 +340,40 @@ final class FakeBrowser {
     private var address: String?
     private var replaceNext = false
 
+    /// A page as a tab keeps it: brought back it's as it was, with nothing asked of its site.
+    @MainActor private struct Kept { var url: URL?, status = 0, document = Node("#document"), boxes: [Box] = [] }
+    @MainActor private struct Tab { var page = Kept(), behind: [Kept] = [], ahead: [Kept] = [] }
+    /// Its tabs; the front one's page is what's shown, and `page` here is as it was left.
+    private var tabs = [Tab()], front = 0, closed: [Tab] = []
+    private var shows: Kept {
+        get { Kept(url: url, status: status, document: document, boxes: boxes) }
+        set { (url, status, document, boxes, focused, address) = (newValue.url, newValue.status, newValue.document, newValue.boxes, nil, nil) }
+    }
+    private func turn(to tab: Int) {
+        guard tabs.indices.contains(tab) else { return }
+        tabs[front].page = shows
+        front = tab
+        shows = tabs[tab].page
+    }
+    private func closeTab() {
+        tabs[front].page = shows
+        closed.append(tabs.remove(at: front))
+        // With its last tab the browser goes, and comes back with nothing.
+        if tabs.isEmpty { (tabs, cookies) = ([Tab()], [:]) }
+        front = min(front, tabs.count - 1)
+        shows = tabs[front].page
+    }
+    private func turnBack() {
+        guard let page = tabs[front].behind.popLast() else { return }
+        tabs[front].ahead.append(shows)
+        shows = page
+    }
+    private func turnAhead() {
+        guard let page = tabs[front].ahead.popLast() else { return }
+        tabs[front].behind.append(shows)
+        shows = page
+    }
+
     init(egress: EgressProxy) {
         self.egress = egress
     }
@@ -344,8 +388,24 @@ final class FakeBrowser {
 
     func act(_ action: Door.Action) async throws {
         switch action {
+        case .key(let combination) where lost.contains(combination.lowercased()):
+            break
         case .key(let combination):
             switch combination.lowercased() {
+            case "ctrl+t":
+                tabs.append(Tab())
+                turn(to: tabs.count - 1)
+                address = ""
+            case "ctrl+w": closeTab()
+            case let tab where tab.hasPrefix("ctrl+") && tab.last?.wholeNumberValue.map { (1...8).contains($0) } == true:
+                turn(to: Int(String(tab.last!))! - 1)
+            // The last one closed again, as it was: its site let its pages be kept.
+            case "ctrl+shift+t":
+                guard let tab = closed.popLast() else { break }
+                tabs.append(tab)
+                turn(to: tabs.count - 1)
+            case "alt+left": turnBack()
+            case "alt+right": turnAhead()
             case "ctrl+l":
                 address = ""
                 focused = nil
@@ -566,6 +626,8 @@ final class FakeBrowser {
     }
 
     private func show(_ response: HTTPResponseData, at target: URL, method: String) async throws {
+        if url != nil { tabs[front].behind.append(shows) }
+        tabs[front].ahead = []
         url = target
         status = response.status
         visits.append("\(method) \(target.absoluteString) → \(response.status)")

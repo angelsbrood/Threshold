@@ -379,6 +379,17 @@ struct TaskLoopTests {
         #expect(second.endState == .stepLimit && second.requests == 3 && provider.received.count == 3)
     }
 
+    @Test("Past its time the loop sends nothing more, and ends as at its step limit")
+    func pastItsTime() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let provider = FakeProvider(Array(repeating: click(), count: 10))
+        var settings = settings
+        settings.until = .now
+        let outcome = try await run(FakeScreen(), provider, settings: settings, logs: logs)
+        #expect(outcome.endState == .stepLimit && outcome.requests == 0 && provider.received.isEmpty)
+    }
+
     @Test("The step limit stops the loop after exactly that many requests")
     func stepLimit() async throws {
         let logs = try Logs()
