@@ -757,7 +757,7 @@ final class PhoneLink {
         do {
             try await desk.choose(prompt.id, pick: pick)
             endChoice(prompt.id, nil)
-            log.notice("choice: picked")
+            log.notice("choice: \(pick == LinkWire.ChoiceAsk.others ? "asked for the others" : "picked", privacy: .public)")
         } catch {
             prompt.stage = .failed(Self.notSent(error))
         }

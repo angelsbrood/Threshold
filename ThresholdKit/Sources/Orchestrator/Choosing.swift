@@ -247,7 +247,7 @@ public final class LinkChooser: Chooser {
         let reply = try await run.choose(options, question: question, marks: marks, more: more)
         asked = reply.ask
         dropped = reply.dropped
-        if reply.pick != nil, split { await run.update(split: .buying) }
+        if let pick = reply.pick, pick != LinkWire.ChoiceAsk.others, split { await run.update(split: .buying) }
         return reply.pick
     }
 }

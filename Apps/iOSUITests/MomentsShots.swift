@@ -952,11 +952,15 @@ final class MomentsShots: XCTestCase {
         let others = app.buttons.matching(identifier: "choice.others").firstMatch
         XCTAssert(reveal(others, in: app, seconds: 30), "a row for the others, under the twelve")
         XCTAssert(others.label.contains("3") && others.label.hasSuffix("Options"), "it says how many: \(others.label)")
-        shoot("99-choice-parts-others", app)
-        // The audit can leave the row under the pinned bar, where it counts as hittable and a tap doesn't reach it.
-        app.swipeUp()
+        // The sheet's bar can cover the row, where it counts as hittable and a tap doesn't reach it.
         let bar = app.descendants(matching: .any).matching(identifier: "pinned.bar")
-        XCTAssert(wait(until: others.frame.maxY <= bar.allElementsBoundByIndex.map(\.frame.minY).min() ?? 0), "the row clear of the bar")
+        func clear() -> Bool {
+            app.swipeUp()
+            return wait(until: others.frame.maxY <= bar.allElementsBoundByIndex.map(\.frame.minY).min() ?? 0)
+        }
+        XCTAssert(clear(), "the row clear of the bar")
+        shoot("99-choice-parts-others", app)
+        XCTAssert(clear(), "and after the picture's audit, which can move the list")
         others.tap()
         let back = app.buttons.matching(identifier: "choice.others").firstMatch
         XCTAssert(wait(until: back.exists && back.label.contains("12")), "the others in their place, and a row for the twelve before them")
