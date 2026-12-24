@@ -77,21 +77,13 @@ final class MomentsShots: XCTestCase {
         // The first launch after xcodebuild installed the app came up without its launch
         // arguments, so without the fixture, while SpringBoard was still taking in the install:
         // each pass's first test failed at Send (2026-12-10). A launch of its own takes that.
-        // That launch itself sometimes failed, "No such process" (2 of 6 single-test passes,
-        // milestone 7, A9), and failed a screen it never shot: it's tried once more, and only
-        // that failure is let through.
+        // That launch itself sometimes fails, "No such process", and then so does the test, to be
+        // run again: XCTest goes from a failed launch straight to the test's end, so with that
+        // failure let through the test passed in 3 s having shot nothing (milestone 9).
         if !Self.warmed {
             Self.warmed = true
             let app = XCUIApplication()
-            let options = XCTExpectedFailure.Options()
-            options.isStrict = false
-            options.issueMatcher = { "\($0.compactDescription) \($0.detailedDescription ?? "")".contains("No such process") }
-            continueAfterFailure = true
-            XCTExpectFailure("the first launch after an install", options: options) {
-                app.launch()
-            }
-            continueAfterFailure = false
-            if app.state != .runningForeground { app.launch() }
+            app.launch()
             app.terminate()
         }
     }
@@ -961,10 +953,15 @@ final class MomentsShots: XCTestCase {
         XCTAssert(clear(), "the row clear of the bar")
         shoot("99-choice-parts-others", app)
         XCTAssert(clear(), "and after the picture's audit, which can move the list")
+        let row = others.label
         others.tap()
+        // The sheet is back at its top, where the largest text size shows neither the three rows nor
+        // the one under them until scrolled to.
         let back = app.buttons.matching(identifier: "choice.others").firstMatch
-        XCTAssert(wait(until: back.exists && back.label.contains("12")), "the others in their place, and a row for the twelve before them")
-        XCTAssert(options(in: app).count == 3 && options(in: app).firstMatch.label != first, "the last three")
+        XCTAssert(wait(until: !back.exists || back.label != row), "the others in their place")
+        XCTAssert(options(in: app).firstMatch.waitForExistence(timeout: 3) && options(in: app).firstMatch.label != first, "not the first twelve again")
+        XCTAssertEqual(counted(in: app), 3, "the last three")
+        XCTAssert(reveal(back, in: app, seconds: 30) && back.label.contains("12"), "and a row for the twelve before them")
         shoot("99-choice-parts-second", app)
         XCTAssert(reveal(back, in: app, seconds: 30))
         back.tap()
