@@ -630,8 +630,9 @@ public final class ScriptedPhoneChooser: Chooser {
     public static func answers(_ target: KitTarget?, on site: KitSpec) -> [String: String] {
         guard let target else { return [:] }
         var answers = Dictionary(site.questions.compactMap { question in target.answers?[question.id].map { (site.label(of: question), $0) } }, uniquingKeysWith: { first, _ in first })
+        let chosen = site.items.first { $0.id == target.item }
         for entry in site.commitment {
-            if entry.from == "service.name", let label = entry.label { answers[label] = target.service }
+            if entry.from == "service.name", let label = entry.label { answers[label] = target.service.flatMap { id in chosen?.service(id) ?? site.reason(id) }?.name }
             if entry.from == "line.option", let line = target.lines?.first, let option = site.items.first(where: { $0.id == line.item })?.option {
                 answers[entry.label ?? option.label] = line.option
             }

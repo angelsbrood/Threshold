@@ -1,3 +1,4 @@
+import Bench
 import Facts
 import Fields
 import Foundation
@@ -336,14 +337,32 @@ struct RunHomeNotesTests {
         #expect(asked.names == ["Ros"] && asked.refusal == nil)
     }
 
+    @Test("In a suite's run the person's stand-in has a row to tap for every service a development ask's right page holds")
+    func theStandInsRows() throws {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        var services = 0
+        for path in try FileManager.default.contentsOfDirectory(at: root.appending(path: "Eval/scenarios"), includingPropertiesForKeys: nil) where path.pathExtension == "json" {
+            let file = try ScenarioFile.read(Data(contentsOf: path)), site = file.site
+            for ask in file.asks {
+                guard let target = ask.expects.flatMap({ try? site.target($0, on: file.calendar) }) else { continue }
+                let right = ScriptedPhoneChooser.answers(target, on: site)
+                for choice in site.choices where site.commitment.contains(where: { $0.from == "service.name" && $0.label == choice.label }) {
+                    services += 1
+                    #expect(right[choice.label].map(choice.options.contains) == true, "\(path.lastPathComponent), \(choice.label)")
+                }
+            }
+        }
+        #expect(services > 40, "\(services)")
+    }
+
     @Test("In a suite's run the person's stand-in taps the right page's answer, never the marked row for its mark, and counts a first row nothing expects as its own")
     func theStandIn() async throws {
         let target = KitTarget(lines: [KitLine(item: "ridge", option: "Steady")], answers: ["start": "Grange"])
         let right = ScriptedPhoneChooser.answers(target, on: Self.spec)
         #expect(right == ["Group": "Steady", "Start from": "Grange"] && ScriptedPhoneChooser.answers(nil, on: Self.spec).isEmpty)
-        let reasons = KitSpec(host: "desk.test", name: "Desk", tagline: "", description: "", items: [KitItem(id: "desk", name: "Desk", summary: "")], pages: [.items],
+        let reasons = KitSpec(host: "desk.test", name: "Desk", tagline: "", description: "", items: [KitItem(id: "desk", name: "Desk", summary: "", services: [KitService(id: "refund", name: "A refund", minutes: 10)])], pages: [.items],
                               commitment: [KitFactSpec("Reason", from: "service.name", origin: .chosen, group: .service)], fields: [])
-        #expect(ScriptedPhoneChooser.answers(KitTarget(service: "Refund"), on: reasons) == ["Reason": "Refund"])
+        #expect(ScriptedPhoneChooser.answers(KitTarget(item: "desk", service: "refund"), on: reasons) == ["Reason": "A refund"])
 
         for (right, words, first) in [(right, ["Steady", "Grange"], 0), ([:], ["Slow", "Keswick"], 2)] {
             let phone = ScriptedPhoneChooser(picks: [], now: Self.today, right: right), home = Self.home(HomeNotes(plain: Self.plain))
