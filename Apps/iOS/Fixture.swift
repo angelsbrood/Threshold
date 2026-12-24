@@ -48,6 +48,7 @@ import Phases
 /// - "refuse": refused, as when the person declines.
 /// - "fail": failed, as when the site's answer to the last step is an error.
 /// - "ordered", with any of these three or alone: as if the release had gone with Face ID.
+/// - "unsound": completed, and one of Threshold's checks after it failed.
 /// - "find out": completed with an answer, the site's typed rows, and nothing released
 ///   (milestone 7, B4).
 /// - "booked": as if the clinic's visit had been booked from an outlined run (milestone 8, C5):
@@ -399,8 +400,9 @@ final class Fixture {
             await run.update(footprint: footprint)
             await run.update(.completed, result: "1000")
         } else {
-            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: ordered, checksPassed: true))
-            await run.update(.completed, result: "1000")
+            let sound = !text.contains("unsound")
+            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: ordered, checksPassed: sound))
+            await run.update(.completed, result: "1000", detail: sound ? nil : "a check failed: the fixture's", reason: sound ? nil : .checkFailed)
         }
     }
 

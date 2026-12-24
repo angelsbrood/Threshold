@@ -471,6 +471,18 @@ final class TasksUITests: XCTestCase {
         ends("cancelled", "rug", says: "Stopped", "You cancelled this task.")
     }
 
+    /// The site confirmed it, and one of Threshold's checks after it failed: the card says both, in
+    /// place of its title, and so does the detail.
+    func testACheckThatFailedAfterwardsIsSaid() {
+        let line = "Done, but one of Threshold's checks afterwards failed."
+        let app = launch(.linked, fresh: true, extra: household, environment: checkout(at: "http://shop.threshold.test", site: "Harbor & Pine", action: "Place order"))
+        send("Buy a lamp, ordered, unsound", in: app)
+        let card = card("lamp", in: app)
+        XCTAssert(wait(for: card, toSay: line), card.label)
+        card.tap()
+        XCTAssert(app.staticTexts[line].waitForExistence(timeout: 5))
+    }
+
     /// A sign-in's sheet says it's one, and to which address, which it doesn't repeat; never by the
     /// name a site gives itself, which the person can't check.
     func testASignInsTitleSaysSo() {

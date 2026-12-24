@@ -215,6 +215,7 @@ struct CardDetail: View {
                 lines.append(LocalizedStringResource("\(fact.label): \(Rendering().value(fact))",
                                                      comment: "A task's detail after it ended: a fact the site's record holds, under the site's own label, such as Status: Leading."))
             }
+            if card.reason == .checkFailed, let line = link.line(of: card) { lines.append(line) }
         case .refused, .failed, .cancelled:
             if let line = link.line(of: card) { lines.append(line) }
         default:
