@@ -5,6 +5,7 @@ import Foundation
 @testable import Handoff
 import JavaScriptCore
 import Testing
+import WebKit
 
 // The filler's read of a page's forms, and its submit, over a DevTools session whose other end is
 // a stand-in for Chromium: it runs the filler's own scripts in JavaScriptCore, on a stub page
@@ -46,6 +47,7 @@ private final class StandInChromium: @unchecked Sendable {
         class HTMLElement {
           constructor(name, attributes) { this.tagName = name.toUpperCase(); this.attributes = attributes; this.id = attributes.id; }
           getAttribute(name) { return this.attributes[name] ?? null; }
+          hasAttribute(name) { return name in this.attributes; }
           getBoundingClientRect() { return {left: 10, top: 10, right: 150, bottom: 30, width: 140, height: 20}; }
           checkVisibility() { return true; }
         }
@@ -53,12 +55,16 @@ private final class StandInChromium: @unchecked Sendable {
         const stated = word => ['post', 'dialog'].includes(word.toLowerCase()) ? word.toLowerCase() : 'get';
         class HTMLFormElement extends HTMLElement {
           get method() { return stated(this.getAttribute('method') ?? ''); }
+          get action() { return location.origin + (this.getAttribute('action') ?? '/page'); }
           get elements() { return controls.filter(c => c.form === this && c.type !== 'image'); }
           getRootNode() { return document; }
           requestSubmit(button) { sent.push(`${this.id} by ${button ? button.id : 'itself'}`); }
         }
         class HTMLButtonElement extends HTMLElement {
           get type() { return this.getAttribute('type') ?? 'submit'; }
+          get name() { return this.getAttribute('name') ?? ''; }
+          get value() { return this.getAttribute('value') ?? ''; }
+          get formAction() { return location.origin + (this.getAttribute('formaction') ?? '/page'); }
           get formMethod() { const own = this.getAttribute('formmethod'); return own === null ? '' : stated(own); }
         }
         class HTMLInputElement extends HTMLButtonElement {
@@ -91,6 +97,9 @@ private final class StandInChromium: @unchecked Sendable {
         form({id: 'override', method: 'get'}, button({id: 'place', formmethod: 'post'}));
         form({id: 'back', method: 'post'}, button({id: 'return', formmethod: 'get'}), button({id: 'help', type: 'button'}), button({id: 'pay'}));
         form({id: 'picture', method: 'post'}, input({id: 'picture-button', type: 'image'}));
+        form({id: 'twice', method: 'post'}, button({id: 'top'}), button({id: 'bottom', value: 'unnamed'}));
+        form({id: 'either', method: 'post'}, button({id: 'yes', name: 'act', value: 'confirm'}), button({id: 'no', name: 'act', value: 'cancel'}));
+        form({id: 'elsewhere', method: 'post', action: '/book'}, button({id: 'keep'}), button({id: 'drop', formaction: '/cancel'}));
         form({id: 'close', method: 'dialog'}, button({id: 'shut'}));
         form({id: 'bare', method: 'post'});
 
@@ -122,6 +131,10 @@ struct DevToolsFormTests {
         ("override", .get, [.post], "override by place"),
         ("back", .post, [.get, .post], "back by pay"),
         ("picture", .post, [.post], "picture by picture-button"),
+        // Two buttons that post it: the first, when both send the same.
+        ("twice", .post, [.post, .post], "twice by top"),
+        ("either", .post, [.post, .post], nil),
+        ("elsewhere", .post, [.post, .post], nil),
         ("close", .dialog, [.dialog], nil),
         ("bare", .post, [], "bare by itself"),
     ]
@@ -140,5 +153,35 @@ struct DevToolsFormTests {
         }
         let sent = try await chromium.session.send("Runtime.evaluate", ["expression": "sent", "returnByValue": true])
         #expect(sent["result"]?["value"]?.array?.compactMap(\.string) == Self.expected.compactMap(\.sent))
+    }
+
+    @Test("What each button sends, as a real browser engine has it: its name and value, its own address or the form's, and an image's place", .timeLimit(.minutes(1)))
+    func whatButtonsSend() async throws {
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600)), loading = Loading()
+        view.navigationDelegate = loading
+        await withCheckedContinuation { waiting in
+            loading.waiting = waiting
+            view.loadHTMLString("""
+                <!doctype html><form method=post action="/book"><input name=action><input name=method>
+                <button>Confirm</button><button value=spare>Confirm</button><button name=act value=cancel>Cancel</button>
+                <button formaction="/cancel" formmethod=get>Cancel</button><input type=submit name=act value=save>
+                <input type=image name=map value=unsent alt=Map><input type=image alt=Go><button type=button name=no>Help</button></form>
+                """, baseURL: URL(string: "http://shop.threshold.test/review"))
+        }
+        let script = "return JSON.stringify((\(DevToolsFormPage.describeButtons)).call((\(FormMethod.buttonsOfForm)).call(document.forms[0])));"
+        let text = try #require(try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) as? String)
+        let read = try #require(try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)).array)
+        #expect(read.map { [$0["method"]?.string ?? "-", $0["name"]?.string ?? "?", $0["value"]?.string ?? "?", $0["address"]?.string ?? "?"].joined(separator: " ") } == [
+            "-   http://shop.threshold.test/book", "-   http://shop.threshold.test/book", "- act cancel http://shop.threshold.test/book", "get   http://shop.threshold.test/cancel",
+            "- act save http://shop.threshold.test/book", "- map.x  http://shop.threshold.test/book", "- x  http://shop.threshold.test/book",
+        ])
+    }
+
+    final class Loading: NSObject, WKNavigationDelegate {
+        var waiting: CheckedContinuation<Void, Never>?
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            waiting?.resume()
+            waiting = nil
+        }
     }
 }

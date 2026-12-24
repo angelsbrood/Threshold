@@ -548,11 +548,16 @@ final class Witness: Authorizer {
 extension PageForm {
     /// A kit page's form as the filler reads it (milestone 9, B4: a rejudge holds a frame's
     /// commitment page to the filler's check before the ask, `Filler.refusal`): the form's
-    /// handle its id, or its place on the page; the method it states, which every button of the
-    /// kit's sends it by; each control as the browser gives it, never a value. The kit lays out no
-    /// boxes, so what the filler reads of size and place is unread.
+    /// handle its id, or its place on the page; the method it states, and what each button sends;
+    /// each control as the browser gives it, never a value. The kit lays out no boxes, so what the
+    /// filler reads of size and place is unread.
     public init(_ form: KitBrowser.Form, index: Int) {
-        self.init(handle: form.id ?? "form-\(index)", method: FormMethod(stated: form.method), buttons: [], controls: form.controls.map { control in
+        let handle = form.id ?? "form-\(index)"
+        let buttons = form.buttons.enumerated().map { place, button in
+            SubmitButton(handle: button.id ?? "\(handle)-button-\(place)", method: FormMethod(stated: button.method ?? form.method),
+                         name: button.name ?? "", value: button.name == nil ? "" : button.value ?? "", address: button.action ?? form.action)
+        }
+        self.init(handle: handle, method: FormMethod(stated: form.method), buttons: buttons, controls: form.controls.map { control in
             FormControl(id: control.id ?? control.name ?? "", type: control.type, autocomplete: control.autocomplete, required: control.required)
         })
     }

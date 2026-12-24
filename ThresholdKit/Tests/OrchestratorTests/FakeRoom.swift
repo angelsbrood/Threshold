@@ -181,7 +181,9 @@ final class FakeFillerPage: FillerPage {
             let submits = browser.submits(form).enumerated().map { number, button in
                 let id = "\(handle)-button-\(number)"
                 buttons[id] = button.node
-                return SubmitButton(handle: id, method: button.method)
+                let attributes = button.node.attributes, name = attributes["name"] ?? ""
+                return SubmitButton(handle: id, method: button.method, name: name, value: name.isEmpty ? "" : attributes["value"] ?? "",
+                                    address: attributes["formaction"] ?? form.attributes["action"] ?? "")
             }
             return PageForm(handle: handle, method: FormMethod(stated: form.attributes["method"]), buttons: submits, controls: listed.enumerated().map { number, node in
                 let id = "\(handle)-control-\(number)"

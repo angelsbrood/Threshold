@@ -40,7 +40,7 @@ public protocol FillerPage: AnyObject {
     /// Whether every control of the form passes its validation.
     func isValid(_ form: PageForm) async throws -> Bool
     /// Submits the form as a person would, by the button that posts it (`PageForm.pressed`) or,
-    /// with none to tell, as itself, with its validation and its submit event, and waits for the
+    /// with no button, as itself, with its validation and its submit event, and waits for the
     /// page that answers.
     func submit(_ form: PageForm, timeout: Duration) async throws -> EndpointAnswer
     /// Lets the page go. It never fails.
@@ -56,16 +56,29 @@ extension FillerPage {
     }
 }
 
-/// A form's submit button.
+/// A form's submit button, and what pressing it sends.
 public struct SubmitButton: Sendable, Equatable {
     /// The browser's handle for the button.
     public var handle: String
-    /// What pressing it sends the form by: its own `formmethod`, or else the form's method.
+    /// What it sends the form by: its own `formmethod`, or else the form's method.
     public var method: FormMethod
+    /// What it adds to what the form holds, by name and value; both empty when it has no name.
+    public var name: String
+    public var value: String
+    /// Where it sends the form: its own `formaction`, or else the form's address.
+    public var address: String
 
-    public init(handle: String, method: FormMethod) {
+    public init(handle: String, method: FormMethod, name: String = "", value: String = "", address: String = "") {
         self.handle = handle
         self.method = method
+        self.name = name
+        self.value = value
+        self.address = address
+    }
+
+    /// Whether the site gets the same from both, so it doesn't matter which is pressed.
+    func sendsTheSame(as other: SubmitButton) -> Bool {
+        (method, name, value, address) == (other.method, other.name, other.value, other.address)
     }
 }
 
@@ -93,15 +106,20 @@ public struct PageForm: Sendable, Equatable {
     /// so it still counts: leaving it out could make another form look like the only one.
     public var canCommit: Bool { ways.contains { $0 == .post || $0 == .unstated } }
 
-    /// The button the filler presses: the one that posts the form, when only one does.
+    /// The buttons that post it.
+    var posting: [SubmitButton] { buttons.filter { $0.method == .post } }
+
+    /// The button the filler presses: the first that posts the form, when every one that does
+    /// sends the same. "Confirm" and "Cancel booking" in one form don't, and which of them makes
+    /// the commitment is the site's to know: the page says it only in words.
     public var pressed: SubmitButton? {
-        let posting = buttons.filter { $0.method == .post }
-        return posting.count == 1 ? posting[0] : nil
+        posting.first.flatMap { first in posting.allSatisfy(first.sendsTheSame) ? first : nil }
     }
 
-    /// Whether the filler's submit is certain to post it, by that button or as itself. By GET the
-    /// person's details would go into an address, and nothing would be committed.
-    public var isPosted: Bool { pressed != nil || (method == .post && ways.contains(.post)) }
+    /// Whether the filler's submit is certain to post it, by that button or, with no button at
+    /// all, as itself. By GET the person's details would go into an address, and nothing would be
+    /// committed.
+    public var isPosted: Bool { pressed != nil || (buttons.isEmpty && method == .post) }
 }
 
 public struct ReadBack: Sendable, Equatable {
@@ -190,8 +208,10 @@ public final class Filler {
         /// More than one could.
         case forms(Int)
         /// The one that could isn't certain to be posted (`PageForm.isPosted`): it states no
-        /// method, or only its buttons post it and more than one does.
+        /// method, and no button of its does.
         case notPosted
+        /// This many buttons post it, and what they send differs (`PageForm.pressed`).
+        case buttons(Int)
         /// Required controls the plan would leave empty: each one's token (or type) and why.
         case cannotSubmit([String])
         /// The form names fields, but none the profile can answer, and none is required.
@@ -233,7 +253,8 @@ public final class Filler {
             case .pageMoved(let origin): "the page is now at \(origin)"
             case .noForm: "no form on the page could make the commitment"
             case .forms(let count): "\(count) forms on the page could make the commitment"
-            case .notPosted: "the page doesn't say that its form is posted, or by which button"
+            case .notPosted: "the page doesn't say that its form is posted"
+            case .buttons(let count): "\(count) buttons post the form, and they don't send the same"
             case .cannotSubmit(let blocking): "required controls would be left empty: \(blocking.joined(separator: ", "))"
             case .nothingToFill: "the form asks for nothing the profile can answer"
             case .notAuthorized(let why, _): "the release wasn't approved: \(why)"
@@ -422,11 +443,11 @@ public final class Filler {
     }
 
     /// The checks on the form and its plan before anything is asked: the field check, then
-    /// whether it's certain to be posted, then whether it can be submitted, then whether there's
-    /// anything to fill, unless the commitment may be filled with nothing.
+    /// whether it's certain to be posted, and by which button, then whether it can be submitted,
+    /// then whether there's anything to fill, unless the commitment may be filled with nothing.
     nonisolated static func check(_ form: PageForm, _ plan: FieldPlan, fulfilment: Set<AutofillField>) -> Refusal? {
         if let refusal = FieldCheck.refusal(form.controls, plan: plan) { return refusal }
-        guard form.isPosted else { return .notPosted }
+        guard form.isPosted else { return form.posting.isEmpty ? .notPosted : .buttons(form.posting.count) }
         guard plan.canSubmit else { return .cannotSubmit(plan.blocking.map(Self.describe)) }
         guard !plan.entries.isEmpty || fulfilment.isEmpty else { return .nothingToFill }
         return nil

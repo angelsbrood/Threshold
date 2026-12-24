@@ -94,16 +94,19 @@ final class DevToolsFormPage: FillerPage {
         return result
     }
 
-    /// How a form is sent: its own method, and each submit button's.
+    /// How a form is sent: its own method, and what each submit button sends.
     private func sending(_ form: String) async throws -> (FormMethod, [SubmitButton]) {
         let buttons = try await call(form, FormMethod.buttonsOfForm, byValue: false)
         guard let list = buttons["objectId"]?.string else { throw FillerPageError(description: "a form's buttons came back without a handle") }
         let handles = try await items(of: list)
         let method = try await call(form, FormMethod.ofForm)["value"]?.string
-        let own = try await call(list, FormMethod.ofButtons)["value"]?.array ?? []
-        guard own.count == handles.count else { throw FillerPageError(description: "a form's buttons changed while they were read") }
-        // A button with no `formmethod` sends the form by the form's own method.
-        return (FormMethod(stated: method), zip(handles, own).map { SubmitButton(handle: $0, method: FormMethod(stated: $1.string ?? method)) })
+        let described = try await call(list, Self.describeButtons)["value"]?.array ?? []
+        guard described.count == handles.count else { throw FillerPageError(description: "a form's buttons changed while they were read") }
+        return (FormMethod(stated: method), zip(handles, described).map { handle, button in
+            // A button with no `formmethod` sends the form by the form's own method.
+            SubmitButton(handle: handle, method: FormMethod(stated: button["method"]?.string ?? method), name: button["name"]?.string ?? "",
+                         value: button["value"]?.string ?? "", address: button["address"]?.string ?? "")
+        })
     }
 
     func fill(_ fill: Fill) async throws {
@@ -182,6 +185,19 @@ final class DevToolsFormPage: FillerPage {
     private static let controlsOfForm = """
         function() {
           return [...this.elements].filter(e => e instanceof HTMLInputElement || e instanceof HTMLSelectElement || e instanceof HTMLTextAreaElement);
+        }
+        """
+
+    /// What each of a form's buttons sends. An image sends the place it's pressed at, under names of
+    /// its own, and never its value.
+    static let describeButtons = """
+        function() {
+          const methods = (\(FormMethod.ofButtons)).call(this);
+          const address = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'action').get;
+          return this.map((e, i) => {
+            const isImage = e.type === 'image', name = isImage ? (e.name ? e.name + '.x' : 'x') : e.name;
+            return {method: methods[i], name, value: name && !isImage ? e.value : '', address: e.hasAttribute('formaction') ? e.formAction : address.call(e.form)};
+          });
         }
         """
 

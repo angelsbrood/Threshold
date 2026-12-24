@@ -166,6 +166,13 @@ struct FillerTests {
                  controls: controls)
     }
 
+    /// A booking's form with a button for each of `sends`: what it adds by name and value, and where
+    /// it sends the form.
+    nonisolated static func buttoned(_ sends: [(name: String, value: String, address: String)], method: FormMethod = .post) -> PageForm {
+        PageForm(handle: "book", method: method, buttons: sends.enumerated().map { SubmitButton(handle: "book-button-\($0)", method: .post, name: $1.name, value: $1.value, address: $1.address) },
+                 controls: [name])
+    }
+
     nonisolated static let search = form("form-search", .get, with: [FormControl(id: "s-q", type: "search", autocomplete: nil)])
 
     /// A filler with a stub, logging to a file of its own, on a fixed clock, for the shirt's
@@ -830,8 +837,18 @@ struct FillerTests {
         Page(what: "a POST form with a way back by GET", forms: [form("book", buttons: [.get, nil], with: [name])], asked: booking, form: "book", button: "book-button-1"),
         Page(what: "a form that states nothing, with a button that posts it", forms: [form("book", .unstated, buttons: [.post], with: [name])], asked: booking, form: "book", button: "book-button-0"),
         Page(what: "a POST form with no button, sent as itself", forms: [form("book", buttons: [], with: [name])], asked: booking, form: "book"),
-        Page(what: "a POST form with two buttons that post it, sent as itself", forms: [form("book", buttons: [nil, nil], with: [name])], asked: booking, form: "book"),
-        Page(what: "a GET form two buttons post: which, is a guess", forms: [form("book", .get, buttons: [.post, .post], with: [name])], asked: booking, refusal: .notPosted),
+        // Two that post it: which is pressed doesn't matter when both send the same, and is a guess
+        // when they don't.
+        Page(what: "a POST form with two buttons that send the same", forms: [buttoned([("", "", "/book"), ("", "", "/book")])], asked: booking, form: "book", button: "book-button-0"),
+        Page(what: "a GET form with two buttons that post the same", forms: [buttoned([("step", "book", "/book"), ("step", "book", "/book")], method: .get)], asked: booking,
+             form: "book", button: "book-button-0"),
+        Page(what: "two buttons that send another value", forms: [buttoned([("act", "confirm", "/book"), ("act", "cancel", "/book")])], asked: booking, refusal: .buttons(2)),
+        Page(what: "two buttons, one with a name", forms: [buttoned([("", "", "/book"), ("cancel", "", "/book")])], asked: booking, refusal: .buttons(2)),
+        Page(what: "two buttons that send to another address", forms: [buttoned([("", "", "/book"), ("", "", "/cancel")])], asked: booking, refusal: .buttons(2)),
+        Page(what: "three buttons, the last another", forms: [buttoned([("", "", "/book"), ("", "", "/book"), ("act", "cancel", "/book")])], asked: booking, refusal: .buttons(3)),
+        Page(what: "two buttons that send another value, on a commitment that asks for nothing",
+             forms: [PageForm(handle: "send", method: .post, buttons: [SubmitButton(handle: "a", method: .post, name: "act", value: "send"), SubmitButton(handle: "b", method: .post, name: "act", value: "bin")],
+                              controls: [])], asked: [], refusal: .buttons(2)),
         // One that states nothing is never sent, and still counts: a script may send it.
         Page(what: "a form that states no method, alone", forms: [form("book", .unstated, with: [name])], asked: booking, refusal: .notPosted),
         Page(what: "a form that states no method, alone, for a message", forms: [form("find", .unstated)], asked: [], refusal: .notPosted),

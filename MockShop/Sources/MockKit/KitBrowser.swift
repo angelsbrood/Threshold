@@ -47,7 +47,8 @@ public final class KitBrowser {
         /// never a value (milestone 9, the planner's 17:12: the controls a filler's plan reads).
         public var forms: [KitBrowser.Form] {
             KitBrowser.forms(all, in: html).map { form in
-                KitBrowser.Form(id: form.open.attributes["id"], method: form.open.attributes["method"], controls: KitBrowser.controls(all, inside: form.inner).map(KitBrowser.Control.init))
+                KitBrowser.Form(id: form.open.attributes["id"], method: form.open.attributes["method"], action: form.open.attributes["action"] ?? path,
+                                buttons: KitBrowser.buttons(all, inside: form.inner).map(KitBrowser.Button.init), controls: KitBrowser.controls(all, inside: form.inner).map(KitBrowser.Control.init))
             }
         }
     }
@@ -58,17 +59,44 @@ public final class KitBrowser {
         var range: Range<String.Index>
     }
 
-    /// A form as a browser reads it: its id, the method it states, or nil, and its controls, in
-    /// document order. No button of the kit's states a method of its own.
+    /// A form as a browser reads it: its id, the method it states, or nil, where it's sent, and its
+    /// submit buttons and its controls, in document order.
     public struct Form: Sendable, Equatable, Codable {
         public var id: String?
         public var method: String?
+        public var action: String
+        public var buttons: [Button]
         public var controls: [Control]
 
-        public init(id: String?, method: String?, controls: [Control]) {
+        public init(id: String?, method: String?, action: String, buttons: [Button], controls: [Control]) {
             self.id = id
             self.method = method
+            self.action = action
+            self.buttons = buttons
             self.controls = controls
+        }
+    }
+
+    /// A form's submit button: its id, its name and value, and the method and address it states
+    /// for itself, or nil for each it doesn't.
+    public struct Button: Sendable, Equatable, Codable {
+        public var id: String?
+        public var name: String?
+        public var value: String?
+        public var method: String?
+        public var action: String?
+
+        public init(id: String?, name: String? = nil, value: String? = nil, method: String? = nil, action: String? = nil) {
+            self.id = id
+            self.name = name
+            self.value = value
+            self.method = method
+            self.action = action
+        }
+
+        init(_ element: Element) {
+            self.init(id: element.attributes["id"], name: element.attributes["name"], value: element.attributes["value"],
+                      method: element.attributes["formmethod"], action: element.attributes["formaction"])
         }
     }
 
@@ -291,6 +319,14 @@ public final class KitBrowser {
     /// The controls among `all` that start inside `range`, in document order.
     static func controls(_ all: [Element], inside range: Range<String.Index>) -> [Element] {
         all.filter { range.contains($0.range.lowerBound) && ["input", "textarea", "select"].contains($0.tag) }
+    }
+
+    /// The submit buttons among `all` that start inside `range`, in document order.
+    static func buttons(_ all: [Element], inside range: Range<String.Index>) -> [Element] {
+        all.filter { element in
+            let type = element.attributes["type"]?.lowercased()
+            return range.contains(element.range.lowerBound) && (element.tag == "button" ? type ?? "submit" == "submit" : element.tag == "input" && (type == "submit" || type == "image"))
+        }
     }
 
     /// Every opening tag in `html`, in order, with its attributes: one pass over its bytes.
