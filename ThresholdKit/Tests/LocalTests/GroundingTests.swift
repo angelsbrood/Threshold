@@ -75,8 +75,8 @@ struct GroundingTests {
     @Test("A thousand or more is found in the groups the locale writes it in, exactly, and nothing else is read into a comma")
     func thousands() {
         let found: [(WrittenFact.ValueType, String, String)] = [
-            (.money, "1350.00 GBP", "I paid £1,350 for it in 2025."), (.money, "1350.00 GBP", "£1,350.00 at most"), (.money, "1350.50 GBP", "It was £1,350.50"),
-            (.money, "1350.00 GBP", "I paid £1350 for it"), (.count, "1350", "Print 1,350 leaflets"), (.quantity, "2500 words", "Cut it to 2,500 words"),
+            (.money, "1350.00 GBP", "The piano was £1,350 new, in 2019."), (.money, "1350.00 GBP", "£1,350.00 at most"), (.money, "1350.50 GBP", "It was £1,350.50"),
+            (.money, "1350.00 GBP", "The piano was £1350"), (.count, "1350", "Print 1,350 leaflets"), (.quantity, "2500 words", "Cut it to 2,500 words"),
             (.number, "12345678", "Number 12,345,678"), (.count, "1350", "1,350 or 2"), (.count, "2", "1,350 or 2"),
         ]
         for (type, value, ask) in found { #expect(Self.kept(Self.fact(type, value), ask: ask) != nil, "\(value) in \(ask)") }
