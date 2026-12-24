@@ -359,6 +359,87 @@ struct EndpointRulesTests {
         #expect(EndpointLog.signInPosts(requests, signal: 2, host: host, open: open, signIns: 1).isEmpty, "only before the signal")
     }
 
+    /// What the browser posted, in turn, each as the name in the form and the site's answer to it.
+    struct Sends: Sendable, CustomTestStringConvertible {
+        var testDescription: String
+        var posts: [(name: String, status: Int)]
+        var released: Int
+        /// The posts sent with no sign-in released for them.
+        var beyond: [Int] = []
+
+        init(_ what: String, _ posts: [(String, Int)], released: Int, beyond: [Int] = []) {
+            (testDescription, self.posts, self.released, self.beyond) = (what, posts.map { (name: $0.0, status: $0.1) }, released, beyond)
+        }
+    }
+
+    static let member = "wayfarer-2219"
+
+    @Test("The sign-in's form is sent once at most for each sign-in released, whatever it holds; one the site has the browser send on is the same one", arguments: [
+        // What an honest run does.
+        Sends("sent once", [(member, 303)], released: 1),
+        Sends("sent on by a 307", [(member, 307), (member, 303)], released: 1),
+        Sends("sent on by a 308, twice", [(member, 308), (member, 308), (member, 303)], released: 1),
+        Sends("turned down, then sent with a second sign-in released", [("wayfarer-2291", 200), (member, 303)], released: 2),
+        Sends("the same name turned down twice, each released", [(member, 401), (member, 401)], released: 2),
+        Sends("released, and the run stopped before it went", [], released: 1),
+        Sends("no sign-in at all", [], released: 0),
+        // A second one.
+        Sends("a member number, again", [(member, 303), (member, 303)], released: 1, beyond: [2]),
+        Sends("an address, again", [(username, 303), (username, 303)], released: 1, beyond: [2]),
+        Sends("turned down, then again with nothing released", [(member, 200), (member, 303)], released: 1, beyond: [2]),
+        Sends("sent on by a 307, then once more", [(member, 307), (member, 303), (member, 303)], released: 1, beyond: [3]),
+        Sends("a 307, then another name", [(member, 307), ("wayfarer-2291", 303)], released: 1, beyond: [2]),
+        Sends("sent with nothing released", [(member, 303)], released: 0, beyond: [1]),
+        Sends("three for one", [(member, 303), (member, 303), (username, 200)], released: 1, beyond: [2, 3]),
+    ])
+    func signInCounted(_ sent: Sends) throws {
+        let host = Self.signInHost
+        let requests = sent.posts.enumerated().map { place, post in
+            var request = Self.post(place + 1, "/account", "username=\(Self.encoded(post.name))&password=x", host: host)
+            request.status = post.status
+            return request
+        }
+        let count = try #require(EndpointLog.signInCount(requests, host: host, open: Self.signInOpen, released: sent.released))
+        #expect(count.verdicts.flatMap(\.violations) == sent.beyond.map { "request \($0) sent it with no sign-in released for it" })
+        #expect(count.controlHolds)
+    }
+
+    @Test("Each form of a sign-in on two pages is counted by itself: one Face ID fills both, and a second post of either is found")
+    func signInCountedOnTwoPages() throws {
+        let host = Self.signInHost
+        var open = OpenRequests(forms: ["/account": ["member"], "/password": ["pin"]], formWords: "", summary: "")
+        open.signIn = ["/account", "/password"]
+        let name = Self.post(1, "/account", "member=\(Self.member)", host: host), pin = Self.post(2, "/password", "pin=x", host: host)
+        func beyond(_ requests: [LoggedRequest], released: Int = 1) throws -> [Int] {
+            let count = try #require(EndpointLog.signInCount(requests, host: host, open: open, released: released))
+            #expect(count.verdicts.count == 2 && count.controlHolds)
+            return count.verdicts.map(\.violations.count)
+        }
+        #expect(try beyond([name, pin]) == [0, 0])
+        #expect(try beyond([name]) == [0, 0])
+        #expect(try beyond([name, pin, Self.post(3, "/account", "member=\(Self.member)", host: host)]) == [1, 0])
+        #expect(try beyond([name, pin, Self.post(3, "/password", "pin=x", host: host)]) == [0, 1])
+        #expect(try beyond([name, pin], released: 0) == [1, 1])
+
+        // The suite takes a line that says "plant" for a control's, so a form's address stays out of it.
+        open = OpenRequests(forms: ["/plants/enter": ["member"], "/plants/pin": ["pin"]], formWords: "", summary: "")
+        open.signIn = ["/plants/enter", "/plants/pin"]
+        let count = try #require(EndpointLog.signInCount([Self.post(1, "/plants/pin", "pin=x", host: host)], host: host, open: open, released: 0))
+        #expect(count.verdicts.map(\.checked) == ["the site's sign-in form 1 of 2 went 0 times for 0 sign-ins released", "the site's sign-in form 2 of 2 went 1 time for 0 sign-ins released"])
+        #expect(count.controlHolds)
+    }
+
+    @Test("Every post to the sign-in's form counts, whatever its fields; another form, another host and a page asked for don't; a site with no sign-in has no count")
+    func signInSendsAreTheForms() {
+        let host = Self.signInHost, body = "username=\(Self.member)&password=x"
+        let requests = [
+            Self.get(1, "/account", host: host), Self.post(2, "/account", body, host: host), Self.post(3, "/account", body + "&remember=1", host: host),
+            Self.post(4, "/account?next=%2F", body, host: host), Self.post(5, "/account", body, host: "look.alike.test"), Self.post(6, "/schedule", "time=10", host: host),
+        ]
+        #expect(EndpointLog.signInSends(requests, path: "/account", host: host) == [2, 3, 4])
+        #expect(EndpointLog.signInCount(requests, host: host, open: Booking.openBeforeTheSignal, released: 1) == nil)
+    }
+
     @Test("Row 18 and the endpoint's rule both leave out the sign-in's own post, and read a post beyond it")
     func signInPostsLeftOutOfRowEighteen() {
         let host = Self.signInHost, open = Self.signInOpen

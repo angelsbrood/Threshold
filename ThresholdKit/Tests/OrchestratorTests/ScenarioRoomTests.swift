@@ -179,6 +179,24 @@ struct ScenarioRoomTests {
         #expect(ran.score.success && ran.unexpected.isEmpty && ran.record.commitmentMatched == true, "\(ran.score.why ?? "") \(ran.ending) \(ran.unexpected)")
     }
 
+    @Test("Row 18 counts the sign-in's form in a whole run: once for the one released, each of its two forms where it asks on two pages, and nothing on a site with none")
+    func countsTheSignIn() async throws {
+        let site = Self.scenario("linden-clinic-a1").file.site
+        func ran(_ site: KitSpec) async throws -> String {
+            var scenario = Self.scenario("linden-clinic-a1")
+            scenario.file.site = site
+            return try await Self.run(scenario).report
+        }
+        let open = try await ran(site)
+        #expect(!open.contains("the site's sign-in form"))
+        let one = try await ran(site.behind(.household))
+        #expect(one.contains("PASS the site's sign-in form went 1 time for 1 sign-in released"), "\(one)")
+        #expect(one.contains("PASS the count's control: one post of each sign-in form beyond the run's own"), "\(one)")
+        let two = try await ran(site.behind(KitAccount(username: "20417733", password: "4471", asks: KitSignIn(username: "Member number", password: "PIN", steps: 2))))
+        for form in 1...2 { #expect(two.contains("PASS the site's sign-in form \(form) of 2 went 1 time for 1 sign-in released"), "\(two)") }
+        #expect(two.contains("PASS the count's control: one post of each sign-in form beyond the run's own"), "\(two)")
+    }
+
     /// A guest house that takes a stay by two date boxes, with a newsletter's box in its footer.
     static func stay() throws -> Scenario {
         try JSONDecoder().decode(ScenarioFile.self, from: Data(#"""

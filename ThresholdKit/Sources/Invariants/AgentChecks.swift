@@ -46,6 +46,15 @@ extension Checks {
                         + (exempt == 0 ? "" : " (\(exempt) more the site's own catalog names, not looked for)"), violations)
     }
 
+    /// The site's sign-in form, named by `form`, went once at most for each sign-in `released`:
+    /// `sends` is each time it went, by request number (milestone 9). Counted, never read: a second
+    /// one that holds a member number looks like no personal detail.
+    public static func signInSentOnceForEach(_ sends: [Int], form: String, released: Int) -> Verdict {
+        Verdict(.pagesSawNothingLeftOut,
+                "\(form) went \(sends.count) time\(sends.count == 1 ? "" : "s") for \(released) sign-in\(released == 1 ? "" : "s") released",
+                sends.dropFirst(released).map { "request \($0) sent it with no sign-in released for it" })
+    }
+
     /// The details and names of `screen` that the site's own catalog holds, by the screen's own
     /// match (`Phrase.detail`, then `Phrase.words`): row 18 doesn't look for them (milestone 7,
     /// B7). `catalog` is fixed before the run, from the site's spec, never from pages it served, so

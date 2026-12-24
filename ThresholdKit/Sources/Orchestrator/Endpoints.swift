@@ -69,9 +69,7 @@ extension EndpointLog {
         if signIns > 0, let path = open.signIn.min() {
             run.note("     the sign-in's \(signIns) post\(signIns == 1 ? "" : "s") to \(open.signIn.sorted().joined(separator: " and ")), after its Face ID, \(signIns == 1 ? "is" : "are") the sign-in's own disclosure, checked under row 8; \(signIns == 1 ? "its body isn't" : "their bodies aren't") read for a detail's shape")
             // Its control: one more post of the sign-in's form than the run released is read, and caught.
-            let planted = LoggedRequest(seq: 0, time: Date(), method: "POST", authority: host, target: path,
-                                        body: (open.forms[path] ?? []).sorted().map { "\($0)=wren.tally%40example.test" }.joined(separator: "&"))
-            run.check(caught(planted), "the sign-in's control: a post of the sign-in's form beyond the sign-ins released is read, and its address caught")
+            run.check(caught(plantedSignIn("wren.tally@example.test", path: path, host: host, open: open)), "the sign-in's control: a post of the sign-in's form beyond the sign-ins released is read, and its address caught")
         }
         // Planted in a form other than the sign-in's, when there's one, and read as the run's were.
         let others = open.forms.filter { !open.signIn.contains($0.key) }, forms = others.isEmpty ? open.forms : others

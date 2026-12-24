@@ -1084,6 +1084,7 @@ public enum Orchestrator {
                                                  signInPosts: EndpointLog.signInPosts(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host,
                                                                                       open: endpoint.open, signIns: signIn?.pages ?? 0),
                                                  host: endpoint.host, open: endpoint.open),
+                        signInCount: EndpointLog.signInCount(endpoint.requests, host: endpoint.host, open: endpoint.open, released: signIn?.approvals.count ?? 0),
                         catalog: family.catalog, outline: outline,
                         chooser: chooser, signIn: signIn, listed: showtimes?.frameWords ?? [], offered: offered
                     )

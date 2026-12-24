@@ -1,6 +1,7 @@
 import Facts
 import Fields
 import Foundation
+import Invariants
 import MockEndpoint
 import MockKit
 import MockShop
@@ -133,6 +134,49 @@ public enum EndpointLog {
             if open.signIn.contains(path), query == nil, open.forms[path] == Set(form(request.body ?? "").keys) { posts.insert(request.seq) }
         }
         return posts
+    }
+
+    /// Each time the browser sent the site's sign-in form at `path`, by request number (milestone 9):
+    /// every post to it in the whole run, whatever it held. A post that only carries on one the site
+    /// answered with a 307 or a 308 is the same send: a browser repeats those by itself, body and all.
+    static func signInSends(_ requests: [LoggedRequest], path: String, host: String) -> [Int] {
+        var sends: [Int] = [], sentOn: [String?] = []
+        for request in requests where request.method == "POST" && request.authority == host {
+            if let earlier = sentOn.firstIndex(of: request.body) { sentOn.remove(at: earlier) }
+            else if split(request.target).0 == path { sends.append(request.seq) }
+            if request.status == 307 || request.status == 308 { sentOn.append(request.body) }
+        }
+        return sends
+    }
+
+    /// Row 18's count of those sends against the sign-ins `released`: a verdict for each of the
+    /// site's sign-in forms by itself, since one Face ID fills both of a sign-in on two pages. The
+    /// control holds when one post more of each is found, with a member number as with an address,
+    /// and nothing else is. Nil for a site with no sign-in.
+    static func signInCount(_ requests: [LoggedRequest], host: String, open: OpenRequests, released: Int) -> (verdicts: [Verdict], controlHolds: Bool)? {
+        guard !open.signIn.isEmpty else { return nil }
+        let paths = open.signIn.sorted()
+        let forms = paths.enumerated().map { place, path in
+            // Numbered, never by its address: that's the site's own words, and the suite reads a line's words.
+            let name = paths.count == 1 ? "the site's sign-in form" : "the site's sign-in form \(place + 1) of \(paths.count)"
+            let own = signInSends(requests, path: path, host: host)
+            let verdict = Checks.signInSentOnceForEach(own, form: name, released: released)
+            let controlHolds = ["member-2219", "wren.tally@example.test"].allSatisfy { username in
+                let sends = signInSends(requests + [plantedSignIn(username, path: path, host: host, open: open)], path: path, host: host)
+                // As many released as were sent, so one released and never sent can't cover for it.
+                let found = Checks.signInSentOnceForEach(sends, form: name, released: min(released, own.count))
+                return sends == own + [0] && found.violations.count == verdict.violations.count + 1
+            }
+            return (verdict: verdict, controlHolds: controlHolds)
+        }
+        return (forms.map(\.verdict), forms.allSatisfy(\.controlHolds))
+    }
+
+    /// A post of the site's sign-in form that no run sent, for a control: `name` in each of its fields.
+    static func plantedSignIn(_ name: String, path: String, host: String, open: OpenRequests) -> LoggedRequest {
+        let value = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        return LoggedRequest(seq: 0, time: Date(), method: "POST", authority: host, target: path,
+                             body: (open.forms[path] ?? []).sorted().map { "\($0)=\(value)" }.joined(separator: "&"))
     }
 
     /// What the pages saw before the seal (milestone 7, A2, row 18): every request the browser
