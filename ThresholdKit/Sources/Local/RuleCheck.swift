@@ -684,9 +684,14 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         // A page nothing decided meets marks nothing: it isn't the review. What the person picked
         // accounts for a held fact too, for a wish, and for any other only where no picked one could
         // answer it (a party, by any) without meeting it: the pairing may have missed what would stop it.
+        // Nor does one of the thing asked for, a count nobody named, keep what only a note says from
+        // going forward marked (`isOneOfIt`): "Copies: 1" beside "They married in Ostlemere". What
+        // the person said in the ask itself still stops there.
+        let ones = Set(held.indices.filter { isOneOfIt($0, held: held, met: paired) })
         let placeless = Set(pairs.filter { pair in
             let fact = decided[pair.decided]
             guard pair.held == nil, pair.overTotal == nil, !pair.stands, !paired.isEmpty, !contradicted(fact, held) else { return false }
+            if case .entry = fact.source, !askFirst.contains(pair.decided), accounted(paired.union(ones)) { return true }
             return accounted(paired) || (accounted(paired, picked) && (isWish(fact) || picked.allSatisfy { !compares(fact, held[$0].value) || Rule.check(fact, against: held[$0].value) == .holds }))
         }.map(\.decided))
         // Where the picks alone account for an item or a line, nothing goes unsaid: every fact the page
@@ -727,6 +732,15 @@ public struct RuleCheck: Sendable, Equatable, Codable {
                          notOnPage: notOnPage.isEmpty ? nil : notOnPage.sorted(), picked: picked.isEmpty ? nil : picked.sorted(),
                          askFirst: askFirst.isEmpty ? nil : askFirst.sorted(), excused: excused.isEmpty ? nil : excused.sorted(),
                          onlyPicks: onlyPicks ? true : nil, actUnpaired: alone.contains { decided[$0.decided].source == .act } ? true : nil, act: act, failure: failure)
+    }
+
+    /// Whether the held fact at `place` is one of the thing asked for: a count of exactly one that
+    /// nothing decided answers, in a group whose item something decided does. One is what a person who
+    /// names no number means, and any other number is a choice nobody made.
+    static func isOneOfIt(_ place: Int, held: [Fact], met: Set<Int>) -> Bool {
+        let fact = held[place]
+        guard fact.value == .count(1), !met.contains(place), let group = fact.group else { return false }
+        return held.indices.contains { $0 != place && held[$0].group == group && held[$0].origin == .chosen && held[$0].value.words != nil && met.contains($0) }
     }
 
     /// Whether a held fact contradicts `fact` by code, by its type, and none meets it: a Friday, on a
