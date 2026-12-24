@@ -45,8 +45,10 @@ public struct PeriodWords: Codable, Sendable, Equatable {
         (self.instructions, self.question, self.whole, self.not) = (instructions, question, whole, not)
     }
 
-    /// The probability above which the person wants the whole period.
-    public static let line = 0.8
+    /// The probability above which the person wants the whole period. Of the 48 development periods
+    /// (`whole-or-any.json`) the 24 wanted whole are above it, the nearest at 0.60, and the 24 that fall
+    /// anywhere in it are below, the nearest at 0.10.
+    public static let line = 0.5
 
     public static let ours = PeriodWords(
         instructions: """
