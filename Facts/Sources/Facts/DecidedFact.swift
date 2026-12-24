@@ -18,9 +18,11 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
     public var source: Source
 
     public init(_ label: String, _ relation: Relation, values: [Value], source: Source) {
-        self.label = label
+        // Settled as a fact's words are: the sheet draws what was decided too, and the release signs
+        // it. A text the person's ask says keeps its line breaks.
+        self.label = label.settled()
         self.relation = relation
-        self.values = values
+        self.values = values.map { if case .held(let value) = $0 { .held(value.settled(breaks: source == .ask)) } else { $0 } }
         self.source = source
     }
 
@@ -231,10 +233,8 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
 
     public init(from decoder: any Decoder) throws {
         let container = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
-        label = try container.decode(String.self, forKey: AnyKey("label"))
-        relation = try container.decode(Relation.self, forKey: AnyKey("relation"))
-        values = try container.decode([Value].self, forKey: AnyKey("values"))
-        source = try container.decode(Source.self, forKey: AnyKey("source"))
+        self.init(try container.decode(String.self, forKey: AnyKey("label")), try container.decode(Relation.self, forKey: AnyKey("relation")),
+                  values: try container.decode([Value].self, forKey: AnyKey("values")), source: try container.decode(Source.self, forKey: AnyKey("source")))
         if let problem {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: problem))
         }

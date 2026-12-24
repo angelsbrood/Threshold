@@ -10,6 +10,10 @@ import Foundation
 /// value's type (`ValueType.key`). Any other key is refused, at every level, with its path in
 /// the error, so a mistyped key never silently drops a fact. `canonicalBytes` is what a release
 /// signs (`ReleaseProof`) and what two facts are compared by.
+///
+/// A fact never holds a character that moves what's around it on a screen (`String.settled`): a
+/// site's words are settled as the fact is made, in code or from JSON, before anything shows, signs
+/// or compares them.
 public struct Fact: Sendable, Hashable, Codable, CustomStringConvertible {
     /// The site's own words for it: "Maximum bid", "Lot", "Closes".
     public var label: String
@@ -20,8 +24,9 @@ public struct Fact: Sendable, Hashable, Codable, CustomStringConvertible {
     public var group: Int?
 
     public init(_ label: String, _ value: Value, origin: Origin, group: Int? = nil) {
-        self.label = label
-        self.value = value
+        self.label = label.settled()
+        // A text typed into the site can be the person's own, a message with its line breaks.
+        self.value = value.settled(breaks: origin == .entered)
         self.origin = origin
         self.group = group
     }
@@ -154,6 +159,19 @@ public struct Fact: Sendable, Hashable, Codable, CustomStringConvertible {
             switch self {
             case .text(let words), .party(let words), .reference(let words), .option(let words): words
             default: nil
+            }
+        }
+
+        /// Its words settled (`String.settled`), a text's line breaks kept with `breaks`; a value
+        /// that isn't words as it is.
+        func settled(breaks: Bool) -> Value {
+            switch self {
+            case .text(let words): .text(words.settled(breaks: breaks))
+            case .party(let words): .party(words.settled())
+            case .reference(let words): .reference(words.settled())
+            case .option(let words): .option(words.settled())
+            case .quantity(let amount, let unit): .quantity(amount, unit: unit.settled())
+            case .number, .money, .count, .time, .date, .window, .duration, .yesNo: self
             }
         }
 
@@ -417,10 +435,8 @@ public struct Fact: Sendable, Hashable, Codable, CustomStringConvertible {
 
     public init(from decoder: any Decoder) throws {
         let container = try Strict.container(decoder, known: Set(Self.ownKeys + ValueType.allCases.map(\.key)))
-        label = try container.decode(String.self, forKey: AnyKey("label"))
-        origin = try container.decode(Origin.self, forKey: AnyKey("origin"))
-        group = try container.decodeIfPresent(Int.self, forKey: AnyKey("group"))
-        value = try Value.decode(from: container, path: decoder.codingPath)
+        self.init(try container.decode(String.self, forKey: AnyKey("label")), try Value.decode(from: container, path: decoder.codingPath),
+                  origin: try container.decode(Origin.self, forKey: AnyKey("origin")), group: try container.decodeIfPresent(Int.self, forKey: AnyKey("group")))
         if let problem {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: problem))
         }
@@ -432,6 +448,36 @@ public struct Fact: Sendable, Hashable, Codable, CustomStringConvertible {
         try container.encode(origin, forKey: AnyKey("origin"))
         try container.encodeIfPresent(group, forKey: AnyKey("group"))
         try value.encode(into: &container)
+    }
+}
+
+extension String {
+    /// The words with nothing in them that moves what's around them on a screen (milestone 9), so a
+    /// site's words can't add a line to the phone's sheet or card, or reorder one: a line break or a
+    /// tab is a space (a run of them one), any other control character is gone, and so is a
+    /// direction mark. Which characters are which is Unicode's own (`Cc`, `Zl`, `Zp` and
+    /// `Bidi_Control`), with no list here. With `breaks`, line breaks stay: a message's.
+    ///
+    /// The one place it's done is where the words enter a typed value (`Fact`, `DecidedFact`,
+    /// `Commitment`, `Answer`, a choice's question), at each end of the link alike. So the words the
+    /// phone draws, the words its release key signs and the words the Mac checks the signature over
+    /// are the same, and no view changes them. Settling them where they're drawn would sign marks
+    /// nobody saw.
+    public func settled(breaks: Bool = false) -> String {
+        var settled = UnicodeScalarView()
+        for scalar in unicodeScalars where !scalar.properties.isBidiControl {
+            switch scalar.properties.generalCategory {
+            case .control, .lineSeparator, .paragraphSeparator:
+                if breaks, Character(scalar).isNewline {
+                    settled.append(scalar)
+                } else if scalar.properties.isWhitespace, settled.last != " " {
+                    settled.append(" ")
+                }
+            default:
+                settled.append(scalar)
+            }
+        }
+        return String(settled)
     }
 }
 

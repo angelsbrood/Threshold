@@ -69,10 +69,10 @@ extension LinkWire {
             }
         }
 
-        /// Words of the site's as the phone shows them: on one line, its spaces runs of one, and
-        /// past `siteWordsLimit` characters cut, ending in "…".
+        /// Words of the site's as the phone shows them: on one line, its spaces runs of one, no mark
+        /// that reorders it (`String.settled`), and past `siteWordsLimit` characters cut, ending in "…".
         public static func cut(_ words: String) -> String {
-            let line = words.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let line = words.settled().split(whereSeparator: \.isWhitespace).joined(separator: " ")
             return line.count > siteWordsLimit ? String(line.prefix(siteWordsLimit - 1)) + "…" : line
         }
 

@@ -31,7 +31,7 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         public var made: ReleaseContentKind
 
         public init(_ label: String, _ made: ReleaseContentKind) {
-            self.label = label
+            self.label = label.settled()
             self.made = made
         }
 
@@ -39,18 +39,21 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
 
         public init(from decoder: any Decoder) throws {
             let container = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
-            label = try container.decode(String.self, forKey: AnyKey("label"))
-            made = try container.decode(ReleaseContentKind.self, forKey: AnyKey("made"))
+            self.init(try container.decode(String.self, forKey: AnyKey("label")), try container.decode(ReleaseContentKind.self, forKey: AnyKey("made")))
             if label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "a made thing with no label"))
             }
         }
     }
 
-    /// A commitment as a site's record holds it.
+    /// A commitment as a site's record holds it, its name and its word for the act settled as its
+    /// facts' words are (`String.settled`): one of nothing but such marks is none.
     public init(site: String? = nil, action: String? = nil, facts: [Fact], made: [Made] = []) {
-        self.site = site
-        self.action = action
+        func named(_ words: String?) -> String? {
+            words.map { $0.settled() }.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }
+        }
+        self.site = named(site)
+        self.action = named(action)
         self.facts = facts
         self.made = made
     }

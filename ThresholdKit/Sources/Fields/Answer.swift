@@ -22,7 +22,7 @@ public struct Answer: Sendable, Equatable, Codable {
     /// briefs and one stays under the link's frame cap.
     public init(host: String, subject: String, facts: [Fact]) {
         self.host = host
-        self.subject = Self.cut(subject)
+        self.subject = Self.cut(subject.settled())
         self.facts = facts.prefix(Self.rowLimit).map { $0.cut(to: Self.textLimit) }
     }
 

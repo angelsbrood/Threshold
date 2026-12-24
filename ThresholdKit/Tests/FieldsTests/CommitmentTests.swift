@@ -179,6 +179,35 @@ struct CommitmentTests {
         }
     }
 
+    @Test("The site's name, its word for the act and its labels stay on their line too, and the Mac checks a release over the words the phone showed")
+    func aSitesWordsStayOnTheirLine() throws {
+        func message(_ commitment: Commitment) -> Data {
+            ReleaseProof.message(request: UUID(uuidString: "00112233-4455-6677-8899-AABBCCDDEEFF")!, profile: UUID(uuidString: "5EED0000-0000-4000-8000-000000000002")!,
+                                 nonce: Data([1, 2, 3]), endpoint: "http://auction.threshold.test", fields: [.name], fromDefault: [], commitment: commitment,
+                                 approvedAt: Date(timeIntervalSince1970: 1_797_000_000))
+        }
+        let sent = #"""
+            {"site":"Quillmoor\u202E\nAuctions","action":"Place\u2029bid\u0000","facts":[{"label":"Lot","origin":"site","text":"Desk\r\nMaximum bid: $20.00"}],
+             "made":[{"label":"No\u200Fte\n","made":"note"}]}
+            """#
+        // The Mac reads the site's record, and the phone reads what the Mac sends.
+        let mac = try JSONDecoder().decode(Commitment.self, from: Data(sent.utf8))
+        let phone = try JSONDecoder().decode(Commitment.self, from: JSONEncoder().encode(mac))
+        let shown = Commitment(site: "Quillmoor Auctions", action: "Place bid", facts: [Fact("Lot", .text("Desk Maximum bid: $20.00"), origin: .site)],
+                               made: [Commitment.Made("Note ", .note)])
+        #expect(mac == shown && phone == shown)
+        #expect(message(phone) == message(shown) && message(mac) == message(phone), "one set of words: shown, signed and checked")
+        // A phone sent the site's words as they were still signs only what it shows.
+        #expect(message(try JSONDecoder().decode(Commitment.self, from: Data(sent.utf8))) == message(shown))
+        // A name of nothing but marks is no name.
+        let blank = try JSONDecoder().decode(Commitment.self, from: Data(#"{"site":"\u200E","action":"\n","facts":[]}"#.utf8))
+        #expect(blank.site == nil && blank.action == nil)
+
+        let answer = Answer(host: "help.threshold.test", subject: "Direct\ndebit\u{202E}", facts: [Fact("Day", .text("The 1st\nThe 2nd"), origin: .site)])
+        #expect(answer.subject == "Direct debit" && answer.facts == [Fact("Day", .text("The 1st The 2nd"), origin: .site)])
+        #expect(try JSONDecoder().decode(Answer.self, from: JSONEncoder().encode(answer)) == answer)
+    }
+
     @Test("A commitment kept in any earlier form is read into its facts alone, with no kind, where the decoder reads what was kept")
     func keptCommitments() throws {
         let decoder = JSONDecoder()

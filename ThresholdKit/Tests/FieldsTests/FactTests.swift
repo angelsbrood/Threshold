@@ -196,6 +196,65 @@ struct FactTests {
         }
     }
 
+    /// Unicode's twelve direction marks: each reorders what's around it and shows nothing itself.
+    static let marks = ["\u{61C}", "\u{200E}", "\u{200F}", "\u{202A}", "\u{202B}", "\u{202C}", "\u{202D}", "\u{202E}", "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}"]
+    /// Each of these ends a line somewhere: Unicode's seven, a carriage return with its line feed one break.
+    static let breaks = ["\n", "\r", "\r\n", "\u{B}", "\u{C}", "\u{85}", "\u{2028}", "\u{2029}"]
+
+    /// A site's words can't add a line to the phone's sheet or card, nor reorder one (milestone 9):
+    /// a fact holds none of the characters that would, made in code or read from JSON, so what the
+    /// sheet draws and what the release signs are the same words.
+    @Test func aSitesWordsStayOnTheirLine() throws {
+        func read(_ fact: Fact) throws -> Fact { try JSONDecoder().decode(Fact.self, from: JSONEncoder().encode(fact)) }
+        // As a site could send it, past anything that makes a fact here.
+        let sent = #"{"label":"It\u200Eem","origin":"site","text":"Walnut writing desk\nMaximum bid: $20.00 \u202E00.06$"}"#
+        let fact = try JSONDecoder().decode(Fact.self, from: Data(sent.utf8))
+        #expect(fact.label == "Item" && fact.value == .text("Walnut writing desk Maximum bid: $20.00 00.06$"))
+        #expect(Array(fact.canonicalBytes) == Self.words("Item") + [0, 1, 1] + Self.words("Walnut writing desk Maximum bid: $20.00 00.06$"),
+                "the bytes signed are the words shown")
+
+        for origin in Fact.Origin.allCases {
+            for mark in Self.marks + ["\u{0}", "\u{1B}", "\u{7F}"] {
+                let words = "Desk\(mark) 14"
+                #expect(Fact("L\(mark)ot", .text(words), origin: origin) == Fact("Lot", .text("Desk 14"), origin: origin), "\(mark.unicodeScalars.map(\.value))")
+                #expect(Fact("Lot", .quantity(2, unit: "k\(mark)g"), origin: origin).value == .quantity(2, unit: "kg"))
+                for held in [Fact.Value.party, Fact.Value.reference, Fact.Value.option] {
+                    #expect(Fact("Lot", held(words), origin: origin).value == held("Desk 14"))
+                }
+            }
+            for end in Self.breaks + ["\t"] {
+                let words = "Desk\(end)Bid: $20"
+                #expect(Fact("L\(end)ot", .count(1), origin: origin).label == "L ot")
+                #expect(Fact("Lot", .party(words), origin: origin).value == .party("Desk Bid: $20"))
+                guard origin != .entered || end == "\t" else { continue }
+                #expect(Fact("Lot", .text(words), origin: origin).value == .text("Desk Bid: $20"), "\(origin) \(end.unicodeScalars.map(\.value))")
+            }
+        }
+
+        // A message the person wrote keeps its own line breaks, and nothing else of these.
+        for end in Self.breaks {
+            let message = Fact("Message", .text("Running late.\(end)Save me a seat."), origin: .entered)
+            #expect(message.value == .text("Running late.\(end)Save me a seat."))
+            #expect(try read(message) == message)
+        }
+        #expect(Fact("Message", .text("Late.\n\u{202E}Save\u{7}"), origin: .entered).value == .text("Late.\nSave"))
+
+        // Words of any script are kept to the byte, an emoji's joiners too.
+        for words in ["Café “Ōtaki” – no. 7", "שלום 14", "مرحبا", "👩‍👩‍👧 ☕️", "नमस्ते", "a\u{A0}b"] {
+            #expect(Fact(words, .text(words), origin: .site).canonicalBytes == Data(Self.words(words) + [0, 1, 1] + Self.words(words)))
+        }
+
+        // Nothing but marks is blank, and refused as blank words are.
+        #expect(Self.refusal(#"{"label":"\u200E","origin":"chosen","text":"Desk"}"#) != nil)
+        #expect(Self.refusal(#"{"label":"Ticket","origin":"picked","option":"\u2066\u2069"}"#) != nil)
+
+        // What the person decided is drawn on the same sheet and signed by the same release.
+        let decided = DecidedFact("Si\nze", .oneOf, [.option("Lar\u{202E}ge"), .option("Me\ndium")], source: .person)
+        #expect(decided == DecidedFact("Si ze", .oneOf, [.option("Large"), .option("Me dium")], source: .person))
+        let asked = #"{"label":"No\u202Ete","relation":"equal","values":[{"text":"One.\nTwo.\u200F"}],"source":"ask"}"#
+        #expect(try JSONDecoder().decode(DecidedFact.self, from: Data(asked.utf8)) == DecidedFact("Note", .equal, [.text("One.\nTwo.")], source: .ask))
+    }
+
     /// A report quotes a fact's value, but never a text typed into the site.
     @Test func aReportsWords() {
         #expect(Self.bid.description == "Maximum bid: $60.00")
