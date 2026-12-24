@@ -50,7 +50,7 @@ final class MomentsShots: XCTestCase {
         "40-settings", "41-vault",
         "60-grant-find", "61-grant-free", "62-grant-first-time", "63-grant-asking-ios", "64-grant-answered", "65-grant-not-found",
         "66-grant-no-model", "67-grant-not-permitted", "68-grant-declined", "69-sources", "70-card-calendar", "71-grant-choose",
-        "23-release-booking", "24-release-message", "25-release-form", "26-release-change", "27-release-bid", "27-release-repair",
+        "23-release-booking", "24-release-message", "25-release-form", "26-release-change", "27-release-bid", "27-release-bid-plain", "27-release-repair",
         "34-card-answer", "35-card-answer-detail",
         "28-release-sign-in", "29-release-visit",
         "82-choice-picked", "83-choice-put-off", "86-choice-card", "88-message-replied", "89-reply-composer",
@@ -293,6 +293,16 @@ final class MomentsShots: XCTestCase {
         toRelease("Place a bid on the walnut desk for the studio, question, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         shoot("27-release-bid", app)
+    }
+
+    /// The bid in its facts' own lines, as an iPhone without Apple's model shows it (milestone 9): the
+    /// fixed title never says the act, so the site's words for it have a row.
+    func test27ReleaseBidPlain() {
+        let app = launch(.linked, extra: household + ["-ThresholdWordingFallback"])
+        toRelease("Place a bid on the walnut desk for the studio, question, checkout", in: app)
+        XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
+        shoot("27-release-bid-plain", app)
+        XCTAssert(reveal(app.descendants(matching: .any)["release.act"].firstMatch, in: app, seconds: 30), "the act's row")
     }
 
     /// A repair whose issue the site's page has no place for (the person's review, 2026-12-18): the

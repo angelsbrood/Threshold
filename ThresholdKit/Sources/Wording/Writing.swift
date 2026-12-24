@@ -55,6 +55,20 @@ public struct WordingRequest: Sendable, Equatable {
     /// Words free to show that aren't facts.
     public var allowed: [String] { [action, reason].compactMap { $0 } }
 
+    /// The site's words for the act, for a row the phone draws itself, when `wording`'s title
+    /// doesn't hold them, each a word of its own and in their order, case aside: "Place a bid at …?"
+    /// holds "Place bid". Nil when it does, or the site names no act. No text is refused for it.
+    public func act(beside wording: Wording) -> String? {
+        func words(_ text: String) -> [Substring] {
+            WordingCheck.normalized(text).lowercased().split { !$0.isLetter && !$0.isNumber }
+        }
+        guard let action, !action.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        var left = words(action)[...]
+        guard !left.isEmpty else { return action }
+        for word in words(wording.title) where word == left.first { left.removeFirst() }
+        return left.isEmpty ? nil : action
+    }
+
     /// What the phone shows when no written text passes (milestone 9, C1 and C2): each fact as
     /// "label: value", under fixed words, `title(site)`, that name the site where the check holds
     /// it apart from the facts, so it's shown once and never as a bare line (a host alone reads as

@@ -400,6 +400,28 @@ final class TasksUITests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any)["release.site"].firstMatch.label, "At talk.threshold.test")
     }
 
+    /// The site's words for the act have a row when the title doesn't hold them, as the fallback's
+    /// never does; a site that names no act has none.
+    func testTheActHasARowWhenTheTitleDoesNotSayIt() {
+        let plain = household + ["-ThresholdWordingFallback"]
+        var app = launch(.linked, fresh: true, extra: plain, environment: checkout(at: "http://auction.threshold.test", site: "Quillmoor Auctions", action: "Place bid"))
+        send("Bid on the walnut desk, checkout", in: app)
+        let title = app.descendants(matching: .any)["release.title"].firstMatch
+        XCTAssert(title.waitForExistence(timeout: 8))
+        XCTAssertEqual(title.label, "Approve this at Quillmoor Auctions?")
+        let act = app.descendants(matching: .any)["release.act"].firstMatch
+        XCTAssert(act.exists && act.label.contains("Place bid"), "the act's row")
+        app.terminate()
+
+        for action in ["Approve this", nil] {
+            app = launch(.linked, fresh: true, extra: plain, environment: checkout(at: "http://auction.threshold.test", site: "Quillmoor Auctions", action: action))
+            send("Bid on the walnut desk, checkout", in: app)
+            XCTAssert(app.descendants(matching: .any)["release.title"].firstMatch.waitForExistence(timeout: 8))
+            XCTAssertFalse(app.descendants(matching: .any)["release.act"].firstMatch.exists, "\(action ?? "no act"): the title says it, or there's none to say")
+            app.terminate()
+        }
+    }
+
     /// A message asks for no detail, so its card doesn't say one went, and has no block for a site
     /// that got nothing; an order's card says both.
     func testACardSaysDetailsWentOnlyWhenTheyDid() {

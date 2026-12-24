@@ -221,6 +221,25 @@ struct WordingCheckTests {
         ]
     }
 
+    @Test("The site's words for the act have a row of their own when the title doesn't hold them")
+    func theActsRow() {
+        var request = Self.request
+        request.action = "Place bid"
+        let fallback = request.fallback(title: Self.title)
+        #expect(!fallback.title.contains("bid") && request.act(beside: fallback) == "Place bid", "the fallback's title never says the act")
+        func act(_ title: String) -> String? { request.act(beside: Wording(title: title, lines: [])) }
+        #expect(act("Place a bid at Quillmoor Auctions?") == nil, "a title that holds its words, in order, case aside, says it")
+        #expect(act("Make an offer at Quillmoor Auctions?") == "Place bid")
+        #expect(act("Placement of a bidder's desk?") == "Place bid", "a word inside another isn't the word")
+        #expect(act("Bid in the first place?") == "Place bid", "nor are the words in another order")
+        request.action = "Pay 20"
+        #expect(act("Pay at Quillmoor Auctions?") == "Pay 20", "a number is one of its words")
+        request.action = " "
+        #expect(act("Approve this?") == nil)
+        request.action = nil
+        #expect(act("Approve this?") == nil, "a site that names no act has no row")
+    }
+
     @Test("Each of the thirteen value types renders as its own builder does, keeping its label, type and group")
     func everyTypeRenders() {
         let shown = Self.rendering.shown(Self.facts)

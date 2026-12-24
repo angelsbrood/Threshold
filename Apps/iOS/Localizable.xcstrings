@@ -1509,6 +1509,9 @@
     "What should Threshold know?" : {
       "comment" : "The placeholder of a vault entry's text."
     },
+    "What this does" : {
+      "comment" : "The release sheet: above the site's own words for what approving does, such as Place bid."
+    },
     "What Threshold knows about you, and your profiles. Pairing again keeps what you wrote." : {
       "comment" : "Settings, under Vault."
     },

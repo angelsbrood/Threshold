@@ -344,6 +344,7 @@ struct ReleaseSheet: View {
                     ReleaseHeader(review: review, task: link.task(of: review.ask), title: review.words?.title)
                 }
                 if let words = review.words {
+                    if let act = review.wordingRequest.act(beside: words) { ActRow(act: act) }
                     if !words.lines.isEmpty { WordedLines(lines: words.lines, addresses: [review.host], hidden: review.hidesLines, id: "release.line") }
                     if !review.undecided.isEmpty || !review.noted.isEmpty {
                         MarkedRows(commitment: review.ask.commitment, undecided: review.undecided, noted: review.noted, hidden: review.hidesLines)
@@ -686,6 +687,26 @@ private struct SentWithIt: View {
     private func shown(_ piece: ReleasedContent) -> String {
         guard piece.kind == .summary else { return piece.text }
         return piece.text.split(separator: "\n").dropFirst().joined(separator: "\n")
+    }
+}
+
+/// The act the release signs, in the site's own words, such as its button's (milestone 9): a row
+/// drawn by code when the sheet's title doesn't hold them, so what approving does is always shown.
+private struct ActRow: View {
+    let act: String
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("What this does", comment: "The release sheet: above the site's own words for what approving does, such as Place bid.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Text(verbatim: act)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("release.act")
+        }
     }
 }
 
