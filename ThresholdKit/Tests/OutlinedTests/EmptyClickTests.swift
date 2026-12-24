@@ -76,17 +76,57 @@ struct EmptyClickTests {
         #expect(try await Self.click(screen, 640, Self.middle(4)) == nil && page.calls == ["click 4"])
     }
 
-    @Test("What a click wouldn't be taken on is never named, nor is anything out of view; with nothing to name the refusal is bare; a chosen link comes first")
+    @Test("What a click wouldn't be taken on is never named; what's out of view is brought into it, once nothing in view takes a click; with nothing to name the refusal is bare; a chosen link comes first")
     func whatIsNamed() async throws {
         let handled = try await Self.screen([Self.text("Review"), Self.link("Next", handled: .handledElsewhere),
                                              PageElement(kind: .field(.text), text: "Number", value: .text(""), handled: .filledByThreshold),
                                              Self.link("Book")])
         #expect(try await Self.click(handled.screen, 45, Self.middle(0)) == "there's nothing there to click: the nearest thing to click is the link \u{201C}Book\u{201D}, at 640, \(Self.middle(3))")
         let below = try await Self.screen((0..<30).map { _ in Self.text("Review") } + [Self.link("Next")])
-        #expect(try await Self.click(below.screen, 45, Self.middle(3)) == "there's nothing there to click")
+        let named = "there's nothing there to click: the nearest thing to click is the link \u{201C}Next\u{201D}, at 640, "
+        let said = try #require(try await Self.click(below.screen, 45, Self.middle(3)))
+        let shown = try #require(below.screen.outline.map(OutlineLayout.rows)?.first { $0.element.kind == .link })
+        #expect(said == named + "\(Int(shown.target.midY))" && below.screen.redrawMismatches() == 0)
+        #expect(try await Self.click(below.screen, 640, Int(shown.target.midY)) == nil && below.page.calls == ["click 30"])
+        // One in view is named before a nearer one that isn't, and the page stays where it is.
+        let further = try await Self.screen([Self.link("Book")] + (0..<OutlineLayout.rowsInView).map { _ in Self.text("Review") } + [Self.link("Next")])
+        #expect(try await Self.click(further.screen, 45, Self.middle(OutlineLayout.rowsInView - 2))
+            == "there's nothing there to click: the nearest thing to click is the link \u{201C}Book\u{201D}, at 640, \(Self.middle(0))")
+        #expect(further.screen.outline?.window == 0)
+        let bare = try await Self.screen((0..<30).map { _ in Self.text("Review") })
+        #expect(try await Self.click(bare.screen, 45, Self.middle(3)) == "there's nothing there to click")
         let chosen = try await Self.screen([Self.text("Ferrowyn"), Self.link("Book"), Self.link("Next", handled: .chosenByThreshold)])
         #expect(try await Self.click(chosen.screen, 45, Self.middle(0))
             == "there's nothing there to click: \u{201C}▢\u{201D} on that row stands for words Threshold can't show you and isn't a button; click the link chosen to go on, at 640, \(Self.middle(2))")
+    }
+
+    /// `element` in one of the parts of a page that are the same on every page of its site.
+    static func round(_ element: PageElement, _ part: (inout PageStructure) -> Void) -> PageElement {
+        var element = element
+        part(&element.structure)
+        return element
+    }
+
+    @Test("The site's banner, menus and search are never what's named, however near: the page's own link is, from any screen of it; a page with nothing of its own says so; one that has sent what was chosen says to go on (the planner, 2026-12-24, after hollinbeck-cars-a1)")
+    func neverTheHeader() async throws {
+        let around = [Self.round(Self.link("Home")) { $0.apart = true }, Self.round(Self.link("Account")) { $0.landmark = true },
+                      Self.round(PageElement(kind: .field(.text), text: "Search", value: .text(""))) { ($0.form, $0.control) = (0, "search") },
+                      Self.round(PageElement(kind: .button, text: "Search")) { $0.form = 0 }]
+        let own = PageElement(kind: .button, text: "Book")
+        for gap in [1, 12, 30] {
+            for row in [4, 4 + min(gap, 10) - 1] {
+                let (screen, page) = try await Self.screen(around + (0..<gap).map { _ in Self.text("Quillon") } + [own])
+                let said = try #require(try await Self.click(screen, 45, Self.middle(row)))
+                let button = try #require(screen.outline.map(OutlineLayout.rows)?.first { $0.element.kind == .button && $0.element.label != screen.outline?.elements[3].label })
+                #expect(said.hasSuffix("isn't a button; the nearest thing to click is the button \u{201C}Book\u{201D}, at 640, \(Int(button.target.midY))"), "\(gap) rows, clicked \(row)")
+                #expect(try await Self.click(screen, 640, Int(button.target.midY)) == nil && page.calls == ["click \(4 + gap)"])
+            }
+        }
+        let empty = try await Self.screen(around + [Self.text("Review")])
+        #expect(try await Self.click(empty.screen, 45, Self.middle(4)) == "there's nothing there to click: " + OutlineScreen.nothingOfItsOwn)
+        let sent = try await Self.screen(around + [Self.text("Review"), PageElement(kind: .button, text: "Book", handled: .sentAlready)])
+        #expect(try await Self.click(sent.screen, 45, Self.middle(4)) == "there's nothing there to click: " + OutlineScreen.sentAlready)
+        #expect([empty, sent].allSatisfy { $0.page.calls.isEmpty })
     }
 
     @Test("A refusal says no word of the page the picture doesn't draw: unlisted words are \"▢\", and a label the picture cuts is cut there too",
@@ -114,7 +154,7 @@ struct EmptyClickTests {
 
     @Test("A click on \"more below\" or \"more above\" scrolls a page less two rows, and nothing reaches the site; where the words aren't drawn it's a click on nothing")
     func moreScrolls() async throws {
-        let (screen, page) = try await Self.screen((0..<40).map { $0 == 5 ? Self.link("Next") : Self.text("Review") })
+        let (screen, page) = try await Self.screen((0..<40).map { _ in Self.text("Review") })
         // Where three runs clicked it.
         for (x, y) in [(1231, 773), (1193, 773), (1218, 772)] {
             let fresh = try await Self.screen((0..<40).map { _ in Self.text("Review") }).screen

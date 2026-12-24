@@ -41,6 +41,16 @@ public struct PageRead: Sendable, Equatable {
 
     /// The page's address on its site.
     public var address: String { path + query }
+
+    /// The elements that are the page's own, by its structure alone: outside the site's banner, menus
+    /// and footer, and outside any search, which are the same on every page.
+    var own: [Int] {
+        let searches = Set(elements.filter { $0.structure.control == "search" }.compactMap(\.structure.form))
+        return elements.indices.filter { index in
+            let its = elements[index].structure
+            return !its.landmark && !its.apart && its.control != "search" && !(its.form.map(searches.contains) ?? false)
+        }
+    }
 }
 
 /// The keys an outline takes (DESIGN-Outline, section 4): everything else is refused, ctrl+l,

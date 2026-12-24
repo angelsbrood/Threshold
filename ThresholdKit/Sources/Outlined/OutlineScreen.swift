@@ -222,25 +222,50 @@ public final class OutlineScreen: Screen {
 
     /// A click on nothing, in the refusal's words: that a "▢" on that row is no button, then where
     /// the element chosen on the page is, as for a click on a handled one (milestone 9, C3; the
-    /// planner's (i), 2026-12-17), else the nearest thing in view a click is taken on (the planner,
-    /// 2026-12-23, after jury-office-a2). It gives that by its label as the picture draws it and by
-    /// its place there, so the agent is told nothing the picture doesn't already show.
+    /// planner's (i), 2026-12-17), else the nearest of the page's own that takes a click (the planner,
+    /// 2026-12-23, after jury-office-a2), brought into view when none of them is. It gives that by its
+    /// label as the picture draws it and by its place there, so the agent is told nothing its next
+    /// picture doesn't show. Never the site's banner, menus or search, which are as near on every page:
+    /// 12 of the 19 kept hints named one, and five times the agent went off to a basket (2026-12-24).
     private func nothingThere(_ outline: Outline, y: Int) throws -> String {
         let rows = OutlineLayout.rows(outline), at = CGFloat(y)
         var says: [String] = []
         if rows.first(where: { $0.rect.minY <= at && at < $0.rect.maxY })?.element.label.contains(.unlisted) == true {
             says.append("\u{201C}▢\u{201D} on that row stands for words Threshold can't show you and isn't a button")
         }
-        let takes = rows.filter { row in
-            row.element.isActionable && handles[row.element.id].map { (try? clickable(read?.elements[$0])) != nil } ?? false
-        }
         if let pointer = try pointToChosen() {
             says.append(pointer)
-        } else if let nearest = takes.min(by: { abs($0.rect.midY - at) < abs($1.rect.midY - at) }) {
-            says.append("the nearest thing to click is the \(Self.noun(nearest.element.kind)) \u{201C}\(OutlineRenderer.labelDrawn(nearest, list: list))\u{201D}, "
-                + "at \(Int(nearest.target.midX)), \(Int(nearest.target.midY))")
+        } else if let read {
+            let own = Set(read.own), clicked = outline.window + (y - OutlineLayout.header) / OutlineLayout.rowHeight
+            let takes = outline.elements.indices.filter { row in
+                let element = outline.elements[row]
+                return element.isActionable && handles[element.id].map { own.contains($0) && (try? clickable(read.elements[$0])) != nil } ?? false
+            }
+            let inView = takes.filter { row in rows.contains { $0.element.id == outline.elements[row].id } }
+            if let nearest = (inView.isEmpty ? takes : inView).min(by: { abs($0 - clicked) < abs($1 - clicked) }), let row = try reveal(nearest) {
+                says.append("the nearest thing to click is the \(Self.noun(row.element.kind)) \u{201C}\(OutlineRenderer.labelDrawn(row, list: list))\u{201D}, "
+                    + "at \(Int(row.target.midX)), \(Int(row.target.midY))")
+            } else if own.contains(where: { read.elements[$0].handled == .sentAlready }) {
+                says.append(Self.sentAlready)
+            } else if !read.elements.isEmpty, own.count < read.elements.count {
+                says.append(Self.nothingOfItsOwn)
+            }
         }
         return "there's nothing there to click" + (says.isEmpty ? "" : ": " + says.joined(separator: "; "))
+    }
+
+    /// What a click on nothing says of a page whose only links and buttons are the site's own, round it.
+    static let nothingOfItsOwn = "nothing on this page itself takes a click: only the site's links around it do"
+
+    /// Row `row` of the page, brought into view, with the picture drawn again when that moved it.
+    private func reveal(_ row: Int) throws -> OutlineLayout.Row? {
+        guard let outline, outline.elements.indices.contains(row) else { return nil }
+        let shown = OutlineLayout.revealing(outline, row: row)
+        if shown.window != outline.window {
+            self.outline = shown
+            try draw()
+        }
+        return OutlineLayout.rows(shown).first { $0.element.id == outline.elements[row].id }
     }
 
     /// Where the element chosen on the page is, in a refusal's words, with its row brought into
@@ -251,12 +276,7 @@ public final class OutlineScreen: Screen {
     private func pointToChosen() throws -> String? {
         guard let index = chosen, let outline, let id = handles.first(where: { $0.value == index })?.key,
               let row = outline.elements.firstIndex(where: { $0.id == id }) else { return nil }
-        let shown = OutlineLayout.revealing(outline, row: row)
-        if shown.window != outline.window {
-            self.outline = shown
-            try draw()
-        }
-        guard let target = OutlineLayout.rows(shown).first(where: { $0.element.id == id })?.target else { return nil }
+        guard let target = try reveal(row)?.target else { return nil }
         let at = "at \(Int(target.midX)), \(Int(target.midY))"
         let kind = read?.elements[index].kind
         return kind == .link || kind == .button
