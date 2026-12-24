@@ -4,30 +4,32 @@
 //
 // One word a line, a word's number its line. Lines 1-360 are list A, the interface words
 // (small words 1-99, pronouns 100-110, actions 111-235, interface nouns 236-360); 361-393 are
-// what bookings share; 394-401 are the cinema's own. Later words are only ever appended, so a
-// word's number never moves.
+// what bookings share; 394-401 are the cinema's own; 402-426 are list A's again, the words that
+// say something isn't so (the person's yes, 2026-12-24): "Nothing in your cart" read as
+// "▢ in your cart". They're grammar's own closed set, whole, and tell nothing of what or whom.
+// Later words are only ever appended, so a line never moves.
 
 extension WordList {
-    /// List A: the interface words, lines 1 to 360.
+    /// List A: the interface words, lines 1 to 360 and 402 to 426, numbered in that order.
     public static let interface = committed(.interface)!
     /// The run's list: list A, the words bookings share and the cinema's, lines 1 to 401.
     public static let booking = committed(.booking)!
 
-    /// How many of the committed lines each list holds.
-    static func lineCount(_ id: ID) -> Int? {
+    /// The committed lines each list holds, counted from 0.
+    static func lines(_ id: ID) -> [Range<Int>]? {
         switch id {
         case .probe, .run: nil
-        case .interface: 360
-        case .booking: 401
+        case .interface: [0..<360, 401..<426]
+        case .booking: [0..<401]
         }
     }
 
     /// A committed list by its id, or nil for the probe list and a run's, which are never
     /// committed.
     public static func committed(_ id: ID) -> WordList? {
-        guard let count = lineCount(id) else { return nil }
-        let lines = committedText.split(separator: "\n").prefix(count)
-        return try? WordList(id: id, text: lines.joined(separator: "\n") + "\n")
+        guard let held = lines(id) else { return nil }
+        let all = committedText.split(separator: "\n")
+        return try? WordList(id: id, text: held.flatMap { all[$0] }.joined(separator: "\n") + "\n")
     }
 
     /// Every committed word, in order.
@@ -433,5 +435,30 @@ extension WordList {
         cinemas
         screening
         screenings
+        nothing
+        nobody
+        nowhere
+        neither
+        nor
+        cannot
+        isn't
+        aren't
+        wasn't
+        weren't
+        hasn't
+        haven't
+        hadn't
+        doesn't
+        don't
+        didn't
+        can't
+        couldn't
+        won't
+        wouldn't
+        shan't
+        shouldn't
+        mustn't
+        mightn't
+        needn't
         """
 }

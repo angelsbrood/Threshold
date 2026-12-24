@@ -24,7 +24,7 @@ extension Probe {
                 screen. P4's stand-in handlers make every choice the ask's walk makes (the provider, the service, the first free \
                 time in the ask's window, a form's choices and words), so what's measured is the agent's way through: DESIGN-Outline, \
                 section 11. The agent's task names nothing of the ask: a fixed sentence for the site's kind. A run succeeds when \
-                the commitment page signals the ask's own commitment. Arms: list A (the interface's 360 words) or the run's list \
+                the commitment page signals the ask's own commitment. Arms: list A (the interface's words) or the run's list \
                 (401), each with kind chips on and off; runs go a round at a time over every arm and ask, so a pass cut short \
                 stays balanced. With --executor claude a run starts while one request of the cap is left, and a run the cap \
                 stops partway ends cutOff. Writes runs.jsonl (counts only: no page's words, no model's) and each run's frames to --out, and \
