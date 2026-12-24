@@ -137,7 +137,7 @@ public final class OutlineScreen: Screen {
                 }
                 act = .key
                 try await site.press(key)
-                try await rebuild(navigated: try await site.settle())
+                try await rebuild(navigated: try await site.settle(), followingFocus: true)
             case .scroll(_, _, let direction, let amount):
                 let rows = amount * Self.rowsPerScrollStep
                 switch direction {
@@ -259,7 +259,10 @@ public final class OutlineScreen: Screen {
     }
 
     /// Reads the real page, writes its outline and draws it. A new page starts at its top.
-    private func rebuild(navigated: Bool) async throws {
+    /// After a key, the row the keyboard's focus is on comes into view, as a browser brings it
+    /// (milestone 9; the planner, 2026-12-23, after jury-office-a2: Tab went to a link above the
+    /// window, nothing on the picture changed, and Return then opened it).
+    private func rebuild(navigated: Bool, followingFocus: Bool = false) async throws {
         var page = try await site.read()
         guard page.origin == origin else { throw Stop(description: "a page off the site's origin") }
         // Stage 3: the handlers, on the real page, before it's outlined.
@@ -284,7 +287,9 @@ public final class OutlineScreen: Screen {
         // opens with the chosen row in view; otherwise the window stays where the agent left it.
         let choiceMade = samePage && Self.chosenElements(page.elements) != Self.chosenElements(read?.elements ?? [])
         read = page
-        outline = samePage && !choiceMade ? built.outline : Self.opening(built, page: page)
+        var opened = samePage && !choiceMade ? built.outline : Self.opening(built, page: page)
+        if followingFocus, samePage, let row = opened.elements.firstIndex(where: { $0.id == opened.focus }) { opened = OutlineLayout.revealing(opened, row: row) }
+        outline = opened
         handles = built.handles
         lastNavigated = navigated
         try draw()
