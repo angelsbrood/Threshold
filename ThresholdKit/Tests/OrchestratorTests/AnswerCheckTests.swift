@@ -33,13 +33,13 @@ extension RunJudgmentTests {
 
     @Test("A page read as another or silent sends the loop back once, then stops it with no answer, naming the reading; one read as answering ends the run with the page as it was read")
     func heldToWhatWasAsked() async throws {
-        let ended = Self.outcome(.modelEnded("Found it."), last: Self.png())
+        let ended = Self.outcome(.modelEnded("Found it."), last: Self.png()), moved = Self.outcome(.modelEnded("Found it."), last: Self.png(0.4))
         for (reader, page, said) in [(ScriptedAnswerReader(another: ["Tariffs"]), AnswerReading.Page.another, "it's about something else"),
                                      (ScriptedAnswerReader(silent: ["Tariffs"]), .silent, "it doesn't say")] {
             let out = try folder(), run = report(out)
             let judging = try finding(Self.answerCheck(reader), in: out)
             #expect(await judging.atModelEnd(run, outcome: ended, frames: try frames(out), stepsLeft: 5) == .goBack)
-            #expect(await judging.atModelEnd(run, outcome: ended, frames: try frames(out), stepsLeft: 4)
+            #expect(await judging.atModelEnd(run, outcome: moved, frames: try frames(out), stepsLeft: 4)
                 == .stop(Judged(point: .modelEnded, verdict: .notYet, reason: .noAnswer, failed: said)))
             #expect(judging.answerReadings.map(\.page) == [page, page] && judging.answer == nil && !judging.wentBack)
             #expect(judging.lines.map(\.answer?.page) == [page, page] && judging.lines.map(\.judged) == [.ready, .ready] && judging.lines.map(\.verdict) == [.notYet, .notYet])
@@ -53,10 +53,19 @@ extension RunJudgmentTests {
         #expect(await judging.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5) == .goBack)
         let right = Answer(host: "help.threshold.test", subject: "Direct debit", facts: [Fact("Payment day", .text("The 1st"), origin: .site)])
         shown = right
-        #expect(await judging.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 1)
+        #expect(await judging.atModelEnd(report(out), outcome: moved, frames: try frames(out), stepsLeft: 1)
             == .stop(Judged(point: .modelEnded, verdict: .ready, reason: .answered)))
         shown = Self.tariffs
         #expect(judging.answer == right && judging.answerReadings.map(\.page) == [.another, .answers])
+    }
+
+    @Test("On the screen it was sent back from, a page that didn't answer isn't judged or read again: the run stops with no answer, sent back no more often than before")
+    func answerSameScreen() async throws {
+        let ended = Self.outcome(.modelEnded("Found it."), last: Self.png()), out = try folder(), judging = try finding(Self.answerCheck(ScriptedAnswerReader(another: ["Tariffs"])), in: out)
+        #expect(await judging.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5) == .goBack)
+        #expect(await judging.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5)
+            == .stop(Judged(point: .modelEnded, verdict: .notYet, reason: .noAnswer, failed: "it's about something else")))
+        #expect(judging.answerReadings.count == 1 && judging.answer == nil)
     }
 
     @Test("With no steps left it stops at once; a reading that fails, and a run with nothing to hold the page to, stop as not judged; no page that states anything is no answer, and none of the three is read")
@@ -121,7 +130,7 @@ extension RunJudgmentTests {
         let ended = Self.outcome(.modelEnded("Found it."), last: Self.png())
         let run = report(out), frames = try frames(out)
         _ = await judging.atModelEnd(run, outcome: ended, frames: frames, stepsLeft: 5)
-        _ = await judging.atModelEnd(run, outcome: ended, frames: frames, stepsLeft: 4)
+        _ = await judging.atModelEnd(run, outcome: Self.outcome(.modelEnded("Found it."), last: Self.png(0.4)), frames: frames, stepsLeft: 4)
         #expect(judging.answerRequests == 2 && wire.records.count == 2)
         judging.close()
         judging.noteWire(run, briefs: 0)
@@ -165,11 +174,12 @@ struct AnswerCheckRunTests {
         return (record, report, hears?.briefs ?? [])
     }
 
-    @Test("Orchestrator: a run that stops on a page read as another goes back once, then stops with no answer, nothing on its card, and only from then on is the provider told the page doesn't answer; one read as answering ends answered. Both keep their readings, and the report holds nothing of the page's")
+    @Test("Orchestrator: a run that stops on a page read as another goes back once, then stops with no answer, nothing on its card, and only from then on is the provider told the page doesn't answer; one read as answering ends answered. Both keep their reading, and the report holds nothing of the page's")
     func orchestratorHoldsTheAnswer() async throws {
         let (wrong, report, told) = try await Self.run(ScriptedAnswerReader(another: ["Direct debit"]))
         #expect(wrong.endState == .judged(Judged(point: .modelEnded, verdict: .notYet, reason: .noAnswer, failed: "it's about something else")), "\(report)")
-        #expect(wrong.answerReadings.map(\.page) == [.another, .another] && wrong.bounced && wrong.footprint?.answer == nil)
+        // It ends its turn again on the same page, which isn't read a second time.
+        #expect(wrong.answerReadings.map(\.page) == [.another] && wrong.bounced && wrong.footprint?.answer == nil)
         #expect(!report.contains("The 1st of each month"))
         let sentence = RunJudgment.toTheAnswer(""), from = try #require(told.firstIndex { $0.contains(sentence) })
         #expect(from > 0 && told[from...].allSatisfy { $0.contains(sentence) })

@@ -296,6 +296,8 @@ final class RunJudgment {
     /// the brief from what may cross (milestone 9, B5).
     private(set) var wentBackCount = 0
     var wentBack: Bool { wentBackCount > 0 }
+    /// Whether the model last ended its turn on the screen it was sent back from (`stillThere`).
+    private(set) var stayed = false
     var goBacks: Int { rule == nil ? 1 : 2 }
     private(set) var closedAt: Date?
 
@@ -411,6 +413,8 @@ final class RunJudgment {
             run.fail("the local layer judged the page when the model ended its turn: the loop took no frame")
             return .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged))
         }
+        if isWhereSentBack(png) { return stillThere(run, stepsLeft: stepsLeft) }
+        stayed = false
         guard let (judgment, seconds) = await judge(run, png: png, which: which, at: .modelEnded, frames: frames, signal: nil) else {
             return .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged))
         }
@@ -436,6 +440,31 @@ final class RunJudgment {
         record(judgment, png: png, frames: frames, at: .modelEnded, signal: nil, orderCount: nil, decision: decision, seconds: seconds, answer: answered)
         report(run, decision, overAnswer: answered != nil)
         return decision
+    }
+
+    /// Whether `png` is the very screen the loop was sent back from, with nothing decided since: the
+    /// judgment of it stands, and a second one could only say the same (milestone 9: of 66 recorded
+    /// second judgments 61 saw the same screen, and none of them said otherwise).
+    private func isWhereSentBack(_ png: Data) -> Bool {
+        guard let last = lines.last, last.point == .modelEnded, last.verdict == .notYet, last.reason == nil else { return false }
+        return last.sha256 == png.sha256 && (last.decidedLines ?? 0) == decidedLines.count
+    }
+
+    /// The model ended its turn again on the screen it was sent back from: it's told so once, where
+    /// judging it again would have sent it back too, and the next time the run stops as that judgment
+    /// had it. A page that didn't answer was the reading's one time back, so it stops at once.
+    private func stillThere(_ run: RoomCheck, stepsLeft: Int) -> Decision {
+        run.note("     the model ended its turn on the screen it was sent back from: not judged again")
+        let answer = lines.last?.answer
+        guard answer == nil, !stayed, wentBackCount < goBacks, stepsLeft > 0 else {
+            let decision = Decision.stop(Judged(point: .modelEnded, verdict: .notYet, reason: answer == nil ? .notFinished : .noAnswer, failed: answer.map { RunAnswerCheck.said($0.page) }))
+            report(run, decision)
+            return decision
+        }
+        wentBackCount += 1
+        stayed = true
+        run.note("     → the loop goes back, told that nothing moved")
+        return .goBack
     }
 
     /// The page the judge found the answer on, held to what was asked (milestone 9, B4): read from
@@ -474,8 +503,12 @@ final class RunJudgment {
     /// site that commits to nothing, its brief and one fixed sentence, since no page there commits to
     /// what the brief asks for; else the brief's own (`RunBrief.sharperText`).
     func goBackText(_ brief: RunBrief) -> String {
-        commits && lines.last?.answer == nil ? brief.sharperText : Self.toTheAnswer(brief.providerText)
+        let text = commits && lines.last?.answer == nil ? brief.sharperText : Self.toTheAnswer(brief.providerText)
+        return stayed ? text + " " + Self.nothingMoved : text
     }
+
+    /// Added once the model has ended its turn again on the same screen: fixed, with nothing of the page.
+    static let nothingMoved = "You have since ended your turn again with nothing on the screen changed: take a step on the site now, or say why you can't."
 
     /// The brief, then one fixed sentence: nothing from the page, and none of its scores.
     static func toTheAnswer(_ brief: String) -> String {

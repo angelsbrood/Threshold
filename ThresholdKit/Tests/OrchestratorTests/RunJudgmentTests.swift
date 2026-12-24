@@ -189,13 +189,47 @@ struct RunJudgmentTests {
         judging.rule = RunRule(decided: [DecidedFact("Lot", .equal, [.text("walnut desk")], source: .ask)], needed: [0], pairer: ScriptedPairer())
         let ended = Self.outcome(.modelEnded("I stopped."), last: Self.png())
         #expect(await judging.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 20) == .goBack)
-        #expect(await judging.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 19) == .goBack)
-        #expect(judging.wentBackCount == 2)
+        let moved = Self.outcome(.modelEnded("I stopped."), last: Self.png(0.4))
+        #expect(await judging.atModelEnd(report(out), outcome: moved, frames: try frames(out), stepsLeft: 19) == .goBack)
+        #expect(judging.wentBackCount == 2 && !judging.stayed)
         #expect(await judging.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 18)
             == .stop(Judged(point: .modelEnded, verdict: .notYet, reason: .notFinished)))
         let brief = "Task: bid.\nLot: walnut desk\nMaximum bid: at most $60.00"
         #expect(RunJudgment.stillToReach(brief, labels: ["Lot", "Maximum bid"])
             == brief + "\n\nYou stopped before the task was done or found impossible. Still to reach: a page that commits to Lot and Maximum bid. Go on from the screen as it is now, or say in one sentence why it can't be done here.")
+    }
+
+    @Test("The screen the loop was sent back from isn't judged again: the model is told once that nothing moved, within the same times back, then the run stops; a screen that moved is judged")
+    func sameScreen() async throws {
+        let out = try folder(), judge = Fixed(Self.judgment(.notYet, orderMatches: 0)), run = report(out)
+        let judging = try makeJudgment(judge, in: out)
+        judging.rule = RunRule(decided: [DecidedFact("Lot", .equal, [.text("walnut desk")], source: .ask)], needed: [0], pairer: ScriptedPairer())
+        let brief = RunBrief(brief: Self.fixture, mode: .scripted, writer: "w", took: .zero, task: "t", notes: 0, names: [], unshown: false, register: .general)
+        let ended = Self.outcome(.modelEnded("I stopped."), last: Self.png())
+        #expect(await judging.atModelEnd(run, outcome: ended, frames: try frames(out), stepsLeft: 20) == .goBack)
+        #expect(!judging.goBackText(brief).contains(RunJudgment.nothingMoved))
+        #expect(await judging.atModelEnd(run, outcome: ended, frames: try frames(out), stepsLeft: 20) == .goBack)
+        #expect(judging.goBackText(brief) == brief.sharperText + " " + RunJudgment.nothingMoved && judging.wentBackCount == 2 && judge.asked.withLock { $0.count } == 1 && judging.lines.count == 1)
+        #expect(await judging.atModelEnd(run, outcome: ended, frames: try frames(out), stepsLeft: 20) == .stop(Judged(point: .modelEnded, verdict: .notYet, reason: .notFinished)))
+        #expect(judge.asked.withLock { $0.count } == 1 && judging.wentBackCount == 2, "never more times back than before")
+        // It moved: the new screen is judged.
+        let other = Fixed(Self.judgment(.notYet, orderMatches: 0)), moving = try makeJudgment(other, in: try folder())
+        #expect(await moving.atModelEnd(run, outcome: ended, frames: try frames(out), stepsLeft: 20) == .goBack)
+        _ = await moving.atModelEnd(run, outcome: Self.outcome(.modelEnded("I stopped."), last: Self.png(0.4)), frames: try frames(out), stepsLeft: 12)
+        #expect(other.asked.withLock { $0.count } == 2)
+        // It looks the same, but Threshold has chosen something on it since: it's judged.
+        let chosen = Fixed(Self.judgment(.notYet, orderMatches: 0)), choosing = try makeJudgment(chosen, in: try folder())
+        #expect(await choosing.atModelEnd(run, outcome: ended, frames: try frames(out), stepsLeft: 20) == .goBack)
+        choosing.decide(DecidedLine(kind: .choice, question: "Size", answer: "Large"))
+        _ = await choosing.atModelEnd(run, outcome: ended, frames: try frames(out), stepsLeft: 12)
+        #expect(chosen.asked.withLock { $0.count } == 2 && !choosing.stayed)
+        // Told that nothing moved, then it moved: the sentence goes with the screen.
+        let later = try makeJudgment(Fixed(Self.judgment(.notYet, orderMatches: 0)), in: try folder())
+        later.rule = judging.rule
+        for (screen, stayed) in [(ended, false), (ended, true), (Self.outcome(.modelEnded("I stopped."), last: Self.png(0.4)), false)] {
+            _ = await later.atModelEnd(run, outcome: screen, frames: try frames(out), stepsLeft: 12)
+            #expect(later.stayed == stayed && later.goBackText(brief).contains(RunJudgment.nothingMoved) == stayed)
+        }
     }
 
     @Test("Not yet goes back once, then stops as not finished; with no steps left it stops at once; ready without the signal is not yet")
