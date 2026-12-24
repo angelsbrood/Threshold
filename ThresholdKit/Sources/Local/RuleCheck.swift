@@ -432,7 +432,9 @@ public struct RuleCheck: Sendable, Equatable, Codable {
 
     /// Which of `decided` the routed site's record has no place for: a typed fact (no value a
     /// text or a party, no problem) that compares with none of `template`, the values the site's
-    /// template can hold, one of each type. Without a template, none: everything is checked.
+    /// template can hold, one of each type, and is of the same measure as none: an amount in pounds has
+    /// a place on a site that holds dollars, and code can't say it's met there (review 1's finding 2,
+    /// 2026-12-23). Without a template, none: everything is checked.
     public static func carried(_ decided: [DecidedFact], template: [Fact.Value]?) -> Set<Int> {
         guard let template else { return [] }
         return Set(decided.indices.filter { index in
@@ -443,7 +445,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
                 default: false
                 }
             }
-            return !words && fact.problem == nil && !template.contains { compares(fact, $0) }
+            return !words && fact.problem == nil && !template.contains { compares(fact, $0) || Rule.likeness(fact, to: $0) == .same }
         })
     }
 
@@ -453,10 +455,11 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         decided.problem != nil || held.problem != nil || Rule.byType(decided, against: held) != .incomparable
     }
 
-    /// Whether `held` can be `decided`'s pair: by type, or, for a carried fact (no typed place in
-    /// the site's record), a held text the judgment of meaning decides (`Rule.check`).
+    /// Whether `held` can be `decided`'s pair: by type; by a likeness code can't check, which fails
+    /// closed when it's the pair (six weeks, on a page that says months); or, for a carried fact (no
+    /// typed place in the site's record), a held text the judgment of meaning decides (`Rule.check`).
     static func candidate(_ decided: DecidedFact, _ held: Fact.Value, carried: Bool) -> Bool {
-        compares(decided, held) || (carried && Rule.check(decided, against: held) != .incomparable)
+        compares(decided, held) || Rule.likeness(decided, to: held) != .none || (carried && Rule.check(decided, against: held) != .incomparable)
     }
 
     /// The decided fact as held fact `index` must meet it: an amount the agent typed under a limit
@@ -626,7 +629,8 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         let unmet = Set(alone.map(\.decided).filter { decided[$0].source != .act })
         let unsaid = unmet.filter { askFirst.contains($0) || contradicted(decided[$0], held) }
         let marked = placeless.union(excused)
-        let notOnPage = marked.union(alone.filter { $0.stands && unmet.contains($0.decided) }.map(\.decided)).subtracting(unsaid)
+        let notOnPage = marked.union(alone.filter { $0.stands && unmet.contains($0.decided) }.map(\.decided))
+            .union(unsettled(pairs, decided: decided, held: held)).subtracting(unsaid)
         var failure: Failure?
         if let lost = dropped.first {
             failure = .dropped(label: lost.label, type: lost.type)
@@ -653,12 +657,20 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     }
 
     /// Whether a held fact contradicts `fact` by code, by its type, and none meets it: a Friday, on a
-    /// page that says Saturday. A held text or party is no value of a type: differing from one is
-    /// nothing code can judge. For an exclusion, whether a held value is one it rules out.
+    /// page that says Saturday; a limit in pounds, on a page in dollars, which nothing shows is met. A
+    /// held text or party is no value of a type: differing from one is nothing code can judge. For an
+    /// exclusion, whether a held value is one it rules out.
     static func contradicted(_ fact: DecidedFact, _ held: [Fact]) -> Bool {
-        let outcomes = held.map { (typed: ![.text, .party].contains($0.value.type), outcome: Rule.check(fact, against: $0.value)) }
+        let outcomes = held.map { (typed: ![.text, .party].contains($0.value.type), outcome: Rule.check(fact, against: $0.value), same: Rule.likeness(fact, to: $0.value) == .same) }
         if fact.relation == .noneOf { return outcomes.contains { $0.outcome == .fails } }
-        return outcomes.contains { $0.typed && $0.outcome == .fails } && !outcomes.contains { $0.outcome == .holds }
+        return outcomes.contains { $0.typed && ($0.outcome == .fails || ($0.outcome == .incomparable && $0.same)) } && !outcomes.contains { $0.outcome == .holds }
+    }
+
+    /// Of the carried facts the brief told the agent and nothing on the page pairs with, those the page
+    /// may be saying otherwise, by a number code can't compare with them: never passed over in silence,
+    /// they're listed as not on the page, for the person to see.
+    static func unsettled(_ pairs: [Pair], decided: [DecidedFact], held: [Fact]) -> Set<Int> {
+        Set(pairs.filter { pair in pair.carried && pair.needed && pair.held == nil && held.contains { Rule.likeness(decided[pair.decided], to: $0.value) == .perhaps } }.map(\.decided))
     }
 
     /// Whether `fact` is a wish in the person's words: every value a text, and not the act.

@@ -129,6 +129,37 @@ struct RuleTests {
         #expect(Self.check(.within, [Self.usd(1000), Self.usd(2000)], Self.usd(2500)) == .fails)
     }
 
+    @Test("A length decided against a booked window is held to the window's own length; an offered time, a start alone, has none")
+    func lengthOfAWindow() {
+        func q(_ amount: Decimal, _ unit: String) -> Fact.Value { .quantity(amount, unit: unit) }
+        func window(_ minutes: Double) -> Fact.Value { .window(from: Self.at("2026-12-17T09:00:00"), to: Self.at("2026-12-17T09:00:00").addingTimeInterval(minutes * 60), zone: Self.zone) }
+        #expect(Self.check(.equal, [.duration(seconds: 7200)], window(120)) == .holds)
+        #expect(Self.check(.equal, [.duration(seconds: 7200)], window(60)) == .fails)
+        #expect(Self.check(.atLeast, [q(1, "hour")], window(45)) == .fails)
+        #expect(Self.check(.within, [.duration(seconds: 3600), .duration(seconds: 7200)], window(90)) == .holds)
+        #expect(Self.check(.equal, [.duration(seconds: 7200)], window(0)) == .incomparable)
+        #expect(Self.check(.equal, [q(2, "nights")], window(2880)) == .incomparable, "a stay's nights aren't its hours")
+    }
+
+    @Test("Values code can't compare may still be one measure: two currencies and two units of time are, a bare number beside a unit may be, a count and a day aren't (review 1, 2026-12-23)")
+    func likeness() {
+        func like(_ decided: Fact.Value, _ held: Fact.Value) -> Rule.Likeness { Rule.likeness(DecidedFact("x", .equal, [decided], source: .ask), to: held) }
+        func q(_ amount: Decimal, _ unit: String) -> Fact.Value { .quantity(amount, unit: unit) }
+        #expect(like(Self.usd(6000), .money(Money(minorUnits: 6000, currency: "GBP"))) == .same)
+        for (decided, held) in [(q(6, "weeks"), q(6, "months")), (q(4, "nights"), q(4, "days")), (.duration(seconds: 600), q(1, "month")), (q(1, "night"), .duration(seconds: 86400)), (q(2, "kg"), q(3, "KG"))] {
+            #expect(like(decided, held) == .same, "\(decided.shown), \(held.shown)")
+        }
+        for (decided, held) in [(q(2, "weeks"), Fact.Value.count(2)), (.count(2), q(2, "months")), (.number(2), q(2, "kg")), (q(30, "miles"), q(3, "pairs")), (q(30, "miles"), q(3, "days")), (.duration(seconds: 600), q(10, "kg"))] {
+            #expect(like(decided, held) == .perhaps, "\(decided.shown), \(held.shown)")
+        }
+        for (decided, held) in [(Fact.Value.count(2), Self.day(17)), (Self.usd(200), .count(2)), (.text("two"), .count(2)), (.duration(seconds: 600), .number(10)), (.yesNo(true), .count(1))] {
+            #expect(like(decided, held) == .none, "\(decided.shown), \(held.shown)")
+        }
+        // Several values are as like as the nearest of them; a time of day is like no number.
+        #expect(Rule.likeness(DecidedFact("x", .within, [Self.usd(1000), Self.usd(2000)], source: .ask), to: .money(Money(minorUnits: 1500, currency: "EUR"))) == .same)
+        #expect(Rule.likeness(DecidedFact("x", .equal, values: [.clock(ClockTime(hour: 9, minute: 0)!)], source: .ask), to: .count(9)) == .none)
+    }
+
     @Test("A time of day decided with no day: the held time's own time of day in its zone, at least, at most, within")
     func clock() {
         let four = ClockTime(hour: 16, minute: 0)!, nine = ClockTime(hour: 9, minute: 0)!, eleven = ClockTime(hour: 11, minute: 0)!

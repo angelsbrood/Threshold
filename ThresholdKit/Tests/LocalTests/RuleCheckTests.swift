@@ -232,6 +232,38 @@ struct RuleCheckTests {
         #expect(carriedAgain.holds && carriedAgain.notOnPage == nil)
     }
 
+    /// Review 1's finding 2 (2026-12-23): a limit in pounds read as having no place on a site in
+    /// dollars, so the rule passed any price there.
+    @Test("An amount in another currency has a place on the site: unpaired it fails closed, as a length in months does; a number code can't tell apart is listed as not on the page")
+    func anotherCurrencyOrUnit() async throws {
+        let money = { (amount: Int, currency: String) in Fact.Value.money(Money(minorUnits: amount * 100, currency: currency)) }
+        let lamp = DecidedFact("Lamp", .equal, [.text("walnut lamp")], source: .ask), item = Fact("Item", .text("Walnut lamp"), origin: .chosen)
+        /// Pairs the first decided fact with the first held one, and the rest with nothing.
+        struct First: Pairer {
+            let name = "first"
+            func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] { decided.indices.map { index in (0...held.count).map { $0 == (index == 0 ? 0 : held.count) ? 1 : 0 } } }
+            func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] { pairs.map { _ in 1 } }
+        }
+        func read(_ fact: DecidedFact, _ held: Fact.Value) async throws -> RuleCheck {
+            let page = [item, Fact("Total", held, origin: .site)], carried = RuleCheck.carried([lamp, fact], template: page.map(\.value))
+            return try await RuleCheck.check([lamp, fact], needed: [0, 1], carried: carried, held: page, pairer: First())
+        }
+        let limit = DecidedFact("Price", .atMost, [money(80, "GBP")], source: .ask)
+        #expect(try await read(limit, money(150, "USD")).failure == .decided(index: 1, label: "Price", relation: .atMost, paired: false))
+        #expect(try await read(limit, money(75, "GBP")).notOnPage == [1], "met, and the pairing missed it: listed")
+        #expect(try await read(limit, .count(1)).notOnPage == nil, "a site that holds no amount has no place for one")
+        #expect(try await read(limit, .count(1)).pairs[1].carried)
+        let weeks = DecidedFact("Length", .equal, [.quantity(6, unit: "weeks")], source: .ask), miles = DecidedFact("Route", .equal, [.quantity(30, unit: "miles")], source: .ask)
+        #expect(try await read(weeks, .quantity(6, unit: "months")).failure == .decided(index: 1, label: "Length", relation: .equal, paired: false))
+        for (fact, held) in [(miles, Fact.Value.count(2)), (miles, .quantity(3, unit: "pairs")), (weeks, .count(2))] {
+            let check = try await read(fact, held)
+            #expect(check.holds && check.pairs[1].carried && check.notOnPage == [1], "\(fact.description) on \(held.shown)")
+        }
+        // Paired with one it can't be compared with, it fails closed, and nothing says it's wrong.
+        let paired = try await RuleCheck.check([limit], needed: [0], held: [Fact("Total", money(150, "USD"), origin: .site)], pairer: First())
+        #expect(paired.failure == .decided(index: 0, label: "Price", relation: .atMost, paired: true) && paired.isUnconfirmed)
+    }
+
     @Test("A carried fact pairs with a held text the judgment of meaning decides; a fact with a typed place never does (the planner's fix to (2))")
     func carriedAgainstText() async throws {
         struct Scores: Pairer {

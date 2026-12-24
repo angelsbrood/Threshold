@@ -92,11 +92,50 @@ public enum Rule {
         }
     }
 
+    /// What a decided value has in common with a held one that code can't put in order with it: whether
+    /// the page may still be saying something else about the same thing (review 1's finding 2, 2026-12-23:
+    /// a limit in pounds read as having no place on a page in dollars). By the types and `exact`'s units.
+    public enum Likeness: Int, Sendable, Comparable {
+        /// Nothing: a count and a day.
+        case none
+        /// They may be one measure, and only the pairing can say: a bare number beside one with a unit, or
+        /// two units code knows no scale of ("2 weeks" and 2; "30 miles" and "3 pairs").
+        case perhaps
+        /// One measure with no exact conversion: two currencies, weeks and months, nights and days.
+        case same
+        public static func < (a: Likeness, b: Likeness) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    /// The likeness of the nearest of `decided`'s values to `held`. It says nothing of whether they agree:
+    /// `check` does, and where it can't, a value of the same measure isn't one that was met.
+    public static func likeness(_ decided: DecidedFact, to held: Fact.Value) -> Likeness {
+        decided.values.map { value -> Likeness in
+            guard case .held(let value) = value else { return .none }
+            switch (value, held) {
+            case (.money, .money): return .same
+            case (.duration, .quantity(_, let unit)), (.quantity(_, let unit), .duration): return exact[folded(unit)] == nil ? .perhaps : .same
+            default:
+                guard let a = numeric(value), let b = numeric(held) else { return .none }
+                guard let x = a.unit, let y = b.unit else { return a.unit == b.unit ? .same : .perhaps }
+                return sizes(x, y) != nil || (exact[folded(x)] != nil && exact[folded(y)] != nil) ? .same : .perhaps
+            }
+        }.max() ?? .none
+    }
+
     /// How a held value stands to a decided one: by `compare` for a held type's value; for a time
     /// of day, the held time's own time of day in its zone. A held window stands as its start, in
-    /// its zone, as the kit's expectations read it (track A's A2: an appointment is when it starts).
+    /// its zone, as the kit's expectations read it (track A's A2: an appointment is when it starts),
+    /// and to a decided length of time as its own length, when it has one: an offered time is its start alone.
     static func stands(_ held: Fact.Value, to decided: DecidedFact.Value) -> ComparisonResult? {
-        if case .window(let from, _, let zone) = held { return stands(.time(from, zone: zone), to: decided) }
+        if case .window(let from, let to, let zone) = held {
+            switch decided {
+            case .held(.duration), .held(.quantity):
+                guard to > from, case .held(let length) = decided else { return nil }
+                return compare(.duration(seconds: Int(to.timeIntervalSince(from).rounded())), length)
+            default:
+                return stands(.time(from, zone: zone), to: decided)
+            }
+        }
         switch decided {
         case .held(let value):
             return compare(held, value)
