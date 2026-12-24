@@ -139,6 +139,15 @@ struct UnmarkedNameTests {
         #expect(site.calls.count { $0.hasPrefix("insert") } == 1)
     }
 
+    @Test("A password the site refuses by going back to a name it doesn't mark is no sign-in; a page of its own there is one")
+    func refusedAfterThePassword() async throws {
+        for (after, goesOn) in [(Self.gate(), false), (Base.page(Shapes.home.elements, path: Self.gate().path), true)] {
+            let handlers = try Shapes.handlers(), site = Shapes.Steps([Self.gate(), Shapes.password(), after])
+            _ = try? await handlers.run(on: site.page, site: site, opened: "/")
+            #expect(handlers.isSignedIn == goesOn && site.pages.count == 1, "\(site.calls)")
+        }
+    }
+
     /// The site's pages by path, some shown in place of others, as a site does that wants the person
     /// signed in first.
     final class Gated: OutlineSite {

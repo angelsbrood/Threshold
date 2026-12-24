@@ -45,6 +45,8 @@ import Phases
 ///   standing grant on at launch, and with `-ThresholdFixtureShortJournal` the journal has too
 ///   few headaches for a summary.
 /// - "hold": works until it's cancelled.
+/// - "signing in": stopped around the clinic's sign-in (milestone 9): given and let nobody in; with
+///   "name alone", the name given and no password asked for; with "unused", approved and not used.
 /// - "refuse": refused, as when the person declines.
 /// - "fail": failed, as when the site's answer to the last step is an error.
 /// - "ordered", with any of these three or alone: as if the release had gone with Face ID.
@@ -363,6 +365,16 @@ final class Fixture {
             footprint.unconfirmed = "Day"
             await run.update(footprint: footprint)
             await run.update(.refused, detail: "A detail couldn't be confirmed on the last page", reason: .judged)
+        } else if text.contains("signing in") {
+            // Stopped around the clinic's sign-in (milestone 9): given and not let in; the name alone,
+            // where no password was asked for; or approved and unused.
+            var signIn = Self.clinicSignedIn
+            signIn.filled = text.contains("unused") ? [] : text.contains("name alone") ? [.username] : signIn.fields
+            signIn.signedIn = false
+            var footprint = Self.footprint(Self.clinicBrief, draw: drawn, releases: [signIn], checksPassed: true)
+            footprint.outlinePages = 1
+            await run.update(footprint: footprint)
+            await run.update(.refused, detail: "the agent ended its turn at the sign-in", reason: .judged)
         } else if text.contains("refuse") {
             await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: ordered, checksPassed: false))
             await run.update(.refused, detail: "the person tapped Decline", reason: .declined)
@@ -391,8 +403,8 @@ final class Fixture {
             // The clinic's visit from an outlined run (milestone 8, C5): the agent saw the pages
             // as outlines in listed words, Threshold signed in with the vault's entry, and the
             // visit went with the note and summary, each with Face ID.
-            let signIn = Footprint.Release(endpoint: Self.clinic, profile: SyntheticHousehold.clinicSignIn, fields: [.currentPassword, .username],
-                                           fromDefault: [], commitment: Self.clinicSignIn, approvedAt: Date(), faceID: true)
+            var signIn = Self.clinicSignedIn
+            (signIn.filled, signIn.signedIn) = (signIn.fields, true)
             let visit = Footprint.Release(endpoint: Self.clinic, profile: answer.profile ?? compartment.defaultProfile, fields: [.tel], fromDefault: [],
                                           commitment: Self.visit, approvedAt: Date(), faceID: true, content: [.note, .summary])
             var footprint = Self.footprint(Self.clinicBrief, draw: drawn, releases: [signIn, visit], checksPassed: true)
@@ -798,6 +810,10 @@ final class Fixture {
         }
     }
 
+    nonisolated private static var clinicSignedIn: Footprint.Release {
+        Footprint.Release(endpoint: clinic, profile: SyntheticHousehold.clinicSignIn, fields: [.currentPassword, .username], fromDefault: [], commitment: clinicSignIn,
+                          approvedAt: Date(), faceID: true)
+    }
     nonisolated static let clinicSignIn = Commitment(facts: [
         Fact("Site", .party("Ferrowyn Clinic"), origin: .site),
         Fact("On this task", .text("a reason, a doctor and a time"), origin: .site),

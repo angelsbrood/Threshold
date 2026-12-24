@@ -81,13 +81,14 @@ struct RunSignInTests {
     func whatTheSiteGot() async throws {
         let given = Given(), signIn = given.signIn()
         _ = try await signIn.credential(origin: Self.origin, fields: [.username])
-        #expect(signIn.releases(filled: []).map(\.filled) == [[]])
-        #expect(signIn.releases(filled: [[.username]]).map(\.filled) == [[.username]])
+        #expect(signIn.releases(filled: [], signedIn: false).map(\.filled) == [[]])
+        #expect(signIn.releases(filled: [[.username]], signedIn: false).map(\.filled) == [[.username]])
         _ = try await signIn.credential(origin: Self.origin, fields: [.currentPassword])
         _ = try await signIn.credential(origin: Self.origin, fields: [.oneTimeCode])
-        let releases = signIn.releases(filled: [[.username], [.currentPassword], [.oneTimeCode]])
+        let releases = signIn.releases(filled: [[.username], [.currentPassword], [.oneTimeCode]], signedIn: true)
         #expect(signIn.filledPages([[.username], [.currentPassword], [.oneTimeCode], [.username]]).map(\.approval) == [0, 0, 1, nil], "a page filled from nothing released is no approval's")
         #expect(releases.map(\.fields) == [[.currentPassword, .username], [.oneTimeCode]] && releases.map(\.filled) == [[.currentPassword, .username], [.oneTimeCode]])
+        #expect(releases.map(\.signedIn) == [true, true] && signIn.releases(filled: [], signedIn: false).map(\.signedIn) == [false, false])
         #expect(!String(decoding: try JSONEncoder().encode(releases), as: UTF8.self).contains("p w"))
     }
 

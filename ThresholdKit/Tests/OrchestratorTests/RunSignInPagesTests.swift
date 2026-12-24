@@ -20,6 +20,7 @@ struct RunSignInPagesTests {
         #expect(!ran.report.contains("20417733") && !ran.report.contains("4471"))
         #expect(ran.report.contains("Released for the sign-in: current-password, username. Put into the site's pages: current-password, username."), "\(ran.report)")
         #expect(ran.report.contains("PASS the sign-in's release was cleared: none waits for a page any more"))
-        #expect(ran.record.footprint?.signIns.map(\.filled) == [[.currentPassword, .username]])
+        #expect(ran.report.contains("The site went on to a page behind its sign-in."))
+        #expect(ran.record.footprint?.signIns.map(\.filled) == [[.currentPassword, .username]] && ran.record.footprint?.signIns.map(\.signedIn) == [true])
     }
 }

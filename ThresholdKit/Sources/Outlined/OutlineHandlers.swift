@@ -356,6 +356,10 @@ public final class OutlineHandlers {
     /// for row 8 and the run's record.
     public private(set) var signIns: [Set<AutofillField>] = []
     private var signInPaths: Set<String> = []
+    /// Whether the site went on to a page behind its sign-in (milestone 9): the page after a password
+    /// or a code of Threshold's had no box for either, nor for the name. One that refuses them asks
+    /// again.
+    public private(set) var isSignedIn = false
     /// The page the site showed when it was opened, where that's another than the one it was opened
     /// at: what a site that wants the person signed in before anything else does (milestone 9).
     private var gate: String?
@@ -477,6 +481,13 @@ public final class OutlineHandlers {
     /// or, where the page doesn't mark it, under the same words.
     private func isSame(_ box: PageElement, as asked: PageElement) -> Bool {
         isUnmarked(box) == isUnmarked(asked) && (!isUnmarked(box) || box.text == asked.text)
+    }
+
+    /// Whether a box is one a page asks somebody to sign in with: any marked as one, and an unmarked
+    /// one at an address the run signed in at.
+    private func isOfSignIn(_ element: PageElement, on page: PageRead) -> Bool {
+        element.structure.control == "password" || Self.field(element.structure).map(Self.signInFields.contains) ?? false
+            || (signInPaths.contains(page.path) && isUnmarked(element))
     }
 
     /// Which of the sign-in's values a sign-in field takes: its own token, or by its control.
@@ -970,6 +981,7 @@ public final class OutlineHandlers {
                 _ = try await site.settle()
                 let next = try await site.read()
                 let asks = try find(next).filter { $0.kind == .signIn }
+                if AutofillField.isSignIn(signedIn), next.origin == now.origin, !next.elements.contains(where: { isOfSignIn($0, on: next) }) { isSignedIn = true }
                 if asks.map({ $0.elements.map { Self.signInField(next.elements[$0].structure) } }) != [[.currentPassword]] { deciders.asksNoPassword?() }
                 // A name in a box the site doesn't mark was a sign-in's only if the site goes on to
                 // ask for the rest of it, or asks for the name again.

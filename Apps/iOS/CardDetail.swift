@@ -173,6 +173,10 @@ struct CardDetail: View {
             case .nameAlone:
                 lines.append(LocalizedStringResource("Your username went to \(site). Your password wasn't used.",
                                                      comment: "A task's detail: the site asked for the username on one page and never for the password the person approved with it. The variable is the site's name."))
+            case .given:
+                // The site refused it, or asked for more: what Threshold did, and no more than that.
+                lines.append(LocalizedStringResource("Gave \(site) your sign-in.",
+                                                     comment: "A task's detail: Threshold put the person's sign-in into the site's pages, and the site never went on to a page behind it. The variable is the site's name."))
             case .signedIn:
                 lines.append(told.release.faceID
                     ? LocalizedStringResource("Signed in to \(site) with Face ID.", comment: "A task's detail: Threshold signed in to the site. The variable is the site's name.")

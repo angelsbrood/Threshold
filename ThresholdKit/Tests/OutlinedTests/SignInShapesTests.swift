@@ -201,13 +201,36 @@ struct SignInShapesTests {
             let asked = Asked(), handlers = try Self.handlers(asked), site = Steps([Self.both, Self.home])
             site.takes = { words, at in at == box ? takes(words, at) : (words, at) }
             await #expect(throws: stop, "\(what)") { try await handlers.run(on: site.page, site: site) }
-            #expect(!site.calls.contains("press") && asked.releases.map(\.isCleared) == [true], "\(what)")
+            #expect(!site.calls.contains("press") && asked.releases.map(\.isCleared) == [true] && !handlers.isSignedIn, "\(what)")
         }
         // On the second page of two, with the release that waited for it.
         let asked = Asked(), handlers = try Self.handlers(asked), site = Steps([Self.name(), Self.password(), Self.home])
         site.takes = { words, box in words == "pass" ? ("", box) : (words, box) }
         await #expect(throws: stop) { try await handlers.run(on: site.page, site: site) }
         #expect(site.calls.count { $0 == "press" } == 1 && asked.releases.map(\.isCleared) == [true])
+    }
+
+    @Test("Signed in is the site's word: only once it went on, after a password or a code, to a page that asks for neither, nor for the name")
+    func signedIn() async throws {
+        let newPassword = Base.page([Base.field("Quillon", "password", autocomplete: ["new-password"])], path: "/welcome")
+        for (what, pages, goesOn) in [
+            ("one page", [Self.both, Self.home], true), ("two pages", [Self.name(), Self.password(), Self.home], true), ("a code after them", [Self.both, Self.code, Self.home], true),
+            ("refused", [Self.both, Self.both], false), ("the password refused", [Self.name(), Self.password(), Self.password()], false),
+            ("refused at another address", [Self.both, Base.page(Self.both.elements, path: "/again")], false), ("back to the name, at another", [Self.both, Self.name(path: "/again")], false),
+            ("the name alone", [Self.name(), Self.home], false), ("the code refused", [Self.both, Self.code, Self.code], false),
+            ("a password to choose first", [Self.both, newPassword], false), ("another site", [Self.both, Base.page(Self.home.elements, origin: "http://elsewhere.test")], false),
+            ("the password alone again, in a box with no mark", [Self.both, Base.page([Base.field("Quillon", "password")], path: Self.both.path)], false),
+            ("the name alone again, in a box with no mark", [Self.both, Base.page([Base.field("Quillon", "text")], path: Self.both.path)], false),
+        ] as [(String, [PageRead], Bool)] {
+            let handlers = try Self.handlers(), site = Steps(pages)
+            _ = try? await handlers.run(on: site.page, site: site)
+            #expect(handlers.isSignedIn == goesOn && site.pages.count == 1, "\(what): \(site.calls)")
+        }
+        #expect(try !Self.handlers().isSignedIn)
+        // What went in is told of whole, a page at a time.
+        let handlers = try Self.handlers(), site = Steps([Self.both, Self.home])
+        _ = try await handlers.run(on: site.page, site: site)
+        #expect(handlers.signIns == [[.username, .currentPassword]])
     }
 
     @Test("A name marked for a passkey too is a name")

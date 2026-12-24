@@ -161,31 +161,34 @@ public struct Footprint: Sendable, Equatable, Codable {
         releases.filter { AutofillField.isSignIn($0.fields) }
     }
 
-    /// What came of a sign-in the person approved, for the card to tell (milestone 9).
+    /// What came of a site's sign-in the person approved, for the card to tell (milestone 9).
     public struct SignInTold: Sendable, Equatable {
-        public enum Use: Sendable { case signedIn, nameAlone, unused }
+        public enum Use: Sendable {
+            /// The site went on to a page behind it.
+            case signedIn
+            /// A password or a code went into the site's pages, and no page behind them came.
+            case given
+            case nameAlone
+            case unused
+        }
 
         public var release: Release
         public var use: Use
     }
 
-    /// The sign-ins the card tells: each whose secret went into the site's pages, or whose record
-    /// says nothing of it; and for a site with none, one line, of the name alone or of nothing. A
-    /// name from one approval and a password from the next are one sign-in, told once.
+    /// The sign-ins the card tells, one for each site: a name from one approval and a password from
+    /// the next are one sign-in. A release from before, whose record says nothing of it, reads as
+    /// signed in, as it did.
     public var signInsTold: [SignInTold] {
-        func isWhole(_ release: Release) -> Bool { release.filled.map { AutofillField.isSignIn($0) } ?? true }
-        var told: [SignInTold] = []
-        for (place, release) in signIns.enumerated() {
-            if isWhole(release) {
-                told.append(SignInTold(release: release, use: .signedIn))
-                continue
+        var sites: [String] = []
+        for release in signIns where !sites.contains(release.endpoint) { sites.append(release.endpoint) }
+        return sites.compactMap { site in
+            let its = signIns.filter { $0.endpoint == site }
+            if let last = its.last(where: { $0.filled.map { AutofillField.isSignIn($0) } ?? true }) {
+                return SignInTold(release: last, use: last.signedIn ?? true ? .signedIn : .given)
             }
-            let same = signIns.enumerated().filter { $1.endpoint == release.endpoint }
-            guard !same.contains(where: { isWhole($1) }) else { continue }
-            guard same.last?.offset == place else { continue }
-            told.append(SignInTold(release: release, use: same.allSatisfy { $1.filled?.isEmpty ?? true } ? .unused : .nameAlone))
+            return its.last.map { SignInTold(release: $0, use: its.allSatisfy { $0.filled?.isEmpty ?? true } ? .unused : .nameAlone) }
         }
-        return told
     }
 
     public struct Release: Sendable, Equatable, Codable {
@@ -213,6 +216,9 @@ public struct Footprint: Sendable, Equatable, Codable {
         /// released with the name isn't used on a site that never asks for it. Nil where it isn't
         /// known: a release before this, and any but a sign-in's.
         public var filled: [AutofillField]?
+        /// Whether the site went on to a page behind its sign-in, in the run a sign-in's release was
+        /// for (milestone 9): a site may refuse what it's given. Nil where `filled` is.
+        public var signedIn: Bool?
 
         public init(endpoint: String, profile: UUID, fields: [AutofillField], fromDefault: [AutofillField], commitment: Commitment?,
                     approvedAt: Date, faceID: Bool, content: [ReleaseContentKind]? = nil, notHeld: [DecidedFact]? = nil,
@@ -244,6 +250,7 @@ public struct Footprint: Sendable, Equatable, Codable {
                       undecided: try container.decodeIfPresent([Int].self, forKey: .undecided),
                       noted: try container.decodeIfPresent([Int].self, forKey: .noted))
             filled = try container.decodeIfPresent([AutofillField].self, forKey: .filled)
+            signedIn = try container.decodeIfPresent(Bool.self, forKey: .signedIn)
         }
 
         public init(_ approval: Authorization) {

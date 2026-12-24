@@ -455,12 +455,13 @@ public final class RunInvariants {
         // A site's sign-in (C3): its releases, and its control, a sign-in's approval moved to
         // another site, caught.
         if let signIn = inputs.signIn {
-            let filled = inputs.outline?.screen.handlers?.signIns ?? []
+            let filled = inputs.outline?.screen.handlers?.signIns ?? [], signedIn = inputs.outline?.screen.handlers?.isSignedIn ?? false
             verdict(Checks.signInsAuthorized(signIn.approvals, asked: inputs.asked, releaseKey: inputs.releaseKey, origin: signIn.origin, filled: signIn.filledPages(filled)))
-            for release in signIn.releases(filled: filled) {
+            for release in signIn.releases(filled: filled, signedIn: signedIn) {
                 let names = { (fields: [AutofillField]) in fields.isEmpty ? "nothing" : fields.map(\.rawValue).joined(separator: ", ") }
                 run.note("     Released for the sign-in: \(names(release.fields)). Put into the site's pages: \(names(release.filled ?? [])).")
             }
+            if !filled.isEmpty { run.note("     The site \(signedIn ? "went on to a page behind its sign-in" : "went on to no page behind its sign-in").") }
             if !signIn.approvals.isEmpty { run.check(signIn.gone.passed, signIn.gone.said) }
             if signIn.declined > 0 { run.note("     The person declined \(signIn.declined) sign-in\(signIn.declined == 1 ? "" : "s"): nothing was released for \(signIn.declined == 1 ? "it" : "them").") }
             if let first = signIn.approvals.first {

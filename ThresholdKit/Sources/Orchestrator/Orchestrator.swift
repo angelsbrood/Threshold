@@ -1100,7 +1100,7 @@ public enum Orchestrator {
                     record.heardBySeat = Dictionary(agents.map { ($0.role.rawValue, SeatHeard(requests: $0.requests.heardRequests, of: $0.requests.records.count)) }) { first, _ in first }
                     record.readsDraw = options.plannerReadsDraw
                     record.footprint = Footprint(agents: cards, draw: record.draw, grants: grants?.footprint,
-                                                 releases: (signIn?.releases(filled: outline?.screen.handlers?.signIns ?? []) ?? []) + (handoff?.approvals ?? []).map(Footprint.Release.init),
+                                                 releases: (signIn?.releases(filled: outline?.screen.handlers?.signIns ?? [], signedIn: outline?.screen.handlers?.isSignedIn ?? false) ?? []) + (handoff?.approvals ?? []).map(Footprint.Release.init),
                                                  roomErased: room.removed == true && room.isStopped, checksPassed: false, answer: record.endState?.answer)
                     // A reply's card says which task it answers, and a sent message's card when its
                     // reply came (milestone 7, A7): the wait for it ran before the room closed.

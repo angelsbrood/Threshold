@@ -559,6 +559,23 @@ final class MomentsShots: XCTestCase {
         shoot("36-card-visit", app)
     }
 
+    /// A card stopped around a site's sign-in (milestone 9) says what the site was given, and never
+    /// "Signed in" where the site let nobody in.
+    func test100CardSignIn() {
+        for (words, line, name) in [("to no use", "Gave ", "given"), ("by name alone", "Your password wasn't used", "name"), ("unused", "your sign-in wasn't used", "unused")] {
+            let app = launch(.linked, extra: household)
+            send("Book a visit at the clinic, signing in \(words)", in: app)
+            let visit = card("visit", in: app)
+            XCTAssert(wait(seconds: 20, until: visit.label.contains("Stopped")), visit.label)
+            XCTAssert(reveal(visit, in: app, down: true))
+            open(visit, in: app)
+            let told = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", line)).firstMatch
+            XCTAssert(reveal(told, in: app, seconds: 30), "\(name): what became of the sign-in")
+            XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Signed in to ")).firstMatch.exists, "\(name): nobody was let in")
+            shoot("100-card-sign-in-\(name)", app)
+        }
+    }
+
     // MARK: - Settings and the vault
 
     func test40Settings() {

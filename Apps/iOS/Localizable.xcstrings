@@ -569,6 +569,9 @@
     "Full access" : {
       "comment" : "Settings, Sources: iOS lets Threshold read the calendar."
     },
+    "Gave %@ your sign-in." : {
+      "comment" : "A task's detail: Threshold put the person's sign-in into the site's pages, and the site never went on to a page behind it. The variable is the site's name."
+    },
     "Gives back" : {
       "comment" : "A grant's row: what the Mac gets."
     },

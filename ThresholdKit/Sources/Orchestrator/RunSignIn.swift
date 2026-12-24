@@ -133,12 +133,14 @@ final class RunSignIn {
         filled.enumerated().map { Checks.SignInPage(approval: given.indices.contains($0) ? given[$0] : nil, fields: $1) }
     }
 
-    /// The approvals as the run's record keeps them: each with what of it went into the site's pages.
-    func releases(filled: [Set<AutofillField>]) -> [Footprint.Release] {
+    /// The approvals as the run's record keeps them: each with what of it went into the site's pages,
+    /// and whether the site went on behind its sign-in.
+    func releases(filled: [Set<AutofillField>], signedIn: Bool) -> [Footprint.Release] {
         let pages = filledPages(filled)
         return approvals.enumerated().map { place, approval in
             var release = Footprint.Release(approval)
             release.filled = pages.filter { $0.approval == place }.reduce(into: Set()) { $0.formUnion($1.fields) }.sorted()
+            release.signedIn = signedIn
             return release
         }
     }

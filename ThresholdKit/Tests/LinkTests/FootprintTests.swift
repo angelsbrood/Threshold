@@ -158,25 +158,28 @@ struct FootprintTests {
         #expect(footprint.signIns == [signIn, code] && footprint.committed == Array(footprint.releases.suffix(1)))
     }
 
-    @Test("The card tells a site's sign-ins together: signed in once a secret went in, else the name alone, else nothing used; one from before is told as it was (milestone 9)")
+    @Test("The card tells a site's sign-ins together: signed in only where the site went on behind them, else what it was given: all of it, the name alone or nothing; one from before is told as it was (milestone 9)")
     func signInsTold() {
         let whole: [AutofillField] = [.currentPassword, .username]
-        func told(_ filled: [[AutofillField]?], at sites: [String] = []) -> [Footprint.SignInTold.Use] {
+        func told(_ filled: [[AutofillField]?], at sites: [String] = [], signedIn: Bool?) -> [Footprint.SignInTold.Use] {
             var footprint = Self.footprint()
             footprint.releases = filled.enumerated().map { place, filled in
                 var release = Footprint.Release(endpoint: sites.isEmpty ? "http://ferrowyn.threshold.test" : sites[place], profile: Self.one, fields: whole, fromDefault: [],
                                                 commitment: nil, approvedAt: Date(timeIntervalSince1970: 1_800_000_000 + Double(place)), faceID: true)
-                release.filled = filled
+                (release.filled, release.signedIn) = (filled, signedIn)
                 return release
             }
             return footprint.signInsTold.map(\.use)
         }
-        #expect(told([whole]) == [.signedIn] && told([nil]) == [.signedIn] && told([]) == [])
-        #expect(told([[.username]]) == [.nameAlone] && told([[]]) == [.unused] && told([[.username], []]) == [.nameAlone])
-        // The name from one approval, the password from the next.
-        #expect(told([[.username], [.currentPassword]]) == [.signedIn] && told([[.username], [.currentPassword], []]) == [.signedIn])
-        #expect(told([whole, [.oneTimeCode]]) == [.signedIn, .signedIn], "each secret's page, as before")
-        #expect(told([[.username], whole], at: ["http://a.test", "http://b.test"]) == [.nameAlone, .signedIn])
+        #expect(told([whole], signedIn: true) == [.signedIn] && told([whole], signedIn: false) == [.given])
+        #expect(told([nil], signedIn: nil) == [.signedIn] && told([], signedIn: nil) == [])
+        #expect(told([[.username]], signedIn: false) == [.nameAlone] && told([[]], signedIn: false) == [.unused] && told([[.username], []], signedIn: false) == [.nameAlone])
+        // The name from one approval, the password from the next; a code after both; and a second
+        // approval that nothing came of.
+        for filled in [[[.username], [.currentPassword]], [whole, [.oneTimeCode]], [whole, []]] as [[[AutofillField]?]] {
+            #expect(told(filled, signedIn: true) == [.signedIn] && told(filled, signedIn: false) == [.given])
+        }
+        #expect(told([[.username], whole], at: ["http://a.test", "http://b.test"], signedIn: true) == [.nameAlone, .signedIn])
     }
 
     @Test("A sign-in's release keeps which of its fields the site's pages got, and one from before that says nothing of it (milestone 9)")
@@ -184,10 +187,11 @@ struct FootprintTests {
         var release = Footprint.Release(endpoint: "http://ferrowyn.threshold.test", profile: Self.one, fields: [.currentPassword, .username], fromDefault: [],
                                         commitment: nil, approvedAt: Date(timeIntervalSince1970: 1_800_000_000), faceID: true)
         let before = try JSONEncoder().encode(release)
-        #expect(!String(decoding: before, as: UTF8.self).contains("filled"))
-        #expect(try JSONDecoder().decode(Footprint.Release.self, from: before).filled == nil)
+        #expect(!["filled", "signedIn"].contains { String(decoding: before, as: UTF8.self).contains($0) })
+        let kept = try JSONDecoder().decode(Footprint.Release.self, from: before)
+        #expect(kept.filled == nil && kept.signedIn == nil)
         for filled in [[], [.username], [.currentPassword, .username]] as [[AutofillField]] {
-            release.filled = filled
+            (release.filled, release.signedIn) = (filled, filled.count == 2)
             #expect(try JSONDecoder().decode(Footprint.Release.self, from: JSONEncoder().encode(release)) == release)
         }
     }
