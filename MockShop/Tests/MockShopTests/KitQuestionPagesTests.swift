@@ -299,13 +299,27 @@ struct KitQuestionPagesTests {
         held.commitment.removeLast()
         #expect(held.problems.isEmpty, "\(held.problems)")
 
-        // Words have nobody to type them behind a sign-in, unless they can be left.
-        let office = try Self.office(), account = KitAccount(username: "wren.tally@example.test", password: "a-made-up-password")
-        #expect(office.behind(account).problems.contains { $0.contains("nothing types words there") })
-        #expect(KitSpecs.message.behind(account).problems.contains { $0.contains("nothing types words there") }, "a message is words too")
-        var noted = try Self.office(page(#"{"id": "note", "label": "Note", "style": "text", "optional": true}"#)).behind(account)
+        let office = try Self.office()
+        let calendar = KitCalendar(today: KitSpecs.today, timeZone: KitSpecs.utc)
+        #expect(office.problems(Self.contest, on: calendar).isEmpty)
+        #expect(office.problems(Array(Self.contest.prefix(3)), on: calendar).contains { $0.contains("leaves why unanswered") })
+        #expect(office.problems(Self.pay + [KitExpected("Ground", .option("Not me"))], on: calendar) == ["ground isn't asked after the other answers"])
+        #expect(office.problems([Self.quay], on: calendar).contains { $0.contains("leaves what unanswered") })
+    }
+
+    @Test("A site behind a sign-in, or that lists advisories, asks for words as any other does: an answer's, one that may be left, or a message's")
+    func wordsBehindASignIn() async throws {
+        let account = KitAccount(username: "wren.tally@example.test", password: "a-made-up-password")
+        let office = try Self.office(), contested = try await Self.walked(office, Self.contest)
+        let behind = try await Self.walked(office.behind(account), Self.contest)
+        #expect(behind.met.contains(.account) && behind.confirmed?.facts == contested.confirmed?.facts)
+        #expect(behind.confirmed?.facts.value("Why") == .text("no sign, the quay."))
+        var noted = try Self.office(#"{"part": "entry", "of": "questions", "questions": [{"id": "note", "label": "Note", "style": "text", "optional": true}]}"#).behind(account)
         noted.commitment.removeLast()
-        #expect(noted.problems.allSatisfy { !$0.contains("types words") }, "\(noted.problems)")
+        #expect(try await Self.walked(noted, [Self.quay, KitExpected("Note", .text("Thank you"))]).confirmed?.facts.value("Note") == .text("Thank you"))
+        #expect(try await Self.walked(noted, [Self.quay]).confirmed?.facts.map(\.label) == ["Penalty"])
+        let message = KitTarget(item: "juno", text: "Running late")
+        #expect(try await Self.walked(KitSpecs.message.behind(account), try #require(KitSpecs.expected(KitSpecs.message, message))).confirmed?.facts.value("Text") == .text("Running late"))
         // The same on a site that lists advisories, which its person picks from.
         var lists = office
         lists.pages = lists.pages.map { page in
@@ -313,14 +327,6 @@ struct KitQuestionPagesTests {
             listing.advisories = true
             return .listing(listing)
         }
-        #expect(lists.listsAdvisories && lists.problems.contains { $0.contains("nothing types words there") }, "\(lists.problems)")
-
-        let calendar = KitCalendar(today: KitSpecs.today, timeZone: KitSpecs.utc)
-        #expect(noted.problems([Self.quay], on: calendar).isEmpty)
-        #expect(noted.problems([Self.quay, KitExpected("Note", .text("Thank you"))], on: calendar) == ["nothing types note's words behind the outline"])
-        #expect(office.problems(Self.contest, on: calendar).isEmpty)
-        #expect(office.problems(Array(Self.contest.prefix(3)), on: calendar).contains { $0.contains("leaves why unanswered") })
-        #expect(office.problems(Self.pay + [KitExpected("Ground", .option("Not me"))], on: calendar) == ["ground isn't asked after the other answers"])
-        #expect(office.problems([Self.quay], on: calendar).contains { $0.contains("leaves what unanswered") })
+        #expect(lists.listsAdvisories && lists.problems.isEmpty, "\(lists.problems)")
     }
 }

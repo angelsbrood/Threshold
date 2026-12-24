@@ -57,8 +57,8 @@ struct MessageBoxTests {
         #expect(AgentRunTests.unexpected(report).isEmpty, "\(AgentRunTests.unexpected(report))")
     }
 
-    /// The kit builds no site with a message behind a sign-in or beside advisories, so those two are
-    /// the family's own facts here, which the run reads them from.
+    /// The sign-in and the advisories are the family's own facts here, which the run reads them from,
+    /// so one messenger serves all three.
     @Test("Where the site signs in, lists advisories or carries what the phone makes, its box stays Threshold's: the person still picks, and no draft is sent",
           arguments: ["signs in", "lists advisories", "carries what the phone makes"])
     func boxesThatStay(_ site: String) async throws {

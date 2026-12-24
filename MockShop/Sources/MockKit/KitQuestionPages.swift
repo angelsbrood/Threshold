@@ -136,22 +136,7 @@ extension KitSpec {
             guard let when = entry.when else { continue }
             check(follows(when, before: questionPages.count), "the record's \(entry.label ?? entry.from ?? "fact") is held after answers to a choice no page asks")
         }
-        // Behind a sign-in the agent reads an outline and Threshold fills what it can't: choices,
-        // numbers and dates, never words of its own.
-        check(!isOutlined || !(needsWords || has(.message)),
-              "words to write, in an answer or a message, on a site behind a sign-in or that lists advisories: nothing types words there, so make the question optional or a choice")
         return found
-    }
-
-    /// Whether a run always puts it behind the outline: an account's, its own or the household's, or
-    /// advisories to check. An ask whose person keeps the pick goes there on any site.
-    var isOutlined: Bool {
-        account != nil || welcomesAccount || listsAdvisories
-    }
-
-    /// Whether a question someone may be asked needs words of their own.
-    public var needsWords: Bool {
-        questions.contains { $0.style == .text && $0.optional != true }
     }
 
     /// Whether `when` names a choice asked on a page before `page`, and answers it has.
@@ -187,7 +172,6 @@ extension KitSpec {
         for question in asked {
             if let answer = given[question.id] {
                 if !question.admits(answer) { found.append("\(answer.count) characters don't answer \(question.id)") }
-                if isOutlined, question.style == .text { found.append("nothing types \(question.id)'s words behind the outline") }
             } else if question.optional != true {
                 found.append("the entry leaves \(question.id) unanswered: expect what the ask decides, or \"any\" with what to enter when it decides nothing")
             }

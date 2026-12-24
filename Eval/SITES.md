@@ -166,10 +166,6 @@ Up to four entries of `questions` may come one after another, straight before th
 
 A fact in `commitment` takes `when` the same way, on any page's choice, for a line the record holds only then: `{"label": "To pay today", "from": "item.fact:now", "origin": "site", "when": {"question": "what", "is": ["Pay it"]}}`.
 
-**A site that always runs behind an outline can't ask a question that needs typed words,** which only the `text` style does: a count, a quantity, an amount of money or a date is fine there. That's a site behind a sign-in, one whose listing is a `welcome`, and one that lists advisories. There the agent sees Threshold's outline of each page in place of the page, and nothing fills in words. Make such a question a `choice`, or make it `optional`; no task on such a site may expect an answer to an optional one. Nor can such a site have a page that writes a message.
-
-A task with `options` runs behind an outline too, whatever its site. So a site with such a task can't need typed words in a question either. A page that writes a message is fine there.
-
 #### A day, and a stay
 
 A question with the style `"date"` is answered in a date box, and the record holds the day as a `date`. A stay, a hire or a loan asks for two, and its record can hold them as one:
@@ -594,8 +590,6 @@ What some refusals mean:
 | `the entry leaves <question> unanswered` | Expect an answer to that question, or `any`. |
 | `the profiles it wants, each once, or none said` | `profiles` is a list of labels, none twice and never empty. Leave the key out for the default. |
 | `<household> has no profile it wants by that label` | Spell the label as the household's file does, capitals too. |
-| `nothing types <question>'s words behind the outline` | The same rule, for a task that expects an answer to an optional `text` question. Leave it out of `expects`. |
-| `nothing types words there` | The agent can't see the page ("Several pages of questions"). Make the question `optional`, or a `choice`. Where it speaks of a message, the site can't have one. |
 | `<label> is there only after <answers> to <question>, and the ask allows <others>` | A run may rightly give one of the others, and then the record holds nothing there. Expect only answers that bring it on. Or don't decide it: `any` for a question's answer, and a line of the record left out. |
 | `<question> isn't asked after the other answers` | Its `when` doesn't hold for what the task answers. Leave it out. |
 | `the question <id> is asked after answers to a choice that no earlier page asks` | `when` names a `choice` on an earlier page, and answers it offers. |

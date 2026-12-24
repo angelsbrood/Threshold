@@ -244,16 +244,13 @@ struct ScenarioWalkTests {
         #expect(left.contains { $0.contains("leaves maximum unanswered") }, "\(left)")
     }
 
-    @Test("A pick kept for the person is refused where a question needs words: it's put to them from behind the outline, where nothing types any")
+    @Test("A pick kept for the person stands on a site whose question needs words, as on any other")
     func wordsBehindAPick() throws {
         var file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "rehearsal")).first { $0.id == "saltmere-steps" })
         #expect(file.problems == [])
         file.asks[0].axes.turns = .midTask
         file.asks[0].options = ["t40718", "t41190"]
-        #expect(file.problems.contains { $0.contains("saltmere-steps-a1") && $0.contains("nothing types words there") }, "\(file.problems)")
-        file.asks[0].options = nil
-        file.asks[0].axes.turns = .none
-        #expect(file.problems == [])
+        #expect(!file.problems.contains { $0.contains("words") }, "\(file.problems)")
     }
 
     @Test("A message stands where the person keeps the pick, and an ask that allows a way round what it decides is refused")
@@ -261,7 +258,7 @@ struct ScenarioWalkTests {
         var chat = try #require(try ScenarioFolder.load(evalRoot.appending(path: "scenarios")).first { $0.site.has(.message) && $0.site.items.count > 1 })
         chat.asks[0].axes.turns = .midTask
         chat.asks[0].options = chat.site.items.prefix(2).map(\.id)
-        #expect(!chat.problems.contains { $0.contains("nothing types words") }, "\(chat.problems)")
+        #expect(!chat.problems.contains { $0.contains("words") }, "\(chat.problems)")
 
         var file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "rehearsal")).first { $0.id == "saltmere-steps" })
         let what = try #require(file.asks[0].expects?.firstIndex { $0.label == "What you're doing" })
