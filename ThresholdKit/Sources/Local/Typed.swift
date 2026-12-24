@@ -2,10 +2,12 @@ import Fields
 import Foundation
 
 /// Grounded facts as A1's `DecidedFact` (milestone 9, B1): the written form's canonical value
-/// read into a decided value, the relation mapped, and the source an entry's id. A day and a time
-/// of day the person decided apart become one instant in the site's zone when the facts hold one
-/// day; with no single day, a time of day is a decided clock time (A1's `.clock`). Nothing here is
-/// per kind or per site.
+/// read into a decided value, the relation mapped, and the source an entry's id. A time of day is a
+/// decided clock time (A1's `.clock`), whatever days are decided beside it: which of them it's about
+/// the written form doesn't say, and joined to the wrong one it met any later time (review 1's
+/// finding 3, 2026-12-23: "after 4", next week, joined to the day of the lesson being moved). The day
+/// is checked by its own fact, and the time in the held fact's own zone. Nothing here is per kind or
+/// per site.
 public enum Typed {
     /// What the grounded facts came to: A1's decided facts, and those that couldn't be typed (a
     /// note nothing says the source of, or a value A1 refuses). Those are lost, as one grounding
@@ -19,16 +21,13 @@ public enum Typed {
 
     /// `kept` as decided facts. `entries[i]` is the vault entry behind the draw's note i, in the
     /// order the writer got them (`DrawRules.noteEntries`), and `granted` the notes a grant gave,
-    /// which have none. Times are read in `zone`. `options`
+    /// which have none. A time written with its date is read in `zone`. `options`
     /// are the routed site's own option words (the planner, 2026-12-17): an option is a value
     /// from the site's own list, so a written option with a value that is none of them is typed
     /// as text, the person's words, which the rule reads by meaning; one in the site's own words
     /// stays an option, checked by code. Nil when no site is known: options stay options.
     public static func decided(_ kept: [Grounding.Kept], entries: [UUID], granted: Set<Int> = [], zone: TimeZone, options: [String]? = nil) -> Facts {
         var facts = Facts()
-        // The one day the facts decide, when there's one: a time of day is read on it.
-        let days = Set(kept.compactMap { $0.fact.type == .date && $0.fact.relation == .equal ? $0.fact.value : nil })
-        let day = days.count == 1 ? days.first.flatMap(Grounding.date) : nil
         let siteOptions = options.map { Set($0.map(Rule.folded)) }
         for item in kept {
             var fact = item.fact
@@ -37,7 +36,7 @@ public enum Typed {
                 facts.optionsAsText += 1
             }
             guard let source = Self.source(item.note, entries: entries, granted: granted) else { facts.unplaced.append(fact); continue }
-            guard let typed = Self.typed(fact, day: day, zone: zone) else { facts.unplaced.append(fact); continue }
+            guard let typed = Self.typed(fact, zone: zone) else { facts.unplaced.append(fact); continue }
             let decided = DecidedFact(fact.label, typed.relation, values: typed.values, source: source)
             if decided.problem == nil { facts.decided.append(decided) } else { facts.unplaced.append(fact) }
         }
@@ -80,7 +79,7 @@ public enum Typed {
     }
 
     /// One fact's relation and values, or nil when they can't be read.
-    static func typed(_ fact: WrittenFact, day: DateComponents?, zone: TimeZone) -> (relation: DecidedFact.Relation, values: [DecidedFact.Value])? {
+    static func typed(_ fact: WrittenFact, zone: TimeZone) -> (relation: DecidedFact.Relation, values: [DecidedFact.Value])? {
         let relation: DecidedFact.Relation = switch fact.relation {
         case .equal: .equal
         case .atMost: .atMost
@@ -94,24 +93,24 @@ public enum Typed {
             guard ends.count == 2 else { return nil }
             // Two days: within the first to the last, as two dates.
             if let from = calendarDay(ends[0]), let to = calendarDay(ends[1]) { return (.within, [.held(.date(from)), .held(.date(to))]) }
-            if let from = instant(ends[0], day: day, zone: zone), let to = instant(ends[1], day: day, zone: zone) {
+            // Two instants, each written with its date.
+            if let from = instant(ends[0], zone: zone), let to = instant(ends[1], zone: zone) {
                 return (.within, [.held(.window(from: from, to: to, zone: zone.identifier))])
             }
-            // Times of day with no single day: within two clock times.
-            guard day == nil, let from = clockTime(ends[0]), let to = clockTime(ends[1]) else { return nil }
+            // Two times of day, the second the next day's when it's the earlier (`Rule`).
+            guard let from = clockTime(ends[0]), let to = clockTime(ends[1]) else { return nil }
             return (.within, [.clock(from), .clock(to)])
         }
         let raw = optionValues(fact)
         let values = raw.map { text -> DecidedFact.Value? in
-            if fact.type == .clock, day == nil { return clockTime(text).map(DecidedFact.Value.clock) }
-            return value(fact.type, text, day: day, zone: zone).map(DecidedFact.Value.held)
+            fact.type == .clock ? clockTime(text).map(DecidedFact.Value.clock) : value(fact.type, text).map(DecidedFact.Value.held)
         }
         guard values.allSatisfy({ $0 != nil }) else { return nil }
         return (relation, values.compactMap(\.self))
     }
 
-    /// A canonical value in A1's type, or nil.
-    static func value(_ type: WrittenFact.ValueType, _ value: String, day: DateComponents?, zone: TimeZone) -> Fact.Value? {
+    /// A canonical value in A1's type, or nil: a time of day and a window have none (`typed`).
+    static func value(_ type: WrittenFact.ValueType, _ value: String) -> Fact.Value? {
         switch type {
         case .text: return .text(value)
         case .party: return .party(value)
@@ -130,10 +129,9 @@ public enum Typed {
             let minor = NSDecimalNumber(decimal: amount * pow(Decimal(10), digits(currency))).rounding(accordingToBehavior: nil).intValue
             return .money(Money(minorUnits: minor, currency: currency))
         case .date: return calendarDay(value).map { .date($0) }
-        case .clock: return instant(value, day: day, zone: zone).map { .time($0, zone: zone.identifier) }
         case .duration: return Int(value).map { .duration(seconds: $0 * 60) }
         case .yesNo: return .yesNo(value == "yes")
-        case .window: return nil
+        case .clock, .window: return nil
         }
     }
 
@@ -146,16 +144,10 @@ public enum Typed {
         Grounding.date(text).flatMap { parts in parts.year.flatMap { year in parts.month.flatMap { month in parts.day.flatMap { CalendarDay(year: year, month: month, day: $0) } } } }
     }
 
-    /// "2026-12-17 09:00", or "09:00" on `day`, as an instant in `zone`; nil for a time with no day.
-    static func instant(_ text: String, day: DateComponents?, zone: TimeZone) -> Date? {
+    /// "2026-12-17 09:00" as an instant in `zone`; nil for a time with no day.
+    static func instant(_ text: String, zone: TimeZone) -> Date? {
         let parts = text.split(separator: " ").map(String.init)
-        let date: DateComponents?, clock: (hour: Int, minute: Int)?
-        switch parts.count {
-        case 1: (date, clock) = (day, Grounding.clock(parts[0]))
-        case 2: (date, clock) = (Grounding.date(parts[0]), Grounding.clock(parts[1]))
-        default: return nil
-        }
-        guard let date, let clock else { return nil }
+        guard parts.count == 2, let date = Grounding.date(parts[0]), let clock = Grounding.clock(parts[1]) else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         return calendar.date(from: DateComponents(year: date.year, month: date.month, day: date.day, hour: clock.hour, minute: clock.minute))

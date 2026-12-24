@@ -202,7 +202,8 @@ public enum Rule {
 
     /// Within: a decided window holds a held time, or a held window that starts in it; a decided
     /// day or two days hold a held time's day, a date, or a window's starting day; two values of
-    /// one scale (clock times included) hold a value between them.
+    /// one scale (clock times included) hold a value between them. Two times of day whose second is
+    /// the earlier run past midnight: "23:00 to 01:00" holds 23:30 and 00:30 (review 1, 2026-12-23).
     static func within(_ values: [DecidedFact.Value], _ held: Fact.Value) -> Outcome {
         let bounds: (DecidedFact.Value, DecidedFact.Value)
         switch values.count {
@@ -216,6 +217,9 @@ public enum Rule {
         default: return .incomparable
         }
         guard let low = stands(held, to: bounds.0), let high = stands(held, to: bounds.1) else { return .incomparable }
+        if case (.clock(let from), .clock(let to)) = bounds, to < from {
+            return low == .orderedAscending && high == .orderedDescending ? .fails : .holds
+        }
         return low == .orderedAscending || high == .orderedDescending ? .fails : .holds
     }
 

@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 /// Milestone 9, B1: grounded facts become A1's `DecidedFact`, each value in its type, with the
-/// ask or the note's entry as its source; a time of day with no single day is held apart.
+/// ask or the note's entry as its source; a time of day is held apart from any day.
 @Suite("Decided facts, typed")
 struct TypedTests {
     static let zone = TimeZone(identifier: "Europe/London")!
@@ -40,29 +40,38 @@ struct TypedTests {
         #expect(typed.decided[6].source == .entry(Self.entry) && typed.decided[0].source == .ask)
     }
 
-    @Test("A time of day is read on the one day decided, in the site's zone; with none, or two, it's a decided clock time")
+    @Test("A time of day is a decided clock time, with one day decided beside it, none or two: which day it's about the written form doesn't say (review 1, 2026-12-23)")
     func times() {
         let day = Self.kept(.date, "2026-12-17", label: "Day")
         let start = Self.kept(.clock, "16:00", .atLeast, label: "Start time")
         let window = Self.kept(.window, "09:00 to 11:30", .within, label: "Time")
         let typed = Typed.decided([day, start, window], entries: [], zone: Self.zone)
         #expect(typed.unplaced.isEmpty)
-        #expect(typed.decided[1].values == [.held(.time(Self.instant("2026-12-17T16:00:00"), zone: "Europe/London"))])
-        #expect(typed.decided[2].values == [.held(.window(from: Self.instant("2026-12-17T09:00:00"), to: Self.instant("2026-12-17T11:30:00"), zone: "Europe/London"))])
-        // A date and a time in one window's end needs no day fact.
+        let (four, nine, half) = (ClockTime(hour: 16, minute: 0)!, ClockTime(hour: 9, minute: 0)!, ClockTime(hour: 11, minute: 30)!)
+        #expect(typed.decided[1].values == [.clock(four)] && typed.decided[2].values == [.clock(nine), .clock(half)])
+        // A date and a time in one window's end are an instant.
         let ends = Typed.decided([Self.kept(.window, "2026-12-17 09:00 to 2026-12-17 11:00", .within)], entries: [], zone: Self.zone)
-        #expect(ends.decided.count == 1 && ends.unplaced.isEmpty)
-        // No day, or two: a time of day, A1's clock time, and a window of them two clock times.
+        #expect(ends.unplaced.isEmpty && ends.decided.map(\.values) == [[.held(.window(from: Self.instant("2026-12-17T09:00:00"), to: Self.instant("2026-12-17T11:00:00"), zone: "Europe/London"))]])
+        // No day, or two: the same.
         let alone = Typed.decided([start, window], entries: [], zone: Self.zone)
-        #expect(alone.unplaced.isEmpty && alone.decided.map(\.values) == [[.clock(ClockTime(hour: 16, minute: 0)!)], [.clock(ClockTime(hour: 9, minute: 0)!), .clock(ClockTime(hour: 11, minute: 30)!)]])
+        #expect(alone.unplaced.isEmpty && alone.decided.map(\.values) == [[.clock(four)], [.clock(nine), .clock(half)]])
         #expect(alone.decided.allSatisfy { $0.problem == nil })
         let two = Typed.decided([day, Self.kept(.date, "2026-12-18"), start], entries: [], zone: Self.zone)
-        #expect(two.decided.count == 3 && two.unplaced.isEmpty && two.decided[2].values == [.clock(ClockTime(hour: 16, minute: 0)!)])
-        // A note with no entry behind it can't be a source.
+        #expect(two.decided.count == 3 && two.unplaced.isEmpty && two.decided[2].values == [.clock(four)])
+        // A window past midnight runs on into the next day, with a day decided or none.
+        for facts in [[Self.kept(.window, "23:00 to 01:00", .within)], [day, Self.kept(.window, "23:00 to 01:00", .within)]] {
+            let late = Typed.decided(facts, entries: [], zone: Self.zone)
+            #expect(late.unplaced.isEmpty && late.decided.last?.values == [.clock(ClockTime(hour: 23, minute: 0)!), .clock(ClockTime(hour: 1, minute: 0)!)])
+            for (time, outcome) in [("22:30", Rule.Outcome.fails), ("23:00", .holds), ("23:30", .holds), ("00:30", .holds), ("01:00", .holds), ("01:30", .fails), ("12:00", .fails)] {
+                #expect(late.decided.last.map { Rule.check($0, against: Fact.Value.time(Self.instant("2026-12-17T\(time):00"), zone: "Europe/London")) } == outcome, "\(time)")
+            }
+        }
+        // A note with neither an entry nor a grant behind it can't be a source.
         #expect(Typed.decided([Self.kept(.text, "x", note: 3)], entries: [Self.entry], zone: Self.zone).unplaced.count == 1)
+        #expect(Typed.decided([Self.kept(.date, "2026-12-17", note: 1)], entries: [Self.entry], granted: [1], zone: Self.zone).decided.map(\.source) == [.granted])
     }
 
-    @Test("A morning on the decided day, read in the person's zone, holds against a 09:00 slot the site states in it; read in UTC it reads 8 hours off (P4b)")
+    @Test("A morning on the decided day holds against a 09:00 slot in the zone the site states it in, whatever zone the Mac is in (review 1's finding 6, 2026-12-23; before it, P4b)")
     func theZone() throws {
         let person = TimeZone(identifier: "America/Los_Angeles")!
         var calendar = Calendar(identifier: .gregorian)
@@ -70,8 +79,11 @@ struct TypedTests {
         let nine = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 9)))
         let slot = Fact.Value.window(from: nine, to: nine.addingTimeInterval(1800), zone: person.identifier)
         let facts = [Self.kept(.date, "2026-12-15", label: "Day"), Self.kept(.clock, "11:59", .atMost, label: "Time")]
-        #expect(Rule.check(try #require(Typed.decided(facts, entries: [], zone: person).decided.last), against: slot) == .holds)
-        #expect(Rule.check(try #require(Typed.decided(facts, entries: [], zone: Grounding.calendar.timeZone).decided.last), against: slot) == .fails)
+        let afternoon = Fact.Value.window(from: nine.addingTimeInterval(4 * 3600), to: nine.addingTimeInterval(4 * 3600 + 1800), zone: person.identifier)
+        for zone in [person, Grounding.calendar.timeZone, Self.zone] {
+            let time = try #require(Typed.decided(facts, entries: [], zone: zone).decided.last)
+            #expect(Rule.check(time, against: slot) == .holds && Rule.check(time, against: afternoon) == .fails, "\(zone.identifier)")
+        }
         // The writer's today and the grounding's days are the person's: late evening is still that day.
         let evening = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 20)))
         #expect(Spec.decidedPrompt(ask: "x", notes: [], today: evening, site: nil, calendar: Grounding.calendar(in: person)).hasPrefix("Today: Wednesday 9 December 2026."))

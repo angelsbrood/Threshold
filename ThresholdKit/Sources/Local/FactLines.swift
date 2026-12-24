@@ -2,8 +2,7 @@ import Fields
 import Foundation
 
 /// A decided fact as the brief says it (milestone 9, B2): its label, then its relation and value
-/// in fixed English words, by code ("Maximum bid: at most $60.00"; "Time: no later than 09:00 on
-/// Thursday 17 December"). No model writes a line, so no line can name a detail it leaves out.
+/// in fixed English words, by code ("Maximum bid: at most $60.00"; "Time: no later than 09:00"). No model writes a line, so no line can name a detail it leaves out.
 public enum FactLines {
     /// "Label: value", one line.
     public static func line(_ fact: DecidedFact) -> String {
