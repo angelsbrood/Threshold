@@ -2,6 +2,7 @@ import Fields
 import Foundation
 import Handoff
 import Household
+import Outlined
 
 extension StopReason {
     /// The stop was a decision and no failure, so the card is Refused and titled "Stopped"
@@ -11,10 +12,19 @@ extension StopReason {
     /// planner, 2026-12-23). A run's record and its card both read it here.
     var turnedDown: Bool { [.noSite, .depends, .nothingFits, .declined, .noAnswer, .noPick].contains(self) }
 
-    /// Why a run that began has no end: what stopped it; else Threshold's own check, when it
-    /// refused every option a page offered (`OfferedCheck.refusedAll`); else a step of the agent's.
-    static func shortOfAnEnd(_ stop: StopReason?, refusedAll: Bool) -> StopReason {
-        stop ?? (refusedAll ? .nothingFits : .providerFailed)
+    /// Why a run that reached its room has no end, from the error that stopped it there:
+    /// Threshold's own check, when it refused every option a page offered
+    /// (`OfferedCheck.refusedAll`); the person, who closed a choice or a sign-in (`turnedDown`) or
+    /// gave no Face ID; a page Threshold couldn't go on from; else a step of the agent's, which is
+    /// blamed only once it was asked for one (the planner, 2026-12-23).
+    static func inTheRoom(_ error: (any Error)?, refusedAll: Bool = false, turnedDown: StopReason? = nil, agentBegan: Bool) -> StopReason {
+        if refusedAll { return .nothingFits }
+        if let turnedDown { return turnedDown }
+        switch error {
+        case let error as AuthorizationError: return error.stop
+        case is OutlineScreen.Stop, is OutlineHandlers.Stop: return .pageStopped
+        default: return agentBegan ? .providerFailed : .beforeTheAgent
+        }
     }
 
     /// Why a run stopped before its room, from the error that stopped it: a question or a

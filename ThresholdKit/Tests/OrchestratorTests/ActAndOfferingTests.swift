@@ -412,7 +412,7 @@ extension RunJudgmentTests {
             let judging = try makeJudgment(Fixed(Self.judgment(.ready)), brief: Brief(text: Self.fixture.text, count: nil), in: out)
             judging.rule = RunRule(decided: decided, needed: [0, 1], pairer: ScriptedPairer())
             let expected: RunJudgment.Decision = kept.isEmpty
-                ? .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: "Device, is")) : .goOn
+                ? .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: "Device, is", unconfirmed: true)) : .goOn
             #expect(await judging.atSignal(report(out), screen: Still(Self.png()), frames: frames, step: 5, signal: Self.threshold(Commitment(facts: held)), settle: .zero) == expected)
             #expect(judging.notHeld == kept)
         }

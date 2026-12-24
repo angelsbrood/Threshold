@@ -26,6 +26,8 @@ extension StopReason {
         case .stepLimit: LocalizedStringResource("The agent ran out of steps before there was anything to approve.", comment: "A card's line: the agent reached its step limit.")
         case .stoppedAtTheSignal: LocalizedStringResource("Stopped at the last step, before anything was sent.", comment: "A card's line: the run stopped where the person would approve, as it was set to.")
         case .providerFailed: LocalizedStringResource("Didn't finish: the agent ran into a problem.", comment: "A card's line: a step of the agent's failed.")
+        case .pageStopped: LocalizedStringResource("Didn't finish: your Mac couldn't go on from one of the site's pages.", comment: "A card's line: Threshold on the Mac met something on a page of the site that it couldn't handle; the agent did nothing wrong.")
+        case .beforeTheAgent: LocalizedStringResource("Didn't finish: your Mac ran into a problem before the agent began.", comment: "A card's line: the run stopped before the agent took a step.")
         case .formRefused: LocalizedStringResource("Stopped: the site's form asked for something Threshold won't fill in.", comment: "A card's line: the filler refused the site's form.")
         case .releaseCheckFailed: LocalizedStringResource("Your Mac couldn't verify what your iPhone sent, so none of it was used.", comment: "A card's line: the release failed the Mac's check.")
         case .commitmentChanged: LocalizedStringResource("Stopped: the site changed what you approved, so nothing was sent.", comment: "A card's line: what the site would commit to wasn't what the person approved.")

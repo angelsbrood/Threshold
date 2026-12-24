@@ -552,6 +552,10 @@ final class PhoneLink {
         if reason != .declined, let stop = card.footprint?.stop, !stop.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return stop.line
         }
+        if reason != .declined, let label = card.footprint?.unconfirmed, !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return LocalizedStringResource("Stopped: your Mac couldn't confirm “\(label)” on the site's page, so nothing was sent.",
+                                           comment: "A card's line: the Mac had no way to confirm one thing the person decided on the site's last page, which may have been right. The variable is its label in the person's terms, such as Day.")
+        }
         return reason.line
     }
 

@@ -1,8 +1,10 @@
 import Fields
 import Foundation
+import Handoff
 import Link
 import Local
 @testable import Orchestrator
+@testable import Outlined
 import Testing
 
 /// Milestone 9, C4: the sitting reads each run's recorded ending (`ending.json`) against the
@@ -37,9 +39,8 @@ struct SittingCheckTests {
         let noSite = RunEnding(card: id, end: nil, stop: .noSite, asExpected: nil)
         #expect(noSite.state == .refused && noSite.is(.stopped(.noSite)))
         // Threshold's own check refusing every option is a decision too, and never the agent's failure.
-        let nothing = StopReason.shortOfAnEnd(nil, refusedAll: true)
+        let nothing = StopReason.inTheRoom(OutlineScreen.Stop(description: "none"), refusedAll: true, agentBegan: false)
         #expect(nothing == .nothingFits && RunEnding(card: id, end: nil, stop: nothing, asExpected: nil).state == .refused)
-        #expect(StopReason.shortOfAnEnd(nil, refusedAll: false) == .providerFailed && StopReason.shortOfAnEnd(.drawFailed, refusedAll: true) == .drawFailed)
         #expect(RunEnding(card: id, end: nil, stop: .providerFailed, asExpected: nil).state == .failed)
         // A decision, Threshold's own or the person's, is refused; a task that ended under an open
         // question and a fault on our side failed (the planner, 2026-12-23).
@@ -51,6 +52,21 @@ struct SittingCheckTests {
         #expect(RunEnding.Expected("judged") == .stopped(.judged) && RunEnding.Expected("no-site") == .stopped(.noSite))
         #expect(RunEnding.Expected("finished") == nil)
         #expect(Self.ask(nil).expected == .completed)
+    }
+
+    /// What ended a run in its room short of an end (the planner, 2026-12-23): the agent is blamed
+    /// only for a step it was asked for, never for a page Threshold couldn't go on from or for the
+    /// person's no.
+    @Test func theAgentIsBlamedOnlyForItsOwnStep() {
+        struct Broke: Error {}
+        for began in [false, true] {
+            #expect(StopReason.inTheRoom(OutlineScreen.Stop(description: "nothing picked"), agentBegan: began) == .pageStopped)
+            #expect(StopReason.inTheRoom(OutlineHandlers.Stop(description: "nothing picked"), agentBegan: began) == .pageStopped)
+            #expect(StopReason.inTheRoom(OutlineScreen.Stop(description: "nothing picked"), turnedDown: .noPick, agentBegan: began) == .noPick)
+            #expect(StopReason.inTheRoom(AuthorizationError.expired, agentBegan: began) == .noFaceID)
+        }
+        #expect(StopReason.inTheRoom(Broke(), agentBegan: true) == .providerFailed, "the control: a step of the agent's own")
+        #expect(StopReason.inTheRoom(Broke(), agentBegan: false) == .beforeTheAgent && StopReason.inTheRoom(nil, agentBegan: false) == .beforeTheAgent)
     }
 
     /// A run's report writes its ending beside it, with the count of its failed checks.

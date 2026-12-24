@@ -413,6 +413,12 @@
     "Didn't finish: the run ended without saying why." : {
       "comment" : "A card's line: the run ended with no end state."
     },
+    "Didn't finish: your Mac couldn't go on from one of the site's pages." : {
+      "comment" : "A card's line: Threshold on the Mac met something on a page of the site that it couldn't handle; the agent did nothing wrong."
+    },
+    "Didn't finish: your Mac ran into a problem before the agent began." : {
+      "comment" : "A card's line: the run stopped before the agent took a step."
+    },
     "Don't Allow" : {
       "comment" : "The grant sheet's button: nothing is read.\nThe standing Health grant's sheet: closes it, giving nothing."
     },
@@ -1172,6 +1178,9 @@
     },
     "Stopped: the site's form asked for something Threshold won't fill in." : {
       "comment" : "A card's line: the filler refused the site's form."
+    },
+    "Stopped: your Mac couldn't confirm “%@” on the site's page, so nothing was sent." : {
+      "comment" : "A card's line: the Mac had no way to confirm one thing the person decided on the site's last page, which may have been right. The variable is its label in the person's terms, such as Day."
     },
     "Stopped." : {
       "comment" : "A card's line: a reason this version doesn't know."

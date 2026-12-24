@@ -254,6 +254,17 @@ final class MomentsShots: XCTestCase {
         shoot("37-card-ruled-out", app)
     }
 
+    /// A card stopped on a decided fact the Mac couldn't confirm says that, and never that the site
+    /// had it wrong (the planner, 2026-12-23).
+    func test38CardUnconfirmed() {
+        let app = launch(.linked, extra: household)
+        send("Book a haircut on a day my Mac couldn't confirm", in: app)
+        let haircut = card("haircut", in: app)
+        XCTAssert(wait(until: haircut.label.contains("couldn't confirm “Day”")))
+        XCTAssertFalse(haircut.label.contains("wasn't what you asked for"), "nothing found the site wrong")
+        shoot("38-card-unconfirmed", app)
+    }
+
     /// A running task's Cancel asks first.
     func test33CardCancel() {
         let app = launch(.linked, extra: household)

@@ -365,14 +365,43 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         return pairs.allSatisfy { $0.stands || marked.contains($0.decided) } && unpairedLines.isEmpty && unpairedOfferings == nil && pairs.contains { !$0.namesNoItem && $0.held != nil }
     }
 
+    /// Whether the failure is a decided fact no code found wrong on the page (the planner,
+    /// 2026-12-23): one grounding dropped, one the page holds nothing for, one held in a type that
+    /// can't be compared, or words only a judgment of meaning found different. The page may be right.
+    public var isUnconfirmed: Bool {
+        switch failure {
+        case .dropped, .nothingPaired, .decided(_, _, _, paired: false): return true
+        case .decided(let index, _, _, paired: true):
+            guard let pair = pairs.first(where: { $0.decided == index }) else { return true }
+            return switch pair.outcome {
+            case .holds, .fails: false
+            case .textDiffers: !pair.offered
+            case .incomparable, nil: true
+            }
+        case .line, .offering, nil: return false
+        }
+    }
+
+    /// That fact's label, for the phone's stop card. Nil where none is named, and for the act, whose
+    /// label isn't in the person's terms.
+    public func unconfirmed(_ decided: [DecidedFact]) -> String? {
+        guard isUnconfirmed else { return nil }
+        switch failure {
+        case .dropped(let label, _): return label
+        case .decided(let index, let label, _, _): return decided.indices.contains(index) && decided[index].source != .act ? label : nil
+        case .line, .offering, .nothingPaired, nil: return nil
+        }
+    }
+
     /// The decided fact the phone's stop card may name, by label and relation (the planner,
-    /// 2026-12-18, from track C): one that paired with a held value which fails its relation. Nil
+    /// 2026-12-18, from track C): one that paired with a held value which code finds fails its
+    /// relation (since 2026-12-23 never one a judgment of meaning alone found different). Nil
     /// when it holds, and for a needed fact paired with nothing, a fact grounding dropped, a line
     /// or the item chosen nothing pairs with, or nothing paired: the card's general line is true
     /// of those, and "the site's X wasn't what you asked for" isn't where the site has no X.
     /// The act (`Source.act`) names none: "Act" isn't a label in the person's terms (track C, 2026-12-18).
     public func failedRelation(_ decided: [DecidedFact]) -> (label: String, relation: DecidedFact.Relation)? {
-        guard case .decided(let index, let label, let relation, true) = failure, decided.indices.contains(index), decided[index].source != .act else { return nil }
+        guard !isUnconfirmed, case .decided(let index, let label, let relation, true) = failure, decided.indices.contains(index), decided[index].source != .act else { return nil }
         return (label, relation)
     }
 

@@ -102,13 +102,20 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
     /// record and the report only. The label is the writer's words, so the card keeps its
     /// reason's fixed line (the person, 2026-12-06). Nil for any other stop.
     public var failed: String?
+    /// Whether the rule stopped the run for want of a check, not on a value that fails one (the
+    /// planner, 2026-12-23): "The last page isn't what was decided" isn't known to be true of it.
+    public var unconfirmed: Bool
 
-    public init(point: DecisionPoint, verdict: Standing?, reason: Reason, failed: String? = nil) {
+    public init(point: DecisionPoint, verdict: Standing?, reason: Reason, failed: String? = nil, unconfirmed: Bool = false) {
         self.point = point
         self.verdict = verdict
         self.reason = reason
         self.failed = failed
+        self.unconfirmed = unconfirmed
     }
+
+    /// The card's line: its reason's, or that a detail couldn't be confirmed.
+    public var card: String { unconfirmed ? "A detail couldn't be confirmed on the last page" : reason.card }
 
     public var description: String {
         "\(verdict?.rawValue ?? "not judged") at \(point == .checkoutSignal ? "the checkout signal" : "the model's end of turn"): \(reason.rawValue)"
@@ -312,6 +319,13 @@ final class RunJudgment {
         return lines.last { $0.point == .checkoutSignal }?.rule?.failedRelation(decided)
     }
 
+    /// The decided fact the rule couldn't confirm at the signal, by label, for the stop card
+    /// (`RuleCheck.unconfirmed`), else nil.
+    var unconfirmed: String? {
+        guard let decided = rule?.decided else { return nil }
+        return lines.last { $0.point == .checkoutSignal }?.rule?.unconfirmed(decided)
+    }
+
     /// A line Threshold's handler decided on an outlined page; for the same question, the latest
     /// stands.
     func decide(_ line: DecidedLine) {
@@ -512,7 +526,7 @@ final class RunJudgment {
                 notHeld = rule!.notHeld(check)
                 if check.holds, let marks = findsMarks?(check.pairs, rule!.decided, held) { (undecided, noted) = marks }
                 decision = check.holds ? .goOn
-                    : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: rule!.failed(check)))
+                    : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: rule!.failed(check), unconfirmed: check.isUnconfirmed))
             } catch {
                 run.fail("the local layer paired the decided facts with the commitment's: \(String(describing: type(of: error)))")
                 decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged))
@@ -716,7 +730,7 @@ final class RunJudgment {
         case .goBack where overAnswer: run.note("     → not the answer: the loop goes back once, with the brief and a fixed sentence")
         case .goBack: run.note(rule == nil ? "     → not yet: the loop goes back once, with the brief and a fixed sentence"
                                : "     → not yet: the loop goes back (\(wentBackCount) of \(goBacks)), with the brief and its facts' labels still to reach")
-        case .stop(let judged): run.note("     → the run stops here, before any ask: \(judged); the card says \"\(judged.reason.card)\"")
+        case .stop(let judged): run.note("     → the run stops here, before any ask: \(judged); the card says \"\(judged.card)\"")
         }
     }
 }

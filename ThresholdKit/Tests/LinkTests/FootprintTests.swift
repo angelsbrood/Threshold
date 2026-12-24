@@ -123,19 +123,21 @@ struct FootprintTests {
         #expect(footprint.status == [reference, state, Fact("Replied", .time(Date(timeIntervalSince1970: 1_800_000_060), zone: "UTC"), origin: .site)],
                 "a reply's time is a status fact, to the whole second")
         footprint.stop = Footprint.Stop(label: "Maximum bid", relation: .atMost)
+        footprint.unconfirmed = "Day"
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let json = String(decoding: try encoder.encode(footprint), as: UTF8.self)
         #expect(json.contains(#""status":[{"label":"Bid number","origin":"site","reference":"QA-88213"},{"label":"Status","option":"Leading","origin":"site"},{"label":"Replied","origin":"site","time":{"at":"2027-01-15T08:01:00Z","zone":"UTC"}}]"#))
-        #expect(json.contains(#""stop":{"label":"Maximum bid","relation":"atMost"}"#) && !json.contains(#""replied""#))
+        #expect(json.contains(#""stop":{"label":"Maximum bid","relation":"atMost"}"#) && json.contains(#""unconfirmed":"Day""#) && !json.contains(#""replied""#))
         let card = Self.card(footprint)
         #expect(try JSONDecoder().decode(LinkWire.Card.self, from: try Self.body(card)) == card)
         footprint.replied = nil
         #expect(footprint.status == [reference, state])
         footprint.status = nil
         footprint.stop = nil
+        footprint.unconfirmed = nil
         let plain = String(decoding: try encoder.encode(footprint), as: UTF8.self)
-        #expect(!plain.contains("status") && !plain.contains("stop"), "written only when there are some")
+        #expect(!plain.contains("status") && !plain.contains("stop") && !plain.contains("unconfirmed"), "written only when there are some")
         // A card kept from dialect 4: its reply's time reads as the status fact.
         var kept = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(Self.footprint())) as? [String: Any])
         kept["replied"] = Date(timeIntervalSince1970: 1_800_000_060).timeIntervalSinceReferenceDate

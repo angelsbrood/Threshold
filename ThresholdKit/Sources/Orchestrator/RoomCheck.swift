@@ -36,6 +36,8 @@ public final class RoomCheck {
     /// How many sign-ins the run released (C3), read when the endpoint's log is checked: each
     /// posts the site's sign-in form after its Face ID, the sign-in's own disclosure.
     public var signInsReleased: @MainActor () -> Int = { 0 }
+    /// The error that stopped the body, if one did.
+    public private(set) var stoppedBy: (any Error)?
     /// How the run ended (milestone 9, C4), written beside report.txt as `ending.json` with the
     /// count of failed checks; nil, none written.
     public var ending: RunEnding?
@@ -113,6 +115,7 @@ public final class RoomCheck {
                 }
             }
         } catch {
+            run.stoppedBy = error
             run.fail("stopped early: \(error is CancellationError ? "interrupted" : "\(error)")")
         }
         if let afterClose, let opened { await afterClose(run, opened) }

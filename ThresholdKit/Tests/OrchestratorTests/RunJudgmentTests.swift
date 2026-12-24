@@ -295,7 +295,7 @@ struct RunJudgmentTests {
         judging.rule = RunRule(decided: decided, needed: Set(decided.indices), dropped: [RuleCheck.Dropped(label: "Drop-off time", type: "clock time")], pairer: ScriptedPairer())
         let run = report(out)
         #expect(await judging.atSignal(run, screen: Still(Self.png()), frames: frames, step: 5, signal: try Self.threshold([1]), settle: .zero)
-            == .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: "Drop-off time (clock time), dropped by grounding")))
+            == .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: "Drop-off time (clock time), dropped by grounding", unconfirmed: true)))
         #expect(judging.lines.last?.rule?.failure == .dropped(label: "Drop-off time", type: "clock time"))
         // B4: with the rule, the judge's standing doesn't decide ready; a flag over its line still stops.
         for (judged, expected) in [(Self.judgment(.notYet, orderMatches: 0), RunJudgment.Decision.goOn), (Self.judgment(.done), .goOn),
@@ -465,17 +465,17 @@ struct RunJudgmentTests {
         let ash = Commitment.message(to: "Ash Penrose", "Running late.")
         let siteAlone = Commitment(facts: [Fact("Total", .money(Money(minorUnits: 0, currency: "USD")), origin: .site)])
         // What was decided, what the site holds, and the decided fact a stop names: nil goes on.
-        struct Case { var name: String, decided: Commitment, day: String? = nil, held: Commitment?, stops: String?? }
+        struct Case { var name: String, decided: Commitment, day: String? = nil, held: Commitment?, stops: String??, unconfirmed = false }
         let cases = [
             Case(name: "the order", decided: order, held: order, stops: nil),
             Case(name: "another count", decided: order, held: try #require(try Self.threshold([2])).commitment, stops: "Quantity, is"),
             Case(name: "a line more", decided: order, held: try #require(try Self.threshold([1, 1])).commitment, stops: .some(nil)),
-            Case(name: "no lines", decided: order, held: siteAlone, stops: "Item, is"),
-            Case(name: "no signal", decided: order, held: nil, stops: "Item, is"),
+            Case(name: "no lines", decided: order, held: siteAlone, stops: "Item, is", unconfirmed: true),
+            Case(name: "no signal", decided: order, held: nil, stops: "Item, is", unconfirmed: true),
             Case(name: "the day", decided: tomorrow, day: "2026-12-10", held: tomorrow, stops: nil),
             Case(name: "another day", decided: tomorrow, day: "2026-12-10", held: try booking("2026-12-11T15:00:00Z"), stops: "When, is"),
             Case(name: "the recipient", decided: ash, held: ash, stops: nil),
-            Case(name: "another recipient", decided: ash, held: .message(to: "Ashby Quint", "Running late."), stops: "To, is"),
+            Case(name: "another recipient", decided: ash, held: .message(to: "Ashby Quint", "Running late."), stops: "To, is", unconfirmed: true),
         ]
         for one in cases {
             for ruled in [true, false] {
@@ -487,7 +487,7 @@ struct RunJudgmentTests {
                 let expected: RunJudgment.Decision = if !ruled {
                     .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged))
                 } else if let stops = one.stops {
-                    .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: stops))
+                    .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: stops, unconfirmed: one.unconfirmed))
                 } else { .goOn }
                 #expect(decision == expected, "\(one.name), \(ruled ? "with the rule" : "without it")")
                 #expect(ruled || run.report.contains { $0.contains("no rule at the signal") })

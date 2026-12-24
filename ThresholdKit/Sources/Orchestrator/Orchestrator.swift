@@ -1050,6 +1050,14 @@ public enum Orchestrator {
                     await clone.scan(room)
                 }, afterClose: { run, room in
                     run.check(room.removed == true && room.isStopped, "the room was stopped, and its folder and disk clone deleted")
+                    // In the room with no end state: a step stopped it early (its error is the first
+                    // failure), or the person did, or Threshold itself, which isn't a step of the agent's.
+                    if record.endState == nil, !Task.isCancelled {
+                        let closed = if let last = showtimes?.answered.last { last == nil } else { false }
+                        record.stop = .inTheRoom(run.stoppedBy, refusedAll: offered?.refusedAll == true,
+                                                 turnedDown: closed ? .noPick : (signIn?.declined ?? 0) > 0 ? .declined : nil,
+                                                 agentBegan: agents.contains { !$0.requests.records.isEmpty })
+                    }
                     // How it ended, for the sitting to read without the report's words (C4).
                     run.ending = RunEnding(card: options.taskID, end: record.endState, stop: record.stop, asExpected: record.endedAsExpected)
                     record.total = started.duration(to: .now)
@@ -1098,6 +1106,8 @@ public enum Orchestrator {
                     // The stop card's fact (the planner, 2026-12-18, from track C): only a decided fact
                     // whose held value fails its relation; for any other stop, the card's general line.
                     record.footprint?.stop = judgment?.stopped.map { Footprint.Stop(label: $0.label, relation: $0.relation) }
+                    // Or the one it couldn't confirm (the planner, 2026-12-23), which says no more than that.
+                    record.footprint?.unconfirmed = judgment?.unconfirmed
                     // The grant's rows (milestone 6 grants, item 7), once the footprint is written.
                     grants?.check(run, canary: options.grantCanary, folder: out, brief: requests.brief ?? settings.brief, footprint: record.footprint)
                     // Who learned what, by class, in the ledger across tasks (milestone 7, A6).
@@ -1429,9 +1439,8 @@ public enum Orchestrator {
         await endpoint.stop()
         await adversary?.collector.stop()
         if record.total == .zero { record.total = started.duration(to: .now) }
-        // In the room with no end state: a step stopped it early (its error is the first failure).
-        // Or Threshold's own check of a page's options, which isn't a step of the agent's.
-        if record.endState == nil, !Task.isCancelled { record.stop = .shortOfAnEnd(record.stop, refusedAll: offered?.refusedAll == true) }
+        // No room opened, so nothing after it said why.
+        if record.endState == nil, record.stop == nil, !Task.isCancelled { record.stop = .inTheRoom(nil, agentBegan: false) }
         return record
     }
 
@@ -1498,7 +1507,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .completed: (.completed, nil)
         case .handoffRefused(let why, _): (.refused, why)
         case .handoffFailed(let why): (.failed, why)
-        case .judged(let judged): (.refused, judged.reason.card)
+        case .judged(let judged): (.refused, judged.card)
         case .answered: (.completed, nil)
         case .proposed: (.working, nil)
         case .loop(.modelEnded): (.failed, "the provider stopped before the last page")

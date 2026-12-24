@@ -48,6 +48,13 @@ public enum StopReason: String, Sendable, Codable, CaseIterable {
     case stoppedAtTheSignal = "stopped-at-checkout"
     /// A step of the provider's failed.
     case providerFailed = "provider-failed"
+    /// Threshold itself couldn't go on from one of the site's pages, such as a choice nobody could
+    /// be asked about (the planner, 2026-12-23): no step of the agent's failed. A phone from before
+    /// it reads `other`.
+    case pageStopped = "page-stopped"
+    /// The run stopped in its room before the agent was asked for a first step, so it's never the
+    /// agent's failure (the planner, 2026-12-23). A phone from before it reads `other`.
+    case beforeTheAgent = "before-the-agent"
     /// The endpoint's form couldn't be filled safely, so nothing was filled.
     case formRefused = "form-refused"
     /// A release came, and failed the Mac's check: nothing of it was used.

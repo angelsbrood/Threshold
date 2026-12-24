@@ -341,6 +341,9 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// The decided fact the rule stopped on (B3, B4 fill it): its label and relation, never a
     /// value, so a stopped card is worded from it. Nil when nothing stopped.
     public var stop: Stop?
+    /// The label of the decided fact the Mac couldn't confirm on the page it stopped at (the
+    /// planner, 2026-12-23): the card says that, and never that the site had it wrong. Nil otherwise.
+    public var unconfirmed: String?
 
     /// A decided fact that didn't hold, by its label and relation alone.
     public struct Stop: Sendable, Equatable, Codable {
@@ -408,7 +411,7 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// outline in listed words only; nil for a run not outlined.
     public var outlinePages: Int?
 
-    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice, held, status, stop, thread, outlinePages }
+    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice, held, status, stop, unconfirmed, thread, outlinePages }
 
     /// A card kept from dialect 4: the reply's time alone.
     private enum KeptKeys: String, CodingKey { case replied }
@@ -429,6 +432,7 @@ public struct Footprint: Sendable, Equatable, Codable {
         held = try container.decodeIfPresent([String].self, forKey: .held)
         status = try container.decodeIfPresent([Fact].self, forKey: .status)
         stop = try container.decodeIfPresent(Stop.self, forKey: .stop)
+        unconfirmed = try container.decodeIfPresent(String.self, forKey: .unconfirmed)
         if status == nil, let replied = try decoder.container(keyedBy: KeptKeys.self).decodeIfPresent(Date.self, forKey: .replied) {
             self.replied = replied
         }
