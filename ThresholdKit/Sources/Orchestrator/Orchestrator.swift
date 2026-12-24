@@ -816,7 +816,7 @@ public enum Orchestrator {
             var chooser: RunChooser?
             defer { chooser?.close() }
             // The decided facts as the pages' boxes take them (milestone 9, C3), told of each page.
-            let pageFacts = brief.flatMap { $0.factsDecided ? PageFacts($0) : nil }
+            var pageFacts: PageFacts?
             // The run's sign-in, when the site has one (C3).
             var signIn: RunSignIn?
             // What the person picks on the phone, on an outline (C6; milestone 9, C3).
@@ -854,6 +854,7 @@ public enum Orchestrator {
                     // 9, C3), never the act; none without them.
                     let decided = brief?.factsDecided == true ? brief?.decidedForPages ?? [] : []
                     choose = { choice in try await made.pick(ask: ask, decided: decided, choice) }
+                    if let brief, brief.factsDecided { pageFacts = PageFacts(brief, ask: ask, chooser: made) }
                 }
                 outlineDeciders = .forRun(free: free, avoid: grants?.health?.hours, choose: choose)
             }
@@ -872,7 +873,7 @@ public enum Orchestrator {
                     var free: [DateInterval]?
                     if case .free(let intervals)? = grants?.reply?.outcome { free = intervals }
                     outlineDeciders?.pick = made.keeping(free: free, avoid: grants?.health?.hours, made.wrapping { choice in
-                        if let pageFacts, let settled = RunShowtimes.byCode(choice, facts: pageFacts) { return settled }
+                        if let pageFacts, let settled = try await RunShowtimes.byCode(choice, facts: pageFacts) { return settled }
                         return choice.kind == .count ? try await walk?(choice) : nil
                     })
                 } else {
@@ -899,15 +900,13 @@ public enum Orchestrator {
             if let site = endpoint.kit { outlineDeciders?.names = { site.spec.named(at: $0, calendar: site.calendar) != nil } }
             // On a model's run with the decided facts (milestone 9, C3; the planner, 2026-12-17):
             // Threshold checks the options a page offers against them, on its side of the outline,
-            // and a free field takes the decided fact the local layer pairs with its label; neither
+            // and a free field takes the decided fact its label asks for (`PageFacts`); neither
             // reads the act (`RunBrief.decidedForPages`).
             if options.outline != nil, options.execution != .scripted, outlineDeciders != nil, let facts = layer?.facts, let brief, brief.factsDecided, let site = endpoint.kit {
                 let check = OfferedCheck(decided: brief.decidedForPages, pairer: facts.pairer, spec: site.spec, calendar: site.calendar)
                 offered = check
                 outlineDeciders?.offered = { try await check.check($0) }
-                if let chooser, let pageFacts {
-                    outlineDeciders?.value = FreeFields.decider(pageFacts, ask: options.task, chooser: chooser, zone: site.calendar.timeZone) { [spec = site.spec] in FreeFields.measure($0, spec: spec) }
-                }
+                if let pageFacts { outlineDeciders?.value = FreeFields.decider(pageFacts, zone: site.calendar.timeZone) { [spec = site.spec] in FreeFields.measure($0, spec: spec) } }
             }
             // The site's sign-in (C3): the iPhone's sign-ins entry for it, with Face ID, or a kit
             // account's stand-in in a scripted run. None: a password field stops the run.

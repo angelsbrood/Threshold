@@ -21,7 +21,7 @@ struct SourcedPickTests {
         let made: SourcedChoice
         private(set) var requests: [OptionRequest] = []
         init(_ made: SourcedChoice) { self.made = made }
-        func choose(ask: String, question: String, options: [String]) async throws -> OptionChoice { made.scores }
+        func answer(to label: String, ask: String, others: [String], facts: [String]) async throws -> OptionChoice { made.scores }
         func choose(_ request: OptionRequest) async throws -> SourcedChoice {
             requests.append(request)
             return made

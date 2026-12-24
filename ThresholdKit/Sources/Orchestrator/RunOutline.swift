@@ -549,11 +549,18 @@ final class RunChooser {
         return fact.relation == .equal ? "\(fact.label): \(values)" : "\(fact.label) \(fact.relation.symbol) \(values)"
     }
 
-    /// The option picked at C3's bar, by its place, or nil: a choice's, or the decided fact a free
-    /// field asks for (milestone 9, C3), on the same wire.
-    func choose(ask: String, question: String, options: [String]) async throws -> Int? {
+    /// Which of `facts` a page's box labelled `label` asks for, by its place, or nil (milestone 9, C3),
+    /// at the line its words were chosen with, on the same wire. An answer that fails, never comes or
+    /// can't be read is none: the box is left as it is, and no fact goes in it for want of another. The
+    /// wire's log keeps how the request ended. A run that was stopped stops here as anywhere.
+    func answer(to label: String, ask: String, others: [String], facts: [DecidedFact]) async throws -> Int? {
         asked += 1
-        return try await chooser.choose(ask: ask, question: question, options: options).picked
+        do {
+            return try await chooser.answer(to: label, ask: ask, others: others, facts: facts.map(Self.words)).picked(atLeast: BoxSpec.line)
+        } catch {
+            guard !Task.isCancelled else { throw error }
+            return nil
+        }
     }
 
     func close() {

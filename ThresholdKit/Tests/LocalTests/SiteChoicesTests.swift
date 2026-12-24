@@ -11,14 +11,15 @@ struct SiteChoicesTests {
     /// in the one call, the ask's words first, then each note's, the first that holds one its source.
     struct Reading: OptionChooser {
         var name: String { "reading" }
-        func choose(ask: String, question: String, options: [String]) async throws -> OptionChoice {
+        func answer(to label: String, ask: String, others: [String], facts: [String]) async throws -> OptionChoice { Self.said(ask, facts) }
+        private static func said(_ ask: String, _ options: [String]) -> OptionChoice {
             let index = options.firstIndex { ask.lowercased().contains($0.lowercased()) }
             return OptionChoice(options: options.indices.map { $0 == index ? 0.9 : 0.05 }, none: index == nil ? 0.9 : 0.05)
         }
         func choose(_ request: OptionRequest) async throws -> SourcedChoice {
             let count = 1 + request.notes.count + request.facts.count
             for (source, words) in ([request.ask] + request.notes).enumerated() {
-                let scores = try await choose(ask: words, question: request.question, options: request.options)
+                let scores = Self.said(words, request.options)
                 if scores.picked != nil { return SourcedChoice(scores: scores, sources: (0..<count).map { $0 == source ? 0.9 : 0.01 }, unsourced: 0.05) }
             }
             return SourcedChoice(scores: OptionChoice(options: request.options.map { _ in 0.05 }, none: 0.9), sources: Array(repeating: 0.01, count: count), unsourced: 0.9)
@@ -31,7 +32,7 @@ struct SiteChoicesTests {
         var request: OptionRequest?
         init(_ answer: SourcedChoice) { self.answer = answer }
         var name: String { "fixed" }
-        func choose(ask: String, question: String, options: [String]) async throws -> OptionChoice { answer.scores }
+        func answer(to label: String, ask: String, others: [String], facts: [String]) async throws -> OptionChoice { answer.scores }
         func choose(_ request: OptionRequest) async throws -> SourcedChoice {
             self.request = request
             return answer
@@ -126,12 +127,12 @@ struct SiteChoicesTests {
     /// Yes to a question whose label the ask names, else none.
     struct ByQuestion: OptionChooser {
         var name: String { "by question" }
-        func choose(ask: String, question: String, options: [String]) async throws -> OptionChoice {
-            let says = ask.lowercased().contains(question.lowercased())
-            return OptionChoice(options: options.map { says && $0 == "Yes" ? 0.9 : 0.05 }, none: says ? 0.05 : 0.9)
+        func answer(to label: String, ask: String, others: [String], facts: [String]) async throws -> OptionChoice {
+            let says = ask.lowercased().contains(label.lowercased())
+            return OptionChoice(options: facts.map { says && $0 == "Yes" ? 0.9 : 0.05 }, none: says ? 0.05 : 0.9)
         }
         func choose(_ request: OptionRequest) async throws -> SourcedChoice {
-            SourcedChoice(scores: try await choose(ask: request.ask, question: request.question, options: request.options), sources: [0.9], unsourced: 0.05)
+            SourcedChoice(scores: try await answer(to: request.question, ask: request.ask, others: [], facts: request.options), sources: [0.9], unsourced: 0.05)
         }
     }
 

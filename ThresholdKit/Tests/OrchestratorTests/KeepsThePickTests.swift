@@ -232,15 +232,19 @@ struct KeepsThePickTests {
         }
     }
 
-    @Test("The one count the person decided is code's to pick; two, a bound, one left out, or none is asked, in the page's words")
+    @Test("The one count the person decided is code's to pick where the group's heading is about it; one about something else, two alike, a bound, one left out or none is asked, in the page's words")
     func counts() async throws {
         let (site, folder) = try Self.rooms()
         defer { try? FileManager.default.removeItem(at: folder) }
         let choice = OutlineHandlers.Choice(kind: .count, options: ["1", "2", "3"], whens: [nil, nil, nil], heading: "How many")
         func count(_ relation: DecidedFact.Relation, _ count: Int) -> DecidedFact { DecidedFact("Guests", relation, values: [.held(.count(count))], source: .ask) }
-        #expect(RunShowtimes.byCode(choice, facts: PageFacts(decided: [count(.equal, 2)])) == OutlineHandlers.Pick(index: 1, by: .code, rule: .holds))
-        #expect(RunShowtimes.byCode(choice, facts: PageFacts(decided: [count(.equal, 2)], leftOut: [0])) == nil)
-        for decided in [[], [count(.atMost, 2)], [count(.equal, 2), count(.equal, 3)], [count(.equal, 9)]] { #expect(RunShowtimes.byCode(choice, facts: PageFacts(decided: decided)) == nil) }
+        // The stand-in reads the ask alone: a heading is about the guests where the ask names them.
+        func byCode(_ decided: [DecidedFact], leftOut: Set<Int> = [], ask: String = "A room for the guests") async throws -> OutlineHandlers.Pick? {
+            try await RunShowtimes.byCode(choice, facts: PageFacts(decided: decided, leftOut: leftOut, ask: ask, chooser: RunChooser((chooser: ScriptedOptionChooser(), wire: nil))))
+        }
+        #expect(try await byCode([count(.equal, 2)]) == OutlineHandlers.Pick(index: 1, by: .code, rule: .holds))
+        for decided in [[], [count(.atMost, 2)], [count(.equal, 2), count(.equal, 3)], [count(.equal, 9)]] { #expect(try await byCode(decided) == nil) }
+        #expect(try await [byCode([count(.equal, 2)], leftOut: [0]), byCode([count(.equal, 2)], ask: "A room")] == [nil, nil])
         let phone = Picks(["page=2"])
         let made = RunShowtimes(chooser: phone, site: site, task: "", keepsThePick: true)
         #expect(try await made.wrapping(nil)(choice) == OutlineHandlers.Pick(index: 2, by: .person) && phone.asked.first?.count == 3)

@@ -24,7 +24,7 @@ struct RunHomeNotesTests {
         /// The site whose choices it knows from the question which item.
         var site = RunHomeNotesTests.spec
         var name: String { "reading" }
-        func choose(ask: String, question: String, options: [String]) async throws -> OptionChoice { OptionChoice(options: options.map { _ in 0 }, none: 1) }
+        func answer(to label: String, ask: String, others: [String], facts: [String]) async throws -> OptionChoice { OptionChoice(options: facts.map { _ in 0 }, none: 1) }
         func choose(_ request: OptionRequest) async throws -> SourcedChoice {
             requests.append(request)
             let count = 1 + request.notes.count + request.facts.count

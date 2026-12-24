@@ -281,9 +281,10 @@ final class OfferedCheck {
 }
 
 /// The decided facts as a page's boxes take them, a free field or a group of counts (milestone 9, C3;
-/// the planner, 2026-12-24): what code settles by a box's label, before and after whatever picks the
-/// box's fact by its type. A new domain needs no code here: labels are compared, and no word is
-/// listed.
+/// the planner, 2026-12-24). A fact of a type a box takes isn't yet the box's: a child's age is a
+/// number, and so is "For how many months?". So what a box asks for is always read from its label, with
+/// one fact that fits or several: it's the one fact so labelled, by code, else the one the local layer
+/// reads as its answer (`BoxSpec`), or none. A new domain needs no code here: no word is listed.
 @MainActor
 final class PageFacts {
     /// Without the act (`RunBrief.decidedForPages`), and with those the brief left out, so a box about
@@ -291,23 +292,79 @@ final class PageFacts {
     let decided: [DecidedFact]
     /// The places in `decided` of those the brief left out.
     let leftOut: Set<Int>
+    private let ask: String
+    private let chooser: RunChooser
     /// The page the boxes are on, as last read.
     private var page: PageRead?
-
-    init(decided: [DecidedFact], leftOut: Set<Int> = []) {
-        self.decided = decided
-        self.leftOut = leftOut
+    /// The boxes the facts filled, each by its page's path, its kind and its fact's place: its label.
+    private var filled: [Taking: String] = [:]
+    private struct Taking: Hashable {
+        var path: String, field: OutlineFieldKind, fact: Int
     }
 
-    convenience init(_ brief: RunBrief) {
+    init(decided: [DecidedFact], leftOut: Set<Int> = [], ask: String, chooser: RunChooser) {
+        self.decided = decided
+        self.leftOut = leftOut
+        self.ask = ask
+        self.chooser = chooser
+    }
+
+    convenience init(_ brief: RunBrief, ask: String, chooser: RunChooser) {
         let places = brief.decided.indices.filter { brief.decided[$0].source != .act }, leftOut = brief.leftOut
-        self.init(decided: places.map { brief.decided[$0] }, leftOut: Set(places.indices.filter { leftOut.contains(places[$0]) }))
+        self.init(decided: places.map { brief.decided[$0] }, leftOut: Set(places.indices.filter { leftOut.contains(places[$0]) }), ask: ask, chooser: chooser)
     }
 
     func read(_ page: PageRead) { self.page = page }
 
+    /// The fact a box of `field`'s kind labelled `label` takes, of those at `places`, which fit it. None
+    /// when it has no label to read, or asks for none of them or for one it can't have: one that
+    /// `gives` it nothing, one of `given`'s, or one that filled another box of the kind on the page
+    /// (an instant's day and its time of day go in a date's box and a time's). Every fact that fits is
+    /// in view of the reader, those too; with none the box could have, nothing is asked.
+    func taken(by label: String, field: OutlineFieldKind, among places: [Int], where gives: (DecidedFact) -> Bool = { _ in true }) async throws -> DecidedFact? {
+        func taking(_ place: Int) -> Taking { Taking(path: page?.path ?? "", field: field, fact: place) }
+        func isOpen(_ place: Int) -> Bool {
+            guard given(place, to: label, field: field).map(gives) == true else { return false }
+            // The page's only box of its label is the box that took it, laid out again.
+            return filled[taking(place)].map { taker in taker == label && boxes.count { $0.field == field && $0.label == label } == 1 } ?? true
+        }
+        guard label.contains(where: { !$0.isWhitespace }), places.contains(where: isOpen) else { return nil }
+        var place = labelled(label, among: places)
+        if place == nil, let index = try await chooser.answer(to: label, ask: ask, others: others(than: label), facts: places.map { decided[$0] }), places.indices.contains(index) { place = places[index] }
+        guard let place, isOpen(place) else { return nil }
+        filled[taking(place)] = label
+        return decided[place]
+    }
+
+    /// The page's boxes a decided fact could fill, in its order: each field for a number, a day or a time,
+    /// and each group of counts, a number's box, by its legend.
+    private var boxes: [(field: OutlineFieldKind, label: String)] {
+        guard let page else { return [] }
+        struct Group: Hashable { var legend: String?, group: Int? }
+        let groups = Dictionary(grouping: page.elements.filter { $0.kind == .option }) { Group(legend: $0.structure.legend, group: $0.structure.group) }
+        var met: Set<Group> = []
+        return page.elements.compactMap { element in
+            switch element.kind {
+            case .field(let field) where [.number, .date, .time].contains(field): return (field, element.text)
+            case .option:
+                let group = Group(legend: element.structure.legend, group: element.structure.group)
+                guard let legend = group.legend, met.insert(group).inserted,
+                      groups[group]?.allSatisfy({ Int($0.text.trimmingCharacters(in: .whitespaces)) != nil }) == true else { return nil }
+                return (.number, legend)
+            default: return nil
+            }
+        }
+    }
+
+    /// The labels of the page's boxes, but the one labelled `label` that's being read.
+    private func others(than label: String) -> [String] {
+        var labels = boxes.map(\.label)
+        if let own = labels.firstIndex(of: label) { labels.remove(at: own) }
+        return labels.filter { $0.contains { !$0.isWhitespace } }
+    }
+
     /// The one of `places` whose fact is labelled as the box is, by its place in `decided`.
-    func labelled(_ label: String, among places: [Int]) -> Int? {
+    private func labelled(_ label: String, among places: [Int]) -> Int? {
         let named = places.filter { Rule.folded(decided[$0].label) == Rule.folded(label) }
         return named.count == 1 ? named[0] : nil
     }
@@ -315,35 +372,21 @@ final class PageFacts {
     /// The fact at `place`, picked for a box of `field`'s kind labelled `label`; none when the brief
     /// left it out, since the site would learn it from the box, or when it's another box's, one the
     /// page labels as the fact is.
-    func given(_ place: Int?, to label: String, field: OutlineFieldKind) -> DecidedFact? {
-        guard let place, !leftOut.contains(place), labelled(label, among: [place]) != nil || !hasBox(labelledAs: decided[place], field: field) else { return nil }
+    private func given(_ place: Int, to label: String, field: OutlineFieldKind) -> DecidedFact? {
+        guard !leftOut.contains(place), labelled(label, among: [place]) != nil || !boxes.contains(where: { $0.field == field && Rule.folded($0.label) == Rule.folded(decided[place].label) }) else { return nil }
         return decided[place]
-    }
-
-    /// Whether a box of `field`'s kind on the page is labelled as `fact` is: a field, or for a number a
-    /// group of counts under that legend.
-    private func hasBox(labelledAs fact: DecidedFact, field: OutlineFieldKind) -> Bool {
-        guard let page else { return false }
-        let label = Rule.folded(fact.label)
-        if page.elements.contains(where: { $0.kind == .field(field) && Rule.folded($0.text) == label }) { return true }
-        let groups = Dictionary(grouping: page.elements.filter { $0.kind == .option && $0.structure.legend.map(Rule.folded) == label }, by: \.structure.group)
-        return field == .number && groups.values.contains { $0.allSatisfy { Int($0.text.trimmingCharacters(in: .whitespaces)) != nil } }
     }
 }
 
 /// The value decider for a free field on an outline (milestone 9, C3; the planner, 2026-12-17,
-/// 2026-12-18 and 2026-12-24): the decided fact for the field is the one labelled as it is, by code;
-/// else the one whose type the field takes, by code too (a number field and the one decided count);
-/// only when several do, the one the local layer's OptionChooser picks among them, its question the
-/// field's label as the page writes it, on Threshold's side, its options their labels, and none, at
-/// C3's bar (at least 0.5 and above none, so two close scores are none, not a guess). None that fits,
-/// none picked, one the field can't have (`PageFacts.given`), or one that measures something else and
-/// is there by its type alone (`counts`): nil, and the page keeps the site's value or the run stops
-/// there. Then by code: "=" with one value of a type the field takes fills it, a number with a unit
-/// or a currency only in the field's own, as the site's record has it (review 1's finding 2,
-/// 2026-12-23: "six weeks" went into a box for months as 6); a count bounded at most, within or one
-/// of a few goes down the choice path; anything else stops, naming the decided fact's label and
-/// relation and the field's type.
+/// 2026-12-18 and 2026-12-24): the decided fact for the field is the one of a type the field takes that
+/// its label, as the page writes it, asks for (`PageFacts`). None that fits, none it asks for, or one
+/// that measures something else than the field (`counts`) and isn't what it's labelled as: nil, and the
+/// page keeps the site's value, an optional field is left empty, or the run stops there. Then by code:
+/// "=" with one value of a type the field takes fills it, a number with a unit or a currency only in the
+/// field's own, as the site's record has it (review 1's finding 2, 2026-12-23: "six weeks" went into a
+/// box for months as 6); a count bounded at most, within or one of a few goes down the choice path;
+/// anything else stops, naming the decided fact's label and relation and the field's type.
 /// A new domain needs no code here: types, and the site's own record; no words.
 enum FreeFields {
     /// The most options a bounded count sends down the choice path.
@@ -372,21 +415,16 @@ enum FreeFields {
         return found.count == 1 ? found[0] : nil
     }
 
-    static func decider(_ facts: PageFacts, ask: String, chooser: RunChooser, zone: TimeZone, measure: @escaping @MainActor (String) -> Measure?)
+    static func decider(_ facts: PageFacts, zone: TimeZone, measure: @escaping @MainActor (String) -> Measure?)
         -> @MainActor (OutlineHandlers.Kind, OutlineFieldKind, String) async throws -> OutlineHandlers.FreeValue? {
         { _, field, label in
-            let fitting = facts.decided.indices.filter { fits(facts.decided[$0], field: field) }
-            var place = facts.labelled(label, among: fitting)
-            if place == nil, fitting.count > 1 {
-                guard let index = try await chooser.choose(ask: ask, question: label, options: fitting.map { facts.decided[$0].label }), fitting.indices.contains(index) else { return nil }
-                place = fitting[index]
+            let fitting = facts.decided.indices.filter { fits(facts.decided[$0], field: field) }, own = measure(label)
+            // One that measures something else isn't the box's, whatever the reader says: four years
+            // aren't how many cards. Labelled as the box is, it is, and what the box can't hold stops.
+            let fact = try await facts.taken(by: label, field: field, among: fitting) { fact in
+                field != .number || Rule.folded(fact.label) == Rule.folded(label) || fact.values.allSatisfy { counts($0, in: own) }
             }
-            guard let fact = facts.given(place ?? fitting.first, to: label, field: field) else { return nil }
-            let own = measure(label)
-            // Its type alone brought it here, so one that measures something else isn't the box's: four
-            // years aren't how many cards, and nothing was decided for it.
-            if place == nil, field == .number, !fact.values.allSatisfy({ counts($0, in: own) }) { return nil }
-            return try value(fact, field: field, zone: zone, measure: own)
+            return try fact.map { try value($0, field: field, zone: zone, measure: own) }
         }
     }
 

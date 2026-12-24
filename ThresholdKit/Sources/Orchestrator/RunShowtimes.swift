@@ -81,19 +81,18 @@ final class RunShowtimes {
         self.keepsThePick = keepsThePick
     }
 
-    /// What code alone picks where the person keeps the pick: a count's option equal to the count
-    /// they decided that the group is labelled as, else to the one count they decided, where the group
-    /// can have it (`PageFacts.given`). The local layer picks nothing in such a run.
-    static func byCode(_ choice: OutlineHandlers.Choice, facts: PageFacts) -> OutlineHandlers.Pick? {
+    /// What code picks where the person keeps the pick: a count's option equal to the count they decided
+    /// that the group's heading asks for, as a box's label is read (`PageFacts`). The local layer reads
+    /// the heading and picks no option in such a run.
+    static func byCode(_ choice: OutlineHandlers.Choice, facts: PageFacts) async throws -> OutlineHandlers.Pick? {
         func count(_ fact: DecidedFact) -> Int? {
             guard fact.relation == .equal, fact.values.count == 1, case .held(.count(let count)) = fact.values[0] else { return nil }
             return count
         }
+        func place(_ fact: DecidedFact) -> Int? { choice.options.firstIndex { Int($0.trimmingCharacters(in: .whitespaces)) == count(fact) } }
+        guard choice.kind == .count else { return nil }
         let counts = facts.decided.indices.filter { count(facts.decided[$0]) != nil }
-        guard choice.kind == .count,
-              let fact = facts.given(facts.labelled(choice.heading, among: counts) ?? (counts.count == 1 ? counts[0] : nil), to: choice.heading, field: .number),
-              let place = choice.options.firstIndex(where: { Int($0.trimmingCharacters(in: .whitespaces)) == count(fact) }) else { return nil }
-        return OutlineHandlers.Pick(index: place, by: .code, rule: .holds)
+        return try await facts.taken(by: choice.heading, field: .number, among: counts) { place($0) != nil }.flatMap(place).map { OutlineHandlers.Pick(index: $0, by: .code, rule: .holds) }
     }
 
     /// `pick` where the person keeps the pick, on the run's grants: a time the calendar has taken or

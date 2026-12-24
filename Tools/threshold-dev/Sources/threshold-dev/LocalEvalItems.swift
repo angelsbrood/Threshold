@@ -154,7 +154,7 @@ final class ItemsEval: EvalReport {
         let texts = try scenarios.map(\.file).reduce(into: [ScenarioFile]()) { if $0.last?.id != $1.id { $0.append($1) } }
             .map { try String(decoding: EvalFolder.encoder.encode($0), as: UTF8.self) }
         let configuration = Configuration(kind: "items", local: local.rawValue, models: models,
-                                          specHash: Self.specHash([Spec.pairing, Spec.same, OptionSpec.instructions, OptionSpec.question, OptionSpec.none] + texts),
+                                          specHash: Self.specHash([Spec.pairing, Spec.same] + texts),
                                           options: ["decided": passes.joined(separator: "; "), "pairer": pairer.name, "chooser": chooser.name,
                                                     "pairLine": "\(RuleCheck.pairLine)", "reading": RuleCheck.reading])
         let header = try open(configuration, files: ["households"])

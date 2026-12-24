@@ -185,8 +185,7 @@ final class DecidedEval: EvalReport {
         } else {
             chooser = ScriptedOptionChooser()
         }
-        let texts = [Spec.decided, Spec.decidedQuestion, Spec.decidedForms, Spec.decidedPrompt(ask: "", notes: [], today: Date(timeIntervalSince1970: 0), site: nil),
-                     OptionSpec.instructions, OptionSpec.question, OptionSpec.none]
+        let texts = [Spec.decided, Spec.decidedQuestion, Spec.decidedForms, Spec.decidedPrompt(ask: "", notes: [], today: Date(timeIntervalSince1970: 0), site: nil)]
             + (try files.map { try String(decoding: EvalFolder.encoder.encode($0), as: UTF8.self) })
         var settings = ["draw": "the labels'", "writer": local == .omlx ? "inkling" : "none", "effort": effort, "zone": TimeZone.current.identifier, "chooser": chooser.name,
                         "asks": checkouts ? "\(chosen.count), the checkout set's" : "\(chosen.count) of \(wanted.count), stratified" + (heldBack ? ", held back from the tuning 60" : "")]

@@ -431,7 +431,7 @@ struct RunOfferedTests {
         let decided = [DecidedFact("Tickets", .atMost, [.count(4)], source: .ask)], zone = TimeZone(identifier: "UTC")!
         let list = try WordList(id: .probe, text: "how\nmany\ncontinue\nconfirm\n")
         func screen(_ site: NumberSite, picks: @escaping () -> Void) -> OutlineScreen {
-            let decide = FreeFields.decider(PageFacts(decided: decided), ask: "Up to 4 tickets", chooser: RunChooser((chooser: ScriptedOptionChooser(), wire: nil)), zone: zone) { _ in .count }
+            let decide = FreeFields.decider(PageFacts(decided: decided, leftOut: [], ask: "Up to 4 tickets", chooser: RunChooser((chooser: ScriptedOptionChooser(), wire: nil))), zone: zone) { _ in .count }
             let screen = OutlineScreen(site: site, list: list, origin: "http://portal.test")
             screen.handlers = OutlineHandlers(list: list, signInOrigin: nil, deciders: .init(pick: { _ in picks(); return nil }, value: decide))
             return screen
@@ -465,26 +465,29 @@ struct RunOfferedTests {
         #expect(unread.number.isEmpty && asked == 1)
     }
 
-    @Test("A free field takes the one decided fact of a type it takes, by code; only when several fit, the one the chooser picks among them; none, or two close, is nil (milestone 9, C3)")
+    @Test("A free field takes the decided fact of a type it takes that the chooser says its label is about, one that fits or several; none, or two close, is nil (milestone 9, C3)")
     func paired() async throws {
         let decided = [DecidedFact("Reason", .equal, [.text("Off sick")], source: .ask), DecidedFact("Months", .equal, [.count(3)], source: .ask)]
         let chooser = RunChooser((chooser: ScriptedOptionChooser(), wire: nil))
         let zone = TimeZone(identifier: "UTC")!
-        let decide = FreeFields.decider(PageFacts(decided: decided), ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, zone: zone) { _ in .quantity(unit: "months") }
-        // One decided fact a number field takes, the count: by its type, the chooser not asked.
+        func decider(_ decided: [DecidedFact], ask: String, _ measure: FreeFields.Measure = .quantity(unit: "months")) -> @MainActor (OutlineHandlers.Kind, OutlineFieldKind, String) async throws -> OutlineHandlers.FreeValue? {
+            FreeFields.decider(PageFacts(decided: decided, leftOut: [], ask: ask, chooser: chooser), zone: zone) { _ in measure }
+        }
+        let decide = decider(decided, ask: "Freeze my pass for 3 months while I'm off sick")
+        // One decided fact a number field takes, the count: its label is asked about all the same.
         #expect(try await decide(.count, .number, "For how many months?") == .fill("3"))
-        #expect(chooser.asked == 0)
-        // A date field takes neither: nil, and the page keeps the site's value or the run stops.
+        #expect(chooser.asked == 1)
+        // A date field takes neither: nil, nothing asked, and the page keeps the site's value or the run stops.
         #expect(try await decide(.dateAndTime, .date, "From when?") == nil)
+        #expect(chooser.asked == 1)
         // Two counts fit: the chooser picks among them by the ask's words, "months" with one label.
         let two = decided + [DecidedFact("Visits", .equal, [.count(8)], source: .ask)]
-        #expect(try await FreeFields.decider(PageFacts(decided: two), ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, zone: zone, measure: { _ in .quantity(unit: "months") })(.count, .number, "For how many months?") == .fill("3"))
-        #expect(chooser.asked == 1)
+        #expect(try await decider(two, ask: "Freeze my pass for 3 months while I'm off sick")(.count, .number, "For how many months?") == .fill("3"))
+        #expect(chooser.asked == 2)
         // Mutation: two decided counts the ask names alike, and the chooser picks neither: nil.
         let close = [DecidedFact("Adults", .equal, [.count(2)], source: .ask), DecidedFact("Children", .equal, [.count(2)], source: .ask)]
-        let tied = FreeFields.decider(PageFacts(decided: close), ask: "Two adults and two children", chooser: chooser, zone: zone) { _ in .count }
-        #expect(try await tied(.count, .number, "How many?") == nil)
-        #expect(chooser.asked == 2)
+        #expect(try await decider(close, ask: "Two adults and two children", .count)(.count, .number, "How many?") == nil)
+        #expect(chooser.asked == 3)
     }
 
     /// Pairs a decided fact with the label it shares when that's in view, else with the nearest at

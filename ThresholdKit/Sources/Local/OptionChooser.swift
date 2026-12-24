@@ -22,8 +22,11 @@ public struct OptionChoice: Sendable, Equatable, Codable {
     public static let least = 0.5
 
     /// The option picked: the likeliest, when it's at least `least` and above none; else nil.
-    public var picked: Int? {
-        guard let best = options.indices.max(by: { options[$0] < options[$1] }), options[best] >= Self.least, options[best] > none else { return nil }
+    public var picked: Int? { picked(atLeast: Self.least) }
+
+    /// The option picked where a pick needs `line`.
+    public func picked(atLeast line: Double) -> Int? {
+        guard let best = options.indices.max(by: { options[$0] < options[$1] }), options[best] >= line, options[best] > none else { return nil }
         return best
     }
 }
@@ -79,8 +82,10 @@ public struct SourcedChoice: Sendable, Equatable, Codable {
 
 public protocol OptionChooser: Sendable {
     var name: String { get }
-    /// `question` is the heading above the options on the page, or empty.
-    func choose(ask: String, question: String, options: [String]) async throws -> OptionChoice
+    /// Which of `facts`, the person's decided facts that fit a page's box, each with its value, is the
+    /// answer to what the box asks by its `label` (milestone 9, C3; `BoxSpec`). `others`: the labels of
+    /// the page's other boxes.
+    func answer(to label: String, ask: String, others: [String], facts: [String]) async throws -> OptionChoice
     /// The one call for a site's choice: the ask, the notes and the site's facts read together,
     /// the pick naming what it follows from.
     func choose(_ request: OptionRequest) async throws -> SourcedChoice
@@ -88,14 +93,6 @@ public protocol OptionChooser: Sendable {
 
 /// The chooser's words to Clef (a new configuration: nothing pinned changes).
 public enum OptionSpec {
-    public static let instructions = """
-        You choose for a person on a website they asked you to use. The site offers options. Choose the one option that \
-        fits what the person asked for, or none when no option fits or when the ask doesn't say enough to tell the \
-        options apart.
-        """
-    public static let question = "Which option fits what the person asked for?"
-    public static let none = "None: no option fits, or the ask doesn't tell them apart."
-
     /// The one call (milestone 9, B1): the ask, the notes and the site's facts read together, and
     /// the pick's source named.
     public static let sourced = """
@@ -127,18 +124,16 @@ public struct OMLXOptionChooser: OptionChooser {
                                       urlSessionConfiguration: LocalWire.configuration)
     }
 
-    public func choose(ask: String, question: String, options: [String]) async throws -> OptionChoice {
-        let ids = options.indices.map { String(format: "o%02d", $0 + 1) }
-        let text = (["Ask: \(ask)"] + (question.isEmpty ? [] : ["On the page: \(question)"]) + ["Options:"]
-            + zip(ids, options).map { "\($0) \($1)" }).joined(separator: "\n")
-        let choices = ids.map { (name: $0, criterion: "") } + [(name: "none", criterion: OptionSpec.none)]
-        let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Option", properties: [
-            .init(name: "option", description: OptionSpec.question, schema: .choice(named: "option_choice", options: choices)),
+    public func answer(to label: String, ask: String, others: [String], facts: [String]) async throws -> OptionChoice {
+        let ids = facts.indices.map { String(format: "f%02d", $0 + 1) }
+        let answers = zip(ids, facts).map { (name: $0, criterion: $1) } + [(name: "none", criterion: BoxSpec.none)]
+        let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Box", properties: [
+            .init(name: "answer", description: BoxSpec.question, schema: .choice(named: "answer_choice", options: answers)),
         ]), dependencies: [])
-        let session = LanguageModelSession(model: clef, instructions: OptionSpec.instructions)
-        let content = try await session.respond(to: text, schema: schema).content
-        let choice = try content.value(GeneratedContent.self, forProperty: "option")
-        return OptionChoice(options: try ids.map { try choice.value(Double.self, forProperty: $0) }, none: try choice.value(Double.self, forProperty: "none"))
+        let session = LanguageModelSession(model: clef, instructions: BoxSpec.instructions)
+        let content = try await session.respond(to: BoxSpec.prompt(label, ask: ask, others: others), schema: schema).content
+        let answer = try content.value(GeneratedContent.self, forProperty: "answer")
+        return OptionChoice(options: try ids.map { try answer.value(Double.self, forProperty: $0) }, none: try answer.value(Double.self, forProperty: "none"))
     }
 
     public func choose(_ request: OptionRequest) async throws -> SourcedChoice {
@@ -176,7 +171,11 @@ public struct ScriptedOptionChooser: OptionChooser {
 
     public init() {}
 
-    public func choose(ask: String, question: String, options: [String]) async throws -> OptionChoice {
+    /// The fact sharing the most of the ask's words, whatever the box says: the stand-in has no meaning
+    /// to read a label with.
+    public func answer(to label: String, ask: String, others: [String], facts: [String]) async throws -> OptionChoice { Self.sharing(ask, facts) }
+
+    private static func sharing(_ ask: String, _ options: [String]) -> OptionChoice {
         let asked = Self.words(ask)
         let shared = options.map { Self.words($0).intersection(asked).count }
         guard let most = shared.max(), most > 0, shared.filter({ $0 == most }).count == 1 else {
@@ -190,7 +189,7 @@ public struct ScriptedOptionChooser: OptionChooser {
     public func choose(_ request: OptionRequest) async throws -> SourcedChoice {
         let count = 1 + request.notes.count + request.facts.count
         for (index, words) in ([request.ask] + request.notes).enumerated() {
-            let scores = try await choose(ask: words, question: request.question, options: request.options)
+            let scores = Self.sharing(words, request.options)
             if scores.picked != nil {
                 return SourcedChoice(scores: scores, sources: (0..<count).map { $0 == index ? 1 : 0 }, unsourced: 0)
             }

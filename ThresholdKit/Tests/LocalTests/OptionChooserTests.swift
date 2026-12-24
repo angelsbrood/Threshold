@@ -11,16 +11,19 @@ struct OptionChooserTests {
         #expect(OptionChoice(options: [0.3, 0.4, 0.1], none: 0.2).picked == nil)
         #expect(OptionChoice(options: [0.5, 0.0], none: 0.5).picked == nil)
         #expect(OptionChoice(options: [], none: 1).picked == nil)
+        // Where a pick needs more: at the line, and still more than none.
+        #expect(OptionChoice(options: [0.2, 0.8], none: 0).picked(atLeast: 0.8) == 1 && OptionChoice(options: [0.21, 0.79], none: 0).picked(atLeast: 0.8) == nil)
+        #expect(OptionChoice(options: [0.85], none: 0.9).picked(atLeast: 0.8) == nil)
     }
 
     @Test("The stand-in picks the option alone in sharing the most of the ask's words, plurals as one")
     func standIn() async throws {
         let chooser = ScriptedOptionChooser()
         let doctors = ["Dr Ferrow, family medicine", "Dr Quillon, headaches and migraine", "Dr Sabran, skin"]
-        #expect(try await chooser.choose(ask: "Get me in with a headache specialist", question: "Choose a doctor", options: doctors).picked == 1)
+        #expect(try await chooser.answer(to: "Choose a doctor", ask: "Get me in with a headache specialist", others: [], facts: doctors).picked == 1)
         // Nothing shared, or a tie: no pick.
-        #expect(try await chooser.choose(ask: "Book something", question: "", options: doctors).picked == nil)
-        #expect(try await chooser.choose(ask: "a migraine or skin visit", question: "", options: doctors).picked == nil)
+        #expect(try await chooser.answer(to: "", ask: "Book something", others: [], facts: doctors).picked == nil)
+        #expect(try await chooser.answer(to: "", ask: "a migraine or skin visit", others: [], facts: doctors).picked == nil)
     }
 
     @Test("A sourced pick needs a named source likelier than nothing given, as well as the scores' pick")
