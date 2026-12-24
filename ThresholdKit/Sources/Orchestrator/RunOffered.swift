@@ -123,7 +123,7 @@ final class OfferedCheck {
             verdict = Self.verdict(outcomes, byMeaning: byMeaning, pairs: pairs.map { decided[$0.decided] }, proves: false)
         }
         if case .narrowed(let open, _) = verdict { narrowed.append((open.count, facts.count)) }
-        if case .none = verdict { refusedAll = true }
+        if case .none = verdict, choice.stopsOnNone { refusedAll = true }
         return verdict
     }
 

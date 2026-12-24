@@ -139,6 +139,13 @@ struct RunOfferedTests {
         let option = [DecidedFact("Duration", .equal, [.option("two months")], source: .ask)]
         let stopped = OfferedCheck(decided: option, pairer: Misreads(), spec: rail.site, calendar: rail.calendar)
         #expect(try await stopped.check(Self.forms(rail)) == .none("Duration =") && stopped.left == 0 && stopped.asked == 1)
+        // Every option refused is the run's stop. The same of a link read by itself isn't: it stays
+        // the agent's, and a run that ends later didn't end for that.
+        #expect(stopped.refusedAll)
+        let alone = OfferedCheck(decided: option, pairer: Misreads(), spec: rail.site, calendar: rail.calendar)
+        var link = Self.forms(rail)
+        link.stopsOnNone = false
+        #expect(try await alone.check(link) == .none("Duration =") && !alone.refusedAll)
         #expect(!stopped.note.contains("left to the chooser") && stopped.note.hasSuffix("outcomes 0 hold, 2 fail by code, 0 not the same, 0 not comparable; paired Duration → \(form) by code"))
     }
 
