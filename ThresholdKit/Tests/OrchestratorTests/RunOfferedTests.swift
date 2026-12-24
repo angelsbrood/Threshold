@@ -357,31 +357,51 @@ struct RunOfferedTests {
     @Test("A free field takes an \"=\" decided fact of a type it takes: a count, an amount, a day, a time of day")
     func filled() throws {
         let zone = TimeZone(identifier: "Europe/London")!
-        #expect(try FreeFields.value(DecidedFact("Months", .equal, [.count(3)], source: .ask), field: .number, zone: zone) == .fill("3"))
-        #expect(try FreeFields.value(DecidedFact("Maximum bid", .equal, [.money(Money(minorUnits: 6000, currency: "USD"))], source: .ask), field: .number, zone: zone) == .fill("60.00"))
-        #expect(try FreeFields.value(DecidedFact("Start", .equal, [.date(CalendarDay(year: 2026, month: 12, day: 18)!)], source: .ask), field: .date, zone: zone) == .fill("2026-12-18"))
-        #expect(try FreeFields.value(DecidedFact("Time", .equal, values: [.clock(ClockTime("16:30")!)], source: .ask), field: .time, zone: zone) == .fill("16:30"))
+        #expect(try FreeFields.value(DecidedFact("Months", .equal, [.count(3)], source: .ask), field: .number, zone: zone, measure: nil) == .fill("3"))
+        #expect(try FreeFields.value(DecidedFact("Maximum bid", .equal, [.money(Money(minorUnits: 6000, currency: "USD"))], source: .ask), field: .number, zone: zone, measure: .money(currency: "USD")) == .fill("60.00"))
+        #expect(try FreeFields.value(DecidedFact("Start", .equal, [.date(CalendarDay(year: 2026, month: 12, day: 18)!)], source: .ask), field: .date, zone: zone, measure: nil) == .fill("2026-12-18"))
+        #expect(try FreeFields.value(DecidedFact("Time", .equal, values: [.clock(ClockTime("16:30")!)], source: .ask), field: .time, zone: zone, measure: nil) == .fill("16:30"))
         // Mutation: a count in a date field, and words in a number field, are no value it takes.
         #expect(throws: OutlineHandlers.Stop(description: "the decided Months = isn't a value Threshold fills in the date field")) {
-            try FreeFields.value(DecidedFact("Months", .equal, [.count(3)], source: .ask), field: .date, zone: zone)
+            try FreeFields.value(DecidedFact("Months", .equal, [.count(3)], source: .ask), field: .date, zone: zone, measure: nil)
         }
         #expect(throws: OutlineHandlers.Stop(description: "the decided Reason = isn't a value Threshold fills in the number field")) {
-            try FreeFields.value(DecidedFact("Reason", .equal, [.text("Off sick")], source: .ask), field: .number, zone: zone)
+            try FreeFields.value(DecidedFact("Reason", .equal, [.text("Off sick")], source: .ask), field: .number, zone: zone, measure: nil)
+        }
+    }
+
+    @Test("A number with a unit or a currency goes only in a field the site's record measures the same: six weeks never into months as 6 (review 1's finding 2)")
+    func measured() throws {
+        let zone = TimeZone(identifier: "UTC")!
+        func filled(_ value: Fact.Value, _ measure: FreeFields.Measure?) -> String? { FreeFields.filled(.held(value), field: .number, zone: zone, measure: measure) }
+        let weeks = Fact.Value.quantity(6, unit: "weeks"), dollars = Fact.Value.money(Money(minorUnits: 6000, currency: "USD"))
+        for (value, measure, words) in [
+            (weeks, FreeFields.Measure.quantity(unit: "months"), nil), (weeks, .quantity(unit: "weeks"), "6"), (weeks, .quantity(unit: "days"), "42"), (weeks, .count, nil), (weeks, nil, nil),
+            (.quantity(1, unit: "year"), .quantity(unit: "months"), "12"), (.quantity(10, unit: "days"), .quantity(unit: "weeks"), nil),
+            (.quantity(Decimal(string: "3.65")!, unit: "metres"), .quantity(unit: "cm"), "365"), (.quantity(8000, unit: "kilos"), .quantity(unit: "kg"), "8000"),
+            (.quantity(Decimal(string: "3.655")!, unit: "metres"), .quantity(unit: "cm"), nil), (.quantity(2, unit: "metres"), .quantity(unit: "kg"), nil),
+            (dollars, .money(currency: "USD"), "60.00"), (dollars, .money(currency: "GBP"), nil), (dollars, .count, nil), (dollars, nil, nil),
+            (.count(3), .quantity(unit: "months"), "3"), (.count(3), nil, "3"), (.count(3), .money(currency: "USD"), nil), (.number(3), .money(currency: "USD"), nil),
+        ] as [(Fact.Value, FreeFields.Measure?, String?)] {
+            #expect(filled(value, measure) == words, "\(value.shown) in \(String(describing: measure))")
+        }
+        #expect(throws: OutlineHandlers.Stop(description: "the decided Length = isn't a value Threshold fills in the number field")) {
+            try FreeFields.value(DecidedFact("Length", .equal, [weeks], source: .ask), field: .number, zone: zone, measure: .quantity(unit: "months"))
         }
     }
 
     @Test("A bounded count goes down the choice path with its options; an open bound, or a bound on an amount, stops")
     func bounded() throws {
         let zone = TimeZone(identifier: "UTC")!
-        #expect(try FreeFields.value(DecidedFact("Tickets", .atMost, [.count(4)], source: .ask), field: .number, zone: zone) == .choose(["1", "2", "3", "4"]))
-        #expect(try FreeFields.value(DecidedFact("Tickets", .within, [.count(2), .count(4)], source: .ask), field: .number, zone: zone) == .choose(["2", "3", "4"]))
-        #expect(try FreeFields.value(DecidedFact("Tickets", .oneOf, [.count(2), .count(3)], source: .ask), field: .number, zone: zone) == .choose(["2", "3"]))
+        #expect(try FreeFields.value(DecidedFact("Tickets", .atMost, [.count(4)], source: .ask), field: .number, zone: zone, measure: nil) == .choose(["1", "2", "3", "4"]))
+        #expect(try FreeFields.value(DecidedFact("Tickets", .within, [.count(2), .count(4)], source: .ask), field: .number, zone: zone, measure: nil) == .choose(["2", "3", "4"]))
+        #expect(try FreeFields.value(DecidedFact("Tickets", .oneOf, [.count(2), .count(3)], source: .ask), field: .number, zone: zone, measure: nil) == .choose(["2", "3"]))
         // Mutations: at least two has no end; a bound on an amount isn't a count's.
         #expect(throws: OutlineHandlers.Stop(description: "the decided Tickets ≥ isn't a value Threshold fills in the number field")) {
-            try FreeFields.value(DecidedFact("Tickets", .atLeast, [.count(2)], source: .ask), field: .number, zone: zone)
+            try FreeFields.value(DecidedFact("Tickets", .atLeast, [.count(2)], source: .ask), field: .number, zone: zone, measure: nil)
         }
         #expect(throws: OutlineHandlers.Stop(description: "the decided Maximum bid ≤ isn't a value Threshold fills in the number field")) {
-            try FreeFields.value(DecidedFact("Maximum bid", .atMost, [.money(Money(minorUnits: 6000, currency: "USD"))], source: .ask), field: .number, zone: zone)
+            try FreeFields.value(DecidedFact("Maximum bid", .atMost, [.money(Money(minorUnits: 6000, currency: "USD"))], source: .ask), field: .number, zone: zone, measure: nil)
         }
     }
 
@@ -411,7 +431,7 @@ struct RunOfferedTests {
         let decided = [DecidedFact("Tickets", .atMost, [.count(4)], source: .ask)], zone = TimeZone(identifier: "UTC")!
         let list = try WordList(id: .probe, text: "how\nmany\ncontinue\nconfirm\n")
         func screen(_ site: NumberSite, picks: @escaping () -> Void) -> OutlineScreen {
-            let decide = FreeFields.decider(PageFacts(decided: decided), ask: "Up to 4 tickets", chooser: RunChooser((chooser: ScriptedOptionChooser(), wire: nil)), zone: zone)
+            let decide = FreeFields.decider(PageFacts(decided: decided), ask: "Up to 4 tickets", chooser: RunChooser((chooser: ScriptedOptionChooser(), wire: nil)), zone: zone) { _ in .count }
             let screen = OutlineScreen(site: site, list: list, origin: "http://portal.test")
             screen.handlers = OutlineHandlers(list: list, signInOrigin: nil, deciders: .init(pick: { _ in picks(); return nil }, value: decide))
             return screen
@@ -450,7 +470,7 @@ struct RunOfferedTests {
         let decided = [DecidedFact("Reason", .equal, [.text("Off sick")], source: .ask), DecidedFact("Months", .equal, [.count(3)], source: .ask)]
         let chooser = RunChooser((chooser: ScriptedOptionChooser(), wire: nil))
         let zone = TimeZone(identifier: "UTC")!
-        let decide = FreeFields.decider(PageFacts(decided: decided), ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, zone: zone)
+        let decide = FreeFields.decider(PageFacts(decided: decided), ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, zone: zone) { _ in .quantity(unit: "months") }
         // One decided fact a number field takes, the count: by its type, the chooser not asked.
         #expect(try await decide(.count, .number, "For how many months?") == .fill("3"))
         #expect(chooser.asked == 0)
@@ -458,11 +478,11 @@ struct RunOfferedTests {
         #expect(try await decide(.dateAndTime, .date, "From when?") == nil)
         // Two counts fit: the chooser picks among them by the ask's words, "months" with one label.
         let two = decided + [DecidedFact("Visits", .equal, [.count(8)], source: .ask)]
-        #expect(try await FreeFields.decider(PageFacts(decided: two), ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, zone: zone)(.count, .number, "For how many months?") == .fill("3"))
+        #expect(try await FreeFields.decider(PageFacts(decided: two), ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, zone: zone, measure: { _ in .quantity(unit: "months") })(.count, .number, "For how many months?") == .fill("3"))
         #expect(chooser.asked == 1)
         // Mutation: two decided counts the ask names alike, and the chooser picks neither: nil.
         let close = [DecidedFact("Adults", .equal, [.count(2)], source: .ask), DecidedFact("Children", .equal, [.count(2)], source: .ask)]
-        let tied = FreeFields.decider(PageFacts(decided: close), ask: "Two adults and two children", chooser: chooser, zone: zone)
+        let tied = FreeFields.decider(PageFacts(decided: close), ask: "Two adults and two children", chooser: chooser, zone: zone) { _ in .count }
         #expect(try await tied(.count, .number, "How many?") == nil)
         #expect(chooser.asked == 2)
     }

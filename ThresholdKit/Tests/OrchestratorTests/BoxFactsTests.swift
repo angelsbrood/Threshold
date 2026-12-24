@@ -52,9 +52,11 @@ struct BoxFactsTests {
     /// reads their labels against it.
     nonisolated static let byTypeAlone: Set<String> = [
         "lantern-walk/1", "bags-typed-twice/1",
-        "library-card/0", "taps/0", "coat-return/0", "evening-film/0", "chairs-floor/0", "locker-group/0"]
-    /// The runs such a fact ends, a limit no number box takes, by the fact as the stop names it.
-    nonisolated static let stopped = ["kettle-limit": "Price ≤", "room-with-beds": "Beds ≥"]
+        "taps/0", "coat-return/0", "evening-film/0", "chairs-floor/0", "locker-group/0"]
+    /// The run such a fact ends, a limit no number box takes, by the fact as the stop names it.
+    nonisolated static let stopped = ["room-with-beds": "Beds ≥"]
+    /// The cases whose one decided number measures something else than the box counts: years, an amount.
+    nonisolated static let elsewise: Set<String> = ["library-card", "kettle-limit"]
     /// The runs one day ends where two of a page's boxes would take it: nothing says which is its own.
     nonisolated static let twoBoxes: Set<String> = ["check-up-day", "walking-tour-day", "post-held", "one-label-twice"]
     /// The groups left to the person with two counts decided, though one is what they're about.
@@ -135,14 +137,23 @@ struct BoxFactsTests {
     static func handlers(_ facts: [DecidedFact], leftOut: [String] = [], ask: String, chooser: RunChooser, on page: Page) throws -> OutlineHandlers {
         let facts = PageFacts(decided: facts, leftOut: Set(facts.indices.filter { leftOut.contains(facts[$0].label) }))
         page.onRead = { facts.read($0) }
-        var deciders = OutlineHandlers.Deciders(pick: { RunShowtimes.byCode($0, facts: facts) }, value: FreeFields.decider(facts, ask: ask, chooser: chooser, zone: zone))
+        var deciders = OutlineHandlers.Deciders(pick: { RunShowtimes.byCode($0, facts: facts) }, value: FreeFields.decider(facts, ask: ask, chooser: chooser, zone: zone) { label in page.boxes.first { $0.label == label }.flatMap { measure(of: $0, facts.decided) } })
         deciders.listing = { _ in nil }
         return OutlineHandlers(list: try WordList(id: .probe, text: "continue\n"), signInOrigin: nil, deciders: deciders)
     }
 
+    /// A box holds what the fact it's about is measured in, and a count when it's about none.
+    static func measure(of box: Case.Box, _ decided: [DecidedFact]) -> FreeFields.Measure {
+        switch decided.first(where: { $0.label == box.about })?.values.first {
+        case .held(.quantity(_, let unit)): .quantity(unit: unit)
+        case .held(.money(let money)): .money(currency: money.currency)
+        default: .count
+        }
+    }
+
     /// What `fact` puts in a box, as the page takes it.
     static func words(_ fact: DecidedFact, in box: Case.Box) -> String? {
-        FreeFields.filled(fact.values[0], field: ["date": .date, "time": .time][box.field] ?? .number, zone: zone)
+        FreeFields.filled(fact.values[0], field: ["date": .date, "time": .time][box.field] ?? .number, zone: zone, measure: box.about == fact.label ? measure(of: box, [fact]) : .count)
     }
 
     @Test("The planted cases: at least six of each kind, each answer a fact that fits and wasn't left out, and none given to two boxes")
@@ -195,7 +206,8 @@ struct BoxFactsTests {
         }
     }
 
-    @Test("A required box that only a left-out fact could fill ends the run, as when nothing fits it", arguments: cases.filter { one in one.decided.allSatisfy { one.leftOut.contains($0.label) } && one.boxes[0].options == nil })
+    @Test("A required box that only a left-out fact could fill, or one that measures something else, ends the run, as when nothing fits it",
+          arguments: cases.filter { one in one.decided.allSatisfy { one.leftOut.contains($0.label) } && one.boxes[0].options == nil || elsewise.contains(one.id) })
     func requiredStops(_ one: Case) async throws {
         let box = one.boxes[0], page = Page([box], required: true)
         let handlers = try Self.handlers(one.decided, leftOut: one.leftOut, ask: one.ask, chooser: RunChooser((chooser: AsLabelled([box]), wire: nil)), on: page)
@@ -212,6 +224,26 @@ struct BoxFactsTests {
         let page = Page(boxes), chooser = AsLabelled(boxes)
         _ = try await handlers(decided, leftOut: leftOut, ask: "", chooser: RunChooser((chooser: chooser, wire: nil)), on: page).run(on: page.read(), site: page)
         return (page.held, chooser.asked)
+    }
+
+    @Test("The one decided number is put in a box only when the box may be asking for one like it: otherwise it's as if nothing was decided, unless the box is labelled as it is")
+    func likeForLike() async throws {
+        let years = DecidedFact("Years held", .equal, [.quantity(4, unit: "years")], source: .ask), bid = DecidedFact("Bid", .equal, [.money(Money(minorUnits: 4500, currency: "USD"))], source: .ask)
+        let seats = DecidedFact("Seats", .equal, [.count(2)], source: .ask)
+        func put(_ fact: DecidedFact, in label: String, _ measure: FreeFields.Measure?) async throws -> OutlineHandlers.FreeValue? {
+            try await FreeFields.decider(PageFacts(decided: [fact]), ask: "", chooser: RunChooser((chooser: SaysYes(), wire: nil)), zone: Self.zone) { _ in measure }(.count, .number, label)
+        }
+        let months = FreeFields.Measure.quantity(unit: "months"), dollars = FreeFields.Measure.money(currency: "USD")
+        let cases: [(DecidedFact, String, FreeFields.Measure?, String?)] = [
+            (years, "How many cards?", .count, nil), (years, "How many cards?", nil, nil), (years, "Amount", dollars, nil), (years, "For how many months?", months, "48"),
+            (bid, "Points to use", .count, nil), (bid, "Points to use", nil, nil), (bid, "For how many months?", months, nil), (bid, "Amount", dollars, "45.00"),
+            (seats, "Amount", dollars, nil), (seats, "How many?", .count, "2"), (seats, "How many?", nil, "2")]
+        for (fact, label, measure, words) in cases {
+            let given = try await put(fact, in: label, measure)
+            #expect(given == words.map { .fill($0) }, "\(fact.label) in \(label)")
+        }
+        // Labelled as the fact is, the box is about it, and what it can't hold ends the run.
+        await #expect(throws: OutlineHandlers.Stop(description: "the decided Years held = isn't a value Threshold fills in the number field")) { _ = try await put(years, in: "Years held", .count) }
     }
 
     @Test("Where several facts fit, the chooser reads the left-out one too: picked, the box stays empty and the one that remains isn't put there")
@@ -324,6 +356,33 @@ struct BoxFactsRunTests {
                                       leftOut: ["Daughter's age"])
         #expect(kept.held.isEmpty && kept.record.brief?.contains("6") == false, "\(kept.held) \(kept.record.brief ?? "")")
         #expect(kept.record.report.contains { $0.contains("nothing decided a count the agent can't fill") }, "\(kept.record.report.joined(separator: "\n"))")
+    }
+
+    @Test("Orchestrator: a length goes in a box as the site's record measures it: six weeks is 42 days, and never 6 in a box for months, where the run ends saying which detail")
+    func orchestratorFillsByTheMeasure() async throws {
+        let ask = "Pause my membership for six weeks", length = WrittenFact(label: "Weeks", relation: .equal, type: .quantity, value: "6 weeks")
+        func pages(_ unit: String) -> [[KitQuestion]] { [[KitQuestion(id: "length", label: "How long for?", style: .quantity, unit: unit)]] }
+        for (unit, held) in [("weeks", "6"), ("days", "42")] {
+            let ran = try await Self.run(ask, pages: pages(unit), facts: [length])
+            #expect(ran.held == [["length": held]], "\(unit): \(ran.record.report.joined(separator: "\n"))")
+        }
+        let months = try await Self.run(ask, pages: pages("months"), facts: [length])
+        #expect(months.held.isEmpty, "\(months.held)")
+        #expect(months.record.report.contains { $0.contains("the decided Weeks = isn't a value Threshold fills in the number field") }, "\(months.record.report.joined(separator: "\n"))")
+    }
+
+    @Test("A box's measure is the site's own record's: a count, a quantity's unit, the site's currency; none for a label it hasn't, or has twice")
+    func measure() throws {
+        var spec = try RunOfferedTests.clinic("quayflex-gyms").site
+        func asking(_ questions: [KitQuestion]) -> KitSpec {
+            spec.pages = spec.pages.flatMap { page in if case .questions = page { [KitPage.questions(questions)] } else { [page] } }
+            return spec
+        }
+        let own = asking([Self.number("floors", "Floors"), KitQuestion(id: "length", label: "How long for?", style: .quantity, unit: "months"), KitQuestion(id: "pledge", label: "Your pledge", style: .money),
+                          Self.number("a", "Guests"), KitQuestion(id: "b", label: "guests", style: .quantity, unit: "nights"), KitQuestion(id: "why", label: "Why", style: .text), KitQuestion(id: "from", label: "From", style: .date)])
+        #expect(FreeFields.measure("FLOORS", spec: own) == .count && FreeFields.measure("How long  for?", spec: own) == .quantity(unit: "months"))
+        #expect(FreeFields.measure("Your pledge", spec: own) == .money(currency: own.currency))
+        #expect(FreeFields.measure("Guests", spec: own) == nil && FreeFields.measure("Why", spec: own) == nil && FreeFields.measure("From", spec: own) == nil && FreeFields.measure("Rooms", spec: own) == nil)
     }
 
     @Test("Orchestrator: where the person keeps the pick, one decided count is picked by code, and one the brief left out isn't: they're asked on the phone")

@@ -337,16 +337,42 @@ final class PageFacts {
 /// only when several do, the one the local layer's OptionChooser picks among them, its question the
 /// field's label as the page writes it, on Threshold's side, its options their labels, and none, at
 /// C3's bar (at least 0.5 and above none, so two close scores are none, not a guess). None that fits,
-/// none picked, or one the field can't have (`PageFacts.given`): nil, and the page keeps the site's
-/// value or the run stops there. Then by code: "=" with one value of a type
-/// the field takes fills it; a count bounded at most, within or one of a few goes down the choice
-/// path; anything else stops, naming the decided fact's label and relation and the field's type.
-/// A new domain needs no code here: types only, no words.
+/// none picked, one the field can't have (`PageFacts.given`), or one that measures something else and
+/// is there by its type alone (`counts`): nil, and the page keeps the site's value or the run stops
+/// there. Then by code: "=" with one value of a type the field takes fills it, a number with a unit
+/// or a currency only in the field's own, as the site's record has it (review 1's finding 2,
+/// 2026-12-23: "six weeks" went into a box for months as 6); a count bounded at most, within or one
+/// of a few goes down the choice path; anything else stops, naming the decided fact's label and
+/// relation and the field's type.
+/// A new domain needs no code here: types, and the site's own record; no words.
 enum FreeFields {
     /// The most options a bounded count sends down the choice path.
     static let most = 20
 
-    static func decider(_ facts: PageFacts, ask: String, chooser: RunChooser, zone: TimeZone)
+    /// What a number typed in a field of the site's form counts, by the site's own record.
+    enum Measure: Equatable {
+        case count
+        case quantity(unit: String)
+        case money(currency: String)
+    }
+
+    /// The measure of the form's one number field labelled `label`; nil when the record has none so
+    /// labelled, or several.
+    static func measure(_ label: String, spec: KitSpec) -> Measure? {
+        let named = Rule.folded(label)
+        var found = spec.questions.filter { Rule.folded($0.label) == named }.compactMap { question -> Measure? in
+            switch question.style {
+            case .count: .count
+            case .quantity: question.unit.map { .quantity(unit: $0) }
+            case .money: .money(currency: spec.currency)
+            case .choice, .text, .date: nil
+            }
+        }
+        if spec.holdsLines, Rule.folded(spec.basket[.count]) == named { found.append(.count) }
+        return found.count == 1 ? found[0] : nil
+    }
+
+    static func decider(_ facts: PageFacts, ask: String, chooser: RunChooser, zone: TimeZone, measure: @escaping @MainActor (String) -> Measure?)
         -> @MainActor (OutlineHandlers.Kind, OutlineFieldKind, String) async throws -> OutlineHandlers.FreeValue? {
         { _, field, label in
             let fitting = facts.decided.indices.filter { fits(facts.decided[$0], field: field) }
@@ -355,7 +381,12 @@ enum FreeFields {
                 guard let index = try await chooser.choose(ask: ask, question: label, options: fitting.map { facts.decided[$0].label }), fitting.indices.contains(index) else { return nil }
                 place = fitting[index]
             }
-            return try facts.given(place ?? fitting.first, to: label, field: field).map { try value($0, field: field, zone: zone) }
+            guard let fact = facts.given(place ?? fitting.first, to: label, field: field) else { return nil }
+            let own = measure(label)
+            // Its type alone brought it here, so one that measures something else isn't the box's: four
+            // years aren't how many cards, and nothing was decided for it.
+            if place == nil, field == .number, !fact.values.allSatisfy({ counts($0, in: own) }) { return nil }
+            return try value(fact, field: field, zone: zone, measure: own)
         }
     }
 
@@ -373,12 +404,22 @@ enum FreeFields {
         }
     }
 
-    /// What `fact` gives a field of `field`'s kind, or the stop that ends the run.
-    static func value(_ fact: DecidedFact, field: OutlineFieldKind, zone: TimeZone) throws -> OutlineHandlers.FreeValue {
+    /// Whether a number field of `measure` may be asking for a number like `value`: a length for a
+    /// length, whatever the units, an amount for an amount, and a bare number for any but an amount.
+    static func counts(_ value: DecidedFact.Value, in measure: Measure?) -> Bool {
+        switch (value, measure) {
+        case (.held(.quantity), .quantity?), (.held(.money), .money?): true
+        case (.held(.quantity), _), (.held(.money), _), (_, .money?): false
+        default: true
+        }
+    }
+
+    /// What `fact` gives a field of `field`'s kind and `measure`, or the stop that ends the run.
+    static func value(_ fact: DecidedFact, field: OutlineFieldKind, zone: TimeZone, measure: Measure?) throws -> OutlineHandlers.FreeValue {
         func stop() -> OutlineHandlers.Stop {
             OutlineHandlers.Stop(description: "the decided \(OfferedCheck.named(fact)) isn't a value Threshold fills in the \(words(field)) field")
         }
-        if fact.relation == .equal, fact.values.count == 1, let words = filled(fact.values[0], field: field, zone: zone) {
+        if fact.relation == .equal, fact.values.count == 1, let words = filled(fact.values[0], field: field, zone: zone, measure: measure) {
             return .fill(words)
         }
         guard field == .number, let options = bounded(fact) else { throw stop() }
@@ -401,15 +442,22 @@ enum FreeFields {
         return options.map(String.init)
     }
 
-    /// One decided value as a field of `field`'s kind takes it, by code: a count, a number, an
-    /// amount or a quantity's number in a number field; a day in a date field; a time of day in a
-    /// time field. Nil when the field takes no value of its type.
-    static func filled(_ value: DecidedFact.Value, field: OutlineFieldKind, zone: TimeZone) -> String? {
+    /// One decided value as a field of `field`'s kind takes it, by code: a count or a number in a
+    /// number field that holds no amount; an amount in one that holds its currency; a quantity in one
+    /// that holds its unit, or one it converts to in whole (`Rule.converted`: 3.65 metres are 365 in a
+    /// field for centimetres); a day in a date field; a time of day in a time field. Nil when the field
+    /// takes no value of its type, or what its number counts isn't known.
+    static func filled(_ value: DecidedFact.Value, field: OutlineFieldKind, zone: TimeZone, measure: Measure?) -> String? {
+        let holdsMoney = if case .money? = measure { true } else { false }
         switch (field, value) {
-        case (.number, .held(.count(let count))): return "\(count)"
-        case (.number, .held(.number(let number))): return plain(number)
-        case (.number, .held(.quantity(let number, _))): return plain(number)
-        case (.number, .held(.money(let money))): return amount(money)
+        case (.number, .held(.count(let count))): return holdsMoney ? nil : "\(count)"
+        case (.number, .held(.number(let number))): return holdsMoney ? nil : plain(number)
+        case (.number, .held(.quantity(let number, let unit))):
+            guard case .quantity(let own)? = measure, let converted = Rule.converted(number, from: unit, to: own) else { return nil }
+            var (whole, exact) = (Decimal(), converted)
+            NSDecimalRound(&whole, &exact, 0, .plain)
+            return whole == converted ? plain(whole) : nil
+        case (.number, .held(.money(let money))): return measure == .money(currency: money.currency) ? amount(money) : nil
         case (.date, .held(.date(let day))): return String(format: "%04d-%02d-%02d", day.year, day.month, day.day)
         case (.date, .held(.time(let instant, let named))): return stated(instant, zone: TimeZone(identifier: named) ?? zone, format: "yyyy-MM-dd")
         case (.time, .clock(let clock)): return String(format: "%02d:%02d", clock.minutes / 60, clock.minutes % 60)

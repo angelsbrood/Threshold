@@ -906,7 +906,7 @@ public enum Orchestrator {
                 offered = check
                 outlineDeciders?.offered = { try await check.check($0) }
                 if let chooser, let pageFacts {
-                    outlineDeciders?.value = FreeFields.decider(pageFacts, ask: options.task, chooser: chooser, zone: site.calendar.timeZone)
+                    outlineDeciders?.value = FreeFields.decider(pageFacts, ask: options.task, chooser: chooser, zone: site.calendar.timeZone) { [spec = site.spec] in FreeFields.measure($0, spec: spec) }
                 }
             }
             // The site's sign-in (C3): the iPhone's sign-ins entry for it, with Face ID, or a kit
