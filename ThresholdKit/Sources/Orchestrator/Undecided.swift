@@ -87,7 +87,8 @@ public enum Undecided {
         return held.indices.compactMap { place in
             guard given.contains(held[place].label), held[place].value.type == .party, !picked.contains(place) else { return nil }
             let named = pairs.filter { $0.held == place && !$0.excludes && $0.outcome == .holds && decided.indices.contains($0.decided) }.map { decided[$0.decided].source }
-            guard !named.contains(.ask) else { return nil }
+            // Their own words, or their answer on the phone before the run.
+            guard !named.contains(.ask), !named.contains(.person) else { return nil }
             let alike = spec.items.count { held[place].value.words.map(Rule.folded) == Rule.folded($0.name) }
             return (place, alike < 2 && named.contains { if case .entry = $0 { true } else { false } })
         }

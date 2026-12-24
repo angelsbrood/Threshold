@@ -546,7 +546,7 @@ final class Fixture {
             return
         }
         if text.contains("before it starts") {
-            await askBeforeTheRun(run, disagree: text.contains("both answers"))
+            await askBeforeTheRun(run, disagree: text.contains("both answers"), who: text.contains("my partner"))
             return
         }
         var options = Self.options
@@ -636,14 +636,16 @@ final class Fixture {
 
     /// A choice still open before the run (milestone 9): the site's question and answers from its
     /// record, and the mark on what the person's note points to, or on two answers where a note that
-    /// decided it and one the vault asks about first disagree. The frame holds the notes' ids alone.
-    nonisolated private static func askBeforeTheRun(_ run: LinkDesk.Run, disagree: Bool) async {
+    /// decided it and one the vault asks about first disagree. Or `who` the ask means by what they are
+    /// to the person: the site's names, marked by a note about them, which goes nowhere else. The frame
+    /// holds the notes' ids alone.
+    nonisolated private static func askBeforeTheRun(_ run: LinkDesk.Run, disagree: Bool, who: Bool) async {
         func note(_ words: String) -> UUID { SyntheticHousehold.entries(.household).first { $0.text.contains(words) }!.id }
-        let (label, answers) = disagree ? ("Lining", ["Wool", "Cotton", "Recycled polyester"]) : ("Delivery", ["Standard, 5 days", "Next day", "Collect from the shop"])
+        let (label, answers) = who ? ("With", ["Wyn Abbott", "Wren Abara", "Rowan Abara"]) : disagree ? ("Lining", ["Wool", "Cotton", "Recycled polyester"]) : ("Delivery", ["Standard, 5 days", "Next day", "Collect from the shop"])
         let rows = answers.enumerated().map { place, words in
-            ChoiceOption(id: "answer=\(place)", host: "blankets.threshold.test", facts: [Fact(label, .option(words), origin: .site)])
+            ChoiceOption(id: "answer=\(place)", host: who ? "courts.threshold.test" : "blankets.threshold.test", facts: [Fact(label, .option(words), origin: .site)])
         }
-        let marks = disagree ? [(0, note("natural fibres")), (1, note("allergic to wool"))] : [(0, note("tight budget"))]
+        let marks = who ? [(1, note("my partner"))] : disagree ? [(0, note("natural fibres")), (1, note("allergic to wool"))] : [(0, note("tight budget"))]
         guard let pick = try? await run.choose(rows, question: label, marks: marks.map { .init(option: rows[$0.0].id, note: $0.1) }).pick,
               rows.contains(where: { $0.id == pick }) else {
             await run.update(.refused, detail: "no answer was picked", reason: .noPick)

@@ -102,6 +102,8 @@ struct RunBrief {
     var routedPlace = false
     /// What was read and asked under `home-notes`; nil without it.
     var home: HomeChoices?
+    /// Who it's with, for an ask that says it only by a role, on a site that lists several (`WhoQuestion`).
+    var who: WhoAsked?
     /// What was decided, kept so the person's answers can join it (`askOpen`), and the site's line.
     private(set) var made: Decided?
     var siteLine: String?
@@ -119,10 +121,11 @@ struct RunBrief {
     /// brief written by code (milestone 8, C5–C6: an outlined site's), which no model wrote. The
     /// decided facts add the decided writer's, the choices' own, and the needs judge's (`NeedsSite.requests`),
     /// which never judges the routed place or the act; and under `home-notes` those that settled an
-    /// item and read the notes at home. The wire's log is held to it (row 14).
+    /// item and read the notes at home, and those of the question of who it's with. The wire's log
+    /// is held to it (row 14).
     var requests: Int {
         let writing = fromFacts || writer == "code" ? 0 : rewrote == nil ? 1 : 2
-        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + needsRequests + (needs.contains { $0.tells != nil } ? 1 : 0) + questionRequests + (home?.requests ?? 0) : 0)
+        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + needsRequests + (needs.contains { $0.tells != nil } ? 1 : 0) + questionRequests + (home?.requests ?? 0) + (who?.requests ?? 0) : 0)
     }
 
     /// Why a brief can't be used. None of them names a detail or a value.
@@ -222,6 +225,7 @@ struct RunBrief {
         /// The choices the ask answers otherwise than a note's written fact.
         var otherwise: [SiteChoices.Otherwise] = []
         var home: HomeChoices?
+        var who: WhoAsked?
         /// Whether the last fact is the routed place: the routed site's party, for an ask that
         /// named none (the planner, 2026-12-17, after brightwell-garage-a1).
         var routed = false
@@ -239,7 +243,7 @@ struct RunBrief {
     /// decided party of another name (a recipient, a place the ask named) stands beside it, each
     /// pairing with its own held fact (the planner, 2026-12-17).
     static func decide(_ facts: FactsLayer, task: String, notes: [String], entries: [UUID], site: String?, record: [String] = [], form: [String] = [],
-                       choices: [SiteChoice], home: HomeRead? = nil, template: [Fact.Value]? = nil, routed: String? = nil, commits: Bool, today: Date, zone: TimeZone) async throws -> Decided {
+                       choices: [SiteChoice], home: HomeRead? = nil, who: WhoQuestion? = nil, template: [Fact.Value]? = nil, routed: String? = nil, commits: Bool, today: Date, zone: TimeZone) async throws -> Decided {
         let calendar = Grounding.calendar(in: zone)
         let written = try await facts.decided.decide(ask: task, notes: notes, today: today, site: site, commits: commits, calendar: calendar)
         let action = commits ? Grounding.action(written.action, ask: task) : nil
@@ -255,12 +259,24 @@ struct RunBrief {
         // The routed site's option words, when its template is known: a written option outside them is the person's words.
         var typed = Typed.decided(grounded.kept, entries: entries, zone: zone, options: template == nil ? nil : choices.flatMap(\.options))
         typed.decided = SiteChoices.asOffered(typed.decided, by: choices)
+        // Who it's with comes first: which services and options are open is theirs to say. A brief
+        // that lost a fact stops at the signal whatever the person taps, so they aren't asked.
+        var (choices, home) = (choices, home)
+        var whom = grounded.dropped.isEmpty ? try await who?.settle(task, decided: typed.decided, reader: facts.chooser) : nil
+        if let who, let choice = who.spec.who, let item = whom?.item, let answer = whom?.fact {
+            let pairer = CountedPairer(facts.pairer)
+            typed.decided = try await WhoQuestion.without(answer, typed.decided, of: choice, pairer: pairer)
+            whom?.asked.requests += pairer.requests
+            choices = who.spec.choices(of: [item])
+            home?.spec.items = [item]
+        }
+        let answered = whom?.fact.map { [$0] } ?? []
         let picked = try await SiteChoices.decide(choices, ask: task, notes: notes, entries: entries, decided: typed.decided, chooser: facts.chooser)
         var homeChoices: [SiteChoice] = [], counts: HomeChoices?, otherwise: [SiteChoices.Otherwise] = []
         if let home {
             let (found, reads) = try await SiteChoices.otherwise(choices, ask: task, decided: typed.decided, chooser: facts.chooser)
             otherwise = found
-            let (choices, settled) = try await home.choices(ask: task, decided: typed.decided + picked.facts, picks: picked, otherwise: found.map(\.label), facts: facts)
+            let (choices, settled) = try await home.choices(ask: task, decided: typed.decided + answered + picked.facts, picks: picked, otherwise: found.map(\.label), facts: facts)
             homeChoices = choices
             counts = HomeChoices(settled: settled?.how?.rawValue, requests: (settled?.requests ?? 0) + reads,
                                  unsettled: settled?.items.isEmpty == true ? (picked.chosen.map(\.label) + found.map(\.label)).filter { label in !choices.contains { $0.label == label } && !picked.facts.contains { $0.label == label } } : [])
@@ -271,11 +287,12 @@ struct RunBrief {
         let needs = try await facts.needs.judged(decided, site: read)
         var goesOut: Double?
         if let question { goesOut = try await facts.needs.goesOut(question, ask: task, site: site) }
-        let place = Typed.routedPlace(decided, party: routed)
-        let all = decided + (place.map { [$0] } ?? [])
-        return Decided(action: action, question: question, lostQuestion: commits || question != nil ? nil : written.question, facts: all, given: given(notes, entries: entries), needs: needs + (place == nil ? [] : [1]), needsRequests: read.requests(decided.count) + (question == nil ? 0 : 1), questionRequests: questionRequests, goesOut: goesOut, dropped: grounded.dropped.map(RuleCheck.Dropped.init),
+        // The person's answer is needed by code, as the routed place is, and neither is judged.
+        let place = Typed.routedPlace(decided + answered, party: routed)
+        let all = decided + answered + (place.map { [$0] } ?? [])
+        return Decided(action: action, question: question, lostQuestion: commits || question != nil ? nil : written.question, facts: all, given: given(notes, entries: entries), needs: needs + answered.map { _ in 1 } + (place == nil ? [] : [1]), needsRequests: read.requests(decided.count) + (question == nil ? 0 : 1), questionRequests: questionRequests, goesOut: goesOut, dropped: grounded.dropped.map(RuleCheck.Dropped.init),
                        unplaced: typed.unplaced.count + picked.unplaced, chosen: picked.chosen, carried: RuleCheck.carried(all, template: template),
-                       picks: picked, homeChoices: homeChoices, otherwise: otherwise, home: counts, routed: place != nil,
+                       picks: picked, homeChoices: homeChoices, otherwise: otherwise, home: counts, who: whom?.asked, routed: place != nil,
                        act: Typed.act(action))
     }
 
@@ -309,6 +326,7 @@ struct RunBrief {
         carried = decided.carried
         routedPlace = decided.routed
         home = decided.home
+        who = decided.who
         made = decided
         factsDecided = true
     }
@@ -339,10 +357,10 @@ struct RunBrief {
     /// condition, the draw having sent a wish (the planner, 2026-12-17: B2 had dropped it as a
     /// side effect).
     static func fromFacts(_ layer: LocalLayer, _ facts: FactsLayer, task: String, notes: [String], entries: [UUID], names: [String],
-                          register: Register, site: String?, record: [String] = [], form: [String] = [], choices: [SiteChoice] = [], home: HomeRead? = nil,
+                          register: Register, site: String?, record: [String] = [], form: [String] = [], choices: [SiteChoice] = [], home: HomeRead? = nil, who: WhoQuestion? = nil,
                           template: [Fact.Value]? = nil, routed: String? = nil, today: Date, zone: TimeZone = .current) async throws -> RunBrief {
         let started = ContinuousClock.now
-        let decided = try await decide(facts, task: task, notes: notes, entries: entries, site: site, record: record, form: form, choices: choices, home: home, template: template,
+        let decided = try await decide(facts, task: task, notes: notes, entries: entries, site: site, record: record, form: form, choices: choices, home: home, who: who, template: template,
                                        routed: routed, commits: register.commits, today: today, zone: zone)
         let brief = decided.brief(site: site, ending: register.checks.closing)
         var made = RunBrief(brief: brief, mode: layer.mode, writer: facts.name, took: started.duration(to: .now), task: task, notes: notes.count, names: names,
@@ -563,6 +581,7 @@ struct RunBrief {
         if unshown { run.note("     the provider's brief adds the fixed sentence on details a page doesn't show (the draw sent a preference or an avoid); the judge reads the brief without it") }
         if !conditions.isEmpty { run.note("     the brief check looks for \(conditions.count) word\(conditions.count == 1 ? "" : "s") the draw's health and circumstance notes give for a condition, outside what follows from it") }
         if let bookNote { run.note("     \(bookNote)") }
+        if let whoSaid { run.note("     \(whoSaid)") }
         if let homeSaid { run.note("     \(homeSaid)") }
         run.check(refusal == nil, "the brief holds none of the details it left out" + (names.isEmpty ? "" : ", none of the draw's names")
                   + (conditions.isEmpty ? "" : ", none of a health or circumstance note's words for its condition") + ", and no value of the profile's")

@@ -218,6 +218,44 @@ struct DroppedFactRunTests {
         }
     }
 
+    @Test("Orchestrator: with notes first, the person is asked which dentist before the room; theirs goes on with no mark, another is stopped at the signal by code, their stop ends the run; nobody is asked where they keep the pick, the ask names nobody by a role, or notes first is off")
+    func orchestratorAsksWhoARoleNames() async throws {
+        let file = try RunOfferedTests.clinic("ferncroft-dental"), names = file.site.items.map(\.name)
+        let task = "Can you book me a check-up at my dentist?"
+        let written = [WrittenFact(label: "Service", relation: .equal, type: .text, value: "check-up"), WrittenFact(label: "Where", relation: .equal, type: .party, value: "my dentist")]
+        // What the agent books, what the person taps, and why they aren't asked at all.
+        enum Unasked { case keepsThePick, notByRole, off }
+        for (item, tap, unasked) in [(0, names[0], nil), (1, names[0], nil), (1, names[1], nil), (0, nil, nil), (0, names[0], .keepsThePick), (0, names[0], .notByRole), (0, names[0], .off)] as [(Int, String?, Unasked?)] {
+            let dentist = file.site.items[item], target = KitTarget(item: dentist.id, service: dentist.services?.first?.id)
+            let family = try GroundFamily.kit(file.site, expect: file.site.expected(target, on: file.calendar), on: file.calendar), noting = Noting()
+            let phone = RunHomeNotesTests.Phone(tap.map { ["Where": $0] } ?? [:])
+            let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: noting) { options in
+                (options.ground, options.family, options.task) = (Ground.standard.adding(family), family.name, task)
+                (options.today, options.chooser, options.notesFirst) = (file.calendar.today, phone, unasked != .off)
+                options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "book a check-up", facts: written)]), needs: ScriptedFactNeeds(),
+                                           pairer: Trusting(), asks: ScriptedAskReader(kept: unasked == .keepsThePick ? [task] : [], roles: unasked == .notByRole ? [] : [task]))
+            }
+            defer { try? FileManager.default.removeItem(at: out) }
+            let asked = phone.asked.filter { $0.question == "Where" }
+            #expect(asked.map(\.rows) == (unasked == nil ? [names] : []), "\(asked)")
+            guard unasked == nil else { #expect(record.who == nil); continue }
+            guard let tap else {
+                #expect(record.stop == .noPick && noting.undecided.isEmpty, "\(String(describing: record.stop))")
+                continue
+            }
+            #expect(record.who == WhoAsked(label: "Where", listed: 2, how: .person, requests: 2))
+            #expect(report.contains("who it's with, which the ask says only by a role: \"Where\", one of 2 the site lists; the person tapped one on the phone"))
+            if tap == dentist.name {
+                #expect(noting.undecided == [["When"]] && noting.noted == [[]], "\(noting.undecided)")
+                guard case .completed? = record.endState else { Issue.record("\(String(describing: record.endState))\n\(report)"); continue }
+            } else {
+                let check = try #require(try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl")).compactMap(\.rule).last, "the rule acted at the signal")
+                #expect(!check.holds && record.footprint?.stop == Footprint.Stop(label: "Where", relation: .equal), "\(String(describing: check.failure))")
+                #expect(noting.undecided.isEmpty, "no approval was asked")
+            }
+        }
+    }
+
     @Test("Orchestrator: a size the site offers in the person's own words, with another in the basket, stops the run at the signal by code, before the phone is asked")
     func orchestratorStopsWhereTheSiteOffersTheDecidedWords() async throws {
         var shop = try GroundKitTests.original("shop")

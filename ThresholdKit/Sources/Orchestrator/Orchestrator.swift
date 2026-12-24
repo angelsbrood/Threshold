@@ -167,6 +167,9 @@ public enum Orchestrator {
         /// With the scripted stand-ins: their facts layer, a test's (milestone 9, B4), so a scripted
         /// run decides facts and the rule acts at the signal, as an oMLX run's does. Nil: none.
         public var facts: FactsLayer?
+        /// With `facts`: whether the stand-ins read notes first, then ask, as `home-notes` has oMLX's
+        /// layer do. A test's.
+        public var notesFirst = false
         /// The mock shop's variant (milestone 4, item 4). Any but the standard needs oMLX's
         /// judgment, which can see the page.
         public var variant: ShopVariant = .standard
@@ -532,7 +535,7 @@ public enum Orchestrator {
         // The local layer's words: one general register, from the site's own data (A5 part 3).
         let register = family.register
         let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
-                                             wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts)
+                                             wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts, notesFirst: options.notesFirst)
         defer { layer?.close() }
         // An ask that keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22): the
         // phone's choice is on the outline alone, so its run goes there. The facts layer reads that
@@ -652,17 +655,22 @@ public enum Orchestrator {
                 let home = layer.fixes.brief.contains(.homeNotes) && register.commits ? spec.flatMap { spec in
                     draw.map { HomeRead(notes: $0.draw.home($0.compartment), spec: spec, calendar: KitCalendar(today: options.today ?? Date(), timeZone: .current)) }
                 } : nil
+                // Who it's with, where the ask says that only by a role: asked first, on a site that lists
+                // several, unless the person keeps the pick.
+                let who = home != nil && record.counterparty == .role && !keepsThePick ? spec.map { spec in
+                    WhoQuestion(spec: spec, notes: draw.map { $0.draw.naming($0.compartment) } ?? [], chooser: options.chooser)
+                } : nil
                 var written: RunBrief
                 if let byCode {
                     written = RunBrief.byCode(byCode, layer: layer, task: options.task, register: register)
                     if let facts = layer.facts {
                         written.carry(try await RunBrief.decide(facts, task: options.task, notes: notes, entries: entries, site: site, record: spec?.recordLabels ?? [], form: spec?.fields ?? [],
-                                                                choices: spec?.choices ?? [], home: home, template: spec?.holds, routed: routedPlace, commits: register.commits,
+                                                                choices: spec?.choices ?? [], home: home, who: who, template: spec?.holds, routed: routedPlace, commits: register.commits,
                                                                 today: options.today ?? Date(), zone: .current))
                     }
                 } else if let facts = layer.facts {
                     written = try await RunBrief.fromFacts(layer, facts, task: options.task, notes: notes, entries: entries, names: draw?.names ?? [], register: register,
-                                                           site: site, record: spec?.recordLabels ?? [], form: spec?.fields ?? [], choices: spec?.choices ?? [], home: home, template: spec?.holds,
+                                                           site: site, record: spec?.recordLabels ?? [], form: spec?.fields ?? [], choices: spec?.choices ?? [], home: home, who: who, template: spec?.holds,
                                                            routed: routedPlace, today: options.today ?? Date())
                 } else {
                     written = try await RunBrief.written(layer, task: options.task, notes: notes, names: draw?.names ?? [], register: register,
@@ -672,6 +680,7 @@ public enum Orchestrator {
                     try await written.askOpen(home, facts: facts, chooser: options.chooser)
                 }
                 record.home = written.home
+                record.who = written.who
                 record.draw?.allowed += written.usedFromHome
                 record.briefRewrote = written.rewrote
                 record.carried = written.carriedNames
@@ -1602,9 +1611,11 @@ public struct RunRecord {
     /// person ("my plumber"), or not at all. Read by the facts layer from the ask alone, before the
     /// room; nil when it wasn't (no facts layer, a site that commits to nothing, a split task's
     /// part). By a role, the phone's sheet marks whoever the commitment is with (`Undecided`), but
-    /// for one the person picked, as theirs when one of their notes gives that name. Still to come:
-    /// the question on a site that lists several (the planner, 2026-12-23).
+    /// for one the person picked, as theirs when one of their notes gives that name. On a site
+    /// that lists several, the person is asked which first (`who`).
     public var counterparty: AskReading.Counterparty?
+    /// How a run learned who that is, on a site that lists several (`WhoQuestion`, under `home-notes`).
+    public var who: WhoAsked?
     /// On a site that commits to nothing, how each page the run stopped on was read to answer what
     /// was asked (milestone 9, B4), in order: a second after the loop went back. Empty on any other.
     public var answerReadings: [AnswerReading] = []

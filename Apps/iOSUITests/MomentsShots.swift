@@ -965,6 +965,22 @@ final class MomentsShots: XCTestCase {
         XCTAssertEqual(counted(in: app), 3, "all three answers are there, none picked for the person")
     }
 
+    /// Who the ask means by what they are to the person (milestone 9, B2): the site's own names under
+    /// the ask, and the one a note about them points to marked. The person's tap decides.
+    func test76ChoiceWho() {
+        let app = launch(.linked, extra: household)
+        send("Book a court with my partner and let me choose before it starts", in: app)
+        XCTAssert(app.descendants(matching: .any).matching(identifier: "choice.siteWords").firstMatch.waitForExistence(timeout: 8))
+        let marks = app.buttons.matching(identifier: "choice.mark.note"), note = app.staticTexts.matching(identifier: "choice.note").firstMatch
+        shoot("76-choice-who", app)
+        XCTAssert(reveal(marks.firstMatch, in: app, seconds: 30), "the name a note points to is marked")
+        XCTAssertEqual(marks.count, 1, "and no other")
+        marks.firstMatch.tap()
+        XCTAssert(note.waitForExistence(timeout: 5) && note.label.contains("my partner"), "the note, from this iPhone's vault")
+        shoot("76-choice-who-shown", app)
+        XCTAssertEqual(counted(in: app), 3, "all three names are there, none picked for the person")
+    }
+
     /// A time past one ask's rows (milestone 9, C2): the day first, each row the site's date in
     /// this iPhone's words.
     func test97ChoiceDays() {

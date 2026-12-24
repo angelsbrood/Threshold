@@ -172,7 +172,7 @@ extension RunBrief {
 extension RunBrief {
     /// For the person's card, by id, each once: the notes left at home whose marked answer they tapped.
     var usedFromHome: [UUID] {
-        let tapped = (home?.answered ?? []).compactMap { home?.tookTheMark[$0] }
+        let tapped = (home?.answered ?? []).compactMap { home?.tookTheMark[$0] } + (who?.tookTheMark == true ? [who?.marked].compactMap(\.self) : [])
         return tapped.indices.filter { tapped.firstIndex(of: tapped[$0]) == $0 }.map { tapped[$0] }
     }
 

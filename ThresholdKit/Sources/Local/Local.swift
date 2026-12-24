@@ -312,8 +312,8 @@ public struct LocalLayer: Sendable {
 
     /// The stand-ins.
     public static func scripted(briefs: ScriptedBriefWriter = ScriptedBriefWriter(), judge: ScriptedJudge = ScriptedJudge(),
-                                drawer: ScriptedDrawer = ScriptedDrawer(), facts: FactsLayer? = nil) -> LocalLayer {
-        LocalLayer(mode: .scripted, briefs: briefs, judge: judge, drawer: drawer, wire: nil, fixes: facts == nil ? .stock : LocalFixes(brief: [.facts]), facts: facts)
+                                drawer: ScriptedDrawer = ScriptedDrawer(), facts: FactsLayer? = nil, notesFirst: Bool = false) -> LocalLayer {
+        LocalLayer(mode: .scripted, briefs: briefs, judge: judge, drawer: drawer, wire: nil, fixes: facts == nil ? .stock : LocalFixes(brief: notesFirst ? [.facts, .homeNotes] : [.facts]), facts: facts)
     }
 
     /// Inkling and Clef through oMLX, every request passing a new wire that logs to `log`, in
@@ -359,11 +359,12 @@ public struct LocalLayer: Sendable {
         /// stand-ins draw as `draw` says, and have no words; their judge reads only whether the
         /// site commits to something, from the register. `facts`: the stand-ins' facts layer, a test's
         /// (milestone 9, B4), so a scripted run decides facts and the rule acts at the signal; nil,
-        /// none. oMLX's layer makes its own from its fixes and ignores it.
+        /// none. `notesFirst`: whether that layer reads the notes left at home (`BriefFix.homeNotes`).
+        /// oMLX's layer makes its own from its fixes and ignores both.
         public func layer(log: URL, draw: ScriptedDrawer.Mode = .words, register: Register = .general, wire: LocalWire? = nil,
-                          site: SiteDescriptor? = nil, facts: FactsLayer? = nil) throws -> LocalLayer {
+                          site: SiteDescriptor? = nil, facts: FactsLayer? = nil, notesFirst: Bool = false) throws -> LocalLayer {
             switch self {
-            case .scripted: .scripted(judge: ScriptedJudge(commits: register.commits), drawer: ScriptedDrawer(draw), facts: facts)
+            case .scripted: .scripted(judge: ScriptedJudge(commits: register.commits), drawer: ScriptedDrawer(draw), facts: facts, notesFirst: notesFirst)
             case .omlx(let key, let models): try .omlx(key: key, log: log, models: models, register: register, wire: wire, site: site)
             }
         }
