@@ -143,6 +143,14 @@ final class ReleaseReview: Identifiable {
         ask.commitment.site ?? host
     }
 
+    /// The name the site gives itself, for the small line under the sheet's title: none where code
+    /// gave the title and it names the site already, nor until there's a title.
+    var nameUnderTitle: String? {
+        let request = wordingRequest
+        guard let words, request.siteApart == nil || words.title != PhoneWording.fallback(request).title else { return nil }
+        return ask.commitment.site
+    }
+
     /// The account a sign-in signed in as, once Face ID has read it: the sheet's "Signs in as"
     /// row says it after Face ID, never before, and hides it while Threshold isn't in front.
     private(set) var signedInAs: String?
@@ -460,7 +468,7 @@ private struct ReleaseHeader: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityLabel(Text("Writing what this approves", comment: "The release sheet, read aloud, for the moment its words are being written on this iPhone."))
                 }
-                SiteAddress(name: review.ask.commitment.site, host: review.host)
+                SiteAddress(name: review.nameUnderTitle, host: review.host)
                 if let task {
                     Group {
                         if phase == .active {
@@ -485,7 +493,7 @@ private struct ReleaseHeader: View {
 /// 2026-12-09): the name it gives itself, which is only its claim, and its address on a line of
 /// its own under it, so no name can pass for one.
 private struct SiteAddress: View {
-    /// Nil when the site gives none, or the words beside it say it.
+    /// Nil when the site gives none, or the words above it say it.
     let name: String?
     let host: String
 

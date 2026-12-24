@@ -80,13 +80,15 @@ public struct WordingRequest: Sendable, Equatable {
         return left.isEmpty ? nil : action
     }
 
+    /// The site's name where the check holds it apart from the facts, so a title code gives names
+    /// it; nil where a fact shows it, or there's none.
+    public var siteApart: String? { checked.count > facts.count ? checked.first?.shown : nil }
+
     /// What the phone shows when no written text passes (milestone 9, C1 and C2): each fact as
-    /// "label: value", under fixed words, `title(site)`, that name the site where the check holds
-    /// it apart from the facts, so it's shown once and never as a bare line (a host alone reads as
-    /// a code). `title(nil)` where a fact shows it, or there's none.
+    /// "label: value", under fixed words, `title(siteApart)`, so the site is shown once and never as
+    /// a bare line (a host alone reads as a code).
     public func fallback(title: (String?) -> String) -> Wording {
-        let apart = checked.count > facts.count ? checked.first?.shown : nil
-        return Wording.fallback(title: title(apart), facts: facts)
+        Wording.fallback(title: title(siteApart), facts: facts)
     }
 }
 
