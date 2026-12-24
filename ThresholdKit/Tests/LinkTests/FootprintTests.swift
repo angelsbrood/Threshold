@@ -158,6 +158,27 @@ struct FootprintTests {
         #expect(footprint.signIns == [signIn, code] && footprint.committed == Array(footprint.releases.suffix(1)))
     }
 
+    @Test("The card tells a site's sign-ins together: signed in once a secret went in, else the name alone, else nothing used; one from before is told as it was (milestone 9)")
+    func signInsTold() {
+        let whole: [AutofillField] = [.currentPassword, .username]
+        func told(_ filled: [[AutofillField]?], at sites: [String] = []) -> [Footprint.SignInTold.Use] {
+            var footprint = Self.footprint()
+            footprint.releases = filled.enumerated().map { place, filled in
+                var release = Footprint.Release(endpoint: sites.isEmpty ? "http://ferrowyn.threshold.test" : sites[place], profile: Self.one, fields: whole, fromDefault: [],
+                                                commitment: nil, approvedAt: Date(timeIntervalSince1970: 1_800_000_000 + Double(place)), faceID: true)
+                release.filled = filled
+                return release
+            }
+            return footprint.signInsTold.map(\.use)
+        }
+        #expect(told([whole]) == [.signedIn] && told([nil]) == [.signedIn] && told([]) == [])
+        #expect(told([[.username]]) == [.nameAlone] && told([[]]) == [.unused] && told([[.username], []]) == [.nameAlone])
+        // The name from one approval, the password from the next.
+        #expect(told([[.username], [.currentPassword]]) == [.signedIn] && told([[.username], [.currentPassword], []]) == [.signedIn])
+        #expect(told([whole, [.oneTimeCode]]) == [.signedIn, .signedIn], "each secret's page, as before")
+        #expect(told([[.username], whole], at: ["http://a.test", "http://b.test"]) == [.nameAlone, .signedIn])
+    }
+
     @Test("A sign-in's release keeps which of its fields the site's pages got, and one from before that says nothing of it (milestone 9)")
     func whatASignInUsed() throws {
         var release = Footprint.Release(endpoint: "http://ferrowyn.threshold.test", profile: Self.one, fields: [.currentPassword, .username], fromDefault: [],

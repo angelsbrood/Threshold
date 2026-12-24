@@ -163,11 +163,21 @@ struct CardDetail: View {
             lines.append(LocalizedStringResource("\(Self.name(of: agent.provider)) saw an outline of ^[\(pages) page](inflect: true), in listed words only.",
                                                  comment: "A task's detail on a site behind a sign-in: the agent saw each page only as an outline in a fixed list of words. The first variable names the agent, such as Claude; the second is a count."))
         }
-        for release in footprint?.signIns ?? [] {
-            let site = Self.site(release)
-            lines.append(release.faceID
-                ? LocalizedStringResource("Signed in to \(site) with Face ID.", comment: "A task's detail: Threshold signed in to the site. The variable is the site's name.")
-                : LocalizedStringResource("Signed in to \(site).", comment: "A task's detail: Threshold signed in to the site without Face ID (a test stub). The variable is the site's name."))
+        for told in footprint?.signInsTold ?? [] {
+            let site = Self.site(told.release)
+            // A site may ask for the name on one page and never for the password (milestone 9).
+            switch told.use {
+            case .unused:
+                lines.append(LocalizedStringResource("You approved signing in to \(site), but your sign-in wasn't used.",
+                                                     comment: "A task's detail: the person approved a sign-in, and the task stopped before any of it went to the site. The variable is the site's name."))
+            case .nameAlone:
+                lines.append(LocalizedStringResource("Your username went to \(site). Your password wasn't used.",
+                                                     comment: "A task's detail: the site asked for the username on one page and never for the password the person approved with it. The variable is the site's name."))
+            case .signedIn:
+                lines.append(told.release.faceID
+                    ? LocalizedStringResource("Signed in to \(site) with Face ID.", comment: "A task's detail: Threshold signed in to the site. The variable is the site's name.")
+                    : LocalizedStringResource("Signed in to \(site).", comment: "A task's detail: Threshold signed in to the site without Face ID (a test stub). The variable is the site's name."))
+            }
         }
         for release in footprint?.committed ?? [] {
             // A visit's release (C5) carried the person's own note and headache summary.

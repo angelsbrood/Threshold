@@ -161,6 +161,33 @@ public struct Footprint: Sendable, Equatable, Codable {
         releases.filter { AutofillField.isSignIn($0.fields) }
     }
 
+    /// What came of a sign-in the person approved, for the card to tell (milestone 9).
+    public struct SignInTold: Sendable, Equatable {
+        public enum Use: Sendable { case signedIn, nameAlone, unused }
+
+        public var release: Release
+        public var use: Use
+    }
+
+    /// The sign-ins the card tells: each whose secret went into the site's pages, or whose record
+    /// says nothing of it; and for a site with none, one line, of the name alone or of nothing. A
+    /// name from one approval and a password from the next are one sign-in, told once.
+    public var signInsTold: [SignInTold] {
+        func isWhole(_ release: Release) -> Bool { release.filled.map { AutofillField.isSignIn($0) } ?? true }
+        var told: [SignInTold] = []
+        for (place, release) in signIns.enumerated() {
+            if isWhole(release) {
+                told.append(SignInTold(release: release, use: .signedIn))
+                continue
+            }
+            let same = signIns.enumerated().filter { $1.endpoint == release.endpoint }
+            guard !same.contains(where: { isWhole($1) }) else { continue }
+            guard same.last?.offset == place else { continue }
+            told.append(SignInTold(release: release, use: same.allSatisfy { $1.filled?.isEmpty ?? true } ? .unused : .nameAlone))
+        }
+        return told
+    }
+
     public struct Release: Sendable, Equatable, Codable {
         public var endpoint: String
         public var profile: UUID

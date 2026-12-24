@@ -1031,6 +1031,9 @@
       "comment" : "The notification's title when an order is ready for Face ID. The Mac sends this English as the key.",
       "extractionState" : "manual"
     },
+    "Released to your Mac" : {
+      "comment" : "The release sheet, a moment after approving a sign-in: the Mac signs in with it."
+    },
     "Remove" : {
       "comment" : "The button confirming that a delivery profile is removed."
     },
@@ -1582,6 +1585,9 @@
     "You allowed this one." : {
       "comment" : "Your Mac's block: an ask-first note the person allowed."
     },
+    "You approved signing in to %@, but your sign-in wasn't used." : {
+      "comment" : "A task's detail: the person approved a sign-in, and the task stopped before any of it went to the site. The variable is the site's name."
+    },
     "You cancelled this task." : {
       "comment" : "A cancelled card's line."
     },
@@ -1822,6 +1828,9 @@
     },
     "Your task and one of your notes disagreed, and Threshold followed the task." : {
       "comment" : "A task's detail: the ask disagreed with a note, and the ask was followed."
+    },
+    "Your username went to %@. Your password wasn't used." : {
+      "comment" : "A task's detail: the site asked for the username on one page and never for the password the person approved with it. The variable is the site's name."
     },
     "Your Vault" : {
       "comment" : "The vault screen's title, and the row that opens it."

@@ -803,7 +803,7 @@ for test in json.load(open(os.path.join(source, "manifest.json"))):
         exported = attachment["exportedFileName"]
         stem = re.sub(r"_\d+_[0-9A-F-]{36}$", "", os.path.splitext(name)[0])
         # Only the screens' own: XCTest adds its records of a failure.
-        if not re.match(r"^\d\d-", stem): continue
+        if not re.match(r"^\d{2,3}-", stem): continue
         shutil.copy(os.path.join(source, exported), os.path.join(target, stem + os.path.splitext(exported)[1]))
         shot.add(re.search(r"\w+(?=\(\)$|$)", test.get("testIdentifier", "")).group())
 # A screen's test that passed and shot nothing never ran its body: the Simulator failed the app's

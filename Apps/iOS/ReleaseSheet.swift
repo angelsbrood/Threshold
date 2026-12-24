@@ -449,7 +449,7 @@ private struct ReleaseHeader: View {
                         .foregroundStyle(ending == .sent ? .green : .secondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
-                        AddressText(ending.words(site: review.site), addresses: [review.host])
+                        AddressText(ending.words(site: review.site, isSignIn: review.isSignIn), addresses: [review.host])
                             .font(.title3.bold())
                         if ending == .withdrawn || ending == .expired {
                             AddressText(LocalizedStringResource("Nothing was sent to \(review.site).", comment: "The release sheet, once the Mac withdrew the ask or it expired. The variable is the site's name."),
@@ -522,8 +522,10 @@ private struct SiteAddress: View {
 
 extension ReleaseReview.Ending {
     /// The ending in fixed words that name no kind of task (milestone 9, C2).
-    func words(site: String) -> LocalizedStringResource {
+    func words(site: String, isSignIn: Bool) -> LocalizedStringResource {
         switch self {
+        // The Mac has it; the site gets it on its next page, or never (milestone 9).
+        case .sent where isSignIn: LocalizedStringResource("Released to your Mac", comment: "The release sheet, a moment after approving a sign-in: the Mac signs in with it.")
         case .sent: LocalizedStringResource("Sent to \(site)", comment: "The release sheet, a moment after approving. The variable is the site's name.")
         case .notSent: LocalizedStringResource("Not sent. \(site) got nothing.", comment: "The release sheet, after Don't Approve. The variable is the site's name.")
         case .withdrawn: LocalizedStringResource("Your Mac stopped this request.", comment: "The release sheet, when the Mac withdrew the ask.")
