@@ -79,6 +79,11 @@ struct KitLinksTests {
         let sent = try await browser.click("newsletter-button")
         #expect(sent.status == 200 && sent.element("signed-up") != nil)
         #expect(KitSelfCheck.openProblems(site).count == 1)
+        // What isn't an address signs nobody up.
+        try await browser.open("/")
+        try browser.type("wren.tally", into: "newsletter-email")
+        let refused = try await browser.click("newsletter-button")
+        #expect(refused.status == 400 && refused.element("signed-up") == nil)
     }
 
     @Test("Either list may be left out, the file reads back as it was, and a malformed one is refused by name")
