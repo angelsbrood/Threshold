@@ -74,6 +74,14 @@ extension KitSpec {
         return Set(held.indices.filter { labels.contains(held[$0].label) })
     }
 
+    /// The held fact the site's template takes from the action taken ("Change: Cancel it"), by index, and
+    /// the record's words for each action the site offers. Nil where it holds none.
+    public func actionHeld(in held: [Fact]) -> (held: Int, offers: [String])? {
+        let labels = Set(commitment.filter { $0.from == "action" }.compactMap(\.label))
+        guard !actions.isEmpty, let place = held.firstIndex(where: { labels.contains($0.label) }) else { return nil }
+        return (place, actions.map(\.words))
+    }
+
     /// The names of the site's items, which a decided fact paired with the item chosen is read
     /// against (`RuleCheck`): the site's own data.
     public var itemNames: [String] { items.map(\.name) }

@@ -1013,9 +1013,9 @@ public enum Orchestrator {
                 // the person's notes decided is marked as from their note.
                 if let kit = endpoint.kit {
                     judgment?.byRole = record.counterparty == .role
-                    judgment?.findsMarks = { [showtimes, byRole = record.counterparty == .role] pairs, decided, held in
+                    judgment?.findsMarks = { [showtimes, byRole = record.counterparty == .role] check, decided, held in
                         let picked = showtimes?.pickedFacts(in: held) ?? []
-                        return Undecided.marks(in: held, pairs: pairs, decided: decided, picked: picked, byRole: byRole, spec: kit.spec, calendar: kit.calendar)
+                        return Undecided.marks(in: held, pairs: check.pairs, act: check.act, decided: decided, picked: picked, byRole: byRole, spec: kit.spec, calendar: kit.calendar)
                     }
                 }
                 // On a site that commits to nothing, the page it stops on is held to what was asked

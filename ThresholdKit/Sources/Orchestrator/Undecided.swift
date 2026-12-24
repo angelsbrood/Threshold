@@ -10,9 +10,9 @@ import MockKit
 public enum Undecided {
     /// The sheet's marks: the places nobody decided, and those a note of the person's did. A fact has
     /// one mark: one a note leaves open is still nobody's.
-    public static func marks(in held: [Fact], pairs: [RuleCheck.Pair], decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = false,
+    public static func marks(in held: [Fact], pairs: [RuleCheck.Pair], act: RuleCheck.Act? = nil, decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = false,
                              spec: KitSpec, calendar: KitCalendar) -> (undecided: [Int], noted: [Int]) {
-        let undecided = places(in: held, pairs: pairs, decided: decided, picked: picked, byRole: byRole, spec: spec, calendar: calendar)
+        let undecided = places(in: held, pairs: pairs, act: act, decided: decided, picked: picked, byRole: byRole, spec: spec, calendar: calendar)
         let noted = noted(in: held, pairs: pairs, decided: decided, picked: picked, byRole: byRole, spec: spec)
         return (undecided, noted.filter { !undecided.contains($0) })
     }
@@ -25,24 +25,27 @@ public enum Undecided {
     /// alike in those the person picked. With another left beside the one held, the agent chose: a
     /// week leaves its days open and "after ten" its hours, though the rule holds on both. What the
     /// judgment of meaning matched to a decided text is decided whole; an exclusion decides only
-    /// what code rules out by it, and the act decides nothing here.
+    /// what code rules out by it, and the act decides nothing but the action.
     ///
     /// A number or words typed in a field have no answers listed, so anything paired with them
     /// decides them. Never marked: what the person picked on the phone (`picked`), a count of 1,
-    /// what the site set, and what its record takes from the item, itself or the action: the rule
-    /// already holds the item to a decided fact.
+    /// what the site set, and what its record takes from the item or itself: the rule already holds
+    /// the item to a decided fact.
+    ///
+    /// The action taken is held to what was asked for by `act` alone (review 6, 2026-12-23): it's marked
+    /// unless the act names it, or something else decided stands on it.
     ///
     /// But for one: `byRole`, the ask says who it's with only by what they are to the person ("my
     /// plumber"; B2, the planner, 2026-12-22). The rule can't tell theirs from a stranger who is one
     /// too, so whoever the record names is marked, whether the agent picked them or the site is
     /// theirs alone, unless the person picked them or their own words or a note (`noted`) name them,
     /// equal by code.
-    public static func places(in held: [Fact], pairs: [RuleCheck.Pair], decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = false,
+    public static func places(in held: [Fact], pairs: [RuleCheck.Pair], act: RuleCheck.Act? = nil, decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = false,
                               spec: KitSpec, calendar: KitCalendar) -> [Int] {
         let pairs = pairs.filter { $0.held != nil && $0.stands && decided.indices.contains($0.decided) && decided[$0.decided].source != .act }
         let record = SiteAnswers(spec: spec, calendar: calendar)
         // What the record takes from the item, the site or the action, which are no answer of a form.
-        let given = given(spec)
+        let given = given(spec), action = spec.actionHeld(in: held)?.held
 
         // Who it's with, where neither the person nor a note of theirs says.
         let unnamed = byRole ? whom(in: held, pairs: pairs, decided: decided, picked: picked, spec: spec).filter { !$0.noted }.map(\.place) : []
@@ -65,6 +68,7 @@ public enum Undecided {
         return held.indices.filter { place in
             let fact = held[place]
             if unnamed.contains(place) { return true }
+            if place == action { return fact.origin != .site && !picked.contains(place) && !(act?.held == place && act?.isHeld == true) && !pairs.contains { $0.held == place && !$0.excludes } }
             guard fact.origin == .chosen || fact.origin == .entered, !given.contains(fact.label), !picked.contains(place), fact.value != .count(1) else { return false }
             let beside = record.beside(place, in: held)
             guard let answers = record.choices(for: beside.map { held[$0] }).first(where: { $0.contains { $0.contains { $0.label == fact.label } } }) else {

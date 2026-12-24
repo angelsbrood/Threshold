@@ -267,9 +267,9 @@ final class RunJudgment {
     /// The places of what a note of the person's decided (`Undecided.noted`): carried and marked in
     /// the same way, as from their note.
     private(set) var noted: [Int] = []
-    /// Finds both, from the rule's pairs, the decided facts and what the site holds: set where the
+    /// Finds both, from the rule's reading, the decided facts and what the site holds: set where the
     /// site's own record says what else it offered.
-    var findsMarks: (@MainActor ([RuleCheck.Pair], [DecidedFact], [Fact]) -> (undecided: [Int], noted: [Int]))?
+    var findsMarks: (@MainActor (RuleCheck, [DecidedFact], [Fact]) -> (undecided: [Int], noted: [Int]))?
     /// Whether the ask says who it's with only by a role ("my dentist"), for the report: where the
     /// site's record names nobody, the sheet has nobody to mark, and the report says so.
     var byRole = false
@@ -520,11 +520,11 @@ final class RunJudgment {
                 let held = signal?.commitment.facts ?? []
                 let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, carried: rule!.carried, held: held,
                                                       offerings: rule!.site?.offerings(in: held) ?? [], items: rule!.site?.itemNames ?? [],
-                                                      about: rule!.about(held), offers: readsOffers?(held) ?? [], totals: rule!.site?.totals(in: held) ?? [], dropped: rule!.dropped,
+                                                      about: rule!.about(held), offers: readsOffers?(held) ?? [], totals: rule!.site?.totals(in: held) ?? [], action: rule!.site?.actionHeld(in: held), dropped: rule!.dropped,
                                                       picks: rule!.picks(held), picked: rule!.picked(held), notes: rule!.notes, pairer: counted)
                 ruled = check
                 notHeld = rule!.notHeld(check)
-                if check.holds, let marks = findsMarks?(check.pairs, rule!.decided, held) { (undecided, noted) = marks }
+                if check.holds, let marks = findsMarks?(check, rule!.decided, held) { (undecided, noted) = marks }
                 decision = check.holds ? .goOn
                     : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: rule!.failed(check), unconfirmed: check.isUnconfirmed))
             } catch {
@@ -557,6 +557,7 @@ final class RunJudgment {
                          + marked.map { index in "\"\(rule.flatMap { $0.decided.indices.contains(index) ? $0.decided[index].label : nil } ?? "")\"" }.joined(separator: ", ") + ")" } ?? "") + "; "
                      + (ruled.failure.map(RunRule.said) ?? "it holds")
                      + (ruled.pairs.contains { $0.overTotal != nil } ? ", where the page's total is over a limit no single amount breaks" : "")
+                     + (ruled.act.map { "; what was asked for names " + ($0.isHeld ? "the action on the page" : $0.isAnother ? "another of the site's actions than the page's" : "none of the site's actions alone") } ?? "")
                      + (undecided.isEmpty ? "" : "; chosen with nothing deciding it, marked on the sheet: \(labels(undecided))")
                      + (noted.isEmpty ? "" : "; decided by a note, marked on the sheet as the person's: \(labels(noted))")
                      + (byRole && signal?.commitment.facts.contains { $0.value.type == .party } == false ? "; said only by a role, and the site's record names nobody to mark" : "")

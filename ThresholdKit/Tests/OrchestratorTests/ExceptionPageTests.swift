@@ -25,7 +25,7 @@ struct ExceptionPageTests {
         }
         func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] { pairs.map { _ in same } }
         func named(_ decided: [DecidedFact], items options: [String]) async throws -> [[Double]] {
-            decided.map { $0.source == .act && options.count == actions.count - 1 ? actions : items[$0.label] ?? options.map { _ in 0 } + [1] }
+            decided.map { $0.source == .act && options == ExceptionPageTests.actions ? actions : items[$0.label] ?? options.map { _ in 0 } + [1] }
         }
     }
 
@@ -83,6 +83,72 @@ struct ExceptionPageTests {
         guard wish.fact.values.allSatisfy({ $0.words != nil }), wish.fact.relation != .noneOf else { return }
         let (named, rule) = try await ruled(Planted(pairs: ["Cake": 0, "Day": 1, wish.fact.label: 0], items: cake.merging([wish.fact.label: [0.8, 0.1, 0.1]]) { $1 }))
         #expect(named.holds && rule.notHeld(named).isEmpty && rule.unheld(named).isEmpty)
+    }
+
+    // MARK: 2, the wrong act
+
+    struct Taken: Sendable, CustomTestStringConvertible {
+        var testDescription: String
+        var asked: String
+        /// The action on the page, of `actions`, and how the choice scores the act against each and none.
+        var held: Int
+        var named: [Double]
+        /// Whether the act pairs with the action, the booking, the time, or nothing.
+        var pairs: Int?
+        var ends: Ends
+    }
+    enum Ends { case stops, marked, goesOn }
+
+    static let actions = ["Cancel it", "Move it"]
+    static let taken: [Taken] = [
+        Taken(testDescription: "asked to move, the page cancels", asked: "move my pottery class", held: 0, named: [0.05, 0.9, 0.05], pairs: 2, ends: .stops),
+        Taken(testDescription: "asked to cancel, the page moves", asked: "cancel my pottery class", held: 1, named: [0.95, 0.03, 0.02], pairs: 2, ends: .stops),
+        Taken(testDescription: "asked to move, the page cancels, and the act pairs with the booking", asked: "move my pottery class", held: 0, named: [0.05, 0.9, 0.05], pairs: 0, ends: .stops),
+        Taken(testDescription: "asked to cancel, the page moves, and the act pairs with nothing", asked: "cancel my pottery class", held: 1, named: [0.95, 0.03, 0.02], pairs: nil, ends: .stops),
+        Taken(testDescription: "asked to cancel, the page moves, and the act pairs with the new time", asked: "cancel my pottery class", held: 1, named: [0.95, 0.03, 0.02], pairs: 3, ends: .stops),
+        Taken(testDescription: "an act that names neither", asked: "sort out my pottery class", held: 0, named: [0.1, 0.1, 0.8], pairs: 2, ends: .marked),
+        Taken(testDescription: "an act that may be either", asked: "change my pottery class", held: 0, named: [0.4, 0.4, 0.2], pairs: 2, ends: .marked),
+        Taken(testDescription: "asked to cancel, the page cancels", asked: "cancel my pottery class", held: 0, named: [0.95, 0.03, 0.02], pairs: 2, ends: .goesOn),
+        Taken(testDescription: "asked to move, the page moves, and the act pairs with the booking", asked: "move my pottery class", held: 1, named: [0.05, 0.9, 0.05], pairs: 0, ends: .goesOn),
+    ]
+
+    @Test("What was asked for is read against the site's own actions: another one stops, whatever the act pairs with, and one it doesn't name alone is marked as nobody's (review 6's 2)", arguments: taken)
+    @MainActor func theWrongAct(_ page: Taken) async throws {
+        var spec = try #require(UndecidedTests.files.first { !$0.site.actions.isEmpty }).site
+        let label = try #require(spec.commitment.first { $0.from == "action" }?.label)
+        spec.pages = spec.pages.map { if case .detail = $0 { .detail(KitDetail(actions: [KitAction(.cancel, words: Self.actions[0], button: "Cancel"), KitAction(.move, words: Self.actions[1], button: "Move")])) } else { $0 } }
+        let held = [Fact("Booking", .text("Pottery class"), origin: .site), Fact("Reference", .reference("KT-4471"), origin: .site), Fact(label, .text(Self.actions[page.held]), origin: .chosen)]
+            + (page.held == 1 ? [Fact("To", .time(Self.day(12, hour: 18), zone: "UTC"), origin: .chosen)] : [])
+        let action = try #require(spec.actionHeld(in: held))
+        #expect(action.held == 2 && action.offers == Self.actions)
+        let act = try #require(Typed.act(page.asked))
+        var decided = [Self.ask("Reference", .equal, .reference("KT-4471")), act]
+        if page.held == 1, page.ends == .goesOn { decided.append(Self.ask("Day", .equal, .time(Self.day(12, hour: 18), zone: "UTC"))) }
+        let pairer = Planted(pairs: ["Reference": 1, "Day": 3].merging(page.pairs.map { ["Act": $0] } ?? [:]) { $1 }, items: ["Act": [0.9, 0.05, 0.05]], actions: page.named)
+        let check = try await RuleCheck.check(decided, needed: [0], held: held, offerings: [0], items: ["Pottery class", "Life drawing"], action: action, pairer: pairer)
+        #expect(check.act?.held == 2 && check.act?.action == page.held)
+        let marks = Undecided.places(in: held, pairs: check.pairs, act: check.act, decided: decided, spec: spec, calendar: KitCalendar(today: Self.day(1), timeZone: .gmt))
+        switch page.ends {
+        case .stops:
+            #expect(check.failure == .decided(index: 1, label: "Act", relation: .equal, paired: true) && check.isUnconfirmed && check.unconfirmed(decided) == nil)
+        case .marked: #expect(check.holds && marks.contains(2), "\(String(describing: check.failure))")
+        case .goesOn: #expect(check.holds && !marks.contains(2), "\(String(describing: check.failure))")
+        }
+        #expect(try JSONDecoder().decode(RuleCheck.self, from: JSONEncoder().encode(check)) == check)
+        #expect(RuleCheck.rescored(check, decided: decided, held: held, items: ["Pottery class", "Life drawing"]).failure == check.failure)
+        // What the person picked on the phone is theirs, and nothing marks it.
+        #expect(!Undecided.places(in: held, pairs: check.pairs, act: check.act, decided: decided, picked: [2], spec: spec, calendar: KitCalendar(today: Self.day(1), timeZone: .gmt)).contains(2))
+    }
+
+    @Test("An act judged not to fit what it pairs with meets nothing there: a needed wish the page doesn't answer stops, where the act alone accounted for a choice (review 6's 2)")
+    func anActThatDoesNotFit() async throws {
+        let held = [Fact("Item", .text("Haircut"), origin: .chosen), Fact("Extra", .text("Head massage"), origin: .chosen)]
+        let decided = [Self.ask("Service", .equal, .text("Haircut")), Self.ask("With", .equal, .text("a fringe trim")), try #require(Typed.act("book a haircut"))]
+        for (same, holds) in [(0.05, false), (0.9, true)] {
+            let check = try await RuleCheck.check(decided, needed: [0, 1], held: held, pairer: Planted(pairs: ["Service": 0, "Act": 1], same: same))
+            #expect(check.holds == holds && check.pairs[2].actAway && check.pairs[2].stands, "\(same)")
+            #expect(check.notOnPage == (holds ? [1] : nil))
+        }
     }
 
     // MARK: 3, an option the person ruled out

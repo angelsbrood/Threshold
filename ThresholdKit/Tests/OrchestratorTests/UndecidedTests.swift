@@ -394,7 +394,7 @@ struct UndecidedTests {
         #expect(Self.noted(held, [open], byRole: false, site.spec) == [] && Self.marked(held, [open], site).contains(label))
     }
 
-    @Test("A pair that doesn't stand decides nothing, and an action that needs no answer is never marked")
+    @Test("A pair that doesn't stand decides nothing, and the action is marked unless what was asked for names it")
     func theAct() throws {
         let site = try Self.site("moorline-coaches"), item = site.spec.items[0]
         let hours = try #require(item.hours)
@@ -403,8 +403,13 @@ struct UndecidedTests {
         (chosen.item, chosen.service, chosen.action, chosen.time, chosen.reference) = (item, item.services?.first, "Change it", (start, start + 1800), "AB12")
         let held = Record(spec: site.spec, calendar: site.calendar).facts(chosen)
         let time = try #require(held.first { if case .window = $0.value { true } else { false } }).label
-        #expect(held.contains { $0.value.words == "Change it" })
-        #expect(Self.marked(held, [], site) == [time])
-        #expect(Self.marked(held, [Self.ask(time, .equal, Self.day(site, 60))], site) == [time])
+        let action = try #require(held.firstIndex { $0.value.words == "Change it" })
+        #expect(Self.marked(held, [], site) == [held[action].label, time], "nobody asked for either")
+        #expect(Self.marked(held, [Self.ask(time, .equal, Self.day(site, 60))], site) == [held[action].label, time])
+        func places(_ named: [Double]) -> [Int] {
+            Undecided.places(in: held, pairs: [], act: RuleCheck.Act(decided: 0, held: action, action: 1, named: named), decided: [], spec: site.spec, calendar: site.calendar)
+        }
+        #expect(places([0.05, 0.9, 0.05]).map { held[$0].label } == [time], "asked for in the ask's own words")
+        #expect(places([0.4, 0.4, 0.2]).map { held[$0].label } == [held[action].label, time], "either of the two")
     }
 }

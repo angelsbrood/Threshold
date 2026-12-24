@@ -201,6 +201,35 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         public var meetsNothing: Bool { held == nil || namesNoItem }
     }
 
+    /// What was asked for, read against the actions the site offers (review 6, 2026-12-23): one choice
+    /// among them, as the item chosen is read among its items, wherever the pairing put the act. Until
+    /// then "move it" went on at a page that cancels.
+    public struct Act: Sendable, Equatable, Codable {
+        public var decided: Int
+        /// The held fact the site's record takes from the action taken.
+        public var held: Int
+        /// The held action's index among the site's; nil when it's none of them.
+        public var action: Int?
+        /// The choice's scores: each of the site's actions, in order, then none.
+        public var named: [Double]
+
+        public init(decided: Int, held: Int, action: Int?, named: [Double]) {
+            self.decided = decided
+            self.held = held
+            self.action = action
+            self.named = named
+        }
+
+        /// Whether it names the action on the page, and no other beside it.
+        public var isHeld: Bool { action.map { RuleCheck.named(named) == [$0] } == true }
+        /// Whether what it names is another: the run stops. Naming none, or this one among several, it
+        /// decides nothing, and the sheet marks the action as nobody's (`Undecided`).
+        public var isAnother: Bool {
+            let choice = RuleCheck.named(named)
+            return !choice.isEmpty && action.map(choice.contains) != true
+        }
+    }
+
     /// Why it didn't hold, the first reason found.
     public enum Failure: Sendable, Equatable, Codable {
         /// A decided fact, by index, label and relation, unpaired or not met.
@@ -322,7 +351,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     }
     /// The reading a pass records its verdicts under, so a later reader can tell them from verdicts
     /// recorded before the rule's one reading (2026-12-17).
-    public static let reading = "a decided text or party by meaning against any held fact, unless the site offers those words there and the page holds another answer, which fails; every other type by code; a typed fact the site's template has no place for carried, by meaning against a held text it pairs with, else not checked; a fact grounding dropped, it can't hold; the act decides only at the item chosen; the item the site set under a reference held by code needn't pair; nor the item chosen the run recorded a sourced pick of; a needed fact paired with nothing, on a page that meets something decided and every held fact of which is paired or site-set, marked not on the site's page"
+    public static let reading = "a decided text or party by meaning against any held fact, unless the site offers those words there and the page holds another answer, which fails; every other type by code; a typed fact the site's template has no place for carried, by meaning against a held text it pairs with, else not checked; a fact grounding dropped, it can't hold; the act decides only at the item chosen; the item the site set under a reference held by code needn't pair; nor the item chosen the run recorded a sourced pick of; a needed fact paired with nothing, on a page that meets something decided and every held fact of which is paired or site-set, marked not on the site's page; since 2026-12-23 a fact written and never typed is lost as one grounding dropped is, a time of day is no day's, another currency, unit or a window's other end isn't met, an exclusion fails wherever the page holds what it rules out, a limit fails where the page's total breaks it, the act is one choice among the site's own actions, and a wish naming none of the items is listed"
 
     public var pairs: [Pair]
     /// The groups no decided fact pairs with.
@@ -365,6 +394,9 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// Whether the act then paired with nothing: neither listed nor a stop, counted (the planner,
     /// 2026-12-23). Nil when it paired, and on any other page.
     public var actUnpaired: Bool? = nil
+    /// The act against the site's own actions, where the page holds one. Nil on any other page, and in
+    /// a record from before it.
+    public var act: Act? = nil
     public var failure: Failure?
     public var holds: Bool { failure == nil }
 
@@ -374,7 +406,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     public var holdsOnThePage: Bool {
         guard case .dropped = failure else { return holds }
         let marked = Set(notOnPage ?? [])
-        return pairs.allSatisfy { $0.stands || marked.contains($0.decided) } && unpairedLines.isEmpty && unpairedOfferings == nil && pairs.contains { !$0.namesNoItem && $0.held != nil }
+        return act?.isAnother != true && pairs.allSatisfy { $0.stands || marked.contains($0.decided) } && unpairedLines.isEmpty && unpairedOfferings == nil && pairs.contains { !$0.namesNoItem && $0.held != nil }
     }
 
     /// Whether the failure is a decided fact no code found wrong on the page (the planner,
@@ -385,6 +417,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         switch failure {
         case .dropped, .nothingPaired, .decided(_, _, _, paired: false): return true
         case .decided(let index, _, _, paired: true):
+            if let act, act.decided == index, act.isAnother { return true }
             guard let pair = pairs.first(where: { $0.decided == index }), pair.overTotal == nil else { return true }
             return switch pair.outcome {
             case .holds, .fails: false
@@ -499,13 +532,14 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// names of the site's items, which a pair with one of them is read against. `about[i]` is
     /// what the site's record says of held fact i, which the judgment of meaning reads beside its value,
     /// and `offers[i]` the answers it offers in that fact's place (`offersExactly`). `totals` are the
-    /// held facts that are what the whole comes to (`overTotal`).
+    /// held facts that are what the whole comes to (`overTotal`), and `action` the one that is the action
+    /// taken, with the site's words for each it offers (`Act`).
     /// `dropped`, the facts the writer wrote that grounding dropped: with any, it can't hold, the
     /// first named; the pairs are still made and recorded. `picked`, the held facts the person's own
     /// picks put on the page, by index. `notes`, where the
     /// decided facts come from: with none given, the picks answer only the ask's own facts.
     public static func check(_ decided: [DecidedFact], needed: Set<Int>, carried: Set<Int> = [], held: [Fact], offerings: Set<Int> = [], items: [String] = [],
-                             about: [[String]] = [], offers: [[Fact.Value]] = [], totals: Set<Int> = [], dropped: [Dropped] = [], picks: [Pick] = [],
+                             about: [[String]] = [], offers: [[Fact.Value]] = [], totals: Set<Int> = [], action: (held: Int, offers: [String])? = nil, dropped: [Dropped] = [], picks: [Pick] = [],
                              picked: Set<Int> = [], notes: Notes = .unknown, pairer: any Pairer) async throws -> RuleCheck {
         // The person's answer to one of the site's own questions is paired by code (`answered`): the
         // pairer reads the rest.
@@ -543,8 +577,14 @@ public struct RuleCheck: Sendable, Equatable, Codable {
                                              about: differ.map { about.indices.contains(pairs[$0].held!) ? about[pairs[$0].held!] : [] })
             for (index, score) in zip(differ, same) { pairs[index].same = score }
         }
+        var act: Act?
+        if let action, held.indices.contains(action.held), let index = decided.firstIndex(where: { $0.source == .act }) {
+            let words = held[action.held].value.words.map(Rule.folded)
+            act = Act(decided: index, held: action.held, action: action.offers.firstIndex { Rule.folded($0) == words },
+                      named: try await pairer.named([decided[index]], items: action.offers).first ?? [])
+        }
         let askFirst = notes.askFirst(in: decided)
-        return judged(pairs, decided: decided, held: held, offerings: offerings, dropped: dropped, picks: picks,
+        return judged(pairs, decided: decided, held: held, act: act, offerings: offerings, dropped: dropped, picks: picks,
                       picked: notes.askFirst || !askFirst.isEmpty ? [] : picked, askFirst: askFirst)
     }
 
@@ -558,7 +598,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// judgment recorded it fails closed. With `offers`, what the site offers is read again too;
     /// without, a pair stands or fails as recorded; with `totals`, the page's total too. `dropped`, as `check`'s: given again, never read
     /// from the record. `picked` and `notes`, as `check`'s; without them, the recorded ones; picks
-    /// given with no notes answer nothing.
+    /// given with no notes answer nothing. The act against the site's actions is the recorded one.
     public static func rescored(_ recorded: RuleCheck, decided: [DecidedFact], held: [Fact], carried: Set<Int>? = nil,
                                 offerings: Set<Int>? = nil, items: [String] = [], offers: [[Fact.Value]]? = nil, totals: Set<Int>? = nil, dropped: [Dropped] = [],
                                 picks: [Pick] = [], picked: Set<Int>? = nil, notes: Notes? = nil) -> RuleCheck {
@@ -589,21 +629,28 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         // With no notes given and none recorded, no fact of a note's is vouched for.
         let askFirst = notes?.askFirst(in: decided) ?? recorded.askFirst.map(Set.init) ?? (recorded.picked == nil ? Notes.none.askFirst(in: decided) : [])
         let answers = askFirst.isEmpty && (notes.map { !$0.askFirst } ?? (picked == nil))
-        return judged(pairs, decided: decided, held: held, offerings: offered, dropped: dropped, picks: picks,
+        return judged(pairs, decided: decided, held: held, act: recorded.act.flatMap { held.indices.contains($0.held) && decided.indices.contains($0.decided) ? $0 : nil },
+                      offerings: offered, dropped: dropped, picks: picks,
                       picked: answers ? given : [], askFirst: askFirst)
     }
 
     /// The verdict on checked pairs: a fact grounding dropped, else the first pair that doesn't
     /// stand, else a line nothing pairs with, else an offering nothing pairs with, else nothing
     /// paired at all.
-    static func judged(_ pairs: [Pair], decided: [DecidedFact], held: [Fact], offerings: Set<Int> = [], dropped: [Dropped] = [], picks: [Pick] = [],
+    static func judged(_ pairs: [Pair], decided: [DecidedFact], held: [Fact], act: Act? = nil, offerings: Set<Int> = [], dropped: [Dropped] = [], picks: [Pick] = [],
                        picked: Set<Int> = [], askFirst: Set<Int> = []) -> RuleCheck {
         let picked = picked.filter(held.indices.contains)
         /// Whether every held fact is met by `paired`, the site's own, or the person's pick.
         func accounted(_ paired: Set<Int>, _ picked: Set<Int> = []) -> Bool {
             held.indices.allSatisfy { paired.contains($0) || held[$0].origin == .site || picked.contains($0) }
         }
-        func met(_ excused: Set<Int>) -> Set<Int> { Set(pairs.filter { !$0.namesNoItem && !excused.contains($0.decided) }.compactMap(\.held)) }
+        // The act meets nothing where it's judged not to fit, nor the action taken but by naming it.
+        func met(_ excused: Set<Int>) -> Set<Int> {
+            Set(pairs.filter { pair in
+                if pair.actAway && (pair.held == act?.held || (pair.outcome == .textDiffers && !standsByMeaning(excludes: false, same: pair.same))) { return false }
+                return !pair.namesNoItem && !excused.contains(pair.decided)
+            }.compactMap(\.held)).union(act.map { $0.isHeld ? [$0.held] : [] } ?? [])
+        }
         // A text judged by meaning not to fit what the person picked themself, or offered in those words
         // beside it, on a page with nothing else unaccounted for: listed, not a stop, and it meets
         // nothing on the page.
@@ -660,6 +707,8 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             let fact = decided[pair.decided]
             let within = pair.overTotal == nil && pair.held.map { Rule.check(fact, against: held[$0].value) == .holds } ?? false
             failure = .decided(index: pair.decided, label: fact.label, relation: within ? .equal : fact.relation, paired: pair.held != nil)
+        } else if let act, act.isAnother {
+            failure = .decided(index: act.decided, label: decided[act.decided].label, relation: decided[act.decided].relation, paired: true)
         } else if let unsaid = unsaid.min() {
             failure = .decided(index: unsaid, label: decided[unsaid].label, relation: decided[unsaid].relation, paired: false)
         } else if let group = unpairedLines.first {
@@ -673,7 +722,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
                          underReference: underReference.isEmpty ? nil : underReference, byPick: byPick.isEmpty ? nil : byPick,
                          notOnPage: notOnPage.isEmpty ? nil : notOnPage.sorted(), picked: picked.isEmpty ? nil : picked.sorted(),
                          askFirst: askFirst.isEmpty ? nil : askFirst.sorted(), excused: excused.isEmpty ? nil : excused.sorted(),
-                         onlyPicks: onlyPicks ? true : nil, actUnpaired: alone.contains { decided[$0.decided].source == .act } ? true : nil, failure: failure)
+                         onlyPicks: onlyPicks ? true : nil, actUnpaired: alone.contains { decided[$0.decided].source == .act } ? true : nil, act: act, failure: failure)
     }
 
     /// Whether a held fact contradicts `fact` by code, by its type, and none meets it: a Friday, on a
