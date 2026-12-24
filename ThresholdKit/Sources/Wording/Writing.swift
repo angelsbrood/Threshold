@@ -60,19 +60,6 @@ public struct WordingRequest: Sendable, Equatable {
         return act.isEmpty ? nil : act
     }
 
-    /// Whether the writer gives the title too. Never an approval's: it says what will be done, so
-    /// it's code's, from the site's own words. A finished task's says it in the past tense, which
-    /// the site's words don't, so it's the writer's, but only where the site names an act: with
-    /// none to go by, a writer makes one up ("Booked a seat at …" over a message). What's found, or
-    /// stopped before anything was done, has no act of the site's to name.
-    public var writesTitle: Bool {
-        switch moment {
-        case .approve: false
-        case .done: act != nil
-        case .found, .stopped: true
-        }
-    }
-
     /// Words free to show that aren't facts.
     public var allowed: [String] { [action, reason].compactMap { $0 } }
 
@@ -93,13 +80,12 @@ public struct WordingRequest: Sendable, Equatable {
 public protocol WordingWriter: Sendable {
     /// Nil when it can write; else why not, in a few words.
     func unavailable() async -> String?
-    /// `title`: the title code gives, for the lines to go under; nil where the writer writes it.
-    func write(_ request: WordingRequest, title: String?, locale: Locale) async throws -> Wording
+    /// The lines to go under `title`, which is code's and comes back as it is.
+    func write(_ request: WordingRequest, title: String, locale: Locale) async throws -> Wording
 }
 
-/// The phone's text for one moment, as shown: the writer's when it passes the check, under the
-/// title code gives where the writer doesn't (`WordingRequest.writesTitle`), else the fallback's
-/// "label: value" lines (milestone 9, C1).
+/// The phone's text for one moment, as shown: under a title code gives, the writer's lines when they
+/// pass the check, else the fallback's "label: value" ones (milestone 9, C1).
 public struct Worded: Sendable, Equatable {
     public enum Source: String, Sendable, Codable {
         /// The writer's text, which passed the check.
@@ -121,11 +107,12 @@ public struct Worded: Sendable, Equatable {
 }
 
 public enum PhoneWords {
-    /// `request`'s text: `writer`'s, checked, its lines alone where code gives the title (the
-    /// fallback's: `WordingRequest.writesTitle`); or the fallback (`WordingRequest.fallback`), titled
-    /// `fallbackTitle(site)`, with every fact as "label: value". A text that fails the check never
-    /// comes back as shown.
-    public static func word(_ request: WordingRequest, writer: (any WordingWriter)?, fallbackTitle: (String?) -> String,
+    /// `request`'s text, titled `title(site)`: `writer`'s lines, checked, or the fallback
+    /// (`WordingRequest.fallback`), with every fact as "label: value". A text that fails the check
+    /// never comes back as shown. The title is code's at every moment, since the check reads facts
+    /// and not verbs: a writer's said more than was done ("Returned a table lamp" for a return's
+    /// form sent) or asked what had happened (milestone 9).
+    public static func word(_ request: WordingRequest, writer: (any WordingWriter)?, title: (String?) -> String,
                             locale: Locale = .current, keepRejected: Bool = false) async -> Worded {
         let start = ContinuousClock.now
         func seconds() -> Double {
@@ -133,13 +120,12 @@ public enum PhoneWords {
             return Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
         }
         let facts = request.checked
-        let fallback = request.fallback(title: fallbackTitle)
-        let title = request.writesTitle ? nil : fallback.title
+        let fallback = request.fallback(title: title)
         guard let writer, await writer.unavailable() == nil,
-              var written = try? await writer.write(request, title: title, locale: locale) else {
+              var written = try? await writer.write(request, title: fallback.title, locale: locale) else {
             return Worded(wording: fallback, source: .noWriter, problems: [], rejected: nil, seconds: seconds())
         }
-        if let title { written.title = title }
+        written.title = fallback.title
         let problems = WordingCheck.problems(written, facts: facts, allowed: request.allowed, others: request.others, locale: locale)
         guard problems.isEmpty else {
             return Worded(wording: fallback, source: .failedCheck, problems: problems, rejected: keepRejected ? written : nil, seconds: seconds())
@@ -160,7 +146,7 @@ public struct ScriptedWording: WordingWriter {
 
     public func unavailable() async -> String? { nil }
 
-    public func write(_ request: WordingRequest, title: String?, locale: Locale) async throws -> Wording {
+    public func write(_ request: WordingRequest, title: String, locale: Locale) async throws -> Wording {
         guard let wording = make(request) else { throw ScriptedWordingError.none }
         return wording
     }

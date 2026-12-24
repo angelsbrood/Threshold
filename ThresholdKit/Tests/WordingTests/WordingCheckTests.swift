@@ -177,12 +177,9 @@ struct WordingCheckTests {
 
     @Test("A text that fails the check is never shown: the fallback's label and value lines are, the site in its title")
     func fallback() async {
-        // A finished card's, whose title is the writer's where the site names its act.
-        var request = Self.request
-        request.moment = .done
-        request.action = "Place bid"
-        let failing = ScriptedWording { _ in Wording(title: "Bid up to $65.00 on lot 14 at Quillmoor Auctions?", lines: Self.good.lines) }
-        let worded = await PhoneWords.word(request, writer: failing, fallbackTitle: Self.title, locale: Self.locale)
+        let request = Self.request
+        let failing = ScriptedWording { _ in Wording(title: "", lines: ["Lot 14", "A maximum bid of $65.00"] + Self.good.lines) }
+        let worded = await PhoneWords.word(request, writer: failing, title: Self.title, locale: Self.locale)
         #expect(worded.source == .failedCheck)
         #expect(worded.wording == Wording(title: "Approve this at Quillmoor Auctions?", lines: [
             "Lot: 14", "Item: Walnut writing desk", "Maximum bid: $60.00",
@@ -192,44 +189,45 @@ struct WordingCheckTests {
         // The fallback holds the plan's rule itself: every fact once, the site's name too.
         #expect(Self.problems(worded.wording).isEmpty)
 
-        let passing = ScriptedWording { _ in Self.good }
-        let shown = await PhoneWords.word(request, writer: passing, fallbackTitle: Self.title, locale: Self.locale)
-        #expect(shown.source == .written && shown.wording == Self.good)
+        let lines = ["Lot 14", "A maximum bid of $60.00"] + Self.good.lines
+        let passing = ScriptedWording { _ in Wording(title: "", lines: lines) }
+        let shown = await PhoneWords.word(request, writer: passing, title: Self.title, locale: Self.locale)
+        #expect(shown.source == .written && shown.wording == Wording(title: "Approve this at Quillmoor Auctions?", lines: lines))
 
-        let none = await PhoneWords.word(request, writer: nil, fallbackTitle: Self.title, locale: Self.locale)
+        let none = await PhoneWords.word(request, writer: nil, title: Self.title, locale: Self.locale)
         #expect(none.source == .noWriter && none.wording.lines.count == 4)
         let broken = ScriptedWording { _ in nil }
-        #expect(await PhoneWords.word(request, writer: broken, fallbackTitle: Self.title, locale: Self.locale).source == .noWriter)
+        #expect(await PhoneWords.word(request, writer: broken, title: Self.title, locale: Self.locale).source == .noWriter)
 
         // A fact that shows the site already: the title names none, and the fact keeps its line.
         let named = WordingRequest(moment: .approve, site: "Quillmoor Auctions", facts: [Self.rendering.words("Seller", "Quillmoor Auctions", kind: .party)])
         #expect(named.fallback(title: Self.title) == Wording(title: "Approve this?", lines: ["Seller: Quillmoor Auctions"]))
     }
 
-    @Test("An approval's title is code's, and a finished card's where the site names no act; the writer's lines stay")
-    func titlesByCode() async {
+    @Test("Every title is code's, whatever the writer gives; the writer's lines stay", arguments: WordingRequest.Moment.allCases)
+    func titlesByCode(moment: WordingRequest.Moment) async {
         let lines = ["Lot 14", "Walnut writing desk", "A maximum bid of $60.00", "Bidding closes Friday, December 18 at 6:00 PM."]
         // The act a writer made up, as Apple's model did over a message (seen on the Simulator,
         // 2026-12-23): the check finds nothing wrong with it.
         let made = Wording(title: "Book a seat at Quillmoor Auctions?", lines: lines)
         #expect(Self.problems(made).isEmpty)
-        func shown(_ moment: WordingRequest.Moment, action: String?) async -> Worded {
+        for action in [nil, "", " \n", "Place bid"] {
             let request = WordingRequest(moment: moment, site: "Quillmoor Auctions", action: action, facts: Self.bid)
-            return await PhoneWords.word(request, writer: ScriptedWording { _ in made }, fallbackTitle: Self.title, locale: Self.locale)
+            let worded = await PhoneWords.word(request, writer: ScriptedWording { _ in made }, title: Self.title, locale: Self.locale)
+            #expect(worded.wording == Wording(title: "Approve this at Quillmoor Auctions?", lines: lines), "“\(action ?? "none")”")
+            #expect(worded.source == .written)
         }
-        for moment in [WordingRequest.Moment.approve, .done] {
-            for action in [nil, "", " \n"] {
-                let worded = await shown(moment, action: action)
-                #expect(worded.wording == Wording(title: "Approve this at Quillmoor Auctions?", lines: lines), "\(moment), “\(action ?? "none")”")
-                #expect(worded.source == .written)
-            }
-        }
-        #expect(await shown(.approve, action: "Place bid").wording.title == "Approve this at Quillmoor Auctions?", "code's, whatever the site names")
-        #expect(await shown(.done, action: "Place bid").wording == made, "the control: with an act to go by, the title is the writer's")
-        // Neither has an act of the site's: their titles say what was looked up, or that it stopped.
-        for moment in [WordingRequest.Moment.found, .stopped] {
-            #expect(await shown(moment, action: nil).wording == made)
-        }
+    }
+
+    /// The titles the iPhone gives (`PhoneWording.title`, the app's): none may cost a text its lines.
+    @Test("The check takes a title that quotes the site's words for the act", arguments: [
+        ("“Pay now” at Quillmoor Auctions?", "Pay now!"), ("Done: “Pay now” at Quillmoor Auctions", "Pay now!"),
+        ("Done at Quillmoor Auctions", nil), ("Found at Quillmoor Auctions", nil),
+    ] as [(String, String?)])
+    func quotedTitles(title: String, action: String?) {
+        let request = WordingRequest(moment: .done, site: "Quillmoor Auctions", action: action, facts: Self.bid)
+        let lines = ["Lot 14", "Walnut writing desk", "A maximum bid of $60.00", "Bidding closes Friday, December 18 at 6:00 PM."]
+        #expect(Self.problems(Wording(title: title, lines: lines), request).isEmpty)
     }
 
     /// One fact of each of dialect 5's thirteen types, as a commitment keeps them.

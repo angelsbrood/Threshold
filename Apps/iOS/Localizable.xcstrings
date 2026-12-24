@@ -460,16 +460,30 @@
       "comment" : "An answer to the question sheet's note: the task goes on without that note."
     },
     "Done" : {
-      "comment" : "A task's title when it ended with a commitment, where the site names no act or Apple's on-device model's text isn't shown."
+      "comment" : "A task's title when it ended with a commitment, where the site names no act."
     },
     "Done at %@" : {
-      "comment" : "A task's title when it ended with a commitment, where the site names no act or Apple's on-device model's text isn't shown. The variable is the site's name or address."
+      "comment" : "A task's title when it ended with a commitment, where the site names no act. The variable is the site's name or address."
     },
     "Done, but one of Threshold's checks afterwards failed." : {
       "comment" : "A card's line: the site's commitment went through and a check failed."
     },
     "Done." : {
       "comment" : "A task's detail: its end, with no confirmation reference."
+    },
+    "Done: “%@”" : {
+      "comment" : "A task's title when it ended with a commitment, where the lines under it name the site, such as Done: “Place order”. The variable is the site's own words for what was done, such as its button's."
+    },
+    "Done: “%@” at %@" : {
+      "comment" : "A task's title when it ended with a commitment, such as Done: “Place order” at Harbor & Pine. The first variable is the site's own words for what was done, such as its button's; the second its name or address.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Done: “%1$@” at %2$@"
+          }
+        }
+      }
     },
     "Each calendar is off until you turn it on. A task's calendar request shows the same switches." : {
       "comment" : "Under the calendars Threshold may use, in Settings."
@@ -538,10 +552,10 @@
       "comment" : "A site's advisory, in a sentence: the option has flashing lights."
     },
     "Found" : {
-      "comment" : "A task's title when it ended with an answer and Apple's on-device model's text isn't shown."
+      "comment" : "A task's title when it ended with an answer."
     },
     "Found at %@" : {
-      "comment" : "A task's title when it ended with an answer and Apple's on-device model's text isn't shown. The variable is the site's name or address."
+      "comment" : "A task's title when it ended with an answer. The variable is the site's name or address."
     },
     "Found on %@" : {
       "comment" : "A card's block header, read aloud: the site the answer was found on, by its address."
@@ -1178,10 +1192,10 @@
       "comment" : "Settings, Sources: the confirmation before stopping the standing Health grant."
     },
     "Stopped" : {
-      "comment" : "A task's title when it stopped and Apple's on-device model's text isn't shown."
+      "comment" : "A task's title when it stopped."
     },
     "Stopped at %@" : {
-      "comment" : "A task's title when it stopped and Apple's on-device model's text isn't shown. The variable is the site's name or address."
+      "comment" : "A task's title when it stopped. The variable is the site's name or address."
     },
     "Stopped at the last step, before anything was sent." : {
       "comment" : "A card's line: the run stopped where the person would approve, as it was set to."

@@ -3,11 +3,10 @@ import Foundation
 import Observation
 import Wording
 
-/// The phone's words about a task (milestone 9, C1 and C2): a title and one to four lines,
-/// written on this iPhone by Apple's on-device model from the facts the ask or the card already
-/// carries, and checked by code (every fact shown once, nothing invented); a text that fails is
-/// never shown, the facts' "label: value" lines are. An ask's title is the app's
-/// own, and so is a finished card's where the site names no act (`WordingRequest.writesTitle`). No model text crosses the link. A text is
+/// The phone's words about a task (milestone 9, C1 and C2): a title, the app's own, and one to four
+/// lines, written on this iPhone by Apple's on-device model from the facts the ask or the card
+/// already carries, and checked by code (every fact shown once, nothing invented); a text that fails
+/// is never shown, the facts' "label: value" lines are. No model text crosses the link. A text is
 /// started as soon as its facts arrive, so it's usually ready when its sheet opens. A sheet waits
 /// for it up to `grace`, then shows the fallback, which is always right: the words appear once
 /// and never change under the person's eyes.
@@ -54,7 +53,7 @@ final class PhoneWording {
         // it scrolls away and its `.task` is cancelled.
         let writer = writer
         let title: @Sendable (String?) -> String = { Self.title(request, site: $0) }
-        let written = await Task { await PhoneWords.word(request, writer: writer, fallbackTitle: title) }.value
+        let written = await Task { await PhoneWords.word(request, writer: writer, title: title) }.value
         grace.cancel()
         // Past its grace the fallback is on screen already, and it stays.
         guard !pastGrace.contains(key) else { return }
@@ -62,8 +61,9 @@ final class PhoneWording {
     }
 
     /// The title the app gives, in words that name no kind of task, and `site` where the request
-    /// holds it apart from the facts, so it's never a bare line (milestone 9, C2). An approval's
-    /// says what the site's own words say approving does, where the site has any.
+    /// holds it apart from the facts, so it's never a bare line (milestone 9, C2). An approval's and
+    /// a finished card's quote the site's own words for the act, where it has any: whose words they
+    /// are shows, and none of them say more was done than the site's button did.
     nonisolated static func title(_ request: WordingRequest, site: String?) -> String {
         switch (request.moment, request.act, site) {
         case (.approve, let act?, let site?):
@@ -74,18 +74,22 @@ final class PhoneWording {
             String(localized: "Approve this at \(site)?", comment: "The release sheet's title where the site names no act. The variable is the site's name or address.")
         case (.approve, nil, nil):
             String(localized: "Approve this?", comment: "The release sheet's title where the site names no act.")
-        case (.done, _, let site?):
-            String(localized: "Done at \(site)", comment: "A task's title when it ended with a commitment, where the site names no act or Apple's on-device model's text isn't shown. The variable is the site's name or address.")
-        case (.done, _, nil):
-            String(localized: "Done", comment: "A task's title when it ended with a commitment, where the site names no act or Apple's on-device model's text isn't shown.")
+        case (.done, let act?, let site?):
+            String(localized: "Done: “\(act)” at \(site)", comment: "A task's title when it ended with a commitment, such as Done: “Place order” at Harbor & Pine. The first variable is the site's own words for what was done, such as its button's; the second its name or address.")
+        case (.done, let act?, nil):
+            String(localized: "Done: “\(act)”", comment: "A task's title when it ended with a commitment, where the lines under it name the site, such as Done: “Place order”. The variable is the site's own words for what was done, such as its button's.")
+        case (.done, nil, let site?):
+            String(localized: "Done at \(site)", comment: "A task's title when it ended with a commitment, where the site names no act. The variable is the site's name or address.")
+        case (.done, nil, nil):
+            String(localized: "Done", comment: "A task's title when it ended with a commitment, where the site names no act.")
         case (.found, _, let site?):
-            String(localized: "Found at \(site)", comment: "A task's title when it ended with an answer and Apple's on-device model's text isn't shown. The variable is the site's name or address.")
+            String(localized: "Found at \(site)", comment: "A task's title when it ended with an answer. The variable is the site's name or address.")
         case (.found, _, nil):
-            String(localized: "Found", comment: "A task's title when it ended with an answer and Apple's on-device model's text isn't shown.")
+            String(localized: "Found", comment: "A task's title when it ended with an answer.")
         case (.stopped, _, let site?):
-            String(localized: "Stopped at \(site)", comment: "A task's title when it stopped and Apple's on-device model's text isn't shown. The variable is the site's name or address.")
+            String(localized: "Stopped at \(site)", comment: "A task's title when it stopped. The variable is the site's name or address.")
         case (.stopped, _, nil):
-            String(localized: "Stopped", comment: "A task's title when it stopped and Apple's on-device model's text isn't shown.")
+            String(localized: "Stopped", comment: "A task's title when it stopped.")
         }
     }
 

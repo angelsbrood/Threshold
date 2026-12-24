@@ -19,8 +19,7 @@ extension PhoneCommand {
                 as the approval sheet would, through FoundationModels on this Mac. Each text is checked by code \
                 (every fact shown once, in order, nothing invented); a failing one is replaced by the facts' \
                 "label: value" lines. --facts adds commitments written as facts (a JSON list of lists), such as the \
-                probe's bid. Prints counts, seconds and the checks' problems by kind, never a text or a value; --titles \
-                writes each title beside the site's own act to a file, to be read by eye.
+                probe's bid. Prints counts, seconds and the checks' problems by kind, never a text or a value.
                 """
         )
 
@@ -28,7 +27,6 @@ extension PhoneCommand {
         @Option(help: "The site's name for the --facts commitments, as its record would hold it.") var site: String?
         @Option(help: "Word only the first N commitments (all by default).") var limit: Int?
         @Option(help: "The moment: approve, done, found or stopped.") var moment = "approve"
-        @Option(help: "Write each commitment's title beside the site's own act to this file, as tab-separated lines.") var titles: String?
 
         struct Item {
             var name: String
@@ -60,16 +58,14 @@ extension PhoneCommand {
             // A measure, never a check on what's shown (C2): lines of passing texts that are one
             // fact's value alone, which no one can read ("14", "$60.00"), by the value's type.
             var lines = 0
-            var titled = ["ask\tsite\tact\tshown\ttitle\tnot shown"]
             var alone: [String: Int] = [:]
             for (index, item) in items.enumerated() {
                 let rendering = Rendering(locale: Locale(identifier: "en_US"), timeZone: TimeZone(identifier: "UTC")!, now: item.today)
                 let request = WordingRequest(moment: moment, site: item.site, action: item.action, facts: rendering.shown(item.facts))
-                // The sheet's own title, as the app words it: the site's words for the act, and the site.
-                let act = request.act ?? "Approve this"
-                let worded = await PhoneWords.word(request, writer: writer, fallbackTitle: { $0.map { "\(act) at \($0)?" } ?? "\(act)?" }, locale: rendering.locale, keepRejected: true)
+                // The app's own title, as it words an approval's: the site's words for the act, and the site.
+                let act = request.act.map { "“\($0)”" } ?? "Approve this"
+                let worded = await PhoneWords.word(request, writer: writer, title: { $0.map { "\(act) at \($0)?" } ?? "\(act)?" }, locale: rendering.locale, keepRejected: true)
                 seconds.append(worded.seconds)
-                titled.append([item.name, item.site ?? "", item.action ?? "", worded.source.rawValue, worded.wording.title, worded.rejected?.title ?? ""].joined(separator: "\t"))
                 switch worded.source {
                 case .written:
                     written += 1
@@ -87,7 +83,6 @@ extension PhoneCommand {
                 }
                 if (index + 1) % 25 == 0 { print("[words] \(index + 1) of \(items.count): \(written) passed so far") }
             }
-            if let titles { try titled.joined(separator: "\n").write(toFile: titles, atomically: true, encoding: .utf8) }
             seconds.sort()
             func at(_ q: Double) -> String { seconds.isEmpty ? "-" : String(format: "%.2f", seconds[min(seconds.count - 1, Int(Double(seconds.count) * q))]) }
             print("[words] \(items.count) commitment(s): \(written) passed the check, \(failed) failed it and showed the fallback, \(unwritten) had no text from the model")

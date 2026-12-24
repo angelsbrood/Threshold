@@ -31,14 +31,10 @@ struct ModelWordingTests {
         #expect(ModelWording.slotName(2) == "fact3")
     }
 
-    @Test("Where code gives the title, the model isn't asked for one")
-    func rulesWithNoTitle() {
-        for moment in [WordingRequest.Moment.approve, .done] {
-            let request = WordingRequest(moment: moment, site: "Harbor & Pine", facts: Self.cart)
-            func asked(_ title: Bool) -> String { (ModelWording.rules(title: title) + ModelWording.moment(request, title: title)).lowercased() }
-            #expect(!asked(false).contains("title"))
-            #expect(asked(true).contains("title"), "the control")
-        }
+    @Test("The model isn't asked for a title, which is code's", arguments: WordingRequest.Moment.allCases)
+    func rulesWithNoTitle(moment: WordingRequest.Moment) {
+        let asked = ModelWording.rules + ModelWording.moment(WordingRequest(moment: moment, site: "Harbor & Pine", facts: Self.cart))
+        #expect(asked.contains("a phrase for each fact") && !asked.lowercased().contains("title"))
     }
 
     @Test("Each phrase is a line; past four, the rest join the fourth as sentences, so a capital still starts one")

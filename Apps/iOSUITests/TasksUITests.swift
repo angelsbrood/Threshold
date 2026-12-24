@@ -413,7 +413,7 @@ final class TasksUITests: XCTestCase {
     }
 
     /// A site that names no act gives nothing to say what's done from: the sheet's title and the
-    /// finished card's are the app's own, whatever Apple's model writes for the lines.
+    /// finished card's name the site alone.
     func testWithNoActTheTitleIsTheAppsOwn() {
         var app = launch(.linked, fresh: true, extra: household)
         send("Send a message to Ash that I'm late, checkout", in: app)
@@ -425,6 +425,19 @@ final class TasksUITests: XCTestCase {
         app = launch(.linked, fresh: true, extra: household)
         send("Message Ash that I'm running late", in: app)
         XCTAssert(wait(for: card("running late", in: app), toSay: "Done at talk.threshold.test"))
+    }
+
+    /// A finished card's title is the app's own too: it quotes the site's words for the act, and so
+    /// says no more was done than they do, and names no act for what a task only found out.
+    func testAFinishedCardsTitleQuotesTheSite() {
+        var app = launch(.linked, fresh: true, extra: household, environment: checkout(at: "http://returns.threshold.test", site: "Lantern & Weft Returns", action: "Submit!"))
+        send("Send the desk back, ordered", in: app)
+        XCTAssert(wait(for: card("the desk", in: app), toSay: "Done: “Submit” at Lantern & Weft Returns"))
+        app.terminate()
+
+        app = launch(.linked, fresh: true, extra: household)
+        send("Check the bill: find out the direct debit day", in: app)
+        XCTAssert(wait(for: card("Check the bi", in: app), toSay: "Found at brook-help.threshold.test"))
     }
 
     /// What the person approved and sent isn't done until the site's record says so: a task that then
