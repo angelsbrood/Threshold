@@ -15,6 +15,9 @@ import Testing
 struct LongListTests {
     static let others = LinkWire.ChoiceAsk.others
 
+    /// Parts asked round and round fail here, instead of never ending.
+    struct AskedForever: Error {}
+
     /// Answers each part in turn, and keeps what each showed.
     final class Parts: Chooser {
         var answers: [ChoiceOption.ID?]
@@ -26,6 +29,7 @@ struct LongListTests {
         func choose(_ options: [ChoiceOption], task: String) async throws -> ChoiceOption.ID? { try await choose(options, more: 0, task: task, question: nil) }
         func choose(_ options: [ChoiceOption], more: Int, task: String, question: String?) async throws -> ChoiceOption.ID? {
             asked.append((options.map(\.id), more, question))
+            guard asked.count <= 20 else { throw AskedForever() }
             dropped = options.count { held.contains($0.id) }
             guard dropped < options.count else { return nil }
             return answers.isEmpty ? nil : answers.removeFirst()
