@@ -1138,6 +1138,9 @@
     "Shows the note that points to this answer." : {
       "comment" : "The hint on a note's mark on the choice sheet."
     },
+    "Sign in to %@?" : {
+      "comment" : "The sign-in sheet's title. The variable is the site's address."
+    },
     "Signed in to %@ with Face ID." : {
       "comment" : "A task's detail: Threshold signed in to the site. The variable is the site's name."
     },

@@ -307,9 +307,9 @@ final class TasksUITests: XCTestCase {
 
     /// A checkout given at launch, with a name the site gives itself, an act and no fields; its
     /// facts, or none.
-    private func checkout(at url: String, site: String?, action: String?, facts: String = #"{"label":"Lot","origin":"chosen","text":"Walnut writing desk"}"#) -> [String: String] {
+    private func checkout(at url: String, site: String?, action: String?, fields: String = "[]", facts: String = #"{"label":"Lot","origin":"chosen","text":"Walnut writing desk"}"#) -> [String: String] {
         let named = [("site", site), ("action", action)].compactMap { key, words in words.map { "\"\(key)\":\"\($0)\"," } }.joined()
-        return ["THRESHOLD_FIXTURE_CHECKOUT": #"{"url":"\#(url)","fields":[],"commitment":{\#(named)"facts":[\#(facts)]}}"#]
+        return ["THRESHOLD_FIXTURE_CHECKOUT": #"{"url":"\#(url)","fields":\#(fields),"commitment":{\#(named)"facts":[\#(facts)]}}"#]
     }
 
     /// A no this iPhone gave by itself is never the person's, and says what's true of it: a journal
@@ -425,6 +425,22 @@ final class TasksUITests: XCTestCase {
         app = launch(.linked, fresh: true, extra: household)
         send("Message Ash that I'm running late", in: app)
         XCTAssert(wait(for: card("running late", in: app), toSay: "Done at talk.threshold.test"))
+    }
+
+    /// A sign-in's sheet says it's one, and to which address, which it doesn't repeat; never by the
+    /// name a site gives itself, which the person can't check.
+    func testASignInsTitleSaysSo() {
+        for site in [nil, "Ferrowyn Clinic"] {
+            let app = launch(.linked, fresh: true, extra: household, environment: checkout(at: "http://ferrowyn.threshold.test", site: site, action: nil,
+                                                                                            fields: #"["username","current-password"]"#))
+            send("Sign in to the clinic, checkout", in: app)
+            let title = app.descendants(matching: .any)["release.title"].firstMatch
+            XCTAssert(title.waitForExistence(timeout: 8))
+            XCTAssertEqual(title.label, "Sign in to ferrowyn.threshold.test?")
+            XCTAssert(app.descendants(matching: .any)["release.signIn.as"].firstMatch.waitForExistence(timeout: 5), "the rest of the sheet")
+            XCTAssertFalse(app.descendants(matching: .any)["release.site"].exists, "the address once")
+            app.terminate()
+        }
     }
 
     /// Where the site names its act, the sheet's title says it in the site's own words, by code,

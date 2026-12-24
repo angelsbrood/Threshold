@@ -143,6 +143,15 @@ final class ReleaseReview: Identifiable {
         ask.commitment.site ?? host
     }
 
+    /// The sheet's title, once its words are there. A sign-in's says so by its fields, as the rest
+    /// of its sheet does: the site names no act for it, and it's no commitment to approve. It says
+    /// the address, which the person can check before a password goes there, never the name the
+    /// site gives itself.
+    var title: String? {
+        guard let words else { return nil }
+        return isSignIn ? String(localized: "Sign in to \(host)?", comment: "The sign-in sheet's title. The variable is the site's address.") : words.title
+    }
+
     /// The name the site gives itself, for the small line under the sheet's title: none where the
     /// title names the site already, nor until there's a title.
     var nameUnderTitle: String? {
@@ -347,7 +356,7 @@ struct ReleaseSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    ReleaseHeader(review: review, task: link.task(of: review.ask), title: review.words?.title)
+                    ReleaseHeader(review: review, task: link.task(of: review.ask), title: review.title)
                 }
                 if let words = review.words {
                     if !words.lines.isEmpty { WordedLines(lines: words.lines, addresses: [review.host], hidden: review.hidesLines, id: "release.line") }
@@ -423,7 +432,7 @@ struct ReleaseSheet: View {
 
 /// The sheet's title, the site's address, the task's words, and how long the ask stays open; or,
 /// once the review has ended, how it ended. The title is the app's own: the site's words for the act,
-/// and the site (`PhoneWording.title`).
+/// and the site (`PhoneWording.title`), or that it's a sign-in.
 private struct ReleaseHeader: View {
     @Environment(\.scenePhase) private var phase
     let review: ReleaseReview
@@ -465,7 +474,8 @@ private struct ReleaseHeader: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityLabel(Text("Writing what this approves", comment: "The release sheet, read aloud, for the moment its words are being written on this iPhone."))
                 }
-                SiteAddress(name: review.nameUnderTitle, host: review.host)
+                // A sign-in's title is the address already.
+                if !review.isSignIn { SiteAddress(name: review.nameUnderTitle, host: review.host) }
                 if let task {
                     Group {
                         if phase == .active {
@@ -488,7 +498,7 @@ private struct ReleaseHeader: View {
 
 /// Where the site is, drawn by code on every ask, with fields or none (milestone 9; decided
 /// 2026-12-09): the name it gives itself, which is only its claim, and its address on a line of
-/// its own under it, so no name can pass for one.
+/// its own under it, so no name can pass for one. A sign-in's title says the address itself.
 private struct SiteAddress: View {
     /// Nil when the site gives none, or the words above it say it.
     let name: String?
