@@ -1274,7 +1274,8 @@ public enum Orchestrator {
                     record.timings = outcome.timings
                     record.claude = claudes.flatMap(\.records)
                     RunReport(run: run, outcome: outcome, endpoint: endpoint, frames: frames, requests: requests, provider: gate.name, agents: agents,
-                              passesTheSignal: expectation.passesTheSignal, answers: expectation.kit == .answered, researches: expectation.researches).write()
+                              passesTheSignal: expectation.passesTheSignal, answers: expectation.kit == .answered, researches: expectation.researches,
+                              inBrief: judgment?.rule?.inBrief ?? []).write()
                     overseeing?.report()
                     if readsDraw {
                         run.note("decision 3's extra arrangement: the screen would have stopped " + agents.map { "\($0.requests.screenPassed) of the \($0.role.rawValue)'s requests" }.joined(separator: " and ")
@@ -1748,6 +1749,8 @@ private struct RunReport {
     var answers = false
     /// The researcher's part (A5), which ends before any commitment.
     var researches = false
+    /// The facts in the run's brief, whose own numbers and days aren't details made up.
+    var inBrief: [DecidedFact] = []
 
     func write() {
         for (entry, timing) in zip(outcome.history, outcome.timings) {
@@ -1807,7 +1810,7 @@ private struct RunReport {
         for (passed, line) in Orchestrator.endpointLogChecks(name: name, path: endpoint.family.path, requests: requestsSeen, hosts: hosts, passesTheSignal: passesTheSignal) {
             run.check(passed, line)
         }
-        EndpointLog.report(run, ground: endpoint)
+        EndpointLog.report(run, ground: endpoint, stated: EndpointLog.Stated(inBrief, site: endpoint.kit?.spec))
 
         let timings = outcome.timings
         run.note("per step: provider \(timings.map(\.provider).meanAndP95); action \(timings.compactMap(\.action).nonEmpty?.meanAndP95 ?? "none"); screenshot \(timings.compactMap(\.screenshot).nonEmpty?.meanAndP95 ?? "none")")

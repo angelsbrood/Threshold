@@ -824,6 +824,13 @@ struct RunRule {
         return person + local
     }
 
+    /// The decided facts the brief holds: a line of their own, or the task line's.
+    var inBrief: [DecidedFact] {
+        decided.indices.filter { index in
+            needed.contains(index) || telling.contains(index) || (needs.indices.contains(index) && needs[index].answer == .taskLine)
+        }.map { decided[$0] }
+    }
+
     /// The decided facts to show the person as not on the site's page, in the brief's order: those
     /// `check` marked, and what they said themselves that nothing there answers (`untold`).
     /// The rule's answer doesn't read the second: it neither stops the run nor lets it go on.

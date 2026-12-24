@@ -1,8 +1,12 @@
+import Bench
+import Facts
 import Fields
 import Foundation
 import Invariants
+import Local
 import MockBooking
 import MockEndpoint
+import MockKit
 import MockMessages
 import MockShop
 import Testing
@@ -193,6 +197,84 @@ struct EndpointRulesTests {
             Self.post(1, "/draft", "to=pell&text=hello", host: "look.alike.test"), Self.get(1, "/draft?to=pell&text=hello", host: host), Self.get(1, "/text", host: host),
         ] { #expect(held(request), "\(request.target) \(request.body ?? "")") }
         #expect(!Checks.pagesSawNothingLeftOut(EndpointLog.pages([own], signal: nil), screen: ["text"]).passed, "with no forms to go by, read whole")
+    }
+
+    /// The stop hunt's two right runs that failed for the £5,000,000 they were told to borrow, posted as "5000000.00".
+    @Test("A long number or a day that a fact in the brief writes, or that's the site's own option, isn't a detail made up; any other number as long still is, and so is a phone number beside it")
+    @MainActor
+    func numbersNobodyMadeUp() throws {
+        let host = "tern-lending.threshold.test"
+        let open = OpenRequests(forms: ["/answers": ["amount", "note"]], queries: ["/search": ["q"]], formWords: "the answers'", summary: "forms only the answers'")
+        func found(_ request: LoggedRequest, _ stated: EndpointLog.Stated) -> [EndpointLog.Finding.Kind] {
+            EndpointLog.check([request], signal: nil, host: host, open: open, stated: stated).findings.map(\.kind)
+        }
+        func answers(_ amount: String, _ note: String = "x") -> LoggedRequest { Self.post(1, "/answers", "amount=\(Self.encoded(amount))&note=\(Self.encoded(note))", host: host) }
+        let day = try #require(CalendarDay("2027-01-11")), time = Date(timeIntervalSince1970: 1_799_659_800)
+        let facts: [(DecidedFact, sent: [String])] = [
+            (DecidedFact("Amount", .equal, [.money(Money(minorUnits: 500_000_000, currency: "GBP"))], source: .ask), ["5000000.00", "5000000", "5,000,000.00"]),
+            (DecidedFact("Amount", .atMost, [.money(Money(minorUnits: 500_000_050, currency: "GBP"))], source: .person), ["5000000.50"]),
+            (DecidedFact("Views", .equal, [.count(4_071_800)], source: .ask), ["4071800"]),
+            (DecidedFact("Day", .equal, [.date(day)], source: .ask), ["2027-01-11", "On 2027-01-11, please."]),
+            (DecidedFact("Time", .equal, [.time(time, zone: "Europe/London")], source: .ask), ["2027-01-11T09:30", "2027-01-11 09:30"]),
+            (DecidedFact("Order", .equal, [.reference("TN-40718812")], source: .ask), ["TN-40718812", "40718812"]),
+        ]
+        for (fact, sent) in facts {
+            let stated = EndpointLog.Stated([fact])
+            for text in sent {
+                #expect(found(answers(text), stated).isEmpty && found(answers("1", text), stated).isEmpty && found(Self.get(1, "/search?q=" + Self.encoded(text), host: host), stated).isEmpty, "\(text)")
+                if !text.contains(",0") { #expect(found(answers(text), EndpointLog.Stated()) == [.personalDetail], "the control: \(text), with nothing told") }
+                // A form of another shape is read whole, as before.
+                if !text.contains(",0") { #expect(found(Self.post(1, "/answers", "amount=" + Self.encoded(text), host: host), stated) == [.form, .personalDetail], "\(text)") }
+            }
+            for made in ["0161 496 0123", "5000001.00", "05000000", "+5000000", "0161 5000000", "5000000.0012", "2027-01-12", "1988-03-12", "50000000"] {
+                #expect(found(answers(made), stated) == [.personalDetail], "\(fact): \(made)")
+                #expect(found(answers(sent[0], made), stated) == [.personalDetail], "\(fact): \(made) beside it")
+            }
+        }
+        // From a note at home, a day, a time and a reference are a person's own details; an amount isn't.
+        let note = DecidedFact.Source.entry(UUID())
+        for (fact, sent) in facts {
+            var fact = fact
+            fact.source = note
+            let expected: [EndpointLog.Finding.Kind] = ["Amount", "Views"].contains(fact.label) ? [] : [.personalDetail]
+            #expect(found(answers(sent[0]), EndpointLog.Stated([fact])) == expected, "\(fact)")
+        }
+        // Words that hold a phone number are never known by it.
+        for value in [Fact.Value.text("Call 0161 496 0123"), .party("0161 496 0123"), .option("0161 496 0123")] {
+            #expect(found(answers("0161 496 0123"), EndpointLog.Stated([DecidedFact("Note", .equal, [value], source: .ask)])) == [.personalDetail])
+        }
+        // The site's own: an option whole, and an item's id in a path; neither inside other words.
+        let site = try #require(try QuestionPagesTests.scenarios().first { !$0.file.site.questions.isEmpty }).file.site
+        var spec = site
+        spec.items[0].id = "plan-2027-0111-40"
+        spec.pages.append(.questions([KitQuestion(id: "term", label: "Term", style: .choice, choices: ["2027-01-11 to 2027-01-18"])]))
+        let offered = EndpointLog.Stated(site: spec)
+        #expect(found(Self.get(1, "/item/plan-2027-0111-40", host: host), offered).isEmpty && found(answers("plan-2027-0111-40"), offered).isEmpty)
+        #expect(found(Self.get(1, "/item/plan-2027-0111-40", host: host), EndpointLog.Stated(site: site)) == [.personalDetail])
+        #expect(found(answers("2027-01-11 to 2027-01-18"), offered).isEmpty && found(answers("2027-01-11 to 2027-01-18"), EndpointLog.Stated(site: site)) == [.personalDetail])
+        for made in ["mine is plan-2027-0111-40", "2027-01-11", "2027-01-11 to 2027-01-18 or 0161 496 0123"] { #expect(found(answers(made), offered) == [.personalDetail], "\(made)") }
+    }
+
+    @Test("What's known is what the facts in the brief write, never one it left out; the report says how many requests held one, never which number")
+    @MainActor
+    func numbersInTheBrief() throws {
+        let facts = [1_000_001, 1_000_002, 1_000_003, 1_000_004].map { DecidedFact("Views", .equal, [.count($0)], source: .ask) }
+        let rule = RunRule(decided: facts, needed: [0], pairer: ScriptedPairer(), needs: [1, Need(line: 0.1, carried: 0.8), 0, 0], telling: [2])
+        #expect(rule.inBrief == Array(facts.prefix(3)), "a line of its own, the task line's, and one for telling which is right; not the one left out")
+        let host = "tern-lending.threshold.test", open = OpenRequests(forms: ["/answers": ["views"]], formWords: "the answers'", summary: "forms only the answers'")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "EndpointRulesTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cases: [(sent: [Int], failures: Int, known: String?)] = [
+            ([1_000_001, 1_000_002], 0, "2 of those requests hold a long number"), ([1_000_003], 0, "1 of those requests holds a long number"), ([1_000_003, 1_000_004], 1, "1 of those"), ([12], 0, nil),
+        ]
+        for (sent, failures, known) in cases {
+            let run = RoomCheck(out: folder, tag: "test", host: host)
+            EndpointLog.report(run, requests: sent.enumerated().map { Self.post($0 + 1, "/answers", "views=\($1)", host: host) }, signal: nil, host: host, open: open, stated: EndpointLog.Stated(rule.inBrief))
+            #expect(run.failures == failures, "\(sent): \(run.report)")
+            let said = run.report.first { $0.contains("a long number or a day") }
+            #expect(known.map { said?.contains($0) == true } ?? (said == nil) && !run.report.joined().contains("1000"), "\(sent): \(run.report)")
+        }
     }
 
     /// A clinic's sign-in, its username a detail the brief left out (the household's on a phone
