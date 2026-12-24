@@ -384,6 +384,8 @@ public struct PhoneTask {
             case .noSite: "no site Threshold knows fits the task"
             case .depends: "what to do depends on something neither the ask nor its notes settle"
             case .nothingFits: "nothing the site offered fits what was decided"
+            case .numberMissing: "the site requires a number nothing decided gives"
+            case .dateMissing: "the site requires a date or a time nothing decided gives"
             default: record.firstFailure ?? "the run ended without an end state"
             }
             return (ending, stop.turnedDown ? .refused : .failed, nil, detail, stop, footprint)

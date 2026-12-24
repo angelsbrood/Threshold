@@ -341,6 +341,11 @@ final class Fixture {
             footprint.stop = Footprint.Stop(label: "Day", relation: .noneOf)
             await run.update(footprint: footprint)
             await run.update(.failed, detail: "the rule stopped at the signal: Day, none of", reason: .judged)
+        } else if text.contains("how many") || text.contains("what day") {
+            // Stopped on a page that requires a number or a date nothing decided gives (the planner,
+            // 2026-12-23).
+            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: [], checksPassed: false))
+            await run.update(.refused, detail: "the site requires what nothing decided gives", reason: text.contains("how many") ? .numberMissing : .dateMissing)
         } else if text.contains("couldn't confirm") {
             // Stopped on a decided fact the Mac had no way to confirm (the planner, 2026-12-23).
             var footprint = Self.footprint(Self.brief(for: text), draw: drawn, releases: [], checksPassed: false)

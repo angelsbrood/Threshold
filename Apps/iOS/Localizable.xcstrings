@@ -1248,6 +1248,12 @@
     "The sign-in your Mac asked for doesn't match one on this iPhone, so nothing was sent." : {
       "comment" : "A card's line: this iPhone answered the ask no by itself: it has no such sign-in, or one for another site or without a detail asked for; the person declined nothing."
     },
+    "The site needs a date or time your Mac couldn't find in your request, so your Mac stopped the task there. Ask again and include it." : {
+      "comment" : "A card's line: a page of the site requires a date or a time, and the Mac found none in what the person asked for."
+    },
+    "The site needs a number your Mac couldn't find in your request, so your Mac stopped the task there. Ask again and include it." : {
+      "comment" : "A card's line: a page of the site requires a number, and the Mac found none in what the person asked for."
+    },
     "The site notes %@ for this one. Your headache journal on this iPhone noted bright or flashing light before ^[%lld migraine](inflect: true)." : {
       "comment" : "Why an option is marked Journal, for light. The first variable is the site's advisories; the second is a count.",
       "localizations" : {

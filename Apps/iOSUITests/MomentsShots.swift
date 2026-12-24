@@ -265,6 +265,20 @@ final class MomentsShots: XCTestCase {
         shoot("38-card-unconfirmed", app)
     }
 
+    /// A card stopped because the site requires a number, or a date or time, says which, asks for it
+    /// again and never blames the agent (the planner, 2026-12-23).
+    func test39CardMissing() {
+        let app = launch(.linked, extra: household)
+        send("Report the bats I saw, not saying how many", in: app)
+        let bats = card("bats", in: app)
+        XCTAssert(wait(until: bats.label.contains("The site needs a number") && bats.label.contains("Ask again and include it")), bats.label)
+        XCTAssert(bats.label.contains("Stopped") && !bats.label.contains("the agent"), bats.label)
+        send("Book a haircut, not saying what day", in: app)
+        let haircut = card("haircut", in: app)
+        XCTAssert(wait(until: haircut.label.contains("The site needs a date or time")), haircut.label)
+        shoot("39-card-missing", app)
+    }
+
     /// A running task's Cancel asks first.
     func test33CardCancel() {
         let app = launch(.linked, extra: household)

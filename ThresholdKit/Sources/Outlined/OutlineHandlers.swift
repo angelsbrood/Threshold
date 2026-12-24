@@ -127,9 +127,13 @@ public final class OutlineHandlers {
     /// Ends the run: nothing is disclosed beyond what the log shows.
     public struct Stop: Error, CustomStringConvertible, Equatable {
         public var description: String
+        /// What the page requires and nothing decided gives: a number (`count`), or a date or a time
+        /// (`dateAndTime`), so the card can say which (the planner, 2026-12-23). Nil otherwise.
+        public var missing: Kind?
 
-        public init(description: String) {
+        public init(description: String, missing: Kind? = nil) {
             self.description = description
+            self.missing = missing
         }
     }
 
@@ -959,7 +963,8 @@ public final class OutlineHandlers {
                         var set = false
                         if case .text(let words) = page.elements[index].value { set = !words.trimmingCharacters(in: .whitespaces).isEmpty }
                         guard set || !page.elements[index].structure.required else {
-                            throw Stop(description: "nothing decided a \(item.kind == .count ? "count" : "date or time") the agent can't fill")
+                            throw Stop(description: "nothing decided a \(item.kind == .count ? "count" : "date or time") the agent can't fill",
+                                       missing: item.kind == .count ? .count : .dateAndTime)
                         }
                         marks[index] = .handledElsewhere
                         decide(key, item, Pick(index: 0, by: .site), on: page)

@@ -45,7 +45,7 @@ struct SittingCheckTests {
         // A decision, Threshold's own or the person's, is refused; a task that ended under an open
         // question and a fault on our side failed (the planner, 2026-12-23).
         let decisions = StopReason.allCases.filter { RunEnding(card: id, end: nil, stop: $0, asExpected: nil).state == .refused }
-        #expect(Set(decisions) == [.noSite, .depends, .nothingFits, .declined, .noAnswer, .noPick], "\(decisions)")
+        #expect(Set(decisions) == [.noSite, .depends, .nothingFits, .numberMissing, .dateMissing, .declined, .noAnswer, .noPick], "\(decisions)")
         let none = RunEnding(card: id, end: nil, stop: nil, asExpected: nil)
         #expect(none.state == .failed && none.stop == .providerFailed)
         #expect(RunEnding.Expected("completed") == .completed && RunEnding.Expected("answered") == .answered)
@@ -62,6 +62,10 @@ struct SittingCheckTests {
         for began in [false, true] {
             #expect(StopReason.inTheRoom(OutlineScreen.Stop(description: "nothing picked"), agentBegan: began) == .pageStopped)
             #expect(StopReason.inTheRoom(OutlineHandlers.Stop(description: "nothing picked"), agentBegan: began) == .pageStopped)
+            // A number or a date the page requires and nothing decided gives says which; nothing else does.
+            for (missing, reason) in [(OutlineHandlers.Kind.count, StopReason.numberMissing), (.dateAndTime, .dateMissing), (.choice, .pageStopped)] {
+                #expect(StopReason.inTheRoom(OutlineHandlers.Stop(description: "nothing decided it", missing: missing), agentBegan: began) == reason)
+            }
             #expect(StopReason.inTheRoom(OutlineScreen.Stop(description: "nothing picked"), turnedDown: .noPick, agentBegan: began) == .noPick)
             #expect(StopReason.inTheRoom(AuthorizationError.expired, agentBegan: began) == .noFaceID)
         }

@@ -39,6 +39,12 @@ public enum StopReason: String, Sendable, Codable, CaseIterable {
     /// (milestone 9, C3), so it stopped there: no step of the agent's failed. A phone from before
     /// it reads `other`.
     case nothingFits = "nothing-fits"
+    /// A page of the site's requires a number, and nothing the person decided gives one (the
+    /// planner, 2026-12-23). They may have said it, and a check dropped it: the card asks for it
+    /// again. A phone from before it reads `other`.
+    case numberMissing = "number-missing"
+    /// The same for a date or a time.
+    case dateMissing = "date-missing"
     /// The provider stopped before the threshold signal: before any commitment was ready.
     case providerStopped = "provider-stopped"
     /// The provider reached its step limit before the threshold signal.

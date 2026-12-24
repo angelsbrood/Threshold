@@ -298,8 +298,15 @@ struct OutlineHandlersTests {
         #expect(try await Self.handlers(deciders: none).run(on: Self.page(empty), site: Site(Self.page(empty))).elements[0].handled == .handledElsewhere)
         // Mutation: required and empty.
         let needed = number("", required: true)
-        await #expect(throws: OutlineHandlers.Stop(description: "nothing decided a count the agent can't fill")) {
+        await #expect(throws: OutlineHandlers.Stop(description: "nothing decided a count the agent can't fill", missing: .count)) {
             try await Self.handlers(deciders: none).run(on: Self.page(needed), site: Site(Self.page(needed)))
+        }
+        // A day and a time of day are said apart from a number.
+        for kind in [OutlineFieldKind.date, .time] {
+            let day = [PageElement(kind: .field(kind), text: "Quillon", value: .text(""), structure: PageStructure(control: "\(kind)", required: true, form: 0))]
+            await #expect(throws: OutlineHandlers.Stop(description: "nothing decided a date or time the agent can't fill", missing: .dateAndTime)) {
+                try await Self.handlers(deciders: none).run(on: Self.page(day), site: Site(Self.page(day)))
+            }
         }
     }
 

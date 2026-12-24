@@ -183,7 +183,7 @@ struct OfferedHandlersTests {
 
         // Mutations: nothing decided it; a bounded count nobody picks.
         let none = try T.handlers(deciders: .init(value: { _, _, _ in nil }))
-        await #expect(throws: OutlineHandlers.Stop(description: "nothing decided a count the agent can't fill")) {
+        await #expect(throws: OutlineHandlers.Stop(description: "nothing decided a count the agent can't fill", missing: .count)) {
             try await none.run(on: T.page(form), site: T.Site(T.page(form)))
         }
         let unpicked = try T.handlers(deciders: .init(pick: { _ in nil }, value: { _, _, _ in .choose(["1", "2"]) }))
