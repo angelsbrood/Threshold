@@ -77,8 +77,9 @@ struct RunBrief {
     var bookLines: [BookLine] = []
     /// Of the facts written, how many grounding dropped and how many couldn't be typed: counts.
     var factsDropped = 0
-    /// The facts grounding dropped, by label and type: with any, the rule at the signal can't hold
-    /// (milestone 9, B4; the planner, 2026-12-18).
+    /// The facts grounding dropped and those it kept that couldn't be typed, by label and type: with
+    /// any, the rule at the signal can't hold (milestone 9, B4; the planner, 2026-12-18; review 1,
+    /// 2026-12-23).
     var droppedFacts: [RuleCheck.Dropped] = []
     var factsUnplaced = 0
     /// The routed site's choices the person's words were asked to pick among (B1): by index and
@@ -213,8 +214,10 @@ struct RunBrief {
         var questionRequests = 0
         /// How sure the judge is that the question can go out; nil with none.
         var goesOut: Double?
-        /// The facts grounding dropped, by label and type.
+        /// The facts the brief lost, by label and type: those grounding dropped, then those it kept
+        /// that couldn't be typed, `untyped` of them.
         var dropped: [RuleCheck.Dropped]
+        var untyped = 0
         var unplaced: Int
         var chosen: [SiteChoices.Chosen]
         var carried: Set<Int> = []
@@ -257,12 +260,14 @@ struct RunBrief {
         }
         let grounded = Grounding.ground(written.facts, ask: task, notes: notes, today: today, calendar: calendar)
         // The routed site's option words, when its template is known: a written option outside them is the person's words.
-        var typed = Typed.decided(grounded.kept, entries: entries, zone: zone, options: template == nil ? nil : choices.flatMap(\.options))
+        let granted = granted(notes, entries: entries)
+        var typed = Typed.decided(grounded.kept, entries: entries, granted: granted, zone: zone, options: template == nil ? nil : choices.flatMap(\.options))
         typed.decided = SiteChoices.asOffered(typed.decided, by: choices)
         // Who it's with comes first: which services and options are open is theirs to say. A brief
         // that lost a fact stops at the signal whatever the person taps, so they aren't asked.
+        let lost = grounded.dropped.map { RuleCheck.Dropped($0) } + typed.unplaced.map { RuleCheck.Dropped($0) }
         var (choices, home) = (choices, home)
-        var whom = grounded.dropped.isEmpty ? try await who?.settle(task, decided: typed.decided, reader: facts.chooser) : nil
+        var whom = lost.isEmpty ? try await who?.settle(task, decided: typed.decided, reader: facts.chooser) : nil
         if let who, let choice = who.spec.who, let item = whom?.item, let answer = whom?.fact {
             let pairer = CountedPairer(facts.pairer)
             typed.decided = try await WhoQuestion.without(answer, typed.decided, of: choice, pairer: pairer)
@@ -271,7 +276,7 @@ struct RunBrief {
             home?.spec.items = [item]
         }
         let answered = whom?.fact.map { [$0] } ?? []
-        let picked = try await SiteChoices.decide(choices, ask: task, notes: notes, entries: entries, decided: typed.decided, chooser: facts.chooser)
+        let picked = try await SiteChoices.decide(choices, ask: task, notes: notes, entries: entries, granted: granted, decided: typed.decided, chooser: facts.chooser)
         var homeChoices: [SiteChoice] = [], counts: HomeChoices?, otherwise: [SiteChoices.Otherwise] = []
         if let home {
             let (found, reads) = try await SiteChoices.otherwise(choices, ask: task, decided: typed.decided, chooser: facts.chooser)
@@ -290,8 +295,8 @@ struct RunBrief {
         // The person's answer is needed by code, as the routed place is, and neither is judged.
         let place = Typed.routedPlace(decided + answered, party: routed)
         let all = decided + answered + (place.map { [$0] } ?? [])
-        return Decided(action: action, question: question, lostQuestion: commits || question != nil ? nil : written.question, facts: all, given: given(notes, entries: entries), needs: needs + answered.map { _ in 1 } + (place == nil ? [] : [1]), needsRequests: read.requests(decided.count) + (question == nil ? 0 : 1), questionRequests: questionRequests, goesOut: goesOut, dropped: grounded.dropped.map(RuleCheck.Dropped.init),
-                       unplaced: typed.unplaced.count + picked.unplaced, chosen: picked.chosen, carried: RuleCheck.carried(all, template: template),
+        return Decided(action: action, question: question, lostQuestion: commits || question != nil ? nil : written.question, facts: all, given: given(notes, entries: entries), needs: needs + answered.map { _ in 1 } + (place == nil ? [] : [1]), needsRequests: read.requests(decided.count) + (question == nil ? 0 : 1), questionRequests: questionRequests, goesOut: goesOut, dropped: lost,
+                       untyped: typed.unplaced.count, unplaced: typed.unplaced.count + picked.unplaced, chosen: picked.chosen, carried: RuleCheck.carried(all, template: template),
                        picks: picked, homeChoices: homeChoices, otherwise: otherwise, home: counts, who: whom?.asked, routed: place != nil,
                        act: Typed.act(action))
     }
@@ -304,6 +309,18 @@ struct RunBrief {
             if entries.indices.contains(index) { return .some(entries[index]) }
             return notes[index].hasPrefix(calendarNote) ? nil : .some(nil)
         }
+    }
+
+    /// The notes a calendar grant gave, by index: a fact from one is the person's calendar's, which
+    /// no entry stands behind, and it's checked as any other (review 1, 2026-12-23: a deadline found
+    /// in the calendar had been left out of the rule).
+    nonisolated static func granted(_ notes: [String], entries: [UUID]) -> Set<Int> {
+        Set(notes.indices.filter { !entries.indices.contains($0) && notes[$0].hasPrefix(calendarNote) })
+    }
+
+    /// The facts the brief lost as its report names them, never by value.
+    private static func lost(_ facts: ArraySlice<RuleCheck.Dropped>) -> String {
+        facts.isEmpty ? "" : " (" + facts.map { "\($0.label) (\($0.type))" }.joined(separator: ", ") + "; the rule can't hold)"
     }
 
     /// How a calendar grant's note starts (`RunGrants`).
@@ -319,7 +336,7 @@ struct RunBrief {
         byTaskLine = Set(decided.needs.indices.filter { decided.needs[$0].answer == .taskLine && $0 < decided.facts.count })
         telling = Set(decided.needs.indices.filter { decided.needs[$0].answer == .tells && $0 < decided.facts.count })
         needs = Array(decided.needs.prefix(decided.facts.count))
-        factsDropped = decided.dropped.count
+        factsDropped = decided.dropped.count - decided.untyped
         droppedFacts = decided.dropped
         factsUnplaced = decided.unplaced
         chosen = decided.chosen
@@ -571,8 +588,8 @@ struct RunBrief {
                      + ": \(decided.count) decided fact\(decided.count == 1 ? "" : "s") grounded and typed, \(needed.count) " + (fromFacts ? "carried" : "needed")
                      + (byTaskLine.isEmpty ? "" : ", \(byTaskLine.count) carried by the task line")
                      + (telling.isEmpty ? "" : ", \(telling.count) more in a line for telling which one is right")
-                     + "; \(factsDropped) dropped by grounding" + (droppedFacts.isEmpty ? "" : " (" + droppedFacts.map { "\($0.label) (\($0.type))" }.joined(separator: ", ") + "; the rule can't hold)")
-                     + ", \(factsUnplaced) that couldn't be typed or placed; the judge of needs read the facts, not the task"
+                     + "; \(factsDropped) dropped by grounding" + Self.lost(droppedFacts.prefix(factsDropped))
+                     + ", \(factsUnplaced) that couldn't be typed or placed" + Self.lost(droppedFacts.dropFirst(factsDropped)) + "; the judge of needs read the facts, not the task"
                      + picksSaid
                      + (carried.isEmpty ? "" : "; \(carried.count) the site's record has no place for, carried, at the signal checked only against a text it pairs with, by type: "
                         + carried.sorted().map { Set(decided[$0].values.map(\.key)).sorted().joined(separator: "+") }.joined(separator: ", ")))

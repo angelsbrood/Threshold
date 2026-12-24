@@ -139,6 +139,9 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
         /// asks and nothing they said or noted decides (milestone 9, B2; the planner, 2026-12-22). The
         /// ask never says it, so it has a source of its own.
         case person
+        /// What a grant gave this run, such as a day from the person's calendar (milestone 9; review 1,
+        /// 2026-12-23): no entry of the vault is behind it, and it's held to as any other.
+        case granted
 
         public init(from decoder: any Decoder) throws {
             if let word = try? decoder.singleValueContainer().decode(String.self) {
@@ -147,8 +150,9 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
                 case "routed": self = .routed
                 case "act": self = .act
                 case "person": self = .person
+                case "granted": self = .granted
                 default:
-                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "a source is \"ask\", \"routed\", \"act\", \"person\" or {\"entry\": id}"))
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "a source is \"ask\", \"routed\", \"act\", \"person\", \"granted\" or {\"entry\": id}"))
                 }
                 return
             }
@@ -170,6 +174,9 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
             case .person:
                 var container = encoder.singleValueContainer()
                 try container.encode("person")
+            case .granted:
+                var container = encoder.singleValueContainer()
+                try container.encode("granted")
             case .entry(let id):
                 var container = encoder.container(keyedBy: AnyKey.self)
                 try container.encode(id, forKey: AnyKey("entry"))
@@ -182,6 +189,7 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
             case .routed: "the routed site"
             case .act: "the act asked for"
             case .person: "the person's answer"
+            case .granted: "what a grant gave"
             case .entry(let id): "entry \(id.uuidString.prefix(8))"
             }
         }

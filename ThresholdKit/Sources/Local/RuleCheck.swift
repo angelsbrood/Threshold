@@ -207,8 +207,8 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         case dropped(label: String, type: String)
     }
 
-    /// A fact the writer wrote that grounding dropped (`Grounding.Dropped`), by its label and
-    /// written type alone, never its value.
+    /// A fact the writer wrote that was lost, dropped by grounding (`Grounding.Dropped`) or left
+    /// untyped (`Typed.Facts.unplaced`), by its label and written type alone, never its value.
     public struct Dropped: Sendable, Equatable, Hashable, Codable {
         public var label: String
         public var type: String
@@ -216,9 +216,9 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             self.label = label
             self.type = type
         }
-        public init(_ dropped: Grounding.Dropped) {
-            self.init(label: dropped.fact.label, type: dropped.fact.type.rawValue)
-        }
+        public init(_ dropped: Grounding.Dropped) { self.init(dropped.fact) }
+        /// One that grounded and couldn't be typed, which the rule can no more check.
+        public init(_ fact: WrittenFact) { self.init(label: fact.label, type: fact.type.rawValue) }
     }
 
     /// A pairing at or below this is none; a judgment of meaning at or below it, not the same.

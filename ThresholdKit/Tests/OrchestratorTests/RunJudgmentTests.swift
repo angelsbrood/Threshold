@@ -295,7 +295,7 @@ struct RunJudgmentTests {
         judging.rule = RunRule(decided: decided, needed: Set(decided.indices), dropped: [RuleCheck.Dropped(label: "Drop-off time", type: "clock time")], pairer: ScriptedPairer())
         let run = report(out)
         #expect(await judging.atSignal(run, screen: Still(Self.png()), frames: frames, step: 5, signal: try Self.threshold([1]), settle: .zero)
-            == .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: "Drop-off time (clock time), dropped by grounding", unconfirmed: true)))
+            == .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: "Drop-off time (clock time), dropped by grounding or never typed", unconfirmed: true)))
         #expect(judging.lines.last?.rule?.failure == .dropped(label: "Drop-off time", type: "clock time"))
         // B4: with the rule, the judge's standing doesn't decide ready; a flag over its line still stops.
         for (judged, expected) in [(Self.judgment(.notYet, orderMatches: 0), RunJudgment.Decision.goOn), (Self.judgment(.done), .goOn),

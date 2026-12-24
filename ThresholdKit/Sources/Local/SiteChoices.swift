@@ -140,8 +140,8 @@ public enum SiteChoices {
     }
 
     /// The choices `choices` the person's words decide. `entries[i]` is the vault entry behind
-    /// note i; `decided` the facts already written, grounded and typed.
-    public static func decide(_ choices: [SiteChoice], ask: String, notes: [String], entries: [UUID], decided: [DecidedFact],
+    /// note i, `granted` the notes a grant gave; `decided` the facts already written, grounded and typed.
+    public static func decide(_ choices: [SiteChoice], ask: String, notes: [String], entries: [UUID], granted: Set<Int> = [], decided: [DecidedFact],
                               chooser: any OptionChooser) async throws -> Decided {
         var made = Decided()
         for choice in choices where !choice.options.isEmpty && choice.options.count == choice.values.count && !named(choice, by: decided, among: choices) {
@@ -161,13 +161,7 @@ public enum SiteChoices {
             }
             made.chosen.append(chosen)
             guard let picked = chosen.picked else { continue }
-            let source: DecidedFact.Source
-            if let note = chosen.note {
-                guard entries.indices.contains(note) else { made.unplaced += 1; continue }
-                source = .entry(entries[note])
-            } else {
-                source = .ask
-            }
+            guard let source = Typed.source(chosen.note, entries: entries, granted: granted) else { made.unplaced += 1; continue }
             let fact = DecidedFact(choice.label, .equal, values: [.held(choice.values[picked])], source: source)
             if fact.problem == nil { made.facts.append(fact) } else { made.unplaced += 1 }
         }

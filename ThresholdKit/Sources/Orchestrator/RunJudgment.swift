@@ -747,9 +747,10 @@ struct RunAnswerCheck {
     var reader: any AnswerReader
     var page: @MainActor () -> Answer?
 
-    /// Of `decided`, what came from the person's notes: the ask says the rest itself.
+    /// Of `decided`, what came from the person's notes, or from what a grant gave: the ask says the
+    /// rest itself.
     static func noted(_ decided: [DecidedFact]) -> [DecidedFact] {
-        decided.filter { if case .entry = $0.source { true } else { false } }
+        decided.filter { if case .entry = $0.source { true } else { $0.source == .granted } }
     }
 
     func question(_ page: Answer) -> AnswerQuestion { AnswerQuestion(ask: ask, noted: noted, site: site, page: page, pages: pages) }
@@ -841,6 +842,7 @@ struct RunRule {
             let from = switch fact.source {
             case .ask: "from the ask"
             case .entry: "from a note"
+            case .granted: "from what a grant gave"
             case .routed: "from the routing"
             case .person: "from the person's answer"
             case .act: "what's asked for, in the task line"
@@ -906,7 +908,7 @@ struct RunRule {
 
     /// The decided fact a failure names, by label and relation in words: a stop's `failed`.
     static func named(_ failure: RuleCheck.Failure) -> String? {
-        if case .dropped(let label, let type) = failure { return "\(label) (\(type)), dropped by grounding" }
+        if case .dropped(let label, let type) = failure { return "\(label) (\(type)), dropped by grounding or never typed" }
         guard case .decided(_, let label, let relation, _) = failure else { return nil }
         let words = switch relation {
         case .equal: "is"

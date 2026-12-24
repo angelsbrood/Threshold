@@ -326,9 +326,9 @@ final class RuleEval: EvalReport {
         let kept = decidedLines.filter { $0.error == nil }
         let written = Self.written(decidedLines, scenarios: scenarios)
         let actions = Dictionary(kept.compactMap { line in line.actionKept.map { (line.id, $0) } }, uniquingKeysWith: { first, _ in first })
-        // The facts grounding dropped, by label and type: the written arm can't hold with any (the
-        // planner, 2026-12-18). The arms read the page alone, and the scenario's expected facts drop none.
-        let lost = Dictionary(kept.map { ($0.id, $0.dropped.map(RuleCheck.Dropped.init)) }, uniquingKeysWith: { first, _ in first })
+        // The facts grounding dropped, and those that couldn't be typed, by label and type: the written arm
+        // can't hold with any (the planner, 2026-12-18). The arms read the page alone, and the scenario's expected facts drop none.
+        let lost = Dictionary(kept.map { ($0.id, $0.dropped.map { RuleCheck.Dropped($0) } + $0.unplaced.map { RuleCheck.Dropped($0) }) }, uniquingKeysWith: { first, _ in first })
         func act(_ ask: String) -> Int? { written[ask]?.firstIndex { $0.source == .act } }
         // A rescore reads a past pass's pairings and judgments, by frame, again by the rule's code.
         var recorded: [String: Line] = [:]

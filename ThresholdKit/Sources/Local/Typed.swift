@@ -8,7 +8,8 @@ import Foundation
 /// per kind or per site.
 public enum Typed {
     /// What the grounded facts came to: A1's decided facts, and those that couldn't be typed (a
-    /// note the draw didn't send, or a value A1 refuses).
+    /// note nothing says the source of, or a value A1 refuses). Those are lost, as one grounding
+    /// drops is: the rule can't check them, so it can't hold (`RunBrief.decide`; review 1, 2026-12-23).
     public struct Facts: Sendable, Equatable {
         public var decided: [DecidedFact] = []
         public var unplaced: [WrittenFact] = []
@@ -17,12 +18,13 @@ public enum Typed {
     }
 
     /// `kept` as decided facts. `entries[i]` is the vault entry behind the draw's note i, in the
-    /// order the writer got them (`DrawRules.noteEntries`). Times are read in `zone`. `options`
+    /// order the writer got them (`DrawRules.noteEntries`), and `granted` the notes a grant gave,
+    /// which have none. Times are read in `zone`. `options`
     /// are the routed site's own option words (the planner, 2026-12-17): an option is a value
     /// from the site's own list, so a written option with a value that is none of them is typed
     /// as text, the person's words, which the rule reads by meaning; one in the site's own words
     /// stays an option, checked by code. Nil when no site is known: options stay options.
-    public static func decided(_ kept: [Grounding.Kept], entries: [UUID], zone: TimeZone, options: [String]? = nil) -> Facts {
+    public static func decided(_ kept: [Grounding.Kept], entries: [UUID], granted: Set<Int> = [], zone: TimeZone, options: [String]? = nil) -> Facts {
         var facts = Facts()
         // The one day the facts decide, when there's one: a time of day is read on it.
         let days = Set(kept.compactMap { $0.fact.type == .date && $0.fact.relation == .equal ? $0.fact.value : nil })
@@ -34,18 +36,19 @@ public enum Typed {
                 fact.type = .text
                 facts.optionsAsText += 1
             }
-            let source: DecidedFact.Source
-            if let note = item.note {
-                guard entries.indices.contains(note) else { facts.unplaced.append(fact); continue }
-                source = .entry(entries[note])
-            } else {
-                source = .ask
-            }
+            guard let source = Self.source(item.note, entries: entries, granted: granted) else { facts.unplaced.append(fact); continue }
             guard let typed = Self.typed(fact, day: day, zone: zone) else { facts.unplaced.append(fact); continue }
             let decided = DecidedFact(fact.label, typed.relation, values: typed.values, source: source)
             if decided.problem == nil { facts.decided.append(decided) } else { facts.unplaced.append(fact) }
         }
         return facts
+    }
+
+    /// Where a fact comes from: the ask with no `note`, else the note's entry, or the grant that gave
+    /// it. Nil for a note that is neither.
+    static func source(_ note: Int?, entries: [UUID], granted: Set<Int>) -> DecidedFact.Source? {
+        guard let note else { return .ask }
+        return entries.indices.contains(note) ? .entry(entries[note]) : granted.contains(note) ? .granted : nil
     }
 
     /// The routed place (milestone 9; the planner, 2026-12-17, after brightwell-garage-a1): the
