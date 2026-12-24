@@ -195,8 +195,6 @@ A span is held as a `window`, from the first of `times` on its first day to the 
 {"label": "Stay", "relation": "equal", "values": [{"window": {"from": "2026-12-18T15:00:00Z", "to": "2026-12-21T10:00:00Z", "zone": "UTC"}}]}
 ```
 
-**For now, hold each day by itself.** A run reads a booked window by its start alone, so it stops at the commitment of a site that holds a span, and `scenarios check --walk` says so.
-
 For an ask that leaves the days open, hold each day by itself: `within`, `atLeast` or `oneOf` then says which would do, and a span takes only `equal` or `any`. How many nights it comes to isn't something the record works out.
 
 #### A basket's words

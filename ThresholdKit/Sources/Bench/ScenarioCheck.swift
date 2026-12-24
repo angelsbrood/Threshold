@@ -89,7 +89,7 @@ public enum ScenarioCheck {
     /// decided facts, or nil when it goes on: the rule itself (`RuleCheck`), with what it reads of
     /// the site and the stand-in's pairing, as a scripted run's is (`Options.standInDecided`).
     public static func stopped(_ expects: [KitExpected], held: [Fact], on file: ScenarioFile) async throws -> String? {
-        let site = file.site, decided = expects.compactMap(\.decided)
+        let site = file.site, decided = expects.flatMap(\.ruled)
         let rule = try await RuleCheck.check(decided, needed: Set(decided.indices), held: held, offerings: site.offerings(in: held), items: site.itemNames,
                                              about: site.about(held, calendar: file.calendar), totals: site.totals(in: held), pairer: ScriptedPairer())
         return rule.failure.map { failure in

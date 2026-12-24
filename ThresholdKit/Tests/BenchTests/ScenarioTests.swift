@@ -291,6 +291,32 @@ struct ScenarioWalkTests {
         #expect(try await ScenarioCheck.stopped(line(1, "41").dropLast() + line(2, "43").dropLast(), held: held, on: file)?.contains("Size") == true)
     }
 
+    @Test("A stay the record holds as one window goes on at both its days, and stops where either is another")
+    func aStay() async throws {
+        var file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "scenarios")).first { $0.id == "gannetstep" })
+        file.site = try JSONDecoder().decode(KitSpec.self, from: Data(#"""
+            {"host": "tarn-house.threshold.test", "name": "Tarn House", "tagline": "Rooms by the water", "description": "A guest house.", "currency": "GBP", "fields": [],
+             "items": [{"id": "loft", "name": "Loft room", "summary": "Sleeps two"}, {"id": "garden", "name": "Garden room", "summary": "Sleeps four"}],
+             "pages": [{"part": "listing", "style": "cards"}, {"part": "detail"},
+                       {"part": "entry", "of": "questions", "questions": [
+                           {"id": "arrive", "label": "Arrive", "style": "date", "days": {"first": 1, "last": 60}},
+                           {"id": "leave", "label": "Leave", "style": "date", "days": {"first": 2, "last": 74}, "after": "arrive"}]},
+                       {"part": "review", "title": "Check your stay", "button": "Book"}, {"part": "confirmation", "title": "Booked"}],
+             "commitment": [{"label": "Room", "from": "item.name", "origin": "chosen"},
+                            {"label": "Stay", "from": "answer:arrive", "to": "answer:leave", "times": ["15:00", "10:00"], "origin": "entered"}],
+             "variants": []}
+            """#.utf8))
+        func stay(_ from: String, _ to: String) throws -> Fact.Value {
+            .window(from: try Date("2026-12-\(from)T15:00:00Z", strategy: .iso8601), to: try Date("2026-12-\(to)T10:00:00Z", strategy: .iso8601), zone: "UTC")
+        }
+        func why(_ from: String, _ to: String) async throws -> String? {
+            let held = [Fact("Room", .text("Loft room"), origin: .chosen), Fact("Stay", try stay(from, to), origin: .entered)]
+            return try await ScenarioCheck.stopped([KitExpected("Room", .text("Loft room")), KitExpected("Stay", try stay("18", "21"))], held: held, on: file)
+        }
+        #expect(try await why("18", "21") == nil)
+        for (from, to) in [("18", "20"), ("18", "22"), ("17", "21")] { #expect(try await why(from, to)?.contains("Stay") == true, "\(from) to \(to)") }
+    }
+
     @Test("A planted page the run's rule can't tell from what was chosen is refused")
     func aPlantedPage() async throws {
         var file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "examples")).first { $0.id == "quillmoor-auctions" })

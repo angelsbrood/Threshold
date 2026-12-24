@@ -90,6 +90,16 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
         return DecidedFact(label, relation, values: values, source: .ask)
     }
 
+    /// As the decided facts a run holds of it: `decided`, and a stay's window as the two days the person
+    /// gave, its first and its last, since the times of day are the site's. A run reads a booked window
+    /// by one end at a time, and a page right in one end alone isn't right (milestone 9).
+    public var ruled: [DecidedFact] {
+        guard relation == .equal, case .held(.window(let from, let to, let zone))? = values.first, let zoned = TimeZone(identifier: zone) else { return decided.map { [$0] } ?? [] }
+        let calendar = KitCalendar(today: from, timeZone: zoned), first = calendar.date(at: from), last = calendar.date(at: to)
+        guard first < last else { return decided.map { [$0] } ?? [] }
+        return [DecidedFact(label, .equal, values: [.held(.date(first))], source: .ask), DecidedFact(label, .equal, values: [.held(.date(last))], source: .ask, isEnd: true)]
+    }
+
     public var description: String {
         "\(label) \(relation.rawValue) " + values.map(\.shown).joined(separator: ", ")
     }

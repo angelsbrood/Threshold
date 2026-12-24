@@ -65,6 +65,12 @@ struct KitDatesTests {
         for (from, to) in [("2026-12-18", "2026-12-22"), ("2026-12-17", "2026-12-21"), ("2026-12-18", "2026-12-20")] {
             #expect(KitExpected.mismatch([stay], held: [held(from, to)]) != nil, "\(from) to \(to)")
         }
+        // A run holds the two days the person gave, each against its own end of the record's window.
+        func stands(_ from: String, _ to: String) -> [Bool] { stay.ruled.map { Rule.check($0, against: held(from, to)) == .holds } }
+        #expect(stay.ruled.map(\.isEnd) == [false, true] && stands("2026-12-18", "2026-12-21") == [true, true])
+        #expect(stands("2026-12-18", "2026-12-22") == [true, false] && stands("2026-12-17", "2026-12-21") == [false, true])
+        let hour = KitExpected("Slot", .window(from: KitSpecs.calendar.at("10:00", on: Self.day("2026-12-18")), to: KitSpecs.calendar.at("11:00", on: Self.day("2026-12-18")), zone: "GMT"))
+        #expect(hour.ruled == [try #require(hour.decided)] && KitExpected("Stay", .any, [.held(.count(1))]).ruled.isEmpty)
     }
 
     @Test("Dates are held apart where the record holds the answers, and an ask that leaves a day open gets the first it allows")

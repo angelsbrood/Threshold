@@ -322,7 +322,7 @@ public enum Orchestrator {
             case .buyer(let pick, _)?: [KitExpected("Item", .text(pick.option.name), group: 1), KitExpected("Quantity", .count(1), group: 1)]
             case nil: expects ?? kitExpect ?? family.holds(KitCalendar(today: today ?? Date(), timeZone: .current))
             }
-            let facts = holds.compactMap(\.decided)
+            let facts = holds.flatMap(\.ruled)
             return (facts, holds.count { $0.relation == .mentions })
         }
 
