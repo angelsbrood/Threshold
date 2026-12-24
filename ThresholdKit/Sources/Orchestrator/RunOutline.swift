@@ -115,15 +115,17 @@ public final class RunOutline {
     /// `Page.navigate`: the address bar is never used, and the brief names no address.
     /// With `deciders`, the handlers run at every step (C3); without, none does, as in C2.
     /// `brief`: the brief as sent to the agent, whose words the run's list admits (C3), but those
-    /// `keepingOff` names (`RunBrief.offTheOutline`).
+    /// `keepingOff` names (`RunBrief.offTheOutline`). `onRead` is told each read of the real page,
+    /// before the handlers run on it.
     public static func start(_ options: OutlineOptions, brief: String, keepingOff: Set<String>, room: any RunRoom, host: String, start: String, policy: EgressPolicy, canaries: [String],
-                             deciders: OutlineHandlers.Deciders? = nil, signInOrigin: String? = nil) async throws -> RunOutline {
+                             deciders: OutlineHandlers.Deciders? = nil, signInOrigin: String? = nil, onRead: (@MainActor (PageRead) -> Void)? = nil) async throws -> RunOutline {
         let began = ContinuousClock.now
         let list = options.wordList(brief: brief, keepingOff: keepingOff)
         let keptOff = options.wordList(brief: brief, keepingOff: []).words.count - list.words.count
         let lifted = try await room.liftLockdown(timeout: .seconds(10))
         let page = try await room.openOutlinePage(url: start)
-        let screen = OutlineScreen(site: page, list: list, origin: "http://\(host)", kindChips: options.kindChips)
+        let site: any OutlineSite = if let onRead { ToldPage(page, onRead: onRead) } else { page }
+        let screen = OutlineScreen(site: site, list: list, origin: "http://\(host)", kindChips: options.kindChips)
         if let deciders { screen.handlers = OutlineHandlers(list: list, signInOrigin: signInOrigin, deciders: deciders) }
         let outline = RunOutline(options: options, list: list, screen: screen, page: page, host: host, policy: policy, canaries: canaries, lifted: lifted,
                                  opened: began.duration(to: .now))
@@ -475,6 +477,30 @@ extension OutlineHandlers.Deciders {
             return field == .number ? line().map { .fill("\($0.quantity)") } : nil
         })
     }
+}
+
+/// The run's page, saying what each read of it holds: the outline's handlers don't say which page a
+/// box they ask about is on (milestone 9, C3).
+@MainActor
+private final class ToldPage: OutlineSite {
+    private let page: any OutlineSite
+    private let onRead: @MainActor (PageRead) -> Void
+
+    init(_ page: any OutlineSite, onRead: @escaping @MainActor (PageRead) -> Void) {
+        self.page = page
+        self.onRead = onRead
+    }
+
+    func read() async throws -> PageRead {
+        let read = try await page.read()
+        onRead(read)
+        return read
+    }
+    func click(_ element: Int) async throws { try await page.click(element) }
+    func focus(_ element: Int) async throws { try await page.focus(element) }
+    func insert(_ text: String) async throws { try await page.insert(text) }
+    func press(_ key: OutlineKey) async throws { try await page.press(key) }
+    func settle() async throws -> Bool { try await page.settle() }
 }
 
 /// The local layer's chooser for an outlined run's choices (C3), with its own wire to Clef:

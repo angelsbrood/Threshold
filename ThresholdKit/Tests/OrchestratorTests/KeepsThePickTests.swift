@@ -232,14 +232,15 @@ struct KeepsThePickTests {
         }
     }
 
-    @Test("The one count the person decided is code's to pick; two, a bound, or none is asked, in the page's words")
+    @Test("The one count the person decided is code's to pick; two, a bound, one left out, or none is asked, in the page's words")
     func counts() async throws {
         let (site, folder) = try Self.rooms()
         defer { try? FileManager.default.removeItem(at: folder) }
         let choice = OutlineHandlers.Choice(kind: .count, options: ["1", "2", "3"], whens: [nil, nil, nil], heading: "How many")
         func count(_ relation: DecidedFact.Relation, _ count: Int) -> DecidedFact { DecidedFact("Guests", relation, values: [.held(.count(count))], source: .ask) }
-        #expect(RunShowtimes.byCode(choice, decided: [count(.equal, 2)]) == OutlineHandlers.Pick(index: 1, by: .code, rule: .holds))
-        for decided in [[], [count(.atMost, 2)], [count(.equal, 2), count(.equal, 3)], [count(.equal, 9)]] { #expect(RunShowtimes.byCode(choice, decided: decided) == nil) }
+        #expect(RunShowtimes.byCode(choice, facts: PageFacts(decided: [count(.equal, 2)])) == OutlineHandlers.Pick(index: 1, by: .code, rule: .holds))
+        #expect(RunShowtimes.byCode(choice, facts: PageFacts(decided: [count(.equal, 2)], leftOut: [0])) == nil)
+        for decided in [[], [count(.atMost, 2)], [count(.equal, 2), count(.equal, 3)], [count(.equal, 9)]] { #expect(RunShowtimes.byCode(choice, facts: PageFacts(decided: decided)) == nil) }
         let phone = Picks(["page=2"])
         let made = RunShowtimes(chooser: phone, site: site, task: "", keepsThePick: true)
         #expect(try await made.wrapping(nil)(choice) == OutlineHandlers.Pick(index: 2, by: .person) && phone.asked.first?.count == 3)

@@ -81,15 +81,18 @@ final class RunShowtimes {
         self.keepsThePick = keepsThePick
     }
 
-    /// What code alone picks where the person keeps the pick: a count's option equal to the one
-    /// count they decided. The local layer picks nothing in such a run.
-    static func byCode(_ choice: OutlineHandlers.Choice, decided: [DecidedFact]) -> OutlineHandlers.Pick? {
-        let counts = decided.compactMap { fact -> Int? in
+    /// What code alone picks where the person keeps the pick: a count's option equal to the count
+    /// they decided that the group is labelled as, else to the one count they decided, where the group
+    /// can have it (`PageFacts.given`). The local layer picks nothing in such a run.
+    static func byCode(_ choice: OutlineHandlers.Choice, facts: PageFacts) -> OutlineHandlers.Pick? {
+        func count(_ fact: DecidedFact) -> Int? {
             guard fact.relation == .equal, fact.values.count == 1, case .held(.count(let count)) = fact.values[0] else { return nil }
             return count
         }
-        guard choice.kind == .count, counts.count == 1,
-              let place = choice.options.firstIndex(where: { Int($0.trimmingCharacters(in: .whitespaces)) == counts[0] }) else { return nil }
+        let counts = facts.decided.indices.filter { count(facts.decided[$0]) != nil }
+        guard choice.kind == .count,
+              let fact = facts.given(facts.labelled(choice.heading, among: counts) ?? (counts.count == 1 ? counts[0] : nil), to: choice.heading, field: .number),
+              let place = choice.options.firstIndex(where: { Int($0.trimmingCharacters(in: .whitespaces)) == count(fact) }) else { return nil }
         return OutlineHandlers.Pick(index: place, by: .code, rule: .holds)
     }
 

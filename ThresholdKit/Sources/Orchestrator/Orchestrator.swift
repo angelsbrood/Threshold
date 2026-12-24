@@ -815,6 +815,8 @@ public enum Orchestrator {
             // the handoff, and at the run's end when it never got there.
             var chooser: RunChooser?
             defer { chooser?.close() }
+            // The decided facts as the pages' boxes take them (milestone 9, C3), told of each page.
+            let pageFacts = brief.flatMap { $0.factsDecided ? PageFacts($0) : nil }
             // The run's sign-in, when the site has one (C3).
             var signIn: RunSignIn?
             // What the person picks on the phone, on an outline (C6; milestone 9, C3).
@@ -864,14 +866,13 @@ public enum Orchestrator {
                 if keepsThePick {
                     // The person keeps the pick: the local layer makes none, and whatever code
                     // doesn't settle is asked.
-                    let decided = brief?.factsDecided == true ? brief?.decidedForPages ?? [] : []
                     outlineDeciders?.listing = { made.listing($0) }
                     // A scripted run decides no facts, so its walk's count stands in for one.
                     let walk = options.execution == .scripted ? outlineDeciders?.pick : nil
                     var free: [DateInterval]?
                     if case .free(let intervals)? = grants?.reply?.outcome { free = intervals }
                     outlineDeciders?.pick = made.keeping(free: free, avoid: grants?.health?.hours, made.wrapping { choice in
-                        if let settled = RunShowtimes.byCode(choice, decided: decided) { return settled }
+                        if let pageFacts, let settled = RunShowtimes.byCode(choice, facts: pageFacts) { return settled }
                         return choice.kind == .count ? try await walk?(choice) : nil
                     })
                 } else {
@@ -904,8 +905,8 @@ public enum Orchestrator {
                 let check = OfferedCheck(decided: brief.decidedForPages, pairer: facts.pairer, spec: site.spec, calendar: site.calendar)
                 offered = check
                 outlineDeciders?.offered = { try await check.check($0) }
-                if let chooser {
-                    outlineDeciders?.value = FreeFields.decider(decided: brief.decidedForPages, ask: options.task, chooser: chooser, zone: site.calendar.timeZone)
+                if let chooser, let pageFacts {
+                    outlineDeciders?.value = FreeFields.decider(pageFacts, ask: options.task, chooser: chooser, zone: site.calendar.timeZone)
                 }
             }
             // The site's sign-in (C3): the iPhone's sign-ins entry for it, with Face ID, or a kit
@@ -1172,7 +1173,8 @@ public enum Orchestrator {
                     // the site itself, and the agent drives the outline Threshold draws.
                     if let outlined = options.outline {
                         let opened = try await RunOutline.start(outlined, brief: planFrom, keepingOff: brief?.offTheOutline ?? [], room: room, host: family.host, start: siteStart, policy: roomSettings.egress,
-                                                                canaries: outlineCanaries, deciders: outlineDeciders, signInOrigin: signIn?.origin)
+                                                                canaries: outlineCanaries, deciders: outlineDeciders, signInOrigin: signIn?.origin,
+                                                                onRead: pageFacts?.read)
                         outline = opened
                         outlinedWalk?.bind(opened)
                     }

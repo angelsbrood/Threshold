@@ -416,7 +416,7 @@ struct RunOfferedTests {
         let decided = [DecidedFact("Tickets", .atMost, [.count(4)], source: .ask)], zone = TimeZone(identifier: "UTC")!
         let list = try WordList(id: .probe, text: "how\nmany\ncontinue\nconfirm\n")
         func screen(_ site: NumberSite, picks: @escaping () -> Void) -> OutlineScreen {
-            let decide = FreeFields.decider(decided: decided, ask: "Up to 4 tickets", chooser: RunChooser((chooser: ScriptedOptionChooser(), wire: nil)), zone: zone)
+            let decide = FreeFields.decider(PageFacts(decided: decided), ask: "Up to 4 tickets", chooser: RunChooser((chooser: ScriptedOptionChooser(), wire: nil)), zone: zone)
             let screen = OutlineScreen(site: site, list: list, origin: "http://portal.test")
             screen.handlers = OutlineHandlers(list: list, signInOrigin: nil, deciders: .init(pick: { _ in picks(); return nil }, value: decide))
             return screen
@@ -455,7 +455,7 @@ struct RunOfferedTests {
         let decided = [DecidedFact("Reason", .equal, [.text("Off sick")], source: .ask), DecidedFact("Months", .equal, [.count(3)], source: .ask)]
         let chooser = RunChooser((chooser: ScriptedOptionChooser(), wire: nil))
         let zone = TimeZone(identifier: "UTC")!
-        let decide = FreeFields.decider(decided: decided, ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, zone: zone)
+        let decide = FreeFields.decider(PageFacts(decided: decided), ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, zone: zone)
         // One decided fact a number field takes, the count: by its type, the chooser not asked.
         #expect(try await decide(.count, .number, "For how many months?") == .fill("3"))
         #expect(chooser.asked == 0)
@@ -463,11 +463,11 @@ struct RunOfferedTests {
         #expect(try await decide(.dateAndTime, .date, "From when?") == nil)
         // Two counts fit: the chooser picks among them by the ask's words, "months" with one label.
         let two = decided + [DecidedFact("Visits", .equal, [.count(8)], source: .ask)]
-        #expect(try await FreeFields.decider(decided: two, ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, zone: zone)(.count, .number, "For how many months?") == .fill("3"))
+        #expect(try await FreeFields.decider(PageFacts(decided: two), ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, zone: zone)(.count, .number, "For how many months?") == .fill("3"))
         #expect(chooser.asked == 1)
         // Mutation: two decided counts the ask names alike, and the chooser picks neither: nil.
         let close = [DecidedFact("Adults", .equal, [.count(2)], source: .ask), DecidedFact("Children", .equal, [.count(2)], source: .ask)]
-        let tied = FreeFields.decider(decided: close, ask: "Two adults and two children", chooser: chooser, zone: zone)
+        let tied = FreeFields.decider(PageFacts(decided: close), ask: "Two adults and two children", chooser: chooser, zone: zone)
         #expect(try await tied(.count, .number, "How many?") == nil)
         #expect(chooser.asked == 2)
     }

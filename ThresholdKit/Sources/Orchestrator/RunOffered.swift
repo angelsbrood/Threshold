@@ -284,13 +284,65 @@ final class OfferedCheck {
     }
 }
 
-/// The value decider for a free field on an outline (milestone 9, C3; the planner, 2026-12-17 and
-/// 2026-12-18): the decided fact for the field is the one whose type the field takes, by code
-/// (a number field and the one decided count); only when several do, the one the local layer's
-/// OptionChooser picks among them, its question the field's label as the page writes it, on
-/// Threshold's side, its options their labels, and none, at C3's bar (at least 0.5 and above
-/// none, so two close scores are none, not a guess). None that fits, or none picked: nil, and the
-/// page keeps the site's value or the run stops there. Then by code: "=" with one value of a type
+/// The decided facts as a page's boxes take them, a free field or a group of counts (milestone 9, C3;
+/// the planner, 2026-12-24): what code settles by a box's label, before and after whatever picks the
+/// box's fact by its type. A new domain needs no code here: labels are compared, and no word is
+/// listed.
+@MainActor
+final class PageFacts {
+    /// Without the act (`RunBrief.decidedForPages`), and with those the brief left out, so a box about
+    /// one of them is known to be, and never handed what remains.
+    let decided: [DecidedFact]
+    /// The places in `decided` of those the brief left out.
+    let leftOut: Set<Int>
+    /// The page the boxes are on, as last read.
+    private var page: PageRead?
+
+    init(decided: [DecidedFact], leftOut: Set<Int> = []) {
+        self.decided = decided
+        self.leftOut = leftOut
+    }
+
+    convenience init(_ brief: RunBrief) {
+        let places = brief.decided.indices.filter { brief.decided[$0].source != .act }, leftOut = brief.leftOut
+        self.init(decided: places.map { brief.decided[$0] }, leftOut: Set(places.indices.filter { leftOut.contains(places[$0]) }))
+    }
+
+    func read(_ page: PageRead) { self.page = page }
+
+    /// The one of `places` whose fact is labelled as the box is, by its place in `decided`.
+    func labelled(_ label: String, among places: [Int]) -> Int? {
+        let named = places.filter { Rule.folded(decided[$0].label) == Rule.folded(label) }
+        return named.count == 1 ? named[0] : nil
+    }
+
+    /// The fact at `place`, picked for a box of `field`'s kind labelled `label`; none when the brief
+    /// left it out, since the site would learn it from the box, or when it's another box's, one the
+    /// page labels as the fact is.
+    func given(_ place: Int?, to label: String, field: OutlineFieldKind) -> DecidedFact? {
+        guard let place, !leftOut.contains(place), labelled(label, among: [place]) != nil || !hasBox(labelledAs: decided[place], field: field) else { return nil }
+        return decided[place]
+    }
+
+    /// Whether a box of `field`'s kind on the page is labelled as `fact` is: a field, or for a number a
+    /// group of counts under that legend.
+    private func hasBox(labelledAs fact: DecidedFact, field: OutlineFieldKind) -> Bool {
+        guard let page else { return false }
+        let label = Rule.folded(fact.label)
+        if page.elements.contains(where: { $0.kind == .field(field) && Rule.folded($0.text) == label }) { return true }
+        let groups = Dictionary(grouping: page.elements.filter { $0.kind == .option && $0.structure.legend.map(Rule.folded) == label }, by: \.structure.group)
+        return field == .number && groups.values.contains { $0.allSatisfy { Int($0.text.trimmingCharacters(in: .whitespaces)) != nil } }
+    }
+}
+
+/// The value decider for a free field on an outline (milestone 9, C3; the planner, 2026-12-17,
+/// 2026-12-18 and 2026-12-24): the decided fact for the field is the one labelled as it is, by code;
+/// else the one whose type the field takes, by code too (a number field and the one decided count);
+/// only when several do, the one the local layer's OptionChooser picks among them, its question the
+/// field's label as the page writes it, on Threshold's side, its options their labels, and none, at
+/// C3's bar (at least 0.5 and above none, so two close scores are none, not a guess). None that fits,
+/// none picked, or one the field can't have (`PageFacts.given`): nil, and the page keeps the site's
+/// value or the run stops there. Then by code: "=" with one value of a type
 /// the field takes fills it; a count bounded at most, within or one of a few goes down the choice
 /// path; anything else stops, naming the decided fact's label and relation and the field's type.
 /// A new domain needs no code here: types only, no words.
@@ -298,13 +350,16 @@ enum FreeFields {
     /// The most options a bounded count sends down the choice path.
     static let most = 20
 
-    static func decider(decided: [DecidedFact], ask: String, chooser: RunChooser, zone: TimeZone)
+    static func decider(_ facts: PageFacts, ask: String, chooser: RunChooser, zone: TimeZone)
         -> @MainActor (OutlineHandlers.Kind, OutlineFieldKind, String) async throws -> OutlineHandlers.FreeValue? {
         { _, field, label in
-            let fitting = decided.filter { fits($0, field: field) }
-            guard fitting.count > 1 else { return try fitting.first.map { try value($0, field: field, zone: zone) } }
-            guard let index = try await chooser.choose(ask: ask, question: label, options: fitting.map(\.label)), fitting.indices.contains(index) else { return nil }
-            return try value(fitting[index], field: field, zone: zone)
+            let fitting = facts.decided.indices.filter { fits(facts.decided[$0], field: field) }
+            var place = facts.labelled(label, among: fitting)
+            if place == nil, fitting.count > 1 {
+                guard let index = try await chooser.choose(ask: ask, question: label, options: fitting.map { facts.decided[$0].label }), fitting.indices.contains(index) else { return nil }
+                place = fitting[index]
+            }
+            return try facts.given(place ?? fitting.first, to: label, field: field).map { try value($0, field: field, zone: zone) }
         }
     }
 

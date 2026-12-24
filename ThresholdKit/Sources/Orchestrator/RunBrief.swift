@@ -117,6 +117,11 @@ struct RunBrief {
     /// the rule at the signal is where it stops another act. By its source (the planner), never by
     /// its place or its label.
     var decidedForPages: [DecidedFact] { decided.filter { $0.source != .act } }
+    /// The decided facts the brief left out, by place: neither needed, nor carried by the task line,
+    /// nor in a line for telling which one is right. Never the act, which is the task line itself.
+    var leftOut: Set<Int> {
+        Set(decided.indices.filter { decided[$0].source != .act && !needed.contains($0) && !byTaskLine.contains($0) && !telling.contains($0) })
+    }
 
     /// The requests the brief took (section 6's row 14): one, or two with the rewrite; none for a
     /// brief written by code (milestone 8, C5–C6: an outlined site's), which no model wrote. The
@@ -494,9 +499,8 @@ struct RunBrief {
         func holds(_ word: String, _ text: String) -> Bool { forms ? Phrase.forms(word, in: text) : Phrase.words(word, in: text) }
         let text = Self.apart(from: bookLines, brief.text), lines = text.components(separatedBy: "\n")
         let neededLines = needed.union(telling).sorted().filter { decided[$0].source != .routed }.map { (label: decided[$0].label, line: FactLines.line(decided[$0])) }
-        // The act is the task line itself, never a left-out fact.
         // A fact the task line carries isn't left out: only a fact truly left out conflicts with a line holding it.
-        return decided.indices.filter { decided[$0].source != .act && !needed.contains($0) && !byTaskLine.contains($0) && !telling.contains($0) }.compactMap { index in
+        return leftOut.sorted().compactMap { index in
             let fact = decided[index]
             let held = fact.values.compactMap(\.words).compactMap(Phrase.detail).filter { holds($0, text) }
             guard !held.isEmpty else { return nil }
