@@ -301,8 +301,7 @@ public final class RunInvariants {
                         agent: several ? agents?.first : nil)
             }
             if screening.leftOut == 0 {
-                run.note("     The screen had nothing to hold: " + (screening.setAside == 0 ? "the brief left nothing out."
-                    : "of the \(screening.details) detail\(screening.details == 1 ? "" : "s") the brief left out, \(screening.setAside) \(screening.setAside == 1 ? "was" : "were") set aside, in Threshold's own words or the site's catalog."))
+                run.note("     The screen had nothing to hold: \(brief.screenHeldNothing(details: screening.details, setAside: screening.setAside)).")
             } else if screening.quoted == 0 {
                 run.note("     The brief's control: none of the details it left out quotes the task word for word, so the screen had nothing of it to hold.")
             }

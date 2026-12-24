@@ -585,7 +585,7 @@ struct RunBrief {
     func report(_ run: RoomCheck) {
         run.note("local layer: \(mode == .scripted ? "the scripted stand-ins, which send nothing anywhere" : "oMLX on this Mac"); the provider gets its brief, not the task, and its judgment acts, when the model ends its turn and at the signal")
         let kept = brief.kept.isEmpty ? "none named" : brief.kept.map { "\"\($0)\"" }.joined(separator: ", ")
-        run.note("     brief by \(writer) in \(took.brief), before the room, from the task\(Self.sources(draw: notes - calendarNotes, calendar: calendarNotes)): \(brief.text.count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task; "
+        run.note("     brief by \(writer) in \(took.brief), before the room, from the task\(Self.sources(draw: notes - calendarNotes, calendar: calendarNotes)): \(brief.text.count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task\(unwatchedSaid); "
                  + (brief.count.map { "\($0) item\($0 == 1 ? "" : "s") in all" } ?? "no count"))
         if factsDecided {
             run.note("     " + (fromFacts ? "from what may cross (milestone 9, B2)" : "the brief by code; the decided facts for the rule (milestone 9, B1)")
@@ -633,6 +633,28 @@ struct RunBrief {
             RoomCheck.echo("[run] couldn't write report.txt: \(error)")
         }
         return run.report
+    }
+
+    /// The left-out facts with no word a screen can tell from a page's own, a number, a day or a time, by
+    /// label: nothing looks for them, so the report says so (the second review, 2026-12-23: it said
+    /// "nothing left out" of a brief that left out a child's age).
+    var unwatched: [String] {
+        fromFacts ? zip(decided, needs).filter { $0.1.answer == .left && $0.0.values.allSatisfy { $0.words == nil } }.map(\.0.label) : []
+    }
+
+    /// Why a brief leaves the screens nothing to look for, with `unwatched` such facts left out.
+    nonisolated static func nothingToLookFor(unwatched: Int) -> String {
+        unwatched == 0 ? "the brief left nothing out" : "all the brief left out is a number, a day or a time, which no screen looks for"
+    }
+
+    /// The same for the first invariant's line, of `details` left out and `setAside` of them.
+    func screenHeldNothing(details: Int, setAside: Int) -> String {
+        guard setAside > 0 else { return Self.nothingToLookFor(unwatched: unwatched.count) }
+        return "of the \(Self.details(details)) the brief left out, \(setAside) \(setAside == 1 ? "was" : "were") set aside, in Threshold's own words or the site's catalog"
+    }
+
+    private var unwatchedSaid: String {
+        unwatched.isEmpty ? "" : ", and \(unwatched.count) that \(unwatched.count == 1 ? "is" : "are") only a number, a day or a time, which no screen looks for (\(unwatched.joined(separator: ", ")))"
     }
 
     private static func details(_ count: Int) -> String {

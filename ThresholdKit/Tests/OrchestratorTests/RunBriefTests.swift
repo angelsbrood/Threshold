@@ -614,6 +614,30 @@ struct RunBriefTests {
         #expect(said.requests == needed.requests + 1 && before.requests == said.requests, "asked only when the first question leaves something out")
     }
 
+    /// The second review: "the brief left nothing out", of a brief that left out a child's age.
+    @Test("The report says when what's left out is a number, a day or a time, which no screen looks for")
+    func leftOutAndNotLookedFor() async throws {
+        let task = "Find skates with red laces for someone who's 4"
+        let written = [WrittenFact(label: "Child's age", relation: .equal, type: .number, value: "4"), WrittenFact(label: "Laces", relation: .equal, type: .text, value: "red laces")]
+        func said(_ unneeded: Set<String>) async throws -> String {
+            let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "find skates", facts: written)]),
+                                   chooser: ScriptedOptionChooser(), needs: NeedsByLabel(unneeded: unneeded), pairer: ScriptedPairer())
+            let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
+            let made = try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .general,
+                                                    site: nil, today: Date(timeIntervalSince1970: 1_800_000_000))
+            let run = RoomCheck(out: FileManager.default.temporaryDirectory.appending(path: "RunBriefTests-\(UUID().uuidString)"), tag: "run", host: "rinks.test")
+            made.report(run)
+            #expect(made.screenHeldNothing(details: 2, setAside: 1) == "of the 2 details the brief left out, 1 was set aside, in Threshold's own words or the site's catalog")
+            let why = RunScreen(brief: made, startURL: nil).whyEmpty
+            #expect(why == made.screenHeldNothing(details: 0, setAside: 0) + ", and the draw kept no name back", "the screens and the first invariant say the same")
+            return Self.lines(run) + why
+        }
+        let quiet = try await said(["Child's age"]), none = try await said([])
+        #expect(quiet.contains("0 details left out") && quiet.contains("only a number, a day or a time, which no screen looks for (Child's age)") && quiet.contains("all the brief left out is a number"))
+        #expect(none.contains("the brief left nothing out") && !none.contains("no screen looks for"))
+        #expect(try await !said(["Laces"]).contains("no screen looks for"), "words are looked for")
+    }
+
     @Test("A fact the needs judge answers the task line carries has no line of its own and isn't left out, so the brief goes (brightwell-garage-a1's shape); the same fact left out, in the task line, still refuses it")
     func aFactTheTaskLineCarries() async throws {
         let task = "Book my car in for a full service next week"

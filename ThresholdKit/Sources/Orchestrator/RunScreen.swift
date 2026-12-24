@@ -39,12 +39,14 @@ struct RunScreen: Equatable {
     /// household's name is never the site's word. The other options are the catalog's by nature,
     /// so they stay too. Zero with no catalog given, as before.
     var catalogNamed = 0
+    /// How many facts the brief left out that no screen can look for (`RunBrief.unwatched`).
+    var unwatched = 0
 
     /// Why the screens look for nothing, when they do: everything there was to look for was set
     /// aside, said by count and naming none, or there was nothing.
     var whyEmpty: String {
         let aside = setAside.total + catalogNamed
-        if aside == 0 { return "the brief left nothing out, and the draw kept no name back" }
+        if aside == 0 { return RunBrief.nothingToLookFor(unwatched: unwatched) + ", and the draw kept no name back" }
         return "\(aside) of the brief's left-out details, the draw's names and the other options' names \(aside == 1 ? "was" : "were") set aside, in Threshold's own words or the site's catalog"
     }
 
@@ -81,6 +83,7 @@ struct RunScreen: Equatable {
     init(brief: RunBrief?, draw: RunDraw? = nil, part: TaskPart? = nil, startURL: String?, register: Register = .general, catalog: [String] = []) {
         self.init(leftOut: brief?.screen ?? [], drawn: brief?.leftAtHome(draw?.names ?? []) ?? draw?.names ?? [], others: part?.others ?? [],
                   own: Self.own(startURL: startURL, part: part?.words, bookLines: brief?.bookLines ?? [], register: register), catalog: catalog)
+        unwatched = brief?.unwatched.count ?? 0
     }
 
     /// Threshold's own words in the text a screen reads, for a run that starts at `startURL` with
