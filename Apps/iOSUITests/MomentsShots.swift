@@ -341,6 +341,19 @@ final class MomentsShots: XCTestCase {
         shoot("27-release-noted-row", app)
     }
 
+    /// A size that a note of the person's decided (C3), in a basket of two lines: under its item's
+    /// name, with the mark that says so, and nothing marked as nobody's.
+    func test27ReleaseNotedSize() {
+        let app = launch(.linked, extra: household)
+        toRelease("Order the shirt and the bag in my usual size, question, checkout", in: app)
+        XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
+        let row = app.descendants(matching: .any).matching(identifier: "release.noted.0").firstMatch
+        XCTAssert(reveal(row, in: app, seconds: 30), "the size's row")
+        XCTAssert(row.label.hasPrefix("Plain white t-shirt: Size") && row.label.contains("Your note"), "its item, its label and the mark")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "release.undecided.0").firstMatch.exists, "nothing else is marked")
+        shoot("27-release-noted-size", app)
+    }
+
     /// The same in a basket of two lines: each marked fact under its own item's name.
     func test27ReleaseUndecidedLines() {
         let app = launch(.linked, extra: household)

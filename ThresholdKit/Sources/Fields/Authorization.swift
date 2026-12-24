@@ -29,9 +29,9 @@ public struct AuthorizationRequest: Sendable, Equatable {
     /// (milestone 9, C3): the sheet marks each, and the release's signature covers them. Empty for
     /// most asks.
     public let undecided: [Int]
-    /// Who the commitment is with, by their place in its `facts`, where the ask said that only by a
-    /// role and a note of the person's names them (milestone 9, B2): the sheet marks it as theirs,
-    /// and the release's signature covers it. Empty for most asks.
+    /// The places, in the commitment's `facts`, of what a note of the person's decided (milestone 9,
+    /// B2 and C3): the sheet marks each as from their note, and the release's signature covers
+    /// them. Empty for most asks.
     public let noted: [Int]
 
     public init(endpoint: String, fields: some Sequence<AutofillField>, commitment: Commitment? = nil, approvalOnly: Bool = false,

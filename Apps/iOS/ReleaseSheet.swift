@@ -96,8 +96,8 @@ final class ReleaseReview: Identifiable {
     /// of its own with the mark, so the written lines leave it out.
     var undecided: [Int] { ask.undecided ?? [] }
 
-    /// Who it's with, where the ask gave only a role and a note of the person's names them (B2): a
-    /// row of its own too, marked as from the note.
+    /// What a note of the person's decided (B2 and C3): each a row of its own too, marked as from
+    /// their note.
     var noted: [Int] { ask.noted ?? [] }
 
     /// The site's address: the endpoint's host, without its scheme (decided 2026-12-09: a page's
@@ -684,8 +684,8 @@ struct WordedLines: View {
     }
 }
 
-/// The commitment's chosen facts nobody decided (milestone 9, C3), and who it's with where only a
-/// note of the person's says (B2), after its written lines and left out of them, in the site's
+/// The commitment's chosen facts nobody decided (milestone 9, C3), and those a note of the person's
+/// decided (B2), after its written lines and left out of them, in the site's
 /// order: each as its label above its value, by code and never by the on-device model, and under
 /// them who decided it. The release's signature covers which they are.
 /// In a commitment of several lines (a basket), a fact of one is under that line's own first words.
@@ -710,7 +710,7 @@ struct MarkedRows: View {
                         Text(verbatim: Rendering().value(fact))
                     }
                     (noted.contains(place)
-                        ? Text("Your note", comment: "Under a row of the release sheet: who the task is with, where the person said only what they are to them, such as \"my dentist\", and one of their own notes gives this name.")
+                        ? Text("Your note", comment: "Under a row of the release sheet: something one of the person's own notes decided, such as a size or who the task is with, so they approve knowing where it came from.")
                         : Text("chosen for you", comment: "Under a row of the release sheet: something the person's agent chose where nothing the person said or wrote decides it, so they approve knowing it."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)

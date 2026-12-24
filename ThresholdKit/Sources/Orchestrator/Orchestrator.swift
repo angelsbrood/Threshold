@@ -1006,13 +1006,13 @@ public enum Orchestrator {
                 if let kit = endpoint.kit { judgment?.readsOffers = { SiteAnswers(spec: kit.spec, calendar: kit.calendar).offers(in: $0) } }
                 // What nobody decided, for the sheet's marks (milestone 9, C3): from the site's own
                 // record, whatever kind of site it is, and never what the person picked on the phone. An
-                // ask that says who it's with only by a role has that name marked too (B2).
+                // ask that says who it's with only by a role has that name marked too (B2). What one of
+                // the person's notes decided is marked as from their note.
                 if let kit = endpoint.kit {
                     judgment?.byRole = record.counterparty == .role
                     judgment?.findsMarks = { [showtimes, byRole = record.counterparty == .role] pairs, decided, held in
                         let picked = showtimes?.pickedFacts(in: held) ?? []
-                        return (Undecided.places(in: held, pairs: pairs, decided: decided, picked: picked, byRole: byRole, spec: kit.spec, calendar: kit.calendar),
-                                byRole ? Undecided.noted(in: held, pairs: pairs, decided: decided, picked: picked, spec: kit.spec) : [])
+                        return Undecided.marks(in: held, pairs: pairs, decided: decided, picked: picked, byRole: byRole, spec: kit.spec, calendar: kit.calendar)
                     }
                 }
                 // On a site that commits to nothing, the page it stops on is held to what was asked

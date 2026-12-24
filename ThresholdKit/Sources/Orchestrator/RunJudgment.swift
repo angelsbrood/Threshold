@@ -257,8 +257,8 @@ final class RunJudgment {
     /// the rule held: the handoff carries them to the phone's sheet, which marks each. Empty without
     /// the rule, before the signal, and at a site whose record Threshold doesn't hold.
     private(set) var undecided: [Int] = []
-    /// Who the commitment is with, where the ask gave only a role and a note of the person's names
-    /// them (B2): carried and marked in the same way, as theirs.
+    /// The places of what a note of the person's decided (`Undecided.noted`): carried and marked in
+    /// the same way, as from their note.
     private(set) var noted: [Int] = []
     /// Finds both, from the rule's pairs, the decided facts and what the site holds: set where the
     /// site's own record says what else it offered.
@@ -543,7 +543,7 @@ final class RunJudgment {
                          + marked.map { index in "\"\(rule.flatMap { $0.decided.indices.contains(index) ? $0.decided[index].label : nil } ?? "")\"" }.joined(separator: ", ") + ")" } ?? "") + "; "
                      + (ruled.failure.map(RunRule.said) ?? "it holds")
                      + (undecided.isEmpty ? "" : "; chosen with nothing deciding it, marked on the sheet: \(labels(undecided))")
-                     + (noted.isEmpty ? "" : "; named by a note, marked on the sheet as the person's: \(labels(noted))")
+                     + (noted.isEmpty ? "" : "; decided by a note, marked on the sheet as the person's: \(labels(noted))")
                      + (byRole && signal?.commitment.facts.contains { $0.value.type == .party } == false ? "; said only by a role, and the site's record names nobody to mark" : "")
                      + (rule.map { $0.leftOut > 0 ? "; \($0.leftOut) more, on a text's words, the rule doesn't check" : "" } ?? ""))
             if let rule, case let untold = rule.untold(ruled).sorted(), !untold.isEmpty {

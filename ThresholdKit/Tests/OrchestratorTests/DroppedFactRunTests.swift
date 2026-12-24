@@ -28,7 +28,7 @@ struct DroppedFactRunTests {
         let stub = StubAuthorizer()
         var notHeld: [[DecidedFact]] = []
         /// The facts each request marks as chosen with nothing deciding them, by label, and those
-        /// it marks as named by a note.
+        /// it marks as decided by a note.
         var undecided: [[String]] = [], noted: [[String]] = []
         var answerable: Set<AutofillField> { stub.answerable }
         var asked: [Authorization.Asked] { stub.asked }
@@ -129,6 +129,68 @@ struct DroppedFactRunTests {
         }
     }
 
+    /// The synthetic household whose notes on size ask first, or don't.
+    struct Sized: ContextSource {
+        let answering: Answering, askFirst: Bool
+        func compartment() async throws -> Compartment {
+            var compartment = try await answering.compartment()
+            for place in compartment.entries.indices where compartment.entries[place].kind == .size { compartment.entries[place].sensitive = askFirst }
+            return compartment
+        }
+        func ask(_ question: DrawQuestion) async throws -> DrawAnswer { try await answering.ask(question) }
+        func show(_ line: DrawLine) async { await answering.show(line) }
+    }
+
+    @Test("Orchestrator: a size only a note of the person's decided is marked in the approval as from their note, and not as nobody's; a note that asks first and was let go the same", arguments: [false, true])
+    func orchestratorMarksWhatANoteDecided(askFirst: Bool) async throws {
+        var shop = try GroundKitTests.original("shop")
+        shop.host = "shirts.threshold.test"
+        let family = try GroundFamily.kit(shop, expect: GroundKitTests.expect(shop, KitTarget(lines: [KitLine(item: "plain-white-t-shirt", option: "M", quantity: 1)])))
+        let task = "Buy a plain white t-shirt", noting = Noting(), answering = try Answering("sensitive:yes")
+        let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: noting) { options in
+            (options.ground, options.family, options.task) = (Ground.standard.adding(family), family.name, task)
+            options.context = Sized(answering: answering, askFirst: askFirst)
+            options.facts = .scripted(ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "buy", facts: Self.written)]))
+        }
+        defer { try? FileManager.default.removeItem(at: out) }
+        #expect(answering.asked.withLock { $0.contains { !$0.sensitive.isEmpty } } == askFirst, "asked before the note was used")
+        #expect(noting.noted == [["Size"]] && noting.undecided == [[]], "\(noting.noted) \(noting.undecided)")
+        #expect(report.contains("decided by a note, marked on the sheet as the person's: \"Size\""))
+        guard case .completed? = record.endState else { Issue.record("\(String(describing: record.endState))\n\(report)"); return }
+        #expect(AgentRunTests.unexpected(report).isEmpty, "\(AgentRunTests.unexpected(report))")
+    }
+
+    /// The synthetic household with one plain note more.
+    struct WithANote: ContextSource {
+        let answering: Answering, text: String
+        func compartment() async throws -> Compartment {
+            var compartment = try await answering.compartment()
+            compartment.entries.append(Compartment.Entry(id: UUID(), text: text, kind: .preference, sensitive: false, written: .distantPast, profile: nil))
+            return compartment
+        }
+        func ask(_ question: DrawQuestion) async throws -> DrawAnswer { try await answering.ask(question) }
+        func show(_ line: DrawLine) async { await answering.show(line) }
+    }
+
+    @Test("Orchestrator: who a message goes to is marked as from the note that names them, unless the person picked them on the phone", arguments: [false, true])
+    func orchestratorMarksNoPickAsANotes(picks: Bool) async throws {
+        let spec = try MessageBoxTests.messenger(), task = MessageBoxTests.task, expects = GroundKitTests.expect(spec, KitTarget(item: "rowan", text: MessageBoxTests.words))
+        let name = try #require(spec.items.first { $0.id == "rowan" }?.name), label = try #require(spec.commitment.first { $0.sources == ["item.name"] }?.label)
+        let family = try GroundFamily.kit(spec, expect: expects), noting = Noting(), phone = ScriptedPhoneChooser(pick: "rowan", now: Date())
+        let note = WithANote(answering: try Answering(), text: "Of my neighbours, \(name) looks after the parcels.")
+        let written = [WrittenFact(label: label, relation: .equal, type: .party, value: name)]
+        let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: noting) { options in
+            options.task = task
+            (options.ground, options.family, options.kitExpect) = (Ground.standard.adding(family), family.name, expects)
+            options.keepsThePick = { _ in picks }
+            (options.chooser, options.context) = (phone, note)
+            options.facts = .scripted(ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "message a neighbour", facts: written)]))
+        }
+        defer { try? FileManager.default.removeItem(at: out) }
+        #expect(phone.answers.count == (picks ? 1 : 0) && noting.noted == [picks ? [] : [label]], "\(noting.noted)")
+        guard case .completed? = record.endState else { Issue.record("\(String(describing: record.endState))\n\(report)"); return }
+    }
+
     /// Reads a name in other words as any of the site's, as the local layer does "my dentist" and a
     /// stranger who is one.
     struct Trusting: Pairer {
@@ -170,7 +232,7 @@ struct DroppedFactRunTests {
             defer { try? FileManager.default.removeItem(at: out) }
             let marked = record.counterparty == .role && !note, noted = record.counterparty == .role && note
             #expect(noting.noted == [noted ? ["Where"] : []], "\(noting.noted)")
-            #expect(report.contains("named by a note, marked on the sheet as the person's: \"Where\"") == noted)
+            #expect(report.contains("decided by a note, marked on the sheet as the person's: \"Where\"") == noted)
             #expect(noting.undecided == [marked ? ["When", "Where"] : ["When"]], "\(dentist.name): \(noting.undecided)")
             #expect(report.contains(marked ? "marked on the sheet: \"When\", \"Where\"" : "marked on the sheet: \"When\"") && report.contains("sheet: \"When\", ") == marked, "the report names it by label")
             guard case .completed? = record.endState else { Issue.record("\(String(describing: record.endState))\n\(report)"); continue }

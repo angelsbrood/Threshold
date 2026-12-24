@@ -203,9 +203,9 @@ extension LinkWire {
         /// release's signature covers them. Nil for none, and then not sent, as `notHeld` is; a
         /// phone that doesn't read it signs without them, and the Mac refuses its release.
         public var undecided: [Int]?
-        /// Who the commitment is with, by their place among its facts, where the ask said that only
-        /// by a role and a note of the person's names them (B2): the sheet marks it as theirs, and
-        /// the release's signature covers it. Nil for none, and then not sent, as `undecided` is.
+        /// The places, among the commitment's facts, of what a note of the person's decided (B2 and
+        /// C3): the sheet marks each as from their note, and the release's signature covers them.
+        /// Nil for none, and then not sent, as `undecided` is.
         public var noted: [Int]?
 
         /// Whether the phone can show all of it: its commitment, with each mark on a fact it holds.

@@ -8,6 +8,15 @@ import MockKit
 /// approves knowing it. From the site's own record, the rule's pairs and the types: no word of a
 /// page and no kind of site is named here.
 public enum Undecided {
+    /// The sheet's marks: the places nobody decided, and those a note of the person's did. A fact has
+    /// one mark: one a note leaves open is still nobody's.
+    public static func marks(in held: [Fact], pairs: [RuleCheck.Pair], decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = false,
+                             spec: KitSpec, calendar: KitCalendar) -> (undecided: [Int], noted: [Int]) {
+        let undecided = places(in: held, pairs: pairs, decided: decided, picked: picked, byRole: byRole, spec: spec, calendar: calendar)
+        let noted = noted(in: held, pairs: pairs, decided: decided, picked: picked, byRole: byRole, spec: spec)
+        return (undecided, noted.filter { !undecided.contains($0) })
+    }
+
     /// The places in `held` of what was chosen or entered with more than one answer left open.
     ///
     /// The answers are the ones the site's record offers for the item on the page: its services, its
@@ -67,11 +76,28 @@ public enum Undecided {
         }
     }
 
-    /// The places in `held` of who it's with, for an ask that gives only a role, where one of the
-    /// person's notes names them (B2; the planner, 2026-12-23): the sheet marks each as from their
-    /// note. The note's words are the whole name, equal by code, and the site has no other of it.
-    public static func noted(in held: [Fact], pairs: [RuleCheck.Pair], decided: [DecidedFact], picked: Set<Int> = [], spec: KitSpec) -> [Int] {
-        whom(in: held, pairs: pairs, decided: decided, picked: picked, spec: spec).filter(\.noted).map(\.place)
+    /// The places in `held` of what one of the person's notes decided, which the sheet marks as from
+    /// their note (B2 and C3; the planner, 2026-12-23): a note about the person can decide a size
+    /// that's for somebody else, and they approve knowing where it came from.
+    ///
+    /// A note decided a fact when it stands on a decided fact of the note's, by code or by the
+    /// judgment of meaning, and on none from the ask or from the person's own pick or answer on the
+    /// phone. A note that only rules something out decides nothing here, and neither does an act the
+    /// rule kept apart from the fact. Never what the site itself set, but for a party, as the phone
+    /// marks no other.
+    ///
+    /// `byRole`, who it's with is held to more, as in `places`: the note's words are the whole name,
+    /// equal by code, and the site has no other of it.
+    public static func noted(in held: [Fact], pairs: [RuleCheck.Pair], decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = false,
+                             spec: KitSpec) -> [Int] {
+        let whom = byRole ? whom(in: held, pairs: pairs, decided: decided, picked: picked, spec: spec) : []
+        return held.indices.filter { place in
+            guard !picked.contains(place), held[place].origin != .site || held[place].value.type == .party else { return false }
+            if let who = whom.first(where: { $0.place == place }) { return who.noted }
+            let sources = pairs.filter { $0.held == place && $0.stands && !$0.excludes && !$0.actAway && !$0.namesNoItem && decided.indices.contains($0.decided) }
+                .map { decided[$0.decided].source }
+            return sources.contains(where: \.isNote) && !sources.contains { $0 == .ask || $0 == .act || $0 == .person }
+        }
     }
 
     /// The labels of what the record takes from the item, the site or the action.
@@ -90,7 +116,12 @@ public enum Undecided {
             // Their own words, or their answer on the phone before the run.
             guard !named.contains(.ask), !named.contains(.person) else { return nil }
             let alike = spec.items.count { held[place].value.words.map(Rule.folded) == Rule.folded($0.name) }
-            return (place, alike < 2 && named.contains { if case .entry = $0 { true } else { false } })
+            return (place, alike < 2 && named.contains(where: \.isNote))
         }
     }
+}
+
+private extension DecidedFact.Source {
+    /// Whether it's one of the person's notes, ask-first or not.
+    var isNote: Bool { if case .entry = self { true } else { false } }
 }

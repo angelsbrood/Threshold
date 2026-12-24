@@ -442,7 +442,7 @@ enum AskOnce {
         var commitment: Commitment
         /// The places in it marked as chosen for the person (milestone 9, C3).
         var undecided: [Int] = []
-        /// The places marked as from a note of the person's (B2).
+        /// The places marked as from a note of the person's (B2 and C3).
         var noted: [Int] = []
     }
 
@@ -501,7 +501,7 @@ enum AskOnce {
 
     /// Milestone 6's order, as the shop's signal would name it: two lines of the catalog's, each
     /// size under the shop's label for it (milestone 8, B4), so the sheet shows more than one, and
-    /// the checkout's total.
+    /// the checkout's total. The first line's size is one a note of the person's decided.
     nonisolated static var order: Named {
         let price = Fact.Value.money(Money(minorUnits: 1800, currency: "USD"))
         return Named(name: "order", sample: Sample(endpoint: endpoint, fields: fields, commitment: Commitment(facts: [
@@ -514,7 +514,7 @@ enum AskOnce {
             Fact("Quantity", .count(2), origin: .chosen, group: 2),
             Fact("Price each", price, origin: .site, group: 2),
             Fact("Total", .money(Money(minorUnits: 5400, currency: "USD")), origin: .site),
-        ])))
+        ]), noted: [1]))
     }
 
     nonisolated static var booking: Named {

@@ -282,13 +282,16 @@ struct UndecidedTests {
     }
 
     /// The facts whose mark says a note names them, by label, with `decided` each paired with the
-    /// fact of its label.
-    static func noted(_ held: [Fact], _ decided: [DecidedFact], picked: Set<Int> = [], _ spec: KitSpec) -> [String] {
+    /// fact of its label. As a run reads an ask that names someone by a role, unless told otherwise.
+    static func noted(_ held: [Fact], _ decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = true, same: Double = 0.9,
+                      change: (inout RuleCheck.Pair) -> Void = { _ in }, _ spec: KitSpec) -> [String] {
         let pairs = decided.enumerated().map { index, fact -> RuleCheck.Pair in
             let place = held.firstIndex { $0.label == fact.label }, outcome = place.map { Rule.check(fact, against: held[$0].value) }
-            return RuleCheck.Pair(decided: index, held: place, outcome: outcome, same: outcome == .textDiffers ? 0.9 : nil, needed: true, excludes: fact.relation == .noneOf)
+            var pair = RuleCheck.Pair(decided: index, held: place, outcome: outcome, same: outcome == .textDiffers ? same : nil, needed: true, excludes: fact.relation == .noneOf)
+            change(&pair)
+            return pair
         }
-        return Undecided.noted(in: held, pairs: pairs, decided: decided, picked: picked, spec: spec).map { held[$0].label }
+        return Undecided.noted(in: held, pairs: pairs, decided: decided, picked: picked, byRole: byRole, spec: spec).map { held[$0].label }
     }
 
     @Test("A role's name is settled by the person's pick or by their own words when they are that name; by a note that gives it, once on the site, with a mark that says so; never by the judgment that a role fits it, or by another party's name")
@@ -331,6 +334,64 @@ struct UndecidedTests {
         #expect(marks([Self.ask(label, .equal, .held(held[place].value), source: .routed)]))
         #expect(marks([Self.ask(label, .noneOf, .held(.party("Ferncraft Dental")))]), "ruling another out names nobody")
         #expect(marks([Self.ask("Service", .equal, .held(held[0].value))]))
+    }
+
+    // MARK: - What a note decided
+
+    @Test("What a note decided is marked as from the note, by code or by meaning, whoever it's with too; not where the ask, the act or the person's own answer or pick stands on it as well")
+    func decidedByANote() throws {
+        let (held, site, _) = try Self.appointment("ferncroft-dental", at: "12:00")
+        let service = held[0], place = try #require(held.firstIndex { $0.label == "Where" })
+        #expect(service.label == "Service")
+        func noted(_ decided: [DecidedFact], picked: Set<Int> = [], same: Double = 0.9, change: (inout RuleCheck.Pair) -> Void = { _ in }) -> [String] {
+            Self.noted(held, decided, picked: picked, byRole: false, same: same, change: change, site.spec)
+        }
+        func fact(_ source: DecidedFact.Source, _ relation: DecidedFact.Relation = .equal, _ value: Fact.Value? = nil) -> DecidedFact {
+            Self.ask("Service", relation, .held(value ?? service.value), source: source)
+        }
+        let note = fact(.entry(UUID())), loose = fact(.entry(UUID()), .equal, .text("the usual"))
+        #expect(noted([note]) == ["Service"] && noted([]) == [])
+        // By meaning, over the rule's line; under it the pair doesn't stand.
+        #expect(noted([loose]) == ["Service"] && noted([loose], same: 0.1) == [])
+        for source in [DecidedFact.Source.ask, .act, .person] {
+            #expect(noted([fact(source)]) == [] && noted([note, fact(source)]) == [], "\(source)")
+        }
+        #expect(noted([fact(.routed)]) == [], "where the ask was sent, which is no note")
+        // An act the rule kept apart from the fact, and one that names none of the site's items, decide nothing.
+        #expect(noted([note, fact(.act, .equal, .text("book"))], change: { if $0.decided == 1 { $0.actAway = true } }) == ["Service"])
+        #expect(noted([note, fact(.act, .equal, .text("book"))], change: { if $0.decided == 1 { ($0.itemChosen, $0.named) = (true, [0, 0, 1]) } }) == ["Service"])
+        #expect(noted([note], picked: [0]) == [], "the person picked it on the phone")
+        #expect(noted([fact(.entry(UUID()), .noneOf, .text("whitening"))], same: 0.1) == [], "ruling another out decides nothing")
+        // Who it's with, the site's own words: by meaning too, unless the ask gave only a role.
+        let who = Self.ask("Where", .equal, .held(.party("Ferncroft")), source: .entry(UUID()))
+        #expect(noted([who]) == ["Where"] && Self.noted(held, [who], site.spec) == [])
+        #expect(Self.noted(held, [note, who], site.spec) == ["Service"], "a role holds only the name to more")
+        // Of the rest that the site set, none: the phone could show no mark on it.
+        let set = held.indices.filter { held[$0].origin == .site && held[$0].value.type != .party }
+        #expect(!set.isEmpty && set.allSatisfy { noted([Self.ask(held[$0].label, .equal, .held(held[$0].value), source: .entry(UUID()))]) == [] })
+        #expect(Commitment(facts: held).canMark([], noted: [0, place]))
+    }
+
+    @Test("A fact has one mark: a time a note narrows to a day is still nobody's, and the service a note names is the note's")
+    func oneMark() throws {
+        let (held, site, day) = try Self.appointment("ferncroft-dental", at: "12:00")
+        let when = try #require(held.firstIndex { $0.label == "When" }), entry = DecidedFact.Source.entry(UUID())
+        let decided = [Self.ask("When", .equal, Self.day(site, day), source: entry), Self.ask("Service", .equal, .held(held[0].value), source: entry)]
+        let pairs = [when, 0].enumerated().map { RuleCheck.Pair(decided: $0, held: $1, outcome: Rule.check(decided[$0], against: held[$1].value), needed: true) }
+        #expect(pairs.allSatisfy(\.stands) && Undecided.noted(in: held, pairs: pairs, decided: decided, spec: site.spec) == [0, when].sorted())
+        let marks = Undecided.marks(in: held, pairs: pairs, decided: decided, spec: site.spec, calendar: site.calendar)
+        #expect(marks == (undecided: [when], noted: [0]))
+    }
+
+    @Test("A size a note decided is marked as from the note and not as nobody's; one the note leaves open is still nobody's")
+    func aSizeByANote() throws {
+        let (held, site, label, values) = try Self.basket("hollin-wren", [(0, 1, 1)])
+        #expect(values.count > 2)
+        let entry = DecidedFact.Source.entry(UUID())
+        let size = Self.ask(label, .equal, .held(.option(values[1])), source: entry)
+        #expect(Self.noted(held, [size], byRole: false, site.spec) == [label] && !Self.marked(held, [size], site).contains(label))
+        let open = Self.ask(label, .noneOf, .held(.option(values[0])), source: entry)
+        #expect(Self.noted(held, [open], byRole: false, site.spec) == [] && Self.marked(held, [open], site).contains(label))
     }
 
     @Test("A pair that doesn't stand decides nothing, and an action that needs no answer is never marked")

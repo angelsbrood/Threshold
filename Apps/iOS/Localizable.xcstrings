@@ -1722,7 +1722,7 @@
       "comment" : "The grant sheet, after nothing matched."
     },
     "Your note" : {
-      "comment" : "A mark on an answer: one of the person's own notes points to it.\nUnder a row of the release sheet: who the task is with, where the person said only what they are to them, such as \"my dentist\", and one of their own notes gives this name."
+      "comment" : "A mark on an answer: one of the person's own notes points to it.\nUnder a row of the release sheet: something one of the person's own notes decided, such as a size or who the task is with, so they approve knowing where it came from."
     },
     "Your note and headache summary went to %@ with Face ID." : {
       "comment" : "A task's detail: a visit's release, with the note and the journal's summary. The variable is the clinic's name."

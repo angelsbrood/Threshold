@@ -733,9 +733,16 @@ final class Fixture {
         }
     }
 
-    /// Who `commitment` is with, where a note of the person's names them (B2).
+    /// The places in `commitment` of what a note of the person's decided (B2 and C3): who it's with
+    /// for "my usual dentist", and a size for "my usual size".
     nonisolated static func noted(for text: String, in commitment: Commitment) -> [Int] {
-        text.contains("my usual dentist") ? commitment.facts.indices.filter { commitment.facts[$0].value.type == .party } : []
+        commitment.facts.indices.filter { place in
+            switch commitment.facts[place].value.type {
+            case .party: text.contains("my usual dentist")
+            case .option: text.contains("my usual size")
+            default: false
+            }
+        }
     }
 
     nonisolated static let clinicSignIn = Commitment(facts: [
