@@ -561,7 +561,7 @@ final class RunJudgment {
                      + (byRole && signal?.commitment.facts.contains { $0.value.type == .party } == false ? "; said only by a role, and the site's record names nobody to mark" : "")
                      + (rule.map { $0.leftOut > 0 ? "; \($0.leftOut) more, on a text's words, the rule doesn't check" : "" } ?? ""))
             if let rule, case let untold = rule.untold(ruled).sorted(), !untold.isEmpty {
-                run.note("     said to tell which one is right, and not on the site's page, so on the phone's sheet: "
+                run.note("     said in the ask and not on the site's page, so on the phone's sheet: "
                          + untold.filter(rule.decided.indices.contains).map { "\"\(rule.decided[$0].label)\"" }.joined(separator: ", "))
             }
             if let unheld = rule?.unheld(ruled), !unheld.isEmpty {
@@ -823,21 +823,27 @@ struct RunRule {
     }
 
     /// The decided facts to show the person as not on the site's page, in the brief's order: those
-    /// `check` marked, and what they said to tell which one is right that it paired with nothing.
+    /// `check` marked, and what they said themselves that nothing there answers (`untold`).
     /// The rule's answer doesn't read the second: it neither stops the run nor lets it go on.
     func notHeld(_ check: RuleCheck) -> [DecidedFact] {
         Set(check.notOnPage ?? []).union(untold(check)).sorted().filter(decided.indices.contains).map { decided[$0] }
     }
 
-    /// Of `telling`, those paired with nothing on the page.
-    func untold(_ check: RuleCheck) -> Set<Int> { Set(check.pairs.filter { $0.held == nil }.map(\.decided)).intersection(telling) }
+    /// Of what the person said that has no line of its own to hold the site to, what nothing on the
+    /// page answers: said to tell which one is right, or carried by the brief's task line ("a quiet
+    /// pitch"; review 6, 2026-12-23: the one wish the agent was told first was the one never listed).
+    func untold(_ check: RuleCheck) -> Set<Int> {
+        let inTask = needs.indices.filter { needs[$0].answer == .taskLine && decided.indices.contains($0) && decided[$0].source == .ask }
+        return Set(check.pairs.filter(\.meetsNothing).map(\.decided)).intersection(telling.union(inTask))
+    }
 
-    /// The decided facts the brief gave no line and the rule paired with nothing, so nothing held
-    /// the site to them, whoever decided them (the planner, 2026-12-23: a run said nothing of one):
+    /// The decided facts the brief gave no line, that nothing on the page answers and the sheet
+    /// doesn't list, so nothing held the site to them (the planner, 2026-12-23: a run said nothing of one):
     /// each by its label and type, where it came from, and what the needs judge said of it. Never a
     /// value.
     func unheld(_ check: RuleCheck) -> [String] {
-        check.pairs.filter { $0.held == nil && !$0.needed && !telling.contains($0.decided) && decided.indices.contains($0.decided) }.map { pair in
+        let listed = Set(check.notOnPage ?? []).union(untold(check))
+        return check.pairs.filter { $0.meetsNothing && !$0.needed && !listed.contains($0.decided) && decided.indices.contains($0.decided) }.map { pair in
             let fact = decided[pair.decided]
             let from = switch fact.source {
             case .ask: "from the ask"

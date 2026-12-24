@@ -33,6 +33,58 @@ struct ExceptionPageTests {
     static func dollars(_ amount: Int) -> Fact.Value { .money(Money(minorUnits: amount * 100, currency: "USD")) }
     static func day(_ day: Int, hour: Int = 0) -> Date { Date(timeIntervalSince1970: 1_798_761_600 + Double((day - 1) * 24 + hour) * 3600) }
 
+    // MARK: 1 and 5, a wish that disappears
+
+    /// How the brief carries a decided fact.
+    enum Carried { case line, taskLine, telling, left }
+
+    struct Wish: Sendable, CustomTestStringConvertible {
+        var testDescription: String
+        var fact: DecidedFact
+        var carried: Carried
+        /// Whether the sheet lists it when nothing on the page answers it; else the report names it.
+        var listed = true
+    }
+
+    static let note = UUID()
+    static let wishes: [Wish] = [
+        Wish(testDescription: "a wish with a line of its own", fact: ask("Diet", .equal, .text("gluten-free")), carried: .line),
+        Wish(testDescription: "a need from a note", fact: DecidedFact("Allergy", .equal, [.text("no nuts")], source: .entry(note)), carried: .line),
+        Wish(testDescription: "what tells which one is right", fact: ask("Shop", .equal, .text("the one that opens on Sundays")), carried: .telling),
+        Wish(testDescription: "a wish the task line carries", fact: ask("Style", .equal, .text("quiet")), carried: .taskLine),
+        Wish(testDescription: "another one of several", fact: ask("Finish", .oneOf, .text("plain"), .text("iced")), carried: .taskLine),
+        Wish(testDescription: "yes or no, in the task line", fact: ask("Quiet", .equal, .yesNo(true)), carried: .taskLine),
+        Wish(testDescription: "what's ruled out, in the task line", fact: ask("Not", .noneOf, .text("busy")), carried: .taskLine),
+        Wish(testDescription: "a note in the task line", fact: DecidedFact("Seat", .equal, [.text("by the aisle")], source: .entry(note)), carried: .taskLine, listed: false),
+        Wish(testDescription: "one left out of the brief", fact: ask("Reason", .equal, .text("for a surprise")), carried: .left, listed: false),
+    ]
+
+    @Test("A wish nothing on the page answers is on the sheet, whether it pairs with nothing or with an item it doesn't name (review 6's 1 and 5)", arguments: wishes)
+    func nothingDisappears(_ wish: Wish) async throws {
+        let held = [Fact("Item", .text("Classic birthday cake"), origin: .chosen), Fact("Day", .time(Self.day(5), zone: "UTC"), origin: .chosen), Fact("Total", Self.dollars(30), origin: .site)]
+        let decided = [Self.ask("Cake", .equal, .text("birthday cake")), Self.ask("Day", .equal, .time(Self.day(5), zone: "UTC")), wish.fact]
+        func ruled(_ pairer: Planted) async throws -> (check: RuleCheck, rule: RunRule) {
+            var rule = RunRule(decided: decided, needed: wish.carried == .line ? [0, 1, 2] : [0, 1], pairer: pairer)
+            rule.telling = wish.carried == .telling ? [2] : []
+            rule.needs = [1, 1, wish.carried == .line ? 1 : wish.carried == .taskLine ? Need(line: 0.1, carried: 0.8) : Need(line: 0.1, tells: wish.carried == .telling ? 0.9 : 0.1)]
+            return (try await RuleCheck.check(decided, needed: rule.needed, held: held, offerings: [0], items: ["Classic birthday cake", "Lemon drizzle"], pairer: pairer), rule)
+        }
+        let cake = ["Cake": [0.9, 0.05, 0.05]]
+        for pairs in [["Cake": 0, "Day": 1], ["Cake": 0, "Day": 1, wish.fact.label: 0]] {
+            // The words of a yes or no, and what's ruled out, aren't read against the items: unpaired alone.
+            if pairs[wish.fact.label] != nil, wish.fact.relation == .noneOf || wish.fact.values.contains(where: { $0.words == nil }) { continue }
+            let (check, rule) = try await ruled(Planted(pairs: pairs, items: cake))
+            #expect(check.holds, "\(String(describing: check.failure))")
+            #expect(rule.notHeld(check) == (wish.listed ? [wish.fact] : []))
+            #expect(rule.unheld(check).count == (wish.listed ? 0 : 1), "what the sheet doesn't say, the report does")
+            #expect(RuleCheck.rescored(check, decided: decided, held: held, offerings: [0], items: ["Classic birthday cake", "Lemon drizzle"]).notOnPage == check.notOnPage)
+        }
+        // Naming the item, it's answered, and nothing is listed.
+        guard wish.fact.values.allSatisfy({ $0.words != nil }), wish.fact.relation != .noneOf else { return }
+        let (named, rule) = try await ruled(Planted(pairs: ["Cake": 0, "Day": 1, wish.fact.label: 0], items: cake.merging([wish.fact.label: [0.8, 0.1, 0.1]]) { $1 }))
+        #expect(named.holds && rule.notHeld(named).isEmpty && rule.unheld(named).isEmpty)
+    }
+
     // MARK: 3, an option the person ruled out
 
     struct RuledOut: Sendable, CustomTestStringConvertible {

@@ -188,6 +188,10 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         /// Whether the choice says the decided fact names none of the site's items: it doesn't pair
         /// the item chosen, nor anything else.
         public var namesNoItem: Bool { itemChosen && outcome == .textDiffers && choice?.isEmpty == true }
+
+        /// Whether nothing on the page answers the decided fact: paired with nothing, or only with the
+        /// item chosen, which its words don't name. The two read alike everywhere (review 6, 2026-12-23).
+        public var meetsNothing: Bool { held == nil || namesNoItem }
     }
 
     /// Why it didn't hold, the first reason found.
@@ -627,12 +631,15 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         // didn't meet is listed, needed or not; one from an ask-first note stops, and one a held fact
         // contradicts. The act is neither, and counted.
         let onlyPicks = !byPick.isEmpty || groups.contains { group in !unpairedLines.contains(group) && !held.indices.contains { held[$0].group == group && paired.contains($0) } }
-        let alone = onlyPicks ? pairs.filter { $0.held == nil || $0.namesNoItem } : []
+        let alone = onlyPicks ? pairs.filter(\.meetsNothing) : []
         let unmet = Set(alone.map(\.decided).filter { decided[$0].source != .act })
         let unsaid = unmet.filter { askFirst.contains($0) || contradicted(decided[$0], held) }
         let marked = placeless.union(excused)
+        // A needed wish that names none of the items stands, and isn't met either: "gluten-free", beside
+        // a cake that something else names. It's listed, as one paired with nothing is.
+        let unnamed = Set(pairs.filter { $0.needed && $0.namesNoItem && decided[$0.decided].source != .act }.map(\.decided))
         let notOnPage = marked.union(alone.filter { $0.stands && unmet.contains($0.decided) }.map(\.decided))
-            .union(unsettled(pairs, decided: decided, held: held)).subtracting(unsaid)
+            .union(unnamed).union(unsettled(pairs, decided: decided, held: held)).subtracting(unsaid)
         var failure: Failure?
         if let lost = dropped.first {
             failure = .dropped(label: lost.label, type: lost.type)

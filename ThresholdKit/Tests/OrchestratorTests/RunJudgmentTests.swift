@@ -394,9 +394,9 @@ struct RunJudgmentTests {
         #expect(await judging.atSignal(run, screen: Still(Self.png(0.9)), frames: try frames(out), step: 7, signal: try Self.threshold([1]), settle: .zero) == .goOn)
         let line = try #require(run.report.first { $0.contains("nothing held the site to") })
         #expect(line.contains("decided, and nothing held the site to them: \"Opening day\" (text), from the ask; the needs judge: left out, a line 0.20, in the task line 0.10, left out 0.70"))
-        #expect(line.contains("\"Quiet\" (yesNo), from the ask; the needs judge: task line, a line 0.10, in the task line 0.80, left out 0.10"))
+        #expect(!line.contains("Quiet") && run.report.contains { $0.hasSuffix("so on the phone's sheet: \"Quiet\"") }, "said in the task line: the sheet lists it (review 6)")
         #expect(line.contains("\"Medication\" (text), from a note; the needs judge: left out") && line.hasSuffix("\"Act\" (text), what's asked for, in the task line"))
-        #expect(line.components(separatedBy: "; \"").count == 4, "the four, and none that paired")
+        #expect(line.components(separatedBy: "; \"").count == 3, "the three, and none that paired")
         #expect(!run.report.joined().contains(/zebra|quagga|gnu/), "never a value")
     }
 
