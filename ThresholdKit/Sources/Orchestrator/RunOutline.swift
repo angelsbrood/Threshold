@@ -185,6 +185,9 @@ public final class RunOutline {
             if handlers.madeAgain > 0 {
                 run.note("outline: \(handlers.madeAgain) of those \(handlers.madeAgain == 1 ? "was" : "were") lost when a page was opened again, and put back there the same: nothing new to the site, and no one asked again")
             }
+            if handlers.sentAlready > 0 {
+                run.note("outline: \(handlers.sentAlready) time\(handlers.sentAlready == 1 ? "" : "s") a page came back empty after its form went with what Threshold chose: nothing was put back, and its form wasn't sent again")
+            }
             if handlers.namedOwnBox {
                 run.note("outline: the site's own box of words has a word off the list in its label, so the picture calls it by Threshold's name for it and the agent writes there")
             }

@@ -124,7 +124,7 @@ public final class OutlineScreen: Screen {
                     act = .click
                     try await site.click(index)
                 }
-                try await rebuild(navigated: try await site.settle())
+                try await rebuild(navigated: try await site.settle(), sending: element.kind == .button ? index : nil)
             case .type(let text):
                 try typable(outline)
                 act = .type
@@ -135,9 +135,11 @@ public final class OutlineScreen: Screen {
                 guard let key = OutlineKey(combination: combination) else {
                     throw Door.ActionError("Threshold's outline takes only Tab, shift+Tab, Return, BackSpace, Delete, space, Escape and the arrow keys")
                 }
+                let focused = read?.elements.firstIndex { $0.focused }
+                try pressable(key, at: focused)
                 act = .key
                 try await site.press(key)
-                try await rebuild(navigated: try await site.settle(), followingFocus: true)
+                try await rebuild(navigated: try await site.settle(), followingFocus: true, sending: key == .returnKey || key == .space ? focused : nil)
             case .scroll(_, _, let direction, let amount):
                 let rows = amount * Self.rowsPerScrollStep
                 switch direction {
@@ -171,6 +173,7 @@ public final class OutlineScreen: Screen {
         // phone (C6, a showing).
         case let handling? where Self.isChosen(handling) && (element?.kind == .link || element?.kind == .button): return
         case .filledByThreshold?: throw Door.ActionError("Threshold fills this field")
+        case .sentAlready?: throw Door.ActionError(Self.sentAlready)
         // What the click landed on, and where the element chosen on the page is (milestone 9, C3).
         default:
             let refusal = "the click landed on \(Self.named(element?.kind)), which Threshold handles"
@@ -178,6 +181,20 @@ public final class OutlineScreen: Screen {
             throw Door.ActionError(refusal + ": " + pointer)
         }
     }
+
+    /// Return in a form's field, or on its button, sends the form: not one that went already, on a
+    /// page that came back empty (milestone 9; review 3).
+    private func pressable(_ key: OutlineKey, at focused: Int?) throws {
+        guard key == .returnKey || key == .space, let read, let focused, read.elements.indices.contains(focused) else { return }
+        let element = read.elements[focused]
+        let sends = key == .returnKey ? element.kind != .link : element.kind == .button
+        if sends, read.elements.contains(where: { $0.kind == .button && $0.handled == .sentAlready && $0.structure.form == element.structure.form }) {
+            throw Door.ActionError(Self.sentAlready)
+        }
+    }
+
+    /// What a refused second sending says: why, and what to do instead.
+    static let sentAlready = "what was chosen on this page was already sent from it, and sending it again could add it twice: go on from the page it led to"
 
     /// A click on nothing, in the refusal's words: that a "▢" on that row is no button, then where
     /// the element chosen on the page is, as for a click on a handled one (milestone 9, C3; the
@@ -262,13 +279,14 @@ public final class OutlineScreen: Screen {
     /// After a key, the row the keyboard's focus is on comes into view, as a browser brings it
     /// (milestone 9; the planner, 2026-12-23, after jury-office-a2: Tab went to a link above the
     /// window, nothing on the picture changed, and Return then opened it).
-    private func rebuild(navigated: Bool, followingFocus: Bool = false) async throws {
+    /// `sending`: the element of the last read whose click or key may have sent its form.
+    private func rebuild(navigated: Bool, followingFocus: Bool = false, sending: Int? = nil) async throws {
         var page = try await site.read()
         guard page.origin == origin else { throw Stop(description: "a page off the site's origin") }
         // Stage 3: the handlers, on the real page, before it's outlined.
         if let handlers {
             do {
-                page = try await handlers.run(on: page, site: site)
+                page = try await handlers.run(on: page, site: site, sent: sent(sending, navigated: navigated, to: page.path))
             } catch let stop as OutlineHandlers.Stop {
                 throw Stop(description: stop.description)
             }
@@ -296,6 +314,14 @@ public final class OutlineScreen: Screen {
     }
 
     private var lastNavigated = false
+
+    /// The form that went when the agent acted on `element` of the last read: it went on to another
+    /// page, by no link, and by no form that only asks.
+    private func sent(_ element: Int?, navigated: Bool, to path: String) -> OutlineHandlers.Sent? {
+        guard let element, let read, read.elements.indices.contains(element), navigated || path != read.path else { return nil }
+        let acted = read.elements[element]
+        return acted.kind == .link || acted.structure.asks ? nil : OutlineHandlers.Sent(path: read.path, form: acted.structure.form)
+    }
 
     /// How many pages the agent saw outlined: each new page read, not a page drawn again after a
     /// scroll or a click that stays on it (the card's "an outline of N pages", milestone 8, C5).

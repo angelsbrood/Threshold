@@ -33,6 +33,9 @@ public struct PageElement: Sendable, Equatable {
         case chosenByYou
         /// Part of a choice a handler made: drawn as it is, and not the agent's to act on.
         case handledElsewhere
+        /// Part of a form that went with what Threshold chose in it, on a page that came back
+        /// empty (milestone 9): drawn as it is, and not to be sent again.
+        case sentAlready
     }
 
     public init(kind: OutlineKind, text: String, hint: OutlineFieldHint? = nil, value: Value = .none, depth: UInt8 = 0, focused: Bool = false,
@@ -72,9 +75,11 @@ public struct PageStructure: Sendable, Equatable {
     /// fieldset legend, or a select's label, for the local layer's question on Threshold's side
     /// ("How many"); nil for anything else. Never in an outline.
     public var legend: String?
+    /// Whether its form only asks (its method is written as GET), so sending it again adds nothing.
+    public var asks: Bool
 
     public init(autocomplete: [String] = [], control: String = "", required: Bool = false, form: Int? = nil, group: Int? = nil, when: String? = nil,
-                target: String? = nil, legend: String? = nil) {
+                target: String? = nil, legend: String? = nil, asks: Bool = false) {
         self.autocomplete = autocomplete
         self.control = control
         self.required = required
@@ -83,6 +88,7 @@ public struct PageStructure: Sendable, Equatable {
         self.when = when
         self.target = target
         self.legend = legend
+        self.asks = asks
     }
 }
 
@@ -133,7 +139,7 @@ public enum OutlineBuilder {
         case .chosenByThreshold?: return .chip(.chosenByThreshold)
         case .filledByThreshold?: return .chip(.filledByThreshold)
         case .chosenByYou?: return .chip(.chosenByYou)
-        case .handledElsewhere?, nil: break
+        case .handledElsewhere?, .sentAlready?, nil: break
         }
         switch element.value {
         case .none: return .none

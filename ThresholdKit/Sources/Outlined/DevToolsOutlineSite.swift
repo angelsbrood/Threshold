@@ -264,7 +264,8 @@ public final class DevToolsOutlineSite: OutlineSite {
             const form = input.form || null;
             return {autocomplete: (input.getAttribute('autocomplete') || '').toLowerCase().split(/\\s+/).filter(t => t),
                     control: controlOf(e), required: !!input.required, form: form ? forms.indexOf(form) : null,
-                    group: groupOf(e), when: whenOf(e), target: e.tagName === 'A' ? e.getAttribute('href') : null, legend: legendOf(e)};
+                    group: groupOf(e), when: whenOf(e), target: e.tagName === 'A' ? e.getAttribute('href') : null, legend: legendOf(e),
+                    asks: !!form && (form.getAttribute('method') || '').toLowerCase() === 'get'};
           };
           return this.map(e => {
             const base = {type: e.type || '', autocomplete: e.getAttribute ? (e.getAttribute('autocomplete') || '') : '', focused: e === document.activeElement, depth: 0,
@@ -313,7 +314,7 @@ public final class DevToolsOutlineSite: OutlineSite {
         guard let value else { return PageStructure() }
         return PageStructure(autocomplete: value["autocomplete"]?.array?.compactMap(\.string) ?? [], control: value["control"]?.string ?? "",
                              required: value["required"]?.bool ?? false, form: value["form"]?.int, group: value["group"]?.int, when: value["when"]?.string,
-                             target: value["target"]?.string, legend: value["legend"]?.string)
+                             target: value["target"]?.string, legend: value["legend"]?.string, asks: value["asks"]?.bool ?? false)
     }
 
     static func kindOf(_ described: JSONValue) -> PageElement {

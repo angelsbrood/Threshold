@@ -338,6 +338,21 @@ public final class OutlineHandlers {
     /// How many times a page the agent came back to had lost a choice or a value, and Threshold
     /// put it back.
     public private(set) var madeAgain = 0
+    /// How many times a page whose form had gone came back empty, so Threshold put nothing back and
+    /// let its form go no further time.
+    public var sentAlready: Int { spentPages.count }
+    private var spentPages: Set<Int> = []
+
+    /// A form the agent sent, by the page it was on and its place there; nil: no form of its own.
+    public struct Sent: Sendable, Equatable {
+        public var path: String
+        public var form: Int?
+
+        public init(path: String, form: Int?) {
+            self.path = path
+            self.form = form
+        }
+    }
 
     /// A decision as the page asked for it, on Threshold's side.
     private struct Made {
@@ -349,6 +364,10 @@ public final class OutlineHandlers {
         /// What the page showed once Threshold had chosen or filled it; nil: Threshold put nothing
         /// there, or the page doesn't show what it holds.
         var shown: PageElement.Value?
+        /// The page it's on and its form there, and whether that form went since.
+        var path: String
+        var form: Int?
+        var sent = false
     }
     /// The groups the agent can read that the offered options' check left to it, by the same
     /// key, so a page read again isn't checked again.
@@ -607,13 +626,36 @@ public final class OutlineHandlers {
     /// Keeps a decision with the question it answers.
     private func decide(_ key: String, _ item: Found, _ pick: Pick, words: String? = nil, on page: PageRead) {
         decided[key] = pick
-        made[key] = Made(seen: [(Self.asked(item, on: page), pick.index)], words: words, shown: nil)
+        made[key] = Made(seen: [(Self.asked(item, on: page), pick.index)], words: words, shown: nil, path: page.path,
+                         form: (item.elements + item.options).first.flatMap { page.elements[$0].structure.form })
     }
 
     /// Whether the page showed what Threshold put there once and doesn't now. A page that never
     /// showed it can't say, so nothing is put there twice.
     private func isLost(_ key: String, _ element: PageElement) -> Bool {
-        made[key]?.shown.map { $0 != element.value } ?? false
+        made[key]?.shown != nil && !holds(key, element)
+    }
+
+    /// Whether the page holds what Threshold put there: as it showed it then, or the same number
+    /// written the page's own way (review 3: an amount's box that adds its commas once it's left).
+    private func holds(_ key: String, _ element: PageElement) -> Bool {
+        guard let known = made[key], let shown = known.shown else { return false }
+        if element.value == shown { return true }
+        guard element.kind == .field(.number), let typed = known.words, case .text(let now) = element.value else { return false }
+        return Self.isNumber(typed, written: now)
+    }
+
+    /// Whether `written` is the number `typed`, however a page groups its digits, marks its decimals
+    /// or puts a sign or a unit beside it. One separator with three digits after it groups them.
+    static func isNumber(_ typed: String, written: String) -> Bool {
+        let posix = Locale(identifier: "en_US_POSIX"), minus: Set<Character> = ["-", "\u{2212}"]
+        guard let number = Decimal(string: typed, locale: posix) else { return false }
+        let parts = written.filter { "0123456789.,".contains($0) }.split(whereSeparator: { ".,".contains($0) }).map(String.init)
+        guard let last = parts.last else { return false }
+        let marks = Set(written.filter { ".,".contains($0) })
+        let grouped = parts.count == 1 || (marks.count == 1 && last.count == 3)
+        let digits = grouped ? parts.joined() : parts.dropLast().joined() + "." + last
+        return Decimal(string: (written.contains(where: minus.contains) ? "-" : "") + digits, locale: posix) == number
     }
 
     /// Reads back what Threshold put on the page. One put `back` must show as it did the first
@@ -621,7 +663,7 @@ public final class OutlineHandlers {
     private func confirm(_ key: String, _ item: Found, _ element: Int, back: Bool, on page: PageRead) throws {
         let value = page.elements[element].value
         if back {
-            guard value == made[key]?.shown else { throw Stop(description: "the page didn't take back \(item.kind == .choice ? "a choice" : item.kind == .count ? "a count" : "a date or time") made on it earlier") }
+            guard holds(key, page.elements[element]) else { throw Stop(description: "the page didn't take back \(item.kind == .choice ? "a choice" : item.kind == .count ? "a count" : "a date or time") made on it earlier") }
             madeAgain += 1
         } else {
             switch value {
@@ -636,8 +678,12 @@ public final class OutlineHandlers {
     }
 
     /// Finds each handler's structure on the page, has it decided and applied on the real page,
-    /// and returns the page read again with the handlers' marks, for the builder.
-    public func run(on page: PageRead, site: any OutlineSite) async throws -> PageRead {
+    /// and returns the page read again with the handlers' marks, for the builder. `sent`: the form
+    /// the agent's last action sent, when it went on to another page.
+    public func run(on page: PageRead, site: any OutlineSite, sent: Sent? = nil) async throws -> PageRead {
+        if let sent {
+            for (key, known) in made where known.path == sent.path && known.form == sent.form && known.shown != nil { made[key]?.sent = true }
+        }
         if page.path != lastPath { (pages, lastPath) = (pages + 1, page.path) }
         visited.insert(page.path)
         let found = try find(page)
@@ -648,6 +694,8 @@ public final class OutlineHandlers {
         var lone: [(key: String, item: Found)] = []
         // What Threshold put on the page in this pass, and whether it was there before.
         var put: [(key: String, item: Found, element: Int, back: Bool)] = []
+        // The forms that went with what Threshold put in them, on a page that came back empty.
+        var spent: Set<Int?> = []
         for item in found {
             let key = "\(page.path)#\(item.kind.rawValue)#\((item.elements + item.options).min() ?? 0)"
             if item.lone {
@@ -684,8 +732,14 @@ public final class OutlineHandlers {
                     guard let index = item.elements.first, case .field(let field) = page.elements[index].kind else { continue }
                     if let earlier = earlier(key, item, on: page) {
                         marks[index] = earlier.by == .site ? .handledElsewhere : .filledByThreshold
-                        // The page was opened again and lost it: the same words go back.
+                        // The page was opened again and lost it: the same words go back, unless its
+                        // form has gone with them.
                         if let words = made[key]?.words, isLost(key, page.elements[index]) {
+                            guard made[key]?.sent == false else {
+                                marks[index] = .sentAlready
+                                spent.insert(made[key]?.form)
+                                continue
+                            }
                             try await site.focus(index)
                             try await site.insert(words)
                             changed = true
@@ -735,10 +789,16 @@ public final class OutlineHandlers {
                     pick = earlier
                     // The page was opened again and lost it (milestone 9; the planner, 2026-12-23,
                     // after thimble-and-skein-a2): the same option is chosen again before the
-                    // outline calls it chosen, whoever picked it.
+                    // outline calls it chosen, whoever picked it. Not once its form has gone with
+                    // it: an empty page then takes a new entry (review 3).
                     if item.options.indices.contains(pick.index) {
                         let chosen = item.options[pick.index]
                         if page.elements[chosen].kind == .option, isLost(key, page.elements[chosen]) {
+                            guard made[key]?.sent == false else {
+                                for index in item.elements + item.options { marks[index] = .sentAlready }
+                                spent.insert(made[key]?.form)
+                                continue
+                            }
                             try await site.click(chosen)
                             changed = true
                             put.append((key, item, chosen, true))
@@ -843,6 +903,12 @@ public final class OutlineHandlers {
                 for index in item.elements { marks[index] = .handledElsewhere }
             }
         }
+        if !spent.isEmpty {
+            spentPages.insert(pages)
+            for (index, element) in page.elements.enumerated() where element.kind == .button && marks[index] == nil && spent.contains(element.structure.form) {
+                marks[index] = .sentAlready
+            }
+        }
         try await markLone(lone, on: page, marks: &marks)
         // Signed in, the site goes on to its next page: its handlers run there, and it's what
         // the agent first sees. The same page back (a refused sign-in) isn't asked again.
@@ -862,6 +928,11 @@ public final class OutlineHandlers {
         }
         var marked = page
         if changed {
+            // The keyboard's focus goes back to where the agent had it, so what it types next lands
+            // in its own box. One that can't have it any more is left: the agent clicks again.
+            if let held = page.elements.firstIndex(where: \.focused), Self.isControl(page.elements[held].kind), page.elements[held].kind != .option {
+                try? await site.focus(held)
+            }
             _ = try await site.settle()
             let again = try await site.read()
             // The page must be the same one, with its elements where they were, for the marks.
