@@ -269,10 +269,10 @@
       "comment" : "Face ID's reason, when approving what the sheet shows. The variable is the site's address."
     },
     "Approve this at %@?" : {
-      "comment" : "The release sheet's title when Apple's on-device model's text isn't shown: the facts follow as \"label: value\" lines. The variable is the site's name or address."
+      "comment" : "The release sheet's title where the site names no act, or when Apple's on-device model's text isn't shown. The variable is the site's name or address."
     },
     "Approve this?" : {
-      "comment" : "The release sheet's title when Apple's on-device model's text isn't shown: the facts follow as \"label: value\" lines."
+      "comment" : "The release sheet's title where the site names no act, or when Apple's on-device model's text isn't shown."
     },
     "Approve with Face ID" : {
       "comment" : "The release sheet's button: Face ID, then what the sheet shows goes to the site."
@@ -446,10 +446,10 @@
       "comment" : "An answer to the question sheet's note: the task goes on without that note."
     },
     "Done" : {
-      "comment" : "A task's title when it ended with a commitment and Apple's on-device model's text isn't shown."
+      "comment" : "A task's title when it ended with a commitment, where the site names no act or Apple's on-device model's text isn't shown."
     },
     "Done at %@" : {
-      "comment" : "A task's title when it ended with a commitment and Apple's on-device model's text isn't shown. The variable is the site's name or address."
+      "comment" : "A task's title when it ended with a commitment, where the site names no act or Apple's on-device model's text isn't shown. The variable is the site's name or address."
     },
     "Done, but one of Threshold's checks afterwards failed." : {
       "comment" : "A card's line: the site's commitment went through and a check failed."

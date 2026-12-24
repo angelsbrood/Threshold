@@ -400,6 +400,21 @@ final class TasksUITests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any)["release.site"].firstMatch.label, "At talk.threshold.test")
     }
 
+    /// A site that names no act gives nothing to say what's done from: the sheet's title and the
+    /// finished card's are the app's own, whatever Apple's model writes for the lines.
+    func testWithNoActTheTitleIsTheAppsOwn() {
+        var app = launch(.linked, fresh: true, extra: household)
+        send("Send a message to Ash that I'm late, checkout", in: app)
+        let title = app.descendants(matching: .any)["release.title"].firstMatch
+        XCTAssert(title.waitForExistence(timeout: 8))
+        XCTAssertEqual(title.label, "Approve this at talk.threshold.test?")
+        app.terminate()
+
+        app = launch(.linked, fresh: true, extra: household)
+        send("Message Ash that I'm running late", in: app)
+        XCTAssert(wait(for: card("running late", in: app), toSay: "Done at talk.threshold.test"))
+    }
+
     /// The site's words for the act have a row when the title doesn't hold them, as the fallback's
     /// never does; a site that names no act has none.
     func testTheActHasARowWhenTheTitleDoesNotSayIt() {

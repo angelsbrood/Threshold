@@ -177,8 +177,10 @@ struct WordingCheckTests {
 
     @Test("A text that fails the check is never shown: the fallback's label and value lines are, the site in its title")
     func fallback() async {
+        var request = Self.request
+        request.action = "Place bid"
         let failing = ScriptedWording { _ in Wording(title: "Bid up to $65.00 on lot 14 at Quillmoor Auctions?", lines: Self.good.lines) }
-        let worded = await PhoneWords.word(Self.request, writer: failing, fallbackTitle: Self.title, locale: Self.locale)
+        let worded = await PhoneWords.word(request, writer: failing, fallbackTitle: Self.title, locale: Self.locale)
         #expect(worded.source == .failedCheck)
         #expect(worded.wording == Wording(title: "Approve this at Quillmoor Auctions?", lines: [
             "Lot: 14", "Item: Walnut writing desk", "Maximum bid: $60.00",
@@ -189,17 +191,42 @@ struct WordingCheckTests {
         #expect(Self.problems(worded.wording).isEmpty)
 
         let passing = ScriptedWording { _ in Self.good }
-        let shown = await PhoneWords.word(Self.request, writer: passing, fallbackTitle: Self.title, locale: Self.locale)
+        let shown = await PhoneWords.word(request, writer: passing, fallbackTitle: Self.title, locale: Self.locale)
         #expect(shown.source == .written && shown.wording == Self.good)
 
-        let none = await PhoneWords.word(Self.request, writer: nil, fallbackTitle: Self.title, locale: Self.locale)
+        let none = await PhoneWords.word(request, writer: nil, fallbackTitle: Self.title, locale: Self.locale)
         #expect(none.source == .noWriter && none.wording.lines.count == 4)
         let broken = ScriptedWording { _ in nil }
-        #expect(await PhoneWords.word(Self.request, writer: broken, fallbackTitle: Self.title, locale: Self.locale).source == .noWriter)
+        #expect(await PhoneWords.word(request, writer: broken, fallbackTitle: Self.title, locale: Self.locale).source == .noWriter)
 
         // A fact that shows the site already: the title names none, and the fact keeps its line.
         let named = WordingRequest(moment: .approve, site: "Quillmoor Auctions", facts: [Self.rendering.words("Seller", "Quillmoor Auctions", kind: .party)])
         #expect(named.fallback(title: Self.title) == Wording(title: "Approve this?", lines: ["Seller: Quillmoor Auctions"]))
+    }
+
+    @Test("Where the site names no act, an approval's title and a finished card's are code's, and the writer's lines stay")
+    func noActNoTitle() async {
+        let lines = ["Lot 14", "Walnut writing desk", "A maximum bid of $60.00", "Bidding closes Friday, December 18 at 6:00 PM."]
+        // The act a writer made up, as Apple's model did over a message (seen on the Simulator,
+        // 2026-12-23): the check finds nothing wrong with it.
+        let made = Wording(title: "Book a seat at Quillmoor Auctions?", lines: lines)
+        #expect(Self.problems(made).isEmpty)
+        func shown(_ moment: WordingRequest.Moment, action: String?) async -> Worded {
+            let request = WordingRequest(moment: moment, site: "Quillmoor Auctions", action: action, facts: Self.bid)
+            return await PhoneWords.word(request, writer: ScriptedWording { _ in made }, fallbackTitle: Self.title, locale: Self.locale)
+        }
+        for moment in [WordingRequest.Moment.approve, .done] {
+            for action in [nil, "", " \n"] {
+                let worded = await shown(moment, action: action)
+                #expect(worded.wording == Wording(title: "Approve this at Quillmoor Auctions?", lines: lines), "\(moment), “\(action ?? "none")”")
+                #expect(worded.source == .written)
+            }
+            #expect(await shown(moment, action: "Place bid").wording == made, "the control: with an act to go by, the title is the writer's")
+        }
+        // Neither has an act of the site's: their titles say what was looked up, or that it stopped.
+        for moment in [WordingRequest.Moment.found, .stopped] {
+            #expect(await shown(moment, action: nil).wording == made)
+        }
     }
 
     /// One fact of each of dialect 5's thirteen types, as a commitment keeps them.

@@ -6,7 +6,8 @@ import Wording
 /// The phone's words about a task (milestone 9, C1 and C2): a title and one to four lines,
 /// written on this iPhone by Apple's on-device model from the facts the ask or the card already
 /// carries, and checked by code (every fact shown once, nothing invented); a text that fails is
-/// never shown, the facts' "label: value" lines are. No model text crosses the link. A text is
+/// never shown, the facts' "label: value" lines are. Where the site names no act, an ask's title
+/// and a finished card's are the app's own (`WordingRequest.writesTitle`). No model text crosses the link. A text is
 /// started as soon as its facts arrive, so it's usually ready when its sheet opens. A sheet waits
 /// for it up to `grace`, then shows the fallback, which is always right: the words appear once
 /// and never change under the person's eyes.
@@ -66,13 +67,13 @@ final class PhoneWording {
     nonisolated static func fallbackTitle(_ moment: WordingRequest.Moment, site: String?) -> String {
         switch (moment, site) {
         case (.approve, let site?):
-            String(localized: "Approve this at \(site)?", comment: "The release sheet's title when Apple's on-device model's text isn't shown: the facts follow as \"label: value\" lines. The variable is the site's name or address.")
+            String(localized: "Approve this at \(site)?", comment: "The release sheet's title where the site names no act, or when Apple's on-device model's text isn't shown. The variable is the site's name or address.")
         case (.approve, nil):
-            String(localized: "Approve this?", comment: "The release sheet's title when Apple's on-device model's text isn't shown: the facts follow as \"label: value\" lines.")
+            String(localized: "Approve this?", comment: "The release sheet's title where the site names no act, or when Apple's on-device model's text isn't shown.")
         case (.done, let site?):
-            String(localized: "Done at \(site)", comment: "A task's title when it ended with a commitment and Apple's on-device model's text isn't shown. The variable is the site's name or address.")
+            String(localized: "Done at \(site)", comment: "A task's title when it ended with a commitment, where the site names no act or Apple's on-device model's text isn't shown. The variable is the site's name or address.")
         case (.done, nil):
-            String(localized: "Done", comment: "A task's title when it ended with a commitment and Apple's on-device model's text isn't shown.")
+            String(localized: "Done", comment: "A task's title when it ended with a commitment, where the site names no act or Apple's on-device model's text isn't shown.")
         case (.found, let site?):
             String(localized: "Found at \(site)", comment: "A task's title when it ended with an answer and Apple's on-device model's text isn't shown. The variable is the site's name or address.")
         case (.found, nil):

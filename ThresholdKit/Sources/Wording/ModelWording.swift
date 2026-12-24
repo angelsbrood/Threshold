@@ -19,19 +19,22 @@ import FoundationModels
 /// development sites). Now guided generation fills a phrase for each fact, or for each group of
 /// facts (one line of a cart), each holding its values copied, and only then the title, which
 /// names the action and the site; code puts each phrase on a line of its own, at most four, and
-/// leaves out a lone fact's phrase when the title already shows its value.
+/// leaves out a lone fact's phrase when the title already shows its value. Where the site names no
+/// action, code gives the title, and the model is asked for the phrases alone.
 ///
 /// Two days or times are told apart only by what's said of each, which the check doesn't read (a
 /// change's old time and its new one, each shown once with their words swapped, passes it), so with
 /// two or more code draws those lines itself, "label: value", whatever the model wrote for them.
 public struct ModelWording: WordingWriter {
-    static let rules = """
+    /// The rules, with those for a `title` or without.
+    static func rules(title: Bool) -> String {
+        """
         You write the words an iPhone shows a person about something done for them on a website. You get the site and the facts, \
-        each a label and a value, and fill in a phrase for each fact, then a title.
+        each a label and a value, and fill in a phrase for each fact\(title ? ", then a title" : "").
         Each phrase holds its own values exactly once, copied character for character, with their capitals and punctuation, and no other value. \
         Write each as a short plain phrase a person reads at a glance that says what its value is, in the label's words or your own. \
         Never write a number, an amount, a time, a date or a code alone. Don't write a "label: value" pair either, except for a yes or no value, which is copied with its label.
-        The title comes last. It says what's done and names the site, and holds none of the values in the phrases.
+        \(title ? "The title comes last. It says what's done and names the site, and holds none of the values in the phrases.\n" : "")\
         Add no other number, amount, time, date, name or place, not even in words.
         Never mention Face ID, the iPhone, the Mac, an assistant or an agent.
 
@@ -43,23 +46,22 @@ public struct ModelWording: WordingWriter {
         2. Pick up: Saturday, January 9
         3. Deposit: £10.00
         4. Reservation number: R-2231
-        Phrases: 1. "Olive tree" 2. "Picked up Saturday, January 9" 3. "A deposit of £10.00" 4. "Reservation R-2231"
-        Title: Reserve a plant at Fernleaf Garden Centre?
+        Phrases: 1. "Olive tree" 2. "Picked up Saturday, January 9" 3. "A deposit of £10.00" 4. "Reservation R-2231"\(title ? "\nTitle: Reserve a plant at Fernleaf Garden Centre?" : "")
 
         Example:
-        Site: Marlow Rowing Club
+        Site: Marlow Rowing Club\(title ? "\nWhat it does: Sign up" : "")
         Facts:
         1. Session: Beginners' sculling; Places: 2
         2. Starts: Sunday, March 7 at 8:00 AM
         3. Kit provided: yes
-        Phrases: 1. "Beginners' sculling, 2 places" 2. "Starts Sunday, March 7 at 8:00 AM" 3. "Kit provided: yes"
-        Title: Sign up at Marlow Rowing Club?
+        Phrases: 1. "Beginners' sculling, 2 places" 2. "Starts Sunday, March 7 at 8:00 AM" 3. "Kit provided: yes"\(title ? "\nTitle: Sign up at Marlow Rowing Club?" : "")
         """
+    }
 
-    static func moment(_ request: WordingRequest) -> String {
+    static func moment(_ request: WordingRequest, title: Bool) -> String {
         switch request.moment {
-        case .approve: return "The person approves this before it happens. The title asks whether to do it, as a question."
-        case .done: return "This has happened. The title says what was done, in the past tense, as a statement, not a question."
+        case .approve: return "The person approves this before it happens.\(title ? " The title asks whether to do it, as a question." : "")"
+        case .done: return "This has happened.\(title ? " The title says what was done, in the past tense, as a statement, not a question." : "")"
         case .found: return "This was found out on the site; nothing was bought, booked or sent. The title says what was looked up, as a statement, not a question."
         case .stopped:
             let why = request.reason.map { " Why: \($0)" } ?? ""
@@ -76,13 +78,13 @@ public struct ModelWording: WordingWriter {
         }
     }
 
-    public func write(_ request: WordingRequest, locale: Locale) async throws -> Wording {
-        let slots = Self.slots(request.facts)
-        let session = LanguageModelSession(model: .default, instructions: Self.rules + "\n\n" + Self.moment(request))
-        let schema = try GenerationSchema(root: Self.schema(slots, request: request), dependencies: [])
+    public func write(_ request: WordingRequest, title given: String?, locale: Locale) async throws -> Wording {
+        let slots = Self.slots(request.facts), titled = given == nil
+        let session = LanguageModelSession(model: .default, instructions: Self.rules(title: titled) + "\n\n" + Self.moment(request, title: titled))
+        let schema = try GenerationSchema(root: Self.schema(slots, request: request, title: titled), dependencies: [])
         let response = try await session.respond(to: Self.prompt(request, slots: slots), schema: schema, options: GenerationOptions(samplingMode: .greedy))
         let phrases = try slots.indices.map { try response.content.value(String.self, forProperty: Self.slotName($0)) }
-        let title = try response.content.value(String.self, forProperty: "title")
+        let title = try given ?? response.content.value(String.self, forProperty: "title")
         return Wording(title: title, lines: Self.lines(phrases, slots: slots, title: title, request: request, locale: locale))
     }
 
@@ -164,14 +166,16 @@ public struct ModelWording: WordingWriter {
         slot.map { $0.label.isEmpty ? $0.shown : "\($0.label): \($0.shown)" }.joined(separator: "; ")
     }
 
-    /// The phrases first, one per slot, each guided to hold its slot's values; the title last.
-    static func schema(_ slots: [[ShownFact]], request: WordingRequest) -> DynamicGenerationSchema {
+    /// The phrases first, one per slot, each guided to hold its slot's values; the `title` last,
+    /// where the model writes it.
+    static func schema(_ slots: [[ShownFact]], request: WordingRequest, title: Bool) -> DynamicGenerationSchema {
         let phrases = slots.enumerated().map { index, slot in
             DynamicGenerationSchema.Property(
                 name: slotName(index),
                 description: "A short phrase that says what it is, holding \(slot.map { "\"\($0.shown)\"" }.joined(separator: " and ")) exactly as written, and no other value. \(listed(slot))",
                 schema: DynamicGenerationSchema(type: String.self))
         }
+        guard title else { return DynamicGenerationSchema(name: "PhoneText", properties: phrases) }
         let title = DynamicGenerationSchema.Property(
             name: "title",
             description: "The title: what's done\(request.site.map { " at \($0)" } ?? ""), in a few words, with none of the values in the phrases.",

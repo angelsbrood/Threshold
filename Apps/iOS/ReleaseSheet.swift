@@ -418,7 +418,7 @@ struct ReleaseSheet: View {
 
 /// The sheet's title, the site's address, the task's words, and how long the ask stays open; or,
 /// once the review has ended, how it ended. The title is C1's: Apple's on-device model's, checked, or the
-/// fallback's fixed words (milestone 9, C2).
+/// app's own fixed words, where the site names no act or the model's text isn't shown (milestone 9, C2).
 private struct ReleaseHeader: View {
     @Environment(\.scenePhase) private var phase
     let review: ReleaseReview
