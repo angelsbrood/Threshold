@@ -364,6 +364,21 @@ final class TasksUITests: XCTestCase {
         }
     }
 
+    /// At the largest text size a reply's row has Reply under its line, so the line has the width
+    /// for its time, AM or PM and all.
+    func testAReplysTimeKeepsItsWidthAtTheLargestSize() {
+        let app = launch(.linked, fresh: true, extra: household + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        send("Message Ash that I'm running late, replied", in: app)
+        let card = card("running late", in: app)
+        XCTAssert(wait(for: card, toSay: "Done"), card.label)
+        card.tap()
+        let line = app.descendants(matching: .any)["detail.replied"].firstMatch, reply = app.buttons["detail.reply"]
+        for _ in 0..<12 where !reply.exists { app.swipeUp() }
+        XCTAssert(line.exists && reply.exists, "the reply's row")
+        XCTAssertGreaterThanOrEqual(reply.frame.minY, line.frame.maxY, "Reply is under the line")
+        XCTAssertGreaterThan(line.frame.width, app.frame.width * 0.7)
+    }
+
     // MARK: - Helpers
 
     private func profileButton(_ label: String, in app: XCUIApplication) -> XCUIElement {

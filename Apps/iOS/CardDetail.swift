@@ -13,6 +13,7 @@ struct CardDetail: View {
     @Environment(PhoneLink.self) private var link
     @Environment(\.scenePhase) private var phase
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var size
     let id: UUID
 
     var body: some View {
@@ -51,10 +52,14 @@ struct CardDetail: View {
                         // That the counterparty replied, and when, never its words (decision 4),
                         // with Reply beside it: the reply is a new task on this one's thread (A7).
                         // Beside the line, since a row that's only a button audits as clipped.
-                        HStack(alignment: .firstTextBaseline) {
+                        // At the accessibility sizes it's under the line: beside it, the line is too
+                        // narrow for its time, which breaks inside its AM or PM.
+                        let row = size.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                        row {
                             Text(Self.replied(entry, at: replied))
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .accessibilityIdentifier("detail.replied")
-                            Spacer()
                             Button {
                                 link.replying = entry.id
                                 dismiss()
