@@ -478,7 +478,20 @@ public enum Grounding {
         return names
     }
 
-    /// A date: written as itself, as today or tomorrow from `today` (the formatter's own words),
+    /// What a day no more than one from today is called, in the formatter's own words: "yesterday",
+    /// "today" or "tomorrow"; and one that's here or gone by a part of it (`dayParts`), after the
+    /// formatter's word for this week or the last one: "this morning", "last night".
+    static func named(dayAhead ahead: Int) -> [String] {
+        guard (-1...1).contains(ahead) else { return [] }
+        let relative = RelativeDateTimeFormatter()
+        relative.locale = Locale(identifier: "en_US")
+        relative.dateTimeStyle = .named
+        let day = folded(relative.localizedString(from: DateComponents(day: ahead)))
+        guard ahead < 1, let near = words(relative.localizedString(from: DateComponents(weekOfMonth: ahead))).first else { return [day] }
+        return [day] + Set(dayParts).filter { !$0.isEmpty }.map { near + " " + $0 }
+    }
+
+    /// A date: written as itself, by what a day beside today is called (`named(dayAhead:)`),
     /// by its weekday within the past week or the next fortnight (a day already gone is the past
     /// week's: "Monday's sailing was cancelled", P4), or by its day of the month with its month's
     /// name or as an ordinal.
@@ -487,12 +500,7 @@ public enum Grounding {
         let ahead = calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: date)).day ?? -1
         if has(String(format: "%04d-%02d-%02d", components.year ?? 0, month, day), in: text) { return true }
         let english = Locale(identifier: "en_US")
-        if (0...1).contains(ahead) {
-            let relative = RelativeDateTimeFormatter()
-            relative.locale = english
-            relative.dateTimeStyle = .named
-            if has(folded(relative.localizedString(from: DateComponents(day: ahead))), in: text) { return true }
-        }
+        if named(dayAhead: ahead).contains(where: { has($0, in: text) }) { return true }
         let format = DateFormatter()
         format.calendar = calendar
         format.locale = english

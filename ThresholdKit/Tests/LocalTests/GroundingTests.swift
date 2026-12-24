@@ -98,7 +98,22 @@ struct GroundingTests {
         #expect(Self.kept(Self.fact(.clock, "11:59"), ask: "on Saturday morning") == nil, "a part of the day is a limit, never a time")
     }
 
-    @Test("A date is found as itself, as today or tomorrow from the task's day, by its weekday in the past week or the next fortnight, or by its day and month")
+    @Test("A day beside the task's is found by its name, and one that's here or gone by a part of it",
+          arguments: [("2026-12-08", "Log what I saw yesterday"), ("2026-12-08", "The fox was back LAST NIGHT."), ("2026-12-08", "It was in our garden late last night"), ("2026-12-08", "Yesterday’s delivery never came"),
+                      ("2026-12-09", "The heron was on the pond again this morning"), ("2026-12-09", "Can somebody come this evening?"), ("2026-12-10", "Book it for tomorrow")])
+    func besideToday(_ date: String, _ ask: String) {
+        #expect(Self.kept(Self.fact(.date, date), ask: ask) != nil)
+    }
+
+    @Test("And by nobody else's name: not the day next to it, a week, a part of an unnamed day or a name inside a word",
+          arguments: [("2026-12-09", "The fox was back last night"), ("2026-12-07", "The fox was back last night"), ("2026-12-07", "Log what I saw yesterday"), ("2026-12-08", "The heron came this morning"),
+                      ("2026-12-10", "The heron came this morning"), ("2026-12-10", "The next morning works"), ("2026-12-08", "Anything from last week"), ("2026-12-08", "Every night at last"),
+                      ("2026-12-09", "In the morning, please"), ("2026-12-08", "At last nightfall comes")])
+    func notBesideToday(_ date: String, _ ask: String) {
+        #expect(Self.kept(Self.fact(.date, date), ask: ask) == nil)
+    }
+
+    @Test("A date is found as itself, as tomorrow from the task's day, by its weekday in the past week or the next fortnight, or by its day and month")
     func dates() {
         #expect(Self.kept(Self.fact(.date, "2026-12-10"), ask: "Book it for tomorrow") != nil)
         #expect(Self.kept(Self.fact(.date, "2026-12-11"), ask: "Book it for tomorrow") == nil, "tomorrow is the task's, not the clock's")
