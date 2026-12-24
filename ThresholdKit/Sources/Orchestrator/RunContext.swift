@@ -34,4 +34,17 @@ struct RunContext {
     static func stoppedBeforeTheRoom(_ error: any Error, out: URL, opening: [String]) -> [String] {
         RunBrief.stoppedBeforeTheRoom(error, out: out, opening: opening, check: "the person's context was read and drawn on, and a delivery profile chosen")
     }
+
+    /// The report of a run the person cancelled at the draw's question: nothing went wrong, and no
+    /// profile was chosen as no run goes on. It fails only if one did: if the run's folder holds a
+    /// request to the provider or a frame of a room. `opening` is the report's first lines.
+    static func cancelledAtTheQuestion(out: URL, opening: [String]) -> [String] {
+        let run = RoomCheck(out: out, tag: "run", host: DemoShop.host)
+        for line in opening { run.note(line) }
+        let went = ["requests.jsonl", "frames.jsonl"].filter { FileManager.default.fileExists(atPath: out.appending(path: $0).path) }
+        run.check(went.isEmpty, "the person cancelled the task at its question, and the run went no further: "
+            + (went.isEmpty ? "no profile was chosen, no room started, and nothing was sent to the provider" : "its folder holds \(went.joined(separator: " and "))"))
+        try? run.finish()
+        return run.report
+    }
 }

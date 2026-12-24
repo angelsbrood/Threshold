@@ -10,18 +10,21 @@ import Synchronization
 import Testing
 
 /// A context that fails as it was told, or grants `compartment`, answers any question with
-/// `answer` (none: unscripted), and keeps the questions asked and the lines shown.
+/// `answer` (none: unscripted, or `refusal`), and keeps the questions asked and the lines shown.
 final class StandIn: ContextSource {
     let compartment: Compartment?
     let failure: ContextError?
     let answer: DrawAnswer?
+    let refusal: ContextError
     let asked = Mutex<[DrawQuestion]>([])
     let shown = Mutex<[DrawLine]>([])
 
-    init(_ compartment: Compartment? = HouseholdFile.synthetic.compartment, failure: ContextError? = nil, answer: DrawAnswer? = nil) {
+    init(_ compartment: Compartment? = HouseholdFile.synthetic.compartment, failure: ContextError? = nil, answer: DrawAnswer? = nil,
+         refusal: ContextError = .unscripted) {
         self.compartment = compartment
         self.failure = failure
         self.answer = answer
+        self.refusal = refusal
     }
 
     func compartment() async throws -> Compartment {
@@ -31,7 +34,7 @@ final class StandIn: ContextSource {
 
     func ask(_ question: DrawQuestion) async throws -> DrawAnswer {
         asked.withLock { $0.append(question) }
-        guard let answer else { throw ContextError.unscripted }
+        guard let answer else { throw refusal }
         return answer
     }
 

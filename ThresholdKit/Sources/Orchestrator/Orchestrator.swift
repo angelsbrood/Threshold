@@ -493,6 +493,14 @@ public enum Orchestrator {
         // the brief, and before any room or shop starts. The authorizer is told the profile in
         // the draw, before `RunHandoff` wraps it.
         func stopped(_ error: any Error, otherwise: StopReason) -> RunRecord {
+            // The person's own cancelling at the question is an ending, not a failure.
+            if let cancelled = error as? ContextError, cancelled == .cancelled {
+                record.report = RunContext.cancelledAtTheQuestion(out: out, opening: opening(options))
+                record.passed = record.firstFailure == nil
+                record.total = started.duration(to: .now)
+                RunEnding(card: options.taskID, state: .cancelled, failures: record.passed ? 0 : 1).write(to: out)
+                return record
+            }
             record.report = RunContext.stoppedBeforeTheRoom(error, out: out, opening: opening(options))
             record.stop = StopReason.beforeTheRoom(error, otherwise: otherwise)
             record.total = started.duration(to: .now)

@@ -268,4 +268,34 @@ struct RunDrawTests {
             #expect(!FileManager.default.fileExists(atPath: out.appending(path: file).path), "\(file)")
         }
     }
+
+    @Test("Orchestrator: a run the person cancels at the draw's question ends there and fails no check; one that went on all the same, and a question nobody answered, still fail")
+    func orchestratorCancelledAtTheQuestion() async throws {
+        let room = RoomManager.Settings(golden: URL(filePath: "/nowhere/golden.raw"), rooms: URL(filePath: "/nowhere/rooms"))
+        func run(_ refusal: ContextError) async throws -> (RunRecord, URL) {
+            let out = try folder()
+            var options = Orchestrator.Options(task: RunBriefTests.task, provider: .scripted, out: out, room: room)
+            options.local = .scripted
+            options.draw = .everything
+            options.context = StandIn(refusal: refusal)
+            return (try await Orchestrator.run(options, authorizer: StubAuthorizer()), out)
+        }
+        let (cancelled, kept) = try await run(.cancelled)
+        #expect(cancelled.passed && cancelled.stop == nil && cancelled.endState == nil && cancelled.steps == 0)
+        #expect(cancelled.report.contains("PASS the person cancelled the task at its question, and the run went no further: "
+            + "no profile was chosen, no room started, and nothing was sent to the provider"))
+        #expect(!cancelled.report.contains { $0.hasPrefix("FAIL ") })
+        let ending = try #require(RunEnding.read(kept))
+        #expect(ending.state == .cancelled && ending.stop == nil && ending.failures == 0)
+
+        // What a run that went on would have left in its folder.
+        try Data("{}".utf8).write(to: kept.appending(path: "requests.jsonl"))
+        #expect(RunContext.cancelledAtTheQuestion(out: kept, opening: []).contains("FAIL the person cancelled the task at its question, and the run went no further: "
+            + "its folder holds requests.jsonl"))
+
+        let (unanswered, other) = try await run(.expired)
+        #expect(!unanswered.passed && unanswered.stop == .noAnswer)
+        #expect(unanswered.report.contains { $0.hasPrefix("FAIL the person's context was read and drawn on, and a delivery profile chosen: ") })
+        #expect(RunEnding.read(other)?.failures == 1)
+    }
 }
