@@ -88,25 +88,27 @@ final class DevToolsFormPage: FillerPage {
             guard described.count == handles.count else {
                 throw FillerPageError(description: "a form's controls changed while they were read")
             }
-            let (method, buttons) = try await sending(form)
-            result.append(PageForm(handle: form, method: method, buttons: buttons, controls: zip(handles, described).map(Self.control)))
+            result.append(try await sending(form, controls: zip(handles, described).map(Self.control)))
         }
         return result
     }
 
-    /// How a form is sent: its own method, and what each submit button sends.
-    private func sending(_ form: String) async throws -> (FormMethod, [SubmitButton]) {
+    func again(_ form: PageForm) async throws -> PageForm { try await sending(form.handle, controls: form.controls) }
+
+    /// A form with how it's sent: its own method and address, and what each submit button sends.
+    private func sending(_ form: String, controls: [FormControl]) async throws -> PageForm {
         let buttons = try await call(form, FormMethod.buttonsOfForm, byValue: false)
         guard let list = buttons["objectId"]?.string else { throw FillerPageError(description: "a form's buttons came back without a handle") }
         let handles = try await items(of: list)
         let method = try await call(form, FormMethod.ofForm)["value"]?.string
+        let address = try await call(form, Self.addressOfForm)["value"]?.string ?? ""
         let described = try await call(list, Self.describeButtons)["value"]?.array ?? []
         guard described.count == handles.count else { throw FillerPageError(description: "a form's buttons changed while they were read") }
-        return (FormMethod(stated: method), zip(handles, described).map { handle, button in
+        return PageForm(handle: form, method: FormMethod(stated: method), address: address, buttons: zip(handles, described).map { handle, button in
             // A button with no `formmethod` sends the form by the form's own method.
             SubmitButton(handle: handle, method: FormMethod(stated: button["method"]?.string ?? method), name: button["name"]?.string ?? "",
                          value: button["value"]?.string ?? "", address: button["address"]?.string ?? "")
-        })
+        }, controls: controls)
     }
 
     func fill(_ fill: Fill) async throws {
@@ -188,12 +190,16 @@ final class DevToolsFormPage: FillerPage {
         }
         """
 
+    /// Where a form is sent, whole. Read by the prototype's getter, since a control named "action"
+    /// hides the form's own.
+    static let addressOfForm = "function() { return Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'action').get.call(this); }"
+
     /// What each of a form's buttons sends. An image sends the place it's pressed at, under names of
     /// its own, and never its value.
     static let describeButtons = """
         function() {
           const methods = (\(FormMethod.ofButtons)).call(this);
-          const address = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'action').get;
+          const address = \(addressOfForm);
           return this.map((e, i) => {
             const isImage = e.type === 'image', name = isImage ? (e.name ? e.name + '.x' : 'x') : e.name;
             return {method: methods[i], name, value: name && !isImage ? e.value : '', address: e.hasAttribute('formaction') ? e.formAction : address.call(e.form)};

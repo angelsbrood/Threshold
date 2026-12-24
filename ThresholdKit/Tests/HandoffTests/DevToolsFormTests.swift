@@ -147,12 +147,30 @@ struct DevToolsFormTests {
         let forms = try await page.forms()
         #expect(forms.map(\.method) == Self.expected.map(\.method))
         #expect(forms.map { $0.buttons.map(\.method) } == Self.expected.map(\.buttons))
-        #expect(forms.map(\.isPosted) == Self.expected.map { $0.sent != nil })
-        for form in forms where form.isPosted {
+        #expect(forms.map { $0.sent != nil } == Self.expected.map { $0.sent != nil })
+        #expect(forms.map(\.address) == Self.expected.map { "http://shop.threshold.test" + ($0.id == "elsewhere" ? "/book" : "/page") })
+        for form in forms where form.sent != nil {
             #expect(try await page.submit(form, timeout: .seconds(5)) == EndpointAnswer(status: 200, url: "http://shop.threshold.test/order"))
         }
         let sent = try await chromium.session.send("Runtime.evaluate", ["expression": "sent", "returnByValue": true])
         #expect(sent["result"]?["value"]?.array?.compactMap(\.string) == Self.expected.compactMap(\.sent))
+    }
+
+    @Test("A form read again, after the page changed its address, its method or its button's: how it's sent now, and the controls it had")
+    func readsAgain() async throws {
+        let chromium = try StandInChromium()
+        defer { chromium.session.close() }
+        let page = DevToolsFormPage(chromium.session, target: "page")
+        let forms = try await page.forms()
+        let order = try #require(forms.first { $0.sent != nil }), same = try await page.again(order)
+        #expect(same.handle == order.handle && same.controls == order.controls && same.controls.count == 1)
+        #expect(try same.sent?.sendsTheSame(as: #require(order.sent)) == true)
+        for (change, address, method) in [("forms[3].attributes.action = '/news'", "/news", FormMethod.post), ("forms[3].attributes.method = 'get'", "/news", .get),
+                                          ("controls.find(c => c.id === 'confirm').attributes.formmethod = 'post'", "/news", .post)] {
+            _ = try await chromium.session.send("Runtime.evaluate", ["expression": .string(change), "returnByValue": true])
+            let now = try await page.again(order)
+            #expect(now.address == "http://shop.threshold.test" + address && now.buttons.map(\.method) == [method] && now.buttons.map(\.address) == [now.address], "\(change)")
+        }
     }
 
     @Test("What each button sends, as a real browser engine has it: its name and value, its own address or the form's, and an image's place", .timeLimit(.minutes(1)))
@@ -175,6 +193,9 @@ struct DevToolsFormTests {
             "-   http://shop.threshold.test/book", "-   http://shop.threshold.test/book", "- act cancel http://shop.threshold.test/book", "get   http://shop.threshold.test/cancel",
             "- act save http://shop.threshold.test/book", "- map.x  http://shop.threshold.test/book", "- x  http://shop.threshold.test/book",
         ])
+        // The form's own address, though a box named "action" hides it.
+        let own = "return (\(DevToolsFormPage.addressOfForm)).call(document.forms[0]);"
+        #expect(try await view.callAsyncJavaScript(own, arguments: [:], in: nil, contentWorld: .page) as? String == "http://shop.threshold.test/book")
     }
 
     final class Loading: NSObject, WKNavigationDelegate {

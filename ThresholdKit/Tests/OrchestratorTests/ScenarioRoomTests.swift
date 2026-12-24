@@ -153,12 +153,28 @@ struct ScenarioRoomTests {
         let review = try #require(try await ScenarioCheck.run(scenario, folder: FileManager.default.temporaryDirectory.appending(path: "threshold-search-\(UUID().uuidString)")).review)
         #expect(scenario.file.site.fields.isEmpty && review.map(\.method) == ["get", "post"], "the page has both forms")
         let forms = review.enumerated().map { PageForm($1, index: $0) }
-        #expect(Filler.refusal(forms, answerable: SyntheticProfile.fields, fulfilment: []) == nil, "the rejudge's check, on the page as the kit serves it, says the same")
+        let address = scenario.file.site.path(.submit)
+        #expect(Filler.refusal(forms, address: address, answerable: SyntheticProfile.fields, fulfilment: []) == nil, "the rejudge's check, on the page as the kit serves it, says the same")
         #expect(forms.map(\.pressed?.handle) == [nil, "confirm"])
         // Its button beside one that sends something else, on a page as a kit might write it.
         var two = review
         two[1].buttons.append(KitBrowser.Button(id: "cancel", name: "act", value: "cancel"))
-        #expect(Filler.refusal(two.enumerated().map { PageForm($1, index: $0) }, answerable: SyntheticProfile.fields, fulfilment: []) == .buttons(2))
+        #expect(Filler.refusal(two.enumerated().map { PageForm($1, index: $0) }, address: address, answerable: SyntheticProfile.fields, fulfilment: []) == .buttons(2))
+        let ran = try await Self.run(scenario)
+        #expect(ran.score.success && ran.unexpected.isEmpty && ran.record.commitmentMatched == true, "\(ran.score.why ?? "") \(ran.ending) \(ran.unexpected)")
+    }
+
+    @Test("A site that asks for no details, with a newsletter's box in every page's footer: both forms are posted, and the handoff fills and sends the one the signal's address names")
+    func newsletterBelowTheCommitment() async throws {
+        let known = Self.scenario("tinwhistle-a1")
+        var file = known.file, links = KitLinks.stock
+        links.newsletter = "News by email"
+        file.site.links = links
+        let scenario = Scenario(file: file, ask: known.ask)
+        let review = try #require(try await ScenarioCheck.run(scenario, folder: FileManager.default.temporaryDirectory.appending(path: "threshold-news-\(UUID().uuidString)")).review)
+        #expect(Set(review.map(\.id)) == ["commit-form", "newsletter-form"] && review.allSatisfy { $0.method == "post" }, "\(review.map(\.id))")
+        let forms = review.enumerated().map { PageForm($1, index: $0) }
+        #expect(Filler.refusal(forms, address: file.site.path(.submit), answerable: SyntheticProfile.fields, fulfilment: []) == nil)
         let ran = try await Self.run(scenario)
         #expect(ran.score.success && ran.unexpected.isEmpty && ran.record.commitmentMatched == true, "\(ran.score.why ?? "") \(ran.ending) \(ran.unexpected)")
     }

@@ -176,7 +176,7 @@ extension ThresholdSignal {
     /// new domain's commitment needs no code here.
     public init(kit signal: KitSignal, site: KitSpec) {
         let commitment = Commitment(site: site.name, action: signal.action.isEmpty ? nil : signal.action, facts: signal.facts, made: site.madeForIt)
-        self.init(sequence: signal.sequence, time: signal.time, session: signal.session, commitment: commitment)
+        self.init(sequence: signal.sequence, time: signal.time, session: signal.session, commitment: commitment, postsTo: site.path(.submit))
     }
 }
 

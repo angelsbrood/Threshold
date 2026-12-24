@@ -45,7 +45,7 @@ extension ThresholdSignal {
     /// milestone 6). What the phone shows before Face ID.
     public init(shop signal: CheckoutSignal) {
         self.init(sequence: signal.sequence, time: signal.time, session: signal.session,
-                  commitment: Commitment(cart: signal.lines, totalCents: signal.totalCents))
+                  commitment: Commitment(cart: signal.lines, totalCents: signal.totalCents), postsTo: GroundFamily.shop.submit)
     }
 }
 

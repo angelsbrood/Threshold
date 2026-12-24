@@ -139,7 +139,7 @@ struct RunJudgmentTests {
 
     /// A threshold signal naming `commitment`.
     static func threshold(_ commitment: Commitment) -> ThresholdSignal {
-        ThresholdSignal(sequence: 9, time: Date(timeIntervalSince1970: 1_796_544_000), session: "s", commitment: commitment)
+        ThresholdSignal(sequence: 9, time: Date(timeIntervalSince1970: 1_796_544_000), session: "s", commitment: commitment, postsTo: "/order")
     }
 
     // MARK: - The model's end of turn
@@ -1031,7 +1031,7 @@ struct RunJudgmentTests {
     static func ordered(_ lines: [(product: String, size: String, quantity: Int)]) -> ThresholdSignal {
         ThresholdSignal(sequence: 1, time: Date(timeIntervalSince1970: 0), session: "s", commitment: .order(lines.map { line in
             SampleLine(Catalog.product(line.product)?.name ?? line.product, line.size, label: DemoShop.sizeLabel, quantity: line.quantity, each: 100)
-        }))
+        }), postsTo: "/order")
     }
 
     @Test("The order matches when the items, sizes and quantities are the task's, in any order of lines (the shop keeps a product and size on one line)")

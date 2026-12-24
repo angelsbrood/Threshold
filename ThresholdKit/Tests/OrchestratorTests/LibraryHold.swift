@@ -198,7 +198,7 @@ extension GroundFamily {
                                    walk: [.click("title-salt-road", on: "/"), .click("place-hold", on: "/title/salt-road")]) { family, log, start in
         let library = try await Library.start(log: log, reportsLayout: start.reportsLayout)
         return GroundEndpoint(library, family: family, signal: { held in
-            ThresholdSignal(sequence: held.sequence, time: held.time, session: held.session, commitment: .order([SampleLine(held.title)]))
+            ThresholdSignal(sequence: held.sequence, time: held.time, session: held.session, commitment: .order([SampleLine(held.title)]), postsTo: "/hold")
         }) { library in
             library.records.compactMap { record in
                 record.confirmation.map { placed in

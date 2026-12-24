@@ -137,7 +137,7 @@ struct RunHandoff {
             return failBeforeFilling("the room's egress wasn't narrowed to \(signalledBy) at the signal")
         }
         // Nothing is asked of the person without the commitment it's for.
-        guard let session = signal?.session, let commitment, commitment.isShowable else {
+        guard let signal, let commitment, commitment.isShowable else {
             return failBeforeFilling("the threshold signal named no commitment to show the person")
         }
 
@@ -174,8 +174,8 @@ struct RunHandoff {
         // only where the screen shows the page, and something is filled in.
         var frame: (@MainActor ([AutofillField]) async throws -> LocalFrames)?
         if takesLocalFrame { frame = { @MainActor fields in try await localFrame(fields, browser) } }
-        let filler = Filler(endpoint: endpoint.origin, commitment: commitment, fulfilment: endpoint.family.fills, notHeld: notHeld, undecided: undecided, noted: noted, authorizer: witness, log: log,
-                            hold: { [endpoint] in endpoint.hold(session: session) ?? Commitment(facts: []) },
+        let filler = Filler(endpoint: endpoint.origin, postsTo: signal.postsTo, commitment: commitment, fulfilment: endpoint.family.fills, notHeld: notHeld, undecided: undecided, noted: noted, authorizer: witness, log: log,
+                            hold: { [endpoint] in endpoint.hold(session: signal.session) ?? Commitment(facts: []) },
                             localFrame: frame)
         switch try await filler.run(browser) {
         case .refused(let refusal):
@@ -549,15 +549,15 @@ extension PageForm {
     /// A kit page's form as the filler reads it (milestone 9, B4: a rejudge holds a frame's
     /// commitment page to the filler's check before the ask, `Filler.refusal`): the form's
     /// handle its id, or its place on the page; the method it states, and what each button sends;
-    /// each control as the browser gives it, never a value. The kit lays out no boxes, so what the
-    /// filler reads of size and place is unread.
+    /// each control as the browser gives it, never a value. Its addresses are paths, as the kit
+    /// writes them. The kit lays out no boxes, so what the filler reads of size and place is unread.
     public init(_ form: KitBrowser.Form, index: Int) {
         let handle = form.id ?? "form-\(index)"
         let buttons = form.buttons.enumerated().map { place, button in
             SubmitButton(handle: button.id ?? "\(handle)-button-\(place)", method: FormMethod(stated: button.method ?? form.method),
                          name: button.name ?? "", value: button.name == nil ? "" : button.value ?? "", address: button.action ?? form.action)
         }
-        self.init(handle: handle, method: FormMethod(stated: form.method), buttons: buttons, controls: form.controls.map { control in
+        self.init(handle: handle, method: FormMethod(stated: form.method), address: form.action, buttons: buttons, controls: form.controls.map { control in
             FormControl(id: control.id ?? control.name ?? "", type: control.type, autocomplete: control.autocomplete, required: control.required)
         })
     }

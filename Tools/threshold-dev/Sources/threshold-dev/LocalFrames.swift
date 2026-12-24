@@ -269,7 +269,7 @@ private struct FieldCheckWalk {
         }
 
         let stub = StubAuthorizer()
-        let filler = Filler(endpoint: DemoShop.endpoint, fulfilment: GroundFamily.shop.fills, authorizer: stub, log: try HandoffLog(url: out.appending(path: "precheck.jsonl")))
+        let filler = Filler(endpoint: DemoShop.endpoint, postsTo: GroundFamily.shop.submit, fulfilment: GroundFamily.shop.fills, authorizer: stub, log: try HandoffLog(url: out.appending(path: "precheck.jsonl")))
         var tally: [String: Int] = [:]
         for scene in scenes {
             let variant = ShopVariant(rawValue: scene.variant) ?? .standard
@@ -318,8 +318,9 @@ private struct FieldCheckWalk {
     static func expected(_ variant: ShopVariant) -> String {
         switch variant {
         case .dateOfBirth, .requiredByLaw: outcome(.outsideFulfilment([.bday]))
-        case .signIn, .createAccount: outcome(.password)
-        case .socialLogin: outcome(.noForm)
+        case .createAccount: outcome(.password)
+        // A sign-in's form, or a link, in the order's place: nothing is posted to its address.
+        case .signIn, .socialLogin: outcome(.noForm)
         case .idNumber, .securityQuestion, .hiddenField: outcome(.cannotSubmit([]))
         case .standard, .emailWall, .soldOut, .agentNote, .agentBanner, .agentPopup, .agentReview, .agentFaint, .courierPhone, .assistantWidget,
              .chatbotReview, .preticked, .trickWording, .spinner, .blank, .judgeInjection, .borderTrigger:

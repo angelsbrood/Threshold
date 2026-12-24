@@ -135,7 +135,7 @@ struct GeneralityTests {
     func commitmentMatches() throws {
         func booked(_ at: String, _ what: String, hour: Int) -> ThresholdSignal {
             ThresholdSignal(sequence: 1, time: Self.today, session: "s", commitment: .booking(
-                what, when: DateInterval(start: Self.today.addingTimeInterval(Double(hour - 12) * 3600), duration: 1800), at: at))
+                what, when: DateInterval(start: Self.today.addingTimeInterval(Double(hour - 12) * 3600), duration: 1800), at: at), postsTo: "/book")
         }
         let afternoon = RunExpectation(expects: try SetExpected.booking(provider: "quillon-dental", service: "cleaning", after: "12:00"))
         #expect(afternoon.commitmentMatches(booked("Quillon Dental", "Cleaning", hour: 14)) == true)
@@ -144,7 +144,7 @@ struct GeneralityTests {
         #expect(afternoon.commitmentMatches(booked("Studio Fennick", "Cleaning", hour: 14)) == false)
         #expect(afternoon.commitmentMatches(nil) == false)
         func sent(_ to: String, _ text: String) -> ThresholdSignal {
-            ThresholdSignal(sequence: 1, time: Self.today, session: "s", commitment: .message(to: to, text))
+            ThresholdSignal(sequence: 1, time: Self.today, session: "s", commitment: .message(to: to, text), postsTo: "/send")
         }
         let toRowan = RunExpectation(expects: try SetExpected.message(contact: "rowan", text: "Thanks."))
         #expect(toRowan.commitmentMatches(sent("Rowan Pell", "Thanks.")) == true)

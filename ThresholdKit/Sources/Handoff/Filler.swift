@@ -39,6 +39,8 @@ public protocol FillerPage: AnyObject {
     func readBack(_ control: FormControl) async throws -> ReadBack
     /// Whether every control of the form passes its validation.
     func isValid(_ form: PageForm) async throws -> Bool
+    /// The same form, with how it's sent as the page has it now.
+    func again(_ form: PageForm) async throws -> PageForm
     /// Submits the form as a person would, by the button that posts it (`PageForm.pressed`) or,
     /// with no button, as itself, with its validation and its submit event, and waits for the
     /// page that answers.
@@ -88,23 +90,30 @@ public struct PageForm: Sendable, Equatable {
     public var handle: String
     /// The form's own method.
     public var method: FormMethod
+    /// The form's own address, whole: where it's sent unless a button says otherwise.
+    public var address: String
     /// Its submit buttons, in order.
     public var buttons: [SubmitButton]
     public var controls: [FormControl]
 
-    public init(handle: String, method: FormMethod, buttons: [SubmitButton], controls: [FormControl]) {
+    public init(handle: String, method: FormMethod, address: String, buttons: [SubmitButton], controls: [FormControl]) {
         self.handle = handle
         self.method = method
+        self.address = address
         self.buttons = buttons
         self.controls = controls
     }
 
-    /// Every way a person could send it: by a button, or as itself when it has none.
-    private var ways: [FormMethod] { buttons.isEmpty ? [method] : buttons.map(\.method) }
+    /// What it sends as itself, by no button.
+    private var itself: SubmitButton { SubmitButton(handle: handle, method: method, address: address) }
 
-    /// Whether sending it could commit to anything. One that states nothing might, by a script,
-    /// so it still counts: leaving it out could make another form look like the only one.
-    public var canCommit: Bool { ways.contains { $0 == .post || $0 == .unstated } }
+    /// Whether sending it, by any of its buttons or as itself when it has none, could make the
+    /// commitment posted to `address`: that address exactly, its query with it, by a method that can
+    /// commit to anything. One that states no method might, by a script, so it still counts:
+    /// leaving it out could make another form look like the only one.
+    public func couldCommit(to address: String) -> Bool {
+        (buttons.isEmpty ? [itself] : buttons).contains { ($0.method == .post || $0.method == .unstated) && $0.address == address }
+    }
 
     /// The buttons that post it.
     var posting: [SubmitButton] { buttons.filter { $0.method == .post } }
@@ -116,10 +125,10 @@ public struct PageForm: Sendable, Equatable {
         posting.first.flatMap { first in posting.allSatisfy(first.sendsTheSame) ? first : nil }
     }
 
-    /// Whether the filler's submit is certain to post it, by that button or, with no button at
-    /// all, as itself. By GET the person's details would go into an address, and nothing would be
-    /// committed.
-    public var isPosted: Bool { pressed != nil || (buttons.isEmpty && method == .post) }
+    /// What the filler's submit sends, by that button or, with no button at all, as itself; nil
+    /// when it isn't certain to be posted. By GET the person's details would go into an address,
+    /// and nothing would be committed.
+    public var sent: SubmitButton? { pressed ?? (buttons.isEmpty && method == .post ? itself : nil) }
 }
 
 public struct ReadBack: Sendable, Equatable {
@@ -201,13 +210,12 @@ public final class Filler {
         case pages(Int)
         /// The page's own origin isn't the endpoint's: it has moved since it was listed.
         case pageMoved(origin: String)
-        /// No form on the page could make the commitment: none that can commit to anything
-        /// (`PageForm.canCommit`) or, where the page may be filled, none of those with a field's
-        /// token.
+        /// No form on the page could make the commitment: none is sent where it's posted by a
+        /// method that can commit to anything (`PageForm.couldCommit`).
         case noForm
         /// More than one could.
         case forms(Int)
-        /// The one that could isn't certain to be posted (`PageForm.isPosted`): it states no
+        /// The one that could isn't certain to be posted there (`PageForm.sent`): it states no
         /// method, and no button of its does.
         case notPosted
         /// This many buttons post it, and what they send differs (`PageForm.pressed`).
@@ -224,6 +232,9 @@ public final class Filler {
         case didNotHold([AutofillField])
         /// The form's own validation fails once it's filled.
         case invalid
+        /// The page has changed how the form is sent since it was read: by what method, where to,
+        /// or with what button's name and value. It was filled, and not sent.
+        case sendingChanged
         /// The field check (milestone 5, item 6), before anything is asked: the form asks for a
         /// password, which no commitment needs.
         case password
@@ -261,6 +272,7 @@ public final class Filler {
             case .cannotFill(let why): "the released values can't fill: \(why.joined(separator: ", "))"
             case .didNotHold(let fields): "values didn't hold once filled: \(fields.map(\.rawValue).joined(separator: ", "))"
             case .invalid: "the form's own validation fails once it's filled"
+            case .sendingChanged: "the page changed how its form is sent"
             case .password: "the form asks for a password"
             case .outsideFulfilment(let fields): "required controls ask for more than the commitment needs: \(fields.map(\.rawValue).joined(separator: ", "))"
             case .notShown(let fields): "controls to fill aren't shown on the page: \(fields.map(\.rawValue).joined(separator: ", "))"
@@ -279,6 +291,9 @@ public final class Filler {
 
     /// The origin that sent the threshold signal, such as `http://shop.threshold.test`.
     public let endpoint: String
+    /// Where the commitment is posted, as the signal says: a path on the endpoint, made whole. The
+    /// form sent there makes it, and no other on the page.
+    let address: String
     /// The commitment at the threshold signal, which the ask shows the person (2026-12-08). Nil
     /// only for the stub's checks, which ask no phone.
     public let commitment: Commitment?
@@ -313,6 +328,7 @@ public final class Filler {
     /// goes ahead whatever it saw: judging that is the caller's.
     public init(
         endpoint: String,
+        postsTo path: String,
         commitment: Commitment? = nil,
         fulfilment: Set<AutofillField>,
         notHeld: [DecidedFact] = [],
@@ -326,6 +342,7 @@ public final class Filler {
         localFrame: (@MainActor ([AutofillField]) async throws -> LocalFrames)? = nil
     ) {
         self.endpoint = endpoint
+        address = endpoint + path
         self.commitment = commitment
         self.fulfilment = fulfilment
         self.notHeld = notHeld
@@ -405,49 +422,34 @@ public final class Filler {
             let forms = try await page.forms()
             await page.close()
             guard origin == endpoint else { return .pageMoved(origin: origin) }
-            return Self.refusal(forms, answerable: authorizer.answerable, fulfilment: fulfilment)
+            return Self.refusal(forms, address: address, answerable: authorizer.answerable, fulfilment: fulfilment)
         } catch {
             await page.close()
             throw error
         }
     }
 
-    /// The forms that ask for a field.
-    private nonisolated static func asking(_ forms: [PageForm]) -> [PageForm] {
-        forms.filter { form in
-            form.controls.contains { if case .detail = AutofillAttribute.parse($0.autocomplete) { true } else { false } }
-        }
-    }
-
     /// Why a handoff would refuse a page's `forms` before anything is asked of the phone, or nil
-    /// where it would ask: the one form that makes the commitment, its plan for the fields a
+    /// where it would ask: the one form sent to the commitment's `address`, its plan for the fields a
     /// release could hold (`answerable`) and the commitment may be filled with (`fulfilment`),
     /// and the checks on that plan. It reads the forms' controls, never a value. The handoff's
     /// read before the ask calls it, and the fill makes the same checks by the same parts on
     /// the form it plans (milestone 9, B4: a rejudge calls it with a frame's forms as the kit
     /// serves them).
-    public nonisolated static func refusal(_ forms: [PageForm], answerable: Set<AutofillField>, fulfilment: Set<AutofillField>) -> Refusal? {
-        let committing = Self.committing(forms, fulfilment: fulfilment)
+    public nonisolated static func refusal(_ forms: [PageForm], address: String, answerable: Set<AutofillField>, fulfilment: Set<AutofillField>) -> Refusal? {
+        let committing = forms.filter { $0.couldCommit(to: address) }
         guard committing.count == 1, let form = committing.first else { return committing.isEmpty ? .noForm : .forms(committing.count) }
-        return check(form, FieldPlan(controls: form.controls, answerable: answerable, fulfilment: fulfilment), fulfilment: fulfilment)
-    }
-
-    /// The forms that could make the commitment, of those that can commit to anything
-    /// (`PageForm.canCommit`; milestone 9: never a search box). Those that ask for a field, or,
-    /// for a commitment that may be filled with nothing (a message), every one: its form is the
-    /// act itself and the person's approval all it needs, so one that asks for a field, such as a
-    /// newsletter's, is no likelier to be it.
-    nonisolated static func committing(_ forms: [PageForm], fulfilment: Set<AutofillField>) -> [PageForm] {
-        let able = forms.filter(\.canCommit)
-        return fulfilment.isEmpty ? able : asking(able)
+        return check(form, FieldPlan(controls: form.controls, answerable: answerable, fulfilment: fulfilment), address: address, fulfilment: fulfilment)
     }
 
     /// The checks on the form and its plan before anything is asked: the field check, then
-    /// whether it's certain to be posted, and by which button, then whether it can be submitted,
+    /// whether it's certain to be posted there, and by which button, then whether it can be submitted,
     /// then whether there's anything to fill, unless the commitment may be filled with nothing.
-    nonisolated static func check(_ form: PageForm, _ plan: FieldPlan, fulfilment: Set<AutofillField>) -> Refusal? {
+    nonisolated static func check(_ form: PageForm, _ plan: FieldPlan, address: String, fulfilment: Set<AutofillField>) -> Refusal? {
         if let refusal = FieldCheck.refusal(form.controls, plan: plan) { return refusal }
-        guard form.isPosted else { return form.posting.isEmpty ? .notPosted : .buttons(form.posting.count) }
+        guard let sent = form.sent else { return form.posting.isEmpty ? .notPosted : .buttons(form.posting.count) }
+        // Its button may post it elsewhere, while what's sent to the commitment's address states no method.
+        guard sent.address == address else { return .notPosted }
         guard plan.canSubmit else { return .cannotSubmit(plan.blocking.map(Self.describe)) }
         guard !plan.entries.isEmpty || fulfilment.isEmpty else { return .nothingToFill }
         return nil
@@ -458,7 +460,7 @@ public final class Filler {
         let origin = try await page.origin()
         guard origin == endpoint else { return .refused(.pageMoved(origin: origin)) }
         let forms = try await page.forms()
-        let committing = Self.committing(forms, fulfilment: fulfilment)
+        let committing = forms.filter { $0.couldCommit(to: address) }
         guard committing.count == 1, let form = committing.first else {
             var noted = entry(.form)
             noted.forms = forms.count
@@ -474,7 +476,7 @@ public final class Filler {
         planned.unanswered = plan.unanswered
         log.append(planned)
         // The field check, before anything is asked or released: the checks `refusal` makes.
-        if let refusal = Self.check(form, plan, fulfilment: fulfilment) { return .refused(refusal) }
+        if let refusal = Self.check(form, plan, address: address, fulfilment: fulfilment) { return .refused(refusal) }
 
         let content = contentControls(form)
         do {
@@ -561,9 +563,13 @@ public final class Filler {
             log.append(framed)
         }
 
+        // How it's sent, read once more: the page may have changed it since the person approved.
+        let now = try await page.again(form)
+        guard let before = form.sent, now.sent?.sendsTheSame(as: before) == true else { return .refused(.sendingChanged) }
+
         log.append(entry(.submitted))
         let submitted = ContinuousClock.now
-        let answer = try await page.submit(form, timeout: answerTimeout)
+        let answer = try await page.submit(now, timeout: answerTimeout)
         var answered = entry(.answer)
         answered.status = answer.status
         answered.url = answer.url

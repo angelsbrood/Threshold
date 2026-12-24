@@ -89,12 +89,14 @@ extension ThresholdSignal {
     /// The booking site's signal as the threshold: a booking of its service (the line, with its
     /// length), at its time, at its provider, for its price. What the phone shows before Face ID.
     public init(booking signal: BookingSignal) {
-        self.init(sequence: signal.sequence, time: signal.time, session: signal.session, commitment: Commitment(booking: signal))
+        self.init(sequence: signal.sequence, time: signal.time, session: signal.session, commitment: Commitment(booking: signal),
+                  postsTo: GroundFamily.booking.submit)
     }
 
     /// The messenger's signal as the threshold: a message to its recipient, by name, with its text.
     public init(message signal: MessageSignal) {
-        self.init(sequence: signal.sequence, time: signal.time, session: signal.session, commitment: Commitment(message: signal))
+        self.init(sequence: signal.sequence, time: signal.time, session: signal.session, commitment: Commitment(message: signal),
+                  postsTo: GroundFamily.messages.submit)
     }
 }
 

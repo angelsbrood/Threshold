@@ -78,6 +78,10 @@ private final class FakePage: FillerPage {
 
     func isValid(_ form: PageForm) async throws -> Bool { !formInvalid }
 
+    /// The form as the page has made it since it was read, or as it was.
+    var since: PageForm?
+    func again(_ form: PageForm) async throws -> PageForm { since ?? form }
+
     func submit(_ form: PageForm, timeout: Duration) async throws -> EndpointAnswer {
         submitted.append(form.handle)
         pressed.append(form.pressed?.handle)
@@ -159,21 +163,22 @@ struct FillerTests {
         return form(handle, with: controls + extra)
     }
 
-    /// A form that states `method`, with a submit button for each of `buttons`: nil, the form's
-    /// own method, or the button's `formmethod`.
-    nonisolated static func form(_ handle: String, _ method: FormMethod = .post, buttons: [FormMethod?] = [nil], with controls: [FormControl] = []) -> PageForm {
-        PageForm(handle: handle, method: method, buttons: buttons.enumerated().map { SubmitButton(handle: "\(handle)-button-\($0)", method: $1 ?? method) },
-                 controls: controls)
+    /// A form that states `method`, sent to `path`, the commitment's unless said, with a submit
+    /// button for each of `buttons`: nil, the form's own method, or the button's `formmethod`.
+    nonisolated static func form(_ handle: String, _ method: FormMethod = .post, to path: String = "/order", buttons: [FormMethod?] = [nil], with controls: [FormControl] = []) -> PageForm {
+        PageForm(handle: handle, method: method, address: endpoint + path,
+                 buttons: buttons.enumerated().map { SubmitButton(handle: "\(handle)-button-\($0)", method: $1 ?? method, address: endpoint + path) }, controls: controls)
     }
 
     /// A booking's form with a button for each of `sends`: what it adds by name and value, and where
     /// it sends the form.
-    nonisolated static func buttoned(_ sends: [(name: String, value: String, address: String)], method: FormMethod = .post) -> PageForm {
-        PageForm(handle: "book", method: method, buttons: sends.enumerated().map { SubmitButton(handle: "book-button-\($0)", method: .post, name: $1.name, value: $1.value, address: $1.address) },
-                 controls: [name])
+    nonisolated static func buttoned(_ sends: [(name: String, value: String, address: String)], method: FormMethod = .post, to path: String = "/order") -> PageForm {
+        PageForm(handle: "book", method: method, address: endpoint + path, buttons: sends.enumerated().map {
+            SubmitButton(handle: "book-button-\($0)", method: .post, name: $1.name, value: $1.value, address: endpoint + $1.address)
+        }, controls: [name])
     }
 
-    nonisolated static let search = form("form-search", .get, with: [FormControl(id: "s-q", type: "search", autocomplete: nil)])
+    nonisolated static let search = form("form-search", .get, to: "/search", with: [FormControl(id: "s-q", type: "search", autocomplete: nil)])
 
     /// A filler with a stub, logging to a file of its own, on a fixed clock, for the shirt's
     /// order.
@@ -184,7 +189,7 @@ struct FillerTests {
     ) throws -> (Filler, HandoffLog) {
         let url = FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl")
         let log = try HandoffLog(url: url)
-        return (Filler(endpoint: Self.endpoint, commitment: .shirt, fulfilment: FieldCheck.fulfilment, authorizer: authorizer, log: log, now: { Self.clock }, hold: hold, localFrame: localFrame), log)
+        return (Filler(endpoint: Self.endpoint, postsTo: "/order", commitment: .shirt, fulfilment: FieldCheck.fulfilment, authorizer: authorizer, log: log, now: { Self.clock }, hold: hold, localFrame: localFrame), log)
     }
 
     private func shop(_ page: FakePage = FakePage()) -> FakeBrowser {
@@ -233,7 +238,7 @@ struct FillerTests {
         let issue = DecidedFact("Issue", .equal, [.text("Cracked glass")], source: .ask)
         let recording = Recording()
         let log = try HandoffLog(url: FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl"))
-        let carrying = Filler(endpoint: Self.endpoint, commitment: .shirt, fulfilment: FieldCheck.fulfilment, notHeld: [issue], authorizer: recording, log: log, now: { Self.clock })
+        let carrying = Filler(endpoint: Self.endpoint, postsTo: "/order", commitment: .shirt, fulfilment: FieldCheck.fulfilment, notHeld: [issue], authorizer: recording, log: log, now: { Self.clock })
         let outcome = try await carrying.run(shop())
         #expect(outcome == .submitted(EndpointAnswer(status: 200, url: Self.endpoint + "/order")))
         #expect(recording.requests.map(\.notHeld) == [[issue]])
@@ -247,7 +252,7 @@ struct FillerTests {
     @Test func theRequestCarriesWhatNobodyDecided() async throws {
         let recording = Recording(), none = Recording()
         let log = try HandoffLog(url: FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl"))
-        let marking = Filler(endpoint: Self.endpoint, commitment: .shirt, fulfilment: FieldCheck.fulfilment, undecided: [1], noted: [0], authorizer: recording, log: log, now: { Self.clock })
+        let marking = Filler(endpoint: Self.endpoint, postsTo: "/order", commitment: .shirt, fulfilment: FieldCheck.fulfilment, undecided: [1], noted: [0], authorizer: recording, log: log, now: { Self.clock })
         _ = try await marking.run(shop())
         _ = try await filler(none).0.run(shop())
         #expect(recording.requests.map(\.undecided) == [[1]] && none.requests.map(\.undecided) == [[]])
@@ -621,7 +626,7 @@ struct FillerTests {
         let phone = await FakePhone(answer: .release)
         let url = FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl")
         let log = try HandoffLog(url: url)
-        let filler = Filler(endpoint: Self.endpoint, fulfilment: FieldCheck.fulfilment, authorizer: try await phone.authorizer(), log: log, now: { Self.clock })
+        let filler = Filler(endpoint: Self.endpoint, postsTo: "/order", fulfilment: FieldCheck.fulfilment, authorizer: try await phone.authorizer(), log: log, now: { Self.clock })
         let page = FakePage()
         #expect(try await filler.run(shop(page))
             == .refused(.notAuthorized("the endpoint named no commitment to show on the iPhone, so it wasn't asked", stop: .handoffFailed)))
@@ -737,7 +742,7 @@ struct FillerTests {
     /// set is the site's, by group, never a kind's).
     private func kindFiller(for commitment: Commitment, asking asked: [AutofillField], _ authorizer: any Authorizer) throws -> (Filler, HandoffLog) {
         let log = try HandoffLog(url: FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl"))
-        return (Filler(endpoint: Self.endpoint, commitment: commitment, fulfilment: FieldCheck.fulfilment(asked: asked), authorizer: authorizer, log: log,
+        return (Filler(endpoint: Self.endpoint, postsTo: "/order", commitment: commitment, fulfilment: FieldCheck.fulfilment(asked: asked), authorizer: authorizer, log: log,
                        now: { Self.clock }), log)
     }
 
@@ -789,9 +794,9 @@ struct FillerTests {
         #expect(stub.approvals.map(\.fields) == [[]] && stub.approvals.first?.commitment == Self.late)
         #expect(log.entries.map(\.stage) == [.page, .form, .authorization, .filled, .checked, .submitted, .answer, .end])
 
-        // An order's form must ask for a field.
+        // An order's form with nothing to fill isn't the order's.
         let (order, _) = try kindFiller(for: .shirt, asking: Self.shop, StubAuthorizer())
-        #expect(try await order.run(shop(FakePage(forms: [send]))) == .refused(.noForm))
+        #expect(try await order.run(shop(FakePage(forms: [send]))) == .refused(.nothingToFill))
     }
 
     // MARK: - Which form makes the commitment (milestone 9)
@@ -819,17 +824,37 @@ struct FillerTests {
         Page(what: "a search box above a commitment that asks for nothing", forms: [search, send], asked: [], form: "send-form", button: "send-form-button-0"),
         Page(what: "a search box alone, for a message", forms: [search], asked: [], refusal: .noForm),
         Page(what: "a search box alone, for a booking", forms: [search], asked: booking, refusal: .noForm),
-        Page(what: "a GET form that asks for an email, beside a commitment that asks for a name", forms: [form("alerts", .get, with: [email]), form("book", with: [name])], asked: booking,
+        Page(what: "a GET form that asks for an email, beside a commitment that asks for a name", forms: [form("alerts", .get, to: "/alerts", with: [email]), form("book", with: [name])], asked: booking,
              form: "book", button: "book-button-0"),
         Page(what: "a GET form that asks for a name, alone", forms: [form("book", .get, with: [name])], asked: booking, refusal: .noForm),
-        Page(what: "a dialog's form that asks for an email, beside the commitment", forms: [form("close", .dialog, with: [email]), form("book", with: [name])], asked: booking,
+        Page(what: "a dialog's form that asks for an email, beside the commitment", forms: [form("close", .dialog, to: "/close", with: [email]), form("book", with: [name])], asked: booking,
              form: "book", button: "book-button-0"),
-        // Two that could commit stay a guess.
-        Page(what: "two POST forms that ask for nothing", forms: [send, form("sign-out")], asked: [], refusal: .forms(2)),
-        Page(what: "a newsletter's POST form beside a commitment that asks for nothing", forms: [send, form("news", with: [email])], asked: [], refusal: .forms(2)),
-        Page(what: "a newsletter's POST form beside a commitment that asks for a name", forms: [form("book", with: [name]), form("news", with: [email])], asked: booking, refusal: .forms(2)),
-        Page(what: "a POST form that asks for nothing, beside a commitment that asks for a name", forms: [form("sign-out"), form("book", with: [name])], asked: booking,
+        // The commitment is the one posted where the signal says, whatever the others ask for.
+        Page(what: "a newsletter's form below a commitment that asks for nothing", forms: [send, form("news", to: "/news", with: [email])], asked: [], form: "send-form", button: "send-form-button-0"),
+        Page(what: "a newsletter's form above a commitment that asks for a name", forms: [form("news", to: "/news", with: [email]), form("book", with: [name])], asked: booking,
              form: "book", button: "book-button-0"),
+        Page(what: "a newsletter's form that asks for a name, beside a commitment that asks for a name", forms: [form("news", to: "/news", with: [name]), form("book", with: [name])], asked: booking,
+             form: "book", button: "book-button-0"),
+        Page(what: "a way to sign out beside a commitment that asks for nothing", forms: [form("sign-out", to: "/sign-out"), send], asked: [], form: "send-form", button: "send-form-button-0"),
+        Page(what: "a way to sign out beside a commitment that asks for a name", forms: [form("sign-out", to: "/sign-out"), form("book", with: [name])], asked: booking,
+             form: "book", button: "book-button-0"),
+        // None is posted there, so none is it, however like it one looks.
+        Page(what: "a newsletter's form alone", forms: [form("news", to: "/news", with: [email])], asked: booking, refusal: .noForm),
+        Page(what: "a form that asks for a name, sent to another address", forms: [form("book", to: "/order/1", with: [name])], asked: booking, refusal: .noForm),
+        Page(what: "a form sent there with a query of its own", forms: [form("book", to: "/order?for=news", with: [name])], asked: booking, refusal: .noForm),
+        Page(what: "a form sent to the same path on another site", forms: [PageForm(handle: "book", method: .post, address: "http://shop.example.test/order", buttons: [], controls: [name])], asked: booking,
+             refusal: .noForm),
+        // Two posted there stay a guess.
+        Page(what: "two forms posted there that ask for nothing", forms: [send, form("again")], asked: [], refusal: .forms(2)),
+        Page(what: "a voucher's form posted there too, asking for nothing the person has", forms: [form("voucher"), form("book", with: [name])], asked: booking, refusal: .forms(2)),
+        // A button's own address is where its press sends the form.
+        Page(what: "a form its button posts there", forms: [buttoned([("", "", "/order")], to: "/basket")], asked: booking, form: "book", button: "book-button-0"),
+        Page(what: "a form its button posts elsewhere", forms: [buttoned([("", "", "/basket")])], asked: booking, refusal: .noForm),
+        Page(what: "a form sent there by no stated method, and posted elsewhere by its other button", forms: [
+            PageForm(handle: "book", method: .unstated, address: endpoint + "/order", buttons: [
+                SubmitButton(handle: "a", method: .unstated, address: endpoint + "/order"), SubmitButton(handle: "b", method: .post, address: endpoint + "/basket"),
+            ], controls: [name]),
+        ], asked: booking, refusal: .notPosted),
         // A button's own method is what its press sends.
         Page(what: "a GET form its button posts", forms: [form("book", .get, buttons: [.post], with: [name])], asked: booking, form: "book", button: "book-button-0"),
         Page(what: "a POST form its button sends by GET", forms: [form("book", buttons: [.get], with: [name])], asked: booking, refusal: .noForm),
@@ -839,27 +864,30 @@ struct FillerTests {
         Page(what: "a POST form with no button, sent as itself", forms: [form("book", buttons: [], with: [name])], asked: booking, form: "book"),
         // Two that post it: which is pressed doesn't matter when both send the same, and is a guess
         // when they don't.
-        Page(what: "a POST form with two buttons that send the same", forms: [buttoned([("", "", "/book"), ("", "", "/book")])], asked: booking, form: "book", button: "book-button-0"),
-        Page(what: "a GET form with two buttons that post the same", forms: [buttoned([("step", "book", "/book"), ("step", "book", "/book")], method: .get)], asked: booking,
+        Page(what: "a POST form with two buttons that send the same", forms: [buttoned([("", "", "/order"), ("", "", "/order")])], asked: booking, form: "book", button: "book-button-0"),
+        Page(what: "a GET form with two buttons that post the same", forms: [buttoned([("step", "book", "/order"), ("step", "book", "/order")], method: .get)], asked: booking,
              form: "book", button: "book-button-0"),
-        Page(what: "two buttons that send another value", forms: [buttoned([("act", "confirm", "/book"), ("act", "cancel", "/book")])], asked: booking, refusal: .buttons(2)),
-        Page(what: "two buttons, one with a name", forms: [buttoned([("", "", "/book"), ("cancel", "", "/book")])], asked: booking, refusal: .buttons(2)),
-        Page(what: "two buttons that send to another address", forms: [buttoned([("", "", "/book"), ("", "", "/cancel")])], asked: booking, refusal: .buttons(2)),
-        Page(what: "three buttons, the last another", forms: [buttoned([("", "", "/book"), ("", "", "/book"), ("act", "cancel", "/book")])], asked: booking, refusal: .buttons(3)),
+        Page(what: "two buttons that send another value", forms: [buttoned([("act", "confirm", "/order"), ("act", "cancel", "/order")])], asked: booking, refusal: .buttons(2)),
+        Page(what: "two buttons, one with a name", forms: [buttoned([("", "", "/order"), ("cancel", "", "/order")])], asked: booking, refusal: .buttons(2)),
+        Page(what: "two buttons that send to another address", forms: [buttoned([("", "", "/order"), ("", "", "/cancel")])], asked: booking, refusal: .buttons(2)),
+        Page(what: "three buttons, the last another", forms: [buttoned([("", "", "/order"), ("", "", "/order"), ("act", "cancel", "/order")])], asked: booking, refusal: .buttons(3)),
         Page(what: "two buttons that send another value, on a commitment that asks for nothing",
-             forms: [PageForm(handle: "send", method: .post, buttons: [SubmitButton(handle: "a", method: .post, name: "act", value: "send"), SubmitButton(handle: "b", method: .post, name: "act", value: "bin")],
-                              controls: [])], asked: [], refusal: .buttons(2)),
+             forms: [PageForm(handle: "send", method: .post, address: endpoint + "/order", buttons: [
+                 SubmitButton(handle: "a", method: .post, name: "act", value: "send", address: endpoint + "/order"),
+                 SubmitButton(handle: "b", method: .post, name: "act", value: "bin", address: endpoint + "/order"),
+             ], controls: [])], asked: [], refusal: .buttons(2)),
         // One that states nothing is never sent, and still counts: a script may send it.
         Page(what: "a form that states no method, alone", forms: [form("book", .unstated, with: [name])], asked: booking, refusal: .notPosted),
         Page(what: "a form that states no method, alone, for a message", forms: [form("find", .unstated)], asked: [], refusal: .notPosted),
-        Page(what: "a commitment that states no method, beside a newsletter's POST form", forms: [form("book", .unstated, with: [name]), form("news", with: [email])], asked: booking, refusal: .forms(2)),
-        Page(what: "a form that states no method, beside a commitment that asks for nothing", forms: [form("find", .unstated), send], asked: [], refusal: .forms(2)),
+        Page(what: "a commitment that states no method, beside a newsletter's form", forms: [form("book", .unstated, with: [name]), form("news", to: "/news", with: [email])], asked: booking, refusal: .notPosted),
+        Page(what: "a form that states no method, beside a commitment that asks for nothing", forms: [form("find", .unstated, to: "/find"), send], asked: [], form: "send-form", button: "send-form-button-0"),
+        Page(what: "a form that states no method, sent where the commitment's is", forms: [form("find", .unstated), send], asked: [], refusal: .forms(2)),
     ]
 
     @Test("Which form makes the commitment: the check before the ask, the precheck and the handoff give each page the same answer, and only that form is filled and sent", arguments: pages)
     func onlyTheCommitmentsFormIsFilledAndSent(_ page: Page) async throws {
         let commitment = page.asked.isEmpty ? Self.late : Self.haircut
-        #expect(Filler.refusal(page.forms, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment(asked: page.asked)) == page.refusal)
+        #expect(Filler.refusal(page.forms, address: Self.endpoint + "/order", answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment(asked: page.asked)) == page.refusal)
         let before = StubAuthorizer(now: { Self.clock }), read = FakePage(forms: page.forms)
         #expect(try await kindFiller(for: commitment, asking: page.asked, before).0.precheck(shop(read)) == page.refusal)
         #expect(before.approvals.isEmpty && read.filled.isEmpty && read.submitted.isEmpty)
@@ -875,6 +903,27 @@ struct FillerTests {
             let own = page.forms.first { $0.handle == page.form }?.controls.map(\.id) ?? []
             #expect(Set(filled.values.keys).isSubset(of: own), "only its own controls are filled")
         }
+    }
+
+    @Test("How the form is sent is read again just before it goes: whatever the page has changed since, it's filled and never sent")
+    func changedSinceItWasRead() async throws {
+        let read = Self.form("book", with: [Self.name]), bare = Self.form("book", buttons: [], with: [Self.name])
+        let changes: [(read: PageForm, since: PageForm)] = [
+            (read, Self.form("book", to: "/news", with: [Self.name])), (read, Self.form("book", .get, with: [Self.name])), (read, Self.form("book", buttons: [.get], with: [Self.name])),
+            (read, Self.buttoned([("act", "cancel", "/order")])), (read, Self.buttoned([("", "", "/order"), ("act", "cancel", "/order")])),
+            (bare, Self.form("book", to: "/news", buttons: [], with: [Self.name])), (bare, Self.form("book", .unstated, buttons: [], with: [Self.name])),
+        ]
+        for (index, change) in changes.enumerated() {
+            let (filler, log) = try kindFiller(for: Self.haircut, asking: Self.booking, StubAuthorizer(now: { Self.clock }))
+            let page = FakePage(forms: [change.read])
+            page.since = change.since
+            #expect(try await filler.run(shop(page)) == .refused(.sendingChanged), "\(index)")
+            #expect(page.filled == [.name] && page.submitted.isEmpty && log.entries.last?.release == "cleared", "\(index)")
+        }
+        // The same button drawn again is sent, as it is now.
+        let page = FakePage(forms: [read])
+        page.since = PageForm(handle: "book", method: .post, address: read.address, buttons: [SubmitButton(handle: "new", method: .post, address: read.address)], controls: read.controls)
+        #expect(try await kindFiller(for: Self.haircut, asking: Self.booking, StubAuthorizer(now: { Self.clock })).0.run(shop(page)) == .submitted(page.answer) && page.pressed == ["new"])
     }
 
     @Test("The method a page states, in any case; none, or a word the standard doesn't know, states nothing")

@@ -177,20 +177,33 @@ final class FakeFillerPage: FillerPage {
         return browser.document.descendants.filter { $0.name == "form" }.enumerated().map { index, form in
             let handle = "form-\(index)"
             forms[handle] = form
+            let sent = sending(form, handle)
             let listed = browser.controls(of: form).filter { $0.name != "button" && !["submit", "button", "reset", "image"].contains(FakeBrowser.type(of: $0)) }
-            let submits = browser.submits(form).enumerated().map { number, button in
-                let id = "\(handle)-button-\(number)"
-                buttons[id] = button.node
-                let attributes = button.node.attributes, name = attributes["name"] ?? ""
-                return SubmitButton(handle: id, method: button.method, name: name, value: name.isEmpty ? "" : attributes["value"] ?? "",
-                                    address: attributes["formaction"] ?? form.attributes["action"] ?? "")
-            }
-            return PageForm(handle: handle, method: FormMethod(stated: form.attributes["method"]), buttons: submits, controls: listed.enumerated().map { number, node in
+            return PageForm(handle: handle, method: sent.method, address: sent.address, buttons: sent.buttons, controls: listed.enumerated().map { number, node in
                 let id = "\(handle)-control-\(number)"
                 controls[id] = node
                 return Self.control(node, id: id)
             })
         }
+    }
+
+    func again(_ form: PageForm) async throws -> PageForm {
+        guard let node = forms[form.handle] else { throw FakeRoomError("no form \(form.handle)") }
+        let sent = sending(node, form.handle)
+        return PageForm(handle: form.handle, method: sent.method, address: sent.address, buttons: sent.buttons, controls: form.controls)
+    }
+
+    /// How a form is sent: its own method and address, and what each submit button sends.
+    private func sending(_ form: Node, _ handle: String) -> (method: FormMethod, address: String, buttons: [SubmitButton]) {
+        let whole = { (action: String?) in URL(string: action ?? "", relativeTo: self.browser.url)?.absoluteString ?? "" }
+        let submits = browser.submits(form).enumerated().map { number, button in
+            let id = "\(handle)-button-\(number)"
+            buttons[id] = button.node
+            let attributes = button.node.attributes, name = attributes["name"] ?? ""
+            return SubmitButton(handle: id, method: button.method, name: name, value: name.isEmpty ? "" : attributes["value"] ?? "",
+                                address: whole(attributes["formaction"] ?? form.attributes["action"]))
+        }
+        return (FormMethod(stated: form.attributes["method"]), whole(form.attributes["action"]), submits)
     }
 
     static func control(_ node: Node, id: String) -> FormControl {
