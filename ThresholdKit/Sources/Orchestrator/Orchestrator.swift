@@ -1231,6 +1231,14 @@ public enum Orchestrator {
                             outcome = try await TaskLoop.run(sharper, screen: loopScreen, provider: gate, checkout: checkout, frames: frames, requests: requests,
                                                              continuing: outcome)
                         }
+                        // It went on from times none of which fits and came to none that does: it
+                        // ends for that, and never as the agent's failure (milestone 9), unless the
+                        // judgment found another reason.
+                        switch outcome.endState {
+                        case .modelEnded, .stepLimit:
+                            if judged?.reason.gotNoFurther ?? true, proposals == nil, family.commits, let none = outline?.screen.handlers?.noneFits { throw none }
+                        case .readyForAuthorization, .overseerStopped: break
+                        }
                     } catch {
                         // A refused step ends the run; what each process did is still reported.
                         if gate.sealedAt == nil, stoppedAt == nil { stoppedAt = Date(); stop = "a step ended the run" }

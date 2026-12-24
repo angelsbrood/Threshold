@@ -246,8 +246,8 @@ public final class OutlineHandlers {
         /// compare): C3's choice path decides among them, unchecked, as it would among all.
         /// `fits` are those of them that hold every decided fact, by code or by meaning.
         case narrowed([Int], fits: [Int] = [])
-        /// None holds: the run stops, naming the decided fact by its label and relation, never
-        /// a value.
+        /// None holds: the run stops, or goes on to the site's other times, naming the decided fact
+        /// by its label and relation, never a value.
         case none(String)
     }
 
@@ -286,6 +286,10 @@ public final class OutlineHandlers {
         /// The check of a group's offered options against the person's decided facts, before
         /// any pick (milestone 9, C3); nil: none, as before.
         public var offered: (@MainActor (Choice) async throws -> Offered)?
+        /// The scripted stand-in's place of `offered`, where a run has none (milestone 9): the times
+        /// outside what was asked, by place. A calendar's few free times and the hours to avoid rule
+        /// nothing out: with none of a page's times in them, the person is asked, as before.
+        public var outside: (@MainActor (Choice) -> Set<Int>)?
         /// Set in a run whose ask keeps the pick for the person (milestone 9, C3; the planner,
         /// 2026-12-22): what the site's records make of a group. Then the site's items are one
         /// choice, however the page lays them out, and `pick` asks the person about every group
@@ -395,6 +399,16 @@ public final class OutlineHandlers {
     /// Pages whose one item was put to the person: there it stays their choice once they've picked
     /// it, and isn't the way back to it.
     private var askedAlone: Set<String> = []
+    /// The times all ruled out, by group, as they were asked about.
+    private var ruledOut: [String: Choice] = [:]
+    /// The pages that pages with no fitting time link to, by address: where times may be still. And
+    /// the pages the run has been on, the same way.
+    private var ahead: Set<String> = []
+    private var seen: Set<String> = []
+    /// How the run ends if it ends now (milestone 9): the last page of times had none that fits.
+    public private(set) var noneFits: Stop?
+    /// The pages of times the run went on from, as none on them fits, by address.
+    public private(set) var timesPassed: Set<String> = []
     /// The menus left to the agent, once a page: several links in one group that no record of the
     /// site's names. The report counts them and gives their listed words, any other as "▢", so a
     /// choice that only looks like a menu shows.
@@ -577,8 +591,14 @@ public final class OutlineHandlers {
             guard all.count >= 2 else { continue }
             // One the site has closed is no option (review 3: a time already taken, a size sold out):
             // it's part of the group, never offered, and never chosen.
-            let options = all.filter { !elements[$0].structure.disabled }
+            var options = all.filter { !elements[$0].structure.disabled }
             let holder = members.filter { !options.contains($0) }
+            // A link that states a day, beside times, is the way to that day's and no time itself (a
+            // week's link, which states the day it begins).
+            if options.contains(where: { Self.isTime(elements[$0]) }) {
+                let days = options.filter { elements[$0].kind == .link && elements[$0].structure.when != nil && !Self.isTime(elements[$0]) }
+                options.removeAll(where: days.contains)
+            }
             guard !options.isEmpty else {
                 guard !members.contains(where: { elements[$0].structure.required }) else {
                     throw Stop(description: "every option of a choice the page requires is closed")
@@ -873,6 +893,7 @@ public final class OutlineHandlers {
         }
         if page.path != lastPath { (pages, lastPath) = (pages + 1, page.path) }
         visited.insert(page.path)
+        seen.insert(page.address)
         let held = Held(on: page)
         var now = page, moved = false, tries = Tries()
         for _ in 0..<Self.mostPasses {
@@ -998,6 +1019,7 @@ public final class OutlineHandlers {
                     if item.kind == .dateAndTime, Self.keyed(found, on: page).contains(where: { $0.key != key && $0.item.kind == .dateAndTime && self.made[$0.key]?.words == words }) {
                         throw Stop(description: "one date or time was decided, and two boxes ask for one", missing: .dateAndTime)
                     }
+                    if item.kind == .dateAndTime { noneFits = nil }
                     decide(key, item, Pick(index: 0, by: by), words: words, on: page)
                     log(item, by: by, .draft)
                     return .again(try await same(page, site), put: false)
@@ -1021,6 +1043,9 @@ public final class OutlineHandlers {
                         }
                     }
                 } else if leftToAgent[key] == Self.asked(item, on: page) {
+                    continue
+                } else if ruledOut[key] == Self.asked(item, on: page) {
+                    ruleOut(key, item, on: page, marks: &marks)
                     continue
                 } else {
                     let menu = isMenu(item, on: page)
@@ -1052,6 +1077,7 @@ public final class OutlineHandlers {
                     var checked: Pick?
                     var held = false
                     var byChooser = false
+                    var unmet = ""
                     switch try await deciders.offered?(choice) ?? .unchecked {
                     case .one(let place) where choice.options.indices.contains(place):
                         if listing == .items { (places, held) = ([place], true) } else { checked = Pick(index: place, by: .code, rule: .holds) }
@@ -1063,7 +1089,7 @@ public final class OutlineHandlers {
                         choice.fits = fits.filter(places.contains)
                         byChooser = true
                     case .none(let fact):
-                        throw Stop(description: "no option the page offers holds what the person decided: \(fact)", nothingFits: true)
+                        (places, unmet) = ([], ": \(fact)")
                     case .one:
                         break
                     case .unchecked:
@@ -1082,6 +1108,20 @@ public final class OutlineHandlers {
                             choice.required = (item.elements + item.options).contains { page.elements[$0].structure.required }
                         }
                     }
+                    // Links to times, and so in no form that could go with one.
+                    let links = item.kind == .dateAndTime && item.options.allSatisfy { page.elements[$0].kind == .link }
+                    if links, deciders.offered == nil, let outside = deciders.outside?(choice) { places.removeAll(where: outside.contains) }
+                    if checked == nil, places.isEmpty {
+                        let none = Self.nothingFits(unmet)
+                        // None of the page's times fits, but the site may have others (the planner,
+                        // 2026-12-23): they're left alone and the run goes on, if the page has a way
+                        // (`leadsOn`), or if it has its time already and these are others.
+                        guard links else { throw none }
+                        ruledOut[key] = Self.asked(item, on: page)
+                        if !hasTime { noneFits = none }
+                        ruleOut(key, item, on: page, marks: &marks)
+                        continue
+                    }
                     // A group the agent can read is the person's too where they keep the pick: a
                     // control's options, or links the site's records type, never a menu's.
                     // Where only the items are theirs, any other group is as in every run.
@@ -1091,9 +1131,6 @@ public final class OutlineHandlers {
                         leftToAgent[key] = Self.asked(item, on: page)
                         if asksTheRest { menusLeft.append(choice.options.map(asListed)) }
                         continue
-                    }
-                    if checked == nil, places.isEmpty {
-                        throw Stop(description: "no option the page offers holds what the person decided")
                     }
                     var found = checked
                     if found == nil {
@@ -1135,6 +1172,16 @@ public final class OutlineHandlers {
             }
         }
         try await markLone(lone, on: page, marks: &marks)
+        closeSameWays(on: page, marks: &marks)
+        if page.elements.indices.contains(where: { index in
+            Self.isTime(page.elements[index]) && Self.isWay(page.elements[index]) && (marks[index].map(Self.isChosen) ?? true)
+        }) {
+            noneFits = nil
+        } else if let noneFits, marks.contains(where: { $0.value == .ruledOut && page.elements[$0.key].structure.when != nil }) {
+            closeTheRest(on: page, marks: &marks)
+            guard leadsOn(page, marks) else { throw noneFits }
+            timesPassed.insert(page.address)
+        }
         // A restatement (milestone 9, C3): an element outside every handler, not a control, whose
         // stated value is one Threshold chose and checked, typed, gets the same chip. A time's own
         // page restating the time chosen on the list before it is chosen there too. Nothing else:
@@ -1146,6 +1193,98 @@ public final class OutlineHandlers {
             if restatedKeys.insert("\(page.path)#\(index)").inserted { restated.append(Restatement(value: value.shape, page: pages)) }
         }
         return .done(marks)
+    }
+
+    static func nothingFits(_ unmet: String = "") -> Stop {
+        Stop(description: "no option the page offers holds what the person decided\(unmet)", nothingFits: true)
+    }
+
+    private func ruleOut(_ key: String, _ item: Found, on page: PageRead, marks: inout [Int: PageElement.Handling]) {
+        for index in item.options { marks[index] = .ruledOut }
+        for index in item.elements { marks[index] = .handledElsewhere }
+    }
+
+    /// Whether the run has chosen one of the site's times.
+    private var hasTime: Bool {
+        made.values.contains { known in
+            known.seen.contains { $0.asked.whens.indices.contains($0.place) && $0.asked.whens[$0.place].map(Self.isTime) ?? false }
+        }
+    }
+
+    /// Whether a page's machine-readable date or time is a time, and not a day alone.
+    static func isTime(_ when: String) -> Bool { Stated(when)?.clock != nil }
+
+    private static func isTime(_ element: PageElement) -> Bool { element.structure.when.map(isTime) ?? false }
+
+    private static func isWay(_ element: PageElement) -> Bool { [.link, .button, .option].contains(element.kind) && !element.structure.disabled }
+
+    /// Any other link to where a ruled-out time leads is ruled out with it (a "Book" beside the
+    /// time), whatever it's called and whatever else its query says, but never one that's chosen. One
+    /// to the page itself says nothing of where it leads.
+    private func closeSameWays(on page: PageRead, marks: inout [Int: PageElement.Handling]) {
+        func way(_ index: Int) -> String? {
+            page.elements[index].kind == .link ? page.elements[index].structure.target.flatMap { Self.address($0, on: page) } : nil
+        }
+        let closed = Set(marks.filter { $0.value == .ruledOut }.compactMap { way($0.key) }).subtracting([page.path, page.address])
+        guard !closed.isEmpty else { return }
+        for index in page.elements.indices where marks[index].map({ !Self.isChosen($0) }) ?? true {
+            if let way = way(index), closed.contains(where: { Self.leads(way, to: $0) }) { marks[index] = .ruledOut }
+        }
+    }
+
+    /// Whether `address` is `other`, or the same page with more in its query.
+    static func leads(_ address: String, to other: String) -> Bool {
+        func parts(_ address: String) -> (path: Substring, query: Set<Substring>) {
+            let halves = address.split(separator: "?", maxSplits: 1)
+            return (halves.first ?? "", halves.count > 1 ? Set(halves[1].split(separator: "&")) : [])
+        }
+        let (one, two) = (parts(address), parts(other))
+        return one.path == two.path && one.query.isSuperset(of: two.query)
+    }
+
+    /// On a page the run goes on from, only a link to another of the site's pages stays the agent's:
+    /// anything else it could press or fill (a "Book" button in a form of its own beside the time, a
+    /// link a script answers) might take one of the page's times, none of which fits.
+    private func closeTheRest(on page: PageRead, marks: inout [Int: PageElement.Handling]) {
+        for (index, element) in page.elements.enumerated() where marks[index] == nil && Self.isControl(element.kind) {
+            if element.kind == .link, let to = element.structure.target.flatMap({ Self.address($0, on: page) }), to != page.address { continue }
+            marks[index] = .ruledOut
+        }
+    }
+
+    /// Whether a page none of whose times fits has a way on (the planner, 2026-12-23): a link chosen
+    /// on it to go on by, or one the agent may follow, while a page linked from a page like it is
+    /// still to be seen. The site's own navigation and footer are no way on, but for a link beside
+    /// the page's own address (a pager written as navigation), nor is another site.
+    private func leadsOn(_ page: PageRead, _ marks: [Int: PageElement.Handling]) -> Bool {
+        let links = page.elements.indices.filter { page.elements[$0].kind == .link }
+        if links.contains(where: { marks[$0].map(Self.isChosen) ?? false }) { return true }
+        let open = links.filter { marks[$0] == nil && !page.elements[$0].structure.disabled }.compactMap { index -> String? in
+            guard let to = page.elements[index].structure.target.flatMap({ Self.address($0, on: page) }) else { return nil }
+            return page.elements[index].structure.landmark && !Self.isBeside(to, page) ? nil : to
+        }
+        ahead.formUnion(open)
+        return !open.isEmpty && !ahead.isSubset(of: seen)
+    }
+
+    /// Whether an address is the page's own with another query, under it, or in its folder.
+    static func isBeside(_ address: String, _ page: PageRead) -> Bool {
+        let path = String(address.prefix { $0 != "?" }), own = trimmed(page.path)
+        if trimmed(path) == own { return address.contains("?") }
+        guard let last = own.lastIndex(of: "/") else { return false }
+        return path.hasPrefix(own + "/") || (last != own.startIndex && path.hasPrefix(own[...last]))
+    }
+
+    /// A path without the slash it may end with: the same page either way.
+    static func trimmed(_ path: String) -> Substring { path.hasSuffix("/") ? path.dropLast() : path[...] }
+
+    /// Where a link on the page's own site leads: its path as the browser writes it, with its query
+    /// where it has one. Nil for anywhere else.
+    static func address(_ target: String, on page: PageRead) -> String? {
+        guard let base = URL(string: page.origin + page.path), let url = URL(string: target, relativeTo: base)?.absoluteURL,
+              url.scheme == base.scheme, url.host() == base.host(), url.port == base.port else { return nil }
+        let path = url.path(percentEncoded: true)
+        return (path.isEmpty ? "/" : path) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
     }
 
     /// Whether a group is links alone, to addresses that no record of the site's names.
@@ -1179,21 +1318,32 @@ public final class OutlineHandlers {
     /// way it came (a list's link back to its item, a time's link to other times). Marked chosen
     /// only when code proves it, it's the page's only one proven, and nothing else on the page is
     /// chosen to go on. Anything else leaves it as it was, the agent's: never a stop, never the
-    /// chooser, and no other link marked.
+    /// chooser, and no other link marked. But once the run has gone on from a page of times none of
+    /// which fits, a time by itself that doesn't either is ruled out as those were.
     private func markLone(_ lone: [(key: String, item: Found)], on page: PageRead, marks: inout [Int: PageElement.Handling]) async throws {
         guard !lone.isEmpty else { return }
+        for (key, item) in lone where ruledOut[key] == Self.asked(item, on: page) { marks[item.options[0]] = .ruledOut }
         let goingOn = marks.contains { index, mark in
             Self.isChosen(mark) && (page.elements[index].kind == .link || page.elements[index].kind == .button)
         }
-        guard !goingOn else { return }
+        let passing = noneFits != nil || !timesPassed.isEmpty
         var proven: [(key: String, item: Found)] = []
-        for (key, item) in lone where earlier(key, item, on: page) == nil && leftToAgent[key] != Self.asked(item, on: page) {
+        for (key, item) in lone where earlier(key, item, on: page) == nil && leftToAgent[key] != Self.asked(item, on: page) && ruledOut[key] != Self.asked(item, on: page) {
             let index = item.options[0]
-            let element = page.elements[index]
-            guard let target = element.structure.target, !visited.contains(Self.path(target, on: page)) else { continue }
+            let element = page.elements[index], isTime = passing && Self.isTime(element)
+            guard let target = element.structure.target else { continue }
+            let mayGoOn = !goingOn && !visited.contains(Self.path(target, on: page))
+            guard mayGoOn || isTime else { continue }
             let choice = Choice(kind: .choice, options: [element.text], whens: [element.structure.when], heading: Self.heading(above: index, in: page), targets: [target])
-            if case .one(0)? = try await deciders.offered?(choice) { proven.append((key, item)) } else { leftToAgent[key] = Self.asked(item, on: page) }
+            let verdict = try await deciders.offered?(choice) ?? .unchecked
+            if case .none = verdict, isTime {
+                (ruledOut[key], marks[index]) = (Self.asked(item, on: page), .ruledOut)
+                if !hasTime { noneFits = Self.nothingFits() }
+                continue
+            }
+            if case .one(0) = verdict, mayGoOn { proven.append((key, item)) } else { leftToAgent[key] = Self.asked(item, on: page) }
         }
+        guard !goingOn else { return }
         if proven.count == 1 {
             decide(proven[0].key, proven[0].item, Pick(index: 0, by: .code, rule: .holds), on: page)
             log(proven[0].item, by: .code, rule: .holds, .draft)

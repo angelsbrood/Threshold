@@ -81,8 +81,8 @@ public final class DevToolsOutlineSite: OutlineSite {
         handles = try await items(of: list)
         let described = try await call(list, Self.describe)["value"]?.array ?? []
         guard described.count == handles.count else { throw Failure(description: "the page changed while it was read") }
-        let page = try await evaluate("({origin: location.origin, path: location.pathname})")
-        return PageRead(origin: page["origin"]?.string ?? "", path: page["path"]?.string ?? "", elements: described.map(Self.element))
+        let page = try await evaluate("({origin: location.origin, path: location.pathname, query: location.search})")
+        return PageRead(origin: page["origin"]?.string ?? "", path: page["path"]?.string ?? "", query: page["query"]?.string ?? "", elements: described.map(Self.element))
     }
 
     public func click(_ element: Int) async throws {

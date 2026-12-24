@@ -193,6 +193,10 @@ public final class RunOutline {
             if handlers.sentAlready > 0 {
                 run.note("outline: \(handlers.sentAlready) time\(handlers.sentAlready == 1 ? "" : "s") a page came back empty after its form went with what Threshold chose: nothing was put back, and its form wasn't sent again")
             }
+            if !handlers.timesPassed.isEmpty {
+                let count = handlers.timesPassed.count
+                run.note("outline: none of the times on \(count) page\(count == 1 ? "" : "s") fits: they were left alone, and the run went on by another link")
+            }
             if handlers.namedOwnBox {
                 run.note("outline: the site's own box of words has a word off the list in its label, so the picture calls it by Threshold's name for it and the agent writes there")
             }
@@ -454,7 +458,7 @@ extension OutlineHandlers.Deciders {
         func answer(to label: String) -> String?? {
             spec.questions.first { $0.label == label }.map { target.answers?[$0.id] }
         }
-        return OutlineHandlers.Deciders(pick: { choice in
+        var deciders = OutlineHandlers.Deciders(pick: { choice in
             if let answer = answer(to: choice.heading) {
                 return answer.flatMap { choice.options.firstIndex(of: $0) }.map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
             }
@@ -476,6 +480,13 @@ extension OutlineHandlers.Deciders {
             if let answer = answer(to: label) { return answer.map { .fill($0) } }
             return field == .number ? line().map { .fill("\($0.quantity)") } : nil
         })
+        // A time out of the ask's window is ruled out, as the check of a model's run rules it out;
+        // never an answer to a question of the site's, nor with the grants, where code picks.
+        deciders.outside = { choice in
+            guard answer(to: choice.heading) == nil, free == nil, avoid == nil else { return [] }
+            return Set(choice.whens.indices.filter { place in choice.whens[place].flatMap(calendar.time(stated:)).map { !(window?.admits($0, on: calendar) ?? true) } ?? false })
+        }
+        return deciders
     }
 }
 

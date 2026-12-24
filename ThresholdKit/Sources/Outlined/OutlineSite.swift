@@ -28,13 +28,19 @@ public struct PageRead: Sendable, Equatable {
     public var origin: String
     /// The page's path, which tells one page from the next.
     public var path: String
+    /// The page's query with its "?", or nothing: a week's page may differ from the last by it alone.
+    public var query: String
     public var elements: [PageElement]
 
-    public init(origin: String, path: String, elements: [PageElement]) {
+    public init(origin: String, path: String, query: String = "", elements: [PageElement]) {
         self.origin = origin
         self.path = path
+        self.query = query
         self.elements = elements
     }
+
+    /// The page's address on its site.
+    public var address: String { path + query }
 }
 
 /// The keys an outline takes (DESIGN-Outline, section 4): everything else is refused, ctrl+l,

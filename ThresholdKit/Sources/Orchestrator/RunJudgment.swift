@@ -49,6 +49,10 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
         /// Answered, but the endpoint's records show no answer: nothing reaches the card.
         case noAnswer
 
+        /// Whether it says no more than that the agent got no further here (milestone 9): where the
+        /// run knows more, such as that no time fits, that's the reason instead.
+        var gotNoFurther: Bool { self == .cantBeDoneHere || self == .notFinished }
+
         /// The card's line.
         public var card: String {
             switch self {

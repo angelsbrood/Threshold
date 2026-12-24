@@ -173,6 +173,7 @@ public final class OutlineScreen: Screen {
         case let handling? where Self.isChosen(handling) && (element?.kind == .link || element?.kind == .button): return
         case .filledByThreshold?: throw Door.ActionError("Threshold fills this field")
         case .sentAlready?: throw Door.ActionError(Self.sentAlready)
+        case .ruledOut?: throw Door.ActionError(Self.ruledOut)
         // What the click landed on, and where the element chosen on the page is (milestone 9, C3).
         default:
             let refusal = "the click landed on \(Self.named(element?.kind)), which Threshold handles"
@@ -181,11 +182,28 @@ public final class OutlineScreen: Screen {
         }
     }
 
-    /// Return in a form's field, or on its button, sends the form: not one that went already, on a
-    /// page that came back empty (milestone 9; review 3).
+    /// A key does no more than a click may (milestone 9): Return on a link or a button, or Space on
+    /// a button or a choice, is a click on it, an arrow moves a choice to another of its options and a
+    /// number or a day to the next, and Return in a form's field presses one of the form's buttons, so
+    /// each must be the agent's to press. Return in a form's field, or on its button, sends the form:
+    /// not one that went already, on a page that came back empty (review 3).
     private func pressable(_ key: OutlineKey, at focused: Int?) throws {
-        guard key == .returnKey || key == .space, let read, let focused, read.elements.indices.contains(focused) else { return }
+        guard let read, let focused, read.elements.indices.contains(focused) else { return }
         let element = read.elements[focused]
+        let isLinkOrButton = element.kind == .link || element.kind == .button
+        switch key {
+        case .returnKey where isLinkOrButton: try clickable(element)
+        case .returnKey:
+            if let form = element.structure.form { for button in read.elements where button.kind == .button && button.structure.form == form { try clickable(button) } }
+        case .space where element.kind == .button: try clickable(element)
+        case .space, .up, .down, .left, .right, .backSpace, .delete:
+            switch element.kind {
+            case .option, .checkbox, .field: try clickable(element)
+            default: break
+            }
+        default: break
+        }
+        guard key == .returnKey || key == .space else { return }
         let sends = key == .returnKey ? element.kind != .link : element.kind == .button
         if sends, read.elements.contains(where: { $0.kind == .button && $0.handled == .sentAlready && $0.structure.form == element.structure.form }) {
             throw Door.ActionError(Self.sentAlready)
@@ -194,6 +212,9 @@ public final class OutlineScreen: Screen {
 
     /// What a refused second sending says: why, and what to do instead.
     static let sentAlready = "what was chosen on this page was already sent from it, and sending it again could add it twice: go on from the page it led to"
+
+    /// What a click on a time that's ruled out says: nothing of why, which is the person's.
+    static let ruledOut = "Threshold chose none of the times on this page: go on by another link"
 
     /// A click on nothing, in the refusal's words: that a "▢" on that row is no button, then where
     /// the element chosen on the page is, as for a click on a handled one (milestone 9, C3; the

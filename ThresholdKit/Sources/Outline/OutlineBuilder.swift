@@ -33,6 +33,9 @@ public struct PageElement: Sendable, Equatable {
         case chosenByYou
         /// Part of a choice a handler made: drawn as it is, and not the agent's to act on.
         case handledElsewhere
+        /// A time that code ruled out, on a page none of whose times fits (milestone 9): drawn as it
+        /// is, and never the agent's to act on. The page's other links are.
+        case ruledOut
         /// Part of a form that went with what Threshold chose in it, on a page that came back
         /// empty (milestone 9): drawn as it is, and not to be sent again.
         case sentAlready
@@ -150,7 +153,7 @@ public enum OutlineBuilder {
         case .chosenByThreshold?: return .chip(.chosenByThreshold)
         case .filledByThreshold?: return .chip(.filledByThreshold)
         case .chosenByYou?: return .chip(.chosenByYou)
-        case .handledElsewhere?, .sentAlready?, nil: break
+        case .handledElsewhere?, .ruledOut?, .sentAlready?, nil: break
         }
         switch element.value {
         case .none: return .none

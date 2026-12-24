@@ -128,7 +128,7 @@ final class FakeOutlinePage: OutlinePage {
                 return made(.field(kind), label(of: node), hint: OutlineFieldHint(inputType: type, autocomplete: node.attributes["autocomplete"] ?? ""), .text(node.value ?? ""))
             }
         }
-        return PageRead(origin: browser.origin ?? "", path: browser.url?.path ?? "", elements: elements)
+        return PageRead(origin: browser.origin ?? "", path: browser.url?.path ?? "", query: browser.url?.query.map { "?" + $0 } ?? "", elements: elements)
     }
 
     // MARK: Acting
