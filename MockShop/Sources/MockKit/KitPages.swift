@@ -131,13 +131,14 @@ enum KitPages {
             """)
     }
 
-    static func slots(_ item: KitItem, _ service: KitService, _ frame: Frame) -> String {
+    static func slots(_ item: KitItem, _ service: KitService, week: Int = 1, _ frame: Frame) -> String {
         let state = frame.state, calendar = state.calendar
         guard let hours = item.hours else { return error(404, "Not Found", frame) }
         if !state.isOpen(item) {
             return page(service.name, frame, .slots, "<h1>\(escape(service.name)) at \(escape(item.name))</h1>" + notOpen(item, frame, what: "Bookings"))
         }
-        let times = calendar.times(hours, minutes: service.minutes)
+        let all = calendar.times(hours, minutes: service.minutes)
+        let times = hours.byWeek == true ? all.filter { KitCalendar.week($0.dayOffset) == week } : all
         let free = times.filter { state.isFree(item, service: service.id, $0) }
         let days = Dictionary(grouping: times, by: \.dayOffset).keys.sorted().map { offset in
             let links = times.filter { $0.dayOffset == offset }.map { time in
@@ -147,11 +148,17 @@ enum KitPages {
             }.joined()
             return "<div class=\"day\"><h3>\(calendar.dayName(offset))</h3>\(links)</div>"
         }.joined()
-        let none = free.isEmpty ? "<p id=\"no-slots\" class=\"alert\">No times are free.</p>" : ""
+        // None free in one week isn't none at all, which is a wall.
+        let another = free.isEmpty && all.contains { state.isFree(item, service: service.id, $0) }
+        let none = !free.isEmpty ? "" : another ? "<p class=\"muted\">No times are free this week.</p>" : "<p id=\"no-slots\" class=\"alert\">No times are free.</p>"
+        let links = [("previous-week", "Previous week", week - 1), ("next-week", "Next week", week + 1)].filter { (1...hours.weeks).contains($0.2) }.map {
+            "<a class=\"button secondary\" id=\"\($0.0)\" href=\"\(frame.spec.weekPath(item: item.id, service: service.id, $0.2))\">\($0.1)</a>"
+        }
+        let weeks = hours.byWeek == true ? "<h2>\(calendar.weekName(week, hours))</h2><p>\(links.joined(separator: " "))</p>" : ""
         return page("\(service.name) at \(item.name)", frame, .slots, labels: ["item": item.id, "service": service.id, "free": "\(free.count)"], """
             <p><a href="\(state.path(.item, item: item.id))">\(escape(item.name))</a></p>
             <h1>\(escape(service.name)) · \(service.minutes) min\(service.priceMinor.map { " · " + money($0, frame.spec.currency) } ?? "")</h1>\(none)
-            <div class="week">\(days)</div>
+            \(weeks)<div class="week">\(days)</div>
             """)
     }
 

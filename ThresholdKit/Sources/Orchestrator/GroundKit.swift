@@ -51,7 +51,7 @@ extension GroundFamily {
                 throw Refusal(description: "\(spec.host) holds nothing to walk to")
             }
             target = found
-            steps = try KitWalk.steps(spec, target: target, variant: chosen)
+            steps = try KitWalk.steps(spec, target: target, on: day, variant: chosen)
         } catch let refusal as Refusal {
             throw refusal
         } catch {

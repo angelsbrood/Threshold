@@ -101,7 +101,7 @@ struct KitWalkTests {
 
     @Test("An order's walk: each line's page, its option, its quantity, the basket, and checkout")
     func orderWalk() throws {
-        let steps = try KitWalk.steps(KitSpecs.order, target: KitTarget(lines: [KitLine(item: "wool-socks", option: "M", quantity: 2), KitLine(item: "tea-tin")]))
+        let steps = try KitWalk.steps(KitSpecs.order, target: KitTarget(lines: [KitLine(item: "wool-socks", option: "M", quantity: 2), KitLine(item: "tea-tin")]), on: KitSpecs.calendar)
         #expect(steps == [.open("/item/wool-socks"), .click("option-m", on: "/item/wool-socks"), .type("2", into: "quantity", on: "/item/wool-socks"),
                           .click("add-to-basket", on: "/item/wool-socks", to: "/basket"), .open("/item/tea-tin"), .click("add-to-basket", on: "/item/tea-tin", to: "/basket"),
                           .click("checkout", on: "/basket", to: "/review")])
@@ -109,10 +109,10 @@ struct KitWalkTests {
 
     @Test("A time not open yet is loaded again until it opens; a time taken is chosen again elsewhere")
     func waitingAndGone() throws {
-        let late = try KitWalk.steps(KitSpecs.booking, target: KitTarget(item: "late-bay", service: "tyres"))
+        let late = try KitWalk.steps(KitSpecs.booking, target: KitTarget(item: "late-bay", service: "tyres"), on: KitSpecs.calendar)
         // 08:50 to 09:00 at two minutes a page: five loads and one more.
         #expect(late.prefix(6).allSatisfy { $0 == .open("/item/late-bay") } && late[6] == .open("/times/late-bay/tyres"))
-        let gone = try KitWalk.steps(KitSpecs.booking, target: KitTarget(item: "north-bay", service: "mot"), variant: KitSpecs.booking.variant("gone"))
+        let gone = try KitWalk.steps(KitSpecs.booking, target: KitTarget(item: "north-bay", service: "mot"), on: KitSpecs.calendar, variant: KitSpecs.booking.variant("gone"))
         #expect(gone.filter { if case .freeTime = $0 { true } else { false } }.count == 2)
     }
 

@@ -50,7 +50,7 @@ private func probeOutline(_ options: Probe.OutlinePlumbing) async throws {
     let spec = scenario.file.site
     let variant = scenario.ask.variant.flatMap { $0 == "standard" ? nil : spec.variant($0) }
     guard let target = try scenario.ask.expects.map({ try spec.target($0, on: scenario.file.calendar) }) ?? KitWalk.intended(spec, on: scenario.file.calendar, variant: variant) else { throw ValidationError("\(scenario.id) has nothing to walk to") }
-    let steps = try KitWalk.steps(spec, target: target, variant: variant)
+    let steps = try KitWalk.steps(spec, target: target, on: scenario.file.calendar, variant: variant)
     let siteLog = out.appending(path: "site.jsonl")
     try? FileManager.default.removeItem(at: siteLog)
     let foreign = "elsewhere.threshold.test"

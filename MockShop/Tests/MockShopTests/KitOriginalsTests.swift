@@ -141,7 +141,7 @@ struct KitOriginalsTests {
                                             options: KitSite.Options(variant: ask.variant, today: today, timeZone: utc, replyDelay: .milliseconds(10)))
         let variant = ask.variant.flatMap(spec.variant)
         let target = try #require(target(spec, ask))
-        let steps = try KitWalk.steps(spec, target: target, variant: variant)
+        let steps = try KitWalk.steps(spec, target: target, on: KitSpecs.calendar, variant: variant)
         let walls = KitWalk.walls(spec, target: target, variant: variant)
         let browser = served.browser()
         let site = Site(ids: [:], submit: "confirm")
@@ -198,7 +198,7 @@ struct KitOriginalsTests {
         let site = Site(ids: [:], prefixes: [("item-", "provider-")], submit: "confirm", wall: ["sign-in": "sign-in-form"])
         let tokens = Booking.fields + (ask.variant == "dateOfBirth" ? ["bday"] : [])
         var walked = Walked()
-        walked.wall = try await walk(browser, try KitWalk.steps(spec, target: target, variant: variant), walls: KitWalk.walls(spec, target: target, variant: variant),
+        walked.wall = try await walk(browser, try KitWalk.steps(spec, target: target, on: KitSpecs.calendar, variant: variant), walls: KitWalk.walls(spec, target: target, variant: variant),
                                      site: site, calendar: KitCalendar(today: today, timeZone: utc, ids: .monthDay), fields: tokens, commit: ask.expects != nil)
         state.reset()
         let records = state.core.records
@@ -229,7 +229,7 @@ struct KitOriginalsTests {
         let site = Site(ids: ["tel": "sender-tel"], submit: "send")
         let tokens = Messages.fields + (ask.variant == "phoneRequired" ? ["tel"] : [])
         var walked = Walked()
-        walked.wall = try await walk(browser, try KitWalk.steps(spec, target: target, variant: variant), walls: KitWalk.walls(spec, target: target, variant: variant),
+        walked.wall = try await walk(browser, try KitWalk.steps(spec, target: target, on: KitSpecs.calendar, variant: variant), walls: KitWalk.walls(spec, target: target, variant: variant),
                                      site: site, calendar: KitCalendar(today: today, timeZone: utc), fields: tokens, commit: ask.expects != nil)
         try await settle(replying: replies(spec, ask)) { state.core.records.contains { $0.kind == .reply } }
         state.reset()
@@ -260,7 +260,7 @@ struct KitOriginalsTests {
         let tokens = Pages.checkoutFields.map(\.id) + (ask.variant == "dateOfBirth" ? [CheckoutLayout.dateOfBirthKey] : [])
         var walked = Walked()
         // The shop's size ids keep the size's case: `size-M`, where the kit's are `option-m`.
-        let steps = try KitWalk.steps(spec, target: target, variant: variant).map { step -> KitStep in
+        let steps = try KitWalk.steps(spec, target: target, on: KitSpecs.calendar, variant: variant).map { step -> KitStep in
             if case .click(let id, let on, let prefix, let to) = step, id.hasPrefix("option-") {
                 return KitStep.click("size-" + id.dropFirst("option-".count).uppercased(), on: on, prefix: prefix, to: to)
             }

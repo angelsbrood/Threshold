@@ -158,6 +158,7 @@ extension KitSpec {
                       "\(item.id)'s hours don't open before they close")
                 check(hours.every > 0 && hours.span >= 1 && hours.takenOneIn >= 0 && !hours.days.isEmpty && hours.days.allSatisfy((1...7).contains),
                       "\(item.id)'s hours are malformed")
+                check(hours.byWeek != true || hours.span > 7, "\(item.id)'s hours are by the week and span no more than one")
             }
             for (name, facts) in [("facts", item.facts), ("status", item.status)] {
                 guard let facts else { continue }

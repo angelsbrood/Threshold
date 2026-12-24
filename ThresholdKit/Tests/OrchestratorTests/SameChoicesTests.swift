@@ -90,7 +90,7 @@ struct SameChoicesTests {
             let answers = Dictionary(uniqueKeysWithValues: site.spec.questions.map { ($0.id, picks[$0.id] ?? $0.choices![0]) })
             let phone = KeepsThePickTests.Picks(site.spec.questions.map { RunShowtimes.answerID($0.id, answers[$0.id]!) })
             let made = RunShowtimes(chooser: phone, site: site, task: ""), pick = made.wrapping(nil)
-            let steps = try KitWalk.steps(site.spec, target: KitTarget(item: item.id, answers: answers))
+            let steps = try KitWalk.steps(site.spec, target: KitTarget(item: item.id, answers: answers), on: site.calendar)
             for step in steps {
                 switch step {
                 case .open(let path): try await browser.open(path)

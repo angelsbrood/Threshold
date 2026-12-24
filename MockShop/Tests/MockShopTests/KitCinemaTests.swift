@@ -23,7 +23,7 @@ struct KitCinemaTests {
         let site = try Self.cinema()
         #expect(site.problems.isEmpty, "\(site.problems)")
         #expect(site.listsAdvisories && site.items.count == 9)
-        let steps = try KitWalk.steps(site, target: KitTarget(lines: [Self.picked]))
+        let steps = try KitWalk.steps(site, target: KitTarget(lines: [Self.picked]), on: KitSpecs.calendar)
         #expect(steps.contains(.click("count-2", on: site.path(.item, item: Self.picked.item))) && !steps.contains { if case .type = $0 { true } else { false } },
                 "a showing's count is chosen, never typed")
         let result = try await KitSpecs.check(site, expect: KitTarget(lines: [Self.picked]))

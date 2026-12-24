@@ -29,7 +29,7 @@ struct QuestionPagesTests {
             browser.fill(["username": account.username, "password": account.password])
             try await browser.click("account-sign-in")
         }
-        for step in try KitWalk.steps(spec, target: spec.target(expect, on: calendar)) {
+        for step in try KitWalk.steps(spec, target: spec.target(expect, on: calendar), on: calendar) {
             switch step {
             case .open(let path): try await browser.open(path)
             case .type(let text, let id, _): try browser.type(text, into: id)

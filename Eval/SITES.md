@@ -85,6 +85,8 @@ Each item is a thing the site lists: a product, a lot, a provider with services,
 
 `hours`: `{"days": [2,3,4,5,6], "opens": "09:00", "closes": "17:00", "every": 30, "span": 7, "takenOneIn": 4}`. `days` are weekdays, 1 Sunday to 7 Saturday. `every` is the minutes between one start and the next. `span` is how many days after today it offers. One time in `takenOneIn` is already taken, the same ones each run; 0 for none. Add `"endsByClosing": true` when a booking must end by closing time, as an appointment does.
 
+Every day it offers is on one page. Few sites draw a month like that, so with a `span` over 7 add `"byWeek": true`: the page then shows the seven days from tomorrow, with a link to the next week and back. An ask for a time further on, "any evening in the week of the 21st", then takes a few pages to reach.
+
 ### Values
 
 A fact's value is an object with exactly one of these keys:

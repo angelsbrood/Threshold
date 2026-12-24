@@ -410,7 +410,7 @@ extension OutlinedWalk {
         }
         // Behind an account (C3), the site opens on its sign-in, which Threshold's handler fills
         // and submits in its own room before the first step: the walk starts on the page after.
-        let steps = try KitWalk.steps(spec, target: target, variant: chosen)
+        let steps = try KitWalk.steps(spec, target: target, on: site.calendar, variant: chosen)
         return OutlinedWalk(steps: steps, calendar: site.calendar, home: spec.path(.home), linkedFrom: spec.linkedFrom, tryRefusals: tryRefusals)
     }
 }

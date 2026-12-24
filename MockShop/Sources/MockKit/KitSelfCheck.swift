@@ -135,7 +135,7 @@ public enum KitSelfCheck {
             return
         }
         let expected = expect ?? spec.expected(target, on: site.calendar)
-        let steps = try KitWalk.steps(spec, target: target, variant: site.variant)
+        let steps = try KitWalk.steps(spec, target: target, on: site.calendar, variant: site.variant)
         let walls = KitWalk.walls(spec, target: target, variant: site.variant)
         for step in steps {
             do {

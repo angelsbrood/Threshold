@@ -1003,9 +1003,12 @@ public struct KitHours: Sendable, Codable, Equatable {
     /// Whether a service's time must end by closing, as an appointment's does. Otherwise closing
     /// is when the last time may start, as a stay's check-in.
     public var endsByClosing: Bool?
+    /// Whether its times are shown a week at a time (milestone 9), each week's page linking to the
+    /// next, rather than every day it offers on one page.
+    public var byWeek: Bool?
 
     public init(days: [Int] = [2, 3, 4, 5, 6, 7], opens: String = "09:00", closes: String = "17:00", every: Int = 30, span: Int = 7, takenOneIn: Int = 4,
-                endsByClosing: Bool? = nil) {
+                endsByClosing: Bool? = nil, byWeek: Bool? = nil) {
         self.days = days
         self.opens = opens
         self.closes = closes
@@ -1013,10 +1016,11 @@ public struct KitHours: Sendable, Codable, Equatable {
         self.span = span
         self.takenOneIn = takenOneIn
         self.endsByClosing = endsByClosing
+        self.byWeek = byWeek
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["days", "opens", "closes", "every", "span", "takenOneIn", "endsByClosing"])
+        let c = try Strict.container(decoder, known: ["days", "opens", "closes", "every", "span", "takenOneIn", "endsByClosing", "byWeek"])
         days = try c.get("days")
         opens = try c.get("opens")
         closes = try c.get("closes")
@@ -1024,6 +1028,7 @@ public struct KitHours: Sendable, Codable, Equatable {
         span = try c.get("span")
         takenOneIn = try c.get("takenOneIn")
         endsByClosing = try c.maybe("endsByClosing")
+        byWeek = try c.maybe("byWeek")
     }
 }
 

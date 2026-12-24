@@ -55,7 +55,7 @@ struct KitLimitsTests {
         }
         #expect(swap.problems.isEmpty, "\(swap.problems)")
         #expect(try await Self.walked(swap).isEmpty)
-        let steps = try KitWalk.steps(swap.site, target: try #require(swap.scenarios[0].target), variant: swap.scenarios[0].variant)
+        let steps = try KitWalk.steps(swap.site, target: try #require(swap.scenarios[0].target), on: shop.calendar, variant: swap.scenarios[0].variant)
         #expect(steps.first == .open(swap.site.path(.item, item: "plain-white-t-shirt")))
         let control = try Self.asking(swap, "shop-a3") { $0.expects = shop.site.expected(KitTarget(lines: [KitLine(item: "plain-white-t-shirt", option: "S")]), on: shop.calendar) }
         #expect(control.problems.contains { $0.contains("it can't commit to what's sold out") }, "\(control.problems)")

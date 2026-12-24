@@ -659,6 +659,15 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             if !looked(item, context) { return redirect(state.path(.home)) }
             return html(KitPages.slots(item, service, state.frame(context.session)))
         }
+        // The weeks after the first, where an item's times are shown one at a time.
+        router.get(RouterPath(spec.path(.slots, item: ":item", service: ":service") + KitSpec.week + ":week")) { _, context in
+            state.tick()
+            let item = try item(context)
+            guard let service = context.parameters.get("service").flatMap(item.service), let week = context.parameters.get("week").flatMap({ Int($0) }),
+                  let weeks = item.hours?.weeks, week > 1, week <= weeks else { throw HTTPError(.notFound) }
+            if !looked(item, context) { return redirect(state.path(.home)) }
+            return html(KitPages.slots(item, service, week: week, state.frame(context.session)))
+        }
         router.get(route(.slot)) { _, context in
             state.tick()
             let item = try item(context)

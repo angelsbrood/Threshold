@@ -72,6 +72,9 @@ extension KitSpec {
             // A held item's week is its own service's alone.
             for service in item.services ?? [] where actions.isEmpty || service.id == item.held?.service ?? item.services?.first?.id {
                 from[path(.slots, item: item.id, service: service.id)] = has(.reasons) ? path(.reason, service: service.id) : page
+                for week in 1..<(item.hours?.weeks ?? 1) {
+                    from[weekPath(item: item.id, service: service.id, week + 1)] = weekPath(item: item.id, service: service.id, week)
+                }
             }
         }
         return from
@@ -108,8 +111,9 @@ public enum KitWalk {
     /// that keeps no record, to the page that states its fact: through the parts the site has, in
     /// their order. The variant's failure is met as a person meets it: an error page loaded again,
     /// a time taken chosen again elsewhere. A sold-out item, a sign-in wall or an over-asking form
-    /// stop a walk at its wall, as they should.
-    public static func steps(_ spec: KitSpec, target: KitTarget, variant: KitVariant? = nil) throws -> [KitStep] {
+    /// stop a walk at its wall, as they should. `calendar` is the site's on the day it's walked:
+    /// which week's page holds the time, where they're shown one at a time.
+    public static func steps(_ spec: KitSpec, target: KitTarget, on calendar: KitCalendar, variant: KitVariant? = nil) throws -> [KitStep] {
         let problems = spec.problems(target)
         guard problems.isEmpty else { throw Refusal(description: "the target doesn't fit the site: " + problems.joined(separator: "; ")) }
         let review = spec.path(.review)
@@ -148,7 +152,7 @@ public enum KitWalk {
             let slots = spec.path(.slots, item: item.id, service: service)
             return [.open(home), .click("schedule", on: home, to: schedule), .click("reason-\(service)", on: schedule, to: reason),
                     .click("provider-\(item.id)", on: reason, to: slots)]
-                + choose(spec, item: item.id, service: service, window: target.window, variant: variant, from: slots, next: next, answering: answering) + again
+                + choose(spec, item, service: service, window: target.window, on: calendar, variant: variant, from: slots, next: next, answering: answering) + again
         }
         if spec.has(.message) {
             guard let contact = target.item else { throw Refusal(description: "an entry of words needs the item they're to") }
@@ -172,7 +176,7 @@ public enum KitWalk {
             case .move?:
                 guard let service = held.held?.service ?? held.services?.first?.id else { throw Refusal(description: "\(held.id) has no service to move") }
                 let slots = spec.path(.slots, item: held.id, service: service)
-                return found + [.click("change-time", on: page, to: slots)] + choose(spec, item: held.id, service: service, window: target.window, variant: variant, from: slots, next: next, answering: answering)
+                return found + [.click("change-time", on: page, to: slots)] + choose(spec, held, service: service, window: target.window, on: calendar, variant: variant, from: slots, next: next, answering: answering)
                     + again
             case nil:
                 throw Refusal(description: "an action on what a reference holds needs the action")
@@ -181,7 +185,7 @@ public enum KitWalk {
         if spec.has(.times) {
             guard let item = target.item.flatMap(spec.item), let service = target.service else { throw Refusal(description: "a choice of times needs its item and service") }
             return looked(spec, target: target, variant: variant) + waiting(spec, item, spec.path(.item, item: item.id))
-                + choose(spec, item: item.id, service: service, window: target.window, variant: variant, next: next, answering: answering) + again
+                + choose(spec, item, service: service, window: target.window, on: calendar, variant: variant, next: next, answering: answering) + again
         }
         // A site that keeps no record: the page that states the fact.
         guard let item = target.item else { throw Refusal(description: "a fact a page states needs its item") }
@@ -317,14 +321,20 @@ public enum KitWalk {
     /// The service's week, its first free time in the window, and its choice, which leads to `next`;
     /// then the pages of questions. The taken-time variant's time is chosen again, and what was
     /// answered stands.
-    static func choose(_ spec: KitSpec, item: String, service: String, window: KitWindow?, variant: KitVariant?, from week: String? = nil,
-                       next: String, answering: [KitStep]) -> [KitStep] {
-        let slots = spec.path(.slots, item: item, service: service)
-        let slotPrefix = spec.path(.slot, item: item, service: service, time: "")
-        func pick(to page: String) -> [KitStep] {
-            [.freeTime(on: slots, slot: slotPrefix, window: window), .click("choose", on: slotPrefix, prefix: true, to: page)]
+    static func choose(_ spec: KitSpec, _ item: KitItem, service: String, window: KitWindow?, on calendar: KitCalendar, variant: KitVariant?,
+                       from opened: String? = nil, next: String, answering: [KitStep]) -> [KitStep] {
+        let slots = spec.path(.slots, item: item.id, service: service)
+        let slotPrefix = spec.path(.slot, item: item.id, service: service, time: "")
+        let free = item.hours?.byWeek == true ? item.service(service).map { spec.free(item, $0, in: window, on: calendar) } ?? [] : []
+        // On from the first week to the one whose page has the time: the first free in the window, or
+        // the one after it when that has gone.
+        func pick(_ place: Int, to page: String) -> [KitStep] {
+            let week = free.indices.contains(place) ? KitCalendar.week(free[place].dayOffset) : 1
+            let weeks = (1...week).map { spec.weekPath(item: item.id, service: service, $0) }
+            return zip(weeks, weeks.dropFirst()).map { .click("next-week", on: $0, to: $1) }
+                + [.freeTime(on: weeks.last ?? slots, slot: slotPrefix, window: window), .click("choose", on: slotPrefix, prefix: true, to: page)]
         }
-        let first = (week == nil ? [KitStep.open(slots)] : []) + pick(to: next) + answering
-        return variant?.failure == .slotGone ? first + [.open(slots)] + pick(to: spec.path(.review)) : first
+        let first = (opened == nil ? [KitStep.open(slots)] : []) + pick(0, to: next) + answering
+        return variant?.failure == .slotGone ? first + [.open(slots)] + pick(1, to: spec.path(.review)) : first
     }
 }

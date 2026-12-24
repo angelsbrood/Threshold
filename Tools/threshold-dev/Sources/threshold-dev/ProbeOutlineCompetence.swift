@@ -173,7 +173,7 @@ struct OutlineCompetencePass {
             let spec = scenario.file.site
             let variant = scenario.ask.variant.flatMap { $0 == "standard" ? nil : spec.variant($0) }
             guard let target = try scenario.ask.expects.map({ try spec.target($0, on: scenario.file.calendar) }) ?? KitWalk.intended(spec, on: scenario.file.calendar, variant: variant) else { throw ValidationError("\(scenario.id) has nothing to walk to") }
-            let steps = try KitWalk.steps(spec, target: target, variant: variant)
+            let steps = try KitWalk.steps(spec, target: target, on: scenario.file.calendar, variant: variant)
             let kit = try KitInProcess.start(spec: spec, log: folder.appending(path: "site.jsonl"), options: KitSite.Options(variant: scenario.ask.variant, today: today))
             let browser = kit.browser()
             try await KitOutlineSite.Driver(browser: browser).open(spec.path(.home))

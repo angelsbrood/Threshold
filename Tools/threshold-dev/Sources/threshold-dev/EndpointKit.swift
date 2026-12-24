@@ -74,7 +74,7 @@ extension EndpointWalk where Endpoint == KitSite {
             run.fail("walk: \(spec.host) holds nothing to walk to")
             return
         }
-        let steps = try KitWalk.steps(spec, target: target, variant: variant)
+        let steps = try KitWalk.steps(spec, target: target, on: scenario.file.calendar, variant: variant)
         let walls = KitWalk.walls(spec, target: target, variant: variant)
         // The page the error variant fails on the first time: the item's on a site with no
         // commitment page, else the commitment page.

@@ -212,7 +212,7 @@ struct OutlinedWalkTests {
             let served = try KitInProcess.start(spec: spec, log: log, options: KitSite.Options(today: calendar.day(0), timeZone: calendar.timeZone))
             let deciders = try OutlineHandlers.Deciders.onKit(served.site, expect: scenario.ask.expects, variant: nil), browser = served.browser()
             var given: [OutlineHandlers.FreeValue?] = []
-            for step in try KitWalk.steps(spec, target: #require(scenario.target)) {
+            for step in try KitWalk.steps(spec, target: #require(scenario.target), on: calendar) {
                 switch step {
                 case .open(let path): try await browser.open(path)
                 case .type(let text, let id, _): try browser.type(text, into: id)
