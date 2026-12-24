@@ -89,7 +89,9 @@ final class ReleaseReview: Identifiable {
     private var wordingKey: PhoneWording.Key { PhoneWording.Key(id: id, moment: .approve) }
     /// What the written lines are asked for, and what the Simulator's checks hold them to.
     var wordingRequest: WordingRequest {
-        PhoneWording.request(.approve, site: site, action: ask.commitment.action, facts: ask.commitment.facts.enumerated().filter { !(undecided + noted).contains($0.offset) }.map(\.element))
+        let facts = ask.commitment.facts, marked = undecided + noted
+        return PhoneWording.request(.approve, site: site, action: ask.commitment.action, facts: facts.indices.filter { !marked.contains($0) }.map { facts[$0] },
+                                    beside: facts.indices.filter(marked.contains).map { facts[$0] })
     }
 
     /// The places of the commitment's chosen facts nobody decided (milestone 9, C3): each has a row

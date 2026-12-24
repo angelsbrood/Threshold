@@ -78,5 +78,55 @@ struct ModelWordingTests {
         #expect(cartLines == cartPhrases)
         #expect(WordingCheckTests.problems(Wording(title: cartTitle, lines: cartLines), cart).contains(.shownAgain(fact: 1)))
     }
+
+    /// A change as a site holds it: what it was booked for, a time, and the new one, a window.
+    static var change: [ShownFact] {
+        let old = WordingCheckTests.closes, new = old.addingTimeInterval(3 * 86_400)
+        return [
+            rendering.words("Booking", "Pottery class"),
+            rendering.words("Reference", "PK-2207", kind: .reference),
+            rendering.words("Change", "Move it"),
+            rendering.time("Booked for", old),
+            rendering.window("New time", from: new, to: new.addingTimeInterval(1800)),
+        ]
+    }
+
+    @Test("With two days or times, code draws each as \"label: value\" on a line of its own, whatever the model wrote for them")
+    func timesByCode() {
+        let request = WordingRequest(moment: .approve, site: "Kiln & Clay", facts: Self.change)
+        let slots = ModelWording.slots(request.facts), title = "Change a booking at Kiln & Clay?"
+        let (old, new) = (Self.change[3].shown, Self.change[4].shown)
+        // The model gives each time the other's words, and each value still shows once: the check
+        // finds nothing wrong, so it can't be what keeps them apart.
+        let swapped = ["A Pottery class", "Reference PK-2207", "Move it, as you asked", "Was \(new)", "New time \(old)"]
+        #expect(WordingCheckTests.problems(Wording(title: title, lines: ModelWording.lines(swapped)), request).isEmpty)
+
+        let lines = ModelWording.lines(swapped, slots: slots, title: title, request: request, locale: WordingCheckTests.locale)
+        #expect(lines == ["A Pottery class", "Reference PK-2207. Move it, as you asked.", "Booked for: \(old)", "New time: \(new)"])
+        #expect(WordingCheckTests.problems(Wording(title: title, lines: lines), request).isEmpty)
+
+        // A title that says one of them doesn't take its row away: the text shows it twice, so it
+        // doesn't pass, and the facts' own lines are shown.
+        let told = "Move a booking from \(old) at Kiln & Clay?"
+        let kept = ModelWording.lines(swapped, slots: slots, title: told, request: request, locale: WordingCheckTests.locale)
+        #expect(kept.contains("Booked for: \(old)"))
+        #expect(WordingCheckTests.problems(Wording(title: told, lines: kept), request).contains(.shownAgain(fact: 4)))
+
+        // The other time drawn beside the text (a marked one) counts too.
+        var marked = WordingRequest(moment: .approve, site: "Kiln & Clay", facts: Array(Self.change.dropLast()))
+        let left = ["A Pottery class", "Reference PK-2207", "Move it, as you asked", "New time \(old)"]
+        func written() -> [String] {
+            ModelWording.lines(left, slots: ModelWording.slots(marked.facts), title: title, request: marked, locale: WordingCheckTests.locale)
+        }
+        #expect(written().last == "New time \(old)", "the control: one time alone is the model's to word")
+        marked.beside = [Self.change[4]]
+        #expect(written().last == "Booked for: \(old)")
+
+        // More rows than a text holds: none is joined to another, so the check refuses the text
+        // and each fact has its own line.
+        let four = WordingRequest(moment: .approve, site: "Kiln & Clay", facts: Self.change + Self.change.suffix(2))
+        let many = ModelWording.lines(swapped + swapped.suffix(2), slots: ModelWording.slots(four.facts), title: title, request: four, locale: WordingCheckTests.locale)
+        #expect(many.count == 7)
+    }
 }
 #endif

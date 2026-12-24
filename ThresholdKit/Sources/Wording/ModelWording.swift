@@ -20,6 +20,10 @@ import FoundationModels
 /// facts (one line of a cart), each holding its values copied, and only then the title, which
 /// names the action and the site; code puts each phrase on a line of its own, at most four, and
 /// leaves out a lone fact's phrase when the title already shows its value.
+///
+/// Two days or times are told apart only by what's said of each, which the check doesn't read (a
+/// change's old time and its new one, each shown once with their words swapped, passes it), so with
+/// two or more code draws those lines itself, "label: value", whatever the model wrote for them.
 public struct ModelWording: WordingWriter {
     static let rules = """
         You write the words an iPhone shows a person about something done for them on a website. You get the site and the facts, \
@@ -79,22 +83,42 @@ public struct ModelWording: WordingWriter {
         let response = try await session.respond(to: Self.prompt(request, slots: slots), schema: schema, options: GenerationOptions(samplingMode: .greedy))
         let phrases = try slots.indices.map { try response.content.value(String.self, forProperty: Self.slotName($0)) }
         let title = try response.content.value(String.self, forProperty: "title")
-        return Wording(title: title, lines: Self.lines(Self.composed(phrases, slots: slots, title: title, request: request, locale: locale)))
+        return Wording(title: title, lines: Self.lines(phrases, slots: slots, title: title, request: request, locale: locale))
+    }
+
+    /// The text's lines, from a phrase for each slot: `composed`'s, those code draws never joined
+    /// to another.
+    static func lines(_ phrases: [String], slots: [[ShownFact]], title: String, request: WordingRequest, locale: Locale) -> [String] {
+        let rows = Set(byCode(slots, request: request).map { labelled(slots[$0]) })
+        return lines(composed(phrases, slots: slots, title: title, request: request, locale: locale), apart: rows)
+    }
+
+    /// The slots code draws, by place: each that holds a day or a time, when the commitment holds
+    /// two or more, those the phone draws beside the text included.
+    static func byCode(_ slots: [[ShownFact]], request: WordingRequest) -> Set<Int> {
+        let isTime = { (fact: ShownFact) in [ShownFact.Kind.time, .date, .window].contains(fact.kind) }
+        guard (request.facts + request.beside).count(where: isTime) > 1 else { return [] }
+        return Set(slots.indices.filter { slots[$0].contains(where: isTime) })
     }
 
     /// The phrases the lines hold: each slot's, but a lone fact's when the title already shows
     /// its value, as the check finds it there among all the facts it checks (the site's name
-    /// included), so it isn't shown twice; and a phrase that is its values alone, as "label:
-    /// value". The model wrote every other word; code leaves a phrase out or names its values with
+    /// included), so it isn't shown twice; and a phrase that is its values alone, or one of two
+    /// days or times (`byCode`), as "label: value". Such a time stays when the title shows it too:
+    /// the title's words for it are the model's, so the check finds it twice and the text isn't
+    /// shown. The model wrote every other word; code leaves a phrase out or names its values with
     /// the site's own labels, and the whole text is checked after.
     static func composed(_ phrases: [String], slots: [[ShownFact]], title: String, request: WordingRequest, locale: Locale) -> [String] {
         let checked = request.checked
         let first = checked.count - request.facts.count
         let missing = WordingCheck.problems(Wording(title: title, lines: []), facts: checked, allowed: request.allowed, others: request.others, locale: locale)
         let notInTitle = Set(missing.compactMap { if case .notShown(let fact) = $0 { fact } else { nil } })
+        let byCode = byCode(slots, request: request)
         var fact = first
-        return zip(phrases, slots).compactMap { phrase, slot in
+        return zip(phrases, slots).enumerated().compactMap { place, both in
+            let (phrase, slot) = both
             defer { fact += slot.count }
+            if byCode.contains(place) { return labelled(slot) }
             if slot.count == 1 && !notInTitle.contains(fact) { return nil }
             return bare(phrase, slot) ? labelled(slot) : phrase
         }
@@ -155,13 +179,23 @@ public struct ModelWording: WordingWriter {
         return DynamicGenerationSchema(name: "PhoneText", properties: phrases + [title])
     }
 
-    /// The phrases as lines: each its own, and past four, the rest joined to the fourth as
-    /// sentences, so a capital after a full stop still starts one.
-    static func lines(_ phrases: [String]) -> [String] {
+    /// The phrases as lines: each its own, and past four, the rest joined to the last there's room
+    /// for as sentences, so a capital after a full stop still starts one. Those in `apart` keep a
+    /// line each; where that leaves no room for the others, every phrase keeps its own, too many for
+    /// the check, so the facts' own lines are shown.
+    static func lines(_ phrases: [String], apart: Set<String> = []) -> [String] {
         let trimmed = phrases.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        guard trimmed.count > WordingCheck.maxLines else { return trimmed }
+        let others = trimmed.filter { !apart.contains($0) }
+        let room = WordingCheck.maxLines - (trimmed.count - others.count)
+        guard others.count > room, room > 0 else { return trimmed }
         func sentence(_ phrase: String) -> String { phrase.last.map { ".!?".contains($0) } == true ? phrase : phrase + "." }
-        return Array(trimmed.prefix(WordingCheck.maxLines - 1)) + [trimmed.dropFirst(WordingCheck.maxLines - 1).map(sentence).joined(separator: " ")]
+        let joined = others.dropFirst(room - 1).map(sentence).joined(separator: " ")
+        var place = 0
+        return trimmed.compactMap { phrase in
+            if apart.contains(phrase) { return phrase }
+            defer { place += 1 }
+            return place < room - 1 ? phrase : place == room - 1 ? joined : nil
+        }
     }
 
     /// The facts as the model reads them: the site, the action when the site names one, then

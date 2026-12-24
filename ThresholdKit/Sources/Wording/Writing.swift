@@ -29,14 +29,19 @@ public struct WordingRequest: Sendable, Equatable {
     /// Why a stopped task stopped, in the phone's fixed words for the rule's relation ("It was more
     /// than you allowed."): a hint for the writer, free to show, never a value.
     public var reason: String?
+    /// Facts the phone draws itself beside the text, each a row of its own with a mark: none is
+    /// asked for or checked here, but a day or a time among them counts with the text's
+    /// (`ModelWording`).
+    public var beside: [ShownFact]
 
-    public init(moment: Moment, site: String?, action: String? = nil, facts: [ShownFact], others: [String] = [], reason: String? = nil) {
+    public init(moment: Moment, site: String?, action: String? = nil, facts: [ShownFact], others: [String] = [], reason: String? = nil, beside: [ShownFact] = []) {
         self.moment = moment
         self.site = site
         self.action = action
         self.facts = facts
         self.others = others
         self.reason = reason
+        self.beside = beside
     }
 
     /// The facts the check holds the text to: the site first, unless a fact already shows it.

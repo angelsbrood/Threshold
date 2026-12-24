@@ -90,9 +90,10 @@ final class PhoneWording {
         request.fallback(title: { fallbackTitle(request.moment, site: $0) })
     }
 
-    /// The facts as this iPhone shows them: in its locale and time zone, as of now.
+    /// The facts as this iPhone shows them: in its locale and time zone, as of now. `beside` are
+    /// those it draws itself, in rows of their own.
     nonisolated static func request(_ moment: WordingRequest.Moment, site: String?, action: String? = nil, facts: [Fact], others: [String] = [],
-                        reason: String? = nil) -> WordingRequest {
-        WordingRequest(moment: moment, site: site, action: action, facts: Rendering().shown(facts), others: others, reason: reason)
+                        reason: String? = nil, beside: [Fact] = []) -> WordingRequest {
+        WordingRequest(moment: moment, site: site, action: action, facts: Rendering().shown(facts), others: others, reason: reason, beside: Rendering().shown(beside))
     }
 }
