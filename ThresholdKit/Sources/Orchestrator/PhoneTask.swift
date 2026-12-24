@@ -378,13 +378,15 @@ public struct PhoneTask {
         case nil:
             // Stopped before the room (the context, the brief) or short of an end: the card says why.
             if Task.isCancelled { return (ending, .cancelled, nil, nil, nil, footprint) }
-            // No site fits the ask (B2): Refused, a decision, and nothing was sent.
-            if record.stop == .noSite { return (ending, .refused, nil, "no site Threshold knows fits the task", .noSite, footprint) }
-            // What to do depends on something open (milestone 9): Refused the same way.
-            if record.stop == .depends { return (ending, .refused, nil, "what to do depends on something neither the ask nor its notes settle", .depends, footprint) }
-            // Threshold's own check refused every option a page offered (milestone 9, C3): Refused, as a judged page is.
-            if record.stop == .nothingFits { return (ending, .refused, nil, "nothing the site offered fits what was decided", .nothingFits, footprint) }
-            return (ending, .failed, nil, record.firstFailure ?? "the run ended without an end state", record.stop ?? .noEndState, footprint)
+            // A decision, Threshold's own or the person's, is Refused; anything else failed.
+            let stop = record.stop ?? .noEndState
+            let detail = switch stop {
+            case .noSite: "no site Threshold knows fits the task"
+            case .depends: "what to do depends on something neither the ask nor its notes settle"
+            case .nothingFits: "nothing the site offered fits what was decided"
+            default: record.firstFailure ?? "the run ended without an end state"
+            }
+            return (ending, stop.turnedDown ? .refused : .failed, nil, detail, stop, footprint)
         }
     }
 }

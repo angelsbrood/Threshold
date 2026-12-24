@@ -41,6 +41,10 @@ struct SittingCheckTests {
         #expect(nothing == .nothingFits && RunEnding(card: id, end: nil, stop: nothing, asExpected: nil).state == .refused)
         #expect(StopReason.shortOfAnEnd(nil, refusedAll: false) == .providerFailed && StopReason.shortOfAnEnd(.drawFailed, refusedAll: true) == .drawFailed)
         #expect(RunEnding(card: id, end: nil, stop: .providerFailed, asExpected: nil).state == .failed)
+        // A decision, Threshold's own or the person's, is refused; a task that ended under an open
+        // question and a fault on our side failed (the planner, 2026-12-23).
+        let decisions = StopReason.allCases.filter { RunEnding(card: id, end: nil, stop: $0, asExpected: nil).state == .refused }
+        #expect(Set(decisions) == [.noSite, .depends, .nothingFits, .declined, .noAnswer, .noPick], "\(decisions)")
         let none = RunEnding(card: id, end: nil, stop: nil, asExpected: nil)
         #expect(none.state == .failed && none.stop == .providerFailed)
         #expect(RunEnding.Expected("completed") == .completed && RunEnding.Expected("answered") == .answered)

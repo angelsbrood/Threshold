@@ -242,6 +242,14 @@ final class Fixture {
         return reader ?? RawFrame(type: type(of: frame).frameType, body: Data())
     }
 
+    /// Ends a run whose question got no answer, as the Mac does (`StopReason.turnedDown`): one out
+    /// of time is the person's, so Refused; one the run's own end took back failed.
+    nonisolated private static func unanswered(_ run: LinkDesk.Run, _ error: any Error) async {
+        guard !(error is CancellationError) else { return }
+        let late = error as? ContextError == .expired
+        await run.update(late ? .refused : .failed, detail: "\(error)", reason: late ? .noAnswer : .withdrawn)
+    }
+
     /// A made-up run, from the task's words.
     nonisolated private static func run(_ run: LinkDesk.Run) async {
         let text = run.task.text.lowercased()
@@ -275,7 +283,7 @@ final class Fixture {
             do {
                 answer = try await context.ask(question)
             } catch {
-                if !(error is CancellationError) { await run.update(.failed, detail: "\(error)", reason: error as? ContextError == .expired ? .noAnswer : .withdrawn) }
+                await unanswered(run, error)
                 return
             }
         }
@@ -292,7 +300,7 @@ final class Fixture {
                     _ = try await context.ask(DrawQuestion(missingDate: true))
                 }
             } catch {
-                if !(error is CancellationError) { await run.update(.failed, detail: "\(error)", reason: error as? ContextError == .expired ? .noAnswer : .withdrawn) }
+                await unanswered(run, error)
                 return
             }
         }

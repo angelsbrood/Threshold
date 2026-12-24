@@ -1,6 +1,8 @@
 import CleanRoom
+import Fields
 import Foundation
 @testable import Handoff
+import Household
 import Link
 import Local
 @testable import Orchestrator
@@ -192,6 +194,34 @@ struct PhoneTaskTests {
         options.rooms = { _ in Issue.record("a room was made"); return FakeRooms(settings: Self.room) }
         let outcome = await task.run(options, authorizer: Self.iPhone())
         #expect(outcome.ending.passed && outcome.state == .refused && outcome.reason == .depends, "\(outcome.ending.end) \(outcome.ending.firstFailure ?? "")")
+    }
+
+    /// Whoever asked got no answer to go on: every question fails with `error`.
+    private struct Unanswered: ContextSource {
+        let error: any Error
+        func compartment() async throws -> Compartment { throw error }
+        func ask(_ question: DrawQuestion) async throws -> DrawAnswer { throw error }
+        func show(_ line: DrawLine) async {}
+    }
+
+    /// The person's own no, no answer in time and a choice closed without a pick are decisions,
+    /// so the card is Refused, titled "Stopped"; a task that ended under its open question and
+    /// notes that couldn't be read failed (the planner, 2026-12-23). The run's own record says
+    /// the same as its card.
+    @Test(arguments: [(ContextError.declined("not now"), LinkWire.CardState.refused, StopReason.declined), (ContextError.expired, .refused, .noAnswer), (NoAnswer(), .refused, .noPick),
+                      (ContextError.withdrawn, .failed, .withdrawn), (ContextError.unavailable(.vaultUnreadable), .failed, .contextUnavailable)]
+              as [(any Error, LinkWire.CardState, StopReason)])
+    @MainActor func thePersonsOwnNoIsRefusedNotFailed(_ error: any Error, _ state: LinkWire.CardState, _ reason: StopReason) async throws {
+        let out = FileManager.default.temporaryDirectory.appending(path: "phone-task-unanswered-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: out) }
+        let task = PhoneTask(queue: RunQueue(), room: Self.room, ledger: nil, servesTheLink: true, key: { "not-a-key" }, notice: { _ in }, error: { _ in })
+        var options = Self.options()
+        (options.out, options.local, options.context) = (out, .scripted, Unanswered(error: error))
+        options.rooms = { _ in Issue.record("a room was made"); return FakeRooms(settings: Self.room) }
+        let outcome = await task.run(options, authorizer: Self.iPhone())
+        #expect(outcome.state == state && outcome.reason == reason, "\(outcome.state) \(String(describing: outcome.reason))")
+        let ending = try #require(RunEnding.read(out))
+        #expect(ending.state == state && ending.stop == reason, "the run's record says what its card does")
     }
 
     /// With the Claude switch on, the task starts only with the current milestone's budget, as every

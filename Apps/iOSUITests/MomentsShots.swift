@@ -391,6 +391,9 @@ final class MomentsShots: XCTestCase {
         XCTAssert(question(in: app))
         XCTAssert(app.buttons["question.done"].waitForExistence(timeout: 12), "the question timed out, and the sheet says so")
         shoot("15-question-expired", app)
+        app.buttons["question.done"].tap()
+        let lamp = card("lamp", in: app)
+        XCTAssert(wait(until: lamp.label.contains("Stopped") && lamp.label.contains("No answer came in time")), "no answer in time is the person's, never a failure: \(lamp.label)")
     }
 
     func test16QuestionWithdrawn() {

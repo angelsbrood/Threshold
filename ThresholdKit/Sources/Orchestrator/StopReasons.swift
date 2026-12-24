@@ -4,9 +4,12 @@ import Handoff
 import Household
 
 extension StopReason {
-    /// Threshold stopped the task itself, a decision and no failure: no site fits it, what to do
-    /// depends on something it can't weigh yet, or nothing the site offers fits what was asked.
-    var turnedDown: Bool { [.noSite, .depends, .nothingFits].contains(self) }
+    /// The stop was a decision and no failure, so the card is Refused and titled "Stopped"
+    /// (DESIGN-Moments 6.1): Threshold's own, as no site fits the task, what to do depends on
+    /// something it can't weigh yet, or nothing the site offers fits what was asked; or the
+    /// person's, who said no, gave no answer in time or closed a choice without a pick (the
+    /// planner, 2026-12-23). A run's record and its card both read it here.
+    var turnedDown: Bool { [.noSite, .depends, .nothingFits, .declined, .noAnswer, .noPick].contains(self) }
 
     /// Why a run that began has no end: what stopped it; else Threshold's own check, when it
     /// refused every option a page offered (`OfferedCheck.refusedAll`); else a step of the agent's.

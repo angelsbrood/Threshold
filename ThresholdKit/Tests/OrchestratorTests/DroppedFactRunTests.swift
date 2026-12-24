@@ -303,6 +303,7 @@ struct DroppedFactRunTests {
             guard unasked == nil else { #expect(record.who == nil); continue }
             guard let tap else {
                 #expect(record.stop == .noPick && noting.undecided.isEmpty, "\(String(describing: record.stop))")
+                #expect(RunEnding.read(out)?.state == .refused, "a choice closed without a pick is a decision, never a failure")
                 continue
             }
             #expect(record.who == WhoAsked(label: "Where", listed: 2, how: .person, requests: 2))
