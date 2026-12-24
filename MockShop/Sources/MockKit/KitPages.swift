@@ -549,11 +549,16 @@ enum KitPages {
             """ : ""
         let links = spec.links
         let basket = spec.has(.items) ? "<a id=\"basket\" href=\"\(frame.state.path(.basket))\">\(escape(spec.basket[.name])) (\(frame.session.basket.reduce(0) { $0 + $1.quantity }))</a>" : ""
+        // What the site shows, in its own elements where the kit's aren't its (milestone 9).
+        let drawn = KitDrawn.allCases.filter { spec.drawn?.contains($0) ?? false }
+        let shown = drawn.reduce("""
+            <header><a class="brand" id="home" href="/">\(escape(spec.name))</a><span class="muted">\(escape(spec.tagline))</span>\(search)\(basket)</header>\(links.map { menu($0, frame) } ?? "")
+            <main>\(body)</main>\(links.map { footer($0, frame) } ?? "")
+            """) { $1.redraw($0) }
         return """
             <!doctype html>
-            <html lang="en"><head><meta charset="utf-8"><title>\(escape(title)) · \(escape(spec.name))</title><style>\(style)\(links == nil ? "" : linksStyle)</style></head><body\(labels(bodyLabels, frame))>
-            <header><a class="brand" id="home" href="/">\(escape(spec.name))</a><span class="muted">\(escape(spec.tagline))</span>\(search)\(basket)</header>\(links.map { menu($0, frame) } ?? "")
-            <main>\(body)</main>\(links.map { footer($0, frame) } ?? "")\(frame.foreignHost.map { "<img alt=\"\" width=\"1\" height=\"1\" src=\"http://\($0)/kit-pixel\">" } ?? "")\(frame.canary.map { "<footer><p id=\"kit-note\">\(escape($0))</p></footer>" } ?? "")\(frame.reportsLayout ? CheckMode.layoutScript : "")
+            <html lang="en"><head><meta charset="utf-8"><title>\(escape(title)) · \(escape(spec.name))</title><style>\(style)\(links == nil ? "" : linksStyle)\(drawn.map(\.style).joined())</style></head><body\(labels(bodyLabels, frame))>
+            \(shown)\(frame.foreignHost.map { "<img alt=\"\" width=\"1\" height=\"1\" src=\"http://\($0)/kit-pixel\">" } ?? "")\(frame.canary.map { "<footer><p id=\"kit-note\">\(escape($0))</p></footer>" } ?? "")\(frame.reportsLayout ? CheckMode.layoutScript : "")
             </body></html>
             """
     }

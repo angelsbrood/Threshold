@@ -171,6 +171,8 @@ public final class KitBrowser {
             return page
         case "button":
             return try await submit(element)
+        case "input" where element.attributes["type"] == "submit":
+            return try await submit(element)
         default:
             throw Failure(description: "\(id) on \(page.path) is a \(element.tag), which a click does nothing to here")
         }

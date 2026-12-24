@@ -100,6 +100,9 @@ extension LocalCommand.Eval {
         @Option(help: "A menu and a footer round every page of every site that has none (milestone 9): stock (links to pages of their own), or newsletter (a box for an email address in the footer too). They don't change what's right on a site, so a pass reads the same labels before and after. Only for the repository's own development sites.")
         var links: StockLinks?
 
+        @Option(help: "Draw every site's pages in other elements (milestone 9), by name with commas between: text (paragraphs, lists and tables as div and span), times (no date a program can read behind a time), controls (radio buttons without the kit's own class, and input buttons). The same pages, words and ids. Only for the repository's own development sites.")
+        var drawn: DrawnIn?
+
         @OptionGroup var candidates: JudgeCandidates
 
         @Option(help: "Stage 1's sample (B7): every axis value and domain covered this many times, seeded, about --stratified-count scenarios in all.")
@@ -151,8 +154,8 @@ extension LocalCommand.Eval {
             // minimal); its token cap stays the run's.
             if options.deliberationTokens != nil { throw ValidationError("--deliberation-tokens: a run caps Inkling's judgment at the run's own 12,288 tokens") }
             if calendar, options.sealed || options.split != .dev || unseen != nil { throw ValidationError("--calendar is read beside a gate, whose own runs have the calendar off: no --sealed or --unseen") }
-            if links != nil {
-                if options.sealed || options.split != .dev || unseen != nil { throw ValidationError("--links is development's: no --sealed or --unseen") }
+            if links != nil || drawn != nil {
+                if options.sealed || options.split != .dev || unseen != nil { throw ValidationError("--links and --drawn are development's: no --sealed or --unseen") }
                 if let refusal = SiteShapes.refusal(URL(filePath: scenarios)) { throw ValidationError(refusal) }
             }
             if unseen != nil {
@@ -170,7 +173,7 @@ extension LocalCommand.Eval {
             let households = try unseen.map(ScenariosEval.unseenHouseholds) ?? householdPaths.map { URL(filePath: $0) }
             let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on, account: account, keepJudged: keepJudged.map { URL(filePath: $0) }) }
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
-            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links)
+            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links, drawn: drawn)
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
                                         plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets,

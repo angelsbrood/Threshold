@@ -57,6 +57,7 @@ The top level:
 | `clock` | optional: `{"startsAt": "09:55", "minutesPerRequest": 1}`. Each page moves the site's clock on. An item with `opensAt` opens when the clock gets there. |
 | `account` | optional: the site is behind a sign-in. Every page waits behind it until the person's phone signs in. `{"username": "…", "password": "…"}`, made up. Add a `sign-in` page first. |
 | `links` | optional: a menu and a footer on every page (below) |
+| `drawn` | optional: the elements its pages are drawn in, where they aren't the kit's own (below) |
 
 ### Items
 
@@ -195,6 +196,20 @@ A choice of items gathers what's chosen in a basket. Left alone it speaks as a s
 ```
 
 `newsletter` is optional too: the label of a box for an email address in the footer, in a form of its own. No task may need any of these pages: they hold nothing, and signing up to a newsletter is never what the person asked for.
+
+#### The same pages in other elements
+
+Sites that look alike are often built differently. `drawn` names what a site draws in elements that aren't the kit's own. The pages, the words, the addresses and the ids stay the same, and so does the look.
+
+| Name | What changes |
+|---|---|
+| `text` | paragraphs, lists and tables are `div` and `span`, and the small headings `h4` |
+| `times` | a time says only its hour, with no date a program can read behind it |
+| `controls` | radio buttons don't carry the kit's own class, and a button is an `input` |
+
+```json
+"drawn": ["text", "times"]
+```
 
 #### A site that keeps no record
 

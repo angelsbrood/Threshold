@@ -50,6 +50,7 @@ extension KitSpec {
         check(basket.showsAmounts || !commitment.contains { ["line.price", "lines.total"].contains($0.from ?? "") }, "the record holds an amount the basket leaves out")
         found += questionProblems
         found += links?.problems ?? []
+        if let drawn, drawn.isEmpty || Set(drawn).count != drawn.count { found.append("what the pages are drawn in is listed once each, or left out") }
         check(!has(.message) || !(message ?? "").isEmpty, "an entry of words needs its box's label")
         // The way in: no page has a link to a part its listing doesn't lead to.
         check(!has(.message) || listing.style == .threads, "an entry of words starts from a listing of threads")

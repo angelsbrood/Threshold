@@ -49,11 +49,13 @@ public struct KitSpec: Sendable, Codable, Equatable {
     public var timeIDs: KitTimeIDs?
     /// The menu and the footer every page has (milestone 9); nil for neither.
     public var links: KitLinks?
+    /// The elements its pages are drawn in, where they aren't the kit's own (milestone 9).
+    public var drawn: [KitDrawn]?
 
     public init(host: String, name: String, tagline: String, description: String, party: String? = nil, currency: String = "USD", items: [KitItem],
                 pages: [KitPage], commitment: [KitFactSpec], fields: [String], variants: [KitVariant] = [], clock: KitClock? = nil,
                 account: KitAccount? = nil, paths: [String: String]? = nil, formNames: [String: String]? = nil, timeIDs: KitTimeIDs? = nil,
-                links: KitLinks? = nil) {
+                links: KitLinks? = nil, drawn: [KitDrawn]? = nil) {
         self.host = host
         self.name = name
         self.tagline = tagline
@@ -71,10 +73,11 @@ public struct KitSpec: Sendable, Codable, Equatable {
         self.formNames = formNames
         self.timeIDs = timeIDs
         self.links = links
+        self.drawn = drawn
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case host, name, tagline, description, party, currency, items, pages, commitment, fields, variants, clock, account, paths, formNames, timeIDs, links
+        case host, name, tagline, description, party, currency, items, pages, commitment, fields, variants, clock, account, paths, formNames, timeIDs, links, drawn
     }
 
     public init(from decoder: any Decoder) throws {
@@ -97,6 +100,7 @@ public struct KitSpec: Sendable, Codable, Equatable {
         formNames = try c.maybe("formNames")
         timeIDs = try c.maybe("timeIDs")
         links = try c.maybe("links")
+        drawn = try c.maybe("drawn")
     }
 
     public func item(_ id: String) -> KitItem? {
