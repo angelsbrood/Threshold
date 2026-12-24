@@ -12,6 +12,10 @@ import NaturalLanguage
 struct Said {
     let folded: String, today: Date, calendar: Calendar
     private(set) var days: [Date] = []
+    /// The numbers that may be an hour, none with a noun of its own; `isTimed` when it's said as one: "7 pm", "at 7".
+    private(set) var hours: [(hour: Int, isTimed: Bool)] = []
+    /// How often each whole number outside `rest`'s marks is said.
+    private(set) var numbers: [Int: Int] = [:]
     /// The folded text with a mark in place of every such phrase.
     private(set) var rest: String
 
@@ -29,6 +33,8 @@ struct Said {
         var marked: [Range<String.Index>] = [], at = 0
         while at < reader.tokens.count {
             guard let read = reader.day(at) else {
+                if let whole = reader.whole(at).flatMap({ Int(exactly: NSDecimalNumber(decimal: $0.value)) }) { numbers[whole, default: 0] += 1 }
+                if let hour = reader.onTheHour(at) { hours.append(hour) }
                 at = reader.whole(at)?.next ?? at + 1
                 continue
             }
@@ -185,11 +191,42 @@ final class Reader {
         return Said.Unit.named(word.hasSuffix("s'") ? String(word.dropLast()) : word).map { ($0, index + 1) }
     }
 
+    // MARK: - Clock times
+
+    /// Whether the token at `index` puts a clock time before it: "pm", "o'clock".
+    private func isTimed(_ index: Int) -> Bool { afterHalfOfDay(index) != index || next(index) == "o'clock" }
+
+    /// After "am" or "pm", written with points or without.
+    func afterHalfOfDay(_ index: Int) -> Int {
+        guard tokens.indices.contains(index), tokens[index].gap != .other else { return index }
+        if ["am", "pm"].contains(tokens[index].text) { return index + 1 }
+        guard ["a", "p"].contains(tokens[index].text), tokens.count > index + 2, tokens[index + 1].text == ".", tokens[index + 2].text == "m" else { return index }
+        return tokens.count > index + 3 && tokens[index + 3].text == "." && tokens[index + 3].gap == .none ? index + 4 : index + 3
+    }
+
+    /// A number that may be an hour, and whether it's said as one.
+    func onTheHour(_ index: Int) -> (hour: Int, isTimed: Bool)? {
+        let token = tokens[index]
+        if token.text.hasSuffix(":00"), let hour = Int(token.text.dropLast(3)), hour < 24 { return (hour, true) }
+        guard let number = whole(index), (0..<24).contains(number.value), let hour = Int(exactly: NSDecimalNumber(decimal: number.value)), number.next == index + 1 || token.isWord else { return nil }
+        if isTimed(number.next) || token.text.hasSuffix(".00") { return (hour, true) }
+        // "£6", "6%", "6/12", "6th".
+        func isMark(_ at: Int) -> Bool { sign(at) != nil || (tokens.indices.contains(at) && ["/", "%", "#"].contains(tokens[at].text)) }
+        if isMark(index - 1) || isMark(number.next) || isCounting(number.next) { return nil }
+        // "6 to 8 people", "between 6 and 8 people": each counts them.
+        let link = next(number.next), isRange = link == "to" || link == "or" || (link == "and" && word(index - 1) == "between"), other = isRange ? number.next + 1 : number.next
+        if isRange || (tokens.indices.contains(other) && tokens[other].gap == .hyphen), let end = whole(other), isCounting(end.next) { return nil }
+        return (hour, ["at", "by", "from", "until", "till", "after", "before", "since"].contains(word(index - 1)))
+    }
+
     /// The currency's sign at `index`.
     func sign(_ index: Int) -> String? {
         guard tokens.indices.contains(index), tokens[index].text.unicodeScalars.first?.properties.generalCategory == .currencySymbol else { return nil }
         return tokens[index].text
     }
+
+    /// Whether the number before `index` counts what's there, a noun, a unit or letters written onto it, and is no hour.
+    private func isCounting(_ index: Int) -> Bool { !isTimed(index) && (isNoun(index) || unit(index) != nil || (word(index) != nil && tokens[index].gap == .none)) }
 
     // MARK: - Days
 

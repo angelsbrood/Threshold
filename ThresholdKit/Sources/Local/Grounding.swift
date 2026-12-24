@@ -41,11 +41,19 @@ public enum Grounding {
         var kept: [Kept] = [], dropped: [Dropped] = []
         let said = Said(ask, today: today, calendar: calendar), noted = notes.map { Said($0, today: today, calendar: calendar) }
         /// The text a value is found in: the stated source first, then the ask and every note.
-        func place(_ fact: WrittenFact) -> Int?? {
+        func place(_ fact: WrittenFact, counted: [Int?: Set<Int>] = [:]) -> Int?? {
             var order: [Int?] = []
             if let stated = Self.note(fact.source), notes.indices.contains(stated) { order.append(stated) }
             order += [nil] + notes.indices.map { Optional($0) }
-            return order.first { grounded(fact, in: $0.map { noted[$0] } ?? said, label: fact.label) }
+            return order.first { grounded(fact, in: $0.map { noted[$0] } ?? said, label: fact.label, counted: counted[$0] ?? []) }
+        }
+        // The numbers the facts that count something are, by the text each is from.
+        var counted: [Int?: Set<Int>] = [:]
+        for fact in facts {
+            guard let value = read(fact), let number = counts(fact.type, value) else { continue }
+            var read = fact
+            read.value = value
+            if let place = place(read) { counted[place, default: []].insert(number) }
         }
         for fact in facts {
             guard let value = read(fact) else {
@@ -55,7 +63,7 @@ public enum Grounding {
             var read = fact
             read.value = value
             // Where it's found is kept.
-            if let found = place(read) {
+            if let found = place(read, counted: counted) {
                 read = byWeekday(read, in: found.map { noted[$0] } ?? said)
                 // "This week" is any day of it, however it was written: the person set no ends.
                 if read.type == .window, isNamed(read.value, in: found.map { noted[$0] } ?? said) { read.relation = .within }
@@ -66,6 +74,15 @@ public enum Grounding {
             }
         }
         return (weekdays(kept, today: today, calendar: calendar), dropped)
+    }
+
+    /// The whole number that `value` is of something: a count's, a measure's, an amount's, or an option's that is a number.
+    private static func counts(_ type: WrittenFact.ValueType, _ value: String) -> Int? {
+        switch type {
+        case .count, .option, .reference, .text: Int(value)
+        case .number, .quantity, .money: value.split(separator: " ").first.flatMap { number(String($0)) }.flatMap { Int(exactly: NSDecimalNumber(decimal: $0)) }
+        case .date, .clock, .window, .duration, .party, .yesNo: nil
+        }
     }
 
     /// An exclusion written as dates that `text` says only by their weekday's names, as those names
@@ -341,11 +358,12 @@ public enum Grounding {
         grounded(fact, in: Said(text, today: today, calendar: calendar), label: label)
     }
 
-    static func grounded(_ fact: WrittenFact, in said: Said, label: String) -> Bool {
+    /// `counted` is the numbers the text says of something, by the other facts.
+    static func grounded(_ fact: WrittenFact, in said: Said, label: String, counted: Set<Int> = []) -> Bool {
         let values = [.oneOf, .noneOf].contains(fact.relation) ? fact.value.components(separatedBy: " | ") : [fact.value]
         return values.allSatisfy { value in
-            (found(fact.type, value, in: said, label: label) && !otherYear(fact, value, in: said))
-                || (fact.type == .clock && clock(value).map { partOfDay($0, fact.relation, in: said.folded) || besideATime($0, fact.relation, in: said) } == true)
+            (found(fact.type, value, in: said, label: label, counted: counted) && !otherYear(fact, value, in: said))
+                || (fact.type == .clock && clock(value).map { partOfDay($0, fact.relation, in: said.folded) || besideATime($0, fact.relation, in: said, counted: counted) } == true)
         }
     }
 
@@ -366,10 +384,10 @@ public enum Grounding {
 
     /// A clock-time limit a minute inside a time the words say, found by that time: "before 10" as at most
     /// 09:59, "before noon" as at most 11:59, "after 10" as at least 10:01.
-    static func besideATime(_ clock: (hour: Int, minute: Int), _ relation: WrittenFact.Relation, in said: Said) -> Bool {
+    static func besideATime(_ clock: (hour: Int, minute: Int), _ relation: WrittenFact.Relation, in said: Said, counted: Set<Int> = []) -> Bool {
         guard relation == .atMost || relation == .atLeast else { return false }
         let minute = clock.hour * 60 + clock.minute + (relation == .atMost ? 1 : -1)
-        return (0..<24 * 60).contains(minute) && time((minute / 60, minute % 60), in: said)
+        return (0..<24 * 60).contains(minute) && time((minute / 60, minute % 60), in: said, counted: counted)
     }
 
     /// A clock-time limit at the edge of a part of the day, found by that part's name in the
@@ -403,7 +421,7 @@ public enum Grounding {
     }()
 
     /// A day that the words beside it move is found whole (`Said`), and every other value in what's left.
-    static func found(_ type: WrittenFact.ValueType, _ value: String, in said: Said, label: String) -> Bool {
+    static func found(_ type: WrittenFact.ValueType, _ value: String, in said: Said, label: String, counted: Set<Int> = []) -> Bool {
         let haystack = said.folded
         switch type {
         case .text, .party, .reference, .option:
@@ -430,13 +448,13 @@ public enum Grounding {
         case .date:
             return date(value).map { day($0, in: said) } ?? false
         case .clock:
-            return clock(value).map { time($0, in: said) } ?? false
+            return clock(value).map { time($0, in: said, counted: counted) } ?? false
         case .window:
             if isNamed(value, in: said) { return true }
             return value.components(separatedBy: " to ").allSatisfy { end in
                 let parts = end.split(separator: " ").map(String.init)
-                return parts.count == 2 ? found(.date, parts[0], in: said, label: label) && found(.clock, parts[1], in: said, label: label)
-                    : found(parts[0].contains(":") ? .clock : .date, parts[0], in: said, label: label)
+                return parts.count == 2 ? found(.date, parts[0], in: said, label: label) && found(.clock, parts[1], in: said, label: label, counted: counted)
+                    : found(parts[0].contains(":") ? .clock : .date, parts[0], in: said, label: label, counted: counted)
             }
         case .duration:
             guard let minutes = Int(value) else { return false }
@@ -565,26 +583,22 @@ public enum Grounding {
         return dayParts[minute...].prefix { $0 == dayParts[minute] }.count <= 60 ? dayParts[minute] : nil
     }
 
-    /// A clock time: "13:30", "1:30", "1.30" for one with minutes; for one on the hour, its hour
-    /// on either clock as digits ("13", "1", "1pm", "13:00") or in words ("one"); by its name (`called`).
-    static func time(_ clock: (hour: Int, minute: Int), in said: Said) -> Bool {
-        let text = said.rest
-        if let name = called(clock.hour * 60 + clock.minute), has(name, in: text) { return true }
-        let twelve = clock.hour % 12 == 0 ? 12 : clock.hour % 12
-        let hours = Set([clock.hour, twelve])
+    /// A clock time: "13:30", "1:30", "1.30" for one with minutes; for one on the hour, its hour on either clock as digits ("13", "1", "1pm", "13:00") or in
+    /// words ("one"), where that number says an hour; by its name (`called`). One that counts something,
+    /// by the noun beside it or by another fact that is that number, says none: "a 7 pm table for 6".
+    static func time(_ clock: (hour: Int, minute: Int), in said: Said, counted: Set<Int> = []) -> Bool {
+        let minute = clock.hour * 60 + clock.minute
+        if let name = called(minute), has(name, in: said.rest) { return true }
+        let hours = Set([clock.hour, clock.hour % 12 == 0 ? 12 : clock.hour % 12])
         if clock.minute != 0 {
             let minutes = String(format: "%02d", clock.minute)
             return hours.contains { hour in
                 ["\(hour):\(minutes)", "\(hour).\(minutes)", String(format: "%02d:%@", hour, minutes)].contains { form in
-                    text.range(of: #"(?<![\p{N}])"# + NSRegularExpression.escapedPattern(for: form) + #"(?![\p{N}])"#, options: .regularExpression) != nil
+                    said.rest.range(of: #"(?<![\p{N}])"# + NSRegularExpression.escapedPattern(for: form) + #"(?![\p{N}])"#, options: .regularExpression) != nil
                 }
             }
         }
-        return hours.contains { hour in
-            let padded = String(format: "%02d", hour)
-            let onTheHour = text.range(of: #"(?<![\p{N}.,:])(\#(hour)|\#(padded))(?:[.:]00)?(?![\p{N}]|[.,:][\p{N}])"#, options: .regularExpression) != nil
-            return onTheHour || spelled(hour).map { has($0, in: text) } == true
-        }
+        return said.hours.contains { hours.contains($0.hour) && ($0.isTimed || !counted.contains($0.hour) || said.numbers[$0.hour, default: 0] > 1) }
     }
 
     /// Whether the text says a window by its name alone (`named(window:)`).

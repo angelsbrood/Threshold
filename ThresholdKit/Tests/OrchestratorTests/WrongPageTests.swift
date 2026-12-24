@@ -183,6 +183,15 @@ struct WrongPageTests {
         Plant(name: "a week on Saturday", ask: "Book the hall, our party is a week on Saturday",
               written: [fact("Day", .equal, .date, "2027-01-02")], about: ["Day": "When"],
               pages: [Page(held: [("When", time("2027-01-02 10:00"))], right: true), Page(held: [("When", time("2026-12-26 10:00"))], right: false)]),
+        // A number of something, written as an hour.
+        Plant(name: "a 7 pm table for 6, written as 6 pm", ask: "Book a 7 pm table for 6 on Tuesday",
+              written: [fact("Day", .equal, .date, "2026-12-29"), fact("Guests", .equal, .count, "6"), fact("Time", .equal, .clock, "18:00")],
+              about: ["Day": "When", "Guests": "Party", "Time": "When"],
+              pages: [Page(held: [("Party", .count(6)), ("When", time("2026-12-29 18:00"))], right: false)]),
+        Plant(name: "a 7 pm table for 6", ask: "Book a 7 pm table for 6 on Tuesday",
+              written: [fact("Day", .equal, .date, "2026-12-29"), fact("Guests", .equal, .count, "6"), fact("Time", .equal, .clock, "19:00")],
+              about: ["Day": "When", "Guests": "Party", "Time": "When"],
+              pages: [Page(held: [("Party", .count(6)), ("When", time("2026-12-29 19:00"))], right: true), Page(held: [("Party", .count(6)), ("When", time("2026-12-29 18:00"))], right: false)]),
     ]
 
     /// Pairs each decided label with the held one the plant says it's about, but for `missed`, which
