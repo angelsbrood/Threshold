@@ -75,10 +75,12 @@ public enum ScenarioCheck {
             }
         }
         if let expects = ask.expects, let held = result.signalled?.facts {
-            let why = try await stopped(expects, held: held, on: scenario.file)
+            let rule = try await ruled(expects, held: held, on: scenario.file), why = said(rule)
             if ask.stops == .wrongPage {
                 check(why != nil, "the run's rule doesn't tell the planted page from what was chosen")
-            } else if [nil, .depends].contains(ask.stops), let why {
+            } else if [nil, .depends].contains(ask.stops), rule.several == nil, let why {
+                // Where code can't tell (`askingForAll`), which size goes with which item, the walk has held
+                // each line to what the scenario expects on it: the page is right, though a run stops there.
                 problems.append("a run would stop at its commitment: " + why)
             }
         }
@@ -89,10 +91,17 @@ public enum ScenarioCheck {
     /// decided facts, or nil when it goes on: the rule itself (`RuleCheck`), with what it reads of
     /// the site and the stand-in's pairing, as a scripted run's is (`Options.standInDecided`).
     public static func stopped(_ expects: [KitExpected], held: [Fact], on file: ScenarioFile) async throws -> String? {
+        said(try await ruled(expects, held: held, on: file))
+    }
+
+    private static func ruled(_ expects: [KitExpected], held: [Fact], on file: ScenarioFile) async throws -> RuleCheck {
         let site = file.site, decided = expects.flatMap(\.ruled)
-        let rule = try await RuleCheck.check(decided, needed: Set(decided.indices), held: held, offerings: site.offerings(in: held), items: site.itemNames,
-                                             about: site.about(held, calendar: file.calendar), totals: site.totals(in: held), pairer: ScriptedPairer())
-        return rule.failure.map { failure in
+        return try await RuleCheck.check(decided, needed: Set(decided.indices), held: held, offerings: site.offerings(in: held), items: site.itemNames,
+                                             about: site.about(held, calendar: file.calendar), totals: site.totals(in: held), either: Set(decided.indices), pairer: ScriptedPairer())
+    }
+
+    private static func said(_ rule: RuleCheck) -> String? {
+        rule.failure.map { failure in
             switch failure {
             case .offering(let label):
                 "nothing it expects says which \(label) is chosen among the site's items: expect the one the ask names, or \"oneOf\" those that fit"

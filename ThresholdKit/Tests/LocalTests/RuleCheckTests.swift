@@ -24,8 +24,9 @@ struct RuleCheckTests {
                         Fact("Maximum bid", .money(Money(minorUnits: 6000, currency: "USD")), origin: .entered),
                         Fact("Fee", .money(Money(minorUnits: 300, currency: "USD")), origin: .site)]
 
+    /// Any one value is enough for a fact that has several: what may ask for them all is `SeveralThingsTests`'.
     static func check(_ held: [Fact], decided: [DecidedFact] = decided, needed: Set<Int> = needed) async throws -> RuleCheck {
-        try await RuleCheck.check(decided, needed: needed, held: held, pairer: ScriptedPairer())
+        try await RuleCheck.check(decided, needed: needed, held: held, either: Set(decided.indices), pairer: ScriptedPairer())
     }
 
     @Test("A fact the writer wrote that grounding dropped: the rule can't hold, on any page, the record naming its label and type; the page's own reading reported apart (the planner, 2026-12-18)")
@@ -333,7 +334,7 @@ struct RuleCheckTests {
     static func booked(_ fact: DecidedFact, offers: [Fact.Value] = classes, holding: Fact.Value = .text("Sourdough day"),
                        offerings: Set<Int> = []) async throws -> (check: RuleCheck, asked: [String]) {
         let pairer = Agreeing()
-        let check = try await RuleCheck.check([fact], needed: [0], held: [Fact("Class", holding, origin: .chosen)], offerings: offerings, offers: [offers], pairer: pairer)
+        let check = try await RuleCheck.check([fact], needed: [0], held: [Fact("Class", holding, origin: .chosen)], offerings: offerings, offers: [offers], either: [0], pairer: pairer)
         return (check, pairer.asked)
     }
 

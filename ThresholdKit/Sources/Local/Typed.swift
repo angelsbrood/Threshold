@@ -55,6 +55,15 @@ public enum Typed {
                 DecidedFact(period.label + ", to", .equal, values: [two[1]], source: period.source, isEnd: true)]
     }
 
+    /// Of `decided`, the ones any one of whose values will do, by index: code made them of several where
+    /// the writer wrote one, as every Saturday of the window for "Saturday" (`Grounding.weekdays`). One
+    /// the writer wrote as "one of" isn't among them: it may have been given all of what's wanted, and
+    /// code can't tell which (milestone 9, F11).
+    public static func either(_ decided: [DecidedFact], written: [WrittenFact]) -> Set<Int> {
+        let listed = Set(written.filter { $0.relation == .oneOf }.map { Rule.folded($0.label) }), one = Set(written.filter { $0.relation == .equal }.map { Rule.folded($0.label) })
+        return Set(decided.indices.filter { decided[$0].relation == .oneOf && one.contains(Rule.folded(decided[$0].label)) && !listed.contains(Rule.folded(decided[$0].label)) })
+    }
+
     /// Where a fact comes from: the ask with no `note`, else the note's entry, or the grant that gave
     /// it. Nil for a note that is neither.
     static func source(_ note: Int?, entries: [UUID], granted: Set<Int>) -> DecidedFact.Source? {

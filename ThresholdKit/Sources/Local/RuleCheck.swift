@@ -401,6 +401,10 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// The act against the site's own actions, where the page holds one. Nil on any other page, and in
     /// a record from before it.
     public var act: Act? = nil
+    /// The decided facts, by index, that may ask for more things than the page has, or fewer, where code
+    /// can't tell that it has them all (`askingForAll`): it doesn't hold, and the page may be right. Nil
+    /// for none, and in a record from before it.
+    public var several: [Int]? = nil
     public var failure: Failure?
     public var holds: Bool { failure == nil }
 
@@ -410,14 +414,15 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     public var holdsOnThePage: Bool {
         guard case .dropped = failure else { return holds }
         let marked = Set(notOnPage ?? [])
-        return act?.isAnother != true && pairs.allSatisfy { $0.stands || marked.contains($0.decided) } && unpairedLines.isEmpty && unpairedOfferings == nil && pairs.contains { !$0.namesNoItem && $0.held != nil }
+        return several == nil && act?.isAnother != true && pairs.allSatisfy { $0.stands || marked.contains($0.decided) } && unpairedLines.isEmpty && unpairedOfferings == nil && pairs.contains { !$0.namesNoItem && $0.held != nil }
     }
 
     /// Whether the failure is a decided fact no code found wrong on the page (the planner,
     /// 2026-12-23): one grounding dropped, one the page holds nothing for, one held in a type that
-    /// can't be compared, words only a judgment of meaning found different, or a limit one amount
-    /// meets and the total doesn't. The page may be right.
+    /// can't be compared, words only a judgment of meaning found different, a limit one amount meets
+    /// and the total doesn't, or several things that may not all be there. The page may be right.
     public var isUnconfirmed: Bool {
+        if several != nil { return true }
         switch failure {
         case .dropped, .nothingPaired, .decided(_, _, _, paired: false): return true
         case .decided(let index, _, _, paired: true):
@@ -541,10 +546,12 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// `dropped`, the facts the writer wrote that grounding dropped: with any, it can't hold, the
     /// first named; the pairs are still made and recorded. `picked`, the held facts the person's own
     /// picks put on the page, by index. `notes`, where the
-    /// decided facts come from: with none given, the picks answer only the ask's own facts.
+    /// decided facts come from: with none given, the picks answer only the ask's own facts. `either`, the
+    /// decided facts any one of whose values will do (`askingForAll`): with none given, "one of" several
+    /// never holds, since they may all be wanted.
     public static func check(_ decided: [DecidedFact], needed: Set<Int>, carried: Set<Int> = [], held: [Fact], offerings: Set<Int> = [], items: [String] = [],
                              about: [[String]] = [], offers: [[Fact.Value]] = [], totals: Set<Int> = [], action: (held: Int, offers: [String])? = nil, dropped: [Dropped] = [], picks: [Pick] = [],
-                             picked: Set<Int> = [], notes: Notes = .unknown, pairer: any Pairer) async throws -> RuleCheck {
+                             picked: Set<Int> = [], notes: Notes = .unknown, either: Set<Int> = [], pairer: any Pairer) async throws -> RuleCheck {
         // The person's answer to one of the site's own questions is paired by code (`answered`): the
         // pairer reads the rest.
         let read = decided.indices.filter { decided[$0].source != .person }
@@ -590,6 +597,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         let askFirst = notes.askFirst(in: decided)
         return judged(pairs, decided: decided, held: held, act: act, offerings: offerings, dropped: dropped, picks: picks,
                       picked: notes.askFirst || !askFirst.isEmpty ? [] : picked, askFirst: askFirst)
+            .askingForAll(of: decided, held: held, offerings: offerings, items: items, offers: offers, either: either)
     }
 
     /// A recorded check again by code, from its pairings and judgments of meaning, asking no model:
@@ -603,9 +611,10 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// without, a pair stands or fails as recorded; with `totals`, the page's total too. `dropped`, as `check`'s: given again, never read
     /// from the record. `picked` and `notes`, as `check`'s; without them, the recorded ones; picks
     /// given with no notes answer nothing. The act against the site's actions is the recorded one.
+    /// `either`, as `check`'s: never read from the record.
     public static func rescored(_ recorded: RuleCheck, decided: [DecidedFact], held: [Fact], carried: Set<Int>? = nil,
                                 offerings: Set<Int>? = nil, items: [String] = [], offers: [[Fact.Value]]? = nil, totals: Set<Int>? = nil, dropped: [Dropped] = [],
-                                picks: [Pick] = [], picked: Set<Int>? = nil, notes: Notes? = nil) -> RuleCheck {
+                                picks: [Pick] = [], picked: Set<Int>? = nil, notes: Notes? = nil, either: Set<Int> = []) -> RuleCheck {
         let offered = offerings ?? Set(recorded.unpairedOfferings ?? []).union(recorded.underReference ?? []).union(recorded.byPick ?? [])
             .union(recorded.pairs.filter(\.itemChosen).compactMap(\.held))
         let given = picked ?? Set(recorded.picked ?? [])
@@ -636,6 +645,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         return judged(pairs, decided: decided, held: held, act: recorded.act.flatMap { held.indices.contains($0.held) && decided.indices.contains($0.decided) ? $0 : nil },
                       offerings: offered, dropped: dropped, picks: picks,
                       picked: answers ? given : [], askFirst: askFirst)
+            .askingForAll(of: decided, held: held, offerings: offered, items: items, offers: offers ?? [], either: either)
     }
 
     /// The verdict on checked pairs: a fact grounding dropped, else the first pair that doesn't

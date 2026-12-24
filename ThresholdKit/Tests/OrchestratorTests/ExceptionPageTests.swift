@@ -67,7 +67,7 @@ struct ExceptionPageTests {
             var rule = RunRule(decided: decided, needed: wish.carried == .line ? [0, 1, 2] : [0, 1], pairer: pairer)
             rule.telling = wish.carried == .telling ? [2] : []
             rule.needs = [1, 1, wish.carried == .line ? 1 : wish.carried == .taskLine ? Need(line: 0.1, carried: 0.8) : Need(line: 0.1, tells: wish.carried == .telling ? 0.9 : 0.1)]
-            return (try await RuleCheck.check(decided, needed: rule.needed, held: held, offerings: [0], items: ["Classic birthday cake", "Lemon drizzle"], pairer: pairer), rule)
+            return (try await RuleCheck.check(decided, needed: rule.needed, held: held, offerings: [0], items: ["Classic birthday cake", "Lemon drizzle"], either: [2], pairer: pairer), rule)
         }
         let cake = ["Cake": [0.9, 0.05, 0.05]]
         for pairs in [["Cake": 0, "Day": 1], ["Cake": 0, "Day": 1, wish.fact.label: 0]] {
@@ -277,7 +277,7 @@ struct ExceptionPageTests {
         for (booking, code) in [("Life drawing", "KT-9920"), ("Pottery class", "KT-9920")] {
             let held = [Fact("Booking", .text(booking), origin: .site), Fact("Reference", .reference(code), origin: .site)]
             let decided = [reference, DecidedFact("Act", .equal, [.text("cancel my other class")], source: .act)]
-            let check = try await RuleCheck.check(decided, needed: [0], held: held, offerings: [0], items: ["Life drawing", "Pottery class", "Weaving"], pairer: Planted(pairs: ["Reference": 1]))
+            let check = try await RuleCheck.check(decided, needed: [0], held: held, offerings: [0], items: ["Life drawing", "Pottery class", "Weaving"], either: [0], pairer: Planted(pairs: ["Reference": 1]))
             #expect(check.holds == holds && check.underReference == (holds ? [0] : nil), "\(which), \(booking)")
             if !holds { #expect(check.failure == .offering(label: "Booking")) }
         }

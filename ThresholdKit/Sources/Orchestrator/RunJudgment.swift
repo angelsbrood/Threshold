@@ -559,7 +559,7 @@ final class RunJudgment {
                 let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, carried: rule!.carried, held: held,
                                                       offerings: rule!.site?.offerings(in: held) ?? [], items: rule!.site?.itemNames ?? [],
                                                       about: rule!.about(held), offers: readsOffers?(held) ?? [], totals: rule!.site?.totals(in: held) ?? [], action: rule!.site?.actionHeld(in: held), dropped: rule!.dropped,
-                                                      picks: rule!.picks(held), picked: rule!.picked(held), notes: rule!.notes, pairer: counted)
+                                                      picks: rule!.picks(held), picked: rule!.picked(held), notes: rule!.notes, either: rule!.either, pairer: counted)
                 ruled = check
                 notHeld = rule!.notHeld(check)
                 if check.holds, let marks = findsMarks?(check, rule!.decided, held) { (undecided, noted) = marks }
@@ -594,6 +594,7 @@ final class RunJudgment {
                          + (ruled.excused.map { ", \($0.count) of them about what the person picked" } ?? "") + " ("
                          + marked.map { index in "\"\(rule.flatMap { $0.decided.indices.contains(index) ? $0.decided[index].label : nil } ?? "")\"" }.joined(separator: ", ") + ")" } ?? "") + "; "
                      + (ruled.failure.map(RunRule.said) ?? "it holds")
+                     + (ruled.several == nil ? "" : ", where code can't tell that everything asked for is there, and no more")
                      + (ruled.pairs.contains { $0.overTotal != nil } ? ", where the page's total is over a limit no single amount breaks" : "")
                      + (ruled.act.map { "; what was asked for names " + ($0.isHeld ? "the action on the page" : $0.isAnother ? "another of the site's actions than the page's" : "none of the site's actions alone") } ?? "")
                      + (undecided.isEmpty ? "" : "; chosen with nothing deciding it, marked on the sheet: \(labels(undecided))")
@@ -816,6 +817,8 @@ struct RunRule {
     var decided: [DecidedFact]
     var needed: Set<Int>
     var carried: Set<Int> = []
+    /// Those any one of whose values will do; any other "one of" may be all of what's wanted.
+    var either: Set<Int> = []
     /// The facts grounding dropped, by label and type: with any, the rule can't hold (the planner, 2026-12-18).
     var dropped: [RuleCheck.Dropped] = []
     var pairer: any Pairer

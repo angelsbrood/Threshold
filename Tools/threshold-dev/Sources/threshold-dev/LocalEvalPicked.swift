@@ -97,7 +97,7 @@ final class PickedEval: EvalReport {
     func run() async throws {
         let scenarios = Dictionary(try ScenarioFolder.load(CheckoutSet.scenarios(folder)).flatMap(\.scenarios).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let (_, decidedLines) = try ResultsLog<DecidedEval.Line>.read(decided)
-        let written = RuleEval.written(decidedLines, scenarios: scenarios)
+        let written = RuleEval.written(decidedLines, scenarios: scenarios), either = RuleEval.either(decidedLines)
         let (past, ruled) = try ResultsLog<RuleEval.Line>.read(rule)
         guard past.configuration.kind == "rule", past.configuration.options["decided"] == decided.lastPathComponent else {
             throw ValidationError("\(rule.lastPathComponent) isn't a rule pass over \(decided.lastPathComponent)")
@@ -143,12 +143,12 @@ final class PickedEval: EvalReport {
                     let spec = site.spec, offerings = spec.offerings(in: page), carried = RuleCheck.carried(facts, template: spec.holds)
                     let offers = SiteAnswers(spec: spec, calendar: site.calendar).offers(in: page)
                     let check = try await RuleCheck.check(facts, needed: Set(recorded.pairs.filter(\.needed).map(\.decided)), carried: carried, held: page, offerings: offerings,
-                                                          items: spec.itemNames, about: spec.about(page, calendar: site.calendar), offers: offers, totals: spec.totals(in: page), action: spec.actionHeld(in: page), pairer: pairer)
+                                                          items: spec.itemNames, about: spec.about(page, calendar: site.calendar), offers: offers, totals: spec.totals(in: page), action: spec.actionHeld(in: page), either: either[item.scenario] ?? [], pairer: pairer)
                     /// The same scores with the picks. Every note counts as plain here, the loosest
                     /// reading; `askFirst` is the strictest.
                     func read(_ picks: [PickedFacts.Pick], _ facts: [DecidedFact], _ notes: RuleCheck.Notes) -> Reading {
                         Reading(RuleCheck.rescored(check, decided: facts, held: page, carried: carried, offerings: offerings, items: spec.itemNames, offers: offers, totals: spec.totals(in: page),
-                                                   picked: PickedFacts.places(picks, in: page, site: site), notes: notes),
+                                                   picked: PickedFacts.places(picks, in: page, site: site), notes: notes, either: either[item.scenario] ?? []),
                                 holdsPicks: PickedFacts.held(picks.map(\.offered), in: page, site: site))
                     }
                     let entries = facts.compactMap { if case .entry(let entry) = $0.source { entry } else { nil } }

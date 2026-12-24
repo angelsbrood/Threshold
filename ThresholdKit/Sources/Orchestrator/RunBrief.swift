@@ -76,6 +76,8 @@ struct RunBrief {
     /// the brief, checked at the signal only against a held text they pair with (`RuleCheck.carried`,
     /// the planner's (2) of 2026-12-17, and its fix).
     var carried: Set<Int> = []
+    /// Of the decided facts, those any one of whose values will do (`Typed.either`).
+    var either: Set<Int> = []
     /// The brief's lines in the site book's words, the site's own and the routed place's, which the
     /// check and the request screens set aside (milestone 9, B2, after an ask that named its site
     /// had its brief refused over the site's own name).
@@ -238,6 +240,7 @@ struct RunBrief {
         var unplaced: Int
         var chosen: [SiteChoices.Chosen]
         var carried: Set<Int> = []
+        var either: Set<Int> = []
         /// The picks among the site's options, with their facts, and under `home-notes` the choices
         /// this ask has and what was read of them.
         var picks = SiteChoices.Decided()
@@ -318,7 +321,7 @@ struct RunBrief {
         let place = Typed.routedPlace(decided + answered, party: routed)
         let all = decided + answered + (place.map { [$0] } ?? [])
         return Decided(action: action, question: question, lostQuestion: commits || question != nil ? nil : written.question, facts: all, given: given(notes, entries: entries), needs: needs + answered.map { _ in 1 } + (place == nil ? [] : [1]), needsRequests: read.requests(decided.count) + (question == nil ? 0 : 1), questionRequests: questionRequests, goesOut: goesOut, dropped: lost,
-                       untyped: typed.unplaced.count, unplaced: typed.unplaced.count + picked.unplaced, chosen: picked.chosen, carried: RuleCheck.carried(all, template: template),
+                       untyped: typed.unplaced.count, unplaced: typed.unplaced.count + picked.unplaced, chosen: picked.chosen, carried: RuleCheck.carried(all, template: template), either: Typed.either(all, written: written.facts),
                        picks: picked, homeChoices: homeChoices, otherwise: otherwise, home: counts, who: whom?.asked, routed: place != nil,
                        act: Typed.act(action))
     }
@@ -366,6 +369,7 @@ struct RunBrief {
         factsUnplaced = decided.unplaced
         chosen = decided.chosen
         carried = decided.carried
+        either = decided.either
         routedPlace = decided.routed
         home = decided.home
         who = decided.who

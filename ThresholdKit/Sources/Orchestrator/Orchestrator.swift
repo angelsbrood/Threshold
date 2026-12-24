@@ -1018,7 +1018,7 @@ public enum Orchestrator {
                 judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.commits,
                                            today: options.today ?? startedAt)
                 if let facts = layer.facts, brief.factsDecided {
-                    judgment?.rule = RunRule(decided: brief.decided, needed: brief.needed, carried: brief.carried, dropped: brief.droppedFacts, pairer: facts.pairer, site: endpoint.kit?.spec, needs: brief.needs, telling: brief.telling)
+                    judgment?.rule = RunRule(decided: brief.decided, needed: brief.needed, carried: brief.carried, either: brief.either, dropped: brief.droppedFacts, pairer: facts.pairer, site: endpoint.kit?.spec, needs: brief.needs, telling: brief.telling)
                     // The run's picks of an item, read when the signal comes (the planner, 2026-12-18): the
                     // person's on the phone, and the local layer's sourced ones on an outline (track C's C3).
                     let spec = endpoint.kit?.spec
@@ -1029,7 +1029,7 @@ public enum Orchestrator {
                     // The stand-ins' layer decides nothing from the ask: the rule holds the site's
                     // record to what the stand-in is to commit to (milestone 9, DoD 3), so its run
                     // meets the same check at the signal as any other. A model's run gets none here.
-                    judgment?.rule = RunRule(decided: held.facts, needed: Set(held.facts.indices), pairer: ScriptedPairer(), site: endpoint.kit?.spec, leftOut: held.leftOut)
+                    judgment?.rule = RunRule(decided: held.facts, needed: Set(held.facts.indices), either: Set(held.facts.indices), pairer: ScriptedPairer(), site: endpoint.kit?.spec, leftOut: held.leftOut)
                 }
                 if let showtimes { judgment?.holdsPicks = { showtimes.holdsPicks($0) } }
                 // What the site says of what its page holds, for the judgment of meaning.

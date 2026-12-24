@@ -552,7 +552,7 @@ extension RunJudgmentTests {
                 let signal = Self.threshold(Commitment(facts: own(place)))
                 func decide(_ holds: (@MainActor ([Fact]) -> Bool)?) async throws -> RunJudgment.Decision {
                     let judging = try makeJudgment(Fixed(Self.judgment(.ready)), brief: Brief(text: Self.fixture.text, count: 1), in: out)
-                    if ruled { judging.rule = RunRule(decided: [either], needed: [0], pairer: ScriptedPairer()) }
+                    if ruled { judging.rule = RunRule(decided: [either], needed: [0], either: [0], pairer: ScriptedPairer()) }
                     judging.holdsPicks = holds
                     return await judging.atSignal(report(out), screen: Still(Self.png()), frames: frames, step: 5, signal: signal, settle: .zero)
                 }

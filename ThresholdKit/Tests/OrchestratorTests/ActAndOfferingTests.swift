@@ -125,7 +125,7 @@ struct ActAndOfferingTests {
         #expect(try await RuleCheck.check([decided], needed: [0], held: held("Glassby Brothers"), offerings: [0], items: items, pairer: naming).holds)
     }
 
-    @Test("Otherwise one choice among the site's items reads the item chosen, not the judgment of meaning: it holds on the item named or one tied with it, stops on another, and a fact naming none leaves the item chosen to the offering rule")
+    @Test("Otherwise one choice among the site's items reads the item chosen, not the judgment of meaning: it holds on the item named, may be right on one of two it names alike, stops on another, and a fact naming none leaves the item chosen to the offering rule")
     func theChoice() async throws {
         let show = DecidedFact("Show", .equal, [.text("the panto")], source: .ask)
         func check(_ held: String, _ scores: [Double]) async throws -> (RuleCheck, Naming) {
@@ -139,7 +139,7 @@ struct ActAndOfferingTests {
         #expect(try await check("Poetry matinee", named).0.failure == .decided(index: 0, label: "Show", relation: .equal, paired: true), "it names another")
         let tie = [0.4, 0.4, 0.1, 0.1]
         let tied = try await check("The Glass Orchard", tie).0, untied = try await check("Poetry matinee", tie).0
-        #expect(tied.holds && untied.failure != nil, "a tie holds either it names, no other")
+        #expect(tied.several == [0] && tied.isUnconfirmed && untied.failure != nil && untied.several == nil, "of two named alike the page has one, and may be right (F11); no other")
         let none = try await check("Christmas panto", [0.1, 0.1, 0.1, 0.7]).0
         #expect(none.failure == .offering(label: "Item") && none.pairs[0].namesNoItem && none.pairs[0].stands, "naming none, it doesn't pair the item chosen")
         #expect(RuleCheck.named([0.6, 0.3, 0.1]) == [0] && RuleCheck.named([0.3, 0.3, 0.3, 0.1]) == [0, 1, 2] && RuleCheck.named([0.2, 0.2, 0.6]).isEmpty
