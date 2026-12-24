@@ -638,6 +638,26 @@ struct RunBriefTests {
                 "the likeliest of the three; with nothing carried, above the old line; a tie to leaving out, then to the task line")
     }
 
+    @Test("A left-out fact whose whole value is also that of a fact with a line isn't left out: written twice, the brief goes and the screen doesn't look for it (tolliver-rota-a1's shape); a word of a longer value still is")
+    func theSameValueWrittenTwice() async throws {
+        let task = "Swap my early shift on Sunday with Ros"
+        func made(_ facts: [(label: String, value: String)], unneeded: Set<String>) async throws -> RunBrief {
+            let written = facts.map { WrittenFact(label: $0.label, relation: .equal, type: .text, value: $0.value) }
+            let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "swap a shift", facts: written)]),
+                                   chooser: ScriptedOptionChooser(), needs: NeedsByLabel(unneeded: unneeded), pairer: ScriptedPairer())
+            let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
+            return try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .general,
+                                                site: nil, today: Date(timeIntervalSince1970: 1_800_000_000))
+        }
+        let twice = try await made([("Shift time", "early"), ("Preferred shift time", "Early"), ("With", "Ros")], unneeded: ["Preferred shift time", "With"])
+        #expect(twice.refusal == nil && twice.brief.text.contains("Shift time: early") && !twice.brief.text.contains("Preferred"))
+        #expect(twice.screen == ["Ros"] && twice.brief.dropped == ["Ros"], "the other left-out detail is looked for as before")
+        let inside = try await made([("Shift", "early shift"), ("Preferred shift time", "early")], unneeded: ["Preferred shift time"])
+        #expect(inside.refusal == .holdsLeftOut(1) && inside.brief.dropped == ["early"])
+        let neither = try await made([("Shift time", "early"), ("Preferred shift time", "early"), ("Day", "Sunday")], unneeded: ["Shift time", "Preferred shift time"])
+        #expect(neither.brief.dropped == ["early", "early"] && !neither.brief.text.contains("early"), "twice left out is left out")
+    }
+
     @Test("A fact grounding dropped goes to the rule by label and type, never into the decided facts, and the run's record names it (the planner, 2026-12-18)")
     func aDroppedFactGoesToTheRule() async throws {
         let task = "My bike needs a full tune-up next week, can you book it in?"

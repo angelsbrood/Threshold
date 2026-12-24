@@ -241,7 +241,12 @@ public enum FactBrief {
         if let ending = ending?.trimmingCharacters(in: .whitespaces), !ending.isEmpty { lines.append(ending) }
         // A left-out fact's words are what the screen looks for; a number or a day alone isn't
         // a detail the screen can tell from any page's.
-        let dropped = left.flatMap(\.values).compactMap(\.words)
+        // Nor is one that's the whole value of a fact with a line: written twice, under "Shift time" and
+        // "Preferred shift time", it goes in the brief by the first, so it isn't left out (the planner,
+        // 2026-12-23). Exact after folding: a word of a longer value is still left out. The routed place's
+        // line is the site book's, not the person's: what it alone says is left out, and only that line may say it.
+        let said = Set(lined.filter { $0.source != .routed }.flatMap(\.values).compactMap(\.words).map(Rule.folded))
+        let dropped = left.flatMap(\.values).compactMap(\.words).filter { !said.contains(Rule.folded($0)) }
         let counts = needed.compactMap { fact -> Int? in
             guard fact.relation == .equal, case .held(.count(let count))? = fact.values.first else { return nil }
             return count

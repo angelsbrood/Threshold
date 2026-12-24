@@ -112,10 +112,17 @@ struct SiteLineTests {
         for planted in [text + "\n" + line, text.replacingOccurrences(of: line, with: line + "."), text + "\nWhere: \(place)", "Task: \(place).\n" + text] {
             #expect(RunBrief.check(Brief(text: planted, kept: [], dropped: [place], count: 1), bookLines: brief.bookLines, names: [], conditions: [], fixes: brief.checks)?.refusal == .holdsLeftOut(1))
         }
-        // A line whose words are the ask's own, though it reads the same, is no line of the book's.
-        let asked = try await Self.brief(task, DecidedTask(action: "Book the panes washed", facts: [WrittenFact(label: "Place", relation: .equal, type: .text, value: place)] + written), left: ["Yard"],
-                                         site: "Sillwater: panes washed")
-        #expect(asked.bookLines.count == 1 && asked.refusal == .holdsLeftOut(1) && asked.leftOutHeld == ["Yard (text), in Place's line"], "\(asked.leftOutHeld)")
+        // A line whose words are the ask's own, though it reads the same, is no line of the book's: a
+        // word of it that's left out refuses the brief.
+        func asked(_ said: String) async throws -> RunBrief {
+            try await Self.brief(task, DecidedTask(action: "Book the panes washed", facts: [WrittenFact(label: "Place", relation: .equal, type: .text, value: said)] + written), left: ["Yard"],
+                                 site: "Sillwater: panes washed")
+        }
+        let longer = try await asked("washed at Sillwater's yard")
+        #expect(longer.bookLines.count == 1 && longer.refusal == .holdsLeftOut(1) && longer.leftOutHeld == ["Yard (text), in Place's line"], "\(longer.leftOutHeld)")
+        // The whole of it, written twice, isn't left out: the person's own line says it (the planner, 2026-12-23).
+        let same = try await asked(place)
+        #expect(same.bookLines.count == 1 && same.refusal == nil && same.brief.dropped.isEmpty && same.brief.text.contains("\n\(line)\n"), "\(same.leftOutHeld)")
     }
 
     @Test("A word only the site book's lines bring, and that the brief left out, that a name kept back or a condition holds, is off the outline's list; a word another line brings, or that nobody said, stays")
