@@ -314,12 +314,13 @@ enum KitPages {
     /// The sign-in a site behind an account starts at (C3): an email address and a password in
     /// one form, as a real site's sign-in asks for them.
     static func account(_ frame: Frame, refused: Bool = false) -> String {
-        let refusal = refused ? "<p id=\"sign-in-refused\" class=\"alert\">That email address and password don't match an account.</p>" : ""
+        guard let account = frame.spec.account else { return "" }
+        if account.inSteps { return firstStep(account, frame) }
         return page("Sign in", frame, .account, labels: ["account": "true"], """
-            <h1>Sign in to \(escape(frame.spec.name))</h1>\(refusal)
+            <h1>Sign in to \(escape(frame.spec.name))</h1>\(refused ? refusal(account) : "")
             <form id="account-form" method="post" action="\(frame.state.path(.account))">
-            <label for="username">Email</label><input id="username" name="username" type="email" autocomplete="username" required>
-            <label for="current-password">Password</label><input id="current-password" name="password" type="password" autocomplete="current-password" required>
+            \(account.usernameBox.markup)
+            \(account.passwordBox.markup)
             <button id="account-sign-in" type="submit">Sign in</button></form>
             """)
     }

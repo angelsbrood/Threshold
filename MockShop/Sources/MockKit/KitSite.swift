@@ -185,6 +185,8 @@ final class KitState: Sendable {
         var metError = false
         /// Signed in to the site's account (C3); a site with none never asks.
         var signedIn = false
+        /// What the first page of a sign-in in two was given.
+        var signInName: String?
 
         /// What the answers are about from here on.
         mutating func concerns(_ about: String) {
@@ -237,7 +239,7 @@ final class KitState: Sendable {
         // The account's sign-in (C3), which Threshold's handler sends in its own room after the
         // sign-in's Face ID.
         if spec.account != nil {
-            forms[path(.account)] = ["username", "password"]
+            forms.merge(spec.signInForms) { $1 }
             words.append("the account's sign-in")
         }
         if spec.listing.style == .lookup {
@@ -541,13 +543,18 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             return html(KitPages.account(state.frame(context.session)))
         }
         router.post(route(.account)) { request, context in
-            let form = try await Form.read(request)
-            guard form["username"] == account.username, form["password"] == account.password else {
+            let form = try await Form.read(request), name = form[account.usernameBox.name]
+            if account.inSteps {
+                state.change(context.session) { $0.signInName = name }
+                return redirect(state.path(.password))
+            }
+            guard name == account.username, form[account.passwordBox.name] == account.password else {
                 return html(KitPages.account(state.frame(context.session), refused: true))
             }
             state.change(context.session) { $0.signedIn = true }
             return redirect(state.path(.home))
         }
+        if account.inSteps { passwordPage(account, on: router, state: state) }
     }
     @Sendable func item(_ context: EndpointContext) throws -> KitItem {
         guard let item = context.parameters.get("item").flatMap(spec.item) else { throw HTTPError(.notFound) }
@@ -865,7 +872,7 @@ struct KitAccountGate: RouterMiddleware {
 
     func handle(_ request: Request, context: EndpointContext, next: (Request, EndpointContext) async throws -> Response) async throws -> Response {
         let signIn = state.path(.account)
-        guard request.uri.path != signIn, !state.session(context.session).signedIn else { return try await next(request, context) }
+        guard state.spec.signInForms[request.uri.path] == nil, !state.session(context.session).signedIn else { return try await next(request, context) }
         guard request.method == .get else { throw HTTPError(.forbidden) }
         return redirect(signIn)
     }

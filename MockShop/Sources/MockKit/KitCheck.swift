@@ -21,6 +21,7 @@ extension KitSpec {
         // at most once, and a confirmation after the commitment page, when it has one.
         let parts = pages.filter { $0.of != .questions }.map { "\($0.part.rawValue)\($0.of.map { " of \($0.rawValue)" } ?? "")" }
         check(Set(parts).count == parts.count, "a part is listed twice")
+        found += account?.asks?.problems ?? []
         check((pages.first?.part == .signIn) == (account != nil), "a site behind an account starts at its sign-in, and only such a site")
         check(pages.filter { $0.part == .listing }.count == 1 && pages.drop { $0.part == .signIn }.first?.part == .listing,
               "the site starts at one listing")

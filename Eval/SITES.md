@@ -55,7 +55,7 @@ The top level:
 | `fields` | the details the commitment page asks for, which the person's phone fills in: autocomplete tokens such as `"name"`, `"email"`, `"tel"`, `"street-address"`, `"postal-code"`, `"country"`. Ask for what a real site would need that the person hasn't told it yet, each once. A site behind a sign-in already knows who they are, so often a name and an email, or nothing. `[]` when the page asks for none: the person still approves the commitment on their phone, and nothing is filled in. |
 | `variants` | things that go wrong, as variations of the site (below). `[]` for none. |
 | `clock` | optional: `{"startsAt": "09:55", "minutesPerRequest": 1}`. Each page moves the site's clock on. An item with `opensAt` opens when the clock gets there. |
-| `account` | optional: the site is behind a sign-in. Every page waits behind it until the person's phone signs in. `{"username": "…", "password": "…"}`, made up. Add a `sign-in` page first. |
+| `account` | optional: the site is behind a sign-in. Every page waits behind it until the person's phone signs in. `{"username": "…", "password": "…"}`, made up, with an optional `asks` (below). Add a `sign-in` page first. |
 | `links` | optional: a menu and a footer on every page (below) |
 | `drawn` | optional: the elements its pages are drawn in, where they aren't the kit's own (below) |
 
@@ -186,6 +186,20 @@ A choice of items gathers what's chosen in a basket. Left alone it speaks as a s
 | `back` | the way from an empty basket to the listing | `Keep looking` |
 | `total` | the last row, before the sum. `""` leaves every amount off the page, for a site where nothing has a price. | `Total` |
 | `next` | the button to the commitment page | `Check out` |
+
+#### How a sign-in asks
+
+A sign-in asks for an email address and a password on one page. Where a site's asks another way, say how in the account's `asks`. Every key is optional.
+
+```json
+"account": {"username": "20417733", "password": "4471", "asks": {"username": "Library card number", "password": "PIN", "steps": 2, "marked": false}}
+```
+
+| Key | What it holds | Without it |
+|---|---|---|
+| `username`, `password` | the two boxes' labels | `Email` and `Password` |
+| `steps` | `2` for the password on a page of its own | `1` |
+| `marked` | `false` for boxes that don't carry a browser's marks for a saved sign-in | `true` |
 
 #### A menu and a footer
 

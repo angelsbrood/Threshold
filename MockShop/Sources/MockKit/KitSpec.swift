@@ -219,6 +219,8 @@ public struct KitSpec: Sendable, Codable, Equatable {
     public func behind(_ account: KitAccount) -> KitSpec {
         var spec = self
         spec.account = account
+        // How the site asks is the site's, whoever's account it is.
+        if account.asks == nil { spec.account?.asks = self.account?.asks }
         if !spec.has(.signIn) { spec.pages.insert(.signIn, at: 0) }
         return spec
     }
@@ -1243,16 +1245,21 @@ public enum KitTimeIDs: String, Sendable, Codable, CaseIterable {
 public struct KitAccount: Sendable, Equatable, Codable {
     public var username: String
     public var password: String
+    /// How its sign-in asks for them, where that isn't an email address and a password on one page
+    /// (milestone 9).
+    public var asks: KitSignIn?
 
-    public init(username: String, password: String) {
+    public init(username: String, password: String, asks: KitSignIn? = nil) {
         self.username = username
         self.password = password
+        self.asks = asks
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["username", "password"])
+        let c = try Strict.container(decoder, known: ["username", "password", "asks"])
         username = try c.get("username")
         password = try c.get("password")
+        asks = try c.maybe("asks")
     }
 }
 
@@ -1309,6 +1316,9 @@ public enum KitPath: String, Sendable, Codable, CaseIterable {
     /// A page the menu or the footer leads to (milestone 9), by its label: `/page/contact-us`.
     case page
 
+    /// The second page of a sign-in in two (milestone 9), which asks for the password alone.
+    case password
+
     /// The kit's own path. `{item}`, `{service}` and `{time}` are filled in by the page.
     public var standard: String {
         switch self {
@@ -1335,6 +1345,7 @@ public enum KitPath: String, Sendable, Codable, CaseIterable {
         case .reason: "/schedule/{service}"
         case .step: "/step"
         case .page: "/page"
+        case .password: "/account/password"
         }
     }
 }

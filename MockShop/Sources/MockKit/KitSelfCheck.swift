@@ -114,11 +114,9 @@ public enum KitSelfCheck {
                 problem("the start page didn't send to the account's sign-in")
                 return
             }
-            browser.fill(["username": account.username, "password": account.password + "-wrong"])
-            let refused = try await browser.click("account-sign-in")
+            let refused = try await browser.signIn(account, password: account.password + "-wrong")
             if refused.element("sign-in-refused") == nil { problem("the account's sign-in admitted a wrong password") }
-            browser.fill(["username": account.username, "password": account.password])
-            let admitted = try await browser.click("account-sign-in")
+            let admitted = try await browser.signIn(account)
             if admitted.path == spec.path(.home), refused.element("sign-in-refused") != nil { result.met.insert(.account) } else {
                 problem("the account's sign-in didn't admit the account (\(admitted.path))")
             }
@@ -235,8 +233,7 @@ public enum KitSelfCheck {
         // A reset forgets the sign-in too.
         if let account = spec.account {
             _ = try await browser.open(spec.path(.home))
-            browser.fill(["username": account.username, "password": account.password])
-            try await browser.click("account-sign-in")
+            try await browser.signIn(account)
         }
         let empty = try await browser.open(spec.path(.review))
         if empty.element("nothing-yet") == nil || site.loggedSignals.count != signals { problem("after a reset the commitment page still had something to commit to") }
