@@ -33,6 +33,7 @@ struct QuestionPagesTests {
             switch step {
             case .open(let path): try await browser.open(path)
             case .type(let text, let id, _): try browser.type(text, into: id)
+            case .date(let day, let id, _): try browser.type(day.description, into: id)
             case .click(let id, _, _, _): try await browser.click(id)
             case .freeTime: Issue.record("no time to choose here")
             }

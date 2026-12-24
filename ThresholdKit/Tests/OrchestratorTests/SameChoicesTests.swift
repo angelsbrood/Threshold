@@ -105,7 +105,7 @@ struct SameChoicesTests {
                         }
                     }
                     try await browser.click(id)
-                case .type, .freeTime: Issue.record("a form of choices has nothing to type")
+                case .type, .date, .freeTime: Issue.record("a form of choices has nothing to type")
                 }
             }
             await site.stop()
