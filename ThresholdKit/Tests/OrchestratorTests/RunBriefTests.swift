@@ -483,6 +483,7 @@ struct RunBriefTests {
                 stated = site.stated
                 return facts.indices.map { stated.contains($0) ? Need(line: 0, carried: 1) : need }
             }
+            func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
             func goesOut(_ question: String, ask: String, site: String?) async throws -> Double {
                 asked = [question, ask, site ?? ""]
                 return goes
@@ -541,7 +542,7 @@ struct RunBriefTests {
         // A site that commits keeps its action, and no question is asked of it.
         (leaving.need, leaving.asked, leaving.goes) = (1, [], 0)
         let committing = try await made(question, commits: true, facts: [ramp])
-        #expect(leaving.asked.isEmpty && leaving.stated.isEmpty && committing.requests == 2, "an action is never judged beside the ask")
+        #expect(leaving.asked.isEmpty && leaving.stated.isEmpty && committing.requests == 3, "an action is never judged beside the ask; it's read with the brief's lines")
         #expect(committing.refusal == nil && committing.brief.text.hasPrefix("Task: find the ramp.\n") && !committing.brief.text.contains("What to find out"))
     }
 
@@ -572,10 +573,11 @@ struct RunBriefTests {
                                                 site: "Choices: Vitamins by post", today: Date(timeIntervalSince1970: 1_800_000_000))
         }
         let some = try await made([WrittenFact(label: "People", relation: .equal, type: .count, value: "2")])
-        #expect(!some.decided.isEmpty && some.chosen.isEmpty && some.requests == 2)
+        #expect(!some.decided.isEmpty && some.chosen.isEmpty && some.requests == 3)
         let none = try await made([])
-        // With no fact written, the act alone (B4): never judged, so the needs judge isn't asked.
-        #expect(none.decided == [Typed.act("order the vitamin D")!] && none.act && none.factsDecided && none.requests == 1)
+        // With no fact written, the act alone (B4): never judged, so the needs judge isn't asked, and only the
+        // task line is read.
+        #expect(none.decided == [Typed.act("order the vitamin D")!] && none.act && none.factsDecided && none.requests == 2 && none.lineRequests == 1)
     }
 
     /// Judges each fact needed, carried by the task line, or not, by its label, as fixed.
@@ -589,6 +591,7 @@ struct RunBriefTests {
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
             facts.map { byTaskLine.contains($0.label) ? Need(line: 0.1, carried: 0.8) : unneeded.contains($0.label) ? 0 : 1 }
         }
+        func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
         func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
     }
 

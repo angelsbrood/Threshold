@@ -62,6 +62,11 @@ struct RunBrief {
     var needs: [Need] = []
     /// The requests they took: one for the facts the question doesn't say, one for the question.
     var needsRequests = 0
+    /// The request that read the brief as it would go (`Decided.hold`), when there was one, and how sure the
+    /// judge was that its task line can; nil when it had none to read.
+    var lineRequests = 0
+    var taskGoes: Double?
+    var taskHeld = false
     /// The writer's second try at the question (`DecidedWriter.question`): one request, or none.
     var questionRequests = 0
     /// The notes the writer was given, each by its entry, nil for one with none: for the rule. Nil
@@ -135,7 +140,7 @@ struct RunBrief {
     /// is held to it (row 14).
     var requests: Int {
         let writing = fromFacts || writer == "code" ? 0 : rewrote == nil ? 1 : 2
-        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + needsRequests + (needs.contains { $0.again == true } ? 1 : 0) + (needs.contains { $0.tells != nil } ? 1 : 0) + questionRequests + dictated.scores.count + (home?.requests ?? 0) + (who?.requests ?? 0) : 0)
+        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + needsRequests + (needs.contains { $0.again == true } ? 1 : 0) + lineRequests + (needs.contains { $0.tells != nil } ? 1 : 0) + questionRequests + dictated.scores.count + (home?.requests ?? 0) + (who?.requests ?? 0) : 0)
     }
 
     /// Why a brief can't be used. None of them names a detail or a value.
@@ -207,7 +212,7 @@ struct RunBrief {
     /// holds (`record`) and what its form asks for (`form`), labels and types alone. The person's
     /// words are read in `zone`, theirs: the Mac's, where the kit states its times.
     struct Decided {
-        /// The action as grounded: a few of the ask's own words, or nil when none was kept.
+        /// The action as grounded: a few of the ask's own words, or nil when none was kept, or the judge held it.
         var action: String?
         /// What to find out, as grounded, on a site that commits to nothing.
         var question: String? = nil
@@ -219,6 +224,9 @@ struct RunBrief {
         var needs: [Need]
         /// The requests the needs took.
         var needsRequests = 0
+        /// The one that read the brief as it would go, and its answer for the task line.
+        var lineRequests = 0
+        var taskGoes: Double?
         /// The writer's second try at the question, when it took one.
         var questionRequests = 0
         /// How sure the judge is that the question can go out; nil with none.
@@ -339,6 +347,7 @@ struct RunBrief {
     mutating func carry(_ decided: Decided) {
         self.decided = decided.facts + (decided.act.map { [$0] } ?? [])
         needsRequests = decided.needsRequests
+        (lineRequests, taskGoes, taskHeld) = (decided.lineRequests, decided.taskGoes, decided.taskHeld)
         questionRequests = decided.questionRequests
         given = decided.given
         needed = Set(decided.needs.indices.filter { decided.needs[$0].answer == .line && $0 < decided.facts.count })
@@ -386,13 +395,25 @@ struct RunBrief {
                           register: Register, site: String?, record: [String] = [], form: [String] = [], choices: [SiteChoice] = [], home: HomeRead? = nil, who: WhoQuestion? = nil,
                           template: [Fact.Value]? = nil, routed: String? = nil, today: Date, zone: TimeZone = .current) async throws -> RunBrief {
         let started = ContinuousClock.now
-        let decided = try await decide(facts, task: task, notes: notes, entries: entries, site: site, record: record, form: form, choices: choices, home: home, who: who, template: template,
+        var decided = try await decide(facts, task: task, notes: notes, entries: entries, site: site, record: record, form: form, choices: choices, home: home, who: who, template: template,
                                        routed: routed, commits: register.commits, today: today, zone: zone)
         var dictated = DictatedLines()
         if register.commits { dictated = try await DictatedLines.read(decided.facts, needs: decided.needs, dropped: decided.brief(site: site, ending: "").dropped, ask: task,
                                                                       notes: Dictionary(zip(entries, notes), uniquingKeysWith: { first, _ in first }), site: site, judge: facts.needs) }
-        let brief = decided.brief(site: site, ending: register.checks.closing)
-        var made = RunBrief(brief: brief, mode: layer.mode, writer: facts.name, took: started.duration(to: .now), task: task, notes: notes.count, names: names,
+        func made() -> RunBrief {
+            assembled(decided, dictated, layer: layer, writer: facts.name, took: started.duration(to: .now), task: task, notes: notes, names: names, register: register, site: site)
+        }
+        let first = made()
+        // What the check stops stays stopped: only a brief that would go is read.
+        guard first.refusal == nil else { return first }
+        try await decided.hold(on: NeedsSite(line: site, record: record, form: form), dictated: &dictated, judge: facts.needs)
+        return made()
+    }
+
+    /// The run's brief from what's decided, with what its check and its report read.
+    private static func assembled(_ decided: Decided, _ dictated: DictatedLines, layer: LocalLayer, writer: String, took: Duration, task: String, notes: [String], names: [String],
+                                  register: Register, site: String?) -> RunBrief {
+        var made = RunBrief(brief: decided.brief(site: site, ending: register.checks.closing), mode: layer.mode, writer: writer, took: took, task: task, notes: notes.count, names: names,
                             unshown: register.commits && Spec.unshown(notes: notes, fixes: layer.fixes.brief), register: register)
         made.calendarNotes = notes.filter { $0.hasPrefix(calendarNote) }.count
         made.conditions = Condition.words(notes: notes, task: task)
@@ -404,7 +425,7 @@ struct RunBrief {
         made.lostQuestion = decided.lostQuestion
         made.goesOut = decided.goesOut
         made.names = made.leftAtHome(names)
-        made.bookLines = [site.map(FactBrief.siteLine), decided.routed ? decided.facts.last.map(FactBrief.placeLine) : nil].compactMap { $0 }
+        made.bookLines = [decided.taskHeld ? FactBrief.fixedTask : nil, site.map(FactBrief.siteLine), decided.routed ? decided.facts.last.map(FactBrief.placeLine) : nil].compactMap { $0 }
         made.dictated = dictated
         return made
     }
@@ -568,7 +589,7 @@ struct RunBrief {
     /// What a run refused over its brief keeps of it: the left-out facts it held, what the check
     /// set aside, and the needs judge's scores. Labels, types and counts.
     var refusedNotes: [String] {
-        leftOutHeld.map { "a left-out fact the brief held: \($0)" } + (bookNote.map { [$0] } ?? []) + (dictatedSaid.map { [$0] } ?? []) + needsSaid.map { "the needs judge: \($0)" }
+        leftOutHeld.map { "a left-out fact the brief held: \($0)" } + (bookNote.map { [$0] } ?? []) + (dictatedSaid.map { [$0] } ?? []) + (readSaid.map { [$0] } ?? []) + needsSaid.map { "the needs judge: \($0)" }
     }
 
     /// The details the brief left out, trimmed: all of them, for the brief's own check. The
@@ -618,6 +639,7 @@ struct RunBrief {
         if !conditions.isEmpty { run.note("     the brief check looks for \(conditions.count) word\(conditions.count == 1 ? "" : "s") the draw's health and circumstance notes give for a condition, outside what follows from it") }
         if let bookNote { run.note("     \(bookNote)") }
         if let dictatedSaid { run.note("     \(dictatedSaid)") }
+        if let readSaid { run.note("     \(readSaid)") }
         if let whoSaid { run.note("     \(whoSaid)") }
         if let homeSaid { run.note("     \(homeSaid)") }
         run.check(refusal == nil, "the brief holds none of the details it left out" + (names.isEmpty ? "" : ", none of the draw's names")

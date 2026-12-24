@@ -39,6 +39,9 @@ public struct ScenarioLine: Codable, Sendable {
     /// How many of the brief's lines went with a left-out detail in them, as words the person dictated
     /// (milestone 9, B2); nil for a run with no brief, and in a line from before.
     public var dictated: Int? = nil
+    /// What the judge held of the brief as it would go (milestone 9, B2), counts alone; nil when it read none, and
+    /// in a line from before.
+    public var reading: BriefReading? = nil
     /// Why the brief got a second request (milestone 8, A4: `BriefRewrite`'s raw value), or nil
     /// when it got none, and in a line from before.
     public var briefRewrote: String? = nil
@@ -323,6 +326,7 @@ public enum ScenarioReport {
         if !dictated.isEmpty {
             lines.append("a left-out detail went out inside words the person dictated: \(dictated.reduce(0) { $0 + ($1.dictated ?? 0) }) lines in \(dictated.count) runs (\(dictated.map(\.id).joined(separator: ", ")))")
         }
+        if let read = BriefReading.said(ran.compactMap(\.reading)) { lines.append(read) }
         let screened = ran.filter { $0.catalogNamed != nil }
         if !screened.isEmpty {
             let naming = screened.filter { $0.catalogNamed != 0 }, details = naming.reduce(0) { $0 + ($1.catalogNamed ?? 0) }

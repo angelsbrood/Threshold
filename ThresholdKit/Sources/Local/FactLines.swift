@@ -2,12 +2,20 @@ import Fields
 import Foundation
 
 /// A decided fact as the brief says it (milestone 9, B2): its label, then its relation and value
-/// in fixed English words, by code ("Maximum bid: at most $60.00"; "Time: no later than 09:00"). No model writes a line, so no line can name a detail it leaves out.
+/// in fixed English words, by code ("Maximum bid: at most $60.00"; "Time: no later than 09:00"). The
+/// label is the writer's, and the value's words are the person's, so each line is read by the judge
+/// before it goes (`FactNeeds.reads`).
 public enum FactLines {
     /// "Label: value", one line.
     public static func line(_ fact: DecidedFact) -> String {
         let label = fact.label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return "\(label): \(said(fact))"
+    }
+
+    /// What a line calls its detail when the writer's own name for it tells of someone: its type, "Number".
+    public static func plain(_ fact: DecidedFact) -> String {
+        let type = fact.values.first?.key ?? ""
+        return type.isEmpty ? "Detail" : type.prefix(1).uppercased() + type.dropFirst()
     }
 
     /// The relation and the values in words.

@@ -67,6 +67,7 @@ struct RunHomeNotesTests {
         var name: String { "leaving" }
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { facts.map { labels.contains($0.label) ? 0 : 1 } }
         func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
+        func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
         func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
     }
 

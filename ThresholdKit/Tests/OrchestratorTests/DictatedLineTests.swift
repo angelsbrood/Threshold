@@ -13,6 +13,7 @@ struct DictatedLineTests {
         init(_ dictates: Double) { self.dictates = dictates }
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { facts.map { $0.label == "Recipient" ? 0 : 1 } }
         func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
+        func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
         func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
         func dictated(_ line: String, ask: String, note: String?, site: String?) async throws -> Double {
             #expect(ask.contains("Juno") && site == "Notices: a paper")
@@ -37,7 +38,7 @@ struct DictatedLineTests {
         #expect(judge.read == ["Message: Well done Juno on the jetty"])
         let held = Judge(DictatedLines.line), refused = try await Self.made(held)
         #expect(refused.refusal == .holdsLeftOut(1) && refused.leftOutHeld == ["Recipient (party), in Message's line"], "a tie refuses, as before")
-        #expect(refused.requests == made.requests && refused.dictated.scores == [0.95] && refused.dictated.lines.isEmpty)
+        #expect(refused.requests + 1 == made.requests && refused.dictated.scores == [0.95] && refused.dictated.lines.isEmpty)
         #expect(refused.dictatedSaid != nil && refused.refusedNotes.contains { $0 == refused.dictatedSaid }, "a refused run's record says it")
         for brief in [made, refused] { #expect(brief.dictatedSaid?.contains("Juno") == false && brief.dictatedSaid?.contains("jetty") == false, "never a word of it") }
         // What leaves the Mac holds the line, so the screens set that name aside as the check does.

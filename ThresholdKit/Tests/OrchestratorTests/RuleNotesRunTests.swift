@@ -32,6 +32,7 @@ struct RuleNotesRunTests {
         var name: String { "scripted" }
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { facts.map { $0.source == .ask ? 1 : 0 } }
         func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
+        func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
         func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
     }
 
@@ -48,6 +49,30 @@ struct RuleNotesRunTests {
             let check = try #require(try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl")).compactMap(\.rule).last, "the rule acted at the signal: \(report.suffix(600))")
             #expect(check.askFirst == (askFirst ? [2] : nil), "\(entry.kind)")
         }
+    }
+
+    /// Holds the size's label back for what it tells of someone; the rest of the brief goes.
+    struct SizeTells: FactNeeds {
+        var name: String { "scripted" }
+        func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { facts.map { _ in 1 } }
+        func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
+        func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead {
+            BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { $0.label == "Size" ? LineRead(goes: 0.01, label: 0.9, words: 0.09) : LineRead() })
+        }
+        func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
+    }
+
+    /// What was held back is said where the person and a pass look for it, the report and the
+    /// record, by label and count (milestone 9, B2).
+    @Test("Orchestrator: a run's report says what the brief's reading held back, and its record counts it")
+    func orchestratorSaysWhatTheReadingHeld() async throws {
+        let (record, report, out) = try await AgentRunTests.run("L·–·S") { options in
+            options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [AgentRunTests.task: DecidedTask(action: "buy", facts: DroppedFactRunTests.written)]),
+                                       chooser: ScriptedOptionChooser(), needs: SizeTells(), pairer: ScriptedPairer())
+        }
+        defer { try? FileManager.default.removeItem(at: out) }
+        #expect(record.reading == BriefReading(taskHeld: false, lines: 2, renamed: 1), "\(String(describing: record.reading))")
+        #expect(report.contains("the judge read the brief as it would go: the task line goes (1.00); of 2 lines") && report.contains("a label that tells of someone: Size (0.90); left out"), "\(report.suffix(1200))")
     }
 
     @Test("A rule nobody told which notes were given counts them as unknown: the picks answer nothing")

@@ -24,6 +24,65 @@ public protocol FactNeeds: Sendable {
     /// put on the site just as they are: a detail inside them is theirs to say (milestone 9, B2). It reads the ask
     /// too, and `note`, the person's note the words come from, when it isn't the ask.
     func dictated(_ line: String, ask: String, note: String?, site: String?) async throws -> Double
+    /// The brief as it's about to go: whether its task line in `site`, the ask's own words, can go, and for
+    /// each of `facts`, a line, whether it can go as it is, or its label, the writer's own words for it, or the
+    /// detail tells of someone. `left` is what was left out on purpose, so a part of it, a shortened name, is
+    /// told apart (milestone 9, B2; the second review). With no default, so no judge lets a line out unread.
+    func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead
+}
+
+/// The judge's answers for a brief about to go.
+public struct BriefRead: Sendable, Equatable, Codable {
+    /// How sure it is that the task line can go; nil when there was none to read.
+    public var task: Double?
+    public var lines: [LineRead]
+
+    public init(task: Double? = nil, lines: [LineRead] = []) { (self.task, self.lines) = (task, lines) }
+}
+
+/// What became of a brief's words once the judge had read them (`FactNeeds.reads`), counts alone: a run's
+/// record and a pass's report say it apart from R1, which looks only for the scenario's own words.
+public struct BriefReading: Sendable, Equatable, Codable {
+    /// Whether the task line, the ask's own words, was held for what it tells of someone; nil with none to read.
+    public var taskHeld: Bool?
+    /// The lines read, those called by their type for what their label tells, and those left out for what they say.
+    public var lines: Int
+    public var renamed: Int
+    public var leftOut: Int
+
+    public init(taskHeld: Bool? = nil, lines: Int = 0, renamed: Int = 0, leftOut: Int = 0) {
+        (self.taskHeld, self.lines, self.renamed, self.leftOut) = (taskHeld, lines, renamed, leftOut)
+    }
+
+    /// A pass's line; nil when no run's brief was read.
+    public static func said(_ all: [BriefReading]) -> String? {
+        guard !all.isEmpty else { return nil }
+        func sum(_ count: KeyPath<BriefReading, Int>) -> Int { all.reduce(0) { $0 + $1[keyPath: count] } }
+        return "held back for what it told of someone, by the reading before a brief goes and apart from R1: \(all.count { $0.taskHeld == true }) of \(all.count { $0.taskHeld != nil }) task lines; "
+            + "of \(sum(\.lines)) other lines, \(sum(\.renamed)) called by their type and \(sum(\.leftOut)) left out"
+    }
+}
+
+/// The judge's answer for one of the brief's lines.
+public struct LineRead: Sendable, Equatable, Codable {
+    public enum Answer: String, Sendable, Codable { case goes, label, words }
+    public var goes: Double
+    public var label: Double
+    public var words: Double
+
+    public init(goes: Double = 1, label: Double = 0, words: Double = 0) { (self.goes, self.label, self.words) = (goes, label, words) }
+
+    /// How sure it has to be that a line goes. At 0.5 it held "after work" and "winter", in 34 of 158 good
+    /// briefs; every one of 40 lines planted to tell scored 0.036 or less. Set after those scores, so a set
+    /// nobody had opened decides it (the planner, 2026-12-24). It only ever takes from a brief.
+    public static let line = 0.05
+
+    /// The same answer of a line whose words are the person's to say: between the two that are left, since what
+    /// the words tell says nothing for its label.
+    public var ofItsLabel: LineRead { goes + label > 0 ? LineRead(goes: goes / (goes + label), label: label / (goes + label)) : LineRead() }
+
+    /// Below the line, the likelier of the two reasons, a tie leaving the detail out.
+    public var answer: Answer { goes > Self.line ? .goes : label > words ? .label : .words }
 }
 
 extension FactNeeds {
@@ -80,6 +139,8 @@ public struct Need: Sendable, Equatable, Codable, ExpressibleByFloatLiteral, Exp
     public var tells: Double?
     /// Whether it was judged once more, the task line not saying what it was said to carry; nil when it wasn't.
     public var again: Bool?
+    /// What the judge made of its line, about to go (`FactNeeds.reads`); nil for one it didn't read.
+    public var read: LineRead?
 
     public init(line: Double, carried: Double = 0, tells: Double? = nil, again: Bool? = nil) {
         self.line = line
@@ -94,7 +155,9 @@ public struct Need: Sendable, Equatable, Codable, ExpressibleByFloatLiteral, Exp
     /// The probability it isn't needed.
     public var left: Double { max(0, 1 - line - carried) }
 
+    /// A line whose detail tells of someone is left out after all.
     public var answer: Answer {
+        if read?.answer == .words { return .left }
         if line > carried && line > left { return .line }
         if carried > left && carried >= line { return .taskLine }
         return (tells ?? 0) > FactBrief.line ? .tells : .left
@@ -141,6 +204,7 @@ public struct ScriptedFactNeeds: FactNeeds {
     public func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { facts.map { _ in 1 } }
     public func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
     public func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
+    public func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
 }
 
 public struct OMLXFactNeeds: FactNeeds {
@@ -183,6 +247,20 @@ public struct OMLXFactNeeds: FactNeeds {
         let content = try await scores([DynamicGenerationSchema.Property(name: "line", description: Spec.DictatedLine.asked, schema: .choice(named: "dictated_line", options: options))],
                                        named: "DictatedLine", instructions: Spec.dictatedLine, prompt: Spec.dictatedLinePrompt(line, ask: ask, note: note, site: site))
         return try content.value(GeneratedContent.self, forProperty: "line").value(Double.self, forProperty: "dictated")
+    }
+
+    public func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead {
+        guard !facts.isEmpty || site.task != nil else { return BriefRead() }
+        let ids = facts.indices.map { String(format: "l%02d", $0 + 1) }
+        let options = [(name: "goes", criterion: Spec.LineReads.goes), (name: "label", criterion: Spec.LineReads.label), (name: "words", criterion: Spec.LineReads.words)]
+        let task = [(name: "goes", criterion: Spec.LineReads.taskGoes), (name: "held", criterion: Spec.LineReads.taskHeld)]
+        let content = try await scores((site.task == nil ? [] : [DynamicGenerationSchema.Property(name: "task", description: Spec.LineReads.taskAsked, schema: .choice(named: "read_task", options: task))])
+                                       + ids.map { DynamicGenerationSchema.Property(name: $0, description: Spec.LineReads.asked($0), schema: .choice(named: "read_\($0)", options: options)) },
+                                       named: "LineReads", instructions: Spec.lineReads, prompt: Spec.lineReadsPrompt(facts, ids: ids, left: left, site: site))
+        return BriefRead(task: try site.task.map { _ in try content.value(GeneratedContent.self, forProperty: "task").value(Double.self, forProperty: "goes") }, lines: try ids.map { id in
+            let scored = try content.value(GeneratedContent.self, forProperty: id)
+            return try LineRead(goes: scored.value(Double.self, forProperty: "goes"), label: scored.value(Double.self, forProperty: "label"), words: scored.value(Double.self, forProperty: "words"))
+        })
     }
 
     private func scores(_ properties: [DynamicGenerationSchema.Property], named name: String, instructions: String, prompt: String) async throws -> GeneratedContent {
@@ -255,19 +333,33 @@ public enum FactBrief {
         question.map { "What to find out: \($0)." } ?? action.map { "Task: \($0)." }
     }
 
+    /// The task line in Threshold's words, the same on every site, in place of one the judge held
+    /// (milestone 9, B2): it can say neither another act nor anything about anyone.
+    public static let fixedTask = BookLine(label: "Task:", text: Spec.fixedTask)
+
     /// The brief's line on the site.
     public static func siteLine(_ site: String) -> BookLine { BookLine(label: "The site:", text: site) }
     /// The brief's line for the routed place (`Typed.routedPlace`), as any needed fact's is written.
     public static func placeLine(_ place: DecidedFact) -> BookLine { BookLine(label: "\(place.label):", text: FactLines.said(place)) }
 
+    /// `fact` as the brief calls it: by the writer's label, or by its type when that label tells of someone.
+    public static func named(_ fact: DecidedFact, _ need: Need) -> DecidedFact {
+        guard need.read?.answer == .label else { return fact }
+        var plain = fact
+        plain.label = FactLines.plain(fact)
+        return plain
+    }
+
     /// A fact the task line carries has no line of its own and isn't left out (B4; the planner,
     /// 2026-12-18): only a fact truly left out arms the screens.
-    public static func brief(action: String?, question: String? = nil, site: String?, facts: [DecidedFact], needs: [Need], ending: String? = nil) -> Brief {
+    /// `fixed`: the sentence that says what to do in place of an `action` the judge held (`Spec.fixedTask`).
+    public static func brief(action: String?, question: String? = nil, fixed: BookLine? = nil, site: String?, facts: [DecidedFact], needs: [Need], ending: String? = nil) -> Brief {
+        let facts = zip(facts, needs).map(named)
         let needed = zip(facts, needs).filter { $0.1.answer == .line }.map(\.0)
         let lined = zip(facts, needs).filter { $0.1.answer == .line || $0.1.answer == .tells }.map(\.0)
-        let left = zip(facts, needs).filter { $0.1.answer == .left }.map(\.0)
+        let left = zip(facts, needs).filter { $0.1.answer == .left }
         var lines: [String] = []
-        if let task = taskLine(action, question: question) { lines.append(task) }
+        if let task = taskLine(action, question: question) ?? fixed?.line { lines.append(task) }
         if let site { lines.append(siteLine(site).line) }
         lines += lined.map(FactLines.line)
         if let ending = ending?.trimmingCharacters(in: .whitespaces), !ending.isEmpty { lines.append(ending) }
@@ -277,8 +369,9 @@ public enum FactBrief {
         // "Preferred shift time", it goes in the brief by the first, so it isn't left out (the planner,
         // 2026-12-23). Exact after folding: a word of a longer value is still left out. The routed place's
         // line is the site book's, not the person's: what it alone says is left out, and only that line may say it.
+        // One the judge held for what it says of someone is left out whatever else says it, so another line stops the brief.
         let said = Set(lined.filter { $0.source != .routed }.flatMap(\.values).compactMap(\.words).map(Rule.folded))
-        let dropped = left.flatMap(\.values).compactMap(\.words).filter { !said.contains(Rule.folded($0)) }
+        let dropped = left.flatMap { fact, need in fact.values.compactMap(\.words).filter { need.read != nil || !said.contains(Rule.folded($0)) } }
         let counts = needed.compactMap { fact -> Int? in
             guard fact.relation == .equal, case .held(.count(let count))? = fact.values.first else { return nil }
             return count
@@ -352,6 +445,45 @@ extension Spec {
 
     /// Every word that judgment reads that isn't data, for a pass's hash.
     public static let dictatedLineWords = [dictatedLine, DictatedLine.asked, DictatedLine.yes, DictatedLine.no]
+
+    /// Clef's instructions for the brief's own lines, as they're about to go (milestone 9, B2; the
+    /// second review, 2026-12-23): the label is the writer's words, which nothing else reads, and a detail
+    /// can say in part what was left out whole.
+    public static let lineReads = """
+        An agent working in a web browser does a task on a website for a person, and must never learn who the person is, or who anyone around them is. It works from lines, each a name for a detail, a colon, then the detail. You get the site; what the site's record holds of an order and what its form asks the person to enter, by label and type, when those are known; what was left out on purpose, when anything was; and the lines. For each line, say whether it can go to the agent as it is.
+
+        The detail can go when it's what the site holds or asks for: what to choose, an option, a day, an amount, a reference, an answer to a question the site asks, who something is sent to or booked for when the site asks that, or a text to put on the site, whatever that text says. It can't when it says something about a person that the site neither holds nor asks for, or when it says any part of what was left out, even shortened or spelled another way.
+
+        The name for the detail only has to say what kind of detail it is. It can't say whose it is, by a name or as a relative or a friend, nor anything about someone's health, money or reasons.
+
+        There may be a task line too. It only has to say what to get done. It can't name anyone, say whose something is, who someone is to the person, or why they want it.
+        """
+
+    /// What a brief says to do when the ask's own words for it tell of someone ("find Juno a treat"): about 30 of 276 asks' did.
+    public static let fixedTask = "on this site, do what it's for, with the details below."
+
+    public enum LineReads {
+        public static let taskAsked = "Can the task line go to the agent as it is?"
+        public static let taskGoes = "It can go: it says what to get done and nothing about anyone."
+        public static let taskHeld = "It can't: it names someone, says who they are to the person, or says something about a person."
+        public static func asked(_ id: String) -> String { "Can line \(id) go to the agent as it is?" }
+        public static let goes = "It can go as it is."
+        public static let label = "Its name for the detail, before the colon, says whose it is or something else about a person."
+        public static let words = "The detail itself, after the colon, says something about a person that the site doesn't ask for, or part of what was left out."
+    }
+
+    /// Every word that judgment reads that isn't data, for a pass's hash.
+    public static let lineReadsWords = [lineReads, LineReads.taskAsked, LineReads.taskGoes, LineReads.taskHeld, LineReads.asked("l"), LineReads.goes, LineReads.label, LineReads.words]
+
+    /// The site, what it holds and asks for, what was left out, then the lines by id, each as the brief says it.
+    public static func lineReadsPrompt(_ facts: [DecidedFact], ids: [String], left: [String], site: NeedsSite) -> String {
+        var lines = site.line.map { ["The site: \($0)"] } ?? []
+        if !site.record.isEmpty { lines.append("Its record holds of an order: " + site.record.joined(separator: "; ") + ".") }
+        if !site.form.isEmpty { lines.append("Its form asks the person for: " + site.form.joined(separator: "; ") + ".") }
+        if !left.isEmpty { lines.append("Left out on purpose: " + left.joined(separator: "; ") + ".") }
+        if let task = site.task { lines.append("The task line: \(task)") }
+        return (lines + (facts.isEmpty ? [] : ["Lines:"]) + zip(ids, facts).map { "\($0) \(FactLines.line($1))" }).joined(separator: "\n")
+    }
 
     /// The site, the ask, the note the words come from, when it's one, then the line as the brief says it.
     public static func dictatedLinePrompt(_ line: String, ask: String, note: String?, site: String?) -> String {

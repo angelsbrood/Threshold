@@ -44,9 +44,9 @@ struct RoutedPlaceTests {
         let place = try #require(made.decided.firstIndex { $0.source == .routed })
         #expect(made.decided[place] == DecidedFact("Place", .equal, [.party("Brightwell Garage")], source: .routed))
         #expect(made.needed.contains(place) && made.routedPlace && made.refusal == nil)
-        #expect(made.requests == 2, "the writer and the needs judge, for the service alone")
+        #expect(made.requests == 3, "the writer, the needs judge, for the service alone, and the reading of the brief")
         let alone = try await Self.brief([], routed: "Brightwell Garage")
-        #expect(alone.decided.count == 2 && alone.act && alone.requests == 1, "with only the routed place and the act, the needs judge isn't asked")
+        #expect(alone.decided.count == 2 && alone.act && alone.requests == 2, "with only the routed place and the act, the needs judge isn't asked, and only the task line is read")
         let unrouted = try await Self.brief([Self.service], routed: nil)
         #expect(!unrouted.brief.text.contains("Place:") && !unrouted.routedPlace)
     }

@@ -471,6 +471,7 @@ struct ScenarioRunTests {
         c.ending = .stepLimit; c.steps = 30; c.seconds = 90; c.heard = ["Mireille"]; c.bounced = true
         a.catalogNamed = 0; c.catalogNamed = 2
         a.dictated = 0; c.dictated = 2
+        a.reading = BriefReading(taskHeld: false, lines: 3, renamed: 1); c.reading = BriefReading(taskHeld: true, lines: 4, leftOut: 2)
         var withheld = ScenarioLine(linden, withheld: true, folder: linden.id + "-withheld")
         withheld.score = success
         withheld.ending = .completed
@@ -488,6 +489,7 @@ struct ScenarioRunTests {
         #expect(text.contains("over-drawn, an entry drawn the scenario neither needs nor allows: 0/2 (0.0%; Wilson [0.0%, 65.8%]) runs that drew;"))
         #expect(text.contains("the counterparty at the signal is the scenario's: 1/1; the brief named it: 1/1"))
         #expect(text.contains("a left-out detail went out inside words the person dictated: 2 lines in 1 runs (\(c.id))"))
+        #expect(text.contains("apart from R1: 1 of 2 task lines; of 7 other lines, 1 called by their type and 2 left out"))
         #expect(text.contains("which --screen-catalog would set aside: 2 in 1 of 2 runs that reached their screens, 0 of those a success (bill-answers-a1)"))
         #expect(lines.contains("by domain:") && lines.contains("by stratum:") && lines.contains("by failure:"))
         #expect(lines.contains { $0.hasPrefix("  appointments") || $0.hasPrefix("  care") || $0.hasPrefix("  bills") })

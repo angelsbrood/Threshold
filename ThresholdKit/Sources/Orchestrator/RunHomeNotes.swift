@@ -219,7 +219,7 @@ extension RunBrief.Decided {
     }
 
     func brief(site: String?, ending: String) -> Brief {
-        FactBrief.brief(action: action, question: question, site: site, facts: facts, needs: needs, ending: ending)
+        FactBrief.brief(action: action, question: question, fixed: taskHeld ? FactBrief.fixedTask : nil, site: site, facts: facts, needs: needs, ending: ending)
     }
 }
 

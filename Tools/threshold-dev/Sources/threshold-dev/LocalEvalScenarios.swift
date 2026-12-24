@@ -627,6 +627,7 @@ final class ScenariosEval: EvalReport {
             line.refusedHeard = record.refusedHeard
             line.catalogNamed = record.catalogNamed
             line.dictated = record.dictated
+            line.reading = record.reading
             line.briefRewrote = record.briefRewrote?.rawValue
             line.carried = record.carried.isEmpty ? nil : record.carried
             line.decided = record.decided.isEmpty ? nil : record.decided

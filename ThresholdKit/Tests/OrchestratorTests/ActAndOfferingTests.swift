@@ -341,6 +341,7 @@ struct ActAndOfferingTests {
         var given: [NeedsSite] = []
         var judged: [[DecidedFact]] = []
         var name: String { "recording" }
+        func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
         func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
             given.append(site)
@@ -361,7 +362,7 @@ struct ActAndOfferingTests {
         let made = try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .general, site: "Brightwell Garage: car servicing",
                                                 record: ["Service (text)", "When (window)"], form: ["name", "email"], today: Date(timeIntervalSince1970: 1_800_000_000))
         #expect(made.decided.last == Typed.act("book my car in") && made.act && !made.needed.contains(made.decided.count - 1))
-        #expect(made.refusal == nil && made.brief.text.hasPrefix("Task: book my car in.") && made.requests == 2)
+        #expect(made.refusal == nil && made.brief.text.hasPrefix("Task: book my car in.") && made.requests == 3)
         #expect(recording.given == [NeedsSite(line: "Brightwell Garage: car servicing", task: "Task: book my car in.", record: ["Service (text)", "When (window)"], form: ["name", "email"])])
         #expect(recording.judged == [[DecidedFact("Service", .equal, [.text("full service")], source: .ask)]], "the act is never judged")
         #expect(made.decidedNames == ["Service · text · =", "Act · text · ="], "the record's line: label, type and relation, never a value")

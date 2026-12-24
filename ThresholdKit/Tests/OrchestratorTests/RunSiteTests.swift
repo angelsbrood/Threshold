@@ -40,6 +40,11 @@ struct RunSiteTests {
             return try await answers.needs(facts, site: site)
         }
 
+        func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead {
+            _ = try? await OMLXFactNeeds(models: .run, key: "k", wire: wire).reads(facts, left: left, site: site)
+            return BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() })
+        }
+
         func goesOut(_ question: String, ask: String, site: String?) async throws -> Double {
             _ = try? await OMLXFactNeeds(models: .run, key: "k", wire: wire).goesOut(question, ask: ask, site: site)
             return try await answers.goesOut(question, ask: ask, site: site)
@@ -78,8 +83,8 @@ struct RunSiteTests {
         #expect(RoutedRunTests.book.descriptor(host: file.site.host) == nil, "a site a session wrote later")
         for scenario in [known, Scenario(file: file, ask: known.ask)] {
             let spec = scenario.file.site, runs = try await Self.both(scenario)
-            #expect(runs.appAsked.count == 2 && runs.benchAsked == runs.appAsked, "\(spec.host): the writer's and the needs judge's, string for string")
-            #expect(runs.benchAsked.allSatisfy { $0.contains("\(spec.name): \(spec.tagline)") }, "\(spec.host): both read the site's line")
+            #expect(runs.appAsked.count == 3 && runs.benchAsked == runs.appAsked, "\(spec.host): the writer's, the needs judge's and the reading of the lines, string for string")
+            #expect(runs.benchAsked.allSatisfy { $0.contains("\(spec.name): \(spec.tagline)") }, "\(spec.host): all read the site's line")
             #expect(!spec.recordLabels.isEmpty && spec.recordLabels.allSatisfy { runs.benchAsked.last?.contains($0) == true }, "\(spec.host): and the needs judge what its record holds")
             #expect(runs.bench.record.brief == runs.app.record.brief && runs.bench.record.brief?.contains("The site: \(spec.name): \(spec.tagline)") == true)
             #expect(runs.bench.record.decided == runs.app.record.decided && !runs.bench.record.decided.isEmpty)

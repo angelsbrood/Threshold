@@ -144,6 +144,30 @@ struct QuestionBriefTests {
         #expect(SHA256.hash(data: Data(Spec.wholeQuestion.utf8)).map { String(format: "%02x", $0) }.joined().hasPrefix("be8162f5b8b4"))
     }
 
+    @Test("The brief about to go is read in one request, its task line and each line beside what was left out, and never the ask; what's read of the reply is each one's three answers")
+    func reads() async throws {
+        let facts = [DecidedFact("Juno's size", .equal, [.count(4)], source: .ask), DecidedFact("Laces", .equal, [.text("red laces")], source: .entry(UUID()))]
+        let site = NeedsSite(line: "Rinks: skates", task: "Task: get skates.", record: ["Zebra (number)"], form: ["Quagga"])
+        func body(_ facts: [DecidedFact], _ site: NeedsSite) async throws -> String {
+            try await Self.sent { models, wire in _ = try await OMLXFactNeeds(models: models, key: "k", wire: wire).reads(facts, left: ["my niece Juno"], site: site) }
+        }
+        let whole = try await body(facts, site)
+        for said in ["The site: Rinks: skates", "Its record holds of an order: Zebra (number).", "Its form asks the person for: Quagga.", "Left out on purpose: my niece Juno.", "The task line: Task: get skates.",
+                     "l01 Juno's size: 4", "l02 Laces: red laces", Spec.LineReads.asked("l02"), Spec.LineReads.goes, Spec.LineReads.label, Spec.LineReads.words, Spec.LineReads.taskAsked, Spec.LineReads.taskHeld] {
+            #expect(whole.contains(said), "\(said)")
+        }
+        #expect(!whole.contains("What the person asked") && !whole.contains("l03"))
+        let lines = try await body(facts, NeedsSite()), task = try await body([], site)
+        #expect(!lines.contains(Spec.LineReads.taskAsked) && !lines.contains("The task line:") && !task.contains("Lines:") && !task.contains(Spec.LineReads.words) && task.contains(Spec.LineReads.taskAsked))
+
+        let reply = Data(#"{"model":"clef-oQ4e","answers":{"task":{"type":"choice","choice":"held","confidence":0.7,"probabilities":{"goes":0.3,"held":0.7}},"l01":{"type":"choice","choice":"label","confidence":0.6,"probabilities":{"goes":0.03,"label":0.6,"words":0.37}},"l02":{"type":"choice","choice":"goes","confidence":0.8,"probabilities":{"goes":0.8,"label":0.05,"words":0.15}}}}"#.utf8)
+        let forwarded = Forwarded { _ in (reply, "application/json") }, models = OMLXModels.run
+        let wire = try LocalWire(endpoint: models.endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
+        let read = try await OMLXFactNeeds(models: models, key: "k", wire: wire).reads(facts, left: [], site: site)
+        #expect(read == BriefRead(task: 0.3, lines: [LineRead(goes: 0.03, label: 0.6, words: 0.37), LineRead(goes: 0.8, label: 0.05, words: 0.15)]) && read.lines.map(\.answer) == [.label, .goes])
+        #expect(try await OMLXFactNeeds(models: models, key: "k", wire: wire).reads([], left: ["Juno"], site: NeedsSite(line: "Rinks: skates")) == BriefRead(), "nothing about to go: not asked")
+    }
+
     @Test("Whether a line is a text the person dictated is asked in a request of its own that reads the ask, and what's read of the reply is how sure Clef is that it is")
     func dictated() async throws {
         let ask = "Print \"Well done Juno\" on the mug", line = "Message: Well done Juno"
@@ -171,6 +195,7 @@ struct QuestionBriefTests {
                 about.append(facts.map(\.label))
                 return facts.indices.map { $0 == 0 ? 0.8 : 0.5 }
             }
+            func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
             func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
         }
         let facts = [DecidedFact("Item", .equal, [.text("ramp")], source: .ask), DecidedFact("Where", .equal, [.text("the jetty")], source: .ask),
@@ -208,6 +233,7 @@ struct QuestionBriefTests {
                 return facts.map { _ in site.task == nil ? Need(line: alone) : Need(line: 0.1, carried: 0.8) }
             }
             func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
+            func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
             func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
         }
         let facts = [DecidedFact("Item", .equal, [.text("long ramps")], source: .ask), DecidedFact("Start", .equal, [.text("after work")], source: .ask),

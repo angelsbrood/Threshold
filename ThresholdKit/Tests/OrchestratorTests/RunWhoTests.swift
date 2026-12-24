@@ -92,8 +92,8 @@ struct RunWhoTests {
         for (notes, written, tap, expected) in [([note], [Self.role], "Bo Quist", 2), ([], [Self.role], "Bo Quist", 1), ([note], [], "Bo Quist", 1), ([], [], "Bo Quist", 0), ([note], [Self.role], nil, 0)] as [([HomeNotes.Note], [WrittenFact], String?, Int)] {
             let made = try await Self.made(tap.map { Phone(["Tutor": $0]) }, written, notes: notes)
             #expect(made.brief.who?.requests == expected)
-            // The writer's one, the needs judge's, and every call the chooser and the pairer had.
-            #expect(made.brief.requests == 1 + made.brief.needsRequests + made.reader.requests.count + made.pairer.requests, "\(notes.count), \(written.count)")
+            // The writer's one, the needs judge's, the reading of the brief, and every call the chooser and the pairer had.
+            #expect(made.brief.requests == 1 + made.brief.needsRequests + made.brief.lineRequests + made.reader.requests.count + made.pairer.requests, "\(notes.count), \(written.count)")
         }
     }
 
