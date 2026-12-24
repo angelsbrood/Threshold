@@ -72,8 +72,50 @@ extension LinkWire {
         /// Words of the site's as the phone shows them: on one line, its spaces runs of one, no mark
         /// that reorders it (`String.settled`), and past `siteWordsLimit` characters cut, ending in "…".
         public static func cut(_ words: String) -> String {
-            let line = words.settled().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let line = oneLine(words)
             return line.count > siteWordsLimit ? String(line.prefix(siteWordsLimit - 1)) + "…" : line
+        }
+
+        /// A choice's options as its rows, each cut as `cut` does; but those that would then read the
+        /// same keep the words where they part (milestone 9, C3, 2026-12-23): the start they share is
+        /// cut to a third of the row, and the rest follows from there ("Standard return, Ea…09:00").
+        /// Two rows read the same only when their options' words are the same.
+        public static func cut(apart options: [String]) -> [String] {
+            let lines = options.map { Substring(oneLine($0)) }
+            return zip(lines, apart(lines, in: 1)).map { line, row in row == short(line, in: 1) ? cut(String(line)) : row }
+        }
+
+        private static func oneLine(_ words: String) -> String { words.settled().split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+
+        /// How much of a row `text` takes: of its characters, or of the bytes a frame of many options
+        /// keeps, whichever is more.
+        private static func share(_ text: some StringProtocol) -> Double {
+            max(Double(text.count) / Double(siteWordsLimit), Double(text.utf8.count) / Double(manyTextLimit))
+        }
+
+        /// `line` in `room`, a part of a row: whole, or its start and "…".
+        private static func short(_ line: Substring, in room: Double) -> String {
+            guard share(line) > room else { return String(line) }
+            var start = line
+            while !start.isEmpty, share(start + "…") > room { start = start.dropLast() }
+            return start + "…"
+        }
+
+        /// `lines` in `room`, told apart: of those that start the same, when two would read the same,
+        /// the start they share is cut to a third, and each goes on from where they part, from the
+        /// start of its word where that's near.
+        private static func apart(_ lines: [Substring], in room: Double) -> [String] {
+            var rows = lines.map { short($0, in: room) }
+            for places in Dictionary(grouping: lines.indices, by: { short(lines[$0], in: room / 3) }).values
+            where Set(places.map { rows[$0] }).count < Set(places.map { lines[$0] }).count {
+                let shared = places.reduce(lines[places[0]]) { shared, place in shared.prefix(zip(shared, lines[place]).prefix { $0 == $1 }.count) }
+                let head = short(shared, in: room / 3), rest = room - share(head)
+                guard !shared.isEmpty, rest >= share("…") else { continue }
+                let word = shared.reversed().prefix { $0 != " " }.count
+                let start = head == shared || share(shared.suffix(word)) > rest / 3 ? shared.count : shared.count - word
+                for (place, words) in zip(places, apart(places.map { lines[$0].dropFirst(start) }, in: rest)) { rows[place] = head + words }
+            }
+            return rows
         }
 
         private enum CodingKeys: String, CodingKey { case request, task, options, dropped, expires, question, marks, more }

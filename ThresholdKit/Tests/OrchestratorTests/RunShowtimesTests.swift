@@ -127,7 +127,7 @@ struct RunShowtimesTests {
         // person's review, question 5); a count isn't a choice; and with no expected answer the
         // stand-in picks the first row, counted as its own (C3).
         var renamed = choice
-        renamed.options[0] = "Something else"
+        renamed.options[0] = "Something new"
         #expect(RunShowtimes.recordRows(renamed, site: site) == nil)
         let unmatched = try await pick(renamed)
         #expect(unmatched == OutlineHandlers.Pick(index: 0, by: .person) && made.others.count == 2 && made.inSiteWords == 1 && phone.byFirst == 1)
@@ -225,6 +225,46 @@ struct RunShowtimesTests {
         }
         #expect(none.questions.isEmpty)
         #expect(RunShowtimes.pageRows(blank, site: site) == nil && RunShowtimes.pageRows(count, site: site) == nil)
+    }
+
+    @Test("Long options that part only past the cut keep the words where they part, in every row the phone shows; only two with the same words are refused")
+    func longOptionsKeepWhereTheyPart() throws {
+        let (served, folder) = try Self.served()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        /// The rows of `options` as the phone gets them, with the others beside them.
+        func shown(_ options: [String]) throws -> [String]? {
+            let choice = OutlineHandlers.Choice(kind: .choice, options: options, whens: options.map { _ in nil }, heading: "Fare")
+            guard let page = RunShowtimes.pageRows(choice, site: served.site) else { return nil }
+            #expect(page.rows.map(\.id) == options.indices.map { "page=\($0)" })
+            return LinkWire.ChoiceAsk(task: UUID(), options: page.rows, expires: .distantFuture, question: page.question).options.compactMap { $0.facts.first?.value.words }
+        }
+        let trip = "Standard return, Easterly Quay to Westerly Bridge by the coast road"
+        for (options, parts) in [
+            ([trip + ", 09:00", trip + ", 10:30"], [["09:00"], ["10:30"]]),
+            // They part in two places, and a short one beside them.
+            ([trip + ", 09:00, flexible", trip + ", 09:00, saver", trip + ", 10:30, saver", "Walk"], [["09:00", "flexible"], ["09:00", "saver"], ["10:30"], ["Walk"]]),
+            // One is all of another's start, and one is a single word longer than a row.
+            ([trip, trip + " and back"], [["road"], ["road and back"]]),
+            ([String(repeating: "a", count: 90) + "b", String(repeating: "a", count: 90) + "c"], [["b"], ["c"]]),
+            // A frame of many options keeps fewer characters of these: they part inside sixty, past its bytes.
+            (["un", "deux", "trois", "quatre"].map { String(repeating: "é", count: 45) + " " + $0 }, [["un"], ["deux"], ["trois"], ["quatre"]]),
+        ] {
+            let rows = try #require(try shown(options), "\(options)")
+            #expect(Set(rows).count == rows.count, "\(rows)")
+            for (row, parts) in zip(rows, parts) {
+                #expect(row.count <= LinkWire.ChoiceAsk.siteWordsLimit && parts.allSatisfy(row.contains), "\(row)")
+            }
+            #expect(rows[0].hasPrefix(String(options[0].prefix(9))), "the start they share still says what they are: \(rows[0])")
+        }
+        // The controls: options that already read apart stay as they were cut, and the same words twice are no choice.
+        let apart = ["09:00, " + trip, "10:30, " + trip]
+        #expect(try shown(apart) == apart.map(LinkWire.ChoiceAsk.cut))
+        #expect(try shown([trip + ", 09:00", trip + ",  09:00"]) == nil && shown(["Inside", "Terrace", "Inside"]) == nil)
+        // A mark that reorders words, or a line break, is settled before they're cut, as a fact's words are: never
+        // on the phone, and no difference between two options.
+        let marked = try #require(try shown([trip + ",\n09:00", trip + ", \u{202E}10:30"]))
+        #expect(try marked == shown([trip + ", 09:00", trip + ", 10:30"]))
+        #expect(try shown([trip + ", 09:00", trip + ", 09\u{200E}:00"]) == nil)
     }
 
     @Test("The stand-in's trigger check marks the journal's labels exactly: the 3D and flashing-lights rows, not the very loud one")

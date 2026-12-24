@@ -234,15 +234,15 @@ final class RunShowtimes {
     }
 
     /// A choice in the site's own words (the person's review, question 5, 2026-12-18): the page's
-    /// question for it and each option's words as the page gives them, cut to a set length
-    /// (`LinkWire.ChoiceAsk.cut`), each a fact of the site's, "question: option". A row's id is the
-    /// site's id for the option where a record names it and no other row's is the same, else its
-    /// place on the page. Nil for anything but a choice, or where the person keeps the pick
-    /// (`atLeast` 1) a count too, each option with words.
+    /// question for it and each option's words as the page gives them, cut to a set length where
+    /// they still read apart (`LinkWire.ChoiceAsk.cut(apart:)`), each a fact of the site's, "question:
+    /// option". A row's id is the site's id for the option where a record names it and no other row's
+    /// is the same, else its place on the page. Nil for anything but a choice, or where the person
+    /// keeps the pick (`atLeast` 1) a count too, each option with words, and no two with the same.
     static func pageRows(_ choice: OutlineHandlers.Choice, site: KitSite, atLeast: Int = 2) -> (question: String, rows: [ChoiceOption])? {
         guard choice.kind == .choice || (choice.kind == .count && atLeast == 1), choice.options.count >= atLeast else { return nil }
-        let words = choice.options.map(LinkWire.ChoiceAsk.cut)
-        guard words.allSatisfy({ !$0.isEmpty }) else { return nil }
+        let words = LinkWire.ChoiceAsk.cut(apart: choice.options)
+        guard words.allSatisfy({ !$0.isEmpty }), Set(words).count == words.count else { return nil }
         let question = LinkWire.ChoiceAsk.cut(choice.heading)
         let ids = choice.options.indices.map { id(of: choice, at: $0, site: site) }
         let rows = words.enumerated().map { place, words in
