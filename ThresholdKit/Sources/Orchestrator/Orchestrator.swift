@@ -862,6 +862,12 @@ public enum Orchestrator {
             } else {
                 executor = claude ?? standIn
             }
+            // On a model's run with the decided facts (milestone 9, C3; the planner, 2026-12-17):
+            // Threshold checks the options a page offers against them, on its side of the outline; the
+            // check never reads the act (`RunBrief.decidedForPages`).
+            if options.outline != nil, options.execution != .scripted, let facts = layer?.facts, let brief, brief.factsDecided, let site = endpoint.kit {
+                offered = OfferedCheck(decided: brief.decidedForPages, pairer: facts.pairer, spec: site.spec, calendar: site.calendar, lost: !brief.droppedFacts.isEmpty)
+            }
             // A model's run on an outline (C3): a time by code from the grants, and a choice the
             // agent can't read by the local layer's chooser from the ask, when it clearly fits;
             // otherwise the person's, below, or the run stops there.
@@ -876,7 +882,10 @@ public enum Orchestrator {
                     // The sourced pick reads the ask with the facts the brief decided (milestone
                     // 9, C3), never the act; none without them.
                     let decided = brief?.factsDecided == true ? brief?.decidedForPages ?? [] : []
-                    choose = { choice in try await made.pick(ask: ask, decided: decided, choice) }
+                    choose = { [check = offered] choice in
+                        guard let pick = try await made.pick(ask: ask, decided: decided, choice), try await check?.stands(pick, of: choice) != false else { return nil }
+                        return pick
+                    }
                     if let brief, brief.factsDecided { pageFacts = PageFacts(brief, ask: ask, chooser: made) }
                 }
                 outlineDeciders = .forRun(free: free, avoid: grants?.health?.hours, choose: choose)
@@ -921,13 +930,9 @@ public enum Orchestrator {
             // What the site's records name, so a menu or a footer is never taken for a choice
             // (milestone 9; review 5, finding 3).
             if let site = endpoint.kit { outlineDeciders?.names = { site.spec.named(at: $0, calendar: site.calendar) != nil } }
-            // On a model's run with the decided facts (milestone 9, C3; the planner, 2026-12-17):
-            // Threshold checks the options a page offers against them, on its side of the outline,
-            // and a free field takes the decided fact its label asks for (`PageFacts`); neither
-            // reads the act (`RunBrief.decidedForPages`).
-            if options.outline != nil, options.execution != .scripted, outlineDeciders != nil, let facts = layer?.facts, let brief, brief.factsDecided, let site = endpoint.kit {
-                let check = OfferedCheck(decided: brief.decidedForPages, pairer: facts.pairer, spec: site.spec, calendar: site.calendar)
-                offered = check
+            // The options a page offers are checked, and a free field takes the decided fact its label
+            // asks for (`PageFacts`), which never reads the act either.
+            if let check = offered, outlineDeciders != nil, let site = endpoint.kit {
                 outlineDeciders?.offered = { try await check.check($0) }
                 if let pageFacts { outlineDeciders?.value = FreeFields.decider(pageFacts, zone: site.calendar.timeZone) { [spec = site.spec] in FreeFields.measure($0, spec: spec) } }
             }

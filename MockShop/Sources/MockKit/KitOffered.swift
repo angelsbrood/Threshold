@@ -71,6 +71,35 @@ extension KitSpec {
         return reasons?.reasons.first { path(.reason, service: $0.id) == target }.map { .reason($0) }
     }
 
+    /// The same site with every line of its record held whatever its form is answered: one it holds after
+    /// some answers alone is an item's own all the same.
+    public var whateverIsAnswered: KitSpec {
+        var spec = self
+        for place in spec.commitment.indices { spec.commitment[place].when = nil }
+        return spec
+    }
+
+    /// Everything its record may hold, whatever is chosen (milestone 9, C3; the planner, 2026-12-24):
+    /// each of its items' own facts, then the rest of a record with the first item, service, time and
+    /// answers in it, and an empty answer where the form asks for words. What a decided fact is read
+    /// against to say whether the site records anything it could be about. A new site's record is its
+    /// own data: no code here names a label.
+    public func whole(_ calendar: KitCalendar) -> [Fact] {
+        let spec = whateverIsAnswered
+        let service = items.lazy.compactMap { $0.services?.first }.first
+        var chosen = KitRecordFacts.Chosen(text: "", reference: "", action: "")
+        chosen.item = items.first
+        // A line of each item: what one comes in, a size or a colour, is its own.
+        chosen.lines = items.map { ($0, $0.option?.values.first, 1) }
+        chosen.service = service
+        chosen.time = items.lazy.compactMap { item in item.hours.flatMap { hours in calendar.times(hours, minutes: item.services?.first?.minutes ?? 0).first } }.first
+            .map { (calendar.start($0), calendar.start($0)) }
+        chosen.answers = questions.map { question in
+            (question, question.choices?.first ?? (question.style == .date ? "\(calendar.date(0))" : question.style == .text ? "" : "1"))
+        }
+        return items.flatMap { spec.offered(.item($0), calendar: calendar) } + KitRecordFacts(spec: spec, calendar: calendar).facts(chosen)
+    }
+
     /// Whether the site's record holds what's chosen as a basket's lines.
     public var holdsLines: Bool { commitment.contains { $0.group == .line } }
 

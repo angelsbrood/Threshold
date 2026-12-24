@@ -48,6 +48,7 @@ final class OfferedCheck {
             + "\(asked) request\(asked == 1 ? "" : "s") of the pairing" + (left > 0 ? "; \(left) not settled by code: left to the chooser (" + narrowed.map { "\($0.left) of \($0.of)" }.joined(separator: ", ") + " options)" : "")
             + (checked > 0 ? "; outcomes \(outcomes.holds) hold, \(outcomes.fails) fail by code, \(outcomes.notSame) not the same, \(outcomes.incomparable) not comparable" : "")
             + (paired.isEmpty ? "" : "; paired " + paired.joined(separator: ", "))
+            + (leftOpen > 0 ? "; \(leftOpen) of the site's items left open: something decided its record doesn't hold" : "")
     }
 
     /// Each decided fact's pairing with a group's label, by labels alone, each once in the order
@@ -57,8 +58,15 @@ final class OfferedCheck {
     /// The labels of the options' facts something decided paired with, across the groups.
     private(set) var pairedLabels: Set<String> = []
 
-    init(decided: [DecidedFact], pairer: any Pairer, spec: KitSpec, calendar: KitCalendar) {
+    /// Whether the brief lost something the person decided (`RunBrief.droppedFacts`).
+    private let lost: Bool
+    /// What's open of what was decided, once it has been read (`whatsOpen`).
+    private var open: Open?
+    /// How many of the site's items code or the local layer would have marked, but for that.
+    private(set) var leftOpen = 0
+    init(decided: [DecidedFact], pairer: any Pairer, spec: KitSpec, calendar: KitCalendar, lost: Bool = false) {
         self.decided = decided
+        self.lost = lost
         self.pairer = CountedPairer(pairer)
         self.spec = spec
         self.calendar = calendar
@@ -116,11 +124,76 @@ final class OfferedCheck {
             if !paired.contains(line) { paired.append(line) }
         }
         var verdict = Self.verdict(outcomes, byMeaning: byMeaning, pairs: pairs.map { decided[$0.decided] })
-        if case .one(let place) = verdict, let items, named != [items[place].id] {
+        if case .one(let place) = verdict, let item = item(choice, at: place), try await !proves(item) {
             verdict = Self.verdict(outcomes, byMeaning: byMeaning, pairs: pairs.map { decided[$0.decided] }, proves: false)
         }
         if case .narrowed(let open, _) = verdict { narrowed.append((open.count, facts.count)) }
         return verdict
+    }
+
+    /// The local layer's pick, unless it's of one of the site's items while something decided is open:
+    /// then it's as if it had picked none, and the person is asked, but for an item they named (milestone
+    /// 9; the planner, 2026-12-24). The words of a message aren't open to it: they're what's sent to the
+    /// one picked, not about them, and it read them with the ask. Every other choice is its own to make.
+    func stands(_ pick: OutlineHandlers.Pick, of choice: OutlineHandlers.Choice) async throws -> Bool {
+        guard let item = item(choice, at: pick.index) else { return true }
+        // An order of several lines names several.
+        if spec.holdsLines ? named.contains(item.id) : named == [item.id] { return true }
+        return try await !leavesOpen(but: .itsMessage)
+    }
+
+    /// Whether `item`, the one left that holds every decided fact here, is proven to be the one: always
+    /// when the person named it and no other (milestone 9; the planner, 2026-12-24); in a basket only then; else when nothing decided is open.
+    private func proves(_ item: KitItem) async throws -> Bool {
+        if named == [item.id] { return true }
+        if spec.holdsLines { return false }
+        return try await !leavesOpen(but: .nothing)
+    }
+
+    /// What's open of what was decided: nothing; only what a message is to say; or something else.
+    private enum Open: Int { case nothing, itsMessage, more }
+
+    /// Whether more is open than `most`; counted when it is.
+    private func leavesOpen(but most: Open) async throws -> Bool {
+        guard try await whatsOpen().rawValue > most.rawValue else { return false }
+        leftOpen += 1
+        return true
+    }
+
+    /// What the brief lost of what the person decided is open, and what the site's record holds nothing
+    /// it could be about: then nobody can say an item is what they asked for, though it holds all the rest, and
+    /// nothing marks it for them (milestone 9; the planner, 2026-12-24: a needless question over a wrong
+    /// mark). A fact about a time, a service or an answer asked for later is that one's, and the rule
+    /// holds it at the signal. A box of words holds whatever is typed, so it says nothing. The same for
+    /// the whole run, so it's asked once.
+    private func whatsOpen() async throws -> Open {
+        if lost { return .more }
+        if let open { return open }
+        let whole = Self.labels([spec.whole(calendar)])
+        let scores = whole.isEmpty ? [] : try await pairer.pair(decided, held: whole)
+        let pairs = Self.pairs(decided, held: whole, scores: scores)
+        let boxed = pairs.filter { pair in whole.first { $0.label == pair.label }?.value.words?.allSatisfy(\.isWhitespace) == true }
+        let message = Set(spec.commitment.filter { $0.sources == ["text"] }.compactMap(\.label))
+        let found: Open = pairs.count < decided.count || !boxed.allSatisfy { message.contains($0.label) } ? .more : boxed.isEmpty ? .nothing : .itsMessage
+        open = found
+        return found
+    }
+
+    /// The site's item the option at `place` leads to: its page, or where to write to it; or its times,
+    /// where the others are other items' (who sees a reason). Nil for anything else, one item's own
+    /// services among it.
+    private func item(_ choice: OutlineHandlers.Choice, at place: Int) -> KitItem? {
+        func named(_ place: Int) -> KitOffered? {
+            guard choice.targets.indices.contains(place), let target = choice.targets[place] else { return nil }
+            return spec.named(at: target, calendar: calendar)
+        }
+        switch named(place) {
+        case .item(let item): return item
+        case .service(let item, _):
+            let items = Set(choice.targets.indices.compactMap { other in if case .service(let item, _) = named(other) { item.id } else { nil } })
+            return items.count > 1 ? item : nil
+        default: return nil
+        }
     }
 
     /// Whether `fact` answers another of the choices the site's record says the person makes: it has
