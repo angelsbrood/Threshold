@@ -1020,6 +1020,15 @@ public final class OutlineHandlers {
                     // Counted before it goes in: one that failed halfway may be on the page.
                     if place == 0 { signIns.append([field]) } else { signIns[signIns.count - 1].insert(field) }
                     try await site.insert(value)
+                    // Read back in memory, and nothing goes on from a box that holds anything else: the
+                    // page may have moved the keyboard's focus or changed what went in. Its form is
+                    // found again with it.
+                    let after = try await same(page, site)
+                    guard let there = Self.keyed(try find(after), on: after).first(where: { $0.key == key })?.item,
+                          isSame(after.elements[there.elements[place]], as: page.elements[item.elements[place]]),
+                          after.elements[there.elements[place]].value == .text(value) else {
+                        throw Stop(description: "a sign-in's box doesn't hold what Threshold put in it")
+                    }
                 }
                 signedIn.formUnion(asked)
                 signInPaths.insert(page.path)

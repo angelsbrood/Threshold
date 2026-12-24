@@ -144,7 +144,8 @@ struct UnmarkedNameTests {
     final class Gated: OutlineSite {
         var path: String
         var typed: [String] = []
-        let pages: [String: PageRead], instead: [String: String]
+        var pages: [String: PageRead]
+        let instead: [String: String]
         private var focused: Int?
 
         init(_ pages: [PageRead], instead: [String: String], at start: String) {
@@ -157,7 +158,10 @@ struct UnmarkedNameTests {
             if let target = pages[path]!.elements[element].structure.target { path = instead[target] ?? target }
         }
         func focus(_ element: Int) async throws { focused = element }
-        func insert(_ text: String) async throws { typed.append("\(path) \(focused ?? -1)") }
+        func insert(_ text: String) async throws {
+            typed.append("\(path) \(focused ?? -1)")
+            if let focused { pages[path]!.elements[focused].value = .text(text) }
+        }
         func press(_ key: OutlineKey) async throws { if key == .returnKey { path = path == "/account" ? "/password" : "/home" } }
         func settle() async throws -> Bool { true }
     }

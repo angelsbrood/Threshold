@@ -19,14 +19,24 @@ struct SignInShapesTests {
         var calls: [String] = []
         /// What the page does as words go in.
         var inserted: (Steps) -> Void = { _ in }
+        /// What the page makes of words typed in a box: where they land, and as what.
+        var takes: (_ words: String, _ box: Int) -> (words: String, box: Int) = { ($0, $1) }
+        private var focused: Int?
 
         init(_ pages: [PageRead]) { self.pages = pages }
         var page: PageRead { pages[0] }
         func read() async throws -> PageRead { page }
         func click(_ element: Int) async throws { calls.append("click \(element)") }
-        func focus(_ element: Int) async throws { calls.append("focus \(element)") }
+        func focus(_ element: Int) async throws {
+            calls.append("focus \(element)")
+            focused = element
+        }
         func insert(_ text: String) async throws {
             calls.append("insert \(text)")
+            if let focused {
+                let taken = takes(text, focused)
+                pages[0].elements[taken.box].value = .text(taken.words)
+            }
             inserted(self)
         }
         func press(_ key: OutlineKey) async throws {
@@ -79,7 +89,8 @@ struct SignInShapesTests {
     final class Failing: OutlineSite {
         enum Moment { case inserting, settling, reading, never }
         struct Gone: Error {}
-        let page: PageRead, at: Moment
+        var page: PageRead
+        let at: Moment
         var typed: [String] = [], sent = false
         init(_ page: PageRead, at: Moment) { (self.page, self.at) = (page, at) }
         func read() async throws -> PageRead {
@@ -87,10 +98,12 @@ struct SignInShapesTests {
             return page
         }
         func click(_ element: Int) async throws {}
-        func focus(_ element: Int) async throws {}
+        private var focused = 0
+        func focus(_ element: Int) async throws { focused = element }
         func insert(_ text: String) async throws {
             typed.append(text)
             if at == .inserting { throw Gone() }
+            page.elements[focused].value = .text(text)
         }
         func press(_ key: OutlineKey) async throws { sent = true }
         func settle() async throws -> Bool {
@@ -175,6 +188,26 @@ struct SignInShapesTests {
         _ = try await handlers.run(on: site.page, site: site)
         #expect(asked.releases.map(\.isCleared) == [true, true] && asked.fields.count == 2)
         #expect(handlers.signIns == [[.username], [.currentPassword], [.username]] && site.calls.filter { $0 == "insert pass" }.count == 1)
+    }
+
+    @Test("Each box is read back before anything goes on: a page that moved the keyboard's focus, or changed what went in, ends the run with nothing sent and nothing kept")
+    func readBack() async throws {
+        let stop = Handlers.Stop(description: "a sign-in's box doesn't hold what Threshold put in it")
+        let name = 1, password = 2
+        for (what, box, takes) in [
+            ("the name lands in the password's box", name, { _, _ in ("name", password) }), ("the password lands in the name's", password, { _, _ in ("pass", name) }),
+            ("the password is cut short", password, { ("pas", $1) }), ("the box takes nothing", password, { ("", $1) }),
+        ] as [(String, Int, (String, Int) -> (words: String, box: Int))] {
+            let asked = Asked(), handlers = try Self.handlers(asked), site = Steps([Self.both, Self.home])
+            site.takes = { words, at in at == box ? takes(words, at) : (words, at) }
+            await #expect(throws: stop, "\(what)") { try await handlers.run(on: site.page, site: site) }
+            #expect(!site.calls.contains("press") && asked.releases.map(\.isCleared) == [true], "\(what)")
+        }
+        // On the second page of two, with the release that waited for it.
+        let asked = Asked(), handlers = try Self.handlers(asked), site = Steps([Self.name(), Self.password(), Self.home])
+        site.takes = { words, box in words == "pass" ? ("", box) : (words, box) }
+        await #expect(throws: stop) { try await handlers.run(on: site.page, site: site) }
+        #expect(site.calls.count { $0 == "press" } == 1 && asked.releases.map(\.isCleared) == [true])
     }
 
     @Test("A name marked for a passkey too is a name")
