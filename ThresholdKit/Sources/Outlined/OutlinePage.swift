@@ -12,6 +12,12 @@ public protocol OutlinePage: OutlineSite {
     /// The page's own ids that start with `prefix`, in the page's order.
     func elementIDs(withPrefix prefix: String) async throws -> [String]
     func close()
+    /// How long each page took to load, the first included; none from a page with no loading.
+    var loads: [Duration] { get }
+}
+
+extension OutlinePage {
+    public var loads: [Duration] { [] }
 }
 
 extension DevToolsOutlineSite: OutlinePage {}

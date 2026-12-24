@@ -29,10 +29,19 @@ public final class DevToolsOutlineSite: OutlineSite {
     private var loaded = false
     private var listener: Task<Void, Never>?
 
-    init(session: DevToolsSession, target: String, mainFrame: String) {
+    /// How long a page may take to load. A slow one can take more than 5 s (milestone 9, the stop
+    /// hunt, cause 7), and one that never loads still ends the run.
+    static let mostLoad: Duration = .seconds(30)
+    private let patience: Duration
+    /// How long each page took to load, the first included.
+    public private(set) var loads: [Duration]
+
+    init(session: DevToolsSession, target: String, mainFrame: String, loads: [Duration] = [], patience: Duration = mostLoad) {
         self.session = session
         self.target = target
         self.mainFrame = mainFrame
+        self.loads = loads
+        self.patience = patience
     }
 
     /// Attaches to the room's page once the lockdown's lift has reached Chromium, enables what
@@ -54,12 +63,13 @@ public final class DevToolsOutlineSite: OutlineSite {
         try await session.send("Page.enable", session: target)
         try await session.send("Runtime.enable", session: target)
         try await session.send("Page.bringToFront", session: target)
-        let load = session.expect("Page.loadEventFired", session: target)
+        let load = session.expect("Page.loadEventFired", session: target), asked = ContinuousClock.now
         try await session.send("Page.navigate", ["url": .string(url)], session: target)
-        _ = try await load.wait(timeout: .seconds(20))
+        _ = try await load.wait(timeout: mostLoad)
+        let took = asked.duration(to: .now)
         let tree = try await session.send("Page.getFrameTree", session: target)
         guard let frame = tree["frameTree"]?["frame"]?["id"]?.string else { throw Failure(description: "the page has no main frame") }
-        return DevToolsOutlineSite(session: session, target: target, mainFrame: frame)
+        return DevToolsOutlineSite(session: session, target: target, mainFrame: frame, loads: [took])
     }
 
     /// Closes the pipe: before the handoff attaches its own, as the room's relay serves one.
@@ -138,7 +148,7 @@ public final class DevToolsOutlineSite: OutlineSite {
     }
 
     /// The probe's settle: a navigation the action started within 500 ms is waited for to its
-    /// load event, at most 5 s; then 200 ms more. C2's adds the design's quiet (no request in
+    /// load event, at most `mostLoad`; then 200 ms more. C2's adds the design's quiet (no request in
     /// flight for 300 ms, no DOM change for 200 ms).
     @discardableResult
     public func settle() async throws -> Bool {
@@ -151,8 +161,9 @@ public final class DevToolsOutlineSite: OutlineSite {
         let started = ContinuousClock.now
         while !navigationStarted, started.duration(to: .now) < .milliseconds(500) { try await Task.sleep(for: .milliseconds(25)) }
         if navigationStarted {
-            while !loaded, started.duration(to: .now) < .seconds(5) { try await Task.sleep(for: .milliseconds(50)) }
-            guard loaded else { throw Failure(description: "the page didn't load in 5 s") }
+            while !loaded, started.duration(to: .now) < patience { try await Task.sleep(for: .milliseconds(50)) }
+            guard loaded else { throw Failure(description: "the page didn't load in \(patience.components.seconds) s") }
+            loads.append(started.duration(to: .now))
         }
         try await Task.sleep(for: .milliseconds(200))
         return navigationStarted

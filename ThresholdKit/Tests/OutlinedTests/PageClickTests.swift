@@ -128,4 +128,31 @@ struct PageClickTests {
         await #expect(throws: DevToolsOutlineSite.Failure.self) { try await bare.click(0) }
         #expect(!none.sent.contains { $0.method == "Input.dispatchMouseEvent" })
     }
+
+    // MARK: - A page that's slow to load
+
+    @Test("A page is waited for until it loads, and how long it took is kept; one that never does ends the run, saying how long it was given; no page going, nothing is kept", .timeLimit(.minutes(1)))
+    func slow() async throws {
+        let room = Self.room(at: [1, 1])
+        let site = DevToolsOutlineSite(session: room.session, target: "S", mainFrame: "F", loads: [.seconds(1)], patience: .seconds(2))
+        try await site.press(.returnKey)
+        room.event("Page.frameStartedLoading", ["frameId": "F"])
+        Task.detached {
+            try await Task.sleep(for: .milliseconds(900))
+            room.event("Page.loadEventFired")
+        }
+        #expect(try await site.settle())
+        let took = try #require(site.loads.last)
+        #expect(site.loads.count == 2 && took > .milliseconds(700) && took < .seconds(2))
+
+        try await site.press(.returnKey)
+        room.event("Page.frameStartedLoading", ["frameId": "F"])
+        let ended = await #expect(throws: DevToolsOutlineSite.Failure.self) { try await site.settle() }
+        #expect(ended?.description == "the page didn't load in 2 s")
+        try await site.press(.tab)
+        #expect(try await site.settle() == false)
+        #expect(site.loads.count == 2)
+        // What a run gives a page: long enough for one that takes more than 5 s.
+        #expect(DevToolsOutlineSite.mostLoad == .seconds(30))
+    }
 }

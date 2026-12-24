@@ -172,6 +172,9 @@ public final class RunOutline {
         }
         run.note("outline: the \(options.list == .a ? "interface's list (A)" : "run's list, list A and the brief's words") (\(list.words.count) words, \(list.words.count - WordList.interface.words.count) of them the brief's, \(list.sha256.prefix(12))), kind chips \(options.kindChips ? "on" : "off"); "
             + "the lockdown \(lifted) before the first page, opened by Page.navigate in \(opened.brief)")
+        if let slowest = page.loads.max() {
+            run.note("outline: \(page.loads.count) page\(page.loads.count == 1 ? "" : "s") loaded, the slowest in \(slowest.brief)")
+        }
         let steps = screen.steps
         guard !steps.isEmpty else { return }
         let elements = steps.map(\.elements), unlisted = steps.map(\.unlistedTokens)
