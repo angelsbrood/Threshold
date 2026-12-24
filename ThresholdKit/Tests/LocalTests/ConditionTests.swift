@@ -50,6 +50,29 @@ struct ConditionTests {
         #expect(Condition.words(note: "[health] My dog is old and deaf, so no loud places.", task: "Book a quiet table for me and my dog.") == ["old", "deaf"])
     }
 
+    @Test("A word the task holds in the plural or singular is the person's own, not the note's; every other word of the note is still refused")
+    func theTasksForms() {
+        // Each pair is a note's form and the task's, both made up for the test.
+        let cases: [(note: String, task: String, brief: String, own: String)] = [
+            ("Ines wears hearing aids, so calls are hard for her.", "My left hearing aid keeps whistling, book me a repair.", "A repair of a hearing aid.", "aids"),
+            ("Ines has an allergy, so no nuts.", "Find something for allergies.", "Something for an allergy.", "allergy"),
+            ("Ines has allergies, so no nuts.", "Find something for an allergy.", "Something for allergies.", "allergies"),
+            ("Ines has one crutch, so no stairs.", "Hire a pair of crutches.", "A hire of a crutch.", "crutch"),
+        ]
+        for (note, task, brief, own) in cases {
+            let words = Condition.words(note: "[health] " + note, task: task)
+            #expect(!words.contains(own) && words.contains("ines"), "\(note): \(words)")
+            #expect(Condition.held(words, in: brief, formsOutside: task).isEmpty, "\(brief)")
+            // The control: for a task that holds no form of it, the same brief is refused.
+            let other = "Book a table for Friday."
+            #expect(Condition.held(Condition.words(note: "[health] " + note, task: other), in: brief, formsOutside: other).contains(own), "\(brief)")
+        }
+        // A word that only starts the same, or shares a stem, isn't the task's.
+        for (word, task) in [("depression", "Book a film that isn't depressing."), ("pain", "Paint the hall."), ("stroke", "Teach me the front crawl's strokework.")] {
+            #expect(Condition.words(note: "[health] Asha has \(word), so quiet, please.", task: task).contains(word), "\(task)")
+        }
+    }
+
     @Test("A note's need words are its need clauses' counted words: the development pass's \"need kept\" reads them")
     func needWords() {
         #expect(Condition.needWords(note: Self.crutches) == ["stairs"])

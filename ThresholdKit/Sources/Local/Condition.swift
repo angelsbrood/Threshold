@@ -19,8 +19,10 @@ import Providers
 /// - function words and words under three letters;
 /// - numbers and time words ("March", "weeks"): a need's when is the brief's to keep, and the
 ///   dates tied to someone are other screens';
-/// - words the task itself holds: the writer gets the task as it is, and what it may keep of
-///   the task is the brief's other checks' (a car service's "car" is the task's word).
+/// - words the task itself holds, as they are or in the plural or singular, the same forms a brief
+///   is searched for ("hearing aids" in a note, "my hearing aid" in the task): the writer gets the
+///   task as it is, and what it may keep of the task is the brief's other checks' (a car service's
+///   "car" is the task's word).
 /// A brief holds a condition word when it has it as a whole word, ignoring case, or its
 /// plural or singular ("wheelchairs").
 ///
@@ -54,7 +56,10 @@ public enum Condition {
 
     /// One note's condition words, lowercased; its "[kind]" tag is no word of it.
     public static func words(note: String, task: String) -> [String] {
-        split(note).condition.filter { !Phrase.words($0, in: task) }
+        let typed = tokens(task)
+        return split(note).condition.filter { word in
+            !Phrase.words(word, in: task) && !typed.contains { forms(word).contains($0) || forms($0).contains(word) }
+        }
     }
 
     /// One note's need words, as the rule reads them: the words of its need clauses that would
