@@ -152,13 +152,22 @@ struct ReopenedPageTests {
         #expect(site.calls.isEmpty && asked.choices.count == 2)
     }
 
-    @Test("A page that never shows what's chosen gets one click; one that showed it and doesn't take it back stops the run")
+    @Test("A page that can't say what's chosen gets one click; one that says it isn't chosen, right after the click or on a page opened again, stops the run")
     func whatThePageShows() async throws {
         let page = Self.options(["Ferrowyn", "Sabran"])
-        let silent = Site(page), once = try Self.handlers(Asked(), picking: "Sabran")
+        let silent = Site(page.map { option in
+            var option = option
+            option.value = .none
+            return option
+        }), once = try Self.handlers(Asked(), picking: "Sabran")
         silent.shows = false
         for _ in 0..<3 { _ = try await once.run(on: silent.page, site: silent) }
         #expect(silent.calls == ["click Sabran"])
+
+        let deaf = Site(page), never = try Self.handlers(Asked(), picking: "Sabran")
+        deaf.shows = false
+        await #expect(throws: Handlers.Stop(description: "the page didn't take a choice made on it")) { try await never.run(on: deaf.page, site: deaf) }
+        #expect(deaf.calls == ["click Sabran"])
 
         let refusing = Site(page), stopped = try Self.handlers(Asked(), picking: "Sabran")
         refusing.takes = 1

@@ -521,9 +521,18 @@ public final class OutlineHandlers {
         let groups = Dictionary(grouping: elements.indices.filter { !taken.contains($0) && elements[$0].structure.group != nil }) { elements[$0].structure.group! }
         for group in groups.keys.sorted() {
             let members = groups[group]!
-            let options = members.filter { elements[$0].kind == .option || elements[$0].kind == .link || elements[$0].kind == .button }
+            let all = members.filter { elements[$0].kind == .option || elements[$0].kind == .link || elements[$0].kind == .button }
+            guard all.count >= 2 else { continue }
+            // One the site has closed is no option (review 3: a time already taken, a size sold out):
+            // it's part of the group, never offered, and never chosen.
+            let options = all.filter { !elements[$0].structure.disabled }
             let holder = members.filter { !options.contains($0) }
-            guard options.count >= 2 else { continue }
+            guard !options.isEmpty else {
+                guard !members.contains(where: { elements[$0].structure.required }) else {
+                    throw Stop(description: "every option of a choice the page requires is closed")
+                }
+                continue
+            }
             if options.allSatisfy({ elements[$0].structure.when != nil }) {
                 take(.dateAndTime, holder, options: options)
             } else if options.allSatisfy({ Int(elements[$0].text.trimmingCharacters(in: .whitespaces)) != nil }) {
@@ -668,8 +677,10 @@ public final class OutlineHandlers {
         } else {
             switch value {
             case .selected(true): made[key]?.shown = value
+            // The page says it isn't chosen, so the outline can't say it is (review 3).
+            case .selected(false): throw Stop(description: "the page didn't take a choice made on it")
             case .text(let words) where !words.isEmpty: made[key]?.shown = value
-            case .none, .checked, .selected, .text: break
+            case .none, .checked, .text: break
             }
         }
         // Choosing may change how the page writes the question or its options.

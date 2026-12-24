@@ -77,9 +77,11 @@ public struct PageStructure: Sendable, Equatable {
     public var legend: String?
     /// Whether its form only asks (its method is written as GET), so sending it again adds nothing.
     public var asks: Bool
+    /// Whether the site has closed it: a disabled option or button, which no click chooses.
+    public var disabled: Bool
 
     public init(autocomplete: [String] = [], control: String = "", required: Bool = false, form: Int? = nil, group: Int? = nil, when: String? = nil,
-                target: String? = nil, legend: String? = nil, asks: Bool = false) {
+                target: String? = nil, legend: String? = nil, asks: Bool = false, disabled: Bool = false) {
         self.autocomplete = autocomplete
         self.control = control
         self.required = required
@@ -89,6 +91,7 @@ public struct PageStructure: Sendable, Equatable {
         self.target = target
         self.legend = legend
         self.asks = asks
+        self.disabled = disabled
     }
 }
 
