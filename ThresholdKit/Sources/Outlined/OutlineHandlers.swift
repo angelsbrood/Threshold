@@ -332,6 +332,24 @@ public final class OutlineHandlers {
     /// What's been decided, by page, kind and first element, so a page read again isn't asked
     /// again: an option's index, or a field filled.
     private var decided: [String: Pick] = [:]
+    /// Each choice or value decided, as the page asked for it, by the same key: what tells the same
+    /// question from another at its place, and what Threshold put on the page itself.
+    private var made: [String: Made] = [:]
+    /// How many times a page the agent came back to had lost a choice or a value, and Threshold
+    /// put it back.
+    public private(set) var madeAgain = 0
+
+    /// A decision as the page asked for it, on Threshold's side.
+    private struct Made {
+        /// The question and its options as the page wrote them when it was decided and since, each
+        /// with the picked option's place there. A free field's has its label and no options.
+        var seen: [(asked: Choice, place: Int)]
+        /// The words put in a free field.
+        var words: String?
+        /// What the page showed once Threshold had chosen or filled it; nil: Threshold put nothing
+        /// there, or the page doesn't show what it holds.
+        var shown: PageElement.Value?
+    }
     /// The groups the agent can read that the offered options' check left to it, by the same
     /// key, so a page read again isn't checked again.
     private var leftToAgent: Set<String> = []
@@ -551,6 +569,72 @@ public final class OutlineHandlers {
                targets: item.options.map { page.elements[$0].structure.target })
     }
 
+    /// What was decided for `item` earlier, if the page still asks for the same thing: the same
+    /// question with the same options, or with exactly one option the same as the one picked, by
+    /// its words, its time and its address together. Anything else at that place is another
+    /// question, or an option that's gone: it's decided afresh, and never by its place alone.
+    private func earlier(_ key: String, _ item: Found, on page: PageRead) -> Pick? {
+        guard let pick = decided[key], let known = made[key] else { return nil }
+        let now = Self.asked(item, on: page)
+        if let same = known.seen.last(where: { $0.asked == now }) { return at(same.place) }
+        func option(_ choice: Choice, _ place: Int) -> [String?]? {
+            choice.options.indices.contains(place) ? [choice.options[place], choice.whens[place], choice.targets[place]] : nil
+        }
+        let picked = known.seen.filter { $0.asked.kind == now.kind && $0.asked.heading == now.heading }.compactMap { option($0.asked, $0.place) }
+        let places = now.options.indices.filter { place in option(now, place).map(picked.contains) ?? false }
+        guard places.count == 1 else {
+            decided[key] = nil
+            made[key] = nil
+            return nil
+        }
+        made[key]?.seen.append((now, places[0]))
+        return at(places[0])
+
+        func at(_ place: Int) -> Pick {
+            var pick = pick
+            pick.index = place
+            return pick
+        }
+    }
+
+    /// The question an item asks, as the page writes it: a group with its options, or a free field
+    /// by its label.
+    private static func asked(_ item: Found, on page: PageRead) -> Choice {
+        guard item.options.isEmpty else { return choice(item, on: page) }
+        return Choice(kind: item.kind, options: [], whens: [], heading: item.elements.first.map { page.elements[$0].text } ?? "")
+    }
+
+    /// Keeps a decision with the question it answers.
+    private func decide(_ key: String, _ item: Found, _ pick: Pick, words: String? = nil, on page: PageRead) {
+        decided[key] = pick
+        made[key] = Made(seen: [(Self.asked(item, on: page), pick.index)], words: words, shown: nil)
+    }
+
+    /// Whether the page showed what Threshold put there once and doesn't now. A page that never
+    /// showed it can't say, so nothing is put there twice.
+    private func isLost(_ key: String, _ element: PageElement) -> Bool {
+        made[key]?.shown.map { $0 != element.value } ?? false
+    }
+
+    /// Reads back what Threshold put on the page. One put `back` must show as it did the first
+    /// time, or the run stops: the outline never calls a choice made that the page doesn't hold.
+    private func confirm(_ key: String, _ item: Found, _ element: Int, back: Bool, on page: PageRead) throws {
+        let value = page.elements[element].value
+        if back {
+            guard value == made[key]?.shown else { throw Stop(description: "the page didn't take back \(item.kind == .choice ? "a choice" : item.kind == .count ? "a count" : "a date or time") made on it earlier") }
+            madeAgain += 1
+        } else {
+            switch value {
+            case .selected(true): made[key]?.shown = value
+            case .text(let words) where !words.isEmpty: made[key]?.shown = value
+            case .none, .checked, .selected, .text: break
+            }
+        }
+        // Choosing may change how the page writes the question or its options.
+        let now = Self.asked(item, on: page)
+        if let known = made[key], let place = decided[key]?.index, known.seen.last?.asked != now { made[key]?.seen.append((now, place)) }
+    }
+
     /// Finds each handler's structure on the page, has it decided and applied on the real page,
     /// and returns the page read again with the handlers' marks, for the builder.
     public func run(on page: PageRead, site: any OutlineSite) async throws -> PageRead {
@@ -562,6 +646,8 @@ public final class OutlineHandlers {
         var signedIn = false
         var marks: [Int: PageElement.Handling] = [:]
         var lone: [(key: String, item: Found)] = []
+        // What Threshold put on the page in this pass, and whether it was there before.
+        var put: [(key: String, item: Found, element: Int, back: Bool)] = []
         for item in found {
             let key = "\(page.path)#\(item.kind.rawValue)#\((item.elements + item.options).min() ?? 0)"
             if item.lone {
@@ -596,8 +682,18 @@ public final class OutlineHandlers {
                 if item.options.isEmpty {
                     // A free field: a value of its kind.
                     guard let index = item.elements.first, case .field(let field) = page.elements[index].kind else { continue }
-                    marks[index] = decided[key]?.by == .site ? .handledElsewhere : .filledByThreshold
-                    guard decided[key] == nil else { continue }
+                    if let earlier = earlier(key, item, on: page) {
+                        marks[index] = earlier.by == .site ? .handledElsewhere : .filledByThreshold
+                        // The page was opened again and lost it: the same words go back.
+                        if let words = made[key]?.words, isLost(key, page.elements[index]) {
+                            try await site.focus(index)
+                            try await site.insert(words)
+                            changed = true
+                            put.append((key, item, index, true))
+                        }
+                        continue
+                    }
+                    marks[index] = .filledByThreshold
                     // The field's label as the page writes it, on Threshold's side (milestone 9,
                     // C3): what its value is decided against.
                     let label = page.elements[index].text
@@ -622,20 +718,32 @@ public final class OutlineHandlers {
                             throw Stop(description: "nothing decided a \(item.kind == .count ? "count" : "date or time") the agent can't fill")
                         }
                         marks[index] = .handledElsewhere
-                        decided[key] = Pick(index: 0, by: .site)
+                        decide(key, item, Pick(index: 0, by: .site), on: page)
                         log(item, by: .site, .draft)
                         continue
                     }
                     try await site.focus(index)
                     try await site.insert(words)
                     changed = true
-                    decided[key] = Pick(index: 0, by: by)
+                    decide(key, item, Pick(index: 0, by: by), words: words, on: page)
+                    put.append((key, item, index, false))
                     log(item, by: by, .draft)
                     continue
                 }
                 let pick: Pick
-                if let earlier = decided[key] {
+                if let earlier = earlier(key, item, on: page) {
                     pick = earlier
+                    // The page was opened again and lost it (milestone 9; the planner, 2026-12-23,
+                    // after thimble-and-skein-a2): the same option is chosen again before the
+                    // outline calls it chosen, whoever picked it.
+                    if item.options.indices.contains(pick.index) {
+                        let chosen = item.options[pick.index]
+                        if page.elements[chosen].kind == .option, isLost(key, page.elements[chosen]) {
+                            try await site.click(chosen)
+                            changed = true
+                            put.append((key, item, chosen, true))
+                        }
+                    }
                 } else if leftToAgent.contains(key) {
                     continue
                 } else {
@@ -650,7 +758,7 @@ public final class OutlineHandlers {
                     // site lists its items again, and no other.
                     let listing = deciders.listing?(choice)
                     if case .picked(let place)? = listing {
-                        decided[key] = Pick(index: place ?? -1, by: .person)
+                        decide(key, item, Pick(index: place ?? -1, by: .person), on: page)
                         log(item, by: .person, .draft)
                         for (at, index) in item.options.enumerated() { marks[index] = at == place ? .chosenByYou : .handledElsewhere }
                         for index in item.elements { marks[index] = .handledElsewhere }
@@ -706,7 +814,7 @@ public final class OutlineHandlers {
                         // Nothing decided it and nothing picked it: the site's option stays, or
                         // an optional control is left, with nothing clicked.
                         let kept = Pick(index: choice.preset ?? -1, by: .site)
-                        decided[key] = kept
+                        decide(key, item, kept, on: page)
                         log(item, by: .site, .draft)
                         for (place, index) in item.options.enumerated() { marks[index] = place == kept.index ? .chosenByThreshold : .handledElsewhere }
                         for index in item.elements { marks[index] = .handledElsewhere }
@@ -716,7 +824,7 @@ public final class OutlineHandlers {
                         throw Stop(description: "nothing picked a \(item.kind == .choice ? "choice" : item.kind == .count ? "count" : "time") the agent can't read")
                     }
                     pick = made
-                    decided[key] = made
+                    decide(key, item, made, on: page)
                     log(item, by: made.by, rule: made.rule, .draft)
                     // Chosen and checked: the check found it holds what the person decided.
                     if checked != nil || held, let value = choice.whens[made.index].flatMap(Stated.init) { checkedValues.insert(value) }
@@ -726,6 +834,7 @@ public final class OutlineHandlers {
                     if page.elements[chosen].kind == .option {
                         try await site.click(chosen)
                         changed = true
+                        put.append((key, item, chosen, false))
                     }
                 }
                 for (place, index) in item.options.enumerated() {
@@ -760,6 +869,7 @@ public final class OutlineHandlers {
                 throw Stop(description: "the page changed under a handler")
             }
             marked = again
+            for (key, item, element, back) in put { try confirm(key, item, element, back: back, on: again) }
         }
         for (index, mark) in marks where marked.elements.indices.contains(index) { marked.elements[index].handled = mark }
         return naming(marked)
@@ -778,7 +888,7 @@ public final class OutlineHandlers {
         }
         guard !goingOn else { return }
         var proven: [(key: String, item: Found)] = []
-        for (key, item) in lone where decided[key] == nil && !leftToAgent.contains(key) {
+        for (key, item) in lone where earlier(key, item, on: page) == nil && !leftToAgent.contains(key) {
             let index = item.options[0]
             let element = page.elements[index]
             guard let target = element.structure.target, !visited.contains(Self.path(target, on: page)) else { continue }
@@ -786,7 +896,7 @@ public final class OutlineHandlers {
             if case .one(0)? = try await deciders.offered?(choice) { proven.append((key, item)) } else { leftToAgent.insert(key) }
         }
         if proven.count == 1 {
-            decided[proven[0].key] = Pick(index: 0, by: .code, rule: .holds)
+            decide(proven[0].key, proven[0].item, Pick(index: 0, by: .code, rule: .holds), on: page)
             log(proven[0].item, by: .code, rule: .holds, .draft)
         } else {
             for (key, _) in proven { leftToAgent.insert(key) }
