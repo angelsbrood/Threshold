@@ -88,9 +88,11 @@ public struct PageStructure: Sendable, Equatable {
     /// Whether the page writes it as part of its own navigation or footer (a `nav` or `footer`, or
     /// their roles): the way around the site, never a choice of its content.
     public var landmark: Bool
+    /// Whether it's in the site's own banner or a part of the page written as a search.
+    public var apart: Bool
 
     public init(autocomplete: [String] = [], control: String = "", required: Bool = false, form: Int? = nil, group: Int? = nil, when: String? = nil,
-                target: String? = nil, legend: String? = nil, asks: Bool = false, posts: Bool = false, disabled: Bool = false, landmark: Bool = false) {
+                target: String? = nil, legend: String? = nil, asks: Bool = false, posts: Bool = false, disabled: Bool = false, landmark: Bool = false, apart: Bool = false) {
         self.autocomplete = autocomplete
         self.control = control
         self.required = required
@@ -103,6 +105,7 @@ public struct PageStructure: Sendable, Equatable {
         self.posts = posts
         self.disabled = disabled
         self.landmark = landmark
+        self.apart = apart
     }
 }
 

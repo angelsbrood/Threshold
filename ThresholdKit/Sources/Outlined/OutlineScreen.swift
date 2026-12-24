@@ -45,6 +45,8 @@ public final class OutlineScreen: Screen {
     public static let rowsPerScrollStep = 3
 
     private let site: any OutlineSite
+    /// The path the site was opened at, as a browser writes it.
+    private let openedAt: String?
     /// The handlers (C3), run on every page read before its outline is built; nil: none, as in
     /// P4's probes, whose stand-ins mark the page themselves.
     public var handlers: OutlineHandlers?
@@ -70,10 +72,12 @@ public final class OutlineScreen: Screen {
     private var picture: Data?
     private var nextID: UInt32 = 1
 
-    public init(site: some OutlineSite, list: WordList, origin: String, kindChips: Bool = true) {
+    /// `start`: the address the site was opened at, which tells the handlers a page the site showed in its place.
+    public init(site: some OutlineSite, list: WordList, origin: String, start: String? = nil, kindChips: Bool = true) {
         self.site = site
         self.list = list
         self.origin = origin
+        openedAt = start.flatMap { URL(string: $0)?.path(percentEncoded: true) }
         self.kindChips = kindChips
     }
 
@@ -304,7 +308,7 @@ public final class OutlineScreen: Screen {
         var page = try await site.read()
         guard page.origin == origin else { throw Stop(description: "a page off the site's origin") }
         // Stage 3: the handlers, on the real page, before it's outlined.
-        if let handlers { page = try await handlers.run(on: page, site: site, sent: sent(sending, navigated: navigated, to: page.path)) }
+        if let handlers { page = try await handlers.run(on: page, site: site, sent: sent(sending, navigated: navigated, to: page.path), opened: read == nil ? openedAt : nil) }
         let samePage = !navigated && page.path == read?.path
         if !samePage { pagesSeen += 1 }
         let built: OutlineBuilder.Built

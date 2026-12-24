@@ -118,6 +118,12 @@ struct PageReaderTests {
         #expect(read.map(\.structure.group) == [0, 0, 1, 1, 2, 2, 3, 3, 4, 4])
     }
 
+    @Test("A box in the site's banner, or in a part of the page written as a search, is told from the page's own", .timeLimit(.minutes(1)))
+    func apart() async throws {
+        let read = try await Self.read("<header><input></header><div role=banner><input></div><form role=search><input></form><search><input></search><main><header><input></header><input></main>")
+        #expect(read.map(\.structure.apart) == [true, true, true, true, false, false])
+    }
+
     @Test("Whether a box's form is certain to be posted, by the browser's own say, whichever button sends it", .timeLimit(.minutes(1)))
     func posts() async throws {
         let forms: [(form: String, posts: Bool)] = [

@@ -349,6 +349,11 @@ public final class OutlineHandlers {
     /// any other page, once it's signed in, isn't the sign-in's (milestone 9; review 5, finding 5).
     private var signedIn: Set<AutofillField> = []
     private var signInPaths: Set<String> = []
+    /// The page the site showed when it was opened, where that's another than the one it was opened
+    /// at: what a site that wants the person signed in before anything else does (milestone 9).
+    private var gate: String?
+    /// Whether the last sign-in put the name in a box the site doesn't mark.
+    private var namedUnmarked = false
     /// What's been decided, by page, kind and question (`keyed`), so a page read again isn't asked
     /// again: an option's index, or a field filled.
     private var decided: [String: Pick] = [:]
@@ -441,6 +446,32 @@ public final class OutlineHandlers {
         return structure.autocomplete.allSatisfy { ["on", "off"].contains($0) }
     }
 
+    /// The first of two steps where the site doesn't mark its box (the planner, 2026-12-23): the one
+    /// box on the page the site showed in place of the one it was opened at, before the run has
+    /// signed in, in a form certain to be posted. Only a box that would end the run: one the page
+    /// requires under a label the agent can't read. Nothing else is asked or offered there, but for a
+    /// link that stands alone, and the site must then ask for the password (`run`). A box of any other
+    /// page could be for anything, a search or a newsletter among them, so it's never the name's.
+    private func unmarkedName(on page: PageRead, _ fields: [Int]) -> Int? {
+        guard fields.count == 1, let only = fields.first, gate == page.path,
+              signedIn.isEmpty || (signedIn == [.username] && signInPaths.contains(page.path)) else { return nil }
+        let box = page.elements[only]
+        // A box for a number alone is a count's, not a name's.
+        guard isUnmarked(box), box.structure.control != "number", box.structure.required, !readable(box.text), !box.text.trimmingCharacters(in: .whitespaces).isEmpty,
+              box.structure.posts, !box.structure.landmark, !box.structure.apart, let form = box.structure.form else { return nil }
+        let offers = page.elements.contains { element in
+            !element.structure.landmark && (element.structure.group != nil || element.kind == .option || element.kind == .checkbox
+                || (element.kind == .button && element.structure.form != form))
+        }
+        return offers ? nil : only
+    }
+
+    /// Whether the box found again after an answer is the one that was asked about: marked as it was,
+    /// or, where the page doesn't mark it, under the same words.
+    private func isSame(_ box: PageElement, as asked: PageElement) -> Bool {
+        isUnmarked(box) == isUnmarked(asked) && (!isUnmarked(box) || box.text == asked.text)
+    }
+
     /// Which of the sign-in's values a sign-in field takes: its own token, or by its control.
     static func signInField(_ structure: PageStructure) -> AutofillField {
         switch field(structure) {
@@ -522,6 +553,7 @@ public final class OutlineHandlers {
                 return !taken.contains(index) && form != nil && Self.field(elements[index].structure) == .username && !fields.contains { $0 != index && elements[$0].structure.form == form }
             }
             if names.count == 1, signInPaths.contains(page.path) || signedIn.isEmpty { take(.signIn, names) }
+            if names.isEmpty, let name = unmarkedName(on: page, fields) { take(.signIn, [name]) }
             for index in fields where !taken.contains(index) && Self.field(elements[index].structure) == .oneTimeCode {
                 let form = elements[index].structure.form
                 if form != nil, fields.filter({ $0 != index && elements[$0].structure.form == form }).isEmpty { take(.signIn, [index]) }
@@ -881,13 +913,18 @@ public final class OutlineHandlers {
 
     /// Finds each handler's structure on the page, has it decided and applied on the real page,
     /// and returns the page read again with the handlers' marks, for the builder. `sent`: the form
-    /// the agent's last action sent, when it went on to another page.
+    /// the agent's last action sent, when it went on to another page. `opened`: the path the site was
+    /// opened at, on the first page it showed.
     ///
     /// One thing at a time (review 3, finding 2): after each click, each value typed and each answer
     /// from the phone the page is read again, what was decided is found there by its own words, and
     /// what's new is handled too. A page may change what it asks once it has an answer, or while the
     /// person is deciding.
-    public func run(on page: PageRead, site: any OutlineSite, sent: Sent? = nil) async throws -> PageRead {
+    public func run(on page: PageRead, site: any OutlineSite, sent: Sent? = nil, opened: String? = nil) async throws -> PageRead {
+        // A page under the one it was opened at is a step of the same thing, not one in its place.
+        if let opened, Self.trimmed(opened) != Self.trimmed(page.path), Self.trimmed(opened).isEmpty || !page.path.hasPrefix(Self.trimmed(opened) + "/") { gate = page.path }
+        // Once the run has been on another page, that one is a page like any other.
+        if page.path != gate { gate = nil }
         if let sent {
             for (key, known) in made where known.path == sent.path && known.form == sent.form && known.shown != nil { made[key]?.sent = true }
         }
@@ -917,7 +954,11 @@ public final class OutlineHandlers {
                 // Signed in, the site goes on to its next page: its handlers run there, and it's what
                 // the agent first sees. The same page back (a refused sign-in) isn't asked again.
                 _ = try await site.settle()
-                return try await run(on: try await site.read(), site: site)
+                let next = try await site.read()
+                // A name in a box the site doesn't mark was a sign-in's only if the site goes on to
+                // ask for the rest of it, or asks for the name again.
+                if namedUnmarked, try !find(next).contains(where: { $0.kind == .signIn }) { throw Stop(description: "the site asked for no password after the name") }
+                return try await run(on: next, site: site)
             }
         }
         throw Stop(description: "the page kept changing under the handlers")
@@ -952,14 +993,19 @@ public final class OutlineHandlers {
                 for (place, field) in asked.enumerated() {
                     guard let value = credential.values[field] else { throw Stop(description: "the sign-in released no \(field.rawValue)") }
                     // The page may have changed since, while the person was deciding or as the name
-                    // went in: the sign-in is found on it again, its form with it, before each value.
+                    // went in: the sign-in is found on it again, its form with it, before each value,
+                    // and in the box that was asked about.
                     let now = try await same(page, site)
-                    guard let its = Self.keyed(try find(now), on: now).first(where: { $0.key == key })?.item else { throw Stop(description: "the page changed under the sign-in") }
+                    guard let its = Self.keyed(try find(now), on: now).first(where: { $0.key == key })?.item,
+                          isSame(now.elements[its.elements[place]], as: page.elements[item.elements[place]]) else {
+                        throw Stop(description: "the page changed under the sign-in")
+                    }
                     try await site.focus(its.elements[place])
                     try await site.insert(value)
                 }
                 signedIn.formUnion(asked)
                 signInPaths.insert(page.path)
+                namedUnmarked = asked == [.username] && isUnmarked(page.elements[item.elements[0]])
                 // Threshold signs in itself, before the agent's first step (DESIGN-Outline 8.1):
                 // Return in the last field filled submits the form, and no agent is asked to.
                 try await site.press(.returnKey)

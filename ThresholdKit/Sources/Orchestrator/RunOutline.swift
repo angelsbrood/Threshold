@@ -125,7 +125,7 @@ public final class RunOutline {
         let lifted = try await room.liftLockdown(timeout: .seconds(10))
         let page = try await room.openOutlinePage(url: start)
         let site: any OutlineSite = if let onRead { ToldPage(page, onRead: onRead) } else { page }
-        let screen = OutlineScreen(site: site, list: list, origin: "http://\(host)", kindChips: options.kindChips)
+        let screen = OutlineScreen(site: site, list: list, origin: "http://\(host)", start: start, kindChips: options.kindChips)
         if let deciders { screen.handlers = OutlineHandlers(list: list, signInOrigin: signInOrigin, deciders: deciders) }
         let outline = RunOutline(options: options, list: list, screen: screen, page: page, host: host, policy: policy, canaries: canaries, lifted: lifted,
                                  opened: began.duration(to: .now))

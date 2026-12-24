@@ -353,7 +353,7 @@ public final class DevToolsOutlineSite: OutlineSite {
                     group: groupOf(e), when: whenOf(e), target: e.tagName === 'A' ? e.getAttribute('href') : null, legend: legendOf(e),
                     asks: !!form && (form.getAttribute('method') || '').toLowerCase() === 'get', ways: ways.get(form) || [],
                     disabled: input.matches(':disabled') || e.getAttribute('aria-disabled') === 'true',
-                    landmark: isLandmark(e)};
+                    landmark: isLandmark(e), apart: isBanner(e) || !!e.closest('search,[role=search]')};
           };
           const plain = runs();
           return this.map(e => {
@@ -464,7 +464,7 @@ public final class DevToolsOutlineSite: OutlineSite {
                              required: value["required"]?.bool ?? false, form: value["form"]?.int, group: value["group"]?.int, when: value["when"]?.string,
                              target: value["target"]?.string, legend: value["legend"]?.string, asks: value["asks"]?.bool ?? false,
                              posts: !ways.isEmpty && ways.allSatisfy { $0 == .post },
-                             disabled: value["disabled"]?.bool ?? false, landmark: value["landmark"]?.bool ?? false)
+                             disabled: value["disabled"]?.bool ?? false, landmark: value["landmark"]?.bool ?? false, apart: value["apart"]?.bool ?? false)
     }
 
     static func kindOf(_ described: JSONValue) -> PageElement {
