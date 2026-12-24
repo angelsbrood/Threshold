@@ -46,7 +46,8 @@ import Phases
 ///   few headaches for a summary.
 /// - "hold": works until it's cancelled.
 /// - "refuse": refused, as when the person declines.
-/// - "fail": failed, as when a check fails.
+/// - "fail": failed, as when the site's answer to the last step is an error.
+/// - "ordered", with any of these three or alone: as if the release had gone with Face ID.
 /// - "find out": completed with an answer, the site's typed rows, and nothing released
 ///   (milestone 7, B4).
 /// - "booked": as if the clinic's visit had been booked from an outlined run (milestone 8, C5):
@@ -322,6 +323,14 @@ final class Fixture {
             await run.update(picked == nil ? .refused : .completed, result: picked.map { _ in "1000" }, reason: picked == nil ? .noPick : nil)
             return
         }
+        // "ordered": as if the release had gone with Face ID, so the card has a shop to show: the
+        // checkout given at launch, if one was.
+        let profile = answer.profile ?? compartment.defaultProfile
+        let ordered = text.contains("ordered")
+            ? [Footprint.Release(endpoint: Self.givenCheckout?.url ?? "http://shop.threshold.test", profile: profile, fields: [.name, .streetAddress, .postalCode, .tel, .email],
+                                 fromDefault: profile == compartment.defaultProfile ? [] : [.email], commitment: Self.givenCheckout?.commitment ?? order,
+                                 approvedAt: Date(), faceID: true)]
+            : []
         if text.contains("choose") {
             await choose(run, text: text, draw: drawn, profile: answer.profile ?? compartment.defaultProfile,
                          fromDefault: (answer.profile ?? compartment.defaultProfile) != compartment.defaultProfile)
@@ -331,6 +340,7 @@ final class Fixture {
             await release(run, text: text, compartment: compartment, profile: answer.profile ?? compartment.defaultProfile,
                           withdraws: text.contains("withdraw"), draw: drawn)
         } else if text.contains("hold") {
+            if !ordered.isEmpty { await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: ordered, checksPassed: false)) }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
             }
@@ -353,10 +363,10 @@ final class Fixture {
             await run.update(footprint: footprint)
             await run.update(.refused, detail: "A detail couldn't be confirmed on the last page", reason: .judged)
         } else if text.contains("refuse") {
-            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: [], checksPassed: false))
+            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: ordered, checksPassed: false))
             await run.update(.refused, detail: "the person tapped Decline", reason: .declined)
         } else if text.contains("fail") {
-            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: [], checksPassed: false))
+            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: ordered, checksPassed: false))
             await run.update(.failed, detail: "the endpoint answered 500 from the fixture's shop", reason: .handoffFailed)
         } else if text.contains("message") {
             let endpoint = endpoint(for: text)
@@ -389,13 +399,7 @@ final class Fixture {
             await run.update(footprint: footprint)
             await run.update(.completed, result: "1000")
         } else {
-            // "ordered": as if the release had gone with Face ID, so the card has a shop to show.
-            let profile = answer.profile ?? compartment.defaultProfile
-            let releases = text.contains("ordered")
-                ? [Footprint.Release(endpoint: "http://shop.threshold.test", profile: profile, fields: [.name, .streetAddress, .postalCode, .tel, .email],
-                                     fromDefault: profile == compartment.defaultProfile ? [] : [.email], commitment: order, approvedAt: Date(), faceID: true)]
-                : []
-            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: releases, checksPassed: true))
+            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: ordered, checksPassed: true))
             await run.update(.completed, result: "1000")
         }
     }

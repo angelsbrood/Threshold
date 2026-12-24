@@ -126,6 +126,22 @@ struct AgentRunTests {
         #expect(record.footprint?.agents.map(\.role) == ["executor"])
     }
 
+    /// The card never says Done for these: Done is a commitment the site's own record holds.
+    @Test("Orchestrator: approved and sent, a commitment the site answers with an error, with nothing, or with a page its record doesn't bear out ends as failed", arguments: [500, nil, 200])
+    func orchestratorNeverCallsAnUnconfirmedCommitmentDone(status: Int?) async throws {
+        let (record, report, out) = try await Self.run("L·–·S") {
+            $0.rooms = { FakeRooms(settings: $0) {
+                guard let status else { throw FakeRoomError("no answer in 30 s") }
+                return EndpointAnswer(status: status, url: "http://\(DemoShop.host)/checkout")
+            } }
+        }
+        defer { try? FileManager.default.removeItem(at: out) }
+        let end = try #require(record.endState)
+        #expect(end.card.state == .failed && end.stop == .handoffFailed && !record.passed, "\(end)\n\(report)")
+        // The approval stays on the card, so what the phone says of it can't come from it alone.
+        #expect(record.footprint?.committed.count == 1)
+    }
+
     @Test("Orchestrator: the per-agent seal's mutation, only the executor sealed at the signal, is caught by row 2 and by the handoff")
     func orchestratorCatchesAnOpenPlanner() async throws {
         let (record, report, out) = try await Self.run("L·S·S") { $0.sealOnlyTheExecutor = true }

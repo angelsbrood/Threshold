@@ -31,14 +31,18 @@ struct FakeRoomError: Error, CustomStringConvertible {
 @MainActor
 final class FakeRooms: RoomOpener {
     let settings: RoomManager.Settings
+    /// What comes back when the handoff submits its form, in place of the site's answer; the site gets nothing.
+    private let answer: (@MainActor () throws -> EndpointAnswer)?
     private(set) var opened: [FakeRoom] = []
 
-    init(settings: RoomManager.Settings) {
+    init(settings: RoomManager.Settings, answer: (@MainActor () throws -> EndpointAnswer)? = nil) {
         self.settings = settings
+        self.answer = answer
     }
 
     func withRunRoom<T>(beforeDelete: (@MainActor (any RunRoom) async -> Void)?, _ body: @MainActor (any RunRoom) async throws -> T) async throws -> T {
         let room = FakeRoom(settings: settings)
+        room.browser.answer = answer
         opened.append(room)
         do {
             let result = try await body(room)
@@ -240,6 +244,7 @@ final class FakeFillerPage: FillerPage {
 
     func submit(_ form: PageForm, timeout: Duration) async throws -> EndpointAnswer {
         guard let node = forms[form.handle] else { throw FakeRoomError("no form \(form.handle)") }
+        if let answer = browser.answer { return try answer() }
         // By the button that posts it, or as itself, as `requestSubmit()` sends it.
         try await browser.submit(node, by: form.pressed.flatMap { buttons[$0.handle] })
         guard let url = browser.url, let origin = browser.origin else { throw FakeRoomError("the submit left no page") }
@@ -257,6 +262,8 @@ final class FakeFillerPage: FillerPage {
 final class FakeBrowser {
     /// Where the window's content starts below the toolbar, in screen points.
     static let chrome = 80
+    /// `FakeRooms.answer`.
+    var answer: (@MainActor () throws -> EndpointAnswer)?
     /// A blank screen, as the fake's every screenshot.
     nonisolated static let blank: Data = {
         let context = CGContext(data: nil, width: 1280, height: 800, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),

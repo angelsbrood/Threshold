@@ -427,6 +427,37 @@ final class TasksUITests: XCTestCase {
         XCTAssert(wait(for: card("running late", in: app), toSay: "Done at talk.threshold.test"))
     }
 
+    /// What the person approved and sent isn't done until the site's record says so: a task that then
+    /// stopped, failed (the site answered with an error, or with nothing) or was cancelled never says
+    /// Done, on its card or in its detail, and names no act as done.
+    func testATaskThatDidntCompleteIsNeverDone() {
+        let app = launch(.linked, fresh: true, extra: household, environment: checkout(at: "http://shop.threshold.test", site: "Harbor & Pine", action: "Place order"))
+        func ends(_ task: String, _ item: String, says words: String...) {
+            let card = card(item, in: app)
+            XCTAssert(wait(until: words.allSatisfy { card.label.contains($0) }), card.label)
+            XCTAssertFalse(card.label.contains("Done"), card.label)
+            card.tap()
+            XCTAssert(app.staticTexts["You sent your details with Face ID."].waitForExistence(timeout: 5), "the approval stays on the card")
+            XCTAssertFalse(app.descendants(matching: .any)["detail.worded.0"].exists, "with no words for what it came to")
+            XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Done'")).count, 0, "\(task): its detail says Done")
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        send("Buy a lamp, ordered, that will fail", in: app)
+        ends("failed", "lamp", says: "Didn't finish", "the last step on the site failed")
+        send("Buy a kettle, ordered, then refuse", in: app)
+        ends("stopped", "kettle", says: "Stopped")
+        send("Buy a rug, ordered, and hold there", in: app)
+        let held = card("rug", in: app)
+        XCTAssert(wait(for: held, toSay: "Working"))
+        held.swipeLeft()
+        XCTAssert(app.buttons["card.cancel"].waitForExistence(timeout: 3))
+        app.buttons["card.cancel"].tap()
+        let confirm = app.buttons.matching(identifier: "card.cancel.confirm").firstMatch
+        XCTAssert(confirm.waitForExistence(timeout: 3))
+        confirm.tap()
+        ends("cancelled", "rug", says: "Stopped", "You cancelled this task.")
+    }
+
     /// A sign-in's sheet says it's one, and to which address, which it doesn't repeat; never by the
     /// name a site gives itself, which the person can't check.
     func testASignInsTitleSaysSo() {
