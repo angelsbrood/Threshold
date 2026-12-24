@@ -331,9 +331,23 @@ public enum Grounding {
     public static func grounded(_ fact: WrittenFact, in text: String, label: String, today: Date, calendar: Calendar = Grounding.calendar) -> Bool {
         let values = [.oneOf, .noneOf].contains(fact.relation) ? fact.value.components(separatedBy: " | ") : [fact.value]
         return values.allSatisfy { value in
-            found(fact.type, value, in: text, label: label, today: today, calendar: calendar)
+            (found(fact.type, value, in: text, label: label, today: today, calendar: calendar) && !otherYear(fact, value, in: text, today: today, calendar: calendar))
                 || (fact.type == .clock && clock(value).map { partOfDay($0, fact.relation, in: folded(text)) } == true)
         }
+    }
+
+    /// Whether a day that's a limit or an exclusion is in another year than its words mean, no year
+    /// being written: they mean the next such day from today, today counting, or the last one where
+    /// that's nearer. "From 3 January", written as last January's, would let every day through. A day
+    /// that must be the site's own needs no such reading: in another year it meets nothing.
+    static func otherYear(_ fact: WrittenFact, _ value: String, in text: String, today: Date, calendar: Calendar) -> Bool {
+        guard fact.type == .date, [.atMost, .atLeast, .noneOf].contains(fact.relation), let parts = date(value), let day = calendar.date(from: parts),
+              let year = parts.year, !has("\(year)", in: folded(text)), !has(value, in: text) else { return false }
+        let start = calendar.startOfDay(for: today), named = DateComponents(month: parts.month, day: parts.day)
+        if day == start { return false }
+        guard let next = calendar.nextDate(after: start, matching: named, matchingPolicy: .strict),
+              let last = calendar.nextDate(after: start, matching: named, matchingPolicy: .strict, direction: .backward) else { return false }
+        return day != (start.timeIntervalSince(last) < next.timeIntervalSince(start) ? last : next) && day != next
     }
 
     /// A clock-time limit at the edge of a part of the day, found by that part's name in the
@@ -387,7 +401,9 @@ public enum Grounding {
                 haystack.range(of: #"(?<![\p{L}])"# + NSRegularExpression.escapedPattern(for: unit) + #"(?![\p{L}])"#, options: .regularExpression) != nil
             }
         case .money:
-            return value.split(separator: " ").first.flatMap { number(String($0)) }.map { amount($0, in: haystack) } ?? false
+            let parts = value.split(separator: " ").map(String.init)
+            guard parts.count == 2, let sum = number(parts[0]) else { return false }
+            return amount(sum, in: haystack) && !otherSign(sum, currency: parts[1], in: haystack)
         case .date:
             return date(value).map { day($0, in: haystack, today: today, calendar: calendar) } ?? false
         case .clock:
@@ -431,11 +447,36 @@ public enum Grounding {
 
     /// An amount as digits ("60", "60.00", "12.5", "12.50"), or a whole one in its words.
     static func amount(_ value: Decimal, in text: String) -> Bool {
-        let whole = NSDecimalNumber(decimal: value).doubleValue.rounded() == NSDecimalNumber(decimal: value).doubleValue
-        let forms = whole ? ["\(shown(value))", "\(shown(value)).00", "\(shown(value)).0"]
+        if forms(value).contains(where: { digits($0, in: text) }) { return true }
+        return isWhole(value) && Int(exactly: NSDecimalNumber(decimal: value)).map { integer($0, in: text) } == true
+    }
+
+    static func isWhole(_ value: Decimal) -> Bool {
+        NSDecimalNumber(decimal: value).doubleValue.rounded() == NSDecimalNumber(decimal: value).doubleValue
+    }
+
+    /// An amount's digits, as they may be written.
+    static func forms(_ value: Decimal) -> [String] {
+        isWhole(value) ? ["\(shown(value))", "\(shown(value)).00", "\(shown(value)).0"]
             : [shown(value), String(format: "%.2f", NSDecimalNumber(decimal: value).doubleValue)]
-        if forms.contains(where: { digits($0, in: text) }) { return true }
-        return whole && Int(exactly: NSDecimalNumber(decimal: value)).map { integer($0, in: text) } == true
+    }
+
+    /// Whether `text` writes the amount only beside another currency's sign: "£50" is no 50 US dollars.
+    /// The currency's own sign is its formatter's ("$" stands in "CA$" too); beside no sign, any will do.
+    static func otherSign(_ value: Decimal, currency: String, in text: String) -> Bool {
+        let format = NumberFormatter()
+        format.locale = Locale(identifier: "en_US")
+        format.numberStyle = .currency
+        format.currencyCode = currency
+        let own = format.currencySymbol ?? currency, locale = Locale(identifier: "en_US")
+        let signs = forms(value).flatMap { [$0, grouped($0, locale: locale)] }.flatMap { form -> [String] in
+            let pattern = #"(\p{Sc}?)\s?(?<![\p{N}.,:])"# + NSRegularExpression.escapedPattern(for: form) + #"(?![\p{N}]|[.,:][\p{N}])\s?(\p{Sc}?)"#
+            guard let expression = try? NSRegularExpression(pattern: pattern) else { return [] }
+            return expression.matches(in: text, range: NSRange(text.startIndex..., in: text)).map { match in
+                (1...2).compactMap { Range(match.range(at: $0), in: text).map { String(text[$0]) } }.joined()
+            }
+        }
+        return !signs.isEmpty && signs.allSatisfy { !$0.isEmpty && !own.contains($0) }
     }
 
     /// Digits standing alone, plain or in the locale's own groups ("1350", "1,350"): not inside a
@@ -557,7 +598,14 @@ public enum Grounding {
         format.calendar = calendar
         (format.locale, ordinal.locale) = (Locale(identifier: "en_US"), Locale(identifier: "en_US"))
         ordinal.numberStyle = .ordinal
-        if let nth = ordinal.string(from: NSNumber(value: day)), has(folded(nth), in: text) { return true }
-        return digits("\(day)", in: text) && [format.monthSymbols[month - 1], format.shortMonthSymbols[month - 1]].contains { has(folded($0), in: text) }
+        let own = [format.monthSymbols[month - 1], format.shortMonthSymbols[month - 1]].contains { has(folded($0), in: text) }
+        // "The 17th of January" is no 17 December; "the 17th" alone may be.
+        if let nth = ordinal.string(from: NSNumber(value: day)), has(folded(nth), in: text) {
+            return own || !(format.monthSymbols + format.shortMonthSymbols).contains { name in
+                let nth = NSRegularExpression.escapedPattern(for: folded(nth)), name = NSRegularExpression.escapedPattern(for: folded(name))
+                return text.range(of: #"(?<![\p{L}\p{N}])(\#(nth)(\s+\p{L}+)?\s+\#(name)|\#(name)\s+\#(nth))(?![\p{L}\p{N}])"#, options: .regularExpression) != nil
+            }
+        }
+        return own && digits("\(day)", in: text)
     }
 }

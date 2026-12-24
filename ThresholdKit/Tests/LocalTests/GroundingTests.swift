@@ -59,8 +59,8 @@ struct GroundingTests {
         #expect(Self.kept(Self.fact(.count, "2"), ask: "Get tickets for 12:30") == nil, "not a time's minutes, nor inside 12")
         #expect(Self.kept(Self.fact(.money, "60.00 USD", .atMost), ask: "Bid up to $60 on the desk") != nil)
         #expect(Self.kept(Self.fact(.money, "600.00 USD", .atMost), ask: "Bid up to $60 on the desk") == nil)
-        #expect(Self.kept(Self.fact(.money, "12.50 USD", .atMost), ask: "no more than £12.50") != nil)
-        #expect(Self.kept(Self.fact(.money, "12.00 USD", .atMost), ask: "no more than £12.50") == nil)
+        #expect(Self.kept(Self.fact(.money, "12.50 GBP", .atMost), ask: "no more than £12.50") != nil)
+        #expect(Self.kept(Self.fact(.money, "12.00 GBP", .atMost), ask: "no more than £12.50") == nil)
         #expect(Self.kept(Self.fact(.quantity, "2 kg"), ask: "a 2kg bag of flour") != nil)
         #expect(Self.kept(Self.fact(.quantity, "2 lb"), ask: "a 2kg bag of flour") == nil)
         #expect(Self.kept(Self.fact(.quantity, "3 months"), ask: "a three-month payment break") != nil, "one of a unit, or many")
@@ -147,6 +147,33 @@ struct GroundingTests {
         #expect(Self.kept(Self.fact(.date, "2026-12-17"), ask: "on 17 December") != nil)
         #expect(Self.kept(Self.fact(.date, "2026-12-17"), ask: "on the 17th") != nil)
         #expect(Self.kept(Self.fact(.date, "2026-12-17"), ask: "on 17 January") == nil)
+    }
+
+    @Test("An amount beside another currency's sign isn't found; beside its own, or none, it is")
+    func signs() {
+        for (value, ask) in [("50.00 GBP", "no more than £50"), ("50.00 USD", "no more than 50"), ("50.00 CAD", "under $50"), ("50.00 EUR", "50 € at most"), ("1350.00 GBP", "£1,350"),
+                             ("50.00 USD", "£50 for one, $50 for the other")] {
+            #expect(Self.kept(Self.fact(.money, value, .atMost), ask: ask) != nil, "\(value) in \(ask)")
+        }
+        for (value, ask) in [("50.00 USD", "no more than £50"), ("50.00 GBP", "under $50"), ("50.00 GBP", "50 € at most"), ("50.00 USD", "£50.00"), ("1350.00 USD", "£1,350")] {
+            #expect(Self.kept(Self.fact(.money, value, .atMost), ask: ask) == nil, "\(value) in \(ask)")
+        }
+    }
+
+    @Test("A limit's day with no year said is the next one so called, or the last where that's nearer; an ordinal beside another month isn't this one's")
+    func years() {
+        let ask = "any day from 3 January"
+        #expect(Self.kept(Self.fact(.date, "2027-01-03", .atLeast), ask: ask) != nil)
+        #expect(Self.kept(Self.fact(.date, "2026-01-03", .atLeast), ask: ask) == nil, "every day is after last January's")
+        #expect(Self.kept(Self.fact(.date, "2028-01-03", .atLeast), ask: ask) == nil)
+        #expect(Self.kept(Self.fact(.date, "2028-01-03", .atMost), ask: "by 3 January 2028") != nil, "a year said")
+        #expect(Self.kept(Self.fact(.date, "2026-11-20", .atLeast), ask: "anything since 20 November") != nil, "the last one, nearer")
+        #expect(Self.kept(Self.fact(.date, "2027-11-20", .atMost), ask: "by 20 November") != nil, "the next one, always")
+        #expect(Self.kept(Self.fact(.date, "2026-12-09", .atLeast), ask: "from 9 December") != nil, "today counts")
+        #expect(Self.kept(Self.fact(.date, "2026-01-03", .noneOf), ask: "not 3 January") == nil && Self.kept(Self.fact(.date, "2027-01-03", .noneOf), ask: "not 3 January") != nil)
+        #expect(Self.kept(Self.fact(.date, "2026-02-02"), ask: "the coat I bought on 2 February") != nil, "the day itself: in another year it meets nothing")
+        for (value, words) in [("2026-12-17", "the 17th of January"), ("2026-12-17", "January 17th")] { #expect(Self.kept(Self.fact(.date, value), ask: words) == nil, "\(words)") }
+        for words in ["the 17th", "the 17th of December", "after a trip in January, the 17th"] { #expect(Self.kept(Self.fact(.date, "2026-12-17"), ask: words) != nil, "\(words)") }
     }
 
     @Test("A window of whole days is found by its name from the task's day: this or next week, Monday to Sunday; this or next month; never a part of one")
