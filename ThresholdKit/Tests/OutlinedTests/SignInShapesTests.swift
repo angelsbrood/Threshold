@@ -15,13 +15,18 @@ struct SignInShapesTests {
     final class Steps: OutlineSite {
         var pages: [PageRead]
         var calls: [String] = []
+        /// What the page does as words go in.
+        var inserted: (Steps) -> Void = { _ in }
 
         init(_ pages: [PageRead]) { self.pages = pages }
         var page: PageRead { pages[0] }
         func read() async throws -> PageRead { page }
         func click(_ element: Int) async throws { calls.append("click \(element)") }
         func focus(_ element: Int) async throws { calls.append("focus \(element)") }
-        func insert(_ text: String) async throws { calls.append("insert \(text)") }
+        func insert(_ text: String) async throws {
+            calls.append("insert \(text)")
+            inserted(self)
+        }
         func press(_ key: OutlineKey) async throws {
             calls.append("press")
             if pages.count > 1 { pages.removeFirst() }
@@ -31,9 +36,10 @@ struct SignInShapesTests {
 
     final class Asked { var fields: [Set<AutofillField>] = [] }
 
-    static func handlers(_ asked: Asked = Asked()) throws -> Handlers {
+    static func handlers(_ asked: Asked = Asked(), meanwhile: @escaping @MainActor () -> Void = {}) throws -> Handlers {
         try Base.handlers(deciders: .init(credential: { _, fields in
             asked.fields.append(fields)
+            meanwhile()
             return Handlers.Credential([AutofillField.username: "name", .currentPassword: "pass", .oneTimeCode: "code"].filter { fields.contains($0.key) })
         }))
     }
@@ -114,5 +120,76 @@ struct SignInShapesTests {
         let handlers = try Self.handlers(), site = Steps([Self.name(), Self.password(), Self.home])
         _ = try await handlers.run(on: site.page, site: site)
         #expect(try !found(Self.name(path: "/invite"), handlers).contains(.signIn))
+    }
+
+    // MARK: - How its form is sent (milestone 9)
+
+    static let notPosted = Handlers.Stop(description: "a sign-in form that isn't certain to be posted")
+    static let code = Base.page([Base.field("Code", "text", autocomplete: ["one-time-code"])], path: "/code")
+    static let both = Base.page(Base.signInPage)
+
+    /// The page with its forms no longer certain to be posted.
+    static func unposted(_ page: PageRead) -> PageRead {
+        var page = page
+        for index in page.elements.indices { page.elements[index].structure.posts = false }
+        return page
+    }
+
+    @Test("A form that isn't certain to be posted takes no part of a sign-in: the run stops, with nothing asked and nothing typed")
+    func unpostedForm() async throws {
+        for page in [Self.both, Self.name(), Self.code] {
+            let asked = Asked(), site = Steps([Self.unposted(page), Self.home])
+            await #expect(throws: Self.notPosted) { try await Self.handlers(asked).run(on: site.page, site: site) }
+            #expect(asked.fields.isEmpty && site.calls.isEmpty)
+            // The control: posted, it's signed in to.
+            let posted = Steps([page, Self.home])
+            _ = try await Self.handlers(asked).run(on: posted.page, site: posted)
+            #expect(asked.fields.count == 1 && posted.calls.last == "press")
+        }
+    }
+
+    @Test("The second step's form is held to the same: the name went by the first, and the password is never asked for")
+    func secondStepNotPosted() async throws {
+        let asked = Asked(), site = Steps([Self.name(), Self.unposted(Self.password()), Self.home])
+        await #expect(throws: Self.notPosted) { try await Self.handlers(asked).run(on: site.page, site: site) }
+        #expect(asked.fields == [[.username]] && site.calls == ["focus 0", "insert name", "press"])
+    }
+
+    @Test("A password in no form stops the run: nothing says how it would be sent")
+    func noForm() async throws {
+        for elements in [[Base.field("Password", "password", form: nil)], [Base.field("Email", "email", autocomplete: ["username"], form: nil), Base.field("Password", "password", form: nil)]] {
+            let asked = Asked(), site = Steps([Base.page(elements), Self.home])
+            await #expect(throws: Handlers.Stop(description: "a password field in no form")) { try await Self.handlers(asked).run(on: site.page, site: site) }
+            #expect(asked.fields.isEmpty && site.calls.isEmpty)
+        }
+    }
+
+    @Test("A form that stops being posted while the person decides gets nothing, and one that does as the name goes in never gets the password")
+    func changedSince() async throws {
+        let asked = Asked(), site = Steps([Self.both, Self.home])
+        await #expect(throws: Self.notPosted) {
+            try await Self.handlers(asked) { site.pages[0] = Self.unposted(Self.both) }.run(on: Self.both, site: site)
+        }
+        #expect(asked.fields.count == 1 && site.calls.isEmpty)
+
+        let later = Steps([Self.both, Self.home])
+        later.inserted = { $0.pages[0] = Self.unposted(Self.both) }
+        await #expect(throws: Self.notPosted) { try await Self.handlers().run(on: later.page, site: later) }
+        #expect(later.calls == ["focus 1", "insert name"])
+
+        // Gone altogether, or on to another page: nothing's typed there.
+        for (now, stop) in [(Base.page([PageElement(kind: .heading(level: 1), text: "Book")]), "the page changed under the sign-in"), (Self.home, "the page changed under a handler")] {
+            let gone = Steps([Self.both, Self.home])
+            await #expect(throws: Handlers.Stop(description: stop)) { try await Self.handlers { gone.pages[0] = now }.run(on: Self.both, site: gone) }
+            #expect(gone.calls.isEmpty)
+        }
+    }
+
+    @Test("A page that only moved its boxes while the person decided is signed in to, each value in its own box")
+    func movedSince() async throws {
+        let site = Steps([Self.both, Self.home])
+        let moved = Base.page([PageElement(kind: .text, text: "Next")] + Base.signInPage)
+        _ = try await Self.handlers { site.pages[0] = moved }.run(on: Self.both, site: site)
+        #expect(site.calls == ["focus 2", "insert name", "focus 3", "insert pass", "press"])
     }
 }

@@ -6,8 +6,8 @@ import Outline
 /// outline is rebuilt, each one looks for its structure on the real page in Threshold's room. None
 /// is triggered by a model, and none by the page's words alone. They make the outline useful; its
 /// safety doesn't depend on them, but for failing closed: a required field the agent can't read
-/// that no handler fills, a password field anywhere but the sign-in's own page, or a decision
-/// declined, ends the run.
+/// that no handler fills, a password field anywhere but the sign-in's own page, a sign-in form that
+/// isn't certain to be posted, or a decision declined, ends the run.
 @MainActor
 public final class OutlineHandlers {
     public enum Kind: String, Sendable, Codable, CaseIterable {
@@ -486,8 +486,9 @@ public final class OutlineHandlers {
             let structure = elements[index].structure
             if structure.autocomplete.contains(AutofillField.newPassword.rawValue) { throw Stop(description: "a new-password field") }
             guard let signInOrigin, page.origin == signInOrigin else { throw Stop(description: "a password field off the sign-in's own page") }
+            guard structure.form != nil else { throw Stop(description: "a password field in no form") }
             let others = fields.filter { $0 != index && elements[$0].structure.form == structure.form }
-            guard structure.form != nil, others.count <= 1 else { throw Stop(description: "a password field beside other fields") }
+            guard others.count <= 1 else { throw Stop(description: "a password field beside other fields") }
             // The one box beside it is the name to sign in with, marked so or not marked at all;
             // or the name went on the page before, and the password is asked for alone.
             guard let other = others.first else {
@@ -512,6 +513,10 @@ public final class OutlineHandlers {
                 if form != nil, fields.filter({ $0 != index && elements[$0].structure.form == form }).isEmpty { take(.signIn, [index]) }
             }
         }
+        // Whichever step it is, what's typed goes with its form, so the form must be certain to be
+        // posted (milestone 9): sent by GET, a password would be in the page's address. By every
+        // button, since a site that doesn't let the person in leaves it in the box.
+        if found.contains(where: { !elements[$0.elements[0]].structure.posts }) { throw Stop(description: "a sign-in form that isn't certain to be posted") }
 
         // Words the site needs from the person, an attachment and their details: decided in the
         // handoff, after the release's Face ID. The site's own box of words is left to the agent
@@ -910,9 +915,13 @@ public final class OutlineHandlers {
                 guard decided[key] == nil else { continue }
                 let asked = item.elements.map { Self.signInField(page.elements[$0].structure) }
                 guard let credential = try await deciders.credential?(page.origin, Set(asked)) else { throw Stop(description: "the sign-in was declined") }
-                for (index, field) in zip(item.elements, asked) {
+                for (place, field) in asked.enumerated() {
                     guard let value = credential.values[field] else { throw Stop(description: "the sign-in released no \(field.rawValue)") }
-                    try await site.focus(index)
+                    // The page may have changed since, while the person was deciding or as the name
+                    // went in: the sign-in is found on it again, its form with it, before each value.
+                    let now = try await same(page, site)
+                    guard let its = Self.keyed(try find(now), on: now).first(where: { $0.key == key })?.item else { throw Stop(description: "the page changed under the sign-in") }
+                    try await site.focus(its.elements[place])
                     try await site.insert(value)
                 }
                 signedIn.formUnion(asked)

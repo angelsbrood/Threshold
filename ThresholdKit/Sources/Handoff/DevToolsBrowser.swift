@@ -96,11 +96,11 @@ final class DevToolsFormPage: FillerPage {
 
     /// How a form is sent: its own method, and each submit button's.
     private func sending(_ form: String) async throws -> (FormMethod, [SubmitButton]) {
-        let buttons = try await call(form, Self.buttonsOfForm, byValue: false)
+        let buttons = try await call(form, FormMethod.buttonsOfForm, byValue: false)
         guard let list = buttons["objectId"]?.string else { throw FillerPageError(description: "a form's buttons came back without a handle") }
         let handles = try await items(of: list)
-        let method = try await call(form, Self.methodOfForm)["value"]?.string
-        let own = try await call(list, Self.methodsOfButtons)["value"]?.array ?? []
+        let method = try await call(form, FormMethod.ofForm)["value"]?.string
+        let own = try await call(list, FormMethod.ofButtons)["value"]?.array ?? []
         guard own.count == handles.count else { throw FillerPageError(description: "a form's buttons changed while they were read") }
         // A button with no `formmethod` sends the form by the form's own method.
         return (FormMethod(stated: method), zip(handles, own).map { SubmitButton(handle: $0, method: FormMethod(stated: $1.string ?? method)) })
@@ -183,28 +183,6 @@ final class DevToolsFormPage: FillerPage {
         function() {
           return [...this.elements].filter(e => e instanceof HTMLInputElement || e instanceof HTMLSelectElement || e instanceof HTMLTextAreaElement);
         }
-        """
-
-    /// The form's submit buttons, wherever they are on the page. `elements` leaves out an image.
-    private static let buttonsOfForm = """
-        function() {
-          return [...this.getRootNode().querySelectorAll('button, input')].filter(e => e.form === this && (e.type === 'submit' || e.type === 'image'));
-        }
-        """
-
-    /// The method the browser would send the form by, or null for one the page doesn't state: the
-    /// browser says GET for that too. Read by the prototype's getter, since a control named
-    /// "method" hides the form's own.
-    private static let methodOfForm = """
-        function() {
-          const method = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'method').get.call(this);
-          return method === 'get' && (this.getAttribute('method') ?? '').toLowerCase() !== 'get' ? null : method;
-        }
-        """
-
-    /// Each button's own method, which overrides its form's, or null when it has none.
-    private static let methodsOfButtons = """
-        function() { return this.map(e => e.formMethod || null); }
         """
 
     /// Each control, with where the page shows it (the field check's rule A, probe 5): one

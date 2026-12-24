@@ -18,8 +18,9 @@ struct OutlineHandlersTests {
         OutlineHandlers(list: try list(), signInOrigin: signIn, deciders: deciders)
     }
 
-    static func field(_ text: String, _ control: String, autocomplete: [String] = [], form: Int? = 0, required: Bool = false, kind: OutlineFieldKind = .text) -> PageElement {
-        PageElement(kind: .field(kind), text: text, value: .text(""), structure: PageStructure(autocomplete: autocomplete, control: control, required: required, form: form))
+    static func field(_ text: String, _ control: String, autocomplete: [String] = [], form: Int? = 0, posts: Bool = true, required: Bool = false, kind: OutlineFieldKind = .text) -> PageElement {
+        PageElement(kind: .field(kind), text: text, value: .text(""),
+                    structure: PageStructure(autocomplete: autocomplete, control: control, required: required, form: form, posts: form != nil && posts))
     }
 
     static var signInPage: [PageElement] {

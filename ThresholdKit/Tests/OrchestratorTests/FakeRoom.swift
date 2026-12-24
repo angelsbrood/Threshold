@@ -178,13 +178,12 @@ final class FakeFillerPage: FillerPage {
             let handle = "form-\(index)"
             forms[handle] = form
             let listed = browser.controls(of: form).filter { $0.name != "button" && !["submit", "button", "reset", "image"].contains(FakeBrowser.type(of: $0)) }
-            let method = FormMethod(stated: form.attributes["method"])
-            let submits = browser.controls(of: form).filter(FakeBrowser.isSubmit).enumerated().map { number, node in
+            let submits = browser.submits(form).enumerated().map { number, button in
                 let id = "\(handle)-button-\(number)"
-                buttons[id] = node
-                return SubmitButton(handle: id, method: node.attributes["formmethod"].map { FormMethod(stated: $0) } ?? method)
+                buttons[id] = button.node
+                return SubmitButton(handle: id, method: button.method)
             }
-            return PageForm(handle: handle, method: method, buttons: submits, controls: listed.enumerated().map { number, node in
+            return PageForm(handle: handle, method: FormMethod(stated: form.attributes["method"]), buttons: submits, controls: listed.enumerated().map { number, node in
                 let id = "\(handle)-control-\(number)"
                 controls[id] = node
                 return Self.control(node, id: id)
@@ -400,6 +399,11 @@ final class FakeBrowser {
 
     func defaultButton(_ form: Node) -> Node? {
         controls(of: form).first(where: Self.isSubmit)
+    }
+
+    /// The form's submit buttons, and what each sends it by: its own method, or the form's.
+    func submits(_ form: Node) -> [(node: Node, method: FormMethod)] {
+        controls(of: form).filter(Self.isSubmit).map { ($0, FormMethod(stated: $0.attributes["formmethod"] ?? form.attributes["method"])) }
     }
 
     static func isSubmit(_ node: Node) -> Bool {

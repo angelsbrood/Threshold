@@ -295,6 +295,12 @@ public final class DevToolsOutlineSite: OutlineSite {
           const isPicked = (e, state) => e.getAttribute('aria-' + state) === 'true';
           // The handlers' structure (C3): the control, its form, its choice, the date or time it states.
           const forms = Array.from(document.forms);
+          // Every way each can be sent: by a button, or as itself when it has none.
+          const methodOf = \(FormMethod.ofForm), buttonsOf = \(FormMethod.buttonsOfForm), methodsOf = \(FormMethod.ofButtons);
+          const ways = new Map(forms.map(form => {
+            const method = methodOf.call(form), buttons = buttonsOf.call(form);
+            return [form, buttons.length ? methodsOf.call(buttons).map(own => own || method) : [method]];
+          }));
           const groups = new Map();
           const inputOf = e => e.matches('label.choice') ? e.querySelector('input') : e;
           const groupOf = e => {
@@ -339,7 +345,7 @@ public final class DevToolsOutlineSite: OutlineSite {
             return {autocomplete: (input.getAttribute('autocomplete') || '').toLowerCase().split(/\\s+/).filter(t => t),
                     control: controlOf(e), required: !!input.required || !!e.closest('[role=radiogroup][aria-required=true],[role=listbox][aria-required=true]'), form: form ? forms.indexOf(form) : null,
                     group: groupOf(e), when: whenOf(e), target: e.tagName === 'A' ? e.getAttribute('href') : null, legend: legendOf(e),
-                    asks: !!form && (form.getAttribute('method') || '').toLowerCase() === 'get',
+                    asks: !!form && (form.getAttribute('method') || '').toLowerCase() === 'get', ways: ways.get(form) || [],
                     disabled: input.matches(':disabled') || e.getAttribute('aria-disabled') === 'true',
                     landmark: isLandmark(e)};
           };
@@ -431,9 +437,11 @@ public final class DevToolsOutlineSite: OutlineSite {
 
     static func structure(_ value: JSONValue?) -> PageStructure {
         guard let value else { return PageStructure() }
+        let ways = value["ways"]?.array?.map { FormMethod(stated: $0.string) } ?? []
         return PageStructure(autocomplete: value["autocomplete"]?.array?.compactMap(\.string) ?? [], control: value["control"]?.string ?? "",
                              required: value["required"]?.bool ?? false, form: value["form"]?.int, group: value["group"]?.int, when: value["when"]?.string,
                              target: value["target"]?.string, legend: value["legend"]?.string, asks: value["asks"]?.bool ?? false,
+                             posts: !ways.isEmpty && ways.allSatisfy { $0 == .post },
                              disabled: value["disabled"]?.bool ?? false, landmark: value["landmark"]?.bool ?? false)
     }
 

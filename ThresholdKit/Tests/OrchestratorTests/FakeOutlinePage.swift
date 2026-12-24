@@ -94,11 +94,16 @@ final class FakeOutlinePage: OutlinePage {
         let elements = nodes.map { node -> PageElement in
             let input = Self.input(of: node), type = FakeBrowser.type(of: input), form = browser.form(of: input)
             let control = node.name == "select" ? "select" : node.name == "textarea" ? "textarea" : node.name == "input" ? type : Self.isChoice(node) ? "radio" : ""
+            let ways: [FormMethod] = form.map { form in
+                let buttons = browser.submits(form)
+                return buttons.isEmpty ? [FormMethod(stated: form.attributes["method"])] : buttons.map(\.method)
+            } ?? []
             let legend: String? = if type == "radio" { input.ancestor("fieldset")?.descendants.first { $0.name == "legend" }.map { Self.squeezed($0.textContent) } }
                 else { node.ancestor("select").map(label) }
             let structure = PageStructure(autocomplete: (input.attributes["autocomplete"] ?? "").lowercased().split(separator: " ").map(String.init), control: control,
                                           required: input.attributes["required"] != nil, form: form.flatMap { form in forms.firstIndex { $0 === form } },
-                                          group: group(node), when: Self.isPlain(node) ? nil : when(node), target: node.name == "a" ? node.attributes["href"] : nil, legend: legend)
+                                          group: group(node), when: Self.isPlain(node) ? nil : when(node), target: node.name == "a" ? node.attributes["href"] : nil, legend: legend,
+                                          posts: !ways.isEmpty && ways.allSatisfy { $0 == .post })
             let text = Self.squeezed(node.textContent)
             func made(_ kind: OutlineKind, _ text: String, hint: OutlineFieldHint? = nil, _ value: PageElement.Value = .none, depth: UInt8 = 0) -> PageElement {
                 PageElement(kind: kind, text: text, hint: hint, value: value, depth: depth, focused: input === focused, structure: structure)

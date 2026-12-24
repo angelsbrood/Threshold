@@ -1,3 +1,4 @@
+import CleanRoom
 import Fields
 import Foundation
 
@@ -52,29 +53,6 @@ public protocol FillerPage: AnyObject {
 extension FillerPage {
     public func put(_ content: ReleasedContent, into control: FormControl) async throws {
         throw FillerPageError(description: "this page takes no content of the person's own")
-    }
-}
-
-/// How the browser would send a form.
-public enum FormMethod: Sendable, Equatable {
-    /// As a request that can change something: what a commitment is sent by.
-    case post
-    /// As a query, which asks for a page and commits to nothing: a search box's.
-    case get
-    /// Not at all: it closes its dialog.
-    case dialog
-    /// By GET, since nothing else is written. But a script in the page may send it itself, as
-    /// many do, and the page doesn't say whether one does.
-    case unstated
-
-    /// The method a page states, or none: nil, or a word the standard doesn't know.
-    public init(stated: String?) {
-        switch stated?.asciiLowercased {
-        case "post": self = .post
-        case "get": self = .get
-        case "dialog": self = .dialog
-        default: self = .unstated
-        }
     }
 }
 

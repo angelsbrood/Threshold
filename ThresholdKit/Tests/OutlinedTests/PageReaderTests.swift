@@ -117,4 +117,31 @@ struct PageReaderTests {
         #expect(read.map(\.structure.landmark) == [true, true, true, true, false, false, false, false, true, true])
         #expect(read.map(\.structure.group) == [0, 0, 1, 1, 2, 2, 3, 3, 4, 4])
     }
+
+    @Test("Whether a box's form is certain to be posted, by the browser's own say, whichever button sends it", .timeLimit(.minutes(1)))
+    func posts() async throws {
+        let forms: [(form: String, posts: Bool)] = [
+            ("<form method=post><input><button>Go</button></form>", true),
+            ("<form method=POST><input></form>", true),
+            ("<form><input><button>Go</button></form>", false),
+            ("<form method=get><input><button>Go</button></form>", false),
+            ("<form method=put><input><button>Go</button></form>", false),
+            ("<dialog open><form method=dialog><input><button>Go</button></form></dialog>", false),
+            // A button's own method is what it sends by.
+            ("<form><input><button formmethod=post>Go</button></form>", true),
+            ("<form method=post><input><button formmethod=get>Go</button></form>", false),
+            ("<form method=post><input><button>Go</button><button formmethod=get>Back</button></form>", false),
+            ("<form method=post><input><button type=button formmethod=get>Show</button><input type=submit></form>", true),
+            ("<form method=post><input><input type=image formmethod=get alt=Go></form>", false),
+            // A control's name hides the form's own properties, and a button may stand outside its form.
+            ("<form method=post><input name=method><button>Go</button></form>", true),
+            ("<form method=post id=out><input></form><button form=out formmethod=get>Go</button>", false),
+            ("<form method=post id=in></form><input form=in>", true),
+            ("<input>", false),
+        ]
+        for (form, posts) in forms {
+            let boxes = try await Self.read(form).filter { if case .field = $0.kind { true } else { false } }
+            #expect(boxes.first?.structure.posts == posts, "\(form)")
+        }
+    }
 }
