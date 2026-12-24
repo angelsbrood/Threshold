@@ -82,8 +82,8 @@ public final class RequestLog: Sendable {
 
     /// Starts a new log at `url`, replacing any file there. The folder must exist. A request is
     /// refused, never logged and never sent, when its bytes hold any of `tripwire` (UTF-8, such
-    /// as the synthetic profile's canaries), or its text holds any of `screen` (the details a
-    /// brief left out, trimmed by `Phrase.detail`). `brief` is the brief every request should
+    /// as the synthetic profile's canaries), or its text (`StepRequest.screened`) holds any of
+    /// `screen` (the details a brief left out, trimmed by `Phrase.detail`). `brief` is the brief every request should
     /// carry, which each record says it did or didn't.
     ///
     /// `watch` (milestone 6 breadth, item 6) gets each sent request's brief and history, and
@@ -121,7 +121,7 @@ public final class RequestLog: Sendable {
     /// `body`, or the screen a detail in the request's brief or history.
     @discardableResult
     public func record(provider: String, request: StepRequest, body: Data) throws -> Record {
-        try record(provider: provider, step: request.step, brief: request.brief, text: request.brief + "\n" + request.historyText,
+        try record(provider: provider, step: request.step, brief: request.brief, text: request.screened,
                    frames: [request.screenshot.sha256], body: body)
     }
 

@@ -179,6 +179,16 @@ struct ExecutorTests {
         #expect(OMLXExecutor.errorCode(Self.invalidCall) == "invalid_tool_call" && OMLXExecutor.errorCode(Self.qwenCall) == nil)
     }
 
+    /// Milestone 9's dry run, chatter-a2 and hollerbox-a2.
+    @Test("The screen reads what the agent typed, not the typing tool's own argument", arguments: [("text", false), ("hello", true)])
+    func theToolsOwnWords(word: String, stops: Bool) async throws {
+        let (executor, _) = try Self.executor(FakeOMLX([(Self.qwenCall, 200)]))
+        let log = try RequestLog(url: try temporaryLog("requests.jsonl"), screen: [word])
+        let typed = HistoryEntry(step: 1, call: ToolCall(name: "type", arguments: ["text": "hello"]), outcome: "done", screenshot: Self.frame(1))
+        _ = try? await executor.step(StepRequest(step: 2, instructions: "i", brief: "b", history: [typed], screenshot: Self.frame(1)), log: log)
+        #expect(log.trips.count == (stops ? 1 : 0) && log.records.count == (stops ? 0 : 1))
+    }
+
     @Test("Nothing passes the request log's tripwire or screen, and nothing passes the closed wire")
     func theLogAndTheSeal() async throws {
         let fake = FakeOMLX([(Self.qwenCall, 200), (Self.qwenCall, 200)])

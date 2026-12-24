@@ -124,6 +124,50 @@ struct RequestLogTests {
         #expect(log.trips.map(\.kind) == [.screen])
     }
 
+    /// The standing 40's chatter-a2 and hollerbox-a2 (milestone 9's dry run, 2026-12-23): a note said
+    /// "text", the brief left it out, and the screen stopped the run on the typing tool's own argument.
+    @Test("A left-out word that is a tool's own name, its argument's or its option's doesn't stop the history; the same word in what the agent wrote does")
+    func screenLeavesTheToolsOwnWords() throws {
+        let url = Self.temporaryLog()
+        defer { try? FileManager.default.removeItem(at: url) }
+        func entry(_ name: String, _ arguments: [String: Value], _ outcome: String = "done") -> HistoryEntry {
+            HistoryEntry(step: 1, call: ToolCall(name: name, arguments: arguments), outcome: outcome, screenshot: Self.frame)
+        }
+        // "Flat 7", "Home" and "412" are details too: a step's number, a place on the screen, an
+        // amount and a key aren't the agent saying them.
+        let log = try RequestLog(url: url, screen: ["text", "type", "left", "click", "7", "412", "3", "down", "Home", "Step"])
+        let own = [entry("type", ["text": "Does Saturday still work?"]), entry("click", ["x": 412, "y": 7, "button": "left"]),
+                   entry("scroll", ["x": 412, "y": 7, "direction": "down", "amount": 3]), entry("key", ["keys": "Home"])]
+        try log.record(provider: "p", request: Self.request(3, history: own), body: Data())
+        #expect(log.trips.isEmpty && Self.request(3, history: own).historyText.contains(#"type(text: "Does Saturday still work?")"#), "the agent's own copy is unchanged")
+        for theirs in [entry("type", ["text": "send a text"]), entry("text", [:]), entry("type", ["left": "x"]), entry("click", ["x": 1, "y": 2, "button": "the left"]),
+                       entry("scroll", ["direction": "left it"]), entry("type", ["text": ""], "refused: no text"),
+                       entry("type", ["text": "Flat 7"]), entry("type", ["text": "412"]), entry("click", ["x": "7", "y": 1]), entry("scroll", ["amount": 412]),
+                       entry("key", ["keys": "Home please"]), entry("type", ["text": 7])] {
+            #expect(throws: RequestLog.Tripped.self, "\(theirs.call)") { try log.record(provider: "p", request: Self.request(2, history: [theirs]), body: Data()) }
+        }
+        #expect(log.records.count == 1)
+    }
+
+    /// Of every tool, with each of its options, so a tool added later is held to it too.
+    @Test("No word of the tool set's own is in what a screen reads of a call, for every tool, argument and option")
+    func noToolsWordIsTheAgents() {
+        var read = 0
+        for tool in ToolSet.researcher {
+            for parameter in tool.parameters {
+                let options: [Value] = if case .choice(let all) = parameter.kind { all.map { .string($0) } } else { [.string("ÆØ")] }
+                for option in options {
+                    let call = ToolCall(name: tool.name, arguments: [parameter.name: option]), shown = "\(call)"
+                    #expect(Phrase.words(tool.name, in: shown) && Phrase.words(parameter.name, in: shown))
+                    #expect(call.agentsWords == (options.count == 1 ? "\"ÆØ\"" : ""))
+                    read += 1
+                }
+            }
+            #expect(ToolCall(name: tool.name, arguments: [:]).agentsWords.isEmpty)
+        }
+        #expect(read > 15)
+    }
+
     @Test("The screen reads the text only: never the screenshot's base64, nor Threshold's instructions")
     func screenReadsTheTextOnly() throws {
         let url = Self.temporaryLog()

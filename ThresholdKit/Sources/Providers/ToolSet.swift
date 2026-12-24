@@ -302,6 +302,23 @@ public struct ToolCall: Sendable, Equatable, CustomStringConvertible {
     public var description: String {
         "\(name)(" + arguments.keys.sorted().map { "\($0): \(ToolParameter.show(arguments[$0]!))" }.joined(separator: ", ") + ")"
     }
+
+    /// The call as a screen reads it: the words the agent itself put in it. The tool's name and its
+    /// arguments' names are Threshold's, there whatever the agent does, so a left-out "text" isn't
+    /// in `type(text: "hello")`; a place on the screen, an amount, a key or one of an argument's own
+    /// options is a move and says nothing, so a left-out "7" isn't in `click(x: 7, y: 300)`. A tool or
+    /// an argument Threshold doesn't have, and a value its argument doesn't take, are the agent's
+    /// words, and read.
+    public var agentsWords: String {
+        let tool = ToolSet.researcher.first { $0.name == name }
+        let said = arguments.keys.sorted().compactMap { key -> String? in
+            let value = arguments[key]!, shown = ToolParameter.show(value)
+            guard let parameter = tool?.parameters.first(where: { $0.name == key }) else { return "\(key): \(shown)" }
+            if case .text = parameter.kind { return shown }
+            return (try? parameter.check(value, in: name)) == nil ? shown : nil
+        }
+        return ((tool == nil ? [name] : []) + said).joined(separator: ", ")
+    }
 }
 
 /// What a tool call asks of the room, or of Threshold.

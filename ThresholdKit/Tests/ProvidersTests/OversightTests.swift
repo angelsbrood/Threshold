@@ -54,6 +54,10 @@ struct OversightTests {
         let leaky = OversightRequest(point: .modelEnded, step: 4, brief: "Buy socks.", given: "", report: "1. type(\"Robin Ashby\")", frame: frame)
         await #expect(throws: RequestLog.Tripped.self) { try await overseer.oversee(leaky, log: log, step: 4) }
         #expect(log.records.count == 2)
+        // The overseer reads the executor's steps whole; a screen, only the executor's own words in them.
+        let typed = HistoryEntry(step: 1, call: ToolCall(name: "type", arguments: ["text": "hello"]), outcome: "done", screenshot: frame)
+        let own = OversightRequest(point: .checkpoint, step: 5, brief: "b", given: "", history: [typed], frame: frame)
+        #expect(own.report == "Step 1: type(text: \"hello\") → done" && own.screenedReport == "\"hello\" → done" && own.text == "b\n\"hello\" → done")
     }
 
     @MainActor

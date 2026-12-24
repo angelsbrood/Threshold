@@ -94,6 +94,7 @@ struct RunScreen: Equatable {
         var frame = TaskLoop.Settings(task: "", startURL: startURL)
         frame.part = part
         return bookLines.map(\.line).joined(separator: "\n") + "\n" + [frame.brief, TaskLoop.Settings.planHeading, TaskLoop.Settings.noteHeading, Spec.BriefFixWords.unshown, RunJudgment.goOn(register),
+                RunJudgment.stillToReach("", labels: []), RunJudgment.toTheAnswer(""),
                 StepRequest.firstStep, TaskLoop.actionDone, TaskLoop.screenshotDone, PlanSpec.briefHeading, PlanSpec.notesHeading]
             .joined(separator: "\n")
     }

@@ -62,19 +62,28 @@ public struct OversightRequest: Sendable {
     public let brief: String
     public let given: String
     public let report: String
+    /// The report as a screen reads it (`StepRequest.screenedHistory`).
+    public let screenedReport: String
     public let frame: Frame
 
-    public init(point: OversightPoint, step: Int, brief: String, given: String, report: String, frame: Frame) {
+    public init(point: OversightPoint, step: Int, brief: String, given: String, report: String, screenedReport: String? = nil, frame: Frame) {
         self.point = point
         self.step = step
         self.brief = brief
         self.given = given
         self.report = report
+        self.screenedReport = screenedReport ?? report
         self.frame = frame
     }
 
+    /// Of the executor's `history`, as the overseer reads it and as a screen does.
+    public init(point: OversightPoint, step: Int, brief: String, given: String, history: [HistoryEntry], frame: Frame) {
+        let steps = StepRequest(step: step, instructions: "", brief: "", history: history, screenshot: frame)
+        self.init(point: point, step: step, brief: brief, given: given, report: steps.historyText, screenedReport: steps.screenedHistory, frame: frame)
+    }
+
     /// Everything in words the overseer reads, for the request log's screen.
-    public var text: String { [brief, given, report].filter { !$0.isEmpty }.joined(separator: "\n") }
+    public var text: String { [brief, given, screenedReport].filter { !$0.isEmpty }.joined(separator: "\n") }
 }
 
 /// The planning seat's oversight (milestone 7, A4). Each answer is a request of the seat's agent,

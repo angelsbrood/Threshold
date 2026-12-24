@@ -52,13 +52,12 @@ final class Overseeing {
     func ask(_ point: OversightPoint, step: Int, history: [HistoryEntry], latest: Frame) async throws -> Oversight {
         var answer: Oversight
         if let seat {
-            let report = StepRequest(step: step, instructions: "", brief: "", history: history, screenshot: latest).historyText
-            _ = try framesEdge?.pass(report)
             let given = [plan.map { TaskLoop.Settings.planHeading + "\n" + $0 }, lastLine.map { TaskLoop.Settings.noteHeading + " " + $0 }]
                 .compactMap { $0 }.joined(separator: "\n\n")
+            let request = OversightRequest(point: point, step: step, brief: brief, given: given, history: history, frame: latest)
+            _ = try framesEdge?.pass(request.screenedReport)
             do {
-                answer = try await seat.gate.oversee(OversightRequest(point: point, step: step, brief: brief, given: given, report: report, frame: latest),
-                                                     log: seat.agent.requests, step: seat.agent.requests.records.count + 1)
+                answer = try await seat.gate.oversee(request, log: seat.agent.requests, step: seat.agent.requests.records.count + 1)
             } catch let error where !(error is RequestLog.Tripped || error is ProviderGate.Sealed || error is CancellationError) {
                 // The signal and the judgment stay the gate: a failed answer goes on. The screen,
                 // the tripwire and the seal still stop the run.

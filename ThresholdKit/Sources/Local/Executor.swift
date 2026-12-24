@@ -137,7 +137,7 @@ public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
         var retry = false
         while true {
             let body = try Self.body(messages: messages, settings: settings)
-            try log.record(provider: name, step: request.step, brief: request.brief, text: request.brief + "\n" + request.historyText,
+            try log.record(provider: name, step: request.step, brief: request.brief, text: request.screened,
                            frames: carried.map(\.sha256), body: body, retry: retry)
             let before = wire.records.count
             let (data, status) = try await send(body, within: settings.timeout - started.duration(to: .now))

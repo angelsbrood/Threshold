@@ -190,12 +190,14 @@ struct RunScreenTests {
         let report = StepRequest(step: 3, instructions: "", brief: "", history: history, screenshot: Self.frame).historyText
         let texts = [
             settings.brief, RunJudgment.sharper(settings.brief + "\n\n" + Spec.BriefFixWords.unshown, register: .general),
+            RunJudgment.stillToReach(settings.brief, labels: []), RunJudgment.toTheAnswer(settings.brief),
             StepRequest(step: 1, instructions: "", brief: settings.brief, history: [], screenshot: Self.frame).historyText, report,
             PlanSpec.prompt(brief: settings.brief, notes: [""]),
             OversightRequest(point: .checkpoint, step: 3, brief: settings.brief, given: TaskLoop.Settings.planHeading + "\n\n" + TaskLoop.Settings.noteHeading,
                              report: report, frame: Self.frame).text,
         ]
-        // A step's number isn't Threshold's word for anything; the history numbers its lines.
+        // A step's number isn't Threshold's word for anything; the history numbers its lines, and a
+        // screen reads them without (`StepRequest.screenedHistory`).
         let words = Set(texts.flatMap { $0.split { !$0.isLetter && $0 != "'" && $0 != "’" } }.map(String.init).filter { !$0.allSatisfy(\.isNumber) })
         #expect(words.count > 60)
         let screen = RunScreen(leftOut: Array(words), drawn: Array(words), others: Array(words),

@@ -46,6 +46,16 @@ public struct StepRequest: Sendable {
         guard !history.isEmpty else { return Self.firstStep }
         return history.map { "Step \($0.step): \($0.call) → \($0.outcome)" }.joined(separator: "\n")
     }
+
+    /// The history as a screen reads it: each call by what the agent put in it (`ToolCall.agentsWords`),
+    /// each outcome whole, since a refusal repeats the call.
+    public var screenedHistory: String {
+        guard !history.isEmpty else { return Self.firstStep }
+        return history.map { "\($0.call.agentsWords) → \($0.outcome)" }.joined(separator: "\n")
+    }
+
+    /// Everything in words a screen reads of this request: the brief and the history.
+    public var screened: String { brief + "\n" + screenedHistory }
 }
 
 /// One step that's been taken: the call, what came of it, and the screen afterwards.
