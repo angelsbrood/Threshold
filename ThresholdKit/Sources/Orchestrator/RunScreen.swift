@@ -1,3 +1,4 @@
+import Facts
 import Foundation
 import Invariants
 import Local
@@ -81,7 +82,7 @@ struct RunScreen: Equatable {
     /// against Threshold's own words for a run that starts at `startURL`, in `register`'s words.
     @MainActor
     init(brief: RunBrief?, draw: RunDraw? = nil, part: TaskPart? = nil, startURL: String?, register: Register = .general, catalog: [String] = []) {
-        self.init(leftOut: brief?.screen ?? [], drawn: brief?.leftAtHome(draw?.names ?? []) ?? draw?.names ?? [], others: part?.others ?? [],
+        self.init(leftOut: brief.map { brief in brief.screen.filter { word in !brief.siteWords.contains { Rule.folded($0) == Rule.folded(word) } } } ?? [], drawn: brief?.leftAtHome(draw?.names ?? []) ?? draw?.names ?? [], others: part?.others ?? [],
                   own: Self.own(startURL: startURL, part: part?.words, bookLines: brief?.asideLines ?? [], register: register), catalog: catalog)
         unwatched = brief?.unwatched.count ?? 0
     }

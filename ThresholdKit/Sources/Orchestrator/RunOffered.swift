@@ -21,6 +21,13 @@ import Outlined
 @MainActor
 final class OfferedCheck {
     let decided: [DecidedFact]
+    /// The places in `decided` of what no mark on a page may tell (milestone 9, F7): `quiet`, the facts the
+    /// brief left out, and `told`, those a health or circumstance note alone says, which a page's times may
+    /// still be read against, as its brief line says them. Both still rule every option out.
+    let quiet: Set<Int>
+    let told: Set<Int>
+    /// The groups one of those was about, each by its question and options.
+    private var quieted: [(heading: String, options: Set<String>)] = []
     /// The local layer's pairing, counted: row 14 reads the requests it made from here.
     let pairer: CountedPairer
     let spec: KitSpec
@@ -67,9 +74,11 @@ final class OfferedCheck {
     /// The site's items picked so far, the person's pick or the local layer's, by id.
     private var picked: Set<String> = []
 
-    init(decided: [DecidedFact], pairer: any Pairer, spec: KitSpec, calendar: KitCalendar, lost: Bool = false) {
+    init(decided: [DecidedFact], quiet: Set<Int> = [], told: Set<Int> = [], pairer: any Pairer, spec: KitSpec, calendar: KitCalendar, lost: Bool = false) {
         self.decided = decided
         self.lost = lost
+        self.quiet = quiet
+        self.told = told
         self.pairer = CountedPairer(pairer)
         self.spec = spec
         self.calendar = calendar
@@ -126,13 +135,27 @@ final class OfferedCheck {
             let line = "\(decided[pair.decided].label) → \(pair.label) " + (outcomes.indices.contains { byMeaning[$0][place] } ? "by meaning" : "by code")
             if !paired.contains(line) { paired.append(line) }
         }
-        var verdict = Self.verdict(outcomes, byMeaning: byMeaning, pairs: pairs.map { decided[$0.decided] })
-        if case .one(let place) = verdict, let item = item(choice, at: place), try await !proves(item) {
-            verdict = Self.verdict(outcomes, byMeaning: byMeaning, pairs: pairs.map { decided[$0.decided] }, proves: false)
+        // What the brief doesn't say marks nothing: the rest of it says what it can, and the person the rest.
+        let silent = choice.kind == .dateAndTime ? quiet : quiet.union(told), spoken = pairs.indices.filter { !silent.contains(pairs[$0].decided) }
+        func read(_ places: [Int], proves: Bool = true) -> OutlineHandlers.Offered {
+            Self.verdict(outcomes.map { row in places.map { row[$0] } }, byMeaning: byMeaning.map { row in places.map { row[$0] } }, pairs: places.map { decided[pairs[$0].decided] }, proves: proves)
         }
+        var verdict = read(Array(pairs.indices))
+        if spoken.count < pairs.count {
+            quieted.append((choice.heading, Set(choice.options)))
+            if case .none = verdict { return verdict }
+            // None of the options is the site's to keep as it set it: something decided is about them.
+            verdict = spoken.isEmpty ? .narrowed(Array(facts.indices)) : read(spoken)
+        }
+        if case .one(let place) = verdict, let item = item(choice, at: place), try await !proves(item) { verdict = read(spoken, proves: false) }
+        // No code picks among several it had to say nothing about.
+        if spoken.count < pairs.count, case .several(let open) = verdict { verdict = .narrowed(open) }
         if case .narrowed(let open, _) = verdict { narrowed.append((open.count, facts.count)) }
         return verdict
     }
+
+    /// Whether something the brief doesn't say is about `choice`, or the group it's part of.
+    func isQuiet(_ choice: OutlineHandlers.Choice) -> Bool { quieted.contains { $0.heading == choice.heading && $0.options.isSuperset(of: choice.options) } }
 
     /// The local layer's pick, unless it's of one of the site's items while something decided is open:
     /// then it's as if it had picked none, and the person is asked, but for an item they named (milestone

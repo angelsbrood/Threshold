@@ -523,6 +523,9 @@ final class RunChooser {
     let wire: LocalWire?
     private(set) var closedAt: Date?
     private(set) var asked = 0
+    /// The groups it leaves to the person: something decided that the brief doesn't say is about them
+    /// (`OfferedCheck.isQuiet`), and a pick of its own would tell it.
+    var passes: ((OutlineHandlers.Choice) -> Bool)?
 
     init(_ made: (chooser: any OptionChooser, wire: LocalWire?)) {
         chooser = made.chooser
@@ -534,6 +537,7 @@ final class RunChooser {
     /// naming what it follows from, the ask or a decided fact by its label. None when nothing
     /// given names a source, or the scores pick none: the ask's silence never picks an option.
     func pick(ask: String, decided: [DecidedFact] = [], _ choice: OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? {
+        guard passes?(choice) != true else { return nil }
         asked += 1
         let made = try await chooser.choose(OptionRequest(ask: ask, question: choice.heading, options: choice.options, notes: decided.map(Self.words)))
         guard let index = made.picked, choice.options.indices.contains(index), let source = made.source else { return nil }

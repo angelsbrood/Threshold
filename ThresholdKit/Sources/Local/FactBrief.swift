@@ -141,12 +141,16 @@ public struct Need: Sendable, Equatable, Codable, ExpressibleByFloatLiteral, Exp
     public var again: Bool?
     /// What the judge made of its line, about to go (`FactNeeds.reads`); nil for one it didn't read.
     public var read: LineRead?
+    /// Whether code keeps its line out of the brief, whatever the judge said the agent needs (milestone 9,
+    /// F7): the last page is still held to the fact. Nil when it doesn't.
+    public var held: Bool?
 
-    public init(line: Double, carried: Double = 0, tells: Double? = nil, again: Bool? = nil) {
+    public init(line: Double, carried: Double = 0, tells: Double? = nil, again: Bool? = nil, held: Bool? = nil) {
         self.line = line
         self.carried = carried
         self.tells = tells
         self.again = again
+        self.held = held
     }
 
     public init(floatLiteral value: Double) { self.init(line: value) }
@@ -156,7 +160,10 @@ public struct Need: Sendable, Equatable, Codable, ExpressibleByFloatLiteral, Exp
     public var left: Double { max(0, 1 - line - carried) }
 
     /// A line whose detail tells of someone is left out after all.
-    public var answer: Answer {
+    public var answer: Answer { held == true ? .left : answered }
+
+    /// The same, whatever code keeps out.
+    public var answered: Answer {
         if read?.answer == .words { return .left }
         if line > carried && line > left { return .line }
         if carried > left && carried >= line { return .taskLine }

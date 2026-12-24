@@ -225,6 +225,8 @@ final class HomeEval: EvalReport {
                 }
                 var draw = DrawRules.decide(scores, compartment: compartment, today: today,
                                             commits: spec.register.commits, lastMile: spec.register.lastMile != nil)
+                var told: [SiteChoices.Told]?
+                if layer.fixes.brief.contains(.askPrivate), let chooser = layer.facts?.chooser { (draw, told) = try await draw.told(among: spec.choices, ask: scenario.ask.ask, compartment: compartment, chooser: chooser) }
                 if !draw.question.isEmpty { draw = draw.applying(ScenarioContext(household, scenario: scenario).answer(draw.question)) }
                 let labelled = byAsk[scenario.id]!, guarded = Set(scenario.file.context.filter { $0.guarded == true }.compactMap { household.ids[$0.id] })
                 let answers = Dictionary(labelled.compactMap { item in item.label.answer.map { (item.choice, $0) } }, uniquingKeysWith: { first, _ in first })
@@ -232,7 +234,7 @@ final class HomeEval: EvalReport {
                 let notes = draw.notes(compartment), entries = draw.noteEntries(compartment), names = draw.screen(ask: scenario.ask.ask, compartment: compartment)
                 func made(_ home: Local.HomeNotes) async throws -> (Orchestrator.HomeBrief, Person) {
                     let person = Person(answers)
-                    return (try await Orchestrator.homeBrief(layer, facts, ask: scenario.ask.ask, notes: notes, entries: entries, names: names, home: home, spec: spec,
+                    return (try await Orchestrator.homeBrief(layer, facts, ask: scenario.ask.ask, notes: notes, entries: entries, names: names, home: home, told: told, spec: spec,
                                                              chooser: person, today: today), person)
                 }
                 let home = draw.home(compartment), plain = Set(home.plain.map(\.id)), (brief, person) = try await made(home)

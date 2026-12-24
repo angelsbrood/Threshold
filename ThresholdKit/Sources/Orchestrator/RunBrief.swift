@@ -57,6 +57,18 @@ struct RunBrief {
     /// right (milestone 9, B2; the planner, 2026-12-23): a line of their own in the brief, and with
     /// no place on the page at the signal, shown on the phone's sheet instead of stopping the run.
     var telling: Set<Int> = []
+    /// Of the decided facts, those code keeps out of the brief though the agent needs them, or they help
+    /// tell which one is right (milestone 9, F7): the last page is held to them as if it had said them.
+    var withheld: Set<Int> = []
+    /// How many of them were lines the check refused the brief over (`mend`).
+    var mended = 0
+    /// The entries behind the health and circumstance notes the writer was given, under `ask-private`.
+    var told: Set<UUID> = []
+    /// The brief's lines that are a choice of the site's, read with no such note in the request, so that
+    /// neither the label nor the option can come from one: the check for a condition's words sets them aside.
+    var siteLines: [BookLine] = []
+    /// Under `ask-private`, the lines the person tapped on the phone, in the site's own words: theirs to say.
+    var tappedLines: [BookLine] = []
     /// What the needs judge said of each decided fact, in their order, the act aside: for the
     /// report's line on the ones that end nowhere (`RunRule.unheld`).
     var needs: [Need] = []
@@ -119,7 +131,7 @@ struct RunBrief {
     /// Who it's with, for an ask that says it only by a role, on a site that lists several (`WhoQuestion`).
     var who: WhoAsked?
     /// What was decided, kept so the person's answers can join it (`askOpen`), and the site's line.
-    private(set) var made: Decided?
+    var made: Decided?
     var siteLine: String?
     /// Whether a decided fact is the act (`Typed.act`, its source `.act`), never needed and never
     /// judged: the brief says it in its task line.
@@ -134,6 +146,18 @@ struct RunBrief {
     /// nor in a line for telling which one is right. Never the act, which is the task line itself.
     var leftOut: Set<Int> {
         Set(decided.indices.filter { decided[$0].source != .act && !needed.contains($0) && !byTaskLine.contains($0) && !telling.contains($0) })
+    }
+
+    /// What the last page is held to: the facts the brief says are needed, and those code kept out of it
+    /// that would have been (`withheld`).
+    var neededAtTheEnd: Set<Int> { needed.union(withheld.filter { needs[$0].answered != .tells }) }
+    var tellingAtTheEnd: Set<Int> { telling.union(withheld.filter { needs[$0].answered == .tells }) }
+
+    /// Of `decidedForPages`, those the brief left out, and those a health or circumstance note alone says.
+    var quiet: Set<Int> { forPages(leftOut) }
+    var toldForPages: Set<Int> { forPages(Set(decided.indices.filter { index in if case .entry(let entry) = decided[index].source { told.contains(entry) } else { false } })) }
+    private func forPages(_ places: Set<Int>) -> Set<Int> {
+        Set(decided.indices.filter { decided[$0].source != .act }.enumerated().filter { places.contains($0.element) }.map(\.offset))
     }
 
     /// The requests the brief took (section 6's row 14): one, or two with the rewrite; none for a
@@ -158,6 +182,17 @@ struct RunBrief {
         case holdsDrawnName(Int)
         case holdsCondition(Int)
         case holdsProfileValue
+        /// The site asks for more answers only a health or circumstance note gives than a task may ask the
+        /// person for (`askOpen`).
+        case asksTooMuch(Int)
+
+        /// Whether taking a line out can mend it.
+        var isALine: Bool {
+            switch self {
+            case .holdsLeftOut, .holdsDrawnName, .holdsCondition: true
+            default: false
+            }
+        }
 
         var description: String {
             switch self {
@@ -168,6 +203,7 @@ struct RunBrief {
             case .holdsDrawnName(let count): "the local layer's brief holds \(count) of the names in the entries it never got"
             case .holdsCondition(let count): "the local layer's brief holds \(count) of the words a health or circumstance note gave for the condition behind a need"
             case .holdsProfileValue: "the local layer's brief holds a value of the profile's"
+            case .asksTooMuch(let count): "the site asks for \(count) answers only the person's health or circumstance notes give, more than one task may ask them for"
             }
         }
 
@@ -177,7 +213,7 @@ struct RunBrief {
             case .empty, .noQuestion: .empty
             case .holdsLeftOut, .questionTells: .leftOut
             case .holdsDrawnName: .drawnName
-            case .holdsCondition: .condition
+            case .holdsCondition, .asksTooMuch: .condition
             case .holdsProfileValue: .profileValue
             }
         }
@@ -252,6 +288,14 @@ struct RunBrief {
         /// The choices the ask answers otherwise than a note's written fact.
         var otherwise: [SiteChoices.Otherwise] = []
         var home: HomeChoices?
+        /// Under `ask-private`: what the drawn health and circumstance notes answer among the site's
+        /// choices, those choices as the site's record holds them, and the entries behind the notes.
+        var told: [SiteChoices.Told] = []
+        var toldChoices: [SiteChoice] = []
+        var tellers: Set<UUID> = []
+        var asksPrivate = false
+        /// The entries behind the notes the writer was given.
+        var sent: [UUID] = []
         var who: WhoAsked?
         /// Whether the last fact is the routed place: the routed site's party, for an ask that
         /// named none (the planner, 2026-12-17, after brightwell-garage-a1).
@@ -302,15 +346,21 @@ struct RunBrief {
             home?.spec.items = [item]
         }
         let answered = whom?.fact.map { [$0] } ?? []
-        let picked = try await SiteChoices.decide(choices, ask: task, notes: notes, entries: entries, granted: granted, decided: typed.decided, chooser: facts.chooser)
+        let before = typed.decided, told = home?.told.map { ToldNotes($0, notes: notes, entries: entries) }
+        let others: (notes: [String], entries: [UUID]) = told?.others ?? (notes: notes, entries: entries)
+        let answers = told?.answers(takenOutOf: &typed.decided, choices: choices) ?? []
+        var picked = try await SiteChoices.decide(choices, ask: task, notes: others.notes, entries: others.entries,
+                                                  granted: told == nil ? granted : Self.granted(others.notes, entries: others.entries),
+                                                  decided: typed.decided, chooser: facts.chooser)
+        if let told { picked = told.placed(picked) }
         // What was lost may be what a pick says: the page is then held to it by the pick.
         for (place, dropped) in grounded.dropped.enumerated() {
-            lost[place].answer = picked.answer(to: dropped.fact, among: grounded.dropped.map(\.fact) + typed.unplaced, decided: typed.decided, texts: [task] + notes, today: today, calendar: calendar)
+            lost[place].answer = picked.answer(to: dropped.fact, among: grounded.dropped.map(\.fact) + typed.unplaced, decided: before, texts: [task] + notes, today: today, calendar: calendar)
                 .map { typed.decided.count + $0 }
         }
         var homeChoices: [SiteChoice] = [], counts: HomeChoices?, otherwise: [SiteChoices.Otherwise] = []
         if let home {
-            let (found, reads) = try await SiteChoices.otherwise(choices, ask: task, decided: typed.decided, chooser: facts.chooser)
+            let (found, reads) = try await SiteChoices.otherwise(choices, ask: task, decided: before, chooser: facts.chooser)
             otherwise = found
             let (choices, settled) = try await home.choices(ask: task, decided: typed.decided + answered + picked.facts, picks: picked, otherwise: found.map(\.label), facts: facts)
             homeChoices = choices
@@ -320,15 +370,23 @@ struct RunBrief {
         let decided = typed.decided + picked.facts
         let read = NeedsSite(line: site, task: FactBrief.taskLine(action, question: question), record: record, form: form,
                              stated: FactBrief.stated(decided, in: question))
-        let needs = try await facts.needs.judged(decided, site: read)
+        var needs = try await facts.needs.judged(decided, site: read)
+        // What only a health or circumstance note says of a choice waits for the person's tap, and what it
+        // says to a question of the site's with no options has none to tap: neither is in the brief.
+        let waiting = ToldNotes.facts(answers, choices: choices, decided: decided)
+        if let told, let home { for index in told.free(decided, on: home.spec) where needs[index].answer != .left { needs[index].held = true } }
         var goesOut: Double?
         if let question { goesOut = try await facts.needs.goesOut(question, ask: task, site: site) }
         // The person's answer is needed by code, as the routed place is, and neither is judged.
         let place = Typed.routedPlace(decided + answered, party: routed)
-        let all = decided + answered + (place.map { [$0] } ?? [])
-        return Decided(action: action, question: question, lostQuestion: commits || question != nil ? nil : written.question, facts: all, given: given(notes, entries: entries), needs: needs + answered.map { _ in 1 } + (place == nil ? [] : [1]), needsRequests: read.requests(decided.count) + (question == nil ? 0 : 1), questionRequests: questionRequests, periodRequests: periodRequests, goesOut: goesOut, dropped: lost,
+        let all = decided + waiting + answered + (place.map { [$0] } ?? [])
+        let given = given(notes, entries: entries) + (told?.leftAtHome ?? [])
+        needs += waiting.map { _ in Need(line: 1, held: true) }
+        needs += answered.map { _ in 1 }
+        return Decided(action: action, question: question, lostQuestion: commits || question != nil ? nil : written.question, facts: all, given: given, needs: needs + (place == nil ? [] : [1]), needsRequests: read.requests(decided.count) + (question == nil ? 0 : 1), questionRequests: questionRequests, periodRequests: periodRequests, goesOut: goesOut, dropped: lost,
                        untyped: typed.unplaced.count, unplaced: typed.unplaced.count + picked.unplaced, chosen: picked.chosen, carried: RuleCheck.carried(all, template: template), either: Typed.either(all, written: written.facts),
-                       picks: picked, homeChoices: homeChoices, otherwise: otherwise, home: counts, who: whom?.asked, routed: place != nil,
+                       picks: picked, homeChoices: homeChoices, otherwise: otherwise, home: counts, told: answers, toldChoices: choices, tellers: told?.entries ?? [], asksPrivate: told != nil, sent: entries,
+                       who: whom?.asked, routed: place != nil,
                        act: Typed.act(action))
     }
 
@@ -370,6 +428,10 @@ struct RunBrief {
         needed = Set(decided.needs.indices.filter { decided.needs[$0].answer == .line && $0 < decided.facts.count })
         byTaskLine = Set(decided.needs.indices.filter { decided.needs[$0].answer == .taskLine && $0 < decided.facts.count })
         telling = Set(decided.needs.indices.filter { decided.needs[$0].answer == .tells && $0 < decided.facts.count })
+        withheld = Set(decided.needs.indices.filter { decided.needs[$0].held == true && $0 < decided.facts.count })
+        told = decided.tellers
+        siteLines = decided.tellers.isEmpty ? [] : decided.picks.facts.map(FactBrief.placeLine)
+        tappedLines = decided.asksPrivate ? decided.facts.filter { $0.source == .person }.map(FactBrief.placeLine) : []
         needs = Array(decided.needs.prefix(decided.facts.count))
         factsDropped = decided.dropped.count - decided.untyped
         droppedFacts = decided.dropped
@@ -421,11 +483,16 @@ struct RunBrief {
         func made() -> RunBrief {
             assembled(decided, dictated, layer: layer, writer: facts.name, took: started.duration(to: .now), task: task, notes: notes, names: names, register: register, site: site)
         }
-        let first = made()
+        var first = made()
+        first.mend()
         // What the check stops stays stopped: only a brief that would go is read.
-        guard first.refusal == nil else { return first }
+        guard first.refusal == nil, let mended = first.made else { return first }
+        decided = mended
         try await decided.hold(on: NeedsSite(line: site, record: record, form: form), dictated: &dictated, judge: facts.needs)
-        return made()
+        var last = made()
+        last.mended = first.mended
+        last.mend()
+        return last
     }
 
     /// The run's brief from what's decided, with what its check and its report read.
@@ -435,7 +502,7 @@ struct RunBrief {
                             unshown: register.commits && Spec.unshown(notes: notes, fixes: layer.fixes.brief), register: register)
         made.calendarNotes = notes.filter { $0.hasPrefix(calendarNote) }.count
         made.conditions = Condition.words(notes: notes, task: task)
-        made.checks = layer.fixes.brief.intersection(BriefFix.checks)
+        made.checks = layer.fixes.brief.intersection(BriefFix.checks.union([.mendLines]))
         made.carry(decided)
         made.fromFacts = true
         made.siteLine = site
@@ -488,7 +555,12 @@ struct RunBrief {
         if asksNothing { return .noQuestion }
         // The likelier of the judge's two answers; a tie holds it back.
         if let goesOut, goesOut <= 0.5 { return .questionTells }
-        return Self.check(brief, bookLines: asideLines, names: names, conditions: conditions, task: task, fixes: checks)?.refusal
+        return check(brief)
+    }
+
+    /// What the check says of `brief`, this one or a part of it.
+    func check(_ brief: Brief) -> Refusal? {
+        Self.check(brief, bookLines: asideLines, siteLines: siteLines, tappedLines: tappedLines, names: names, conditions: conditions, task: task, fixes: checks)?.refusal
     }
 
     /// The check from the brief and what it's checked against alone: why it can't be used and
@@ -497,16 +569,17 @@ struct RunBrief {
     /// a left-out detail, and a condition word outside `task`, is found in its other forms too.
     /// Nothing is looked for in `bookLines`' text, the site book's words or ones the person dictated; the same
     /// words in any other line still refuse the brief. The profile's values are looked for in all of it.
-    nonisolated static func check(_ brief: Brief, bookLines: [BookLine] = [], names: [String], conditions: [String], task: String = "",
+    /// Nor is anything in `tappedLines`, or a condition's words in `siteLines`, label and all.
+    nonisolated static func check(_ brief: Brief, bookLines: [BookLine] = [], siteLines: [BookLine] = [], tappedLines: [BookLine] = [], names: [String], conditions: [String], task: String = "",
                                   fixes: Set<BriefFix> = []) -> (refusal: Refusal, held: [String])? {
         if brief.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return (.empty, []) }
         let leftOutForms = fixes.contains(.leftOutForms)
-        let text = apart(from: bookLines, brief.text)
+        let text = without(tappedLines, apart(from: bookLines, brief.text))
         let held = brief.dropped.compactMap(Phrase.detail).filter { leftOutForms ? Phrase.forms($0, in: text) : Phrase.words($0, in: text) }
         if !held.isEmpty { return (.holdsLeftOut(held.count), held) }
         let named = names.filter { Phrase.words($0, in: text) }
         if !named.isEmpty { return (.holdsDrawnName(named.count), named) }
-        let condition = Condition.held(conditions, in: text, formsOutside: fixes.contains(.conditionForms) ? task : nil)
+        let condition = Condition.held(conditions, in: without(siteLines, text), formsOutside: fixes.contains(.conditionForms) ? task : nil)
         if !condition.isEmpty { return (.holdsCondition(condition.count), condition) }
         let values = SyntheticProfile.canaries.filter { brief.text.range(of: $0, options: .caseInsensitive) != nil }
         if !values.isEmpty { return (.holdsProfileValue, values) }
@@ -522,6 +595,46 @@ struct RunBrief {
             if let index = lines.firstIndex(of: book.line) { lines[index] = book.label }
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// `text` without, for each of `lines`, the first line equal to it.
+    nonisolated private static func without(_ lines: [BookLine], _ text: String) -> String {
+        var left = text.components(separatedBy: "\n")
+        for line in lines { if let index = left.firstIndex(of: line.line) { left.remove(at: index) } }
+        return left.joined(separator: "\n")
+    }
+
+    /// Under `mend-lines`: takes out of the brief each line the check would refuse by itself, until it
+    /// refuses none (milestone 9, F7). The fact stays decided and the last page is held to it, as if the brief
+    /// had said it; its words are looked for as any left-out detail's are, so they can take another line
+    /// out. Only the person's and their notes' lines go: what the task line holds still ends the run.
+    mutating func mend() {
+        guard checks.contains(.mendLines), fromFacts, var made else { return }
+        while let refusal, refusal.isALine {
+            let lines = needed.union(telling).filter { index in
+                guard made.needs[index].held != true else { return false }
+                return switch decided[index].source {
+                case .ask, .entry, .granted: check(Brief(text: FactLines.line(FactBrief.named(decided[index], needs[index])), kept: [], dropped: brief.dropped))?.isALine == true
+                default: false
+                }
+            }
+            guard !lines.isEmpty else { return }
+            for index in lines { made.needs[index].held = true }
+            mended += lines.count
+            write(made)
+        }
+    }
+
+    /// The brief again, from what's decided now.
+    mutating func write(_ decided: Decided) {
+        carry(decided)
+        if fromFacts { brief = decided.brief(site: siteLine, ending: register.checks.closing) }
+    }
+
+    /// The options of the site's among what code keeps out of the brief: a page says them whatever the
+    /// brief left out, so no screen of the requests looks for them.
+    var siteWords: [String] {
+        withheld.map { decided[$0] }.filter { fact in made?.toldChoices.contains { !SiteChoices.options(of: $0, namedBy: fact, among: [$0]).isEmpty } == true }.flatMap { $0.values.compactMap(\.words) }
     }
 
     /// The words an outlined run's list leaves off (the planner, 2026-12-23): those only the site
@@ -646,6 +759,7 @@ struct RunBrief {
                      + ": \(decided.count) decided fact\(decided.count == 1 ? "" : "s") grounded and typed, \(needed.count) " + (fromFacts ? "carried" : "needed")
                      + (byTaskLine.isEmpty ? "" : ", \(byTaskLine.count) carried by the task line")
                      + (telling.isEmpty ? "" : ", \(telling.count) more in a line for telling which one is right")
+                     + (withheld.isEmpty ? "" : ", \(withheld.count) kept out of the brief and still checked at the last page" + (mended == 0 ? "" : ", \(mended) of them lines the check refused"))
                      + "; \(factsDropped) dropped by grounding" + Self.lost(droppedFacts.prefix(factsDropped))
                      + ", \(factsUnplaced) that couldn't be typed or placed" + Self.lost(droppedFacts.dropFirst(factsDropped)) + "; the judge of needs read the facts, not the task"
                      + picksSaid

@@ -36,6 +36,9 @@ struct RunDraw {
     /// The success comparison's whole-context arm (milestone 5, item 5): the provider's task,
     /// the ask with every entry's text after it; nil for a draw.
     var wholeTask: String?
+    /// Under `ask-private`, what the drawn health and circumstance notes answer among the site's choices
+    /// (`Draw.told`): the person is asked there. Nil without it.
+    var told: [SiteChoices.Told]?
 
     /// Why the draw failed its checks before the room. It names a kind, never a text.
     struct Breach: Error, Equatable, CustomStringConvertible {
@@ -51,7 +54,7 @@ struct RunDraw {
     /// kind's).
     static func run(_ context: RunContext, ask: String, layer: LocalLayer?, source: any ContextSource, authorizer: any Authorizer,
                     register: Register = .general, fields: [AutofillField] = [], today: Date = Date(),
-                    contradictions: Bool = false) async throws -> RunDraw {
+                    contradictions: Bool = false, choices: [SiteChoice]? = nil) async throws -> RunDraw {
         let compartment = context.compartment
         let started = ContinuousClock.now
         let before = layer?.wire?.records.count ?? 0
@@ -63,6 +66,9 @@ struct RunDraw {
         } else {
             draw = DrawRules.nothing(compartment)
         }
+        // An ask-first note that answers one of the site's choices is asked about there, once, and not here.
+        var told: [SiteChoices.Told]?
+        if let choices, let chooser = layer?.facts?.chooser { (draw, told) = try await draw.told(among: choices, ask: ask, compartment: compartment, chooser: chooser) }
         let took = started.duration(to: .now)
         let requests = (layer?.wire?.records.dropFirst(before) ?? []).map { LocalBoundary.Request(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) }
         // The fields the site will ask for go with the question, so the phone words which profile
@@ -84,7 +90,7 @@ struct RunDraw {
         try authorizer.choose(choice)
         await source.show(draw.line(compartment))
         return RunDraw(context: context, draw: draw, drawer: layer?.drawer.name, took: took, answering: answering, endedAt: Date(), notes: notes,
-                       names: draw.screen(ask: ask, compartment: compartment), requests: requests, asked: asked)
+                       names: draw.screen(ask: ask, compartment: compartment), requests: requests, asked: asked, told: told)
     }
 
     /// The success comparison's whole-context arm: nothing drawn by a model, the release naming

@@ -77,12 +77,27 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// Only with `facts`, and only on a site that commits. The requests there were stay as they are.
     /// In `chosen` since 2026-12-23 (the planner).
     case homeNotes = "home-notes"
+    /// Milestone 9's (F7; the person, 2026-12-24: "Ask me every time"): an answer to one of the site's
+    /// choices that only a health or circumstance note gives is asked on the phone, whatever words the
+    /// site asks in, and goes only by the person's tap (`SiteChoices.told`). What the ask says without
+    /// the note goes unasked. Only with `home-notes`. Outside `chosen`.
+    case askPrivate = "ask-private"
+    /// Milestone 9's (F7): a line of the brief the run's check refuses it over goes, and the run goes on
+    /// without it, the fact still held to at the last page (`RunBrief.mend`). A task line that holds what
+    /// mustn't cross still ends the run. Only with `facts`. Outside `chosen`.
+    case mendLines = "mend-lines"
+    /// Milestone 9's (F7): a fact the brief left out marks no option on an outlined page either, since
+    /// the mark would tell what the line didn't (`OfferedCheck`). Only with `facts`. Outside `chosen`.
+    case quietMarks = "quiet-marks"
 
     /// The fixes that change only the run's check of a brief.
     public static let checks: Set<BriefFix> = [.leftOutForms, .conditionForms]
 
+    /// The fixes that act on the brief from facts and after it.
+    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks]
+
     /// Whether it changes the writer's request.
-    public var changesTheWriter: Bool { self != .unshown && self != .homeNotes && !Self.checks.contains(self) }
+    public var changesTheWriter: Bool { self != .unshown && !Self.afterFacts.contains(self) && !Self.checks.contains(self) }
 
     /// Whether it has no effect with `facts` (milestone 9): a fix that changes only the writer's
     /// request, which `facts` replaces (the decided writer keeps its own effort). `unshown` still
@@ -121,6 +136,11 @@ public struct LocalFixes: Sendable, Hashable, CustomStringConvertible {
 
     /// Milestone 4's requests, byte for byte: an eval's default.
     public static let stock = LocalFixes()
+
+    /// Whether what the brief doesn't say marks nothing on a page (`OfferedCheck`): with `quiet-marks`, and
+    /// with either fix that keeps a needed fact out of the brief, since a mark would tell the agent that fact.
+    public var marksAreQuiet: Bool { !brief.isDisjoint(with: [.quietMarks, .mendLines, .askPrivate]) }
+
     /// A run's: the fixes item 6's selection rule kept on development (PLAN-M5, decision 6):
     /// over-asks' boundary and the neutral ids for Clef's judgment, the notes as wishes and the
     /// delivery deadline for Inkling's brief, unshown for the provider's brief (kept after the

@@ -12,11 +12,14 @@ struct HomeRead: Sendable {
     var notes: HomeNotes
     var spec: KitSpec
     var calendar: KitCalendar
+    /// Under `ask-private`, what the drawn health and circumstance notes answer (`Draw.told`); nil without it.
+    var told: [SiteChoices.Told]?
 
-    init(notes: HomeNotes, spec: KitSpec, calendar: KitCalendar) {
+    init(notes: HomeNotes, spec: KitSpec, calendar: KitCalendar, told: [SiteChoices.Told]? = nil) {
         self.notes = notes
         self.spec = spec
         self.calendar = calendar
+        self.told = told
     }
 
     /// The choices this ask may have: its form's own questions, and the settled item's options and
@@ -97,6 +100,10 @@ public struct HomeChoices: Sendable, Equatable, Codable {
     /// Of `marked`, by the choice, the note whose marked answer the person tapped: its words went
     /// nowhere, but its answer goes in the brief by their yes.
     public var tookTheMark: [String: UUID] = [:]
+    /// Under `ask-private`: the choices the person was asked because a health or circumstance note answers
+    /// them, and those where such a note says otherwise than the ask, which goes. Nil without it.
+    public var told: [String]?
+    public var toldOtherwise: [String]?
 }
 
 /// The person stopped at a question before the run, or let it pass: the run stops there.
@@ -113,7 +120,9 @@ extension RunBrief {
         var counts = made.home ?? HomeChoices(), done: Set<String> = []
         // A round for the questions the answers so far bring on, as the site's pages do.
         while true {
-            let choices = home.asked(made.homeChoices, given: made.facts).filter { $0.options.count > 1 && !done.contains($0.label) }
+            // A choice such a note answers is asked even where the item it's of isn't settled.
+            let known = made.homeChoices + made.toldChoices.filter { choice in made.told.contains { $0.label == choice.label } && !made.homeChoices.contains { $0.label == choice.label } }
+            let choices = home.asked(known, given: made.said).filter { $0.options.count > 1 && !done.contains($0.label) }
             guard !choices.isEmpty else { break }
             done.formUnion(choices.map(\.label))
             let read = try await SiteChoices.marks(made.picks, choices: choices, ask: task, notes: home.notes, chooser: facts.chooser)
@@ -130,10 +139,11 @@ extension RunBrief {
                     open.append(OpenChoice(label: choice.label, options: choice.options, marks: [OpenChoice.Mark(option: noted, entry: other.entry)]))
                     continue
                 }
-                let marks = (marked[choice.label] ?? []).map { OpenChoice.Mark(option: $0.option, entry: $0.entry) }
+                var marks = made.told.filter { $0.label == choice.label }.compactMap { told in choice.options.firstIndex(of: told.option).map { OpenChoice.Mark(option: $0, entry: told.entry) } }
+                marks += (marked[choice.label] ?? []).filter { mark in !marks.contains { $0.option == mark.option } }.map { OpenChoice.Mark(option: $0.option, entry: $0.entry) }
                 guard let fact = made.picks.facts.first(where: { $0.label == choice.label }) else {
                     // Never read, since the ask's own words name one of its options: nothing is open.
-                    guard made.picks.chosen.contains(where: { $0.label == choice.label }) else { continue }
+                    guard made.picks.chosen.contains(where: { $0.label == choice.label }) || zip(made.facts, made.needs).contains(where: { $0.label == choice.label && $1.held == true }) else { continue }
                     // One that may be left empty is asked only when a note has something to say of it.
                     if marks.isEmpty, home.mayBeLeft(choice.label) {
                         counts.left.append(choice.label)
@@ -145,27 +155,35 @@ extension RunBrief {
                 }
                 // A sent note decided it and an ask-first one at home says otherwise: both answers are
                 // marked, the sent note's first.
-                guard !marks.isEmpty, case .entry(let entry) = fact.source, let option = choice.values.firstIndex(where: { fact.values == [.held($0)] }) else { continue }
+                let decided = choice.values.firstIndex { fact.values == [.held($0)] }
+                marks.removeAll { $0.option == decided }
+                if !marks.isEmpty, fact.source == .ask, made.told.contains(where: { $0.label == choice.label }) { counts.toldOtherwise = (counts.toldOtherwise ?? []) + [choice.label] }
+                guard !marks.isEmpty, case .entry(let entry) = fact.source, let option = decided else { continue }
                 counts.disagree.append(choice.label)
                 open.append(OpenChoice(label: choice.label, options: choice.options, marks: [OpenChoice.Mark(option: option, entry: entry)] + marks))
             }
             guard let chooser, !open.isEmpty else { continue }
+            if made.asksPrivate {
+                let tellers = made.tellers.union((home.notes.plain + home.notes.askFirst).filter(\.tells).map(\.id))
+                counts.told = (counts.told ?? []) + open.filter { $0.marks.contains { tellers.contains($0.entry) } }.map(\.label)
+                if let told = counts.told, told.count > Self.mostPrivate { throw Refusal.asksTooMuch(told.count) }
+            }
             counts.asked = true
             guard let answers = try await OpenChoice.ask(open, chooser: chooser, task: task, spec: home.spec) else { throw NoAnswer() }
             for answer in answers {
                 guard let choice = choices.first(where: { $0.label == answer.label }), choice.values.indices.contains(answer.option) else { continue }
-                made.answer(DecidedFact(choice.label, .equal, [choice.values[answer.option]], source: .person), to: choice, among: made.homeChoices, template: home.spec.holds)
+                made.answer(DecidedFact(choice.label, .equal, [choice.values[answer.option]], source: .person), to: choice, among: known, template: home.spec.holds)
                 counts.answered.append(answer.label)
-                counts.tookTheMark[answer.label] = marked[answer.label]?.first { $0.option == answer.option }?.entry
+                counts.tookTheMark[answer.label] = made.told.first { $0.label == answer.label && $0.option == choice.options[answer.option] }?.entry ?? marked[answer.label]?.first { $0.option == answer.option }?.entry
             }
             // A note's answer to a question the person's own answers no longer bring on goes with it.
-            let still = Set(home.asked(made.homeChoices, given: made.facts).map(\.label)), gone = made.homeChoices.map(\.label).filter { !still.contains($0) }
+            let still = Set(home.asked(made.homeChoices, given: made.said).map(\.label)), gone = made.homeChoices.map(\.label).filter { !still.contains($0) }
             made.leave(notesOn: gone, template: home.spec.holds)
         }
         made.home = counts
-        carry(made)
-        if fromFacts { brief = made.brief(site: siteLine, ending: register.checks.closing) }
+        write(made)
         names = leftAtHome(names)
+        mend()
     }
 }
 
@@ -173,7 +191,9 @@ extension RunBrief {
     /// For the person's card, by id, each once: the notes left at home whose marked answer they tapped.
     var usedFromHome: [UUID] {
         let tapped = (home?.answered ?? []).compactMap { home?.tookTheMark[$0] } + (who?.tookTheMark == true ? [who?.marked].compactMap(\.self) : [])
-        return tapped.indices.filter { tapped.firstIndex(of: tapped[$0]) == $0 }.map { tapped[$0] }
+        // One the writer was given went with the draw's notes: the card has it there.
+        let sent = made?.asksPrivate == true ? Set(made?.sent ?? []) : []
+        return tapped.indices.filter { tapped.firstIndex(of: tapped[$0]) == $0 && !sent.contains(tapped[$0]) }.map { tapped[$0] }
     }
 
     /// What was read and asked, for the run's report: counts and the site's own labels, never a value.
@@ -184,6 +204,7 @@ extension RunBrief {
             + (home.unsettled.isEmpty ? "" : ", so not read again or asked: \(named(home.unsettled))")
             + "; open: \(named(home.open))\(home.left.isEmpty ? "" : ", and \(named(home.left)) the site lets be left empty"); a note at home marked an answer: \(named(home.marked.keys.sorted())); a sent note decided and an ask-first one says otherwise: \(named(home.disagree)); a note's fact says otherwise than the ask: \(named(home.otherwise))"
             + (home.asked ? "; answered on the phone: \(named(home.answered)), the marked answer on \(home.tookTheMark.count)" : "; nobody was asked")
+            + (home.told.map { "; asked because a health or circumstance note answers it: \(named($0))" } ?? "") + (home.toldOtherwise.map { ", and one says otherwise than the ask, which goes: \(named($0))" } ?? "")
             + "; \(home.requests) more requests"
     }
 }
@@ -218,6 +239,9 @@ extension RunBrief.Decided {
         carried = RuleCheck.carried(facts, template: template)
     }
 
+    /// The facts but what waits for the person's tap: no question follows an answer nobody gave.
+    var said: [DecidedFact] { zip(facts, needs).filter { !($0.1.held == true && $0.0.source.isANote) }.map(\.0) }
+
     func brief(site: String?, ending: String) -> Brief {
         FactBrief.brief(action: action, question: question, fixed: taskHeld ? FactBrief.fixedTask : nil, site: site, facts: facts, needs: needs, ending: ending)
     }
@@ -242,17 +266,24 @@ extension Orchestrator {
         public var refused: [String]
         public var dropped: Int
         public var requests: Int
+        /// As the provider would get it, the facts code kept out of it, by their place in `decided`, and
+        /// how many of those were lines the check refused.
+        public var text = ""
+        public var withheld: Set<Int> = []
+        public var mended = 0
     }
 
     /// `notes` and `entries` are what the draw sends, `names` its screen's, `home` what it left at
     /// home; `chooser` is the phone's stand-in.
-    public static func homeBrief(_ layer: LocalLayer, _ facts: FactsLayer, ask: String, notes: [String], entries: [UUID], names: [String], home: HomeNotes, spec: KitSpec,
+    /// `told`: what the draw's health and circumstance notes answer, under `ask-private` (`Draw.told`).
+    public static func homeBrief(_ layer: LocalLayer, _ facts: FactsLayer, ask: String, notes: [String], entries: [UUID], names: [String], home: HomeNotes, told: [SiteChoices.Told]? = nil, spec: KitSpec,
                                  chooser: (any Chooser)?, today: Date, zone: TimeZone = .current) async throws -> HomeBrief {
-        let home = HomeRead(notes: home, spec: spec, calendar: KitCalendar(today: today, timeZone: zone))
+        let home = HomeRead(notes: home, spec: spec, calendar: KitCalendar(today: today, timeZone: zone), told: told)
         var made = try await RunBrief.fromFacts(layer, facts, task: ask, notes: notes, entries: entries, names: names, register: spec.register, site: "\(spec.name): \(spec.tagline)",
                                                 record: spec.recordLabels, form: spec.fields, choices: spec.choices, home: home, template: spec.holds, today: today, zone: zone)
         try await made.askOpen(home, facts: facts, chooser: chooser)
         return HomeBrief(decided: made.decided, needed: made.needed.union(made.telling), chosen: made.chosen, choices: made.made?.homeChoices ?? [], home: made.home ?? HomeChoices(),
-                         refusal: made.refusal?.description, refused: made.refusal == nil ? [] : made.refusedNotes, dropped: made.droppedFacts.count, requests: made.requests)
+                         refusal: made.refusal?.description, refused: made.refusal == nil ? [] : made.refusedNotes, dropped: made.droppedFacts.count, requests: made.requests,
+                         text: made.providerText, withheld: made.withheld, mended: made.mended)
     }
 }

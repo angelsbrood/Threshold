@@ -845,6 +845,8 @@ struct RunRule {
     var notes = RuleCheck.Notes.unknown
     /// The facts in the brief only for telling which one is right (`RunBrief.telling`).
     var telling: Set<Int> = []
+    /// Of both, the facts code kept out of the brief (`RunBrief.withheld`).
+    var withheld: Set<Int> = []
 
     /// The run's picks that are the site's items, by its own item ids, named as its record names
     /// them (track C, 2026-12-18): the person's on the phone, then the local layer's on an outline
@@ -869,7 +871,7 @@ struct RunRule {
     /// The decided facts the brief holds: a line of their own, or the task line's.
     var inBrief: [DecidedFact] {
         decided.indices.filter { index in
-            needed.contains(index) || telling.contains(index) || (needs.indices.contains(index) && needs[index].answer == .taskLine)
+            !withheld.contains(index) && (needed.contains(index) || telling.contains(index)) || (needs.indices.contains(index) && needs[index].answer == .taskLine)
         }.map { decided[$0] }
     }
 

@@ -478,6 +478,11 @@ public enum Orchestrator {
         drawSite(options, host: family.host).map { "\($0.name): \($0.line)" } ?? family.site.map { "\($0.name): \($0.tagline)" }
     }
 
+    /// The site's record, the same way.
+    static func siteSpec(_ options: Options, _ family: GroundFamily) -> KitSpec? {
+        (options.routing?.book ?? options.siteBook)?.sites.first { $0.descriptor.host == family.host }?.spec ?? family.site
+    }
+
     /// One run in a fresh room, with its own shop and logs in `options.out`, the authorizer
     /// answering the handoff's request. Failed checks are reported in the record; errors before
     /// the room, such as the shop not starting, are thrown.
@@ -599,7 +604,8 @@ public enum Orchestrator {
             do {
                 draw = options.wholeContext ? try await RunDraw.whole(context, ask: options.task, source: source, authorizer: authorizer)
                     : try await RunDraw.run(context, ask: options.task, layer: layer, source: source, authorizer: authorizer, register: register,
-                                            fields: family.fills.sorted(), today: options.today ?? Date(), contradictions: options.contradictions)
+                                            fields: family.fills.sorted(), today: options.today ?? Date(), contradictions: options.contradictions,
+                                            choices: layer?.fixes.brief.isSuperset(of: [.homeNotes, .askPrivate]) == true && register.commits ? siteSpec(options, family)?.choices : nil)
             } catch { return stopped(error, otherwise: .drawFailed) }
         } else {
             draw = nil
@@ -675,14 +681,14 @@ public enum Orchestrator {
                 // (the planner, 2026-12-23: 80 of the bench's briefs had been written without one), so
                 // it needs no folder that lists it. The draw reads the books alone (`drawSite`).
                 let site = siteLine(options, family)
-                let spec = (options.routing?.book ?? options.siteBook)?.sites.first { $0.descriptor.host == family.host }?.spec ?? family.site
+                let spec = siteSpec(options, family)
                 // The routed place (the planner, 2026-12-17): the party of the site the run is on,
                 // whether routing chose it or the run was started there.
                 let routedPlace = spec?.routedParty
                 // Notes first, then ask (milestone 9, B2), on a site with something to fill in. A run
                 // that keeps the pick asks on the page itself, and a researcher's half asks nothing.
                 let home = layer.fixes.brief.contains(.homeNotes) && register.commits ? spec.flatMap { spec in
-                    draw.map { HomeRead(notes: $0.draw.home($0.compartment), spec: spec, calendar: KitCalendar(today: options.today ?? Date(), timeZone: .current)) }
+                    draw.map { HomeRead(notes: $0.draw.home($0.compartment), spec: spec, calendar: KitCalendar(today: options.today ?? Date(), timeZone: .current), told: $0.told) }
                 } : nil
                 // Who it's with, where the ask says that only by a role: asked first, on a site that lists
                 // several, unless the person keeps the pick.
@@ -874,7 +880,8 @@ public enum Orchestrator {
             // Threshold checks the options a page offers against them, on its side of the outline; the
             // check never reads the act (`RunBrief.decidedForPages`).
             if options.outline != nil, options.execution != .scripted, let facts = layer?.facts, let brief, brief.factsDecided, let site = endpoint.kit {
-                offered = OfferedCheck(decided: brief.decidedForPages, pairer: facts.pairer, spec: site.spec, calendar: site.calendar, lost: !brief.droppedFacts.isEmpty)
+                offered = OfferedCheck(decided: brief.decidedForPages, quiet: layer?.fixes.marksAreQuiet == true ? brief.quiet : [], told: brief.toldForPages,
+                                       pairer: facts.pairer, spec: site.spec, calendar: site.calendar, lost: !brief.droppedFacts.isEmpty)
             }
             // A model's run on an outline (C3): a time by code from the grants, and a choice the
             // agent can't read by the local layer's chooser from the ask, when it clearly fits;
@@ -889,7 +896,8 @@ public enum Orchestrator {
                     let ask = options.task
                     // The sourced pick reads the ask with the facts the brief decided (milestone
                     // 9, C3), never the act; none without them.
-                    let decided = brief?.factsDecided == true ? brief?.decidedForPages ?? [] : []
+                    let quiet = layer?.fixes.marksAreQuiet == true ? brief?.quiet ?? [] : []
+                    let decided = brief?.factsDecided == true ? (brief?.decidedForPages ?? []).enumerated().filter { !quiet.contains($0.offset) }.map(\.element) : []
                     choose = { [check = offered] choice in
                         guard let pick = try await made.pick(ask: ask, decided: decided, choice), try await check?.stands(pick, of: choice) != false else { return nil }
                         return pick
@@ -942,6 +950,7 @@ public enum Orchestrator {
             // asks for (`PageFacts`), which never reads the act either.
             if let check = offered, outlineDeciders != nil, let site = endpoint.kit {
                 outlineDeciders?.offered = { try await check.check($0) }
+                chooser?.passes = { check.isQuiet($0) }
                 if let pick = outlineDeciders?.pick { outlineDeciders?.pick = check.remembering(pick) }
                 if let pageFacts { outlineDeciders?.value = FreeFields.decider(pageFacts, zone: site.calendar.timeZone) { [spec = site.spec] in FreeFields.measure($0, spec: spec) } }
             }
@@ -1026,7 +1035,7 @@ public enum Orchestrator {
                 judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.commits,
                                            today: options.today ?? startedAt)
                 if let facts = layer.facts, brief.factsDecided {
-                    judgment?.rule = RunRule(decided: brief.decided, needed: brief.needed, carried: brief.carried, either: brief.either, dropped: brief.droppedFacts, pairer: facts.pairer, site: endpoint.kit?.spec, needs: brief.needs, telling: brief.telling)
+                    judgment?.rule = RunRule(decided: brief.decided, needed: brief.neededAtTheEnd, carried: brief.carried, either: brief.either, dropped: brief.droppedFacts, pairer: facts.pairer, site: endpoint.kit?.spec, needs: brief.needs, telling: brief.tellingAtTheEnd, withheld: brief.withheld)
                     // The run's picks of an item, read when the signal comes (the planner, 2026-12-18): the
                     // person's on the phone, and the local layer's sourced ones on an outline (track C's C3).
                     let spec = endpoint.kit?.spec
