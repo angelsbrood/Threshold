@@ -415,9 +415,24 @@ public enum Grounding {
         return whole && Int(exactly: NSDecimalNumber(decimal: value)).map { integer($0, in: text) } == true
     }
 
-    /// Digits standing alone: not inside a longer number, nor a time's hour or minutes.
-    static func digits(_ number: String, in text: String) -> Bool {
-        text.range(of: #"(?<![\p{N}.,:])"# + NSRegularExpression.escapedPattern(for: number) + #"(?![\p{N}]|[.,:][\p{N}])"#, options: .regularExpression) != nil
+    /// Digits standing alone, plain or in the locale's own groups ("1350", "1,350"): not inside a
+    /// longer number, nor a time's hour or minutes.
+    static func digits(_ number: String, in text: String, locale: Locale = Locale(identifier: "en_US")) -> Bool {
+        [number, grouped(number, locale: locale)].contains { form in
+            text.range(of: #"(?<![\p{N}.,:])"# + NSRegularExpression.escapedPattern(for: form) + #"(?![\p{N}]|[.,:][\p{N}])"#, options: .regularExpression) != nil
+        }
+    }
+
+    /// `number`, with a point for its decimals, exactly as the locale's formatter writes it:
+    /// "1,350.00" for "1350.00". One under a thousand is itself.
+    static func grouped(_ number: String, locale: Locale) -> String {
+        guard let value = Self.number(number) else { return number }
+        let format = NumberFormatter()
+        format.locale = locale
+        format.numberStyle = .decimal
+        let places = number.split(separator: ".").dropFirst().first?.count ?? 0
+        (format.minimumFractionDigits, format.maximumFractionDigits) = (places, places)
+        return format.string(from: NSDecimalNumber(decimal: value)) ?? number
     }
 
     static func spelled(_ value: Int) -> String? {

@@ -72,6 +72,27 @@ struct GroundingTests {
         #expect(Self.kept(Self.fact(.duration, "45"), ask: "for two hours") == nil)
     }
 
+    @Test("A thousand or more is found in the groups the locale writes it in, exactly, and nothing else is read into a comma")
+    func thousands() {
+        let found: [(WrittenFact.ValueType, String, String)] = [
+            (.money, "1350.00 GBP", "I paid £1,350 for it in 2025."), (.money, "1350.00 GBP", "£1,350.00 at most"), (.money, "1350.50 GBP", "It was £1,350.50"),
+            (.money, "1350.00 GBP", "I paid £1350 for it"), (.count, "1350", "Print 1,350 leaflets"), (.quantity, "2500 words", "Cut it to 2,500 words"),
+            (.number, "12345678", "Number 12,345,678"), (.count, "1350", "1,350 or 2"), (.count, "2", "1,350 or 2"),
+        ]
+        for (type, value, ask) in found { #expect(Self.kept(Self.fact(type, value), ask: ask) != nil, "\(value) in \(ask)") }
+        let not: [(WrittenFact.ValueType, String, String)] = [
+            (.money, "135.00 GBP", "£1,35 each"), (.money, "1350.00 GBP", "£13,50 each"), (.money, "13.50 GBP", "£13,50 each"),
+            (.count, "1", "1,350 or 2"), (.count, "350", "1,350 or 2"), (.count, "13502", "1,350 or 2"),
+            (.count, "1350", "11,350 of them"), (.count, "1350", "1,350,000 of them"), (.count, "1350", "1,3500 of them"), (.count, "1350", "13,50 of them"),
+            (.count, "350000", "3,50,000 of them"), (.money, "1350.00 GBP", "It was £1,350.50"), (.money, "1350.50 GBP", "It was £1,350"), (.money, "1350.00 GBP", "£1.350 each"),
+        ]
+        for (type, value, ask) in not { #expect(Self.kept(Self.fact(type, value), ask: ask) == nil, "\(value) in \(ask)") }
+        // Where the comma is the decimal mark, the point groups.
+        let german = Locale(identifier: "de_DE")
+        #expect(Grounding.digits("1350", in: "1.350 euros", locale: german) && Grounding.digits("1350.50", in: "1.350,50 euros", locale: german))
+        #expect(!Grounding.digits("1350", in: "1,350 kilos", locale: german) && !Grounding.digits("135", in: "1,35 euros", locale: german))
+    }
+
     @Test("A clock time is found by its hour on either clock, in digits or words, and by its minutes when it has them")
     func clocks() {
         #expect(Self.kept(Self.fact(.clock, "13:00", .atLeast), ask: "any time after one") != nil)
