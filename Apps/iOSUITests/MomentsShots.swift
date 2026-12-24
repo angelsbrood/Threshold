@@ -241,7 +241,7 @@ final class MomentsShots: XCTestCase {
         let app = launch(.linked, extra: household)
         send("Book a haircut on a day I haven't ruled out", in: app)
         let haircut = card("haircut", in: app)
-        XCTAssert(wait(until: haircut.label.contains("was one you ruled out")))
+        XCTAssert(wait(until: haircut.label.contains("was one you ruled out. The last step wasn't taken.")), haircut.label)
         XCTAssertFalse(haircut.label.contains("You chose not to"), "a stop is the Mac's check, never the person's no")
         shoot("37-card-ruled-out", app)
     }
@@ -252,7 +252,7 @@ final class MomentsShots: XCTestCase {
         let app = launch(.linked, extra: household)
         send("Book a haircut on a day my Mac couldn't confirm", in: app)
         let haircut = card("haircut", in: app)
-        XCTAssert(wait(until: haircut.label.contains("couldn't confirm “Day”")))
+        XCTAssert(wait(until: haircut.label.contains("couldn't confirm “Day” on the site's page. Nothing was sent.")), haircut.label)
         XCTAssertFalse(haircut.label.contains("wasn't what you asked for"), "nothing found the site wrong")
         shoot("38-card-unconfirmed", app)
     }
@@ -269,6 +269,52 @@ final class MomentsShots: XCTestCase {
         let haircut = card("haircut", in: app)
         XCTAssert(wait(until: haircut.label.contains("The site needs a date or time")), haircut.label)
         shoot("39-card-missing", app)
+    }
+
+    /// How far a stopped task got with its site (milestone 9; the person's words, 2026-12-24): stopped by
+    /// a check at the last page; the last button pressed with no confirmation; after Don't Approve, on the
+    /// sheet and its card; a sign-in declined, on both; and with no Face ID.
+    func test101HowFarItGot() {
+        let untaken = "The last step wasn't taken."
+        for (name, task, line) in [("stopped-by-a-check", "Book a haircut on a day I haven't ruled out", "was one you ruled out. \(untaken)"),
+                                   ("not-confirmed", "Buy a lamp, ordered, that will fail", "The site didn't confirm this, so it may or may not have gone through. Check with the site before you ask again.")] {
+            let app = launch(.linked, extra: household)
+            send(task, in: app)
+            let stopped = card(String(task.prefix(12)), in: app)
+            XCTAssert(wait(until: stopped.label.contains(line)), stopped.label)
+            shoot("101-\(name)", app)
+            app.terminate()
+        }
+        for (name, task, line) in [("declined", "Order a t-shirt, checkout", untaken), ("sign-in-declined", "Sign in to the clinic, checkout", "You weren't signed in.")] {
+            let app = launch(.linked, extra: household)
+            send(task, in: app)
+            XCTAssert(worded(in: app), "the sheet came, with its words")
+            // At the largest text sizes the sheet's buttons are its last rows.
+            let no = app.buttons["release.dontSend"]
+            XCTAssert(reveal(no, in: app), "Don't Approve can be tapped")
+            no.tap()
+            // The sheet closes itself a moment later, so it's shot at once, with no audit.
+            let ended = app.descendants(matching: .any)["release.ended"].firstMatch
+            XCTAssert(ended.waitForExistence(timeout: 3), "it says how it ended")
+            let said = ended.label
+            let sheet = XCTAttachment(screenshot: app.screenshot())
+            (sheet.name, sheet.lifetime) = ("101-\(name)-sheet", .keepAlways)
+            add(sheet)
+            XCTAssert(said.contains("Not approved. \(line)"), said)
+            let stopped = card(String(task.prefix(12)), in: app)
+            XCTAssert(wait(until: stopped.label.contains("You chose not to go ahead. \(untaken)")), stopped.label)
+            shoot("101-\(name)-card", app)
+            app.terminate()
+        }
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureWindow", "6"])
+        send("Order a t-shirt, checkout", in: app)
+        XCTAssert(app.descendants(matching: .any)["release.ended"].firstMatch.waitForExistence(timeout: 20), "the request expired")
+        let done = app.buttons["release.done"]
+        XCTAssert(reveal(done, in: app), "Done can be tapped")
+        done.tap()
+        let shirt = card("Order a t-sh", in: app)
+        XCTAssert(wait(until: shirt.label.contains("No Face ID came in time. \(untaken)")), shirt.label)
+        shoot("101-no-face-id", app)
     }
 
     /// A running task's Cancel asks first.

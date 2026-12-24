@@ -29,6 +29,17 @@
         }
       }
     },
+    "%@ %@" : {
+      "comment" : "Whole sentences: why a task stopped or how an approval ended, then how far it got with the site, such as: No Face ID came in time. The last step wasn't taken.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
     "“%@” at %@" : {
       "comment" : "A finished task's line in the list, under the word Done, such as “Place order” at Harbor & Pine. The first variable is the site's own words for what was done, such as its button's; the second its name or address.",
       "localizations" : {
@@ -443,11 +454,11 @@
     "Didn't finish" : {
       "comment" : "A card's phase: the task ended with a problem."
     },
+    "Didn't finish: something went wrong at the last step on the site." : {
+      "comment" : "A card's line: the handoff to the site failed, and the Mac can't tell whether its last button was pressed."
+    },
     "Didn't finish: the agent ran into a problem." : {
       "comment" : "A card's line: a step of the agent's failed."
-    },
-    "Didn't finish: the last step on the site failed." : {
-      "comment" : "A card's line: the handoff to the site failed."
     },
     "Didn't finish: the run ended without saying why." : {
       "comment" : "A card's line: the run ended with no end state."
@@ -462,7 +473,7 @@
       "comment" : "The grant sheet's button: nothing is read.\nThe standing Health grant's sheet: closes it, giving nothing."
     },
     "Don't Approve" : {
-      "comment" : "The release sheet's button: nothing is sent, and the site gets nothing."
+      "comment" : "The release sheet's button: the person says no, and what the sheet shows isn't done."
     },
     "Don't Reply" : {
       "comment" : "Above the composer, after a card's Reply: the next task goes on no thread."
@@ -601,7 +612,7 @@
     "Goes to your Mac. Claude sees a brief, never your details." : {
       "comment" : "Under the task field: where a task goes, and what the agent (Claude) is told."
     },
-    "Got it. Threshold may still ask you something before anything is sent." : {
+    "Got it. Threshold may still ask you something." : {
       "comment" : "Siri's reply after the person answers the question in Siri."
     },
     "Headache journal" : {
@@ -817,7 +828,7 @@
     "No camera to scan with" : {
       "comment" : "The pairing sheet on a device without a camera."
     },
-    "No Face ID came in time, so nothing was sent." : {
+    "No Face ID came in time." : {
       "comment" : "A card's line: the release's ask expired."
     },
     "No free time in those dates" : {
@@ -826,7 +837,7 @@
     "No one learned both your address and what you looked at." : {
       "comment" : "The kept-apart block: the disclosure ledger's check held for every party."
     },
-    "No option was picked, so the task stopped before anything was sent." : {
+    "No option was picked, so the task stopped." : {
       "comment" : "A card's line: a choice of options mid-task ended without a pick."
     },
     "No tasks yet" : {
@@ -844,6 +855,9 @@
     "Not allowed" : {
       "comment" : "Settings, Sources: calendar access is off in iOS Settings.\nThe grant sheet, after Don't Allow."
     },
+    "Not approved." : {
+      "comment" : "The release sheet, after Don't Approve."
+    },
     "Not asked yet" : {
       "comment" : "Settings, Sources: iOS hasn't asked about calendar access."
     },
@@ -858,9 +872,6 @@
     },
     "Not Saved" : {
       "comment" : "The title of an alert when a profile or an entry couldn't be saved."
-    },
-    "Not sent. %@ got nothing." : {
-      "comment" : "The release sheet, after Don't Approve. The variable is the site's name."
     },
     "Not set" : {
       "comment" : "A profile field's row: it holds no value."
@@ -883,14 +894,11 @@
     "Nothing was read. Your Mac was told no, and the task goes on without it." : {
       "comment" : "The grant sheet, after Don't Allow."
     },
-    "Nothing was sent to %@." : {
-      "comment" : "The release sheet, once the Mac withdrew the ask or it expired. The variable is the site's name."
-    },
-    "Nothing was sent. Try again." : {
-      "comment" : "When sending failed for a reason with no message of its own."
-    },
     "Nothing: it stays on your iPhone" : {
       "comment" : "A Health grant's Gives back row, for a trigger check on a choice's options."
+    },
+    "Nothing was sent." : {
+      "comment" : "After why a task stopped: the site's log shows that nothing was sent to it."
     },
     "Occasion" : {
       "comment" : "A kind of vault entry: an event, such as a birthday."
@@ -1118,7 +1126,7 @@
     "Sending…" : {
       "comment" : "The grant sheet's button while the answer goes to the Mac."
     },
-    "Sends a task to Threshold on your Mac. Nothing of yours leaves your iPhone without your Face ID." : {
+    "Sends a task to Threshold on your Mac. Your saved name, address, and card leave your iPhone only with your Face ID. Your notes can go to your Mac without it." : {
       "comment" : "The Shortcuts action's description."
     },
     "Sent %lld free times to your Mac" : {
@@ -1214,38 +1222,38 @@
     "Stopped at %@" : {
       "comment" : "A task's title when it stopped. The variable is the site's name or address."
     },
-    "Stopped at the last step, before anything was sent." : {
+    "Stopped at the last step." : {
       "comment" : "A card's line: the run stopped where the person would approve, as it was set to."
     },
-    "Stopped: the site changed what you approved, so nothing was sent." : {
+    "Stopped: the site changed what you approved." : {
       "comment" : "A card's line: what the site would commit to wasn't what the person approved."
     },
-    "Stopped: the site's %@ was less than you asked for, so nothing was sent." : {
+    "Stopped: the site's %@ was less than you asked for." : {
       "comment" : "A card's line: the site's value was under the least the person asked for. The variable is the fact's label in the person's terms, such as Seats."
     },
-    "Stopped: the site's %@ was more than you allowed, so nothing was sent." : {
+    "Stopped: the site's %@ was more than you allowed." : {
       "comment" : "A card's line: the site's value was over the most the person allowed. The variable is the fact's label in the person's terms, such as Maximum bid."
     },
-    "Stopped: the site's %@ was one you ruled out, so nothing was sent." : {
+    "Stopped: the site's %@ was one you ruled out." : {
       "comment" : "A card's line: the site's value was one the person ruled out. The variable is the fact's label in the person's terms, such as Day."
     },
-    "Stopped: the site's %@ was outside what you allowed, so nothing was sent." : {
+    "Stopped: the site's %@ was outside what you allowed." : {
       "comment" : "A card's line: the site's value was outside the window or range the person gave. The variable is the fact's label in the person's terms, such as Time."
     },
-    "Stopped: the site's %@ wasn't one of those you named, so nothing was sent." : {
+    "Stopped: the site's %@ wasn't one of those you named." : {
       "comment" : "A card's line: the site's value wasn't any of the ones the person named. The variable is the fact's label in the person's terms, such as Size."
     },
-    "Stopped: the site's %@ wasn't what you asked for, so nothing was sent." : {
+    "Stopped: the site's %@ wasn't what you asked for." : {
       "comment" : "A card's line: the site's value for a fact the person decided wasn't the one they said. The variable is the fact's label in the person's terms, such as Day."
     },
     "Stopped: the site's form asked for something Threshold won't fill in." : {
       "comment" : "A card's line: the filler refused the site's form."
     },
-    "Stopped: your Mac couldn't confirm “%@” on the site's page, so nothing was sent." : {
-      "comment" : "A card's line: the Mac had no way to confirm one thing the person decided on the site's last page, which may have been right. The variable is its label in the person's terms, such as Day."
-    },
     "Stopped." : {
       "comment" : "A card's line: a reason this version doesn't know."
+    },
+    "Stopped: your Mac couldn't confirm “%@” on the site's page." : {
+      "comment" : "A card's line: the Mac had no way to confirm one thing the person decided on the site's last page, which may have been right. The variable is its label in the person's terms, such as Day."
     },
     "Street" : {
       "comment" : "A vault field: the street address."
@@ -1277,17 +1285,20 @@
     "The calendars you allow, on this iPhone" : {
       "comment" : "The grant's Looks At row, before iOS has allowed calendar access."
     },
-    "The details your Mac asked for don't match the profiles on this iPhone, so nothing was sent." : {
-      "comment" : "A card's line: this iPhone answered the ask no by itself: it has no such profile, or would take the details from its profiles otherwise; the person declined nothing."
-    },
     "the date" : {
       "comment" : "Completes \"Your Mac gets …\" on the grant sheet, for an event."
+    },
+    "The details your Mac asked for don't match the profiles on this iPhone." : {
+      "comment" : "A card's line: this iPhone answered the ask no by itself: it has no such profile, or would take the details from its profiles otherwise; the person declined nothing."
     },
     "The headache summary" : {
       "comment" : "The visit's sheet: the summary of the headache journal, attached as a file."
     },
     "The last 90 days, each time a task needs it" : {
       "comment" : "The standing Health grant's Dates row."
+    },
+    "The last step wasn't taken." : {
+      "comment" : "After why a task stopped: the last button on the site, such as Place Order, was never pressed, though the site may have some of it, such as a chosen time."
     },
     "The mark comes from a note in your vault. Only the answer you tap is used." : {
       "comment" : "The choice sheet's footer under the options, when one of the person's notes points to one of them."
@@ -1307,8 +1318,11 @@
     "The scripted agent" : {
       "comment" : "The test agent that runs a fixed walk on the Mac."
     },
-    "The sign-in your Mac asked for doesn't match one on this iPhone, so nothing was sent." : {
+    "The sign-in your Mac asked for doesn't match one on this iPhone." : {
       "comment" : "A card's line: this iPhone answered the ask no by itself: it has no such sign-in, or one for another site or without a detail asked for; the person declined nothing."
+    },
+    "The site didn't confirm this, so it may or may not have gone through. Check with the site before you ask again." : {
+      "comment" : "A card's line: the last button on the site, such as Place Order, was pressed, and no confirmation came."
     },
     "The site needs a date or time your Mac couldn't find in your request, so your Mac stopped the task there. Ask again and include it." : {
       "comment" : "A card's line: a page of the site requires a date or a time, and the Mac found none in what the person asked for."
@@ -1422,7 +1436,7 @@
     "This is its beginning." : {
       "comment" : "The agent's block: the brief was longer than the card carries."
     },
-    "This needed your headache journal, which is off in Settings, so nothing was sent." : {
+    "This needed your headache journal, which is off in Settings." : {
       "comment" : "A card's line: this iPhone answered the ask no by itself, since the headache journal isn't on for Threshold; the person declined nothing."
     },
     "this note" : {
@@ -1626,6 +1640,9 @@
     "You sent your details with Face ID." : {
       "comment" : "A task's detail: the release."
     },
+    "You weren't signed in." : {
+      "comment" : "The sign-in sheet, once it ended without the person's approval."
+    },
     "Your %@ come from the one you choose. %@ fills in what it doesn't have." : {
       "comment" : "Under the profiles: the details the site asks for, such as name, address, and card number. The first variable lists them; the second is the default profile's label.",
       "localizations" : {
@@ -1673,6 +1690,12 @@
         }
       }
     },
+    "Your answer wasn't sent. Try again." : {
+      "comment" : "After an answer that couldn't be sent, for a reason with no message of its own."
+    },
+    "Your approval wasn't sent. Try again." : {
+      "comment" : "The release sheet, after an approval that couldn't be sent, for a reason with no message of its own."
+    },
     "Your calendar couldn't be read." : {
       "comment" : "A task's detail: a calendar grant when EventKit failed."
     },
@@ -1717,11 +1740,11 @@
     "Your headache journal couldn't be read for this task, so nothing was read." : {
       "comment" : "A task's detail: a Health grant that couldn't run."
     },
+    "Your headache journal had too few headaches in the last 90 days for a summary." : {
+      "comment" : "A card's line: this iPhone answered the ask no by itself, since the journal gives no summary; the person declined nothing."
+    },
     "Your headache journal had too few headaches in the last 90 days for a summary, so none was made." : {
       "comment" : "A task's detail: the Health grant's summary, with too few headaches."
-    },
-    "Your headache journal had too few headaches in the last 90 days for a summary, so nothing was sent." : {
-      "comment" : "A card's line: this iPhone answered the ask no by itself, since the journal gives no summary; the person declined nothing."
     },
     "Your headache journal isn't on for Threshold, so nothing was read." : {
       "comment" : "A task's detail: a Health grant asked while the standing grant is off."
@@ -1741,16 +1764,16 @@
     "Your headache journal: this iPhone read the start times of ^[%lld headache](inflect: true) from the last 90 days, found no usual time, and gave your Mac nothing." : {
       "comment" : "A task's detail: the Health grant's hours to avoid, when the journal shows no usual time. The variable is a count."
     },
-    "Your iPhone couldn't read your headache journal, so nothing was sent." : {
+    "Your iPhone couldn't read your headache journal." : {
       "comment" : "A card's line: this iPhone answered the ask no by itself, since it couldn't read the journal; the person declined nothing."
     },
-    "Your iPhone couldn't read your vault, so nothing was sent." : {
+    "Your iPhone couldn't read your vault." : {
       "comment" : "A card's line: this iPhone answered the ask no by itself, since it couldn't read the vault; the person declined nothing."
     },
     "Your iPhone couldn't share your notes, so the task stopped before it began." : {
       "comment" : "A card's line: the vault's notes couldn't be granted."
     },
-    "Your iPhone couldn't show what the site asked you to approve, so nothing was sent." : {
+    "Your iPhone couldn't show what the site asked you to approve." : {
       "comment" : "A card's line: this iPhone's own check refused the ask before showing it; the person declined nothing."
     },
     "your Mac" : {
@@ -1777,17 +1800,20 @@
     "Your Mac has no iPhone paired." : {
       "comment" : "A card's line: the Mac has no paired iPhone."
     },
-    "Your Mac isn't reachable, so nothing was sent." : {
-      "comment" : "A sheet, when the answer or the details couldn't reach the Mac."
+    "Your Mac isn't reachable, so your answer wasn't sent." : {
+      "comment" : "After an answer that couldn't be sent, since the Mac can't be reached."
     },
-    "Your Mac isn't reachable. Nothing has been read or sent." : {
-      "comment" : "The release sheet while the Mac can't be reached."
-    },
-    "Your Mac isn't reachable. Nothing is sent until it is." : {
-      "comment" : "The question sheet while the Mac can't be reached."
+    "Your Mac isn't reachable, so your approval wasn't sent." : {
+      "comment" : "The release sheet, after an approval that couldn't be sent, since the Mac can't be reached."
     },
     "Your Mac isn't reachable. Tasks send on your home network." : {
       "comment" : "Under the task field while the Mac can't be reached."
+    },
+    "Your Mac isn't reachable. Your answer isn't sent until it is." : {
+      "comment" : "A sheet that asks a question, while the Mac can't be reached."
+    },
+    "Your Mac isn't reachable. Your approval isn't sent until it is." : {
+      "comment" : "The release sheet while the Mac can't be reached."
     },
     "Your Mac read your notes and used %lld." : {
       "comment" : "A task's detail: how many notes the draw used. The variable is a count."
@@ -1813,8 +1839,8 @@
     "Your Mac stopped this request." : {
       "comment" : "The release sheet, when the Mac withdrew the ask."
     },
-    "Your Mac stops it where it is. Nothing more is sent." : {
-      "comment" : "Why a task can be cancelled safely."
+    "Your Mac stops it where it is. Anything already done on the site stays done." : {
+      "comment" : "Under the question before a task is cancelled: what cancelling does."
     },
     "Your Mac was told it couldn't be done, and the task goes on without it." : {
       "comment" : "The grant sheet, when the grant couldn't run."

@@ -542,18 +542,31 @@ final class PhoneLink {
 
     /// Why `card` stopped, in the person's terms: its reason's line, except a no this iPhone gave
     /// by itself, which is never worded as the person's (milestone 9, C2) and says why, and a
-    /// stop on a decided fact, which says the fact's label and how it failed in fixed words.
+    /// stop on a decided fact, which says the fact's label and how it failed in fixed words. After it,
+    /// in one place for every line, how far the task got with the site, where the Mac knows it
+    /// (milestone 9). A handoff that failed says that alone, and a last step nobody confirmed is said
+    /// whatever stopped the task after it.
     func line(of card: LinkWire.Card) -> LocalizedStringResource? {
-        guard let reason = card.reason else { return nil }
-        if reason == .declined, let no = ownNoes[card.id] { return no.line }
+        guard let (why, saysReached) = stopped(card) else { return nil }
+        guard card.state != .completed, let reached = card.footprint?.reached else { return why }
+        if card.reason == .handoffFailed { return reached.sentence }
+        return saysReached || reached == .lastStep ? ReachedWords.after(why, reached.sentence) : why
+    }
+
+    /// Why `card` stopped, and whether its line goes on to say how far the task got.
+    private func stopped(_ card: LinkWire.Card) -> (why: LocalizedStringResource, saysReached: Bool)? {
+        guard let reason = card.reason else {
+            return card.state == .cancelled ? (LocalizedStringResource("You cancelled this task.", comment: "A cancelled card's line."), true) : nil
+        }
+        if reason == .declined, let no = ownNoes[card.id] { return (no.line, true) }
         if reason != .declined, let stop = card.footprint?.stop, !stop.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return stop.line
+            return (stop.line, true)
         }
         if reason != .declined, let label = card.footprint?.unconfirmed, !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return LocalizedStringResource("Stopped: your Mac couldn't confirm “\(label)” on the site's page, so nothing was sent.",
-                                           comment: "A card's line: the Mac had no way to confirm one thing the person decided on the site's last page, which may have been right. The variable is its label in the person's terms, such as Day.")
+            return (LocalizedStringResource("Stopped: your Mac couldn't confirm “\(label)” on the site's page.",
+                                            comment: "A card's line: the Mac had no way to confirm one thing the person decided on the site's last page, which may have been right. The variable is its label in the person's terms, such as Day."), true)
         }
-        return reason.line
+        return (reason.line, reason.saysReached)
     }
 
     /// Task `id`'s text, as its card says, if the card holds it.
@@ -859,9 +872,9 @@ final class PhoneLink {
     /// Why an answer didn't reach the Mac, in the person's words.
     private static func notSent(_ error: any Error) -> String {
         if let error = error as? PhoneDesk.DeskError, error == .notConnected {
-            return String(localized: "Your Mac isn't reachable, so nothing was sent.")
+            return String(localized: "Your Mac isn't reachable, so your answer wasn't sent.")
         }
-        return String(localized: "Nothing was sent. Try again.")
+        return String(localized: "Your answer wasn't sent. Try again.")
     }
 
     /// The agent, named when the task's card says which: "Claude", or else "The agent".

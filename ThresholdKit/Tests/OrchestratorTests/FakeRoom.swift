@@ -33,16 +33,20 @@ final class FakeRooms: RoomOpener {
     let settings: RoomManager.Settings
     /// What comes back when the handoff submits its form, in place of the site's answer; the site gets nothing.
     private let answer: (@MainActor () throws -> EndpointAnswer)?
+    /// Whether the handoff gets the room's browser once the lockdown is lifted.
+    private let opensForTheHandoff: Bool
     private(set) var opened: [FakeRoom] = []
 
-    init(settings: RoomManager.Settings, answer: (@MainActor () throws -> EndpointAnswer)? = nil) {
+    init(settings: RoomManager.Settings, answer: (@MainActor () throws -> EndpointAnswer)? = nil, opensForTheHandoff: Bool = true) {
         self.settings = settings
+        self.opensForTheHandoff = opensForTheHandoff
         self.answer = answer
     }
 
     func withRunRoom<T>(beforeDelete: (@MainActor (any RunRoom) async -> Void)?, _ body: @MainActor (any RunRoom) async throws -> T) async throws -> T {
         let room = FakeRoom(settings: settings)
         room.browser.answer = answer
+        room.opensForTheHandoff = opensForTheHandoff
         opened.append(room)
         do {
             let result = try await body(room)
@@ -72,6 +76,7 @@ final class FakeRoom: RunRoom {
     private let egress: EgressProxy
     private let watch: TrafficWatch
     private(set) var lifted = false
+    var opensForTheHandoff = true
 
     init(settings: RoomManager.Settings) {
         egress = EgressProxy(policy: settings.egress)
@@ -112,6 +117,7 @@ final class FakeRoom: RunRoom {
 
     func openBrowser() async throws -> any RoomBrowser {
         guard lifted else { throw FakeRoomError("the browser is locked down until the lift") }
+        guard opensForTheHandoff else { throw FakeRoomError("the browser won't open") }
         return FakeRoomBrowser(browser, watch: watch)
     }
 

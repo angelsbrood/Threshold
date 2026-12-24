@@ -12,8 +12,8 @@ extension StopReason {
         switch self {
         case .declined: LocalizedStringResource("You chose not to go ahead.", comment: "A card's line: the person declined the release on the iPhone.")
         case .noAnswer: LocalizedStringResource("No answer came in time, so the task stopped before it began.", comment: "A card's line: the draw's question expired.")
-        case .noPick: LocalizedStringResource("No option was picked, so the task stopped before anything was sent.", comment: "A card's line: a choice of options mid-task ended without a pick.")
-        case .noFaceID: LocalizedStringResource("No Face ID came in time, so nothing was sent.", comment: "A card's line: the release's ask expired.")
+        case .noPick: LocalizedStringResource("No option was picked, so the task stopped.", comment: "A card's line: a choice of options mid-task ended without a pick.")
+        case .noFaceID: LocalizedStringResource("No Face ID came in time.", comment: "A card's line: the release's ask expired.")
         case .withdrawn: LocalizedStringResource("The task ended before you answered.", comment: "A card's line: the Mac withdrew its ask or question.")
         case .contextUnavailable: LocalizedStringResource("Your iPhone couldn't share your notes, so the task stopped before it began.", comment: "A card's line: the vault's notes couldn't be granted.")
         case .noSite: LocalizedStringResource("Threshold can't do this yet: none of the sites it knows does this, so nothing was sent.", comment: "A card's line: the Mac found no site it knows that fits the task, and sent nothing.")
@@ -27,19 +27,55 @@ extension StopReason {
         case .dateMissing: LocalizedStringResource("The site needs a date or time your Mac couldn't find in your request, so your Mac stopped the task there. Ask again and include it.", comment: "A card's line: a page of the site requires a date or a time, and the Mac found none in what the person asked for.")
         case .providerStopped: LocalizedStringResource("The agent stopped before there was anything to approve.", comment: "A card's line: the agent ended before what the site would commit to was ready for the person.")
         case .stepLimit: LocalizedStringResource("The agent ran out of steps before there was anything to approve.", comment: "A card's line: the agent reached its step limit.")
-        case .stoppedAtTheSignal: LocalizedStringResource("Stopped at the last step, before anything was sent.", comment: "A card's line: the run stopped where the person would approve, as it was set to.")
+        case .stoppedAtTheSignal: LocalizedStringResource("Stopped at the last step.", comment: "A card's line: the run stopped where the person would approve, as it was set to.")
         case .providerFailed: LocalizedStringResource("Didn't finish: the agent ran into a problem.", comment: "A card's line: a step of the agent's failed.")
         case .pageStopped: LocalizedStringResource("Didn't finish: your Mac couldn't go on from one of the site's pages.", comment: "A card's line: Threshold on the Mac met something on a page of the site that it couldn't handle; the agent did nothing wrong.")
         case .beforeTheAgent: LocalizedStringResource("Didn't finish: your Mac ran into a problem before the agent began.", comment: "A card's line: the run stopped before the agent took a step.")
         case .formRefused: LocalizedStringResource("Stopped: the site's form asked for something Threshold won't fill in.", comment: "A card's line: the filler refused the site's form.")
         case .releaseCheckFailed: LocalizedStringResource("Your Mac couldn't verify what your iPhone sent, so none of it was used.", comment: "A card's line: the release failed the Mac's check.")
-        case .commitmentChanged: LocalizedStringResource("Stopped: the site changed what you approved, so nothing was sent.", comment: "A card's line: what the site would commit to wasn't what the person approved.")
-        case .handoffFailed: LocalizedStringResource("Didn't finish: the last step on the site failed.", comment: "A card's line: the handoff to the site failed.")
+        case .commitmentChanged: LocalizedStringResource("Stopped: the site changed what you approved.", comment: "A card's line: what the site would commit to wasn't what the person approved.")
+        case .handoffFailed: LocalizedStringResource("Didn't finish: something went wrong at the last step on the site.", comment: "A card's line: the handoff to the site failed, and the Mac can't tell whether its last button was pressed.")
         case .checkFailed: LocalizedStringResource("Done, but one of Threshold's checks afterwards failed.", comment: "A card's line: the site's commitment went through and a check failed.")
         case .notPaired: LocalizedStringResource("Your Mac has no iPhone paired.", comment: "A card's line: the Mac has no paired iPhone.")
         case .couldntStart: LocalizedStringResource("Your Mac couldn't start the task.", comment: "A card's line: the run couldn't start.")
         case .noEndState: LocalizedStringResource("Didn't finish: the run ended without saying why.", comment: "A card's line: the run ended with no end state.")
         case .other: LocalizedStringResource("Stopped.", comment: "A card's line: a reason this version doesn't know.")
+        }
+    }
+}
+
+extension StopReason {
+    /// Whether the card says after `line` how far the task got with the site: for the person's own no
+    /// or none in time, and a page that changed under them. The other lines say where it stopped.
+    var saysReached: Bool {
+        switch self {
+        case .declined, .noPick, .noFaceID, .commitmentChanged: true
+        default: false
+        }
+    }
+}
+
+/// How far a stopped task got with its site, in one sentence that every card and the approval sheet
+/// share (milestone 9; the person's words, 2026-12-24). It's said only where it's known: on a card, from
+/// what the Mac read of the run (`Footprint.reached`); on the sheet, since this iPhone signed nothing.
+enum ReachedWords {
+    static let nothingSent = LocalizedStringResource("Nothing was sent.", comment: "After why a task stopped: the site's log shows that nothing was sent to it.")
+    static let untaken = LocalizedStringResource("The last step wasn't taken.", comment: "After why a task stopped: the last button on the site, such as Place Order, was never pressed, though the site may have some of it, such as a chosen time.")
+    static let unconfirmed = LocalizedStringResource("The site didn't confirm this, so it may or may not have gone through. Check with the site before you ask again.", comment: "A card's line: the last button on the site, such as Place Order, was pressed, and no confirmation came.")
+    static let notSignedIn = LocalizedStringResource("You weren't signed in.", comment: "The sign-in sheet, once it ended without the person's approval.")
+
+    /// `why`, then `sentence`.
+    static func after(_ why: LocalizedStringResource, _ sentence: LocalizedStringResource) -> LocalizedStringResource {
+        LocalizedStringResource("\(why) \(sentence)", comment: "Whole sentences: why a task stopped or how an approval ended, then how far it got with the site, such as: No Face ID came in time. The last step wasn't taken.")
+    }
+}
+
+extension Footprint.Reached {
+    var sentence: LocalizedStringResource {
+        switch self {
+        case .pages: ReachedWords.nothingSent
+        case .beforeTheLastStep: ReachedWords.untaken
+        case .lastStep: ReachedWords.unconfirmed
         }
     }
 }
@@ -70,13 +106,13 @@ enum OwnNo: String {
 
     var line: LocalizedStringResource {
         switch self {
-        case .notShowable: LocalizedStringResource("Your iPhone couldn't show what the site asked you to approve, so nothing was sent.", comment: "A card's line: this iPhone's own check refused the ask before showing it; the person declined nothing.")
-        case .vaultUnreadable: LocalizedStringResource("Your iPhone couldn't read your vault, so nothing was sent.", comment: "A card's line: this iPhone answered the ask no by itself, since it couldn't read the vault; the person declined nothing.")
-        case .journalOff: LocalizedStringResource("This needed your headache journal, which is off in Settings, so nothing was sent.", comment: "A card's line: this iPhone answered the ask no by itself, since the headache journal isn't on for Threshold; the person declined nothing.")
-        case .journalShort: LocalizedStringResource("Your headache journal had too few headaches in the last 90 days for a summary, so nothing was sent.", comment: "A card's line: this iPhone answered the ask no by itself, since the journal gives no summary; the person declined nothing.")
-        case .journalUnreadable: LocalizedStringResource("Your iPhone couldn't read your headache journal, so nothing was sent.", comment: "A card's line: this iPhone answered the ask no by itself, since it couldn't read the journal; the person declined nothing.")
-        case .signIn: LocalizedStringResource("The sign-in your Mac asked for doesn't match one on this iPhone, so nothing was sent.", comment: "A card's line: this iPhone answered the ask no by itself: it has no such sign-in, or one for another site or without a detail asked for; the person declined nothing.")
-        case .profile: LocalizedStringResource("The details your Mac asked for don't match the profiles on this iPhone, so nothing was sent.", comment: "A card's line: this iPhone answered the ask no by itself: it has no such profile, or would take the details from its profiles otherwise; the person declined nothing.")
+        case .notShowable: LocalizedStringResource("Your iPhone couldn't show what the site asked you to approve.", comment: "A card's line: this iPhone's own check refused the ask before showing it; the person declined nothing.")
+        case .vaultUnreadable: LocalizedStringResource("Your iPhone couldn't read your vault.", comment: "A card's line: this iPhone answered the ask no by itself, since it couldn't read the vault; the person declined nothing.")
+        case .journalOff: LocalizedStringResource("This needed your headache journal, which is off in Settings.", comment: "A card's line: this iPhone answered the ask no by itself, since the headache journal isn't on for Threshold; the person declined nothing.")
+        case .journalShort: LocalizedStringResource("Your headache journal had too few headaches in the last 90 days for a summary.", comment: "A card's line: this iPhone answered the ask no by itself, since the journal gives no summary; the person declined nothing.")
+        case .journalUnreadable: LocalizedStringResource("Your iPhone couldn't read your headache journal.", comment: "A card's line: this iPhone answered the ask no by itself, since it couldn't read the journal; the person declined nothing.")
+        case .signIn: LocalizedStringResource("The sign-in your Mac asked for doesn't match one on this iPhone.", comment: "A card's line: this iPhone answered the ask no by itself: it has no such sign-in, or one for another site or without a detail asked for; the person declined nothing.")
+        case .profile: LocalizedStringResource("The details your Mac asked for don't match the profiles on this iPhone.", comment: "A card's line: this iPhone answered the ask no by itself: it has no such profile, or would take the details from its profiles otherwise; the person declined nothing.")
         }
     }
 
@@ -108,22 +144,22 @@ extension Footprint.Stop {
     var line: LocalizedStringResource {
         switch relation {
         case .equal:
-            LocalizedStringResource("Stopped: the site's \(label) wasn't what you asked for, so nothing was sent.",
+            LocalizedStringResource("Stopped: the site's \(label) wasn't what you asked for.",
                                     comment: "A card's line: the site's value for a fact the person decided wasn't the one they said. The variable is the fact's label in the person's terms, such as Day.")
         case .atMost:
-            LocalizedStringResource("Stopped: the site's \(label) was more than you allowed, so nothing was sent.",
+            LocalizedStringResource("Stopped: the site's \(label) was more than you allowed.",
                                     comment: "A card's line: the site's value was over the most the person allowed. The variable is the fact's label in the person's terms, such as Maximum bid.")
         case .atLeast:
-            LocalizedStringResource("Stopped: the site's \(label) was less than you asked for, so nothing was sent.",
+            LocalizedStringResource("Stopped: the site's \(label) was less than you asked for.",
                                     comment: "A card's line: the site's value was under the least the person asked for. The variable is the fact's label in the person's terms, such as Seats.")
         case .within:
-            LocalizedStringResource("Stopped: the site's \(label) was outside what you allowed, so nothing was sent.",
+            LocalizedStringResource("Stopped: the site's \(label) was outside what you allowed.",
                                     comment: "A card's line: the site's value was outside the window or range the person gave. The variable is the fact's label in the person's terms, such as Time.")
         case .oneOf:
-            LocalizedStringResource("Stopped: the site's \(label) wasn't one of those you named, so nothing was sent.",
+            LocalizedStringResource("Stopped: the site's \(label) wasn't one of those you named.",
                                     comment: "A card's line: the site's value wasn't any of the ones the person named. The variable is the fact's label in the person's terms, such as Size.")
         case .noneOf:
-            LocalizedStringResource("Stopped: the site's \(label) was one you ruled out, so nothing was sent.",
+            LocalizedStringResource("Stopped: the site's \(label) was one you ruled out.",
                                     comment: "A card's line: the site's value was one the person ruled out. The variable is the fact's label in the person's terms, such as Day.")
         }
     }

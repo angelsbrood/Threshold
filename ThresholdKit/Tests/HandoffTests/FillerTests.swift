@@ -53,6 +53,8 @@ private final class FakePage: FillerPage {
     /// The button each submit pressed, or nil for the form sent as itself.
     private(set) var pressed: [String?] = []
     private(set) var closed = false
+    /// Called as the form's button is pressed.
+    var pressing: (() -> Void)?
 
     init(forms: [PageForm] = [FillerTests.checkout()]) {
         formList = forms
@@ -83,6 +85,7 @@ private final class FakePage: FillerPage {
     func again(_ form: PageForm) async throws -> PageForm { since ?? form }
 
     func submit(_ form: PageForm, timeout: Duration) async throws -> EndpointAnswer {
+        pressing?()
         submitted.append(form.handle)
         pressed.append(form.pressed?.handle)
         return answer
@@ -280,6 +283,15 @@ struct FillerTests {
         try #require(entries.map(\.stage) == [.page, .form, .authorization, .filled, .checked, .frame, .submitted, .answer, .end])
         #expect(entries[5].frames == ["a1", "b2"] && entries[5].fields == [.email, .name] && entries[5].seen == [.email])
         #expect(try HandoffLog.read(made.url) == entries)
+    }
+
+    @Test("The log's file says the form is submitted before its button is pressed, so a run that dies in between is never read as one that didn't get there (milestone 9)")
+    func theFileSaysSoBeforeThePress() async throws {
+        let page = FakePage(), (filler, log) = try filler()
+        var written: [HandoffLog.Entry.Stage]?
+        page.pressing = { written = try? HandoffLog.read(log.url).map(\.stage) }
+        #expect(try await filler.run(shop(page)) == .submitted(page.answer))
+        #expect(written == [.page, .form, .authorization, .filled, .checked, .submitted])
     }
 
     // MARK: - The shop's cart, held after the approval (2026-12-08)

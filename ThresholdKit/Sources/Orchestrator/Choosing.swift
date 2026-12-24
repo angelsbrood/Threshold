@@ -285,6 +285,8 @@ public struct ChoiceRecord {
         footprint.choice = offered.isEmpty ? nil
             : Footprint.Choice(shown: offered.count - dropped, dropped: dropped, topPriceCents: offered.compactMap(\.priceCents).max(), picked: pick != nil)
         footprint.held = held
+        // How far it got is the buyer's, the only one with a last step to take; that nothing was sent, both parts'.
+        if footprint.reached == .pages { footprint.reached = researcher.footprint?.reached }
         return footprint
     }
 

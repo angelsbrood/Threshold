@@ -1,7 +1,9 @@
 import Facts
 import Fields
 import Foundation
+import Handoff
 import Invariants
+import Link
 import MockEndpoint
 import MockKit
 import MockShop
@@ -178,6 +180,26 @@ public enum EndpointLog {
         return LoggedRequest(seq: 0, time: Date(), method: "POST", authority: host, target: path,
                              body: (open.forms[path] ?? []).sorted().map { "\($0)=\(value)" }.joined(separator: "&"))
     }
+
+    /// How far a run that didn't complete got with its site (milestone 9): the one rule for what its card
+    /// says of it. `requests` is all the site's own log holds, empty for a site whose log isn't ours;
+    /// `lastStep` where its last page's form goes, nil for a site with none; `handoff` the handoff's own
+    /// record, empty for a run that came to none, nil when it can't be read. The filler writes
+    /// `submitted` there before it presses the last button, so without that line it wasn't pressed. A
+    /// post counts as sent, whoever made it and whatever the site answered.
+    static func reached(_ requests: [LoggedRequest], lastStep: String?, handoff: [HandoffLog.Entry]?) -> Footprint.Reached? {
+        if !requests.isEmpty, !requests.contains(where: isPost) { return .pages }
+        guard let lastStep, let handoff else { return nil }
+        return handoff.contains { $0.stage == .submitted } || took(lastStep, in: requests) ? .lastStep : .beforeTheLastStep
+    }
+
+    /// Whether the site was sent its last step: a post to `path`, where its last page's form goes.
+    static func took(_ path: String, in requests: [LoggedRequest]) -> Bool {
+        requests.contains { isPost($0) && $0.path.hasPrefix(path) }
+    }
+
+    /// A request that does more than ask for a page.
+    private static func isPost(_ request: LoggedRequest) -> Bool { !["GET", "HEAD"].contains(request.method) }
 
     /// What the pages saw before the seal (milestone 7, A2, row 18): every request the browser
     /// sent before the signal (all of them when there was none), on any host, each as its number

@@ -315,7 +315,7 @@ final class ReleaseReview: Identifiable {
         return [.userCancel, .systemCancel, .appCancel].contains(error.code)
     }
 
-    /// What went wrong, in the person's words. Nothing was sent in any of these.
+    /// What went wrong, in the person's words. The approval wasn't sent in any of these.
     private static func describe(_ error: any Error) -> String {
         if let error = error as? LAError {
             switch error.code {
@@ -329,9 +329,9 @@ final class ReleaseReview: Identifiable {
             }
         }
         if let error = error as? PhoneDesk.DeskError, error == .notConnected {
-            return String(localized: "Your Mac isn't reachable, so nothing was sent.")
+            return String(localized: "Your Mac isn't reachable, so your approval wasn't sent.")
         }
-        return String(localized: "Nothing was sent. Try again.")
+        return String(localized: "Your approval wasn't sent. Try again.")
     }
 }
 
@@ -449,11 +449,10 @@ private struct ReleaseHeader: View {
                         .foregroundStyle(ending == .sent ? .green : .secondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
-                        AddressText(ending.words(site: review.site, isSignIn: review.isSignIn), addresses: [review.host])
+                        AddressText(review.words(of: ending), addresses: [review.host])
                             .font(.title3.bold())
                         if ending == .withdrawn || ending == .expired {
-                            AddressText(LocalizedStringResource("Nothing was sent to \(review.site).", comment: "The release sheet, once the Mac withdrew the ask or it expired. The variable is the site's name."),
-                                        addresses: [review.host])
+                            Text(review.notDone)
                                 .foregroundStyle(.secondary)
                         }
                         // The words above name the site as it names itself.
@@ -520,14 +519,20 @@ private struct SiteAddress: View {
     }
 }
 
-extension ReleaseReview.Ending {
-    /// The ending in fixed words that name no kind of task (milestone 9, C2).
-    func words(site: String, isSignIn: Bool) -> LocalizedStringResource {
-        switch self {
+extension ReleaseReview {
+    /// What wasn't done, once the ask ended with no approval. This iPhone signed nothing for it, and
+    /// the Mac can neither press the site's last button nor sign in without that.
+    var notDone: LocalizedStringResource {
+        isSignIn ? ReachedWords.notSignedIn : ReachedWords.untaken
+    }
+
+    /// `ending` in fixed words that name no kind of task (milestone 9, C2).
+    func words(of ending: Ending) -> LocalizedStringResource {
+        switch ending {
         // The Mac has it; the site gets it on its next page, or never (milestone 9).
         case .sent where isSignIn: LocalizedStringResource("Released to your Mac", comment: "The release sheet, a moment after approving a sign-in: the Mac signs in with it.")
         case .sent: LocalizedStringResource("Sent to \(site)", comment: "The release sheet, a moment after approving. The variable is the site's name.")
-        case .notSent: LocalizedStringResource("Not sent. \(site) got nothing.", comment: "The release sheet, after Don't Approve. The variable is the site's name.")
+        case .notSent: ReachedWords.after(LocalizedStringResource("Not approved.", comment: "The release sheet, after Don't Approve."), notDone)
         case .withdrawn: LocalizedStringResource("Your Mac stopped this request.", comment: "The release sheet, when the Mac withdrew the ask.")
         case .expired: LocalizedStringResource("This request expired.", comment: "The release sheet, past the ask's expiry.")
         }
@@ -544,7 +549,7 @@ private struct ReleaseActions: View {
     var body: some View {
         VStack(spacing: 10) {
             if !reachable, !review.isEnded {
-                Text("Your Mac isn't reachable. Nothing has been read or sent.")
+                Text("Your Mac isn't reachable. Your approval isn't sent until it is.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else if case .failed(let why) = review.stage {
@@ -560,7 +565,7 @@ private struct ReleaseActions: View {
                 Button {
                     Task { await review.decline() }
                 } label: {
-                    Text("Don't Approve", comment: "The release sheet's button: nothing is sent, and the site gets nothing.")
+                    Text("Don't Approve", comment: "The release sheet's button: the person says no, and what the sheet shows isn't done.")
                         .foregroundStyle(Color.primary)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(.rect)

@@ -91,6 +91,7 @@ struct ScenarioRoomTests {
         let stub = setup.authorizer()
         let record = try await Orchestrator.run(options, authorizer: stub)
         opened?(rooms.map(\.opened.count).reduce(0, +))
+        try LastStepTests.agree(in: out, host: scenario.file.site.host, lastStep: scenario.file.site.path(.submit))
         let report = (try? String(contentsOf: out.appending(path: "report.txt"), encoding: .utf8)) ?? record.report.joined(separator: "\n")
         let completed: Bool = if case .completed? = record.endState { true } else { false }
         let ending = ScenarioEnding(completed: completed, answered: record.endState?.answer != nil, stop: record.endState?.stop ?? record.stop,

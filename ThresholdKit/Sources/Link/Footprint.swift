@@ -383,6 +383,21 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// The label of the decided fact the Mac couldn't confirm on the page it stopped at (the
     /// planner, 2026-12-23): the card says that, and never that the site had it wrong. Nil otherwise.
     public var unconfirmed: String?
+    /// How far a run that didn't complete got with its site (milestone 9), so its card can say what
+    /// was and wasn't done there. Nil when it completed, when the site has no last step, or when what
+    /// would tell can't be read.
+    public var reached: Reached?
+
+    /// How far a run got with its site, from the least.
+    public enum Reached: String, Sendable, Codable {
+        /// It asked for pages and sent nothing, as the site's own log shows.
+        case pages
+        /// It never pressed the last page's button, as the handoff's own record shows, though it may
+        /// have sent something on the way, such as a chosen time.
+        case beforeTheLastStep = "before-the-last-step"
+        /// It pressed that button, and no confirmation came: the site may have taken it or not.
+        case lastStep = "last-step"
+    }
 
     /// A decided fact that didn't hold, by its label and relation alone.
     public struct Stop: Sendable, Equatable, Codable {
@@ -450,7 +465,7 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// outline in listed words only; nil for a run not outlined.
     public var outlinePages: Int?
 
-    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice, held, status, stop, unconfirmed, thread, outlinePages }
+    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice, held, status, stop, unconfirmed, reached, thread, outlinePages }
 
     /// A card kept from dialect 4: the reply's time alone.
     private enum KeptKeys: String, CodingKey { case replied }
@@ -472,6 +487,7 @@ public struct Footprint: Sendable, Equatable, Codable {
         status = try container.decodeIfPresent([Fact].self, forKey: .status)
         stop = try container.decodeIfPresent(Stop.self, forKey: .stop)
         unconfirmed = try container.decodeIfPresent(String.self, forKey: .unconfirmed)
+        reached = try container.decodeIfPresent(String.self, forKey: .reached).flatMap(Reached.init)
         if status == nil, let replied = try decoder.container(keyedBy: KeptKeys.self).decodeIfPresent(Date.self, forKey: .replied) {
             self.replied = replied
         }

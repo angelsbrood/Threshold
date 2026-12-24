@@ -1151,6 +1151,11 @@ public enum Orchestrator {
                     record.footprint?.stop = judgment?.stopped.map { Footprint.Stop(label: $0.label, relation: $0.relation) }
                     // Or the one it couldn't confirm (the planner, 2026-12-23), which says no more than that.
                     record.footprint?.unconfirmed = judgment?.unconfirmed
+                    // How far it got with the site, unless it completed (milestone 9): the room is gone, so nothing more is sent.
+                    if case .completed? = record.endState {} else {
+                        let reached = EndpointLog.reached(endpoint.requests, lastStep: family.commits ? family.submit : nil, handoff: handoff == nil ? [] : inputs.handoff)
+                        record.footprint?.reached = reached
+                    }
                     // The grant's rows (milestone 6 grants, item 7), once the footprint is written.
                     grants?.check(run, canary: options.grantCanary, folder: out, brief: requests.brief ?? settings.brief, footprint: record.footprint)
                     // Who learned what, by class, in the ledger across tasks (milestone 7, A6).

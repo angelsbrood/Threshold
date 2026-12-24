@@ -56,7 +56,7 @@ public struct ModelWording: WordingWriter {
         case .approve: "The person approves this before it happens."
         case .done: "This has happened."
         case .found: "This was found out on the site; nothing was bought, booked or sent."
-        case .stopped: "This stopped before anything was done, and nothing was sent.\(request.reason.map { " Why: \($0)" } ?? "")"
+        case .stopped: "This stopped before it was done.\(request.reason.map { " Why: \($0)" } ?? "")"
         }
     }
 

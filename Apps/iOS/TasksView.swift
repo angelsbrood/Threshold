@@ -331,7 +331,7 @@ private struct CardItem: View {
             .accessibilityIdentifier("card.cancel.confirm")
             Button("Keep It Running", role: .cancel) {}
         } message: { _ in
-            Text("Your Mac stops it where it is. Nothing more is sent.", comment: "Why a task can be cancelled safely.")
+            Text("Your Mac stops it where it is. Anything already done on the site stays done.", comment: "Under the question before a task is cancelled: what cancelling does.")
         }
     }
 }
@@ -418,14 +418,12 @@ struct CardRow: View {
                     // The confirmation's reference, such as an order's number (milestone 6 breadth).
                     Text("Confirmed: reference \(result)", comment: "A finished card's line. The variable is the site's confirmation reference, such as an order's or a booking's number.")
                 }
-            case .refused, .failed:
+            case .refused, .failed, .cancelled:
                 if let line = link.line(of: card) {
                     Text(line)
                 } else if let detail = card.detail {
                     Text(verbatim: detail)
                 }
-            case .cancelled:
-                Text(link.line(of: card) ?? LocalizedStringResource("You cancelled this task.", comment: "A cancelled card's line."))
             case .working:
                 if let provider = card.provider {
                     Text("\(CardDetail.name(of: provider)) is working on it.", comment: "A running card's line. The variable names the agent.")

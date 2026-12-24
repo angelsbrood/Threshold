@@ -19,7 +19,7 @@ import UIKit
 /// ends, as the Live Activity's alert or the Time Sensitive notification, and the sheet asks.
 struct SendTaskIntent: AppIntent, ProgressReportingIntent {
     static let title: LocalizedStringResource = "Send a Task"
-    static let description = IntentDescription("Sends a task to Threshold on your Mac. Nothing of yours leaves your iPhone without your Face ID.")
+    static let description = IntentDescription("Sends a task to Threshold on your Mac. Your saved name, address, and card leave your iPhone only with your Face ID. Your notes can go to your Mac without it.")
     static let openAppWhenRun = false
     /// A locked phone asks to be unlocked first: a task from it is the person's, not whoever
     /// is holding it.
@@ -96,7 +96,7 @@ struct SendTaskIntent: AppIntent, ProgressReportingIntent {
         } catch {
             return Self.notTold
         }
-        return LocalizedStringResource("Got it. Threshold may still ask you something before anything is sent.", comment: "Siri's reply after the person answers the question in Siri.")
+        return LocalizedStringResource("Got it. Threshold may still ask you something.", comment: "Siri's reply after the person answers the question in Siri.")
     }
 
     /// Each profile's label, or for a missing detail alone, Go On Without It and Stop This Task;

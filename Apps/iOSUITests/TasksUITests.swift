@@ -53,7 +53,7 @@ final class TasksUITests: XCTestCase {
         let finished = card("kettle", in: app)
         // The line is the Mac's reason, as this iPhone words it (milestone 6).
         XCTAssert(wait(for: finished, toSay: "Stopped", "You chose not to go ahead."))
-        XCTAssert(wait(for: card("lamp", in: app), toSay: "Didn't finish", "the last step on the site failed"))
+        XCTAssert(wait(for: card("lamp", in: app), toSay: "Didn't finish", "The site didn't confirm this"))
         let held = card("rug", in: app)
         XCTAssert(wait(for: held, toSay: "Working", "The scripted agent is working on it."))
 
@@ -323,7 +323,7 @@ final class TasksUITests: XCTestCase {
             XCTAssert(wait(for: card, toSay: "Stopped", line), card.label)
             XCTAssertFalse(card.label.contains(mine), card.label)
         }
-        let few = "Your headache journal had too few headaches in the last 90 days for a summary, so nothing was sent."
+        let few = "Your headache journal had too few headaches in the last 90 days for a summary. The last step wasn't taken."
         var app = launch(.linked, fresh: true, extra: household + ["-ThresholdFixtureHealth", "-ThresholdFixtureShortJournal"])
         stopped("Book a visit at the clinic, checkout", app, says: few)
         app.terminate()
@@ -332,11 +332,11 @@ final class TasksUITests: XCTestCase {
         app.terminate()
 
         app = launch(.linked, fresh: true, extra: household)
-        stopped("Book a visit at the clinic, checkout", app, says: "This needed your headache journal, which is off in Settings, so nothing was sent.")
+        stopped("Book a visit at the clinic, checkout", app, says: "This needed your headache journal, which is off in Settings. The last step wasn't taken.")
         app.terminate()
 
         app = launch(.linked, fresh: true, extra: household, environment: checkout(at: "http://auction.threshold.test", site: nil, action: nil, facts: ""))
-        stopped("Bid on the walnut desk, checkout", app, says: "Your iPhone couldn't show what the site asked you to approve, so nothing was sent.")
+        stopped("Bid on the walnut desk, checkout", app, says: "Your iPhone couldn't show what the site asked you to approve. The last step wasn't taken.")
         app.terminate()
 
         // The person's own no is theirs.
@@ -390,10 +390,10 @@ final class TasksUITests: XCTestCase {
         XCTAssert(app.descendants(matching: .any)["release.title"].firstMatch.waitForExistence(timeout: 8), "the title, once its words are there")
         XCTAssertEqual(app.descendants(matching: .any)["release.title"].firstMatch.label, "Approve this at Quillmoor Auctions?")
         XCTAssertEqual(site.label, "At other.threshold.test")
-        // Ended, it still says where nothing went, beside the name.
+        // Ended, it still says which site it was, under what wasn't done.
         app.buttons["release.dontSend"].tap()
         let ended = app.descendants(matching: .any)["release.ended"].firstMatch
-        XCTAssert(ended.waitForExistence(timeout: 3) && ended.label.contains("other.threshold.test"), ended.label)
+        XCTAssert(ended.waitForExistence(timeout: 3) && ended.label.contains("other.threshold.test") && ended.label.contains("Not approved. The last step wasn't taken."), ended.label)
         app.terminate()
 
         // A fact shows the name, so the title doesn't: it stays, over the address.
@@ -467,7 +467,7 @@ final class TasksUITests: XCTestCase {
             app.navigationBars.buttons.firstMatch.tap()
         }
         send("Buy a lamp, ordered, that will fail", in: app)
-        ends("failed", "lamp", says: "Didn't finish", "the last step on the site failed")
+        ends("failed", "lamp", says: "Didn't finish", "The site didn't confirm this")
         send("Buy a kettle, ordered, then refuse", in: app)
         ends("stopped", "kettle", says: "Stopped")
         send("Buy a rug, ordered, and hold there", in: app)

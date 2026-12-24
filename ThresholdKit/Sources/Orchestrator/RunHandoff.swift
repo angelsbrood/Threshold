@@ -418,7 +418,7 @@ struct RunHandoff {
     /// Whether the endpoint was sent its act (a POST to the commitment's form's action) or
     /// confirmed anything.
     private var submitted: Bool {
-        !endpoint.confirmations.isEmpty || endpoint.requests.contains { $0.method == "POST" && $0.path.hasPrefix(endpoint.family.submit) }
+        !endpoint.confirmations.isEmpty || EndpointLog.took(endpoint.family.submit, in: endpoint.requests)
     }
 
     /// Why the endpoint's commitment (held, or as its confirmation names it) isn't the one

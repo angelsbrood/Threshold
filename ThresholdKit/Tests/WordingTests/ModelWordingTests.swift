@@ -37,6 +37,12 @@ struct ModelWordingTests {
         #expect(asked.contains("a phrase for each fact") && !asked.lowercased().contains("title"))
     }
 
+    @Test("The model isn't told that a stopped task sent nothing: the request says only why it stopped (milestone 9)")
+    func aStoppedTaskClaimsNothing() {
+        let told = ModelWording.moment(WordingRequest(moment: .stopped, site: nil, facts: Self.cart, reason: "The site was down."))
+        #expect(told == "This stopped before it was done. Why: The site was down.")
+    }
+
     @Test("Each phrase is a line; past four, the rest join the fourth as sentences, so a capital still starts one")
     func lines() {
         #expect(ModelWording.lines(["One", " Two ", "", "Three"]) == ["One", "Two", "Three"])

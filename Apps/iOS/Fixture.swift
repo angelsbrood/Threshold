@@ -352,6 +352,7 @@ final class Fixture {
             // says the fact's label and how it failed, in fixed words.
             var footprint = Self.footprint(Self.brief(for: text), draw: drawn, releases: [], checksPassed: false)
             footprint.stop = Footprint.Stop(label: "Day", relation: .noneOf)
+            footprint.reached = .beforeTheLastStep
             await run.update(footprint: footprint)
             await run.update(.failed, detail: "the rule stopped at the signal: Day, none of", reason: .judged)
         } else if text.contains("how many") || text.contains("what day") {
@@ -363,6 +364,8 @@ final class Fixture {
             // Stopped on a decided fact the Mac had no way to confirm (the planner, 2026-12-23).
             var footprint = Self.footprint(Self.brief(for: text), draw: drawn, releases: [], checksPassed: false)
             footprint.unconfirmed = "Day"
+            // Its site's log shows it had only looked at pages.
+            footprint.reached = .pages
             await run.update(footprint: footprint)
             await run.update(.refused, detail: "A detail couldn't be confirmed on the last page", reason: .judged)
         } else if text.contains("signing in") {
@@ -376,10 +379,11 @@ final class Fixture {
             await run.update(footprint: footprint)
             await run.update(.refused, detail: "the agent ended its turn at the sign-in", reason: .judged)
         } else if text.contains("refuse") {
-            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: ordered, checksPassed: false))
+            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: ordered, checksPassed: false, reached: .beforeTheLastStep))
             await run.update(.refused, detail: "the person tapped Decline", reason: .declined)
         } else if text.contains("fail") {
-            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: ordered, checksPassed: false))
+            // Its last button was pressed, and no confirmation came.
+            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: ordered, checksPassed: false, reached: .lastStep))
             await run.update(.failed, detail: "the endpoint answered 500 from the fixture's shop", reason: .handoffFailed)
         } else if text.contains("message") {
             let endpoint = endpoint(for: text)
@@ -459,10 +463,13 @@ final class Fixture {
                        profileSource: question.profiles.isEmpty ? "default" : "answered")
     }
 
-    /// A footprint as the Mac's run makes one: the scripted provider, told the brief.
-    nonisolated private static func footprint(_ brief: String, draw: Footprint.Draw, releases: [Footprint.Release], checksPassed: Bool) -> Footprint {
-        Footprint(agents: [.init(provider: "scripted", brief: brief, wroteBrief: true, sawNoValue: true, steps: 6, seconds: 38)],
+    /// A footprint as the Mac's run makes one: the scripted provider, told the brief. `reached`: how far
+    /// it got with its site, for one that didn't complete.
+    nonisolated private static func footprint(_ brief: String, draw: Footprint.Draw, releases: [Footprint.Release], checksPassed: Bool, reached: Footprint.Reached? = nil) -> Footprint {
+        var footprint = Footprint(agents: [.init(provider: "scripted", brief: brief, wroteBrief: true, sawNoValue: true, steps: 6, seconds: 38)],
                   draw: draw, releases: releases, pushes: releases.isEmpty ? [] : [.authorization], roomErased: true, checksPassed: checksPassed)
+        footprint.reached = reached
+        return footprint
     }
 
     /// The options a "choose" task's researcher puts forward (milestone 7, A5): the shop's own
@@ -560,6 +567,7 @@ final class Fixture {
                 case .expired: .noFaceID
                 case .withdrawn: .withdrawn
                 }
+                await run.update(footprint: Self.footprint(cinemaBrief, draw: draw, releases: [], checksPassed: false, reached: .beforeTheLastStep))
                 await run.update(.refused, detail: "the release wasn't approved: \(error)", reason: reason)
                 return
             } catch {
@@ -930,6 +938,7 @@ final class Fixture {
             await run.update(.completed, result: "1000")
         } catch is CancellationError {
         } catch let error as LinkDesk.AskError {
+            await run.update(footprint: footprint(brief(for: text), draw: draw, releases: [], checksPassed: false, reached: .beforeTheLastStep))
             switch error {
             case .declined: await run.update(.refused, detail: "the release wasn't approved: \(error)", reason: .declined)
             case .expired: await run.update(.refused, detail: "the release wasn't approved: \(error)", reason: .noFaceID)

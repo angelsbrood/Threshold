@@ -255,7 +255,7 @@ struct GrantSheet: View {
         VStack(spacing: 10) {
             if !prompt.isEnded {
                 if !reachable {
-                    Text("Your Mac isn't reachable. Nothing is sent until it is.")
+                    Text("Your Mac isn't reachable. Your answer isn't sent until it is.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else if case .failed(let why) = prompt.stage {
