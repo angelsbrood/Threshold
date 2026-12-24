@@ -15,8 +15,9 @@ import NaturalLanguage
 /// never a topic's, a trade's or a kind of site's.
 struct Said {
     let folded: String, today: Date, calendar: Calendar
-    /// Numbers of no unit, with their fraction or their dozens, 2.5, 24, 500000, and the currency's sign before one.
-    private(set) var amounts: [(value: Decimal, sign: String?)] = []
+    /// Numbers of no unit, with their fraction or their dozens, 2.5, 24, 500000, and the currency's sign before one
+    /// or its name after it.
+    private(set) var amounts: [(value: Decimal, sign: String?, currency: Set<String>?)] = []
     private(set) var measures: [Measure] = []
     /// Clock times as minutes into the day, on both halves of it where the words leave it open. `number` is the
     /// number it's no more than, when nothing beside it says that it's a time: "between 6 and 9".
@@ -50,6 +51,8 @@ struct Said {
         var value: Decimal
         /// The unit after it, and the noun it counts, with the words that describe it.
         var unit: Unit?, words: [String] = []
+        /// The currencies that go by the name after it, by their codes.
+        var currency: Set<String>?
         var isMoney = false, isDayOrTime = false, isNear = false
         /// A number and nothing more, which the label may be the unit of: "a slot of 45".
         var isBare: Bool { unit == nil && words.isEmpty && !isMoney && !isDayOrTime && !isNear }
@@ -82,7 +85,7 @@ struct Said {
             let exact = !reader.isNear(at, read.next)
             if exact {
                 switch read.value {
-                case .amount(let amount): amounts.append((amount, reader.sign(at - 1)))
+                case .amount(let amount, let currency): amounts.append((amount, reader.sign(at - 1), currency ?? reader.currency(read.next)?.codes))
                 case .measure(let measure):
                     measures.append(measure)
                     if measure.unit.kind == .time, let minutes = Int(exactly: NSDecimalNumber(decimal: measure.amount * measure.unit.size / 60)) { lengths.append((at, read.next, minutes)) }
@@ -119,7 +122,7 @@ final class Reader {
         var isWord: Bool { number == nil && text.first?.isLetter == true }
     }
 
-    enum Value { case amount(Decimal), measure(Said.Measure), clock(Set<Int>), days([Date]) }
+    enum Value { case amount(Decimal, currency: Set<String>? = nil), measure(Said.Measure), clock(Set<Int>), days([Date]) }
 
     /// What's read from a token on, and the token after it; `isWhole` when it's more than a number and a unit.
     struct Phrase {
@@ -297,9 +300,20 @@ final class Reader {
         let isWritten = tokens[start.next].gap == .none
         if sign(index - 1) != nil, isWritten, let scale: Decimal = ["k": 1000, "m": 1_000_000][after] { return Phrase(value: .amount(start.value * scale), next: start.next + 1) }
         if start.value < 100, (after == "p" && isWritten) || ["pence", "penny", "cent", "cents"].contains(after) { return Phrase(value: .amount(start.value / 100), next: start.next + 1) }
-        guard Said.currencies.contains(after), let part = tokens.indices.contains(start.next + 1) && tokens[start.next + 1].gap == .space ? whole(start.next + 1) : nil,
+        guard let currency = currency(start.next), let part = tokens.indices.contains(currency.next) && tokens[currency.next].gap == .space ? whole(currency.next) : nil,
               (10..<100).contains(part.value), Grounding.isWhole(part.value), Grounding.isWhole(start.value), !isCounting(part.next), !isTimed(part.next) else { return nil }
-        return Phrase(value: .amount(start.value + part.value / 100), next: part.next)
+        return Phrase(value: .amount(start.value + part.value / 100, currency: currency.codes), next: part.next)
+    }
+
+    /// The currencies whose name is at `index`, in as many of its words as there are: "dollars", "canadian dollars".
+    func currency(_ index: Int) -> (codes: Set<String>, next: Int)? {
+        var words: [String] = [], found: (Set<String>, Int)?
+        while words.count < 4, let word = next(index + words.count) {
+            words.append(word)
+            let name = words.joined(separator: " ")
+            if let codes = Said.currencies[name] ?? (name.hasSuffix("s") ? Said.currencies[String(name.dropLast())] : nil) { found = (codes, index + words.count) }
+        }
+        return found
     }
 
     private func measured(_ amount: Decimal, _ index: Int, isWhole: Bool) -> Phrase {
@@ -364,7 +378,7 @@ final class Reader {
         guard let start = whole(index) else { return nil }
         // "45m" may be metres or minutes.
         let unit = next(start.next) == "m" ? nil : unit(start.next), counted = counted(start.next), time = time(index)
-        return Said.Number(value: start.value, unit: unit?.unit, words: counted, isMoney: sign(index - 1) != nil || sign(start.next) != nil,
+        return Said.Number(value: start.value, unit: unit?.unit, words: counted, currency: currency(start.next)?.codes, isMoney: sign(index - 1) != nil || sign(start.next) != nil,
                            isDayOrTime: time?.isTimed == true || [index - 1, start.next, next(start.next) == "of" ? start.next + 1 : index - 1].contains { month($0) != nil },
                            isNear: [start.next, unit?.next, start.next + counted.count, time?.next].compactMap(\.self).contains { isNear(index, $0) })
     }
@@ -606,10 +620,16 @@ final class Reader {
 }
 
 extension Said {
-    /// What the system calls the world's currencies in the language, by the last word, as one or as many: "pound", "dollars", "euros".
-    static let currencies: Set<String> = {
+    /// The world's currencies by what the system calls them in the language, whole and by the last words alone:
+    /// "canadian dollar" is one, "dollar" twenty.
+    static let currencies: [String: Set<String>] = {
         let locale = Locale(identifier: "en_US")
-        return Set(Locale.commonISOCurrencyCodes.compactMap { locale.localizedString(forCurrencyCode: $0).flatMap { Grounding.words(Grounding.folded($0)).last } }.flatMap { [$0, $0 + "s"] })
+        var names: [String: Set<String>] = [:]
+        for code in Locale.commonISOCurrencyCodes {
+            let words = locale.localizedString(forCurrencyCode: code).map { Grounding.words(Grounding.folded($0)) } ?? []
+            for start in words.indices { names[words[start...].joined(separator: " "), default: []].insert(code) }
+        }
+        return names
     }()
 }
 

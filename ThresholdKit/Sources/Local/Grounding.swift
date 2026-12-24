@@ -450,9 +450,14 @@ public enum Grounding {
         case .money:
             let parts = value.split(separator: " ").map(String.init)
             guard parts.count == 2, let sum = number(parts[0]) else { return false }
-            if amount(sum, in: said.rest) { return !otherSign(sum, currency: parts[1], in: said.rest) && said.says(sum) { !$0.isDayOrTime && ($0.unit == nil || $0.unit == .named("pound")) } }
+            /// Whether a currency said by its name may be this one: "fifty pounds" is no 50 US dollars.
+            func isOwn(_ named: Set<String>?) -> Bool { named?.contains(parts[1]) != false }
+            if amount(sum, in: said.rest) {
+                return !otherSign(sum, currency: parts[1], in: said.rest) && said.says(sum) { !$0.isDayOrTime && ($0.unit == nil || $0.unit == .named("pound")) && isOwn($0.currency) }
+            }
             // "£2 million", and "half a million pounds", whose word is a weight's too.
-            return said.amounts.contains { $0.value == sum && ($0.sign.map(symbol(parts[1]).contains) ?? true) } || said.measures.contains { $0.amount == sum && $0.unit == .named("pound") }
+            return said.amounts.contains { $0.value == sum && ($0.sign.map(symbol(parts[1]).contains) ?? isOwn($0.currency)) }
+                || said.measures.contains { $0.amount == sum && $0.unit == .named("pound") && isOwn(Said.currencies["pound"]) }
         case .date:
             return date(value).map { day($0, in: said) } ?? false
         case .clock:

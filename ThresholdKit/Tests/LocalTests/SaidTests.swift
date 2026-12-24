@@ -258,4 +258,19 @@ struct SaidTests {
             (.duration, .equal, "120", "approx. 2 hours"), (.duration, .equal, "120", "~2 hours"), (.count, .equal, "40", "circa 40 chairs"),
         ])
     }
+
+    @Test("An amount beside a currency's name is in that currency or one that goes by it, and one beside none is in any")
+    func named() {
+        Self.check([
+            (.money, .equal, "45.00 EUR", "45 euros"), (.money, .equal, "50.00 GBP", "fifty pounds"), (.money, .equal, "50.00 USD", "50 dollars"), (.money, .equal, "50.00 CAD", "50 dollars"),
+            (.money, .equal, "50.00 CAD", "50 Canadian dollars"), (.money, .equal, "50.00 USD", "50 US dollars"), (.money, .equal, "500000.00 EUR", "half a million euros"),
+            (.money, .equal, "500000.00 GBP", "half a million pounds"), (.money, .equal, "2.50 GBP", "two pounds fifty"), (.money, .equal, "2500.00 USD", "two and a half thousand dollars"),
+            (.money, .equal, "50.00 USD", "under 50"), (.money, .equal, "50.00 GBP", "under 50"), (.money, .equal, "50.00 GBP", "fifty quid"), (.money, .equal, "50.00 USD", "$50"),
+            (.money, .equal, "3000.00 JPY", "3000 yen"), (.money, .equal, "50.00 GBP", "£50 for a lamp worth 50 dollars"), (.money, .equal, "40.00 USD", "40 max, or 45 euros"),
+        ], [
+            (.money, .equal, "45.00 GBP", "45 euros"), (.money, .equal, "50.00 USD", "fifty pounds"), (.money, .equal, "50.00 GBP", "50 dollars"), (.money, .equal, "50.00 USD", "50 Canadian dollars"),
+            (.money, .equal, "500000.00 GBP", "half a million euros"), (.money, .equal, "500000.00 USD", "half a million pounds"), (.money, .equal, "2.50 USD", "two pounds fifty"),
+            (.money, .equal, "2500.00 GBP", "two and a half thousand dollars"), (.money, .equal, "50.00 GBP", "$50"), (.money, .equal, "3000.00 USD", "3000 yen"),
+        ])
+    }
 }
