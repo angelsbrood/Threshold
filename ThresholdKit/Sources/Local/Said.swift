@@ -7,7 +7,8 @@ import NaturalLanguage
 /// and a day that the words beside it move ("a week on Saturday"). The longest reading wins, and
 /// `rest` is the text without them, so that no part of one is found as a value of its own: "a week on
 /// Saturday" isn't this Saturday, nor "two and a half" two. What the words only come near to
-/// ("around half past ten") has no value, and neither has its part.
+/// ("around half past ten") has no value, and neither has its part. Every other number keeps what it's
+/// said of (`numbers`): the two of "two rooms" is no hour, no length and no number of nights.
 ///
 /// Whole numbers, days, months, parts of the day and units are read by Foundation's formatters. The
 /// words here are the few they don't read, a small fixed part of the language like the number words:
@@ -17,15 +18,14 @@ struct Said {
     /// Numbers of no unit, with their fraction or their dozens, 2.5, 24, 500000, and the currency's sign before one.
     private(set) var amounts: [(value: Decimal, sign: String?)] = []
     private(set) var measures: [Measure] = []
-    /// Clock times as minutes into the day, on both halves of it where the words leave it open.
-    private(set) var clocks: [Set<Int>] = []
+    /// Clock times as minutes into the day, on both halves of it where the words leave it open. `number` is the
+    /// number it's no more than, when nothing beside it says that it's a time: "between 6 and 9".
+    private(set) var times: [(minutes: Set<Int>, number: Int?)] = []
     /// A start and a length, as "from 2 pm for two and a half hours": the start's minutes, and how many follow.
     private(set) var spans: [(from: Set<Int>, minutes: Int)] = []
     private(set) var days: [Date] = []
-    /// The numbers that may be an hour, none with a noun of its own; `isTimed` when it's said as one: "7 pm", "at 7".
-    private(set) var hours: [(hour: Int, isTimed: Bool)] = []
-    /// How often each whole number outside `rest`'s marks is said.
-    private(set) var numbers: [Int: Int] = [:]
+    /// Every number outside `rest`'s marks.
+    private(set) var numbers: [Number] = []
     /// The folded text with a mark in place of everything read above that is more than a number and its unit.
     private(set) var rest: String
 
@@ -45,7 +45,23 @@ struct Said {
         var size: Decimal
     }
 
+    /// A number said by itself or before one word for what it's of.
+    struct Number: Equatable {
+        var value: Decimal
+        /// The unit after it, and the noun it counts, with the words that describe it.
+        var unit: Unit?, words: [String] = []
+        var isMoney = false, isDayOrTime = false
+        /// A number and nothing more, which the label may be the unit of: "a slot of 45".
+        var isBare: Bool { unit == nil && words.isEmpty && !isMoney && !isDayOrTime }
+    }
+
     func isAmount(_ amount: Decimal) -> Bool { amounts.contains { $0.value == amount } }
+
+    /// Whether `value` is said as something `isIt` takes, or in a way that isn't read here.
+    func says(_ value: Decimal, _ isIt: (Number) -> Bool) -> Bool {
+        let same = numbers.filter { $0.value == value }
+        return same.isEmpty || same.contains(where: isIt)
+    }
 
     init(_ text: String, today: Date, calendar: Calendar) {
         let text = Grounding.folded(text)
@@ -55,13 +71,17 @@ struct Said {
         var lengths: [(from: Int, to: Int, minutes: Int)] = [], starts: [(from: Int, to: Int, minutes: Set<Int>)] = []
         while at < reader.tokens.count {
             let read = [reader.day(at), reader.clock(at), reader.amount(at)].compactMap(\.self).max { $0.next < $1.next }
-            if read?.isWhole != true, let whole = reader.whole(at).flatMap({ Int(exactly: NSDecimalNumber(decimal: $0.value)) }) { numbers[whole, default: 0] += 1 }
+            if read?.isWhole != true, let number = reader.number(at) { numbers.append(number) }
             guard let read else {
-                if let hour = reader.onTheHour(at) { hours.append(hour) }
-                if let start = reader.start(at) { starts.append((at, start.next, start.minutes)); at = start.next } else { at = reader.whole(at)?.next ?? at + 1 }
+                let time = reader.time(at)
+                if let time { times.append((time.minutes, time.isTimed ? nil : time.number)) }
+                if let time, reader.isStart(at), time.isTimed { starts.append((at, time.next, time.minutes)) }
+                at = time?.next ?? reader.whole(at)?.next ?? at + 1
                 continue
             }
-            let exact = !reader.isNear(at, read.next)
+            // "About two hours" stands as two hours, as "about 40 people" does; what only a phrase says is exact or not said.
+            let isPlain: Bool = if case .clock = read.value { !read.isWhole } else { !read.isWhole && reader.whole(at) != nil }
+            let exact = isPlain || !reader.isNear(at, read.next)
             if exact {
                 switch read.value {
                 case .amount(let amount): amounts.append((amount, reader.sign(at - 1)))
@@ -69,7 +89,8 @@ struct Said {
                     measures.append(measure)
                     if measure.unit.kind == .time, let minutes = Int(exactly: NSDecimalNumber(decimal: measure.amount * measure.unit.size / 60)) { lengths.append((at, read.next, minutes)) }
                 case .clock(let minutes):
-                    clocks.append(minutes)
+                    let minutes = reader.half(minutes, read.next)
+                    times.append((minutes, nil))
                     if reader.isStart(at) { starts.append((at, reader.afterHalfOfDay(read.next), minutes)) }
                 case .days(let days): self.days += days
                 }
@@ -335,6 +356,15 @@ final class Reader {
         return (next(end) == "or" && (next(end + 1) == "so" || (["a", "an"].contains(word(index)) && whole(end + 1) != nil))) || next(end) == "ish"
     }
 
+    /// The number at `index` with what it's of.
+    func number(_ index: Int) -> Said.Number? {
+        guard let start = whole(index) else { return nil }
+        // "45m" may be metres or minutes.
+        let unit = next(start.next) == "m" ? nil : unit(start.next), counted = counted(start.next)
+        return Said.Number(value: start.value, unit: unit?.unit, words: counted, isMoney: sign(index - 1) != nil || sign(start.next) != nil,
+                           isDayOrTime: time(index)?.isTimed == true || [index - 1, start.next, next(start.next) == "of" ? start.next + 1 : index - 1].contains { month($0) != nil })
+    }
+
     /// A unit's name at `index`, as the measurement and calendar formatters write it, of one word or two.
     private func unit(_ index: Int, after larger: Said.Unit? = nil) -> (unit: Said.Unit, next: Int)? {
         guard let word = next(index) else { return nil }
@@ -402,19 +432,28 @@ final class Reader {
         return tokens.count > index + 3 && tokens[index + 3].text == "." && tokens[index + 3].gap == .none ? index + 4 : index + 3
     }
 
-    /// A number that may be an hour, and whether it's said as one.
-    func onTheHour(_ index: Int) -> (hour: Int, isTimed: Bool)? {
-        let token = tokens[index]
-        if token.text.hasSuffix(":00"), let hour = Int(token.text.dropLast(3)), hour < 24 { return (hour, true) }
-        guard let number = whole(index), (0..<24).contains(number.value), let hour = Int(exactly: NSDecimalNumber(decimal: number.value)), number.next == index + 1 || token.isWord else { return nil }
-        if isTimed(number.next) || token.text.hasSuffix(".00") { return (hour, true) }
+    /// A time in digits or on the hour, `isTimed` when it's said as one: "19:30", "7 pm", "at 7", and not the 7 of "7 people".
+    func time(_ index: Int) -> (minutes: Set<Int>, number: Int, isTimed: Bool, next: Int)? {
+        let text = tokens[index].text, parts = text.split(whereSeparator: { $0 == ":" || $0 == "." }).compactMap { Int($0) }
+        let link = word(index - 1), isLinked = ["at", "by", "from", "until", "till", "after", "before", "since"].contains(link)
+        guard let number = parts.count == 2 && text.suffix(3).first.map({ $0 == ":" || $0 == "." }) == true ? (parts[0], parts[1], index + 1)
+            : whole(index).flatMap({ number in Int(exactly: NSDecimalNumber(decimal: number.value)).map { ($0, 0, number.next) } }), (0..<24).contains(number.0), (0..<60).contains(number.1) else { return nil }
+        let end = next(number.2) == "o'clock" ? number.2 + 1 : afterHalfOfDay(number.2), open = number.0 * 60 + number.1
+        let minutes = half((1...12).contains(number.0) ? [open, (open + 720) % 1440] : [open], number.2)
+        if end != number.2 || text.contains(":") || (parts.count == 2 && isLinked) || text.hasSuffix(".00") { return (minutes, number.0, true, end) }
         // "£6", "6%", "6/12", "6th".
         func isMark(_ at: Int) -> Bool { sign(at) != nil || (tokens.indices.contains(at) && ["/", "%", "#"].contains(tokens[at].text)) }
-        if isMark(index - 1) || isMark(number.next) || isCounting(number.next) { return nil }
+        if isMark(index - 1) || isMark(end) || isCounting(end) { return nil }
         // "6 to 8 people", "between 6 and 8 people": each counts them.
-        let link = next(number.next), isRange = link == "to" || link == "or" || (link == "and" && word(index - 1) == "between"), other = isRange ? number.next + 1 : number.next
-        if isRange || (tokens.indices.contains(other) && tokens[other].gap == .hyphen), let end = whole(other), isCounting(end.next) { return nil }
-        return (hour, ["at", "by", "from", "until", "till", "after", "before", "since"].contains(word(index - 1)))
+        let range = next(end), isRange = range == "to" || range == "or" || (range == "and" && link == "between"), other = isRange ? end + 1 : end
+        if isRange || (tokens.indices.contains(other) && tokens[other].gap == .hyphen), let last = whole(other), isCounting(last.next) { return nil }
+        return (minutes, number.0, isLinked, end)
+    }
+
+    /// `minutes` on the half of the day said at `index`, "am" or "pm", or as they are when none is.
+    func half(_ minutes: Set<Int>, _ index: Int) -> Set<Int> {
+        guard afterHalfOfDay(index) != index else { return minutes }
+        return minutes.filter { ($0 >= 720) == tokens[index].text.hasPrefix("p") }
     }
 
     /// The currency's sign at `index`.
@@ -430,21 +469,6 @@ final class Reader {
     func isStart(_ index: Int) -> Bool {
         guard index > 0 else { return true }
         return tokens[index].gap != .hyphen && !["–", "—"].contains(tokens[index - 1].text) && !["to", "until", "till", "by", "before", "after", "and", "or", "about", "around"].contains(word(index - 1))
-    }
-
-    /// A clock time in digits or a word that a length may follow: "2 pm", "14:00", "from 2".
-    func start(_ index: Int) -> (minutes: Set<Int>, next: Int)? {
-        guard tokens.indices.contains(index), isStart(index) else { return nil }
-        func open(_ minute: Int) -> Set<Int> { [minute % 720, minute % 720 + 720, minute] }
-        let parts = tokens[index].text.split(whereSeparator: { $0 == ":" || $0 == "." }).compactMap { Int($0) }
-        let isAfterLink = index > 0 && ["from", "at"].contains(word(index - 1))
-        if parts.count == 2, tokens[index].text.contains(":") || isAfterLink || afterHalfOfDay(index + 1) != index + 1, parts[0] < 24, parts[1] < 60 {
-            return (open(parts[0] * 60 + parts[1]), afterHalfOfDay(index + 1))
-        }
-        guard let hour = whole(index), (0..<24).contains(hour.value), let value = Int(exactly: NSDecimalNumber(decimal: hour.value)) else { return nil }
-        if isTimed(hour.next) { return (open(value * 60), next(hour.next) == "o'clock" ? hour.next + 1 : afterHalfOfDay(hour.next)) }
-        guard isAfterLink, !isCounting(hour.next) else { return nil }
-        return (open(value * 60), hour.next)
     }
 
     /// Whether `link` stands before `end`, with nothing between it and `index` but the words of a day.
@@ -548,12 +572,22 @@ final class Reader {
         var at = index
         while at < index + 4, next(at) != nil, !isDay(at) {
             switch classes[at] {
-            case .noun: return true
+            // The "x" of "6 x 500 ml" is none.
+            case .noun: return next(at).map { $0.count > 1 } == true
             case .adjective: at += 1
             default: return false
             }
         }
         return false
+    }
+
+    /// Those words and what follows them, up to a number or a word that joins: "bread rolls" of "10 bread rolls for 8 people".
+    private func counted(_ index: Int) -> [String] {
+        if tokens.indices.contains(index), tokens[index].text == "%" { return ["%"] }
+        guard isNoun(index) else { return [] }
+        return (index..<index + 5).prefix { at in
+            next(at) != nil && whole(at) == nil && !isDay(at) && classes[at].map { ![.determiner, .preposition, .conjunction, .pronoun].contains($0) } != false
+        }.compactMap { next($0) }
     }
 
     /// Each token's word class, by the system's tagger.

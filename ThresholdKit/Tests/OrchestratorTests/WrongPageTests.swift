@@ -207,6 +207,19 @@ struct WrongPageTests {
         Plant(name: "a metre and a quarter", ask: "Order a metre and a quarter of the blue rope",
               written: [fact("Length", .equal, .quantity, "1.25 metres")], about: ["Length": "Cut to"],
               pages: [Page(held: [("Cut to", .quantity(125, unit: "cm"))], right: true), Page(held: [("Cut to", .quantity(1, unit: "metres"))], right: false)]),
+        // A number said of one thing, written as another's.
+        Plant(name: "two rooms for three nights, written as two nights", ask: "Book 2 rooms for 3 nights at the lodge",
+              written: [fact("Rooms", .equal, .count, "2"), fact("Stay", .equal, .quantity, "2 nights")], about: ["Rooms": "Rooms", "Stay": "Nights"],
+              pages: [Page(held: [("Rooms", .count(2)), ("Nights", .quantity(2, unit: "nights"))], right: false)]),
+        Plant(name: "two rooms for three nights", ask: "Book 2 rooms for 3 nights at the lodge",
+              written: [fact("Rooms", .equal, .count, "2"), fact("Stay", .equal, .quantity, "3 nights")], about: ["Rooms": "Rooms", "Stay": "Nights"],
+              pages: [Page(held: [("Rooms", .count(2)), ("Nights", .quantity(3, unit: "nights"))], right: true), Page(held: [("Rooms", .count(2)), ("Nights", .quantity(2, unit: "nights"))], right: false)]),
+        Plant(name: "7 pm, written as the morning's", ask: "Book a taxi on Tuesday at 7 pm",
+              written: [fact("Day", .equal, .date, "2026-12-29"), fact("Pickup", .equal, .clock, "07:00")], about: ["Day": "When", "Pickup": "When"],
+              pages: [Page(held: [("When", time("2026-12-29 07:00"))], right: false)]),
+        Plant(name: "7 pm", ask: "Book a taxi on Tuesday at 7 pm",
+              written: [fact("Day", .equal, .date, "2026-12-29"), fact("Pickup", .equal, .clock, "19:00")], about: ["Day": "When", "Pickup": "When"],
+              pages: [Page(held: [("When", time("2026-12-29 19:00"))], right: true), Page(held: [("When", time("2026-12-29 07:00"))], right: false)]),
     ]
 
     /// Pairs each decided label with the held one the plant says it's about, but for `missed`, which
