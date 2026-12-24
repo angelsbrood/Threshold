@@ -34,6 +34,14 @@ final class FakeOutlinePage: OutlinePage {
         }
         return squeezed(node.children.map(text).joined())
     }
+    /// An element with words of its own that no other element read holds, outside the site's banner
+    /// and footer, as the reader's plain words (a `span` or a `legend`; on the kit's pages each is
+    /// a block of its own).
+    private static func isPlain(_ node: Node) -> Bool {
+        let apart = words.union(interactive).union(["option", "script", "style", "title", "head", "header", "nav", "footer"])
+        return !plainText(node).isEmpty && !apart.contains { node.ancestor($0) != nil }
+    }
+    private static func plainText(_ node: Node) -> String { squeezed(node.children.filter { $0.name == "#text" }.map(\.text).joined(separator: " ")) }
     private static func isChoice(_ node: Node) -> Bool {
         node.name == "label" && (node.attributes["class"] ?? "").split(separator: " ").contains("choice")
     }
@@ -50,7 +58,7 @@ final class FakeOutlinePage: OutlinePage {
                 parent = above.parent
             }
             if Self.words.contains(node.name) { return !Self.ownText(node).isEmpty }
-            return ["a", "button", "input", "select", "textarea"].contains(node.name)
+            return ["a", "button", "input", "select", "textarea"].contains(node.name) || Self.isPlain(node)
         }
     }
 
@@ -90,7 +98,7 @@ final class FakeOutlinePage: OutlinePage {
                 else { node.ancestor("select").map(label) }
             let structure = PageStructure(autocomplete: (input.attributes["autocomplete"] ?? "").lowercased().split(separator: " ").map(String.init), control: control,
                                           required: input.attributes["required"] != nil, form: form.flatMap { form in forms.firstIndex { $0 === form } },
-                                          group: group(node), when: when(node), target: node.name == "a" ? node.attributes["href"] : nil, legend: legend)
+                                          group: group(node), when: Self.isPlain(node) ? nil : when(node), target: node.name == "a" ? node.attributes["href"] : nil, legend: legend)
             let text = Self.squeezed(node.textContent)
             func made(_ kind: OutlineKind, _ text: String, hint: OutlineFieldHint? = nil, _ value: PageElement.Value = .none, depth: UInt8 = 0) -> PageElement {
                 PageElement(kind: kind, text: text, hint: hint, value: value, depth: depth, focused: input === focused, structure: structure)
@@ -106,6 +114,7 @@ final class FakeOutlinePage: OutlinePage {
             case "option": return made(.option, text, .selected(node.ancestor("select")?.value == FakeBrowser.value(ofOption: node)), depth: 1)
             case "select": return made(.field(.choice), label(of: node))
             default:
+                if Self.isPlain(node) { return made(.text, Self.plainText(node)) }
                 if ["submit", "button", "reset"].contains(type) { return made(.button, node.attributes["value"] ?? "") }
                 if type == "checkbox" { return made(.checkbox, label(of: node), .checked(node.checked)) }
                 if type == "radio" { return made(.option, label(of: node), .selected(node.checked)) }

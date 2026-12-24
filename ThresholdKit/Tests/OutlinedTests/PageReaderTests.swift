@@ -1,0 +1,114 @@
+import CleanRoom
+import Foundation
+import Outline
+@testable import Outlined
+import Testing
+import WebKit
+
+/// Milestone 9 (review 5, finding 4): the page reader, run on real pages in WebKit. It read a fixed
+/// list of tags, so a page's words in a `div`, and a control made with a role, weren't there for the
+/// agent or for Threshold.
+@MainActor
+struct PageReaderTests {
+    final class Loading: NSObject, WKNavigationDelegate {
+        var waiting: CheckedContinuation<Void, any Error>?
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { end(.success(())) }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { end(.failure(error)) }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { end(.failure(error)) }
+        private func end(_ result: Result<Void, any Error>) {
+            waiting?.resume(with: result)
+            waiting = nil
+        }
+    }
+
+    static func read(_ body: String, style: String = "") async throws -> [PageElement] {
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 900)), loading = Loading()
+        view.navigationDelegate = loading
+        try await withCheckedThrowingContinuation { (waiting: CheckedContinuation<Void, any Error>) in
+            loading.waiting = waiting
+            view.loadHTMLString("<!doctype html><meta charset=\"utf-8\"><style>\(style)</style><body>\(body)</body>", baseURL: nil)
+        }
+        let script = "const picked = \(DevToolsOutlineSite.scan); return JSON.stringify((\(DevToolsOutlineSite.describe)).call(picked));"
+        let text = try #require(try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) as? String)
+        return try #require(try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)).array).map(DevToolsOutlineSite.element)
+    }
+
+    /// Each element as "kind words", for a test to read.
+    static func said(_ elements: [PageElement]) -> [String] {
+        elements.map { element in
+            let kind = switch element.kind {
+            case .heading(let level): "h\(level)"
+            case .text: "text"
+            case .listItem: "item"
+            case .cell: "cell"
+            case .link: "link"
+            case .button: "button"
+            case .checkbox: "box"
+            case .option: "option"
+            case .field: "field"
+            default: "other"
+            }
+            return "\(kind) \(element.text)"
+        }
+    }
+
+    @Test("Words in any element are read once each, a run at a time, in the page's order; hidden words, scripts, the banner's and the footer's own words aren't", .timeLimit(.minutes(1)))
+    func words() async throws {
+        let read = try await Self.read("""
+            <header><a href="/">Home</a><span>Tagline</span></header>
+            <h1>Courts</h1><div>Tuesday 29 December</div><h4>Evening</h4>
+            <div>Length <b>60</b> minutes <a href="/len">Change</a> or longer</div>
+            <div style="display:none">Never</div><script>var never = 1;</script><i aria-hidden="true">icon</i>
+            <details><summary>More</summary><div>Folded away</div></details>
+            <article><header><span>Card head</span></header><div>Card body<div>Inside</div>after</div></article>
+            <table><tr><td><div>In a cell</div></td></tr></table><p>Said once <span>here</span></p>
+            <nav>Way around <a href="/n">There</a></nav><footer><div>Small print</div><p>Kept</p></footer>
+            """)
+        #expect(Self.said(read) == ["link Home", "h1 Courts", "text Tuesday 29 December", "h3 Evening", "text Length 60 minutes", "link Change", "text or longer", "button More",
+                                    "text Card head", "text Card body", "text Inside", "text after", "cell In a cell", "text Said once here", "link There", "text Kept"])
+    }
+
+    @Test("A control made with a role is read as what it is, with its question, whether it's chosen, needed or closed", .timeLimit(.minutes(1)))
+    func roles() async throws {
+        let read = try await Self.read("""
+            <div role="radiogroup" aria-label="Which court?" aria-required="true"><div role="radio" aria-checked="false"><div>Court <b>one</b></div></div>
+            <div role="radio" aria-checked="true">Court two</div><div role="radio" aria-disabled="true">Court three</div></div>
+            <ul role="listbox" aria-label="Coach"><li role="option" aria-selected="true">Ann</li><li role="option">Bo</li></ul>
+            <div role="button"><p>19:00</p></div><span role="link">Terms</span><div role="checkbox" aria-checked="true">Bring a guest</div>
+            <div id="who">Who plays</div><input aria-labelledby="who"><button aria-label="Close"></button>
+            """)
+        #expect(Self.said(read) == ["option Court one", "option Court two", "option Court three", "option Ann", "option Bo", "button 19:00", "link Terms", "box Bring a guest",
+                                    "text Who plays", "field Who plays", "button Close"])
+        let court = read[0...2].map(\.structure)
+        #expect(court.allSatisfy { $0.legend == "Which court?" && $0.required } && Set(court.map(\.group)).count == 1 && court[0].group != nil)
+        #expect(court.map(\.disabled) == [false, false, true] && read[0...4].map(\.value) == [false, true, false, true, false].map { .selected($0) })
+        #expect(read[3].structure.legend == "Coach" && !read[3].structure.required && read[3].structure.group != court[0].group && read[7].value == .checked(true))
+    }
+
+    @Test("A kit's page reads as before, with its questions, their notes and the times already taken beside them", .timeLimit(.minutes(1)))
+    func kit() async throws {
+        let read = try await Self.read("""
+            <header><a href="/">Tolliver</a><span class="muted">Shifts for all</span></header><main><h1>Your request</h1><p>Thursday close</p>
+            <form method="post"><fieldset><legend>Which do you give?</legend><span>Optional</span>
+            <label class="choice"><input type="radio" name="give" value="a" required><span>Thursday close</span></label>
+            <label class="choice"><input type="radio" name="give" value="b" required><span>Sunday early</span></label></fieldset>
+            <label for="n">How many</label><span>Optional</span><input id="n" type="number">
+            <label for="c">Country</label><select id="c"><option value="">Choose</option><option value="1">One</option></select><button>Go on</button></form>
+            <div class="day"><h3>Monday</h3><a class="time" href="/1"><time datetime="2026-12-28T09:00">09:00</time></a><span class="time">09:30</span></div>
+            <ul><li><a href="/p">Dr Oake<span> · Heads</span></a></li></ul></main><footer><p>Note</p></footer>
+            """, style: "form{display:grid}fieldset{display:flex}.time{display:block}label.choice{display:inline-flex}")
+        #expect(Self.said(read) == ["link Tolliver", "h1 Your request", "text Thursday close", "text Which do you give?", "text Optional", "option Thursday close", "option Sunday early",
+                                    "text Optional", "field How many", "field Country", "option One", "button Go on", "h3 Monday", "link 09:00", "text 09:30", "link Dr Oake · Heads", "text Note"])
+        // A time taken is words alone: no time to pick, and no link's time taken for its own.
+        #expect(read[13].structure.when == "2026-12-28T09:00" && read[14].structure.when == nil && read[5].structure.legend == "Which do you give?")
+    }
+
+    @Test("The page's own navigation and footer are told from a card's", .timeLimit(.minutes(1)))
+    func landmarks() async throws {
+        let list = "<ul><li><a href=\"/a\">One</a></li><li><a href=\"/b\">Two</a></li></ul>"
+        let read = try await Self.read("<nav>\(list)</nav><div role=\"navigation\">\(list)</div><main>\(list)<article><footer>\(list)</footer></article></main><footer>\(list)</footer>")
+        #expect(read.map(\.structure.landmark) == [true, true, true, true, false, false, false, false, true, true])
+        #expect(read.map(\.structure.group) == [0, 0, 1, 1, 2, 2, 3, 3, 4, 4])
+    }
+}

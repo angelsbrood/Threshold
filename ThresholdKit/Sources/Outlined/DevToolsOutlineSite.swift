@@ -175,7 +175,7 @@ public final class DevToolsOutlineSite: OutlineSite {
     public func elementIDs(withPrefix prefix: String) async throws -> [String] {
         var ids: [String] = []
         for handle in handles {
-            let result = try await call(handle, "function(prefix) { return this.id.startsWith(prefix) ? this.id : ''; }", [.string(prefix)])
+            let result = try await call(handle, "function(prefix) { return (this.id || '').startsWith(prefix) ? this.id : ''; }", [.string(prefix)])
             if let id = result["value"]?.string, !id.isEmpty { ids.append(id) }
         }
         return ids
@@ -190,22 +190,84 @@ public final class DevToolsOutlineSite: OutlineSite {
 
     // MARK: - The page's side
 
-    /// The elements, in document order, each visible one once.
-    static let scan = """
-        (() => {
-          const interactive = 'a,button,input,select,textarea,label';
+    /// What both scripts below know of a page (milestone 9; review 5, finding 4), by HTML and its
+    /// roles alone: which elements are controls, which hold words, and any other words the page
+    /// writes, in a `div` or a `span`, one run of them at a time.
+    static let shared = """
+          const native = 'a,button,input,select,textarea,label.choice';
+          const roles = '[role=button],[role=link],[role=menuitem],[role=tab],[role=radio],[role=option],[role=checkbox],[role=switch]';
+          const holders = 'h1,h2,h3,h4,h5,h6,p,li,dt,dd,th,td,aside';
+          const controls = 'a,button,input,select,textarea,label,summary,' + roles;
+          const content = 'main,article,aside,section';
+          // The site's own navigation and footer, and its banner: the way around it, not what a page is about.
+          const isLandmark = e => {
+            const footer = e.closest('footer');
+            return !!e.closest('nav,[role=navigation],[role=contentinfo]') || (!!footer && !footer.parentElement.closest(content));
+          };
+          const isBanner = e => {
+            const header = e.closest('header');
+            return !!e.closest('[role=banner]') || (!!header && !header.parentElement.closest(content));
+          };
           const shown = e => typeof e.checkVisibility !== 'function' || e.checkVisibility({visibilityProperty: true, opacityProperty: true});
+          const squeezed = words => words.replace(/\\s+/g, ' ').trim();
           const ownText = e => {
             const copy = e.cloneNode(true);
-            copy.querySelectorAll(interactive).forEach(c => c.remove());
-            return (copy.textContent || '').replace(/\\s+/g, ' ').trim();
+            copy.querySelectorAll(controls).forEach(c => c.remove());
+            return squeezed(copy.textContent || '');
           };
+          const inLine = e => ['inline', 'contents'].includes(getComputedStyle(e).display);
+          const blockOf = node => {
+            let e = node.parentElement;
+            while (e && e !== document.body && inLine(e)) e = e.parentElement;
+            return e;
+          };
+          // Words in no control, and in no element that holds words already.
+          const isPlain = node => {
+            const e = node.parentElement;
+            return !!e && !!node.data.trim() && !e.closest(holders + ',' + controls + ',option,script,style,noscript,template,svg,math,[aria-hidden=true]')
+              && !isLandmark(e) && !isBanner(e) && shown(e);
+          };
+          // Each run of such words, by its first: broken by a control, by another block, and where its own ends.
+          const runs = () => {
+            const found = new Map();
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+            let run = null, block = null;
+            while (walker.nextNode()) {
+              const node = walker.currentNode;
+              if (node.nodeType === Node.ELEMENT_NODE) {
+                if (node.matches(controls) || !inLine(node)) run = null;
+              } else if (isPlain(node)) {
+                const its = blockOf(node);
+                if (run && its === block) { run.push(node); continue; }
+                run = [node];
+                block = its;
+                found.set(node, run);
+              }
+            }
+            return found;
+          };
+          const roleOf = e => e.matches('a,button,input,select,textarea,label') ? '' : e.matches('summary') ? 'button' : e.matches(roles) ? e.getAttribute('role') : '';
+        """
+
+    /// The elements, in document order, each visible one once; and the first of each run of words
+    /// that's in none of them.
+    static let scan = """
+        (() => {
+        \(shared)
           const picked = [];
-          for (const e of document.body.querySelectorAll('h1,h2,h3,p,li,dt,dd,th,td,aside,a,button,input,select,textarea,label.choice')) {
-            if (!shown(e)) continue;
+          const plain = runs();
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            const e = walker.currentNode;
+            if (e.nodeType !== Node.ELEMENT_NODE) {
+              if (plain.has(e)) picked.push(e);
+              continue;
+            }
+            if (!e.matches(holders + ',' + native + ',' + roles + ',summary') || !shown(e)) continue;
             if (e.closest('label.choice') && !e.matches('label.choice')) continue;
+            if (e.parentElement.closest(roles + ',summary')) continue;
             if (e.matches('input[type=hidden]')) continue;
-            if (e.matches('h1,h2,h3,p,li,dt,dd,th,td,aside') && ownText(e) === '') continue;
+            if (e.matches(holders) && !roleOf(e) && ownText(e) === '') continue;
             picked.push(e);
             if (e instanceof HTMLSelectElement) for (const o of e.options) if (o.value !== '') picked.push(o);
           }
@@ -216,13 +278,11 @@ public final class DevToolsOutlineSite: OutlineSite {
     /// What each element is, by value.
     static let describe = """
         function() {
-          const ownText = e => {
-            const copy = e.cloneNode(true);
-            copy.querySelectorAll('a,button,input,select,textarea,label').forEach(c => c.remove());
-            return (copy.textContent || '').replace(/\\s+/g, ' ').trim();
-          };
-          const text = e => (e.innerText || e.textContent || '').replace(/\\s+/g, ' ').trim();
-          const labelOf = e => (e.labels && e.labels[0] ? text(e.labels[0]) : '') || e.getAttribute('aria-label') || e.placeholder || '';
+        \(shared)
+          const text = e => squeezed(e.innerText || e.textContent || '');
+          const named = e => (e.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(id => id).map(id => document.getElementById(id)).filter(l => l).map(text).join(' ').trim();
+          const labelOf = e => (e.labels && e.labels[0] ? text(e.labels[0]) : '') || named(e) || e.getAttribute('aria-label') || e.placeholder || '';
+          const isPicked = (e, state) => e.getAttribute('aria-' + state) === 'true';
           // The handlers' structure (C3): the control, its form, its choice, the date or time it states.
           const forms = Array.from(document.forms);
           const groups = new Map();
@@ -234,7 +294,9 @@ public final class DevToolsOutlineSite: OutlineSite {
             else if (e instanceof HTMLSelectElement) key = e;
             else if (input && input.type === 'radio') key = forms.indexOf(input.form) + ':' + input.name;
             else if ((e.tagName === 'A' || e.tagName === 'BUTTON') && whenOf(e)) key = 'slots';
-            else if (e.tagName === 'A' || e.tagName === 'BUTTON') key = e.closest('ul,ol,table,[role=list]');
+            else if (roleOf(e) === 'radio') key = e.closest('[role=radiogroup]');
+            else if (roleOf(e) === 'option') key = e.closest('[role=listbox]');
+            else if (e.tagName === 'A' || e.tagName === 'BUTTON' || roleOf(e) === 'link' || roleOf(e) === 'button') key = e.closest('ul,ol,table,[role=list]');
             if (key === null) return null;
             if (!groups.has(key)) groups.set(key, groups.size);
             return groups.get(key);
@@ -256,6 +318,8 @@ public final class DevToolsOutlineSite: OutlineSite {
               const legend = input.closest('fieldset') && input.closest('fieldset').querySelector('legend');
               return legend ? text(legend) : null;
             }
+            const asks = ['radio', 'option'].includes(roleOf(e)) ? e.closest('[role=radiogroup],[role=listbox]') : null;
+            if (asks) return labelOf(asks) || null;
             const select = e instanceof HTMLOptionElement ? e.closest('select') : e instanceof HTMLSelectElement ? e : null;
             return select ? (labelOf(select) || null) : null;
           };
@@ -263,13 +327,18 @@ public final class DevToolsOutlineSite: OutlineSite {
             const input = inputOf(e) || e;
             const form = input.form || null;
             return {autocomplete: (input.getAttribute('autocomplete') || '').toLowerCase().split(/\\s+/).filter(t => t),
-                    control: controlOf(e), required: !!input.required, form: form ? forms.indexOf(form) : null,
+                    control: controlOf(e), required: !!input.required || !!e.closest('[role=radiogroup][aria-required=true],[role=listbox][aria-required=true]'), form: form ? forms.indexOf(form) : null,
                     group: groupOf(e), when: whenOf(e), target: e.tagName === 'A' ? e.getAttribute('href') : null, legend: legendOf(e),
                     asks: !!form && (form.getAttribute('method') || '').toLowerCase() === 'get',
                     disabled: input.matches(':disabled') || e.getAttribute('aria-disabled') === 'true',
-                    landmark: !!e.closest('nav,footer,[role=navigation],[role=contentinfo]')};
+                    landmark: isLandmark(e)};
           };
+          const plain = runs();
           return this.map(e => {
+            if (plain.has(e)) {
+              const words = plain.get(e), time = words.map(w => w.parentElement.closest('time[datetime]')).find(t => t);
+              return {kind: 'text', text: squeezed(words.map(w => w.data).join(' ')), depth: 0, structure: {when: time ? time.getAttribute('datetime') : null}};
+            }
             const base = {type: e.type || '', autocomplete: e.getAttribute ? (e.getAttribute('autocomplete') || '') : '', focused: e === document.activeElement, depth: 0,
                           structure: structureOf(e)};
             if (e instanceof HTMLOptionElement) return {...base, kind: 'option', text: text(e), selected: e.selected, depth: 1, focused: false};
@@ -277,12 +346,19 @@ public final class DevToolsOutlineSite: OutlineSite {
               const input = e.querySelector('input');
               return {...base, kind: 'option', text: text(e), selected: !!(input && input.checked), focused: !!input && input === document.activeElement};
             }
-            if (/^H[1-3]$/.test(e.tagName)) return {...base, kind: 'heading', level: Number(e.tagName[1]), text: ownText(e)};
+            switch (roleOf(e)) {
+              case 'button': case 'menuitem': case 'tab': return {...base, kind: 'button', text: text(e) || labelOf(e)};
+              case 'link': return {...base, kind: 'link', text: text(e) || labelOf(e)};
+              case 'radio': return {...base, kind: 'option', text: text(e) || labelOf(e), selected: isPicked(e, 'checked')};
+              case 'option': return {...base, kind: 'option', text: text(e) || labelOf(e), selected: isPicked(e, 'selected')};
+              case 'checkbox': case 'switch': return {...base, kind: 'checkbox', text: text(e) || labelOf(e), checked: isPicked(e, 'checked')};
+            }
+            if (/^H[1-6]$/.test(e.tagName)) return {...base, kind: 'heading', level: Math.min(Number(e.tagName[1]), 3), text: ownText(e)};
             if (e.tagName === 'LI') return {...base, kind: 'listItem', text: ownText(e)};
             if (e.tagName === 'TD' || e.tagName === 'TH') return {...base, kind: 'cell', text: ownText(e)};
             if (e.matches('p,dt,dd,aside')) return {...base, kind: 'text', text: ownText(e)};
-            if (e.tagName === 'A') return {...base, kind: 'link', text: text(e)};
-            if (e.tagName === 'BUTTON' || (e.tagName === 'INPUT' && /^(submit|button|reset)$/.test(e.type))) return {...base, kind: 'button', text: text(e) || e.value || ''};
+            if (e.tagName === 'A') return {...base, kind: 'link', text: text(e) || labelOf(e)};
+            if (e.tagName === 'BUTTON' || (e.tagName === 'INPUT' && /^(submit|button|reset)$/.test(e.type))) return {...base, kind: 'button', text: text(e) || e.value || labelOf(e)};
             if (e.type === 'checkbox') return {...base, kind: 'checkbox', text: labelOf(e), checked: e.checked};
             if (e.type === 'radio') return {...base, kind: 'option', text: labelOf(e), selected: e.checked};
             if (e instanceof HTMLSelectElement) return {...base, kind: 'field', field: 'choice', text: labelOf(e)};
