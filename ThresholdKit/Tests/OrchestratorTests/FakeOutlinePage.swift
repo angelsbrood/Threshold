@@ -145,7 +145,14 @@ final class FakeOutlinePage: OutlinePage {
     }
     func insert(_ text: String) async throws {
         watch.observe(Data(text.utf8))
-        focused?.value = text
+        // As Chromium's: a date's or a time's box takes no typed text.
+        guard let focused, !["date", "time"].contains(FakeBrowser.type(of: focused)) else { return }
+        focused.value = text
+    }
+    func set(_ value: String, in element: Int) async throws -> Bool {
+        watch.observe(Data(value.utf8))
+        nodes[element].value = value
+        return true
     }
     func press(_ key: OutlineKey) async throws {
         watch.observe(Data("press \(key)".utf8))

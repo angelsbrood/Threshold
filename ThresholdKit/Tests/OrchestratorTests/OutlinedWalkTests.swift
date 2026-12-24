@@ -66,6 +66,7 @@ struct OutlinedWalkTests {
 
         func focus(_ element: Int) async throws { focused = tags[element].attributes["id"] }
         func insert(_ text: String) async throws { try browser.type(text, into: #require(focused)) }
+        func set(_ value: String, in element: Int) async throws -> Bool { false }
         func press(_ key: OutlineKey) async throws {}
         func settle() async throws -> Bool { focused == nil }
         func index(ofElementID id: String) async throws -> Int? { tags.firstIndex { $0.attributes["id"] == id } }

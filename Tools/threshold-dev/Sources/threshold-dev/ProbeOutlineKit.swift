@@ -244,6 +244,12 @@ final class KitOutlineSite: OutlineSite {
         values[name] = text
     }
 
+    func set(_ value: String, in element: Int) async throws -> Bool {
+        try await focus(element)
+        try await insert(value)
+        return true
+    }
+
     func press(_ key: OutlineKey) async throws {
         exchangesAtAction = browser.exchanges.count
         switch key {

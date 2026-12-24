@@ -60,6 +60,7 @@ struct RunOfferedTests {
         }
         func focus(_ element: Int) async throws {}
         func insert(_ text: String) async throws {}
+        func set(_ value: String, in element: Int) async throws -> Bool { false }
         func press(_ key: OutlineKey) async throws {}
         func settle() async throws -> Bool { false }
     }
@@ -406,6 +407,7 @@ struct RunOfferedTests {
         func click(_ element: Int) async throws { calls.append("click"); reviewed = true }
         func focus(_ element: Int) async throws { calls.append("focus"); focused = true }
         func insert(_ text: String) async throws { calls.append("insert"); typed = text }
+        func set(_ value: String, in element: Int) async throws -> Bool { false }
         func press(_ key: OutlineKey) async throws { calls.append("press") }
         func settle() async throws -> Bool { reviewed }
         var number: String { typed }

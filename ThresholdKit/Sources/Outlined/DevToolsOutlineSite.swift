@@ -112,6 +112,12 @@ public final class DevToolsOutlineSite: OutlineSite {
         try await session.send("Input.insertText", ["text": .string(text)], session: target)
     }
 
+    public func set(_ value: String, in element: Int) async throws -> Bool {
+        let handle = try handle(element)
+        arm()
+        return try await call(handle, Self.setBox, [.string(value)])["value"]?.bool ?? false
+    }
+
     public func press(_ key: OutlineKey) async throws {
         arm()
         let event = key.event
@@ -426,6 +432,22 @@ public final class DevToolsOutlineSite: OutlineSite {
           select.dispatchEvent(new Event('input', {bubbles: true}));
           select.dispatchEvent(new Event('change', {bubbles: true}));
           return true;
+        }
+        """
+
+    /// Sets a box's value as the filler does, with the events a page listens for, and says whether
+    /// the box allows it. One the page has closed is left as it is; so is one whose own bounds don't
+    /// hold the value, tried first on a copy the page never sees.
+    static let setBox = """
+        function(value) {
+          if (!(this instanceof HTMLInputElement) || this.disabled || this.readOnly) return false;
+          const copy = this.cloneNode();
+          copy.value = value;
+          if (copy.value === '' || !copy.validity.valid) return false;
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(this, value);
+          this.dispatchEvent(new Event('input', {bubbles: true}));
+          this.dispatchEvent(new Event('change', {bubbles: true}));
+          return this.value !== '' && this.validity.valid;
         }
         """
 

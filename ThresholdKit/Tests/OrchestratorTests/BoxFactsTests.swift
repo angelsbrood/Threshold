@@ -51,10 +51,12 @@ struct BoxFactsTests {
     /// The boxes the one fact of their type still fills, though they're about something else: nothing
     /// reads their labels against it.
     nonisolated static let byTypeAlone: Set<String> = [
-        "check-up-day/1", "walking-tour-day/0", "lantern-walk/1", "post-held/1", "bags-typed-twice/1", "one-label-twice/1",
+        "lantern-walk/1", "bags-typed-twice/1",
         "library-card/0", "taps/0", "coat-return/0", "evening-film/0", "chairs-floor/0", "locker-group/0"]
     /// The runs such a fact ends, a limit no number box takes, by the fact as the stop names it.
     nonisolated static let stopped = ["kettle-limit": "Price ≤", "room-with-beds": "Beds ≥"]
+    /// The runs one day ends where two of a page's boxes would take it: nothing says which is its own.
+    nonisolated static let twoBoxes: Set<String> = ["check-up-day", "walking-tour-day", "post-held", "one-label-twice"]
     /// The groups left to the person with two counts decided, though one is what they're about.
     nonisolated static let unread: Set<String> = ["rooms-and-guests-group/0", "rooms-and-guests-group/1"]
 
@@ -121,6 +123,10 @@ struct BoxFactsTests {
         func click(_ element: Int) async throws { held[places[element].box] = places[element].option ?? "" }
         func focus(_ element: Int) async throws { focused = places[element].box }
         func insert(_ text: String) async throws { if let focused { held[focused] = text } }
+        func set(_ value: String, in element: Int) async throws -> Bool {
+            held[places[element].box] = value
+            return true
+        }
         func press(_ key: OutlineKey) async throws {}
         func settle() async throws -> Bool { false }
     }
@@ -160,6 +166,11 @@ struct BoxFactsTests {
             await #expect(throws: OutlineHandlers.Stop(description: "the decided \(limit) isn't a value Threshold fills in the number field")) { try await handlers.run(on: page.read(), site: page) }
             return
         }
+        if Self.twoBoxes.contains(one.id) {
+            await #expect(throws: OutlineHandlers.Stop(description: "one date or time was decided, and two boxes ask for one", missing: .dateAndTime)) { try await handlers.run(on: page.read(), site: page) }
+            #expect(page.held.filter { !$0.isEmpty }.count == 1, "\(page.held)")
+            return
+        }
         _ = try await handlers.run(on: page.read(), site: page)
         for (place, (box, held)) in zip(one.boxes, page.held).enumerated() {
             let name = "\(one.id)/\(place)"
@@ -171,7 +182,12 @@ struct BoxFactsTests {
     @Test("Whatever the chooser says, a fact that was left out fills no box, and one a box of the page is labelled as fills no box labelled otherwise", arguments: cases.filter { one in one.decided.allSatisfy { $0.relation == .equal } })
     func whateverItSays(_ one: Case) async throws {
         let page = Page(one.boxes)
-        _ = try await Self.handlers(one.decided, leftOut: one.leftOut, ask: one.ask, chooser: RunChooser((chooser: SaysYes(), wire: nil)), on: page).run(on: page.read(), site: page)
+        let handlers = try Self.handlers(one.decided, leftOut: one.leftOut, ask: one.ask, chooser: RunChooser((chooser: SaysYes(), wire: nil)), on: page)
+        do {
+            _ = try await handlers.run(on: page.read(), site: page)
+        } catch let stop as OutlineHandlers.Stop where Self.twoBoxes.contains(one.id) {
+            #expect(stop.missing == .dateAndTime)
+        }
         for fact in one.decided {
             let took = zip(one.boxes, page.held).filter { box, held in !held.isEmpty && held == Self.words(fact, in: box) }.map(\.0.label)
             if one.leftOut.contains(fact.label) { #expect(took.isEmpty, "\(fact.label): \(took)") }

@@ -13,6 +13,9 @@ public protocol OutlineSite: AnyObject {
     func focus(_ element: Int) async throws
     /// Text into the focused field, over what it held.
     func insert(_ text: String) async throws
+    /// A date or time box's value, set as the page's own calendar sets it, since the box takes no
+    /// typed text. False when the box doesn't allow it.
+    func set(_ value: String, in element: Int) async throws -> Bool
     func press(_ key: OutlineKey) async throws
     /// Returns once the page has settled after an action; reports whether it navigated.
     @discardableResult

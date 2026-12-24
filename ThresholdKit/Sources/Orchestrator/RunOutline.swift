@@ -499,6 +499,7 @@ private final class ToldPage: OutlineSite {
     func click(_ element: Int) async throws { try await page.click(element) }
     func focus(_ element: Int) async throws { try await page.focus(element) }
     func insert(_ text: String) async throws { try await page.insert(text) }
+    func set(_ value: String, in element: Int) async throws -> Bool { try await page.set(value, in: element) }
     func press(_ key: OutlineKey) async throws { try await page.press(key) }
     func settle() async throws -> Bool { try await page.settle() }
 }

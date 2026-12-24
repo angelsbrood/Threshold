@@ -713,13 +713,19 @@ public final class OutlineHandlers {
         made[key]?.shown != nil && !holds(key, element)
     }
 
-    /// Whether the page holds what Threshold put there: as it showed it then, or the same number
-    /// written the page's own way (review 3: an amount's box that adds its commas once it's left).
+    /// Whether the page holds what Threshold put there: as it showed it then, or written another way.
     private func holds(_ key: String, _ element: PageElement) -> Bool {
         guard let known = made[key], let shown = known.shown else { return false }
         if element.value == shown { return true }
-        guard element.kind == .field(.number), let typed = known.words, case .text(let now) = element.value else { return false }
-        return Self.isNumber(typed, written: now)
+        guard let words = known.words, case .text(let now) = element.value else { return false }
+        return Self.reads(now, as: words, in: element.kind)
+    }
+
+    /// Whether a box that reads `now` holds `words`: the same number written the page's own way
+    /// (review 3: an amount's box that adds its commas once it's left), or the same day or time.
+    private static func reads(_ now: String, as words: String, in kind: OutlineKind) -> Bool {
+        if now == words { return true }
+        return kind == .field(.number) ? isNumber(words, written: now) : Stated(now).map { $0 == Stated(words) } ?? false
     }
 
     /// Whether `written` is the number `typed`, however a page groups its digits, marks its decimals
@@ -767,7 +773,10 @@ public final class OutlineHandlers {
         let back = made[key]?.shown != nil
         tries.put[key, default: 0] += 1
         guard tries.put[key, default: 0] <= Tries.most else { throw Self.notTaken(kind, back: back) }
-        if let words = made[key]?.words {
+        if let words = made[key]?.words, kind == .dateAndTime {
+            // A browser's date box takes no typed text: it's set, as its own calendar sets it.
+            guard try await site.set(words, in: element) else { throw Self.notTaken(kind, back: back) }
+        } else if let words = made[key]?.words {
             try await site.focus(element)
             try await site.insert(words)
         } else {
@@ -798,14 +807,18 @@ public final class OutlineHandlers {
             keys.append(now)
             at = element
         }
-        guard let at else { return }
+        guard let at else {
+            // A day or a time that was set is read back even so, wherever its box is now.
+            if let words = made[key]?.words, kind == .dateAndTime, !again.elements.contains(where: {
+                if $0.kind == page.elements[element].kind, case .text(let now) = $0.value { Self.reads(now, as: words, in: $0.kind) } else { false }
+            }) { throw Self.notTaken(kind, back: back) }
+            return
+        }
         let value = again.elements[at].value
         switch value {
         case .selected(false): throw Self.notTaken(kind, back: back)
-        case .text(let words):
-            let holds = back ? holds(key, again.elements[at])
-                : !words.trimmingCharacters(in: .whitespaces).isEmpty && (again.elements[at].kind != .field(.number) || made[key]?.words.map { $0 == words || Self.isNumber($0, written: words) } ?? true)
-            guard holds else { throw Self.notTaken(kind, back: back) }
+        case .text(let now):
+            guard let words = made[key]?.words, Self.reads(now, as: words, in: again.elements[at].kind) else { throw Self.notTaken(kind, back: back) }
         case .none, .checked: return
         case .selected(true): break
         }
@@ -979,6 +992,11 @@ public final class OutlineHandlers {
                         decide(key, item, Pick(index: 0, by: .site), on: page)
                         log(item, by: .site, .draft)
                         continue
+                    }
+                    // One day decided, and two of the page's boxes would hold it: nothing says which is
+                    // its own (an arrival's or a departure's), so the other's is asked for.
+                    if item.kind == .dateAndTime, Self.keyed(found, on: page).contains(where: { $0.key != key && $0.item.kind == .dateAndTime && self.made[$0.key]?.words == words }) {
+                        throw Stop(description: "one date or time was decided, and two boxes ask for one", missing: .dateAndTime)
                     }
                     decide(key, item, Pick(index: 0, by: by), words: words, on: page)
                     log(item, by: by, .draft)

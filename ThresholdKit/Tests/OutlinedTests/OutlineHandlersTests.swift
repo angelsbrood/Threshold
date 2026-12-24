@@ -4,6 +4,15 @@ import Outline
 @testable import Outlined
 import Testing
 
+/// A page that keeps no boxes of its own for a day takes one as it takes words.
+extension OutlineSite {
+    func set(_ value: String, in element: Int) async throws -> Bool {
+        try await focus(element)
+        try await insert(value)
+        return true
+    }
+}
+
 /// Milestone 8, C3: each handler fires on its structure and nowhere else, and each mutation of
 /// that structure is caught: it stops the run, or leaves the element to the agent.
 @MainActor
