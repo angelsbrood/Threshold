@@ -229,8 +229,11 @@ struct EndpointRulesTests {
             for made in ["0161 496 0123", "5000001.00", "05000000", "+5000000", "0161 5000000", "5000000.0012", "2027-01-12", "1988-03-12", "50000000"] {
                 #expect(found(answers(made), stated) == [.personalDetail], "\(fact): \(made)")
                 #expect(found(answers(sent[0], made), stated) == [.personalDetail], "\(fact): \(made) beside it")
+                #expect(found(answers("\(sent[0]) or \(made)"), stated) == [.personalDetail], "\(fact): \(made) in the same value")
             }
         }
+        // An amount with pence isn't known without them.
+        #expect(found(answers("5000000"), EndpointLog.Stated([facts[1].0])) == [.personalDetail])
         // From a note at home, a day, a time and a reference are a person's own details; an amount isn't.
         let note = DecidedFact.Source.entry(UUID())
         for (fact, sent) in facts {
