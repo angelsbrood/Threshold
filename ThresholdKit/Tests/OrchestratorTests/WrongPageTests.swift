@@ -220,6 +220,11 @@ struct WrongPageTests {
         Plant(name: "7 pm", ask: "Book a taxi on Tuesday at 7 pm",
               written: [fact("Day", .equal, .date, "2026-12-29"), fact("Pickup", .equal, .clock, "19:00")], about: ["Day": "When", "Pickup": "When"],
               pages: [Page(held: [("When", time("2026-12-29 19:00"))], right: true), Page(held: [("When", time("2026-12-29 07:00"))], right: false)]),
+        // What the words only come near to, written as exactly it.
+        Plant(name: "around two hours, written as two", ask: "Book a court on Tuesday at 2 pm for around two hours",
+              written: [fact("Day", .equal, .date, "2026-12-29"), fact("Start", .equal, .clock, "14:00"), fact("Length", .equal, .duration, "120")],
+              about: ["Day": "When", "Start": "When", "Length": "When"],
+              pages: [Page(held: [("When", window("2026-12-29 14:00", "2026-12-29 15:00"))], right: false)]),
     ]
 
     /// Pairs each decided label with the held one the plant says it's about, but for `missed`, which

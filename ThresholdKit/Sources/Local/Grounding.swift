@@ -431,9 +431,9 @@ public enum Grounding {
             let words = Set(words(haystack))
             return Self.words(value).allSatisfy { has($0, in: haystack) || !words.isDisjoint(with: oneOrMany($0)) }
         case .count:
-            return Int(value).map { integer($0, in: said.rest) || said.isAmount(Decimal($0)) } ?? false
+            return Int(value).map { number in (integer(number, in: said.rest) && said.says(Decimal(number)) { !$0.isNear }) || said.isAmount(Decimal(number)) } ?? false
         case .number:
-            return number(value).map { number in amount(number, in: said.rest) || said.isAmount(number) || said.measures.contains { $0.isCounted && $0.amount == number } } ?? false
+            return number(value).map { number in (amount(number, in: said.rest) && said.says(number) { !$0.isNear }) || said.isAmount(number) || said.measures.contains { $0.isCounted && $0.amount == number } } ?? false
         case .quantity:
             let parts = value.split(separator: " ", maxSplits: 1)
             guard parts.count == 2, let amount = number(String(parts[0])) else { return false }
@@ -443,7 +443,7 @@ public enum Grounding {
             let unit = Said.Unit.named(written), forms = Self.words(written).reduce(into: Set([written])) { $0.formUnion(oneOrMany($1)) }
             if let unit, said.measures.contains(where: { $0.isAlso(amount, unit) }) { return true }
             // The two of "two rooms for three nights" is of the rooms.
-            let isOfIt = said.says(amount) { !$0.isMoney && !$0.isDayOrTime && ($0.isBare || ($0.unit != nil && $0.unit == unit) || !forms.isDisjoint(with: $0.words)) }
+            let isOfIt = said.says(amount) { !$0.isNear && !$0.isMoney && !$0.isDayOrTime && ($0.isBare || ($0.unit != nil && $0.unit == unit) || !forms.isDisjoint(with: $0.words)) }
             return ((Self.amount(amount, in: said.rest) && isOfIt) || said.isAmount(amount)) && units.contains { unit in
                 haystack.range(of: #"(?<![\p{L}])"# + NSRegularExpression.escapedPattern(for: unit) + #"(?![\p{L}])"#, options: .regularExpression) != nil
             }

@@ -50,9 +50,9 @@ struct Said {
         var value: Decimal
         /// The unit after it, and the noun it counts, with the words that describe it.
         var unit: Unit?, words: [String] = []
-        var isMoney = false, isDayOrTime = false
+        var isMoney = false, isDayOrTime = false, isNear = false
         /// A number and nothing more, which the label may be the unit of: "a slot of 45".
-        var isBare: Bool { unit == nil && words.isEmpty && !isMoney && !isDayOrTime }
+        var isBare: Bool { unit == nil && words.isEmpty && !isMoney && !isDayOrTime && !isNear }
     }
 
     func isAmount(_ amount: Decimal) -> Bool { amounts.contains { $0.value == amount } }
@@ -74,14 +74,12 @@ struct Said {
             if read?.isWhole != true, let number = reader.number(at) { numbers.append(number) }
             guard let read else {
                 let time = reader.time(at)
-                if let time { times.append((time.minutes, time.isTimed ? nil : time.number)) }
+                if let time, !reader.isNear(at, time.next) { times.append((time.minutes, time.isTimed ? nil : time.number)) }
                 if let time, reader.isStart(at), time.isTimed { starts.append((at, time.next, time.minutes)) }
                 at = time?.next ?? reader.whole(at)?.next ?? at + 1
                 continue
             }
-            // "About two hours" stands as two hours, as "about 40 people" does; what only a phrase says is exact or not said.
-            let isPlain: Bool = if case .clock = read.value { !read.isWhole } else { !read.isWhole && reader.whole(at) != nil }
-            let exact = isPlain || !reader.isNear(at, read.next)
+            let exact = !reader.isNear(at, read.next)
             if exact {
                 switch read.value {
                 case .amount(let amount): amounts.append((amount, reader.sign(at - 1)))
@@ -351,18 +349,24 @@ final class Reader {
 
     /// Whether the words around a phrase only come near it.
     func isNear(_ index: Int, _ end: Int) -> Bool {
-        if index > 0, tokens[index].gap != .other, let before = word(index - 1), ["about", "around", "roughly", "approximately", "nearly", "almost"].contains(before) { return true }
-        // "An hour or so", and "an hour or two".
-        return (next(end) == "or" && (next(end + 1) == "so" || (["a", "an"].contains(word(index)) && whole(end + 1) != nil))) || next(end) == "ish"
+        let near = ["about", "around", "roughly", "approximately", "approx", "circa", "nearly", "almost"]
+        if index > 0, tokens[index - 1].text == "~" || near.contains(word(index - (tokens[index - 1].text == "." && word(index - 2) == "approx" ? 2 : 1)) ?? "") { return true }
+        // "An hour or so", and "an hour or two", neither the hour nor the two.
+        if index > 2, next(index) != nil, next(index - 1) == "or", ["a", "an"].contains(word(index - 3)), unit(index - 2) != nil { return true }
+        if next(end) == "or" { return next(end + 1) == "so" || next(end + 1) == "thereabouts" || (["a", "an"].contains(word(index)) && whole(end + 1) != nil) }
+        // "2 hours, give or take", "40-odd", "sevenish".
+        let after = word(end) == nil ? end + 1 : end
+        return (word(after) == "give" && next(after + 1) == "or" && next(after + 2) == "take") || next(end) == "ish" || (next(end) == "odd" && tokens[end].gap == .hyphen)
     }
 
     /// The number at `index` with what it's of.
     func number(_ index: Int) -> Said.Number? {
         guard let start = whole(index) else { return nil }
         // "45m" may be metres or minutes.
-        let unit = next(start.next) == "m" ? nil : unit(start.next), counted = counted(start.next)
+        let unit = next(start.next) == "m" ? nil : unit(start.next), counted = counted(start.next), time = time(index)
         return Said.Number(value: start.value, unit: unit?.unit, words: counted, isMoney: sign(index - 1) != nil || sign(start.next) != nil,
-                           isDayOrTime: time(index)?.isTimed == true || [index - 1, start.next, next(start.next) == "of" ? start.next + 1 : index - 1].contains { month($0) != nil })
+                           isDayOrTime: time?.isTimed == true || [index - 1, start.next, next(start.next) == "of" ? start.next + 1 : index - 1].contains { month($0) != nil },
+                           isNear: [start.next, unit?.next, start.next + counted.count, time?.next].compactMap(\.self).contains { isNear(index, $0) })
     }
 
     /// A unit's name at `index`, as the measurement and calendar formatters write it, of one word or two.
