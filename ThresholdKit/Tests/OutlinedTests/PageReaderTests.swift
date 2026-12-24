@@ -23,15 +23,21 @@ struct PageReaderTests {
     }
 
     static func read(_ body: String, style: String = "") async throws -> [PageElement] {
+        let view = try await page(body, style: style)
+        let script = "const picked = \(DevToolsOutlineSite.scan); return JSON.stringify((\(DevToolsOutlineSite.describe)).call(picked));"
+        let text = try #require(try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) as? String)
+        return try #require(try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)).array).map(DevToolsOutlineSite.element)
+    }
+
+    /// A page of `body`, loaded.
+    static func page(_ body: String, style: String = "") async throws -> WKWebView {
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 900)), loading = Loading()
         view.navigationDelegate = loading
         try await withCheckedThrowingContinuation { (waiting: CheckedContinuation<Void, any Error>) in
             loading.waiting = waiting
             view.loadHTMLString("<!doctype html><meta charset=\"utf-8\"><style>\(style)</style><body>\(body)</body>", baseURL: nil)
         }
-        let script = "const picked = \(DevToolsOutlineSite.scan); return JSON.stringify((\(DevToolsOutlineSite.describe)).call(picked));"
-        let text = try #require(try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) as? String)
-        return try #require(try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)).array).map(DevToolsOutlineSite.element)
+        return view
     }
 
     /// Each element as "kind words", for a test to read.

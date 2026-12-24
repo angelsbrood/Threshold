@@ -82,11 +82,10 @@ public final class DevToolsOutlineSite: OutlineSite {
         let chosen = try await call(handle, Self.chooseOption)["value"]?.bool ?? false
         if chosen { return }
         try await session.send("DOM.scrollIntoViewIfNeeded", ["objectId": .string(handle)], session: target)
-        let model = try await session.send("DOM.getBoxModel", ["objectId": .string(handle)], session: target)
-        guard let quad = model["model"]?["border"]?.array?.compactMap(Self.number), quad.count == 8 else {
+        guard let at = try await call(handle, Self.clickPoint)["value"]?.array?.compactMap(Self.number), at.count == 2 else {
             throw Failure(description: "the element has no box to click")
         }
-        let x = (quad[0] + quad[2] + quad[4] + quad[6]) / 4, y = (quad[1] + quad[3] + quad[5] + quad[7]) / 4
+        let (x, y) = (at[0], at[1])
         try await session.send("Input.dispatchMouseEvent", ["type": "mouseMoved", "x": .double(x), "y": .double(y)], session: target)
         try await session.send("Input.dispatchMouseEvent", ["type": "mousePressed", "x": .double(x), "y": .double(y), "button": "left", "clickCount": 1], session: target)
         try await session.send("Input.dispatchMouseEvent", ["type": "mouseReleased", "x": .double(x), "y": .double(y), "button": "left", "clickCount": 1], session: target)
@@ -367,6 +366,37 @@ public final class DevToolsOutlineSite: OutlineSite {
               : e.type === 'time' ? 'time' : e.type === 'file' ? 'file' : 'text';
             return {...base, kind: 'field', field: field, text: labelOf(e), value: e.type === 'file' ? (e.files && e.files.length ? 'file' : '') : (e.value || '')};
           });
+        }
+        """
+
+    /// Where a click on the element lands on it, in the window: the middle of its first piece. A link
+    /// that wraps has a piece for each line, and the middle of the box round them all can be the gap
+    /// between them (milestone 9, the stop hunt, cause 5). Where something else lies over that point
+    /// it's the first place on a piece where the element is on top, then on its label, which chooses
+    /// it too: a control the site hides behind its own drawing of one. With none, the first piece's
+    /// middle, as if nothing were over it. Null for an element with no box.
+    static let clickPoint = """
+        function() {
+          const root = this.getRootNode(), page = root.elementFromPoint ? root : document;
+          const pieces = e => [...e.getClientRects()].filter(r => r.width > 0 && r.height > 0);
+          const middle = r => [r.left + r.width / 2, r.top + r.height / 2];
+          const places = [[.5, .5], [.25, .5], [.75, .5], [.5, .25], [.5, .75], [.1, .1], [.9, .1], [.1, .9], [.9, .9]];
+          const reaches = hit => {
+            if (!hit) return false;
+            if (this.contains(hit)) return true;
+            const label = hit.closest('label');
+            return !!label && label.control === this && !hit.closest('a, button');
+          };
+          for (const e of [this, ...(this.labels || [])]) {
+            for (const r of pieces(e)) {
+              for (const [u, v] of places) {
+                const at = [r.left + r.width * u, r.top + r.height * v];
+                if (reaches(page.elementFromPoint(...at))) return at;
+              }
+            }
+          }
+          const first = pieces(this)[0];
+          return first ? middle(first) : null;
         }
         """
 

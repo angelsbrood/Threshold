@@ -7,7 +7,7 @@ import Outline
 public protocol OutlineSite: AnyObject {
     /// The page as it is now: where it is, and its elements in reading order.
     func read() async throws -> PageRead
-    /// A trusted click at the element's centre, after it's scrolled into view.
+    /// A trusted click on the element, after it's scrolled into view.
     func click(_ element: Int) async throws
     /// The keyboard's focus to a field.
     func focus(_ element: Int) async throws
