@@ -52,33 +52,29 @@ public struct WordingRequest: Sendable, Equatable {
         return [ShownFact(label: "", kind: .party, renderings: [site])] + facts
     }
 
-    /// Whether the writer gives the title too. An approval's says what will be done and a finished
-    /// task's what was, so only where the site says what that is: with no act to go by, a writer
-    /// makes one up ("Book a seat at …?" over a message). What's found, or stopped before anything
-    /// was done, has no act of the site's to name.
+    /// The site's words for the act as a title holds them, with no punctuation at their end ("Pay
+    /// now!"); nil where the site names none.
+    public var act: String? {
+        guard var act = action else { return nil }
+        while let last = act.last, last.isPunctuation || last.isWhitespace { act.removeLast() }
+        return act.isEmpty ? nil : act
+    }
+
+    /// Whether the writer gives the title too. Never an approval's: it says what will be done, so
+    /// it's code's, from the site's own words. A finished task's says it in the past tense, which
+    /// the site's words don't, so it's the writer's, but only where the site names an act: with
+    /// none to go by, a writer makes one up ("Booked a seat at …" over a message). What's found, or
+    /// stopped before anything was done, has no act of the site's to name.
     public var writesTitle: Bool {
         switch moment {
-        case .approve, .done: action?.contains { !$0.isWhitespace } ?? false
+        case .approve: false
+        case .done: act != nil
         case .found, .stopped: true
         }
     }
 
     /// Words free to show that aren't facts.
     public var allowed: [String] { [action, reason].compactMap { $0 } }
-
-    /// The site's words for the act, for a row the phone draws itself, when `wording`'s title
-    /// doesn't hold them, each a word of its own and in their order, case aside: "Place a bid at …?"
-    /// holds "Place bid". Nil when it does, or the site names no act. No text is refused for it.
-    public func act(beside wording: Wording) -> String? {
-        func words(_ text: String) -> [Substring] {
-            WordingCheck.normalized(text).lowercased().split { !$0.isLetter && !$0.isNumber }
-        }
-        guard let action, !action.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        var left = words(action)[...]
-        guard !left.isEmpty else { return action }
-        for word in words(wording.title) where word == left.first { left.removeFirst() }
-        return left.isEmpty ? nil : action
-    }
 
     /// The site's name where the check holds it apart from the facts, so a title code gives names
     /// it; nil where a fact shows it, or there's none.
@@ -102,7 +98,7 @@ public protocol WordingWriter: Sendable {
 }
 
 /// The phone's text for one moment, as shown: the writer's when it passes the check, under the
-/// fallback's title where the site names no act (`WordingRequest.writesTitle`), else the fallback's
+/// title code gives where the writer doesn't (`WordingRequest.writesTitle`), else the fallback's
 /// "label: value" lines (milestone 9, C1).
 public struct Worded: Sendable, Equatable {
     public enum Source: String, Sendable, Codable {

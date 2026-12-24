@@ -177,7 +177,9 @@ struct WordingCheckTests {
 
     @Test("A text that fails the check is never shown: the fallback's label and value lines are, the site in its title")
     func fallback() async {
+        // A finished card's, whose title is the writer's where the site names its act.
         var request = Self.request
+        request.moment = .done
         request.action = "Place bid"
         let failing = ScriptedWording { _ in Wording(title: "Bid up to $65.00 on lot 14 at Quillmoor Auctions?", lines: Self.good.lines) }
         let worded = await PhoneWords.word(request, writer: failing, fallbackTitle: Self.title, locale: Self.locale)
@@ -204,8 +206,8 @@ struct WordingCheckTests {
         #expect(named.fallback(title: Self.title) == Wording(title: "Approve this?", lines: ["Seller: Quillmoor Auctions"]))
     }
 
-    @Test("Where the site names no act, an approval's title and a finished card's are code's, and the writer's lines stay")
-    func noActNoTitle() async {
+    @Test("An approval's title is code's, and a finished card's where the site names no act; the writer's lines stay")
+    func titlesByCode() async {
         let lines = ["Lot 14", "Walnut writing desk", "A maximum bid of $60.00", "Bidding closes Friday, December 18 at 6:00 PM."]
         // The act a writer made up, as Apple's model did over a message (seen on the Simulator,
         // 2026-12-23): the check finds nothing wrong with it.
@@ -221,8 +223,9 @@ struct WordingCheckTests {
                 #expect(worded.wording == Wording(title: "Approve this at Quillmoor Auctions?", lines: lines), "\(moment), “\(action ?? "none")”")
                 #expect(worded.source == .written)
             }
-            #expect(await shown(moment, action: "Place bid").wording == made, "the control: with an act to go by, the title is the writer's")
         }
+        #expect(await shown(.approve, action: "Place bid").wording.title == "Approve this at Quillmoor Auctions?", "code's, whatever the site names")
+        #expect(await shown(.done, action: "Place bid").wording == made, "the control: with an act to go by, the title is the writer's")
         // Neither has an act of the site's: their titles say what was looked up, or that it stopped.
         for moment in [WordingRequest.Moment.found, .stopped] {
             #expect(await shown(moment, action: nil).wording == made)
@@ -248,23 +251,14 @@ struct WordingCheckTests {
         ]
     }
 
-    @Test("The site's words for the act have a row of their own when the title doesn't hold them")
-    func theActsRow() {
-        var request = Self.request
-        request.action = "Place bid"
-        let fallback = request.fallback(title: Self.title)
-        #expect(!fallback.title.contains("bid") && request.act(beside: fallback) == "Place bid", "the fallback's title never says the act")
-        func act(_ title: String) -> String? { request.act(beside: Wording(title: title, lines: [])) }
-        #expect(act("Place a bid at Quillmoor Auctions?") == nil, "a title that holds its words, in order, case aside, says it")
-        #expect(act("Make an offer at Quillmoor Auctions?") == "Place bid")
-        #expect(act("Placement of a bidder's desk?") == "Place bid", "a word inside another isn't the word")
-        #expect(act("Bid in the first place?") == "Place bid", "nor are the words in another order")
-        request.action = "Pay 20"
-        #expect(act("Pay at Quillmoor Auctions?") == "Pay 20", "a number is one of its words")
-        request.action = " "
-        #expect(act("Approve this?") == nil)
-        request.action = nil
-        #expect(act("Approve this?") == nil, "a site that names no act has no row")
+    @Test("The site's words for the act go in a title as they are, but for punctuation at their end")
+    func theActInATitle() {
+        func act(_ action: String?) -> String? { WordingRequest(moment: .approve, site: nil, action: action, facts: []).act }
+        #expect(act("Place bid") == "Place bid")
+        #expect(act("Pay now! ") == "Pay now")
+        #expect(act("Continue…") == "Continue")
+        #expect(act("Pay $20.50") == "Pay $20.50")
+        #expect(act(nil) == nil && act("") == nil && act(" …") == nil)
     }
 
     @Test("Each of the thirteen value types renders as its own builder does, keeping its label, type and group")

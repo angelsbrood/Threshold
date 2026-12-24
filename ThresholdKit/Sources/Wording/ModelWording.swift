@@ -19,8 +19,8 @@ import FoundationModels
 /// development sites). Now guided generation fills a phrase for each fact, or for each group of
 /// facts (one line of a cart), each holding its values copied, and only then the title, which
 /// names the action and the site; code puts each phrase on a line of its own, at most four, and
-/// leaves out a lone fact's phrase when the title already shows its value. Where the site names no
-/// action, code gives the title, and the model is asked for the phrases alone.
+/// leaves out a lone fact's phrase when the title already shows its value. Where code gives the
+/// title (an approval's, or where the site names no action), the model is asked for the phrases alone.
 ///
 /// Two days or times are told apart only by what's said of each, which the check doesn't read (a
 /// change's old time and its new one, each shown once with their words swapped, passes it), so with

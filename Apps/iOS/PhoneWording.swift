@@ -6,8 +6,8 @@ import Wording
 /// The phone's words about a task (milestone 9, C1 and C2): a title and one to four lines,
 /// written on this iPhone by Apple's on-device model from the facts the ask or the card already
 /// carries, and checked by code (every fact shown once, nothing invented); a text that fails is
-/// never shown, the facts' "label: value" lines are. Where the site names no act, an ask's title
-/// and a finished card's are the app's own (`WordingRequest.writesTitle`). No model text crosses the link. A text is
+/// never shown, the facts' "label: value" lines are. An ask's title is the app's
+/// own, and so is a finished card's where the site names no act (`WordingRequest.writesTitle`). No model text crosses the link. A text is
 /// started as soon as its facts arrive, so it's usually ready when its sheet opens. A sheet waits
 /// for it up to `grace`, then shows the fallback, which is always right: the words appear once
 /// and never change under the person's eyes.
@@ -53,8 +53,7 @@ final class PhoneWording {
         // Its own task: once started, a text is written to the end, though the row that started
         // it scrolls away and its `.task` is cancelled.
         let writer = writer
-        let moment = request.moment
-        let title: @Sendable (String?) -> String = { Self.fallbackTitle(moment, site: $0) }
+        let title: @Sendable (String?) -> String = { Self.title(request, site: $0) }
         let written = await Task { await PhoneWords.word(request, writer: writer, fallbackTitle: title) }.value
         grace.cancel()
         // Past its grace the fallback is on screen already, and it stays.
@@ -62,33 +61,38 @@ final class PhoneWording {
         worded[key] = written
     }
 
-    /// The fallback's title, in fixed words that name no kind of task, and `site` where the
-    /// request holds it apart from the facts, so it's never a bare line (milestone 9, C2).
-    nonisolated static func fallbackTitle(_ moment: WordingRequest.Moment, site: String?) -> String {
-        switch (moment, site) {
-        case (.approve, let site?):
-            String(localized: "Approve this at \(site)?", comment: "The release sheet's title where the site names no act, or when Apple's on-device model's text isn't shown. The variable is the site's name or address.")
-        case (.approve, nil):
-            String(localized: "Approve this?", comment: "The release sheet's title where the site names no act, or when Apple's on-device model's text isn't shown.")
-        case (.done, let site?):
+    /// The title the app gives, in words that name no kind of task, and `site` where the request
+    /// holds it apart from the facts, so it's never a bare line (milestone 9, C2). An approval's
+    /// says what the site's own words say approving does, where the site has any.
+    nonisolated static func title(_ request: WordingRequest, site: String?) -> String {
+        switch (request.moment, request.act, site) {
+        case (.approve, let act?, let site?):
+            String(localized: "\(act) at \(site)?", comment: "The release sheet's title, such as Place bid at Quillmoor Auctions? The first variable is the site's own words for what approving does, such as its button's; the second its name or address.")
+        case (.approve, let act?, nil):
+            String(localized: "\(act)?", comment: "The release sheet's title where the lines under it name the site, such as Place bid? The variable is the site's own words for what approving does, such as its button's.")
+        case (.approve, nil, let site?):
+            String(localized: "Approve this at \(site)?", comment: "The release sheet's title where the site names no act. The variable is the site's name or address.")
+        case (.approve, nil, nil):
+            String(localized: "Approve this?", comment: "The release sheet's title where the site names no act.")
+        case (.done, _, let site?):
             String(localized: "Done at \(site)", comment: "A task's title when it ended with a commitment, where the site names no act or Apple's on-device model's text isn't shown. The variable is the site's name or address.")
-        case (.done, nil):
+        case (.done, _, nil):
             String(localized: "Done", comment: "A task's title when it ended with a commitment, where the site names no act or Apple's on-device model's text isn't shown.")
-        case (.found, let site?):
+        case (.found, _, let site?):
             String(localized: "Found at \(site)", comment: "A task's title when it ended with an answer and Apple's on-device model's text isn't shown. The variable is the site's name or address.")
-        case (.found, nil):
+        case (.found, _, nil):
             String(localized: "Found", comment: "A task's title when it ended with an answer and Apple's on-device model's text isn't shown.")
-        case (.stopped, let site?):
+        case (.stopped, _, let site?):
             String(localized: "Stopped at \(site)", comment: "A task's title when it stopped and Apple's on-device model's text isn't shown. The variable is the site's name or address.")
-        case (.stopped, nil):
+        case (.stopped, _, nil):
             String(localized: "Stopped", comment: "A task's title when it stopped and Apple's on-device model's text isn't shown.")
         }
     }
 
     /// What's shown when no written text passes: the facts' "label: value" lines under the
-    /// fixed title.
+    /// app's title.
     nonisolated static func fallback(_ request: WordingRequest) -> Wording {
-        request.fallback(title: { fallbackTitle(request.moment, site: $0) })
+        request.fallback(title: { title(request, site: $0) })
     }
 
     /// The facts as this iPhone shows them: in its locale and time zone, as of now. `beside` are

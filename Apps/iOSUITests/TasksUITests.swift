@@ -427,26 +427,15 @@ final class TasksUITests: XCTestCase {
         XCTAssert(wait(for: card("running late", in: app), toSay: "Done at talk.threshold.test"))
     }
 
-    /// The site's words for the act have a row when the title doesn't hold them, as the fallback's
-    /// never does; a site that names no act has none.
-    func testTheActHasARowWhenTheTitleDoesNotSayIt() {
-        let plain = household + ["-ThresholdWordingFallback"]
-        var app = launch(.linked, fresh: true, extra: plain, environment: checkout(at: "http://auction.threshold.test", site: "Quillmoor Auctions", action: "Place bid"))
+    /// Where the site names its act, the sheet's title says it in the site's own words, by code,
+    /// and the site's name with it, so the small line under it is the address alone.
+    func testTheTitleIsTheSitesOwnWordsForTheAct() {
+        let app = launch(.linked, fresh: true, extra: household, environment: checkout(at: "http://auction.threshold.test", site: "Quillmoor Auctions", action: "Place bid!"))
         send("Bid on the walnut desk, checkout", in: app)
         let title = app.descendants(matching: .any)["release.title"].firstMatch
         XCTAssert(title.waitForExistence(timeout: 8))
-        XCTAssertEqual(title.label, "Approve this at Quillmoor Auctions?")
-        let act = app.descendants(matching: .any)["release.act"].firstMatch
-        XCTAssert(act.exists && act.label.contains("Place bid"), "the act's row")
-        app.terminate()
-
-        for action in ["Approve this", nil] {
-            app = launch(.linked, fresh: true, extra: plain, environment: checkout(at: "http://auction.threshold.test", site: "Quillmoor Auctions", action: action))
-            send("Bid on the walnut desk, checkout", in: app)
-            XCTAssert(app.descendants(matching: .any)["release.title"].firstMatch.waitForExistence(timeout: 8))
-            XCTAssertFalse(app.descendants(matching: .any)["release.act"].firstMatch.exists, "\(action ?? "no act"): the title says it, or there's none to say")
-            app.terminate()
-        }
+        XCTAssertEqual(title.label, "Place bid at Quillmoor Auctions?")
+        XCTAssertEqual(app.descendants(matching: .any)["release.site"].firstMatch.label, "At auction.threshold.test")
     }
 
     /// A message asks for no detail, so its card doesn't say one went, and has no block for a site

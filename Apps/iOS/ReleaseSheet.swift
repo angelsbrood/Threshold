@@ -143,12 +143,10 @@ final class ReleaseReview: Identifiable {
         ask.commitment.site ?? host
     }
 
-    /// The name the site gives itself, for the small line under the sheet's title: none where code
-    /// gave the title and it names the site already, nor until there's a title.
+    /// The name the site gives itself, for the small line under the sheet's title: none where the
+    /// title names the site already, nor until there's a title.
     var nameUnderTitle: String? {
-        let request = wordingRequest
-        guard let words, request.siteApart == nil || words.title != PhoneWording.fallback(request).title else { return nil }
-        return ask.commitment.site
+        words != nil && wordingRequest.siteApart == nil ? ask.commitment.site : nil
     }
 
     /// The account a sign-in signed in as, once Face ID has read it: the sheet's "Signs in as"
@@ -352,7 +350,6 @@ struct ReleaseSheet: View {
                     ReleaseHeader(review: review, task: link.task(of: review.ask), title: review.words?.title)
                 }
                 if let words = review.words {
-                    if let act = review.wordingRequest.act(beside: words) { ActRow(act: act) }
                     if !words.lines.isEmpty { WordedLines(lines: words.lines, addresses: [review.host], hidden: review.hidesLines, id: "release.line") }
                     if !review.undecided.isEmpty || !review.noted.isEmpty {
                         MarkedRows(commitment: review.ask.commitment, undecided: review.undecided, noted: review.noted, hidden: review.hidesLines)
@@ -425,8 +422,8 @@ struct ReleaseSheet: View {
 }
 
 /// The sheet's title, the site's address, the task's words, and how long the ask stays open; or,
-/// once the review has ended, how it ended. The title is C1's: Apple's on-device model's, checked, or the
-/// app's own fixed words, where the site names no act or the model's text isn't shown (milestone 9, C2).
+/// once the review has ended, how it ended. The title is the app's own: the site's words for the act,
+/// and the site (`PhoneWording.title`).
 private struct ReleaseHeader: View {
     @Environment(\.scenePhase) private var phase
     let review: ReleaseReview
@@ -695,26 +692,6 @@ private struct SentWithIt: View {
     private func shown(_ piece: ReleasedContent) -> String {
         guard piece.kind == .summary else { return piece.text }
         return piece.text.split(separator: "\n").dropFirst().joined(separator: "\n")
-    }
-}
-
-/// The act the release signs, in the site's own words, such as its button's (milestone 9): a row
-/// drawn by code when the sheet's title doesn't hold them, so what approving does is always shown.
-private struct ActRow: View {
-    let act: String
-
-    var body: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("What this does", comment: "The release sheet: above the site's own words for what approving does, such as Place bid.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Text(verbatim: act)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("release.act")
-        }
     }
 }
 

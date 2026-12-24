@@ -65,7 +65,9 @@ extension PhoneCommand {
             for (index, item) in items.enumerated() {
                 let rendering = Rendering(locale: Locale(identifier: "en_US"), timeZone: TimeZone(identifier: "UTC")!, now: item.today)
                 let request = WordingRequest(moment: moment, site: item.site, action: item.action, facts: rendering.shown(item.facts))
-                let worded = await PhoneWords.word(request, writer: writer, fallbackTitle: { $0.map { "Approve this at \($0)?" } ?? "Approve this?" }, locale: rendering.locale, keepRejected: true)
+                // The sheet's own title, as the app words it: the site's words for the act, and the site.
+                let act = request.act ?? "Approve this"
+                let worded = await PhoneWords.word(request, writer: writer, fallbackTitle: { $0.map { "\(act) at \($0)?" } ?? "\(act)?" }, locale: rendering.locale, keepRejected: true)
                 seconds.append(worded.seconds)
                 titled.append([item.name, item.site ?? "", item.action ?? "", worded.source.rawValue, worded.wording.title, worded.rejected?.title ?? ""].joined(separator: "\t"))
                 switch worded.source {

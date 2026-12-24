@@ -295,14 +295,12 @@ final class MomentsShots: XCTestCase {
         shoot("27-release-bid", app)
     }
 
-    /// The bid in its facts' own lines, as an iPhone without Apple's model shows it (milestone 9): the
-    /// fixed title never says the act, so the site's words for it have a row.
+    /// The bid in its facts' own lines, as an iPhone without Apple's model shows it (milestone 9).
     func test27ReleaseBidPlain() {
         let app = launch(.linked, extra: household + ["-ThresholdWordingFallback"])
         toRelease("Place a bid on the walnut desk for the studio, question, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         shoot("27-release-bid-plain", app)
-        XCTAssert(reveal(app.descendants(matching: .any)["release.act"].firstMatch, in: app, seconds: 30), "the act's row")
     }
 
     /// A repair whose issue the site's page has no place for (the person's review, 2026-12-18): the
