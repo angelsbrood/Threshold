@@ -323,8 +323,8 @@ struct WrongPageTests {
         }
         let whole = try await made(whole: ["Dates"]), any = try await made(whole: []), question = try await made(whole: ["Dates"], commits: false)
         #expect(whole.periodRequests == 1 && any.periodRequests == 1 && question.periodRequests == 0)
-        // The writer, the period and the needs judge.
-        #expect(whole.requests == 3 && any.requests == 3)
+        // The writer, the period, the needs judge and the reading of the brief, which comes after the period is split.
+        #expect(whole.requests == 4 && any.requests == 4 && whole.lineRequests == 1 && any.lineRequests == 1)
         #expect(whole.brief.text.contains("Dates, from: Tuesday 5 January") && whole.brief.text.contains("Dates, to: Saturday 9 January"))
         #expect(any.brief.text.contains("Dates: between Tuesday 5 January and Saturday 9 January"))
         #expect(question.decided.map(\.label) == ["Dates"])
