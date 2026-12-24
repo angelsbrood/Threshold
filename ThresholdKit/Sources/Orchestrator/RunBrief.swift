@@ -69,6 +69,8 @@ struct RunBrief {
     var taskHeld = false
     /// The writer's second try at the question (`DecidedWriter.question`): one request, or none.
     var questionRequests = 0
+    /// One for each period asked about, whether it's wanted whole (`PeriodReader`).
+    var periodRequests = 0
     /// The notes the writer was given, each by its entry, nil for one with none: for the rule. Nil
     /// where no facts were decided.
     var given: [UUID?]?
@@ -142,7 +144,7 @@ struct RunBrief {
     /// is held to it (row 14).
     var requests: Int {
         let writing = fromFacts || writer == "code" ? 0 : rewrote == nil ? 1 : 2
-        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + needsRequests + (needs.contains { $0.again == true } ? 1 : 0) + lineRequests + (needs.contains { $0.tells != nil } ? 1 : 0) + questionRequests + dictated.scores.count + (home?.requests ?? 0) + (who?.requests ?? 0) : 0)
+        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + needsRequests + (needs.contains { $0.again == true } ? 1 : 0) + lineRequests + (needs.contains { $0.tells != nil } ? 1 : 0) + questionRequests + periodRequests + dictated.scores.count + (home?.requests ?? 0) + (who?.requests ?? 0) : 0)
     }
 
     /// Why a brief can't be used. None of them names a detail or a value.
@@ -231,6 +233,8 @@ struct RunBrief {
         var taskGoes: Double?
         /// The writer's second try at the question, when it took one.
         var questionRequests = 0
+        /// The requests asking whether a period is wanted whole (`PeriodReader`).
+        var periodRequests = 0
         /// How sure the judge is that the question can go out; nil with none.
         var goesOut: Double?
         /// The facts the brief lost, by label and type: those grounding dropped, then those it kept
@@ -278,7 +282,9 @@ struct RunBrief {
             question = Grounding.question(again, ask: task)
             questionRequests = 1
         }
-        let grounded = Grounding.ground(written.facts, ask: task, notes: notes, today: today, calendar: calendar)
+        var grounded = Grounding.ground(written.facts, ask: task, notes: notes, today: today, calendar: calendar), periodRequests = 0
+        // A period to be had whole is its start and its end; nothing is held to either on a site that commits to nothing.
+        if commits { (grounded.kept, periodRequests) = try await facts.periods.settled(grounded.kept, ask: task, notes: notes, today: today, calendar: calendar) }
         // The routed site's option words, when its template is known: a written option outside them is the person's words.
         let granted = granted(notes, entries: entries)
         var typed = Typed.decided(grounded.kept, entries: entries, granted: granted, zone: zone, options: template == nil ? nil : choices.flatMap(\.options))
@@ -320,7 +326,7 @@ struct RunBrief {
         // The person's answer is needed by code, as the routed place is, and neither is judged.
         let place = Typed.routedPlace(decided + answered, party: routed)
         let all = decided + answered + (place.map { [$0] } ?? [])
-        return Decided(action: action, question: question, lostQuestion: commits || question != nil ? nil : written.question, facts: all, given: given(notes, entries: entries), needs: needs + answered.map { _ in 1 } + (place == nil ? [] : [1]), needsRequests: read.requests(decided.count) + (question == nil ? 0 : 1), questionRequests: questionRequests, goesOut: goesOut, dropped: lost,
+        return Decided(action: action, question: question, lostQuestion: commits || question != nil ? nil : written.question, facts: all, given: given(notes, entries: entries), needs: needs + answered.map { _ in 1 } + (place == nil ? [] : [1]), needsRequests: read.requests(decided.count) + (question == nil ? 0 : 1), questionRequests: questionRequests, periodRequests: periodRequests, goesOut: goesOut, dropped: lost,
                        untyped: typed.unplaced.count, unplaced: typed.unplaced.count + picked.unplaced, chosen: picked.chosen, carried: RuleCheck.carried(all, template: template), either: Typed.either(all, written: written.facts),
                        picks: picked, homeChoices: homeChoices, otherwise: otherwise, home: counts, who: whom?.asked, routed: place != nil,
                        act: Typed.act(action))
@@ -359,6 +365,7 @@ struct RunBrief {
         needsRequests = decided.needsRequests
         (lineRequests, taskGoes, taskHeld) = (decided.lineRequests, decided.taskGoes, decided.taskHeld)
         questionRequests = decided.questionRequests
+        periodRequests = decided.periodRequests
         given = decided.given
         needed = Set(decided.needs.indices.filter { decided.needs[$0].answer == .line && $0 < decided.facts.count })
         byTaskLine = Set(decided.needs.indices.filter { decided.needs[$0].answer == .taskLine && $0 < decided.facts.count })

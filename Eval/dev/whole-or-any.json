@@ -1,0 +1,633 @@
+{
+ "today": "2026-12-09",
+ "cases": [
+  {
+   "id": "period-01",
+   "ask": "Rent a cabin at Loxley Mere from 11 January to 15 January",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Dates",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-01-11 to 2027-01-15",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-02",
+   "ask": "Board the cat between 18 and 22 December while we're away",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Stay",
+    "relation": "within",
+    "type": "window",
+    "value": "2026-12-18 to 2026-12-22",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-03",
+   "ask": "Hire a carpet cleaner from 9 am to 5 pm on Saturday",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Hire time",
+    "relation": "within",
+    "type": "window",
+    "value": "09:00 to 17:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-04",
+   "ask": "Book the rehearsal studio on 14 January, 7 pm to 10 pm",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Time",
+    "relation": "within",
+    "type": "window",
+    "value": "19:00 to 22:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-05",
+   "ask": "Park the car at the ferry terminal from the 20th to the 27th",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Parking",
+    "relation": "within",
+    "type": "window",
+    "value": "2026-12-20 to 2026-12-27",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-06",
+   "ask": "I need a car seat on loan between 4 January and 11 January, the whole of our friends' visit",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Loan",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-01-04 to 2027-01-11",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-07",
+   "ask": "Get travel insurance covering 2 February to 16 February",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Cover",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-02-02 to 2027-02-16",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-08",
+   "ask": "Reserve the village hall, 2 pm until 6 pm, on 16 January for a birthday party",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Time",
+    "relation": "within",
+    "type": "window",
+    "value": "14:00 to 18:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-09",
+   "ask": "Stop the milk from 19 December to 2 January",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Pause",
+    "relation": "within",
+    "type": "window",
+    "value": "2026-12-19 to 2027-01-02",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-10",
+   "ask": "Have the post held between 21 December and 4 January",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Hold",
+    "relation": "within",
+    "type": "window",
+    "value": "2026-12-21 to 2027-01-04",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-11",
+   "ask": "Book a crèche place for Ines on Tuesday, 9:30 to 12:30",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Session",
+    "relation": "within",
+    "type": "window",
+    "value": "09:30 to 12:30",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-12",
+   "ask": "Put me down for the pottery course that runs from 11 January to 15 February",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Course",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-01-11 to 2027-02-15",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-13",
+   "ask": "Hire a skip, dropped off on 5 January and taken away on 12 January",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Hire",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-01-05 to 2027-01-12",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-14",
+   "ask": "Rent two pairs of skis from Friday the 15th to Monday the 18th of January",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Rental",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-01-15 to 2027-01-18",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-15",
+   "ask": "Book meeting room 3 on Thursday between 1 pm and 3 pm for the whole team",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Time",
+    "relation": "within",
+    "type": "window",
+    "value": "13:00 to 15:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-16",
+   "ask": "Storage unit for my boxes, 1 February to 30 April",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Rental",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-02-01 to 2027-04-30",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-17",
+   "ask": "A sitter for Saturday night, 6:30 pm till 11 pm",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Time",
+    "relation": "within",
+    "type": "window",
+    "value": "18:30 to 23:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-18",
+   "ask": "Block out my holiday from 8 to 12 February on the rota",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Leave",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-02-08 to 2027-02-12",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-19",
+   "ask": "Lend me the projector from 13 January to 15 January",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Loan",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-01-13 to 2027-01-15",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-20",
+   "ask": "Hire the bouncy castle for 23 January between noon and 4 pm",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Hire time",
+    "relation": "within",
+    "type": "window",
+    "value": "12:00 to 16:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-21",
+   "ask": "A dog walker's cover for the days we're in Oslo",
+   "notes": [
+    "We're in Oslo from 6 January to 10 January."
+   ],
+   "whole": true,
+   "fact": {
+    "label": "Away",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-01-06 to 2027-01-10",
+    "source": "note 1"
+   }
+  },
+  {
+   "id": "period-22",
+   "ask": "Set up a festival pitch for the tent, 25 to 28 June",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Pitch",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-06-25 to 2027-06-28",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-23",
+   "ask": "Get me on the night shift list for 17 December from 10 pm to 6 am",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Shift",
+    "relation": "within",
+    "type": "window",
+    "value": "22:00 to 06:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-24",
+   "ask": "Suspend my gym membership between 1 January and 31 March",
+   "notes": [],
+   "whole": true,
+   "fact": {
+    "label": "Suspension",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-01-01 to 2027-03-31",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-25",
+   "ask": "Have the parcel delivered some day between 14 and 18 December",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Delivery",
+    "relation": "within",
+    "type": "window",
+    "value": "2026-12-14 to 2026-12-18",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-26",
+   "ask": "Book the gas safety check from 11 to 15 January, whichever day they have",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Visit",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-01-11 to 2027-01-15",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-27",
+   "ask": "Get me a dentist's appointment on Friday between 9 am and noon",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Time",
+    "relation": "within",
+    "type": "window",
+    "value": "09:00 to 12:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-28",
+   "ask": "A table for four on 19 December, from 7 pm to 8 pm would suit us",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Time",
+    "relation": "within",
+    "type": "window",
+    "value": "19:00 to 20:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-29",
+   "ask": "Book a plumber; I'm at home from 1 pm to 5 pm on Tuesday",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Time",
+    "relation": "within",
+    "type": "window",
+    "value": "13:00 to 17:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-30",
+   "ask": "Find a flight out between 3 February and 6 February",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Departure",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-02-03 to 2027-02-06",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-31",
+   "ask": "One night at the Harrow Inn between 11 and 20 January",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Night",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-01-11 to 2027-01-20",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-32",
+   "ask": "Haircut on Saturday, 10 am to 2 pm is when I can come",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Time",
+    "relation": "within",
+    "type": "window",
+    "value": "10:00 to 14:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-33",
+   "ask": "Book an hour on a squash court on Monday between 5 pm and 9 pm",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Time",
+    "relation": "within",
+    "type": "window",
+    "value": "17:00 to 21:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-34",
+   "ask": "Have the sofa collected between the 14th and the 22nd",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Collection",
+    "relation": "within",
+    "type": "window",
+    "value": "2026-12-14 to 2026-12-22",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-35",
+   "ask": "Two tickets for the lantern show, which is on from 12 December to 3 January",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Date",
+    "relation": "within",
+    "type": "window",
+    "value": "2026-12-12 to 2027-01-03",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-36",
+   "ask": "Order the flowers to arrive from 8 am to 11 am on 24 December",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Delivery",
+    "relation": "within",
+    "type": "window",
+    "value": "08:00 to 11:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-37",
+   "ask": "Schedule a call with the adviser, 4 to 8 January",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Call",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-01-04 to 2027-01-08",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-38",
+   "ask": "See if I can get my eyes tested between 2 pm and 4 pm on Thursday",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Time",
+    "relation": "within",
+    "type": "window",
+    "value": "14:00 to 16:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-39",
+   "ask": "Three nights in a guest house within 1 to 14 February",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Stay",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-02-01 to 2027-02-14",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-40",
+   "ask": "Take the train up on 21 December, leaving between 8 am and 10 am",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Departure",
+    "relation": "within",
+    "type": "window",
+    "value": "08:00 to 10:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-41",
+   "ask": "Book the car in for its service, 13 to 17 January",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Service",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-01-13 to 2027-01-17",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-42",
+   "ask": "Reserve me a one-day bike hire from 16 January to 24 January",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Hire day",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-01-16 to 2027-01-24",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-43",
+   "ask": "Get the chimney swept",
+   "notes": [
+    "Any day from 18 January to 22 January is fine for the sweep."
+   ],
+   "whole": false,
+   "fact": {
+    "label": "Visit",
+    "relation": "within",
+    "type": "window",
+    "value": "2027-01-18 to 2027-01-22",
+    "source": "note 1"
+   }
+  },
+  {
+   "id": "period-44",
+   "ask": "Pick up the cake on Friday from 3 pm to 6 pm, whenever it's ready",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Pick-up",
+    "relation": "within",
+    "type": "window",
+    "value": "15:00 to 18:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-45",
+   "ask": "A 40-minute massage on 12 January between 6 pm and 8 pm",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Time",
+    "relation": "within",
+    "type": "window",
+    "value": "18:00 to 20:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-46",
+   "ask": "Swimming lesson for Teo, any start from 10 am to 1 pm on Sunday",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Start",
+    "relation": "within",
+    "type": "window",
+    "value": "10:00 to 13:00",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-47",
+   "ask": "Arrange a flat viewing, 15 December to 19 December",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Viewing",
+    "relation": "within",
+    "type": "window",
+    "value": "2026-12-15 to 2026-12-19",
+    "source": "ask"
+   }
+  },
+  {
+   "id": "period-48",
+   "ask": "Give blood at the Alder Road centre between 28 December and 8 January",
+   "notes": [],
+   "whole": false,
+   "fact": {
+    "label": "Appointment",
+    "relation": "within",
+    "type": "window",
+    "value": "2026-12-28 to 2027-01-08",
+    "source": "ask"
+   }
+  }
+ ]
+}

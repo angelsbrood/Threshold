@@ -41,6 +41,8 @@ struct WrongPageTests {
         var notes: [String] = []
         var entries = 0
         var written: [WrittenFact]
+        /// The periods written as within that the person wants whole, by label.
+        var whole: Set<String> = []
         /// The held label each decided label is about.
         var about: [String: String]
         /// The site's record beside the page: what else it has a place for.
@@ -160,6 +162,17 @@ struct WrongPageTests {
               written: [fact("Hire", .equal, .window, "2027-01-08 to 2027-01-10")], about: ["Hire, from": "Up", "Hire, to": "Down"],
               pages: [Page(held: [("Up", date("2027-01-08")), ("Down", date("2027-01-10"))], right: true), Page(held: [("Up", date("2027-01-08")), ("Down", date("2027-01-11"))], right: false),
                       Page(held: [("Up", date("2027-01-07")), ("Down", date("2027-01-10"))], right: false), Page(held: [("Up", date("2027-01-08")), ("Down", date("2027-01-09"))], right: false)]),
+        Plant(name: "a cottage, written as within", ask: "Rent the cottage from 5 January to 9 January",
+              written: [fact("Dates", .within, .window, "2027-01-05 to 2027-01-09")], whole: ["Dates"], about: ["Dates, from": "Booked", "Dates, to": "Booked"],
+              pages: [Page(held: [("Booked", window("2027-01-05 15:00", "2027-01-09 10:00"))], right: true), Page(held: [("Booked", window("2027-01-08 15:00", "2027-01-09 10:00"))], right: false),
+                      Page(held: [("Booked", window("2027-01-05 15:00", "2027-01-08 10:00"))], right: false)]),
+        Plant(name: "the hall from 10 to 12, written as within them", ask: "Book the hall on Tuesday from 10 to 12",
+              written: [fact("Day", .equal, .date, "2026-12-29"), fact("Time", .within, .window, "10:00 to 12:00")], whole: ["Time"], about: ["Day": "When", "Time, from": "When", "Time, to": "When"],
+              pages: [Page(held: [("When", window("2026-12-29 10:00", "2026-12-29 12:00"))], right: true), Page(held: [("When", window("2026-12-29 11:30", "2026-12-29 17:30"))], right: false),
+                      Page(held: [("When", window("2026-12-29 10:00", "2026-12-29 11:00"))], right: false)]),
+        Plant(name: "a delivery, any day between", ask: "Have the shelves delivered between 5 January and 9 January",
+              written: [fact("Delivery", .within, .window, "2027-01-05 to 2027-01-09")], about: ["Delivery": "Arrives"],
+              pages: [Page(held: [("Arrives", date("2027-01-07"))], right: true), Page(held: [("Arrives", date("2027-01-10"))], right: false)]),
         Plant(name: "three nights from the 5th", ask: "Book the lodge from 5 January for 3 nights",
               written: [fact("Arrive", .equal, .date, "2027-01-05"), fact("Length of stay", .equal, .quantity, "3 nights")], about: ["Arrive": "Booked", "Length of stay": "Booked"],
               pages: [Page(held: [("Booked", window("2027-01-05 15:00", "2027-01-08 10:00"))], right: true), Page(held: [("Booked", window("2027-01-05 15:00", "2027-01-09 10:00"))], right: false),
@@ -280,7 +293,7 @@ struct WrongPageTests {
     @MainActor static func read(_ plant: Plant, _ page: Page, missed: String? = nil) async throws -> RuleCheck {
         let held = page.held.map { Fact($0.label, $0.value, origin: .chosen) }
         let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [plant.ask: DecidedTask(action: "book", facts: plant.written)]), chooser: ScriptedOptionChooser(),
-                               needs: ScriptedFactNeeds(), pairer: ScriptedPairer())
+                               needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), periods: ScriptedPeriodReader(whole: plant.whole))
         let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
         let brief = try await RunBrief.fromFacts(layer, facts, task: plant.ask, notes: plant.notes, entries: (0..<plant.entries).map { _ in UUID() }, names: [],
                                                  register: .general(asked: [], commits: true), site: "Quillon: bookings", template: held.map(\.value), today: today, zone: plant.zone)
@@ -296,6 +309,25 @@ struct WrongPageTests {
             let check = try await Self.read(plant, page)
             #expect(check.holds == page.right, "\(plant.name), \(page.held.map(\.value.shown)): \(check.failure.map(String.init(describing:)) ?? "it holds")")
         }
+    }
+
+    @Test("A period is asked about once, on a site that commits to something, and the request is counted: wanted whole the brief has its start and its end, else any time between")
+    @MainActor func aPeriodIsAskedAbout() async throws {
+        let ask = "Rent the cottage from 5 January to 9 January", written = [Self.fact("Dates", .within, .window, "2027-01-05 to 2027-01-09")]
+        func made(whole: Set<String>, commits: Bool = true) async throws -> RunBrief {
+            let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: "rent the cottage", question: commits ? nil : ask, facts: written)]), needs: ScriptedFactNeeds(),
+                                   pairer: ScriptedPairer(), periods: ScriptedPeriodReader(whole: whole))
+            let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
+            return try await RunBrief.fromFacts(layer, facts, task: ask, notes: [], entries: [], names: [], register: .general(asked: [], commits: commits), site: "Quillon: cottages",
+                                                today: Self.today, zone: Self.zone)
+        }
+        let whole = try await made(whole: ["Dates"]), any = try await made(whole: []), question = try await made(whole: ["Dates"], commits: false)
+        #expect(whole.periodRequests == 1 && any.periodRequests == 1 && question.periodRequests == 0)
+        // The writer, the period and the needs judge.
+        #expect(whole.requests == 3 && any.requests == 3)
+        #expect(whole.brief.text.contains("Dates, from: Tuesday 5 January") && whole.brief.text.contains("Dates, to: Saturday 9 January"))
+        #expect(any.brief.text.contains("Dates: between Tuesday 5 January and Saturday 9 January"))
+        #expect(question.decided.map(\.label) == ["Dates"])
     }
 
     @Test("A wrong page stops, or says on the sheet what it doesn't meet, when the pairing misses a fact", arguments: plants)

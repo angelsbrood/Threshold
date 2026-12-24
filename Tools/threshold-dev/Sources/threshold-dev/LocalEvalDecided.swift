@@ -167,7 +167,7 @@ final class DecidedEval: EvalReport {
             for line in lines { let written = try JSONDecoder().decode(Written.self, from: Data(line.utf8)); replayed[written.id] = written }
             chosen = wanted.filter { replayed[$0.id]?.written != nil && replayed[$0.id]?.error == nil }
         }
-        let writer: any DecidedWriter, chooser: any OptionChooser
+        let writer: any DecidedWriter, chooser: any OptionChooser, periods: any PeriodReader
         var models: [String] = []
         let connection = try omlx()
         if rescore != nil {
@@ -181,11 +181,13 @@ final class DecidedEval: EvalReport {
         }
         if let (key, wire) = connection {
             chooser = OMLXOptionChooser(models: omlxModels, key: key, wire: wire)
+            periods = OMLXPeriodReader(models: omlxModels, key: key, wire: wire)
             models.append(omlxModels.decision)
         } else {
             chooser = ScriptedOptionChooser()
+            periods = ScriptedPeriodReader()
         }
-        let texts = [Spec.decided, Spec.decidedQuestion, Spec.decidedForms, Spec.decidedPrompt(ask: "", notes: [], today: Date(timeIntervalSince1970: 0), site: nil)]
+        let texts = [Spec.decided, Spec.decidedQuestion, Spec.decidedForms, Spec.decidedPrompt(ask: "", notes: [], today: Date(timeIntervalSince1970: 0), site: nil)] + PeriodWords.ours.all
             + (try files.map { try String(decoding: EvalFolder.encoder.encode($0), as: UTF8.self) })
         var settings = ["draw": "the labels'", "writer": local == .omlx ? "inkling" : "none", "effort": effort, "zone": TimeZone.current.identifier, "chooser": chooser.name,
                         "asks": checkouts ? "\(chosen.count), the checkout set's" : "\(chosen.count) of \(wanted.count), stratified" + (heldBack ? ", held back from the tuning 60" : "")]
@@ -227,7 +229,7 @@ final class DecidedEval: EvalReport {
                 line.questionKept = Grounding.question(task.question, ask: scenario.ask.ask)
                 line.seconds = replayed[scenario.id]?.seconds ?? Self.seconds(started.duration(to: .now))
                 let grounded = Grounding.ground(line.written, ask: scenario.ask.ask, notes: notes, today: today, calendar: calendar)
-                line.kept = grounded.kept
+                line.kept = try await scenario.file.site.commits ? periods.settled(grounded.kept, ask: scenario.ask.ask, notes: notes, today: today, calendar: calendar).kept : grounded.kept
                 line.dropped = grounded.dropped
                 let unsent = compartment.entries.filter { draw.destination($0.id) != .brief }.map(\.text)
                 line.fromUnsent = grounded.dropped.filter { dropped in
