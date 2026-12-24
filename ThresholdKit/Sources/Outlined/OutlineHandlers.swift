@@ -337,6 +337,10 @@ public final class OutlineHandlers {
     private var lastPath: String?
     /// The paths of the pages the run has been on: a lone link to one is never marked.
     private var visited: Set<String> = []
+    /// What the run has signed in with so far, and the pages it did it on: a password asked for on
+    /// any other page, once it's signed in, isn't the sign-in's (milestone 9; review 5, finding 5).
+    private var signedIn: Set<AutofillField> = []
+    private var signInPaths: Set<String> = []
     /// What's been decided, by page, kind and question (`keyed`), so a page read again isn't asked
     /// again: an option's index, or a field filled.
     private var decided: [String: Pick] = [:]
@@ -407,7 +411,16 @@ public final class OutlineHandlers {
     static let signInFields: Set<AutofillField> = [.username, .currentPassword, .newPassword, .oneTimeCode]
 
     static func field(_ structure: PageStructure) -> AutofillField? {
-        structure.autocomplete.last.flatMap(AutofillField.init(rawValue:))
+        structure.autocomplete.last { $0 != "webauthn" }.flatMap(AutofillField.init(rawValue:))
+    }
+
+    /// A one-line box of words or a number that the page doesn't mark as anything: beside a password
+    /// alone in its form, before the run has signed in, it can only be the name to sign in with.
+    /// Once signed in it can be anything (a new address, a sum to confirm), and the run stops.
+    private func isUnmarked(_ element: PageElement) -> Bool {
+        let structure = element.structure
+        guard element.kind == .field(.text) || element.kind == .field(.number), ["text", "email", "tel", "number"].contains(structure.control) else { return false }
+        return structure.autocomplete.allSatisfy { ["on", "off"].contains($0) }
     }
 
     /// Which of the sign-in's values a sign-in field takes: its own token, or by its control.
@@ -470,11 +483,26 @@ public final class OutlineHandlers {
             if structure.autocomplete.contains(AutofillField.newPassword.rawValue) { throw Stop(description: "a new-password field") }
             guard let signInOrigin, page.origin == signInOrigin else { throw Stop(description: "a password field off the sign-in's own page") }
             let others = fields.filter { $0 != index && elements[$0].structure.form == structure.form }
-            let usernames = others.filter { [.username, .email].contains(Self.field(elements[$0].structure)) }
-            guard structure.form != nil, usernames.count == 1, others.count == 1 else { throw Stop(description: "a password field beside other fields") }
-            take(.signIn, usernames + [index])
+            guard structure.form != nil, others.count <= 1 else { throw Stop(description: "a password field beside other fields") }
+            // The one box beside it is the name to sign in with, marked so or not marked at all;
+            // or the name went on the page before, and the password is asked for alone.
+            guard let other = others.first else {
+                guard signInPaths.contains(page.path) || signedIn == [.username] else { throw Stop(description: "a password field with no name to sign in with") }
+                take(.signIn, [index])
+                continue
+            }
+            guard [.username, .email].contains(Self.field(elements[other].structure)) || (isUnmarked(elements[other]) && (signInPaths.contains(page.path) || signedIn.isEmpty)) else {
+                throw Stop(description: "a password field beside other fields")
+            }
+            take(.signIn, [other, index])
         }
         if let signInOrigin, page.origin == signInOrigin {
+            // The first of two steps: a form that asks for the name to sign in with and nothing else.
+            let names = fields.filter { index in
+                let form = elements[index].structure.form
+                return !taken.contains(index) && form != nil && Self.field(elements[index].structure) == .username && !fields.contains { $0 != index && elements[$0].structure.form == form }
+            }
+            if names.count == 1, signInPaths.contains(page.path) || signedIn.isEmpty { take(.signIn, names) }
             for index in fields where !taken.contains(index) && Self.field(elements[index].structure) == .oneTimeCode {
                 let form = elements[index].structure.form
                 if form != nil, fields.filter({ $0 != index && elements[$0].structure.form == form }).isEmpty { take(.signIn, [index]) }
@@ -648,7 +676,9 @@ public final class OutlineHandlers {
     private static func keyed(_ found: [Found], on page: PageRead) -> [(key: String, item: Found)] {
         var alike: [String: Int] = [:]
         return found.map { item in
-            let question = "\(page.path)#\(item.kind.rawValue)#\(asked(item, on: page).heading)"
+            // A sign-in is known by what it asks for: its second step can share the first's address.
+            let asks = item.kind == .signIn ? item.elements.map { signInField(page.elements[$0].structure).rawValue }.joined(separator: "+") : asked(item, on: page).heading
+            let question = "\(page.path)#\(item.kind.rawValue)#\(asks)"
             defer { alike[question, default: 0] += 1 }
             return ("\(question)#\(alike[question, default: 0])", item)
         }
@@ -881,6 +911,8 @@ public final class OutlineHandlers {
                     try await site.focus(index)
                     try await site.insert(value)
                 }
+                signedIn.formUnion(asked)
+                signInPaths.insert(page.path)
                 // Threshold signs in itself, before the agent's first step (DESIGN-Outline 8.1):
                 // Return in the last field filled submits the form, and no agent is asked to.
                 try await site.press(.returnKey)

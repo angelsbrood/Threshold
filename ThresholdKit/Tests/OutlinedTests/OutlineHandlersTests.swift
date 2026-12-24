@@ -71,8 +71,9 @@ struct OutlineHandlersTests {
         #expect(Self.kinds(found) == [.note, .attachment, .details])
         // A field with no token, readable, is the agent's.
         #expect(!found.contains { $0.elements.contains(3) })
-        // A sign-in token outside a sign-in isn't a detail.
-        #expect(try handlers.find(Self.page([Self.field("Name", "text", autocomplete: ["username"])])).isEmpty)
+        // A sign-in token outside a sign-in isn't a detail: beside another field it's no first step
+        // of one either (`SignInShapesTests`).
+        #expect(try handlers.find(Self.page([Self.field("Name", "text", autocomplete: ["username"]), Self.field("Next", "text")])).isEmpty)
     }
 
     @Test("Running: each handoff field is reported once, a detail with its token, a read-again page not again; nothing is filled on the outline (C6, the planner's (c))")
