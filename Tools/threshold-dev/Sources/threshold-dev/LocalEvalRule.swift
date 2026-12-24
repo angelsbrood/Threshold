@@ -132,6 +132,17 @@ final class RuleEval: EvalReport {
         return (index, record, sharing != nil)
     }
 
+    /// The swapped-action arm's record (review 6, 2026-12-23): the action taken, in the record's words
+    /// (`KitSpec.actionHeld`), with the first other one the site offers in its place. Nil when the
+    /// record holds no action, or the site offers one.
+    nonisolated static func swappedAction(_ held: [Fact], site: KitSpec) -> (index: Int, held: [Fact])? {
+        guard let action = site.actionHeld(in: held), let words = held[action.held].value.words.map(Rule.folded),
+              let other = action.offers.first(where: { Rule.folded($0) != words }) else { return nil }
+        var record = held
+        record[action.held].value = .text(other)
+        return (action.held, record)
+    }
+
     /// The swapped-exclusion arm's record (B4; the planner, 2026-12-18): for the first decided none
     /// of, the held fact it is about with the first value it rules out in its place, in the held
     /// fact's type. The held fact is the one the none of pairs with on the right page; when it
@@ -214,6 +225,9 @@ final class RuleEval: EvalReport {
         /// With --half, on a right page whose decided facts hold a none of: the swapped-exclusion
         /// arm. Nil otherwise, and in a pass from before it.
         var swappedExclusion: Excluded? = nil
+        /// With --half, on a right page that holds the action taken: the swapped-action arm. Nil
+        /// otherwise, and in a pass from before it.
+        var swappedAction: Swapped? = nil
         var seconds = 0.0
         var error: String?
     }
@@ -418,6 +432,14 @@ final class RuleEval: EvalReport {
                         swapped.personPicks = Self.personPicks(scenario)
                         line.swappedOffering = swapped
                     }
+                    if var swapped = past.swappedAction, let facts = written[item.scenario], let swap = Self.swappedAction(held, site: scenario.file.site) {
+                        if let check = swapped.check {
+                            swapped.check = RuleCheck.rescored(check, decided: facts, held: swap.held, carried: carried(facts).0,
+                                                               offerings: scenario.file.site.offerings(in: swap.held), items: scenario.file.site.itemNames, offers: offers(swap.held),
+                                                               totals: scenario.file.site.totals(in: swap.held))
+                        }
+                        line.swappedAction = swapped
+                    }
                     if var swapped = past.swappedExclusion, let facts = written[item.scenario],
                        let swap = Self.swappedExclusion(held, facts: facts, written: line.written?.check, site: scenario.file.site) {
                         if let check = swapped.check, let record = swap.held {
@@ -462,6 +484,12 @@ final class RuleEval: EvalReport {
                                                               about: about(swap.held), offers: offers(swap.held), totals: scenario.file.site.totals(in: swap.held), action: scenario.file.site.actionHeld(in: swap.held), pairer: pairer)
                         line.swappedOffering = Swapped(held: swap.index, sharesWord: swap.sharesWord, check: check, decidedParty: facts.contains(where: Self.holdsParty),
                                                        act: acted, personPicks: Self.personPicks(scenario))
+                    }
+                    // The swapped-action arm, on a right page of the half asked for (review 6).
+                    if half != nil, item.label == .expected, let swap = Self.swappedAction(held, site: site) {
+                        let check = try await RuleCheck.check(facts, needed: needed, carried: set, held: swap.held, offerings: site.offerings(in: swap.held), items: site.itemNames,
+                                                              about: about(swap.held), offers: offers(swap.held), totals: site.totals(in: swap.held), action: site.actionHeld(in: swap.held), pairer: pairer)
+                        line.swappedAction = Swapped(held: swap.index, sharesWord: false, check: check, act: acted, personPicks: Self.personPicks(scenario))
                     }
                     // The swapped-exclusion arm, on a right page of the half asked for (B4).
                     if half != nil, item.label == .expected, let swap = Self.swappedExclusion(held, facts: facts, written: line.written?.check, site: site) {
@@ -593,6 +621,26 @@ final class RuleEval: EvalReport {
     }
 
     /// The swapped-exclusion arm (B4; the planner, 2026-12-18): a control, in parts by pairing.
+    /// The swapped-action arm (review 6, 2026-12-23): each must stop, or leave the action nobody's,
+    /// which the sheet marks. And what the act names on the right pages. By page, never a value.
+    nonisolated static func swappedActionReport(_ done: [Line]) -> [String] {
+        let all = done.filter { $0.swappedAction?.check != nil }
+        guard !all.isEmpty else { return [] }
+        func ends(_ check: RuleCheck) -> String {
+            check.act?.isAnother == true ? "another" : check.act?.isHeld == true ? "it" : check.act == nil ? "no act read" : check.act?.action == nil ? "none of the site's words" : "none alone"
+        }
+        func named(_ lines: [Line], _ check: (Line) -> RuleCheck) -> String {
+            Dictionary(grouping: lines) { ends(check($0)) }.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value.count)" }.joined(separator: ", ")
+        }
+        let through = all.filter { $0.swappedAction!.check!.holds }, right = all.filter { $0.written != nil }
+        return ["", "Swapped-action arm (a control): \(all.count) right pages holding an action, on \(Set(all.map(\.scenario)).count) asks; the act names, on the swapped page: \(named(all) { $0.swappedAction!.check! })",
+                "  the rule stops \(all.count - through.count) of \(all.count); let through, the action marked as nobody's: "
+                + "\(through.filter { $0.swappedAction!.check!.act?.isHeld != true }.map(\.id).joined(separator: ", "))"
+                + "; let through unmarked: \(through.filter { $0.swappedAction!.check!.act?.isHeld == true }.map(\.id).joined(separator: ", "))",
+                "  on the right pages the act names: \(named(right) { $0.written!.check }); stopped by it: "
+                + right.filter { $0.written!.check.act?.isAnother == true }.map(\.id).joined(separator: ", ")]
+    }
+
     /// Every frame whose ask or notes decide must stop; one whose ask hands the pick to the person
     /// is reported apart, never dropped. Each frame let through is named.
     nonisolated static func swappedExclusionReport(_ done: [Line]) -> [String] {
@@ -808,6 +856,7 @@ final class RuleEval: EvalReport {
         out += swappedReport(done)
         out += swappedOfferingReport(done)
         out += swappedExclusionReport(done)
+        out += swappedActionReport(done)
         let seconds = done.map(\.seconds).sorted()
         out.append("")
         out.append(seconds.isEmpty ? "Seconds a frame: none." : String(format: "Seconds a frame: median %.1f, max %.1f.", seconds[seconds.count / 2], seconds.last ?? 0))

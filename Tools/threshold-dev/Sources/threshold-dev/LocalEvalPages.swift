@@ -13,9 +13,10 @@ extension LocalCommand.Eval {
             commandName: "pages",
             abstract: "Read each prepared page once by the run's own rule at the signal, and record whether it holds.",
             discussion: """
-                --pages is a JSON array: each an id, an arm, the decided facts (every one as the brief would carry it), the \
-                facts the page holds, what the site's record says of them, and, where the site has several, its items' \
-                names and the held facts that name one. \
+                --pages is a JSON array: each an id, an arm, the decided facts (every one as the brief would carry it, or \
+                those given as needed), the facts the page holds, what the site's record says of them, and, where the \
+                site has them, its items' names and the held facts that name one, its total, and the action taken \
+                with those it offers. \
                 Each is read as a run reads its commitment: the pairing, the judgment of meaning and the choice among the \
                 items, by Clef with --local omlx. The results hold scores, places and labels alone, never a value: whoever \
                 prepared the pages says which should hold. No brief is written, no agent and no Claude; never the sealed split.
@@ -49,6 +50,17 @@ final class PagesEval: EvalReport {
         var offerings: [Int]?
         /// What the site's record says of each held fact, in their order, as the judgment reads it.
         var about: [[String]]?
+        /// The decided facts the brief gave a line; every one when nil.
+        var needed: [Int]?
+        /// The held facts that are the page's total, and the one that is the action taken, with the
+        /// record's words for each the site offers (`KitSpec.totals`, `KitSpec.actionHeld`).
+        var totals: [Int]?
+        var action: Action?
+
+        struct Action: Codable, Sendable {
+            var held: Int
+            var offers: [String]
+        }
     }
 
     struct Line: Codable, Sendable {
@@ -90,8 +102,9 @@ final class PagesEval: EvalReport {
             var line = Line(id: page.id, arm: page.arm)
             let started = ContinuousClock.now
             do {
-                line.check = try await RuleCheck.check(page.decided, needed: Set(page.decided.indices), held: page.held, offerings: Set(page.offerings ?? []),
-                                                       items: page.items ?? [], about: page.about ?? [], pairer: pairer)
+                line.check = try await RuleCheck.check(page.decided, needed: Set(page.needed ?? Array(page.decided.indices)), held: page.held, offerings: Set(page.offerings ?? []),
+                                                       items: page.items ?? [], about: page.about ?? [], totals: Set(page.totals ?? []),
+                                                       action: page.action.map { ($0.held, $0.offers) }, pairer: pairer)
             } catch {
                 if let why = Self.stopped(error) { throw ValidationError("stopped at \(page.id): \(why)") }
                 line.error = "\(type(of: error))"
