@@ -27,7 +27,7 @@ struct UnmarkedNameTests {
             let site = Shapes.Steps([Self.gate(Base.field("Quillon number", control, autocomplete: tokens, required: true, kind: kind)), Shapes.password(), Shapes.home])
             let after = try await handlers.run(on: site.page, site: site, opened: "/")
             #expect(site.calls == ["focus 1", "insert name", "press", "focus 0", "insert pass", "press"], "\(control)")
-            #expect(asked.fields == [[.username], [.currentPassword]] && after.path == "/home" && handlers.fired.map(\.kind) == [.signIn, .signIn])
+            #expect(asked.fields == [[.username, .currentPassword]] && after.path == "/home" && handlers.fired.map(\.kind) == [.signIn, .signIn])
         }
     }
 
@@ -69,7 +69,7 @@ struct UnmarkedNameTests {
         }
         // The control: the same page and box, a button of its own form beside it.
         button.structure.form = 0
-        #expect(try await open(Self.gate(and: [button])).asked == 2)
+        #expect(try await open(Self.gate(and: [button])).asked == 1)
         // Once signed in, no page's box is the name's.
         let handlers = try Shapes.handlers(), site = Shapes.Steps([Shapes.name(), Shapes.password(), Shapes.home])
         _ = try await handlers.run(on: site.page, site: site)
@@ -104,7 +104,7 @@ struct UnmarkedNameTests {
         let still = try Shapes.handlers(asked), steps = Shapes.Steps([Self.gate(), Shapes.password(), Shapes.home])
         _ = try await still.run(on: plain, site: steps, opened: "/")
         _ = try await still.run(on: steps.page, site: steps)
-        #expect(asked.fields == [[.username], [.currentPassword]])
+        #expect(asked.fields == [[.username, .currentPassword]])
     }
 
     @Test("The site asks for no password after the name: what it took the name for wasn't a sign-in, and the run stops there")

@@ -158,6 +158,19 @@ struct FootprintTests {
         #expect(footprint.signIns == [signIn, code] && footprint.committed == Array(footprint.releases.suffix(1)))
     }
 
+    @Test("A sign-in's release keeps which of its fields the site's pages got, and one from before that says nothing of it (milestone 9)")
+    func whatASignInUsed() throws {
+        var release = Footprint.Release(endpoint: "http://ferrowyn.threshold.test", profile: Self.one, fields: [.currentPassword, .username], fromDefault: [],
+                                        commitment: nil, approvedAt: Date(timeIntervalSince1970: 1_800_000_000), faceID: true)
+        let before = try JSONEncoder().encode(release)
+        #expect(!String(decoding: before, as: UTF8.self).contains("filled"))
+        #expect(try JSONDecoder().decode(Footprint.Release.self, from: before).filled == nil)
+        for filled in [[], [.username], [.currentPassword, .username]] as [[AutofillField]] {
+            release.filled = filled
+            #expect(try JSONDecoder().decode(Footprint.Release.self, from: JSONEncoder().encode(release)) == release)
+        }
+    }
+
     @Test("An answer is the site's facts (milestone 9, A1): any other key or origin is refused, and a kept answer's rows read as texts")
     func anAnswersFacts() throws {
         let answer = Answer(host: "brook-help.threshold.test", subject: "Direct debit", facts: [

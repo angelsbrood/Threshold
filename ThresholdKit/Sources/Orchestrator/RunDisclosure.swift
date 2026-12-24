@@ -54,7 +54,8 @@ enum RunDisclosure {
         for release in releases {
             let name = URL(string: release.endpoint)?.host ?? release.endpoint
             var party = hosts[name] ?? DisclosureParty(kind: .host, name: name, roles: ["endpoint"])
-            party.fields = DisclosureParty.union(party.fields, release.fields.map(\.rawValue))
+            // A sign-in's fields are the ones that went into the site's pages, where the run knows (milestone 9).
+            party.fields = DisclosureParty.union(party.fields, (release.filled ?? release.fields).map(\.rawValue))
             party.commitment = release.commitment.map { $0.action ?? "commitment" } ?? party.commitment
             // A visit's note and summary (C5), by kind.
             if let content = release.content, !content.isEmpty {

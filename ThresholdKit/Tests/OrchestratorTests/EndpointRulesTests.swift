@@ -283,7 +283,7 @@ struct EndpointRulesTests {
     static var signInOpen: OpenRequests {
         var open = OpenRequests(forms: ["/account": ["username", "password"], "/schedule": ["time"]], formWords: "the sign-in's and a time's",
                                 summary: "forms only the sign-in and a time")
-        open.signIn = "/account"
+        open.signIn = ["/account"]
         return open
     }
     static let username = "wren@example.test"
@@ -298,7 +298,7 @@ struct EndpointRulesTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let host = Self.signInHost
         var only = OpenRequests(forms: ["/account": ["username", "password"]], formWords: "the sign-in's", summary: "forms only the sign-in")
-        only.signIn = "/account"
+        only.signIn = ["/account"]
         let posted = [Self.get(1, "/account", host: host), Self.post(2, "/account", Self.signIn, host: host), Self.get(3, "/orders", host: host)]
         for open in [only, Self.signInOpen] {
             for requests in [posted, [posted[0]]] {
@@ -379,5 +379,28 @@ struct EndpointRulesTests {
         #expect(Checks.pagesSawNothingLeftOut(EndpointLog.pages(again, signal: nil, signInPosts: twice), screen: [Self.username]).violations
             == ["request 4 held a detail the brief left out"])
         #expect(EndpointLog.check(again, signal: nil, host: host, open: open, signIns: 1).findings.map(\.seq) == [4])
+    }
+
+    @Test("A sign-in on two pages: each form's post is the sign-in's own, one for each page filled, and one more is read; the controls find what they plant")
+    @MainActor
+    func twoPages() throws {
+        let host = Self.signInHost
+        var open = OpenRequests(forms: ["/account": ["card"], "/account/password": ["pin"]], formWords: "the sign-in's", summary: "forms only the sign-in's")
+        open.signIn = ["/account", "/account/password"]
+        let name = Self.post(2, "/account", "card=20417733", host: host), password = Self.post(4, "/account/password", "pin=44715520", host: host)
+        let requests = [Self.get(1, "/account", host: host), name, Self.get(3, "/account/password", host: host), password, Self.get(5, "/", host: host)]
+        #expect(EndpointLog.signInPosts(requests, signal: nil, host: host, open: open, signIns: 2) == [2, 4])
+        #expect(EndpointLog.check(requests, signal: nil, host: host, open: open, signIns: 2) == (5, []))
+        // One page filled, and the password's post is read as any other is.
+        #expect(EndpointLog.check(requests, signal: nil, host: host, open: open, signIns: 1).findings.map(\.seq) == [4])
+        let folder = FileManager.default.temporaryDirectory.appending(path: "EndpointRulesTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for sent in [requests, Array(requests.prefix(3)), [requests[0]]] {
+            let run = RoomCheck(out: folder, tag: "test", host: host)
+            EndpointLog.report(run, requests: sent, signal: nil, host: host, open: open, signIns: 2)
+            #expect(run.report.contains { $0.contains("PASS the sign-in's control") } && run.report.contains { $0.contains("PASS the rule's positive control") }, "\(run.report)")
+            #expect(!run.report.contains { $0.contains("FAIL") }, "\(run.report)")
+        }
     }
 }

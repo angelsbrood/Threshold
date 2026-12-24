@@ -278,6 +278,10 @@ public final class OutlineHandlers {
     public struct Deciders {
         /// The site's sign-in for the fields its page asks for, after Face ID; nil: declined.
         public var credential: (@MainActor (_ origin: String, _ fields: Set<AutofillField>) async throws -> Credential?)?
+        /// Told when the page a sign-in led to is anything but one box for the password, and whenever
+        /// the handlers are done with a page or stop: what was released with the name waits for that
+        /// box alone (milestone 9).
+        public var asksNoPassword: (@MainActor () -> Void)?
         /// A choice's, a time's or a count's option; nil: no pick.
         public var pick: (@MainActor (Choice) async throws -> Pick?)?
         /// A free date, time, count or amount field's value, given its label as the page writes
@@ -348,6 +352,9 @@ public final class OutlineHandlers {
     /// What the run has signed in with so far, and the pages it did it on: a password asked for on
     /// any other page, once it's signed in, isn't the sign-in's (milestone 9; review 5, finding 5).
     private var signedIn: Set<AutofillField> = []
+    /// The fields the sign-in handler put into each page it filled, in order, each as it went in,
+    /// for row 8 and the run's record.
+    public private(set) var signIns: [Set<AutofillField>] = []
     private var signInPaths: Set<String> = []
     /// The page the site showed when it was opened, where that's another than the one it was opened
     /// at: what a site that wants the person signed in before anything else does (milestone 9).
@@ -538,6 +545,7 @@ public final class OutlineHandlers {
             // or the name went on the page before, and the password is asked for alone.
             guard let other = others.first else {
                 guard signInPaths.contains(page.path) || signedIn == [.username] else { throw Stop(description: "a password field with no name to sign in with") }
+                guard fields.count(where: { elements[$0].structure.control == "password" }) == 1 else { throw Stop(description: "more than one password field") }
                 take(.signIn, [index])
                 continue
             }
@@ -921,6 +929,12 @@ public final class OutlineHandlers {
     /// what's new is handled too. A page may change what it asks once it has an answer, or while the
     /// person is deciding.
     public func run(on page: PageRead, site: any OutlineSite, sent: Sent? = nil, opened: String? = nil) async throws -> PageRead {
+        // However this ends, nothing released waits past it: the page a password waits for is read here.
+        defer { deciders.asksNoPassword?() }
+        return try await handled(page, site: site, sent: sent, opened: opened)
+    }
+
+    private func handled(_ page: PageRead, site: any OutlineSite, sent: Sent?, opened: String?) async throws -> PageRead {
         // A page under the one it was opened at is a step of the same thing, not one in its place.
         if let opened, Self.trimmed(opened) != Self.trimmed(page.path), Self.trimmed(opened).isEmpty || !page.path.hasPrefix(Self.trimmed(opened) + "/") { gate = page.path }
         // Once the run has been on another page, that one is a page like any other.
@@ -955,10 +969,12 @@ public final class OutlineHandlers {
                 // the agent first sees. The same page back (a refused sign-in) isn't asked again.
                 _ = try await site.settle()
                 let next = try await site.read()
+                let asks = try find(next).filter { $0.kind == .signIn }
+                if asks.map({ $0.elements.map { Self.signInField(next.elements[$0].structure) } }) != [[.currentPassword]] { deciders.asksNoPassword?() }
                 // A name in a box the site doesn't mark was a sign-in's only if the site goes on to
                 // ask for the rest of it, or asks for the name again.
-                if namedUnmarked, try !find(next).contains(where: { $0.kind == .signIn }) { throw Stop(description: "the site asked for no password after the name") }
-                return try await run(on: next, site: site)
+                if namedUnmarked, asks.isEmpty { throw Stop(description: "the site asked for no password after the name") }
+                return try await handled(next, site: site, sent: nil, opened: nil)
             }
         }
         throw Stop(description: "the page kept changing under the handlers")
@@ -1001,6 +1017,8 @@ public final class OutlineHandlers {
                         throw Stop(description: "the page changed under the sign-in")
                     }
                     try await site.focus(its.elements[place])
+                    // Counted before it goes in: one that failed halfway may be on the page.
+                    if place == 0 { signIns.append([field]) } else { signIns[signIns.count - 1].insert(field) }
                     try await site.insert(value)
                 }
                 signedIn.formUnion(asked)

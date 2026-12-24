@@ -209,7 +209,7 @@ let package = Package(
                                                        .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "StatsTests", dependencies: ["Stats"]),
         .testTarget(name: "OutlineTests", dependencies: ["Outline"]),
-        .testTarget(name: "OutlinedTests", dependencies: ["Outlined", "Outline", "Loop", "Envelope", "Fields", "CleanRoom"]),
+        .testTarget(name: "OutlinedTests", dependencies: ["Outlined", "Outline", "Loop", "Envelope", "Fields", "CleanRoom", "Handoff", "Orchestrator"]),
         .testTarget(name: "WordingTests", dependencies: ["Wording", "Fields"]),
         .testTarget(name: "BenchTests", dependencies: ["Bench", "Local", "Providers", "Household", "Fields", "Stats", "Orchestrator", "Handoff",
                                                        .product(name: "MockShop", package: "MockShop"),

@@ -1,5 +1,7 @@
 import Foundation
 import Fields
+import Handoff
+@testable import Orchestrator
 import Outline
 @testable import Outlined
 import Testing
@@ -34,14 +36,24 @@ struct SignInShapesTests {
         func settle() async throws -> Bool { true }
     }
 
-    final class Asked { var fields: [Set<AutofillField>] = [] }
+    /// What the person was asked to release, and what they did.
+    final class Asked {
+        var fields: [Set<AutofillField>] = []
+        var releases: [Release] = []
+    }
 
-    static func handlers(_ asked: Asked = Asked(), meanwhile: @escaping @MainActor () -> Void = {}) throws -> Handlers {
-        try Base.handlers(deciders: .init(credential: { _, fields in
-            asked.fields.append(fields)
+    /// The handlers of a run whose stand-in for the iPhone refuses what the iPhone does, a name
+    /// alone among it (milestone 9): the run's own sign-in, over the stub.
+    static func handlers(_ asked: Asked = Asked(), waits: Duration = .seconds(30), meanwhile: @escaping @MainActor () -> Void = {}) throws -> Handlers {
+        let stub = StubAuthorizer()
+        let signIn = RunSignIn(origin: Base.origin, site: "Portal", choices: nil, waits: waits) { request in
+            asked.fields.append(Set(request.fields))
             meanwhile()
-            return Handlers.Credential([AutofillField.username: "name", .currentPassword: "pass", .oneTimeCode: "code"].filter { fields.contains($0.key) })
-        }))
+            let release = try stub.authorizeSignIn(request, entry: RunSignIn.standIn, values: [.username: "name", .currentPassword: "pass", .oneTimeCode: "code"])
+            asked.releases.append(release)
+            return release
+        }
+        return try Base.handlers(deciders: signIn.deciding(.init()))
     }
 
     static let home = Base.page([PageElement(kind: .heading(level: 1), text: "Book")], path: "/home")
@@ -52,14 +64,117 @@ struct SignInShapesTests {
         Base.page([Base.field(label, "password", autocomplete: ["current-password"]), PageElement(kind: .button, text: "Sign in")], path: path)
     }
 
-    @Test("Two steps: the name on the first page, the password on the next, each released for its own page, at one address or two, whatever their labels",
+    @Test("Two steps: the name on the first page, the password on the next, released together and each put in its own page, at one address or two, whatever their labels",
           arguments: [("/password", "Password"), ("/", "Password"), ("/", "Email")])
     func twoSteps(second: (path: String, label: String)) async throws {
         let asked = Asked(), handlers = try Self.handlers(asked)
         let site = Steps([Self.name(), Self.password(second.label, path: second.path), Self.home])
         let after = try await handlers.run(on: site.page, site: site)
         #expect(site.calls == ["focus 0", "insert name", "press", "focus 0", "insert pass", "press"])
-        #expect(asked.fields == [[.username], [.currentPassword]] && after.path == "/home" && handlers.fired.map(\.kind) == [.signIn, .signIn])
+        #expect(handlers.signIns == [[.username], [.currentPassword]] && asked.releases.map(\.isCleared) == [true])
+        #expect(asked.fields == [[.username, .currentPassword]] && after.path == "/home" && handlers.fired.map(\.kind) == [.signIn, .signIn])
+    }
+
+    /// A site that fails as the name goes in, or once it has gone; or is never done with it.
+    final class Failing: OutlineSite {
+        enum Moment { case inserting, settling, reading, never }
+        struct Gone: Error {}
+        let page: PageRead, at: Moment
+        var typed: [String] = [], sent = false
+        init(_ page: PageRead, at: Moment) { (self.page, self.at) = (page, at) }
+        func read() async throws -> PageRead {
+            if sent, at == .reading { throw Gone() }
+            return page
+        }
+        func click(_ element: Int) async throws {}
+        func focus(_ element: Int) async throws {}
+        func insert(_ text: String) async throws {
+            typed.append(text)
+            if at == .inserting { throw Gone() }
+        }
+        func press(_ key: OutlineKey) async throws { sent = true }
+        func settle() async throws -> Bool {
+            if sent, at == .settling { throw Gone() }
+            if sent, at == .never { try await Task.sleep(for: .seconds(600)) }
+            return true
+        }
+    }
+
+    @Test("The password released with the name waits for one box on the very next page: at any other page it's cleared at once and never put in")
+    func waitsForOnePage() async throws {
+        let box = Base.field("Password", "password", autocomplete: ["current-password"])
+        var second = box
+        second.structure.form = 1
+        let pages: [(what: String, page: PageRead)] = [
+            ("a page with no password", Self.home), ("the name asked for again", Self.name()), ("a code", Self.code),
+            ("two passwords in one form", Base.page([box, box], path: "/password")), ("two passwords in two forms", Base.page([box, second], path: "/password")),
+            ("a box asking for something more", Base.page([box, Base.field("Mother's name", "text", autocomplete: ["off"]), Base.field("Reason", "text")], path: "/password")),
+            ("a form that isn't certain to be posted", Self.unposted(Self.password())),
+            ("another site's page", Base.page([box], origin: "http://elsewhere.test", path: "/password")),
+            ("a new password", Base.page([Base.field("Password", "password", autocomplete: ["new-password"])], path: "/password")),
+        ]
+        for (what, page) in pages {
+            let asked = Asked(), handlers = try Self.handlers(asked), site = Steps([Self.name(), page, Self.home])
+            _ = try? await handlers.run(on: site.page, site: site)
+            #expect(asked.releases.first?.isCleared == true && !site.calls.contains("insert pass"), "\(what): \(site.calls)")
+            #expect(asked.fields.first == [.username, .currentPassword] && handlers.signIns.first == [.username], "\(what)")
+        }
+        // The site failed, or the page changed under the name: nothing waits past the run's stop, and
+        // a name that may be on the page is told of.
+        for moment in [Failing.Moment.inserting, .settling, .reading] {
+            let asked = Asked(), handlers = try Self.handlers(asked), site = Failing(Self.name(), at: moment)
+            await #expect(throws: Failing.Gone.self) { try await handlers.run(on: site.page, site: site) }
+            #expect(asked.releases.map(\.isCleared) == [true] && site.typed == ["name"] && handlers.signIns == [[.username]], "\(moment)")
+        }
+        // Cancelled while the site is on its way to the next page.
+        let cancelled = Asked(), kept = try Self.handlers(cancelled), slow = Failing(Self.name(), at: .never)
+        let run = Task { try await kept.run(on: slow.page, site: slow) }
+        for _ in 0..<500 where !slow.sent { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(slow.sent && cancelled.releases.map(\.isCleared) == [false], "the password waits meanwhile")
+        run.cancel()
+        await #expect(throws: CancellationError.self) { try await run.value }
+        #expect(cancelled.releases.map(\.isCleared) == [true])
+        let asked = Asked(), changed = Steps([Self.name(), Self.home]), handlers = try Self.handlers(asked) { changed.pages[0] = Self.home }
+        await #expect(throws: Handlers.Stop.self) { try await handlers.run(on: Self.name(), site: changed) }
+        #expect(asked.releases.map(\.isCleared) == [true] && changed.calls.isEmpty && handlers.signIns.isEmpty)
+    }
+
+    @Test("At a page that doesn't ask for it the password is gone before anything there is decided: the person may take minutes over a question")
+    func goneBeforeTheNextQuestion() async throws {
+        final class Seen { var gone: [Bool] = [] }
+        let asked = Asked(), handlers = try Self.handlers(asked), seen = Seen()
+        handlers.deciders.pick = { _ in
+            seen.gone += asked.releases.map(\.isCleared)
+            return nil
+        }
+        let site = Steps([Self.name(), Base.page([Base.option("Quillon", group: 0), Base.option("Ferrowyn", group: 0)], path: "/next")])
+        _ = try await handlers.run(on: site.page, site: site)
+        #expect(!seen.gone.isEmpty && seen.gone.allSatisfy(\.self))
+    }
+
+    @Test("The page after the name never comes: the password is cleared after its time, while the run still waits for the site")
+    func thePageNeverComes() async throws {
+        let asked = Asked(), handlers = try Self.handlers(asked, waits: .milliseconds(100)), site = Failing(Self.name(), at: .never)
+        final class Ended { var run = false }
+        let ended = Ended()
+        let run = Task {
+            defer { ended.run = true }
+            return try await handlers.run(on: site.page, site: site)
+        }
+        for _ in 0..<500 where asked.releases.first?.isCleared != true { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(asked.releases.map(\.isCleared) == [true] && site.sent && !ended.run)
+        run.cancel()
+        await #expect(throws: CancellationError.self) { try await run.value }
+        #expect(site.typed == ["name"] && asked.releases.map(\.isCleared) == [true])
+    }
+
+    @Test("A site that refuses the password and asks for the name again where the password was: the second release waits for no page once the run is done with this one")
+    func refusedOnTwoPages() async throws {
+        let asked = Asked(), handlers = try Self.handlers(asked)
+        let site = Steps([Self.name(), Self.password(), Self.name(path: "/password"), Self.password(), Self.home])
+        _ = try await handlers.run(on: site.page, site: site)
+        #expect(asked.releases.map(\.isCleared) == [true, true] && asked.fields.count == 2)
+        #expect(handlers.signIns == [[.username], [.currentPassword], [.username]] && site.calls.filter { $0 == "insert pass" }.count == 1)
     }
 
     @Test("A name marked for a passkey too is a name")
@@ -103,7 +218,7 @@ struct SignInShapesTests {
         let asked = Asked(), handlers = try Self.handlers(asked), site = Steps([Self.name(), Self.password(), Self.home])
         _ = try await handlers.run(on: site.page, site: site)
         await #expect(throws: stop) { try await handlers.run(on: Self.password(path: "/confirm"), site: site) }
-        #expect(asked.fields.count == 2 && site.calls.count == 6)
+        #expect(asked.fields.count == 1 && site.calls.count == 6)
     }
 
     @Test("A name asked for alone is the sign-in's only when marked as one, alone in its form, the only one, on the sign-in's own origin, before the run has signed in")
@@ -148,11 +263,11 @@ struct SignInShapesTests {
         }
     }
 
-    @Test("The second step's form is held to the same: the name went by the first, and the password is never asked for")
+    @Test("The second step's form is held to the same: the name went by the first, and the password released with it never goes in")
     func secondStepNotPosted() async throws {
-        let asked = Asked(), site = Steps([Self.name(), Self.unposted(Self.password()), Self.home])
-        await #expect(throws: Self.notPosted) { try await Self.handlers(asked).run(on: site.page, site: site) }
-        #expect(asked.fields == [[.username]] && site.calls == ["focus 0", "insert name", "press"])
+        let asked = Asked(), handlers = try Self.handlers(asked), site = Steps([Self.name(), Self.unposted(Self.password()), Self.home])
+        await #expect(throws: Self.notPosted) { try await handlers.run(on: site.page, site: site) }
+        #expect(asked.releases.map(\.isCleared) == [true] && site.calls == ["focus 0", "insert name", "press"])
     }
 
     @Test("A password in no form stops the run: nothing says how it would be sent")

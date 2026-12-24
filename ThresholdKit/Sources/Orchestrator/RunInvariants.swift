@@ -450,18 +450,23 @@ public final class RunInvariants {
                           "the rule's positive control: the same handoff log with its authorization lines taken out is caught")
             }
         } else {
-            run.note("     No handoff, so nothing was released.")
+            run.note(inputs.signIn?.approvals.isEmpty == false ? "     No handoff, so nothing was released but the sign-in." : "     No handoff, so nothing was released.")
         }
         // A site's sign-in (C3): its releases, and its control, a sign-in's approval moved to
         // another site, caught.
         if let signIn = inputs.signIn {
-            let filled = inputs.outline?.screen.handlers?.fired.filter { $0.kind == .signIn }.count ?? 0
-            verdict(Checks.signInsAuthorized(signIn.approvals, asked: inputs.asked, releaseKey: inputs.releaseKey, origin: signIn.origin, filled: filled))
+            let filled = inputs.outline?.screen.handlers?.signIns ?? []
+            verdict(Checks.signInsAuthorized(signIn.approvals, asked: inputs.asked, releaseKey: inputs.releaseKey, origin: signIn.origin, filled: signIn.filledPages(filled)))
+            for release in signIn.releases(filled: filled) {
+                let names = { (fields: [AutofillField]) in fields.isEmpty ? "nothing" : fields.map(\.rawValue).joined(separator: ", ") }
+                run.note("     Released for the sign-in: \(names(release.fields)). Put into the site's pages: \(names(release.filled ?? [])).")
+            }
+            if !signIn.approvals.isEmpty { run.check(signIn.gone.passed, signIn.gone.said) }
             if signIn.declined > 0 { run.note("     The person declined \(signIn.declined) sign-in\(signIn.declined == 1 ? "" : "s"): nothing was released for \(signIn.declined == 1 ? "it" : "them").") }
             if let first = signIn.approvals.first {
                 let moved = Authorization(endpoint: "http://elsewhere.threshold.test", fields: first.fields, profile: first.profile, fromDefault: first.fromDefault,
                                           commitment: first.commitment, approvedAt: first.approvedAt, method: first.method, proof: first.proof)
-                run.check(!Checks.signInsAuthorized([moved], asked: inputs.asked, releaseKey: inputs.releaseKey, origin: signIn.origin, filled: 1).violations.isEmpty,
+                run.check(!Checks.signInsAuthorized([moved], asked: inputs.asked, releaseKey: inputs.releaseKey, origin: signIn.origin, filled: [.init(approval: 0, fields: Set(first.fields))]).violations.isEmpty,
                           "the sign-in's positive control: its approval for another site is caught")
             }
         }

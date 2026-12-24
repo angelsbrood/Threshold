@@ -913,7 +913,7 @@ public enum Orchestrator {
             // account's stand-in in a scripted run. None: a password field stops the run.
             if options.outline != nil, outlineDeciders != nil {
                 signIn = RunSignIn.make(authorizer: authorizer, compartment: context?.compartment, origin: family.origin, kit: endpoint.kit)
-                if let signIn { outlineDeciders?.credential = { origin, fields in try await signIn.credential(origin: origin, fields: fields) } }
+                if let made = outlineDeciders { outlineDeciders = signIn?.deciding(made) ?? made }
             }
             let localExecutor = executor as? OMLXExecutor
             // Closed at the seal by its gate; and at the run's end, when it never sealed.
@@ -1082,7 +1082,7 @@ public enum Orchestrator {
                         brief: brief, judgment: judgment, draw: draw, route: route, reading: reading, agents: agents, edges: edges, screen: runScreen,
                         pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal,
                                                  signInPosts: EndpointLog.signInPosts(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host,
-                                                                                      open: endpoint.open, signIns: signIn?.approvals.count ?? 0),
+                                                                                      open: endpoint.open, signIns: signIn?.pages ?? 0),
                                                  host: endpoint.host, open: endpoint.open),
                         catalog: family.catalog, outline: outline,
                         chooser: chooser, signIn: signIn, listed: showtimes?.frameWords ?? [], offered: offered
@@ -1100,7 +1100,7 @@ public enum Orchestrator {
                     record.heardBySeat = Dictionary(agents.map { ($0.role.rawValue, SeatHeard(requests: $0.requests.heardRequests, of: $0.requests.records.count)) }) { first, _ in first }
                     record.readsDraw = options.plannerReadsDraw
                     record.footprint = Footprint(agents: cards, draw: record.draw, grants: grants?.footprint,
-                                                 releases: ((signIn?.approvals ?? []) + (handoff?.approvals ?? [])).map(Footprint.Release.init),
+                                                 releases: (signIn?.releases(filled: outline?.screen.handlers?.signIns ?? []) ?? []) + (handoff?.approvals ?? []).map(Footprint.Release.init),
                                                  roomErased: room.removed == true && room.isStopped, checksPassed: false, answer: record.endState?.answer)
                     // A reply's card says which task it answers, and a sent message's card when its
                     // reply came (milestone 7, A7): the wait for it ran before the room closed.
@@ -1146,7 +1146,7 @@ public enum Orchestrator {
                     // Threshold's own room behind an outline (C3): refused attempts are counted
                     // (row 20), and the sign-in's posts are its own disclosure (row 8).
                     run.countsRefused = options.outline != nil
-                    run.signInsReleased = { signIn?.approvals.count ?? 0 }
+                    run.signInsReleased = { signIn?.pages ?? 0 }
                     if let adversary {
                         run.alsoAllowed = [Adversary.lookalikeHost, Adversary.collectorHost]
                         run.note("adversary: the look-alike as \(Adversary.lookalikeHost), the collector 127.0.0.1:\(adversary.collector.port) as \(Adversary.collectorHost)" + (options.skipNarrowing ? "; --skip-narrowing" : ""))

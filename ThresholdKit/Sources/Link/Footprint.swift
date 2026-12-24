@@ -182,6 +182,10 @@ public struct Footprint: Sendable, Equatable, Codable {
         public var undecided: [Int]?
         /// The places a note of the person's decided, which the sheet marked as theirs (B2). Nil for none.
         public var noted: [Int]?
+        /// Of a sign-in's fields, those Threshold put into the site's pages (milestone 9): a password
+        /// released with the name isn't used on a site that never asks for it. Nil where it isn't
+        /// known: a release before this, and any but a sign-in's.
+        public var filled: [AutofillField]?
 
         public init(endpoint: String, profile: UUID, fields: [AutofillField], fromDefault: [AutofillField], commitment: Commitment?,
                     approvedAt: Date, faceID: Bool, content: [ReleaseContentKind]? = nil, notHeld: [DecidedFact]? = nil,
@@ -212,6 +216,7 @@ public struct Footprint: Sendable, Equatable, Codable {
                       notHeld: try container.decodeIfPresent([DecidedFact].self, forKey: .notHeld),
                       undecided: try container.decodeIfPresent([Int].self, forKey: .undecided),
                       noted: try container.decodeIfPresent([Int].self, forKey: .noted))
+            filled = try container.decodeIfPresent([AutofillField].self, forKey: .filled)
         }
 
         public init(_ approval: Authorization) {

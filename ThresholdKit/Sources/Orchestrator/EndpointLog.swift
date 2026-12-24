@@ -122,15 +122,15 @@ public enum EndpointLog {
     }
 
     /// The sign-in's own posts (milestone 8, C3), by request number: the first `signIns` posts to
-    /// `host` before the signal of its sign-in form, with exactly that form's fields and no query.
-    /// Threshold's handler sends each after the sign-in's Face ID, and row 8 checks each; a post
-    /// beyond them, or of any other shape, isn't one.
+    /// `host` before the signal of its sign-in form, or its two forms, with exactly that form's
+    /// fields and no query. Threshold's handler sends each after the sign-in's Face ID, one for each
+    /// page it filled, and row 8 checks each; a post beyond them, or of any other shape, isn't one.
     static func signInPosts(_ requests: [LoggedRequest], signal: Int?, host: String, open: OpenRequests, signIns: Int) -> Set<Int> {
         var posts: Set<Int> = []
         for request in requests where posts.count < signIns && request.method == "POST" && request.authority == host && request.bodyEncoding == nil
             && (signal.map { request.seq < $0 } ?? true) {
             let (path, query) = split(request.target)
-            if path == open.signIn, query == nil, open.forms[path] == Set(form(request.body ?? "").keys) { posts.insert(request.seq) }
+            if open.signIn.contains(path), query == nil, open.forms[path] == Set(form(request.body ?? "").keys) { posts.insert(request.seq) }
         }
         return posts
     }

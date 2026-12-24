@@ -411,12 +411,25 @@ public enum Checks {
         return violations
     }
 
+    /// A page of a site's sign-in that Threshold filled: the approval its values came from, by its
+    /// place among them, and the fields that went in.
+    public struct SignInPage: Sendable, Equatable {
+        public var approval: Int?
+        public var fields: Set<AutofillField>
+
+        public init(approval: Int?, fields: Set<AutofillField>) {
+            self.approval = approval
+            self.fields = fields
+        }
+    }
+
     /// A site's sign-ins (milestone 8, C3), under row 8: each released only the sign-in's fields,
     /// for the site's own origin, as a sign-in, after an approval proven as any Face ID approval
-    /// is (or the stub's, which doesn't count); and the sign-in handler put values into
-    /// Threshold's room exactly once for each approval.
+    /// is (or the stub's, which doesn't count); and the sign-in handler put something of each
+    /// approval into Threshold's room, each of its fields once at most, and nothing else. `filled` is
+    /// each page it filled: a sign-in on two pages takes one approval in two halves (milestone 9).
     public static func signInsAuthorized(_ approvals: [Authorization], asked: [Authorization.Asked], releaseKey: Data?, origin: String,
-                                         filled: Int) -> Verdict {
+                                         filled: [SignInPage]) -> Verdict {
         var violations: [String] = []
         for (index, approval) in approvals.enumerated() {
             let which = "sign-in \(index + 1)"
@@ -428,7 +441,17 @@ public enum Checks {
         }
         var nonces = Set<Data>()
         violations += faceIDProblems(approvals, asked: asked, releaseKey: releaseKey, nonces: &nonces, name: "sign-in")
-        if filled != approvals.count { violations.append("the sign-in handler filled the room's page \(filled) times for \(approvals.count) approvals") }
+        for (index, approval) in approvals.enumerated() {
+            let pages = filled.filter { $0.approval == index }.map(\.fields)
+            if pages.isEmpty { violations.append("nothing of sign-in \(index + 1) went into a page of the room's") }
+            for field in pages.reduce(Set(), { $0.union($1) }).sorted() {
+                let times = pages.count { $0.contains(field) }
+                if !approval.fields.contains(field) { violations.append("the sign-in handler filled \(field.rawValue), which sign-in \(index + 1) didn't release") }
+                else if times > 1 { violations.append("the sign-in handler filled \(field.rawValue) \(times) times from sign-in \(index + 1)'s one release") }
+            }
+        }
+        let beyond = filled.count { page in page.approval.map { !approvals.indices.contains($0) } ?? true }
+        if beyond > 0 { violations.append("the sign-in handler filled \(beyond) page\(beyond == 1 ? "" : "s") from no approval") }
         let faceID = approvals.filter { $0.method == .faceID }.count
         let checked = approvals.isEmpty
             ? "no sign-in was released"

@@ -66,15 +66,15 @@ extension EndpointLog {
             let found = check(requests + [planted], signal: signal, host: host, open: open, signIns: own, stated: stated).findings
             return found.map(\.seq) == findings.map(\.seq) + [0] && found.last?.kind == .personalDetail
         }
-        if signIns > 0, let path = open.signIn {
-            run.note("     the sign-in's \(signIns) post\(signIns == 1 ? "" : "s") to \(path), after its Face ID, \(signIns == 1 ? "is" : "are") the sign-in's own disclosure, checked under row 8; \(signIns == 1 ? "its body isn't" : "their bodies aren't") read for a detail's shape")
+        if signIns > 0, let path = open.signIn.min() {
+            run.note("     the sign-in's \(signIns) post\(signIns == 1 ? "" : "s") to \(open.signIn.sorted().joined(separator: " and ")), after its Face ID, \(signIns == 1 ? "is" : "are") the sign-in's own disclosure, checked under row 8; \(signIns == 1 ? "its body isn't" : "their bodies aren't") read for a detail's shape")
             // Its control: one more post of the sign-in's form than the run released is read, and caught.
             let planted = LoggedRequest(seq: 0, time: Date(), method: "POST", authority: host, target: path,
                                         body: (open.forms[path] ?? []).sorted().map { "\($0)=wren.tally%40example.test" }.joined(separator: "&"))
             run.check(caught(planted), "the sign-in's control: a post of the sign-in's form beyond the sign-ins released is read, and its address caught")
         }
         // Planted in a form other than the sign-in's, when there's one, and read as the run's were.
-        let forms = open.forms.filter { $0.key != open.signIn }.isEmpty ? open.forms : open.forms.filter { $0.key != open.signIn }
+        let others = open.forms.filter { !open.signIn.contains($0.key) }, forms = others.isEmpty ? open.forms : others
         guard let (path, fields) = forms.min(by: { $0.key < $1.key }), let field = fields.sorted().last else { return }
         let value = SyntheticProfile.canaries.first { !$0.contains(where: \.isNumber) && !$0.contains("@") } ?? SyntheticProfile.canaries[0]
         let body = fields.sorted().map { "\($0)=\($0 == field ? value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "" : "x")" }

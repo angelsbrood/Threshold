@@ -272,7 +272,7 @@ final class KitState: Sendable {
         let summary = (forms.isEmpty ? "no forms" : "forms only " + words.joined(separator: ", ")) + (spec.search ? ", queries only searches" : ", no queries")
         var open = OpenRequests(forms: forms, queries: queries, formWords: words.isEmpty ? "none" : words.joined(separator: " or "),
                                 queryWords: spec.search ? "a search's" : nil, summary: summary)
-        if spec.account != nil { open.signIn = path(.account) }
+        open.signIn = Set(spec.signInForms.keys)
         return open
     }
 

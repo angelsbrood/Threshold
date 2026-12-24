@@ -1,5 +1,6 @@
 import Fields
 import Foundation
+import Link
 @testable import Orchestrator
 import Testing
 
@@ -179,5 +180,18 @@ struct DisclosureTests {
         #expect(try ledger.entries().count == 2)
         #expect(FileManager.default.fileExists(atPath: folder.appending(path: "ledger.jsonl").path(percentEncoded: false)))
         #expect(try ledger.scan().ledger.total(of: SyntheticProfile.canaries) == 0)
+    }
+
+    @MainActor
+    @Test("A site is told of the sign-in's fields that went into its pages, not of a password it never asked for (milestone 9); a release that doesn't say is told whole, as before")
+    func whatTheSiteGot() {
+        for (filled, told) in [([.username], ["username"]), ([], []), (nil, ["current-password", "username"])] as [([AutofillField]?, [String])] {
+            var release = Footprint.Release(endpoint: "http://ferrowyn.threshold.test", profile: UUID(), fields: [.currentPassword, .username], fromDefault: [], commitment: nil,
+                                            approvedAt: Date(timeIntervalSince1970: 1_800_000_000), faceID: true)
+            release.filled = filled
+            let entry = RunDisclosure.entry(task: UUID(), agents: [], part: nil, proposed: [], layer: nil, drawn: [], kept: 0, requests: [], signal: nil,
+                                            host: "ferrowyn.threshold.test", shop: false, releases: [release], pushes: [])
+            #expect(entry.parties.first { $0.name == "ferrowyn.threshold.test" }?.fields.sorted() == told)
+        }
     }
 }

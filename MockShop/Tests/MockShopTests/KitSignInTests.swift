@@ -69,7 +69,7 @@ struct KitSignInTests {
         #expect(try await browser.open("/account/password").path == "/")
         // Each page's post is one the site may get before its signal, by its own name alone.
         let open = KitState.openRequests(site.spec)
-        #expect(open.signIn == "/account" && open.forms["/account"] == ["library-card-number"] && open.forms["/account/password"] == ["pin"])
+        #expect(open.signIn == ["/account", "/account/password"] && open.forms["/account"] == ["library-card-number"] && open.forms["/account/password"] == ["pin"])
         #expect(KitSelfCheck.openProblems(site).isEmpty)
     }
 

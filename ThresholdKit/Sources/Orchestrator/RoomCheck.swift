@@ -33,8 +33,8 @@ public final class RoomCheck {
     /// 20): a connection its policy refused is counted and named, not failed. Chromium's own
     /// services try once the sign-in posts a password (its password leak check), and get nothing.
     public var countsRefused = false
-    /// How many sign-ins the run released (C3), read when the endpoint's log is checked: each
-    /// posts the site's sign-in form after its Face ID, the sign-in's own disclosure.
+    /// How many pages of the site's sign-in the run released values for (C3), read when the
+    /// endpoint's log is checked: each posts its form after the Face ID, the sign-in's own disclosure.
     public var signInsReleased: @MainActor () -> Int = { 0 }
     /// The error that stopped the body, if one did.
     public private(set) var stoppedBy: (any Error)?
