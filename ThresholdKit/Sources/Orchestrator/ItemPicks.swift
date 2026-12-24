@@ -41,6 +41,9 @@ public enum ItemPicks {
         public var unmet: String?
         /// The requests it took: the pairing's and the pick's.
         public var requests: Int
+        /// The local layer's pick, by its place, where a run asks the person all the same: something
+        /// decided is open (`OfferedCheck.stands`).
+        public var heldBack: Int?
     }
 
     /// The choice of `spec`'s items, its question the listing's title.
@@ -51,9 +54,16 @@ public enum ItemPicks {
 
     @MainActor
     public static func read(ask: String, decided: [DecidedFact], spec: KitSpec, calendar: KitCalendar, pairer: any Pairer,
-                            chooser: any OptionChooser) async throws -> Read {
-        let checked = try await checked(decided: decided, spec: spec, calendar: calendar, pairer: pairer)
-        return try await picked(checked, ask: ask, decided: decided, spec: spec, chooser: chooser)
+                            chooser: any OptionChooser, lost: Bool = false) async throws -> Read {
+        let checked = try await checked(decided: decided, spec: spec, calendar: calendar, pairer: pairer, lost: lost)
+        var read = try await picked(checked, ask: ask, decided: decided, spec: spec, chooser: chooser)
+        guard read.settled == .sourced, let item = read.item else { return read }
+        let check = OfferedCheck(decided: decided, pairer: pairer, spec: spec, calendar: calendar, lost: lost)
+        if try await !check.stands(OutlineHandlers.Pick(index: item, by: .localLayer), of: choice(spec)) {
+            (read.settled, read.item, read.fromAsk, read.heldBack) = (.person, nil, nil, item)
+        }
+        read.requests += check.asked
+        return read
     }
 
     /// The items code leaves, by their place in the site's items, before any pick.
@@ -65,9 +75,9 @@ public enum ItemPicks {
 
     /// The first half: the check against the decided facts, by the rule's own pairing.
     @MainActor
-    static func checked(decided: [DecidedFact], spec: KitSpec, calendar: KitCalendar, pairer: any Pairer) async throws -> Checked {
+    static func checked(decided: [DecidedFact], spec: KitSpec, calendar: KitCalendar, pairer: any Pairer, lost: Bool = false) async throws -> Checked {
         let choice = choice(spec)
-        let check = OfferedCheck(decided: decided, pairer: pairer, spec: spec, calendar: calendar)
+        let check = OfferedCheck(decided: decided, pairer: pairer, spec: spec, calendar: calendar, lost: lost)
         var read = Read(settled: .person, verdict: "unchecked", left: choice.options.count,
                         recorded: OfferedCheck.recorded(choice, spec: spec, calendar: calendar) != nil, namePaired: false, requests: 0)
         var places = Array(choice.options.indices)

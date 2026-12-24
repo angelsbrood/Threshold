@@ -110,6 +110,16 @@ struct OpenFactsTests {
         #expect(try await stands([under, Self.tap], [nil, nil]), "a form's answers")
     }
 
+    @Test("The item pass says where a run asks all the same: the local layer's pick held back with something open, and none held back without")
+    func itemPass() async throws {
+        let (site, spec, folder) = try Self.rooms { $0.items[0].name = "Willowbank" }
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for (decided, held) in [([Self.tap], 0), ([], nil)] as [([DecidedFact], Int?)] {
+            let read = try await ItemPicks.read(ask: "Book the Willowbank", decided: decided, spec: spec, calendar: site.calendar, pairer: ScriptedPairer(), chooser: ScriptedOptionChooser())
+            #expect(read.heldBack == held && read.settled == (held == nil ? .sourced : .person) && read.item == (held == nil ? 0 : nil), "\(read)")
+        }
+    }
+
     /// The rooms in one list, as links to their pages.
     static func list(_ spec: KitSpec, _ items: [KitItem]? = nil) -> PageRead {
         PageRead(origin: "http://\(spec.host)", path: "/", elements: [PageElement(kind: .heading(level: 1), text: "Rooms")] + (items ?? spec.items).map {

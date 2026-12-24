@@ -126,12 +126,17 @@ final class ItemsEval: EvalReport {
         // Each ask's decided facts as a run's pages are checked against them: the written and
         // chosen facts and the routed place, never the act (`RunBrief.decidedForPages`).
         var facts: [String: [DecidedFact]] = [:], from: [String: String] = [:], dropped: [String: [Grounding.Dropped]] = [:]
+        // The asks whose pass lost a written fact, grounded or typed (`RunBrief.droppedFacts`).
+        var lost: Set<String> = []
         var passes: [String] = []
         for pass in decided {
             let (header, lines) = try ResultsLog<DecidedEval.Line>.read(pass)
             guard header.configuration.kind == "decided" else { throw ValidationError("\(pass.lastPathComponent) isn't a decided pass") }
             passes.append("\(pass.lastPathComponent), build \(header.source ?? "unrecorded")")
-            for line in lines where line.error == nil && facts[line.id] == nil { (facts[line.id], from[line.id], dropped[line.id]) = (line.decided, pass.lastPathComponent, line.dropped) }
+            for line in lines where line.error == nil && facts[line.id] == nil {
+                (facts[line.id], from[line.id], dropped[line.id]) = (line.decided, pass.lastPathComponent, line.dropped)
+                if !line.dropped.isEmpty || !line.unplaced.isEmpty { lost.insert(line.id) }
+            }
         }
         if decided.isEmpty {
             passes = ["the control: each ask's expected facts"]
@@ -172,7 +177,7 @@ final class ItemsEval: EvalReport {
                 let control = try await ItemPicks.read(ask: scenario.ask.ask, decided: (scenario.ask.expects ?? []).compactMap(\.decided), spec: site,
                                                        calendar: scenario.file.calendar, pairer: ScriptedPairer(), chooser: ScriptedOptionChooser())
                 line.control = control.settled == .code && control.item.map(line.right.contains) == true
-                let read = try await ItemPicks.read(ask: scenario.ask.ask, decided: decided, spec: site, calendar: scenario.file.calendar, pairer: pairer, chooser: chooser)
+                let read = try await ItemPicks.read(ask: scenario.ask.ask, decided: decided, spec: site, calendar: scenario.file.calendar, pairer: pairer, chooser: chooser, lost: lost.contains(scenario.id))
                 line.read = read
                 if line.control, read.settled != .code, let item = line.right.first {
                     line.miss = Self.miss(site.items[item].name, decided: decided, dropped: dropped[scenario.id] ?? [], read: read)
