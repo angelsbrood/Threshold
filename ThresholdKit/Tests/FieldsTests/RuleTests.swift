@@ -188,7 +188,18 @@ struct RuleTests {
         #expect(Self.check(.atLeast, [q(1, "hour")], window(45)) == .fails)
         #expect(Self.check(.within, [.duration(seconds: 3600), .duration(seconds: 7200)], window(90)) == .holds)
         #expect(Self.check(.equal, [.duration(seconds: 7200)], window(0)) == .incomparable)
-        #expect(Self.check(.equal, [q(2, "nights")], window(2880)) == .incomparable, "a stay's nights aren't its hours")
+        // A stay's nights are the midnights in it, whatever its hours; a time on one day has none.
+        #expect(Self.check(.equal, [q(2, "nights")], window(2880)) == .holds && Self.check(.equal, [q(3, "nights")], window(2880)) == .fails)
+        #expect(Self.check(.equal, [q(1, "night")], window(12 * 60 + 60 * 9)) == .holds && Self.check(.atLeast, [q(1, "night")], window(120)) == .incomparable)
+        #expect(Self.check(.atMost, [q(2, "nights")], window(3 * 1440)) == .fails)
+        // By the days where the booking is, whatever day it is where this runs.
+        let far = Fact.Value.window(from: Self.at("2026-12-17T10:00:00"), to: Self.at("2026-12-17T21:00:00"), zone: "Pacific/Auckland")
+        #expect(Self.check(.equal, [q(1, "night")], far) == .holds)
+        // Held as whole days, to a midnight: two nights, or three that leave on the 20th.
+        let days = Fact.Value.window(from: Self.at("2026-12-17T00:00:00"), to: Self.at("2026-12-20T00:00:00"), zone: Self.zone)
+        #expect(Self.check(.equal, [q(2, "nights")], days) == .incomparable && Self.check(.equal, [q(3, "nights")], days) == .incomparable)
+        // It has nights all the same, so it's no page without a place for them, which would go on without a word.
+        #expect(Rule.likeness(DecidedFact("x", .equal, [q(5, "nights")], source: .ask), to: days) == .same && Rule.likeness(DecidedFact("x", .equal, [q(5, "nights")], source: .ask), to: window(0)) == .none)
     }
 
     @Test("Values code can't compare may still be one measure: two currencies and two units of time are, a bare number beside a unit may be, a count and a day aren't (review 1, 2026-12-23)")

@@ -160,6 +160,11 @@ struct WrongPageTests {
               written: [fact("Hire", .equal, .window, "2027-01-08 to 2027-01-10")], about: ["Hire, from": "Up", "Hire, to": "Down"],
               pages: [Page(held: [("Up", date("2027-01-08")), ("Down", date("2027-01-10"))], right: true), Page(held: [("Up", date("2027-01-08")), ("Down", date("2027-01-11"))], right: false),
                       Page(held: [("Up", date("2027-01-07")), ("Down", date("2027-01-10"))], right: false), Page(held: [("Up", date("2027-01-08")), ("Down", date("2027-01-09"))], right: false)]),
+        Plant(name: "three nights from the 5th", ask: "Book the lodge from 5 January for 3 nights",
+              written: [fact("Arrive", .equal, .date, "2027-01-05"), fact("Length of stay", .equal, .quantity, "3 nights")], about: ["Arrive": "Booked", "Length of stay": "Booked"],
+              pages: [Page(held: [("Booked", window("2027-01-05 15:00", "2027-01-08 10:00"))], right: true), Page(held: [("Booked", window("2027-01-05 15:00", "2027-01-09 10:00"))], right: false),
+                      Page(held: [("Booked", window("2027-01-05 15:00", "2027-01-07 10:00"))], right: false), Page(held: [("Booked", window("2027-01-06 15:00", "2027-01-09 10:00"))], right: false),
+                      Page(held: [("Booked", window("2027-01-05 00:00", "2027-01-10 00:00"))], right: false)]),
         // A week by its name is any day of it, though it's written as exactly that week.
         Plant(name: "this week, written as exactly it", ask: "Have the boiler looked at this week",
               written: [fact("Week", .equal, .window, "2026-12-21 to 2026-12-27")], about: ["Week": "When"],

@@ -120,6 +120,8 @@ public enum Rule {
             switch (value, held) {
             case (.money, .money): return .same
             case (.duration, .quantity(_, let unit)), (.quantity(_, let unit), .duration): return spans[folded(unit)] == nil ? .perhaps : .same
+            // A booking to a midnight has nights too, though which of two numbers isn't told.
+            case (.quantity(_, let unit), .window(let from, let to, _)) where to > from && spans[folded(unit)]?.scale == "night": return .same
             default:
                 guard let a = numeric(value), let b = numeric(held) else { return .none }
                 guard let x = a.unit, let y = b.unit else { return a.unit == b.unit ? .same : .perhaps }
@@ -148,15 +150,30 @@ public enum Rule {
         return calendar.startOfDay(for: to) == to ? nil : day(to, zone: zone)
     }
 
+    /// How many nights a booked window runs over, by the days it starts and ends on in its zone; nil for one
+    /// that begins and ends on one day, a time and not a stay, and for one whose last day nothing says
+    /// (`lastDay`). A length in days is read by the clock instead (`spans`).
+    static func nights(from: Date, to: Date, zone: String) -> Int? {
+        guard lastDay(to, zone: zone) != nil, let zone = TimeZone(identifier: zone) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let nights = calendar.dateComponents([.day], from: calendar.startOfDay(for: from), to: calendar.startOfDay(for: to)).day ?? 0
+        return nights > 0 ? nights : nil
+    }
+
     /// How a held value stands to a decided one: by `compare` for a held type's value; for a time
     /// of day, the held time's own time of day in its zone. A held window stands as its start, in
     /// its zone, as the kit's expectations read it (track A's A2: an appointment is when it starts),
-    /// and to a decided length of time as its own length, when it has one: an offered time is its start alone.
+    /// and to a decided length of time as its own length, when it has one, or its own nights: an offered
+    /// time is its start alone.
     static func stands(_ held: Fact.Value, to decided: DecidedFact.Value) -> ComparisonResult? {
         if case .window(let from, let to, let zone) = held {
             switch decided {
             case .held(.duration), .held(.quantity):
                 guard to > from, case .held(let length) = decided else { return nil }
+                if case .quantity(_, let unit) = length, spans[folded(unit)]?.scale == "night" {
+                    return nights(from: from, to: to, zone: zone).flatMap { compare(.quantity(Decimal($0), unit: unit), length) }
+                }
                 return compare(.duration(seconds: Int(to.timeIntervalSince(from).rounded())), length)
             default:
                 return stands(.time(from, zone: zone), to: decided)
