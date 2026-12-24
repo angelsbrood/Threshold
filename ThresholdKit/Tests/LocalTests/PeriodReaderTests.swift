@@ -29,6 +29,15 @@ struct PeriodReaderTests {
         #expect(Typed.decided(whole.kept, entries: [UUID()], zone: .gmt).decided.map(\.label) == ["Stay, from", "Stay, to", "Week", "Evening", "People", "Hire, from", "Hire, to"])
     }
 
+    @Test("A week a note says by its name is any day of it and isn't asked about; the ask naming it says nothing of a period a note gives by its days", arguments: [
+        ("Book the physio", "I'm free next week.", 0), ("Book the physio for next week", "I'm away from 14 to 20 December.", 1),
+    ])
+    func namedInItsNote(_ ask: String, _ note: String, asked: Int) async throws {
+        let kept = [Grounding.Kept(fact: Self.fact("Week", "2026-12-14 to 2026-12-20"), note: 0)]
+        let settled = try await ScriptedPeriodReader(whole: ["Week"]).settled(kept, ask: ask, notes: [note], today: Self.today, calendar: Grounding.calendar)
+        #expect(settled.asked == asked && settled.kept.map(\.fact.relation) == [asked == 0 ? .within : .equal])
+    }
+
     @Test("Clef is asked once, with the day, the ask, the note and the period by its first and its last")
     func request() async throws {
         let bodies = Mutex<[Data]>([])
