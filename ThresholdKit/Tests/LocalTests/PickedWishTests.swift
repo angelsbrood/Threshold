@@ -110,8 +110,9 @@ struct PickedWishTests {
         // Left out of the brief and contradicted by the page: a Saturday, the page's time a Friday; and what an exclusion rules out, held.
         let saturday = DecidedFact("Backup", .equal, [.date(CalendarDay(year: 2026, month: 12, day: 12)!)], source: .ask)
         let nights = DecidedFact("Without", .noneOf, [.text("One night")], source: .ask)
-        for fact in [saturday, nights] {
-            #expect(try await check([Self.day, fact]).failure == .decided(index: 1, label: fact.label, relation: fact.relation, paired: false))
+        // What's ruled out is what the exclusion is about, so it pairs with it (review 6, 2026-12-23).
+        for (fact, paired) in [(saturday, false), (nights, true)] {
+            #expect(try await check([Self.day, fact]).failure == .decided(index: 1, label: fact.label, relation: fact.relation, paired: paired))
         }
         // Where something decided meets the item and its line, nothing more is said, as before.
         let where_ = Self.wish("Cabin", "Heron Cabin")

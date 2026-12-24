@@ -166,9 +166,10 @@ public struct RuleCheck: Sendable, Equatable, Codable {
 
         /// Whether it stands: paired and met (a text or party by the judgment of meaning, over
         /// `pairLine`; an exclusion's, below it), or unpaired and either not needed, carried, or an
-        /// exclusion. A none of reads the page only when it pairs: unpaired, nothing it rules out is
-        /// held, needed or not (the planner, 2026-12-18, after teazledown-podiatry-a1; the
-        /// swapped-exclusion arm guards that it pairs where the page holds what it rules out).
+        /// exclusion. A none of reads the page only when it pairs, and it pairs wherever the page has,
+        /// chosen or entered, what code finds it rules out (`ruledOut`): unpaired, nothing it rules out
+        /// is held, needed or not (the planner, 2026-12-18, after teazledown-podiatry-a1; the
+        /// swapped-exclusion arm guards that a page's own words for it pair too).
         public var stands: Bool {
             guard held != nil, let outcome else { return !needed || carried || excludes }
             if itemChosen && outcome == .textDiffers {
@@ -502,7 +503,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             if decided[index].source == .person { return answered(decided[index], at: index, held: held, needed: needed.contains(index), carried: carried.contains(index)) }
             let row = scores.indices.contains(index) ? scores[index] : []
             let best = row.indices.filter { $0 < held.count && candidate(decided[index], held[$0].value, carried: carried.contains(index)) }.max { row[$0] < row[$1] }
-            let chosen = best.flatMap { row[$0] > pairLine ? $0 : nil }
+            let chosen = ruledOut(decided[index], held: held) ?? best.flatMap { row[$0] > pairLine ? $0 : nil }
             return Pair(decided: index, held: chosen, outcome: chosen.map { Rule.check(asHeld(decided[index], at: $0, held: held, picked: picked), against: held[$0].value) }, needed: needed.contains(index),
                         carried: carried.contains(index), excludes: decided[index].relation == .noneOf)
         }
@@ -552,6 +553,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         let given = picked ?? Set(recorded.picked ?? [])
         let pairs = recorded.pairs.map { old -> Pair in
             var pair = old
+            pair.held = ruledOut(decided[pair.decided], held: held) ?? pair.held
             pair.outcome = pair.held.map { Rule.check(asHeld(decided[pair.decided], at: $0, held: held, picked: given), against: held[$0].value) }
             // The item chosen read again against the site's items; a choice not recorded fails closed.
             let reading = pair.outcome == .textDiffers && offered.contains(pair.held!) ? itemReading(decided[pair.decided], held: held[pair.held!].value, items: items) : nil
@@ -671,6 +673,15 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// they're listed as not on the page, for the person to see.
     static func unsettled(_ pairs: [Pair], decided: [DecidedFact], held: [Fact]) -> Set<Int> {
         Set(pairs.filter { pair in pair.carried && pair.needed && pair.held == nil && held.contains { Rule.likeness(decided[pair.decided], to: $0.value) == .perhaps } }.map(\.decided))
+    }
+
+    /// The held fact, chosen or entered, that is what an exclusion rules out, by code: that's the one
+    /// it's about, wherever the pairing puts it and on whichever line, so it fails there (review 6,
+    /// 2026-12-23: "no mayo" held on the first roll and said nothing of the second's). What the site
+    /// itself set is left to the pairing: a change that shows the old Monday isn't on a Monday.
+    static func ruledOut(_ fact: DecidedFact, held: [Fact]) -> Int? {
+        guard fact.relation == .noneOf else { return nil }
+        return held.indices.first { held[$0].origin != .site && Rule.check(fact, against: held[$0].value) == .fails }
     }
 
     /// Whether `fact` is a wish in the person's words: every value a text, and not the act.
