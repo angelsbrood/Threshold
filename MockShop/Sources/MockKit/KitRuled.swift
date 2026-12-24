@@ -67,6 +67,13 @@ extension KitSpec {
         return Set(held.indices.filter { labels.contains(held[$0].label) })
     }
 
+    /// The held facts that are what the whole comes to, by index: each whose label the site's template
+    /// takes from its lines' total. A limit one line's amount meets may be broken there (`RuleCheck`).
+    public func totals(in held: [Fact]) -> Set<Int> {
+        let labels = Set(commitment.filter { $0.from == "lines.total" }.compactMap(\.label))
+        return Set(held.indices.filter { labels.contains(held[$0].label) })
+    }
+
     /// The names of the site's items, which a decided fact paired with the item chosen is read
     /// against (`RuleCheck`): the site's own data.
     public var itemNames: [String] { items.map(\.name) }

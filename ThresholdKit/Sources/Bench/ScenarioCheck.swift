@@ -91,7 +91,7 @@ public enum ScenarioCheck {
     public static func stopped(_ expects: [KitExpected], held: [Fact], on file: ScenarioFile) async throws -> String? {
         let site = file.site, decided = expects.compactMap(\.decided)
         let rule = try await RuleCheck.check(decided, needed: Set(decided.indices), held: held, offerings: site.offerings(in: held), items: site.itemNames,
-                                             about: site.about(held, calendar: file.calendar), pairer: ScriptedPairer())
+                                             about: site.about(held, calendar: file.calendar), totals: site.totals(in: held), pairer: ScriptedPairer())
         return rule.failure.map { failure in
             switch failure {
             case .offering(let label):

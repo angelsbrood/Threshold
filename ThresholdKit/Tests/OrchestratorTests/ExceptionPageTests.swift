@@ -143,6 +143,60 @@ struct ExceptionPageTests {
         }
     }
 
+    // MARK: 4, a limit the total breaks
+
+    struct Limit: Sendable, CustomTestStringConvertible {
+        var testDescription: String
+        var limit: DecidedFact
+        /// How many, what each costs, and what it all comes to.
+        var lines: [(count: Int, each: Int)]
+        var total: Int
+        /// The most it could come to within the limit.
+        var most: Int
+    }
+
+    static let limits: [Limit] = [
+        Limit(testDescription: "two at 6, up to 10", limit: ask("Price", .atMost, dollars(10)), lines: [(2, 6)], total: 12, most: 10),
+        Limit(testDescription: "two lines, each within it", limit: ask("Budget", .atMost, dollars(25)), lines: [(1, 20), (1, 15)], total: 35, most: 25),
+        Limit(testDescription: "one, and a charge on top", limit: ask("Cost", .atMost, dollars(20)), lines: [(1, 18)], total: 23, most: 20),
+        Limit(testDescription: "between two amounts", limit: ask("Price", .within, dollars(5), dollars(10)), lines: [(3, 6)], total: 18, most: 10),
+    ]
+
+    @Test("A limit one amount meets and the page's total breaks stops as one that couldn't be confirmed, paired with either or neither, needed or not (review 6's 4)", arguments: limits)
+    func theTotal(_ page: Limit) async throws {
+        var held: [Fact] = [], decided: [DecidedFact] = [], pairs: [String: Int] = [:]
+        for (index, line) in page.lines.enumerated() {
+            let group = index + 1
+            held += [Fact("Item", .text("Roll \(group)"), origin: .chosen, group: group), Fact("Quantity", .count(line.count), origin: .chosen, group: group),
+                     Fact("Price each", Self.dollars(line.each), origin: .site, group: group)]
+            decided += [Self.ask("Roll \(group)", .equal, .text("Roll \(group)")), Self.ask("How many \(group)", .equal, .count(line.count))]
+            pairs["Roll \(group)"] = held.count - 3
+            pairs["How many \(group)"] = held.count - 2
+        }
+        held.append(Fact("Total", Self.dollars(page.total), origin: .site))
+        decided.append(page.limit)
+        let total = held.count - 1, last = decided.count - 1, lines = Set(0..<last)
+        for (place, needed) in [(2, true), (2, false), (nil, true), (nil, false)] as [(Int?, Bool)] {
+            let pairer = Planted(pairs: pairs.merging(place.map { [page.limit.label: $0] } ?? [:]) { $1 })
+            let check = try await RuleCheck.check(decided, needed: needed ? lines.union([last]) : lines, held: held, totals: [total], pairer: pairer)
+            #expect(check.failure == .decided(index: last, label: page.limit.label, relation: page.limit.relation, paired: place != nil))
+            #expect(check.isUnconfirmed && check.unconfirmed(decided) == page.limit.label && check.failedRelation(decided) == nil, "which amount was meant, nobody said")
+            #expect(try JSONDecoder().decode(RuleCheck.self, from: JSONEncoder().encode(check)) == check)
+            // Read again from a record made before it, given the total; and as recorded, without.
+            var before = check
+            before.pairs[last].overTotal = nil
+            #expect(RuleCheck.rescored(before, decided: decided, held: held, totals: [total]).failure == check.failure)
+            #expect(RuleCheck.rescored(check, decided: decided, held: held).failure == check.failure && RuleCheck.rescored(before, decided: decided, held: held).holds)
+            // A total within it goes on.
+            var right = held
+            right[total].value = Self.dollars(page.most)
+            #expect(try await RuleCheck.check(decided, needed: needed ? lines.union([last]) : lines, held: right, totals: [total], pairer: pairer).holds)
+        }
+        // Paired with the total itself, code finds it broken, and says so.
+        let own = try await RuleCheck.check(decided, needed: lines, held: held, totals: [total], pairer: Planted(pairs: pairs.merging([page.limit.label: total]) { $1 }))
+        #expect(!own.holds && !own.isUnconfirmed && own.pairs[last].overTotal == nil)
+    }
+
     // MARK: 6, "not this booking"
 
     static let bookings: [(String, DecidedFact, Bool)] = [
