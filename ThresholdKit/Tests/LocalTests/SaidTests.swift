@@ -76,11 +76,12 @@ struct SaidTests {
             (.count, .equal, "24", "two dozen rolls"), (.count, .equal, "12", "a dozen eggs"), (.count, .equal, "6", "half a dozen eggs"), (.count, .equal, "30", "two and a half dozen eggs"), (.quantity, .equal, "24 rolls", "two dozen rolls"),
             (.count, .equal, "120", "a hundred and twenty chairs"), (.count, .equal, "2500", "two and a half thousand leaflets"), (.money, .atMost, "500000.00 GBP", "up to half a million pounds"), (.number, .equal, "2.5", "two and a half"),
             (.count, .equal, "2", "a room for two and a half-price ticket"), (.quantity, .equal, "0.25 miles", "two hours and a quarter of a mile"), (.quantity, .equal, "2 hours", "two hours and a quarter of a mile"),
+            (.count, .equal, "24", "about two dozen rolls"), (.quantity, .equal, "0.5 kg", "half a kilo or so"),
         ], [
             (.quantity, .equal, "1.5 m", "a metre and a quarter long"), (.quantity, .equal, "0.25 m", "a metre and a quarter long"), (.quantity, .equal, "1 metre", "a metre and a quarter long"), (.quantity, .equal, "2 metres", "two metres and a quarter"),
             (.quantity, .equal, "1.5 kg", "a pound and a half of mince"), (.count, .equal, "2", "two dozen rolls"), (.count, .equal, "2", "two and a half litres"), (.count, .equal, "3", "three-quarters of an hour"),
             (.count, .equal, "12", "a few dozen rolls"), (.count, .equal, "36", "a few dozen rolls"), (.count, .equal, "12", "half a dozen eggs"), (.count, .equal, "100", "a hundred and twenty chairs"),
-            (.money, .atMost, "2.00 GBP", "£2 million"), (.count, .equal, "1000", "two and a half thousand leaflets"), (.count, .equal, "24", "about two dozen rolls"), (.quantity, .equal, "0.5 kg", "half a kilo or so"),
+            (.money, .atMost, "2.00 GBP", "£2 million"), (.count, .equal, "1000", "two and a half thousand leaflets"),
         ])
     }
 
@@ -91,11 +92,11 @@ struct SaidTests {
             (.duration, .equal, "45", "three-quarters of an hour"), (.duration, .equal, "30", "half an hour"), (.duration, .atMost, "165", "two and three-quarter hours, not a minute more"), (.duration, .equal, "135", "2 hours 15"),
             (.duration, .equal, "90", "1h 30m"), (.duration, .equal, "60", "for an hour"), (.duration, .equal, "75", "1.25 hours"), (.duration, .equal, "120", "for two hours"), (.duration, .equal, "120", "two hours a week"),
             (.quantity, .equal, "2 weeks", "for a fortnight"), (.quantity, .equal, "14 days", "for a fortnight"), (.quantity, .equal, "18 months", "for a year and a half"), (.quantity, .equal, "15 months", "a year and three months"), (.quantity, .equal, "1 month", "for a month"),
-            (.duration, .equal, "60", "an hour and ten people"),
+            (.duration, .equal, "60", "an hour and ten people"), (.duration, .equal, "60", "for around an hour"),
         ], [
             (.duration, .equal, "110", "one that lasts an hour and ten"), (.duration, .equal, "60", "an hour and a half"), (.duration, .equal, "120", "two and a half hours"), (.duration, .equal, "10", "two hours and ten minutes"), (.duration, .equal, "60", "£15 an hour"),
             (.quantity, .equal, "1 week", "twice a week"), (.quantity, .equal, "1 week", "three lessons a week"), (.quantity, .equal, "2 fortnights", "for a fortnight"), (.quantity, .equal, "14 nights", "for a fortnight"), (.quantity, .equal, "1 year", "for a year and a half"),
-            (.duration, .equal, "70", "an hour and ten people"), (.duration, .equal, "60", "for around an hour"), (.duration, .equal, "120", "a couple of hours or so"), (.duration, .equal, "60", "an hour or two"),
+            (.duration, .equal, "70", "an hour and ten people"), (.duration, .equal, "120", "a couple of hours or so"), (.duration, .equal, "60", "an hour or two"),
         ])
     }
 
@@ -105,10 +106,10 @@ struct SaidTests {
             (.clock, .equal, "10:30", "at half past ten"), (.clock, .equal, "22:30", "at half past ten"), (.clock, .equal, "22:30", "before the last bus at half past 10"), (.clock, .equal, "19:45", "a quarter to eight"), (.clock, .equal, "20:15", "quarter past eight"), (.clock, .equal, "19:45", "a quarter to 8 pm"), (.clock, .equal, "22:30", "half ten pm"),
             (.clock, .equal, "17:40", "twenty to six"), (.clock, .equal, "18:10", "ten past six"), (.clock, .equal, "17:50", "ten minutes to six"), (.clock, .equal, "10:30", "half ten"), (.clock, .equal, "19:30", "at seven thirty"),
             (.clock, .atMost, "10:29", "before half past ten"), (.clock, .equal, "12:00", "at midday"), (.clock, .atMost, "00:00", "until midnight"), (.clock, .atMost, "23:59", "before midnight"), (.clock, .equal, "23:45", "quarter to midnight"),
-            (.window, .within, "10:00 to 18:00", "from ten to six"), (.window, .equal, "10:30 to 12:15", "from half past ten until quarter past twelve"), (.window, .within, "14:00 to 15:30", "between two and half past three"),
+            (.window, .within, "10:00 to 18:00", "from ten to six"), (.window, .equal, "10:30 to 12:15", "from half past ten until quarter past twelve"), (.window, .within, "14:00 to 15:30", "between two and half past three"), (.clock, .equal, "10:30", "around half past ten"),
         ], [
             (.clock, .equal, "10:00", "at half past ten"), (.clock, .equal, "20:00", "a quarter to eight"), (.clock, .equal, "18:00", "twenty to six"), (.clock, .equal, "10:00", "half ten"), (.clock, .equal, "19:00", "at seven thirty"), (.clock, .equal, "07:15", "a quarter to eight"),
-            (.clock, .equal, "10:30", "around half past ten"), (.clock, .equal, "10:00", "around half past ten"), (.clock, .equal, "11:45", "quarter to midnight"), (.clock, .equal, "10:30", "ten thirty-minute sessions"), (.clock, .equal, "04:45", "a quarter to 5 people"), (.clock, .equal, "10:30", "half ten pizzas"), (.clock, .atMost, "23:59", "before twelve"),
+            (.clock, .equal, "10:00", "around half past ten"), (.clock, .equal, "11:45", "quarter to midnight"), (.clock, .equal, "10:30", "ten thirty-minute sessions"), (.clock, .equal, "04:45", "a quarter to 5 people"), (.clock, .equal, "10:30", "half ten pizzas"), (.clock, .atMost, "23:59", "before twelve"),
             (.count, .equal, "10", "at half past ten"),
         ])
     }
@@ -154,7 +155,6 @@ struct SaidTests {
             (.window, .equal, "09:00 to 14:00", "starting at 9, for 2 hours"), (.quantity, .equal, "3 m", "3 and a half metres"), (.quantity, .equal, "6 ft", "six foot two"),
             (.quantity, .equal, "2 pounds", "two pounds four ounces"), (.quantity, .equal, "4 oz", "two pounds four ounces"), (.quantity, .equal, "1 m", "one metre twenty"),
             (.quantity, .equal, "1 day", "half a day"), (.duration, .equal, "120", "a two-and-a-half-hour tour"), (.duration, .equal, "60", "1h30"), (.window, .equal, "20:00 to 12:00", "from 8 till midnight"),
-            (.clock, .equal, "12:00", "noonish"),
         ])
     }
 
@@ -244,20 +244,70 @@ struct SaidTests {
         ])
     }
 
-    @Test("What the words only come near to says no exact value")
-    func nearly() {
+    @Test("A number that's only loosened is held to that number")
+    func loosened() {
         Self.check([
-            (.money, .equal, "50.00 GBP", "about £50"),
+            (.money, .equal, "50.00 GBP", "about £50"), (.duration, .equal, "120", "around two hours"), (.duration, .equal, "120", "about 2 hours"), (.duration, .equal, "120", "2 hours or so"),
+            (.duration, .equal, "60", "an hour or so"), (.quantity, .equal, "3 kg", "roughly 3 kg"), (.count, .equal, "40", "around 40 people"), (.count, .equal, "40", "40 people or so"),
+            (.count, .equal, "6", "half a dozen or so"), (.clock, .equal, "19:30", "about 7:30"), (.clock, .equal, "19:30", "around 7.30 pm"), (.clock, .equal, "12:00", "around noon"),
+            (.clock, .equal, "19:00", "7ish"), (.clock, .equal, "19:00", "sevenish"), (.clock, .equal, "19:00", "7 pm or so"), (.clock, .equal, "19:00", "7-ish on Friday"), (.clock, .equal, "12:00", "noonish"),
+            (.clock, .equal, "19:30", "half sevenish"), (.clock, .equal, "20:00", "around 8 would suit"), (.duration, .equal, "120", "2 hours or thereabouts"), (.duration, .equal, "120", "2 hours, give or take"),
+            (.duration, .equal, "120", "two-ish hours"), (.count, .equal, "40", "40-odd people"), (.count, .equal, "40", "40ish people"), (.count, .equal, "40", "fortyish people"), (.duration, .equal, "120", "approx 2 hours"),
+            (.duration, .equal, "120", "approx. 2 hours"), (.duration, .equal, "120", "~2 hours"), (.count, .equal, "40", "circa 40 chairs"), (.duration, .equal, "120", "nearly two hours"),
+            (.window, .equal, "14:00 to 17:00", "from around 2 pm for three hours"), (.window, .equal, "14:00 to 17:00", "from 2 pm for about three hours"),
         ], [
-            (.duration, .equal, "120", "a few hours"), (.duration, .equal, "180", "a few hours"), (.count, .equal, "3", "a few of us"), (.count, .equal, "6", "half a dozen or so"),
-            (.clock, .equal, "19:00", "sevenish"), (.duration, .equal, "120", "around two hours"), (.duration, .equal, "120", "about 2 hours"), (.duration, .equal, "120", "2 hours or so"),
-            (.duration, .equal, "60", "an hour or two"), (.duration, .equal, "120", "an hour or two"), (.duration, .equal, "60", "an hour or so"), (.quantity, .equal, "2 days", "a day or two"),
-            (.quantity, .equal, "1 day", "a day or two"), (.quantity, .equal, "3 kg", "roughly 3 kg"), (.count, .equal, "40", "around 40 people"), (.count, .equal, "40", "40 people or so"),
-            (.count, .equal, "100", "a few hundred leaflets"), (.count, .equal, "12", "a few dozen rolls"), (.count, .equal, "2", "a couple of us"), (.clock, .equal, "19:30", "about 7:30"),
-            (.clock, .equal, "19:30", "around 7.30 pm"), (.clock, .equal, "12:00", "around noon"), (.clock, .equal, "19:00", "7ish"), (.clock, .equal, "19:00", "7 pm or so"),
-            (.clock, .equal, "20:00", "around 8 would suit"),
-            (.duration, .equal, "120", "2 hours or thereabouts"), (.duration, .equal, "120", "2 hours, give or take"), (.count, .equal, "40", "40-odd people"), (.duration, .equal, "120", "approx 2 hours"),
-            (.duration, .equal, "120", "approx. 2 hours"), (.duration, .equal, "120", "~2 hours"), (.count, .equal, "40", "circa 40 chairs"),
+            (.count, .equal, "7", "sevenish"), (.count, .equal, "7", "around 7ish"), (.clock, .equal, "19:00", "7ish people"), (.duration, .equal, "60", "around two hours"), (.duration, .equal, "720", "noonish"),
+            (.count, .equal, "4", "forty-something people"), (.count, .equal, "40", "forty-something people"),
+        ])
+    }
+
+    @Test("A phrase stops where the next one starts, and a number is of what's beside it")
+    func edges() {
+        Self.check([
+            // A length, and then a time, a day or people of its own.
+            (.duration, .equal, "120", "the hall for 2 hours 6-8pm on Friday"), (.window, .equal, "18:00 to 20:00", "the hall for 2 hours 6-8pm on Friday"), (.duration, .equal, "120", "the court for two hours 10 till 12"),
+            (.duration, .equal, "180", "a minibus for 3 hours 10 of us"), (.duration, .equal, "180", "the van for 3 hours 14/12"), (.duration, .equal, "135", "parking for 2 hours, 15 minutes"), (.duration, .equal, "135", "2 hrs & 15 mins"),
+            (.duration, .equal, "60", "three one-hour lessons"), (.duration, .equal, "15", "two quarter-hour slots"), (.duration, .equal, "30", "two thirty minute sessions"), (.quantity, .equal, "10 days", "a week or ten days"),
+            // Clock times before what they're the time of.
+            (.clock, .equal, "07:30", "the 7.30 train to Leeds"), (.clock, .equal, "10:30", "the ten thirty train"), (.clock, .equal, "12:00", "lunch at 12 noon"), (.clock, .equal, "19:30", "a table for two seven thirty tonight"),
+            (.count, .equal, "12", "change our table from 20 to 12"), (.clock, .equal, "11:40", "leave at twenty to twelve"), (.clock, .equal, "15:00", "what about 3 pm on Friday"), (.duration, .equal, "120", "what about 2 hours on the lake"),
+            // How long, and from which day.
+            (.date, .equal, "2026-12-14", "a skip for at least 2 weeks from Monday"), (.quantity, .equal, "2 weeks", "a skip for at least 2 weeks from Monday"), (.date, .equal, "2026-12-14", "a digger for 1 or 2 weeks from Monday"),
+            (.date, .equal, "2026-12-14", "a cleaner every two weeks on Monday"),
+            // A weekday beside its date.
+            (.date, .equal, "2026-12-18", "a room on Friday the 18th"), (.date, .equal, "2026-12-19", "Saturday 19 December"), (.date, .equal, "2026-12-19", "19 December, Saturday"), (.date, .equal, "2026-12-18", "Friday next week"),
+            (.date, .equal, "2027-01-09", "the 2nd Saturday in January"), (.date, .equal, "2026-12-12", "in 3 days"), (.date, .equal, "2026-12-23", "in two weeks' time"),
+            // Dozens and fractions with their noun, and money in its parts.
+            (.quantity, .equal, "24 rolls", "two dozen rolls and butter for 20 people"), (.quantity, .equal, "2 dozen", "two dozen oysters"), (.quantity, .equal, "2.5 kg", "two point five kg of rice"), (.quantity, .equal, "2.5 acres", "2 1/2 acres"),
+            (.money, .equal, "1.50 GBP", "a pound fifty each"), (.money, .equal, "2.50 GBP", "two pounds and fifty pence"), (.money, .equal, "75000.00 GBP", "a salary of 75k"), (.money, .equal, "50.00 USD", "I'll pay 50 USD"),
+            (.money, .equal, "250000.00 INR", "2.5 lakh rupees"), (.money, .equal, "50.00 GBP", "£50 ALL in"), (.money, .equal, "40.00 GBP", "£40 max, or 45"),
+        ], [
+            (.duration, .equal, "126", "the hall for 2 hours 6-8pm on Friday"), (.duration, .equal, "130", "the court for two hours 10 till 12"), (.duration, .equal, "190", "a minibus for 3 hours 10 of us"),
+            (.duration, .equal, "194", "the van for 3 hours 14/12"), (.duration, .equal, "120", "parking for 2 hours, 15 minutes"), (.duration, .equal, "230", "two thirty minute sessions"), (.duration, .equal, "30", "two quarter-hour slots"),
+            (.duration, .equal, "120", "a table for 2 at 7"), (.duration, .equal, "180", "pitch 3 for ninety minutes"), (.clock, .equal, "00:00", "lunch at 12 noon"), (.clock, .equal, "11:40", "change our table from 20 to 12"),
+            (.date, .equal, "2026-12-28", "a skip for at least 2 weeks from Monday"), (.date, .equal, "2026-12-28", "a cleaner every two weeks on Monday"),
+            (.date, .equal, "2026-12-11", "a room on Friday the 18th"), (.date, .equal, "2026-12-12", "Saturday 19 December"), (.date, .equal, "2026-12-12", "19 December, Saturday"), (.date, .equal, "2026-12-11", "Friday next week"),
+            (.date, .equal, "2026-12-19", "this Saturday"), (.date, .equal, "2027-01-02", "the 2nd Saturday in January"),
+            (.date, .equal, "2027-02-04", "3 February for 4 nights"), (.date, .equal, "2026-12-08", "the 20th of December for 8 of us"),
+            (.quantity, .equal, "24 people", "two dozen rolls and butter for 20 people"), (.quantity, .equal, "2.5 bottles", "two and a half bags of ice and 6 bottles"), (.quantity, .equal, "4 posters", "200 A4 posters"), (.quantity, .equal, "5 kg", "two point five kg of rice"),
+            (.money, .equal, "1.00 GBP", "a pound fifty each"), (.money, .equal, "2.00 GBP", "two pounds and fifty pence"), (.money, .equal, "0.50 GBP", "two pounds and fifty pence"), (.money, .equal, "75.00 GBP", "a salary of 75k"),
+            (.money, .equal, "50.00 GBP", "I'll pay 50 USD"), (.money, .equal, "50.00 GBP", "AUD 50"), (.money, .equal, "4.00 GBP", "4 tickets, £30 each"), (.count, .equal, "12", "5 tickets at £12"), (.count, .equal, "7", "5 tickets for the 7 pm show"),
+        ])
+    }
+
+    @Test("Words that give no one number say no value")
+    func noOne() {
+        Self.check([
+            (.duration, .atMost, "180", "two or three hours"), (.quantity, .oneOf, "2 nights | 3 nights", "two or three nights"), (.count, .atMost, "8", "6 to 8 people"), (.count, .atLeast, "6", "6 to 8 people"),
+            (.clock, .atLeast, "16:00", "some time after four"), (.clock, .atLeast, "13:00", "any time after one"), (.duration, .atLeast, "60", "over an hour"), (.money, .atMost, "50.00 GBP", "under £50"),
+            (.count, .equal, "2", "2 adults or a family of 4"), (.clock, .equal, "15:10", "right after school at 3:10 pm"), (.window, .equal, "09:00 to 11:00", "between 9 and 11"), (.count, .equal, "8", "8 people from 6 to 7 pm"),
+        ], [
+            (.duration, .equal, "120", "a few hours"), (.duration, .equal, "180", "a few hours"), (.count, .equal, "3", "a few of us"), (.count, .equal, "100", "a few hundred leaflets"), (.count, .equal, "12", "a few dozen rolls"),
+            (.count, .equal, "2", "a couple of us"), (.count, .equal, "20", "scores of leaflets"), (.duration, .equal, "60", "an hour or two"), (.duration, .equal, "120", "an hour or two"), (.quantity, .equal, "2 days", "a day or two"), (.quantity, .equal, "1 day", "a day or two"),
+            (.clock, .equal, "20:00", "a bit after eight"), (.clock, .equal, "20:00", "just after 8 pm"), (.clock, .equal, "08:00", "shortly before 8:00"), (.clock, .equal, "12:00", "a little before noon"), (.clock, .equal, "20:00", "a bit past eight"),
+            (.clock, .equal, "20:30", "just gone half past eight"), (.duration, .equal, "120", "just over two hours"), (.duration, .equal, "120", "a little under 2 hours"), (.duration, .equal, "60", "a bit more than an hour"),
+            (.count, .equal, "100", "well over 100 people"), (.money, .equal, "50.00 GBP", "a bit over £50"), (.quantity, .equal, "3 kg", "slightly less than 3 kg"),
+            (.duration, .equal, "120", "two or three hours"), (.duration, .equal, "180", "two or three hours"), (.quantity, .equal, "2 nights", "two or three nights"), (.quantity, .equal, "3 nights", "two or three nights"),
         ])
     }
 

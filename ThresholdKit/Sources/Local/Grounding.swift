@@ -360,7 +360,7 @@ public enum Grounding {
 
     /// `counted` is the numbers the text says of something, by the other facts.
     static func grounded(_ fact: WrittenFact, in said: Said, label: String, counted: Set<Int> = []) -> Bool {
-        let values = [.oneOf, .noneOf].contains(fact.relation) ? fact.value.components(separatedBy: " | ") : [fact.value]
+        let values = [.oneOf, .noneOf].contains(fact.relation) ? fact.value.components(separatedBy: " | ") : [fact.value], said = fact.relation == .equal ? said.asOne : said
         return values.allSatisfy { value in
             (found(fact.type, value, in: said, label: label, counted: counted) && !otherYear(fact, value, in: said))
                 || (fact.type == .clock && clock(value).map { partOfDay($0, fact.relation, in: said.folded) || besideATime($0, fact.relation, in: said, counted: counted) } == true)
@@ -431,9 +431,9 @@ public enum Grounding {
             let words = Set(words(haystack))
             return Self.words(value).allSatisfy { has($0, in: haystack) || !words.isDisjoint(with: oneOrMany($0)) }
         case .count:
-            return Int(value).map { number in (integer(number, in: said.rest) && said.says(Decimal(number)) { !$0.isNear }) || said.isAmount(Decimal(number)) } ?? false
+            return Int(value).map { number in (integer(number, in: said.rest) && said.says(Decimal(number)) { !$0.isVague && !$0.isCode && !$0.isMoney && !$0.isDayOrTime }) || said.isAmount(Decimal(number)) } ?? false
         case .number:
-            return number(value).map { number in (amount(number, in: said.rest) && said.says(number) { !$0.isNear }) || said.isAmount(number) || said.measures.contains { $0.isCounted && $0.amount == number } } ?? false
+            return number(value).map { number in (amount(number, in: said.rest) && said.says(number) { !$0.isVague && !$0.isCode }) || said.isAmount(number) || said.measures.contains { $0.isCounted && $0.amount == number } } ?? false
         case .quantity:
             let parts = value.split(separator: " ", maxSplits: 1)
             guard parts.count == 2, let amount = number(String(parts[0])) else { return false }
@@ -443,8 +443,9 @@ public enum Grounding {
             let unit = Said.Unit.named(written), forms = Self.words(written).reduce(into: Set([written])) { $0.formUnion(oneOrMany($1)) }
             if let unit, said.measures.contains(where: { $0.isAlso(amount, unit) }) { return true }
             // The two of "two rooms for three nights" is of the rooms.
-            let isOfIt = said.says(amount) { !$0.isNear && !$0.isMoney && !$0.isDayOrTime && ($0.isBare || ($0.unit != nil && $0.unit == unit) || !forms.isDisjoint(with: $0.words)) }
-            return ((Self.amount(amount, in: said.rest) && isOfIt) || said.isAmount(amount)) && units.contains { unit in
+            let isOfIt = said.says(amount) { !$0.isVague && !$0.isCode && !$0.isMoney && !$0.isDayOrTime && ($0.isBare || ($0.unit != nil && $0.unit == unit) || !forms.isDisjoint(with: $0.words)) }
+            if written == "dozen" { return said.isAmount(amount * 12) }
+            return ((Self.amount(amount, in: said.rest) && isOfIt) || said.isAmount(amount, of: forms)) && units.contains { unit in
                 haystack.range(of: #"(?<![\p{L}])"# + NSRegularExpression.escapedPattern(for: unit) + #"(?![\p{L}])"#, options: .regularExpression) != nil
             }
         case .money:
@@ -453,7 +454,9 @@ public enum Grounding {
             /// Whether a currency said by its name may be this one: "fifty pounds" is no 50 US dollars.
             func isOwn(_ named: Set<String>?) -> Bool { named?.contains(parts[1]) != false }
             if amount(sum, in: said.rest) {
-                return !otherSign(sum, currency: parts[1], in: said.rest) && said.says(sum) { !$0.isDayOrTime && ($0.unit == nil || $0.unit == .named("pound")) && isOwn($0.currency) }
+                // Beside money said as money, a number of something else is none: "4 tickets, £30 each".
+                let isMarked = said.numbers.contains { $0.isMoney || $0.currency != nil }
+                return !otherSign(sum, currency: parts[1], in: said.rest) && said.says(sum) { !$0.isVague && ($0.isMoney || $0.currency != nil || $0.words.isEmpty || !isMarked) && !$0.isDayOrTime && ($0.unit == nil || $0.unit == .named("pound")) && isOwn($0.currency) }
             }
             // "£2 million", and "half a million pounds", whose word is a weight's too.
             return said.amounts.contains { $0.value == sum && ($0.sign.map(symbol(parts[1]).contains) ?? isOwn($0.currency)) }
@@ -471,10 +474,10 @@ public enum Grounding {
             }
         case .duration:
             guard let minutes = Int(value) else { return false }
-            // In minutes or hours, and else a number with no unit of its own: "a slot of 45".
+            // In minutes or hours, and else minutes with no unit of its own: "a slot of 45".
             let unit = Said.Unit(kind: .time, size: 60)
             func isBare(_ value: Decimal) -> Bool { amount(value, in: said.rest) && said.says(value) { $0.isBare } }
-            return said.measures.contains { $0.isAlso(Decimal(minutes), unit) } || isBare(Decimal(minutes)) || (minutes % 30 == 0 && isBare(Decimal(minutes) / 60))
+            return said.measures.contains { $0.isAlso(Decimal(minutes), unit) } || isBare(Decimal(minutes))
         case .yesNo:
             // A yes or no has no words of its own: what it's about is found by the label's.
             return words(label).contains { $0.count >= 3 && has($0, in: haystack) }
@@ -519,16 +522,27 @@ public enum Grounding {
             // Words with only spaces or hyphens between them, and no more than a long number has.
             var last = index
             while last + 1 < tokens.count, last < index + 9, text[tokens[last].upperBound..<tokens[last + 1].lowerBound].allSatisfy({ $0.isWhitespace || $0 == "-" }) { last += 1 }
-            let read = (index...last).reversed().lazy.compactMap { last -> (last: Int, value: Int)? in
-                let run = tokens[index].lowerBound..<tokens[last].upperBound
-                return format.number(from: String(text[run])).flatMap { Int(exactly: $0.doubleValue) }.map { (last, $0) }
+            let read = (index...last).reversed().lazy.compactMap { last in
+                spelledOut(tokens[index...last].map { String(text[$0]) }, format).map { (last: last, value: $0.number, ordinal: $0.ordinal) }
             }.first
             guard let read else { index += 1; continue }
-            let ends = spelled(read.value).flatMap { words($0).last }
-            found.append((read.value, String(text[tokens[read.last]]) != ends, tokens[index].lowerBound..<tokens[read.last].upperBound))
+            found.append((read.value, read.ordinal, tokens[index].lowerBound..<tokens[read.last].upperBound))
             index = read.last + 1
         }
         return found
+    }
+
+    /// The one number that `words` spell, as the formatter reads and writes it: "two thirty" is two and thirty, and no 230.
+    static func spelledOut(_ words: [String], _ format: NumberFormatter) -> (number: Int, ordinal: Bool)? {
+        guard let number = format.number(from: words.joined(separator: " ")).flatMap({ Int(exactly: $0.doubleValue) }) else { return nil }
+        func spelled(_ value: Int) -> [String] { format.string(from: NSNumber(value: value)).map(Self.words) ?? [] }
+        let own = words.filter { $0 != "and" }, whole = spelled(number)
+        // "Hundred and twenty", after an "a", and "fifteen hundred".
+        let ways = [whole, Array(whole.dropFirst()), spelled(number / 100) + ["hundred"] + (number % 100 == 0 ? [] : spelled(number % 100))]
+        for (at, way) in ways.enumerated() where way.count == own.count && way.dropLast() == own.dropLast() && (at != 1 || whole.first == "one") {
+            return (number, way.last != own.last)
+        }
+        return nil
     }
 
     /// An amount as digits ("60", "60.00", "12.5", "12.50"), or a whole one in its words.
@@ -739,6 +753,6 @@ public enum Grounding {
                 return text.range(of: #"(?<![\p{L}\p{N}])(\#(nth)(\s+\p{L}+)?\s+\#(name)|\#(name)\s+\#(nth))(?![\p{L}\p{N}])"#, options: .regularExpression) != nil
             }
         }
-        return own && digits("\(day)", in: text)
+        return own && digits("\(day)", in: text) && said.says(Decimal(day)) { $0.isDay || ($0.isBare && !said.numbers.contains(where: \.isDay)) }
     }
 }
