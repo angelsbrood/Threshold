@@ -400,6 +400,29 @@ final class TasksUITests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any)["release.site"].firstMatch.label, "At talk.threshold.test")
     }
 
+    /// A message asks for no detail, so its card doesn't say one went, and has no block for a site
+    /// that got nothing; an order's card says both.
+    func testACardSaysDetailsWentOnlyWhenTheyDid() {
+        let app = launch(.linked, fresh: true, extra: household)
+        let went = "You sent your details with Face ID."
+        let block = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Sent to ")).firstMatch
+        for (task, details) in [("Message Ash that I'm running late", false), ("Buy a rug, ordered", true)] {
+            send(task, in: app)
+            let card = card(String(task.prefix(9)), in: app)
+            XCTAssert(wait(for: card, toSay: "Done"), card.label)
+            card.tap()
+            XCTAssert(app.descendants(matching: .any)["detail.happened"].firstMatch.waitForExistence(timeout: 5))
+            // The end of the card, so every row it has was built.
+            for _ in 0..<5 { app.swipeUp(velocity: .fast) }
+            app.swipeDown(velocity: .fast)
+            XCTAssertEqual(reveal(block, in: app), details, "\(task): the site's block")
+            for _ in 0..<5 { app.swipeDown(velocity: .fast) }
+            XCTAssertEqual(app.staticTexts[went].waitForExistence(timeout: 2), details, "\(task): “\(went)”")
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssert(wait(until: card.isHittable))
+        }
+    }
+
     // MARK: - Helpers
 
     private func profileButton(_ label: String, in app: XCUIApplication) -> XCUIElement {

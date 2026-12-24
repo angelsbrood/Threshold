@@ -180,6 +180,8 @@ struct CardDetail: View {
                                               comment: "A task's detail: a visit's release without Face ID (a test stub). The variable is the clinic's name."))
                 continue
             }
+            // A site can ask for no detail at all, such as a messenger.
+            guard !release.fields.isEmpty else { continue }
             lines.append(release.faceID
                 ? LocalizedStringResource("You sent your details with Face ID.", comment: "A task's detail: the release.")
                 : LocalizedStringResource("Your details were sent.", comment: "A task's detail: a release without Face ID (a test stub)."))
@@ -355,7 +357,8 @@ private struct Footprints: View {
                     .accessibilityIdentifier("detail.agent")
             }
         }
-        ForEach(Array(footprint.committed.enumerated()), id: \.offset) { _, release in
+        // A site that got no detail has nothing to list.
+        ForEach(Array(footprint.committed.filter { !$0.fields.isEmpty }.enumerated()), id: \.offset) { _, release in
             Section {
                 site(release)
             } header: {
