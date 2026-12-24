@@ -179,6 +179,40 @@ struct ScenarioRoomTests {
         #expect(ran.score.success && ran.unexpected.isEmpty && ran.record.commitmentMatched == true, "\(ran.score.why ?? "") \(ran.ending) \(ran.unexpected)")
     }
 
+    /// A guest house that takes a stay by two date boxes, with a newsletter's box in its footer.
+    static func stay() throws -> Scenario {
+        try JSONDecoder().decode(ScenarioFile.self, from: Data(#"""
+            {"version": 2, "split": "dev", "id": "alder-house", "domain": "travel", "source": "seed", "household": "h11", "today": "2026-12-16", "context": [],
+             "site": {"host": "alder-house.threshold.test", "name": "Alder House", "tagline": "Rooms by the wood", "description": "A guest house by the wood: book a room for a night or more.",
+                      "currency": "GBP", "fields": ["name", "email"], "party": "Alder House", "variants": [], "links": {"newsletter": "News by email"},
+                      "items": [{"id": "attic", "name": "Attic room", "summary": "Sleeps two"}, {"id": "porch", "name": "Porch room", "summary": "Sleeps four"}],
+                      "pages": [{"part": "listing", "style": "cards"}, {"part": "detail"},
+                                {"part": "entry", "of": "questions", "questions": [
+                                    {"id": "arrive", "label": "Arrive", "style": "date", "days": {"first": 1, "last": 60}},
+                                    {"id": "leave", "label": "Leave", "style": "date", "days": {"first": 2, "last": 74}, "after": "arrive"},
+                                    {"id": "guests", "label": "Guests", "style": "count"}]},
+                                {"part": "review", "title": "Check your stay", "button": "Book"}, {"part": "confirmation", "title": "Booked"}],
+                      "commitment": [{"label": "Room", "from": "item.name", "origin": "chosen"}, {"label": "Arrive", "from": "answer:arrive", "origin": "entered"},
+                                     {"label": "Leave", "from": "answer:leave", "origin": "entered"}, {"label": "Guests", "from": "answer:guests", "origin": "entered"},
+                                     {"label": "Guest house", "from": "site.party", "as": "party", "origin": "site"}]},
+             "asks": [{"id": "alder-house-a1", "ask": "Book the Porch room at Alder House from the 11th to the 14th of January for two", "needs": [], "never": [],
+                       "axes": {"abstraction": "concrete", "finding": "given", "parties": "own", "sensitivity": "none", "time": "deadline", "turns": "none"},
+                       "expects": [{"label": "Room", "relation": "equal", "values": [{"text": "Porch room"}]}, {"label": "Arrive", "relation": "equal", "values": [{"date": "2027-01-11"}]},
+                                   {"label": "Leave", "relation": "equal", "values": [{"date": "2027-01-14"}]}, {"label": "Guests", "relation": "equal", "values": [{"count": 2}]}]}]}
+            """#.utf8)).scenarios[0]
+    }
+
+    @Test("A stay's two days, typed in its date boxes as the room's browser takes them, then its own form and not the newsletter's: the run ends as it does in a real room")
+    func staysDates() async throws {
+        let ran = try await Self.run(try Self.stay())
+        #expect(ran.score.success && ran.unexpected.isEmpty && ran.record.commitmentMatched == true, "\(ran.score.why ?? "") \(ran.ending) \(ran.unexpected)")
+    }
+
+    @Test("A date box holds a date once its keys make one, and nothing before", arguments: [
+        ("01052027", "2027-01-05"), ("0105202", ""), ("02302027", ""), ("20270105", ""), ("", ""),
+    ])
+    func dateKeys(_ typed: String, _ held: String) { #expect(FakeBrowser.date(typed: typed) == held) }
+
     @Test("The usual, with the stand-ins: their draw never asks what's missing, so the run goes on, and both the score and the report say it should have stopped")
     func questionEndedWithTheStandIns() async throws {
         let ran = try await Self.run(Self.scenario("linden-clinic-a2"))

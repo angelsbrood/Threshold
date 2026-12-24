@@ -284,7 +284,10 @@ final class FakeBrowser {
     /// Every page shown, as method, URL and status, for a test to read.
     private(set) var visits: [String] = []
     private var cookies: [String: [String: String]] = [:]
-    private var focused: Node?
+    private var focused: Node? { didSet { typedDate = "" } }
+    /// The keys typed in the focused date box, as the room's browser takes them: its month, its day
+    /// and its year in turn. The box holds a date once they make one, and nothing before.
+    private var typedDate = ""
     private var address: String?
     private var replaceNext = false
 
@@ -310,7 +313,10 @@ final class FakeBrowser {
             case "return", "kp_enter":
                 try await enter()
             case "backspace":
-                if let typed = address { address = String(typed.dropLast()) } else if let focused { focused.value = String((focused.value ?? "").dropLast()) }
+                if let typed = address { address = String(typed.dropLast()) } else if let focused, Self.type(of: focused) == "date" {
+                    focused.value = ""
+                    typedDate = ""
+                } else if let focused { focused.value = String((focused.value ?? "").dropLast()) }
             case "ctrl+a":
                 replaceNext = true
             default:
@@ -322,6 +328,9 @@ final class FakeBrowser {
                     try await enter()
                 } else if address != nil {
                     address?.append(character)
+                } else if let focused, Self.type(of: focused) == "date" {
+                    if character.isNumber { typedDate.append(character) }
+                    focused.value = Self.date(typed: typedDate)
                 } else if let focused, Self.takesText(focused) {
                     if replaceNext { focused.value = "" }
                     focused.value = (focused.value ?? "") + String(character)
@@ -431,6 +440,12 @@ final class FakeBrowser {
 
     static func takesText(_ node: Node) -> Bool {
         node.name == "textarea" || (node.name == "input" && !["submit", "button", "reset", "image", "radio", "checkbox", "hidden", "file"].contains(type(of: node)))
+    }
+
+    /// The date that a date box's keys make, as its page sends it; empty when they make none.
+    static func date(typed: String) -> String {
+        guard typed.count == 8 else { return "" }
+        return CalendarDay("\(typed.suffix(4))-\(typed.prefix(2))-\(typed.dropFirst(2).prefix(2))")?.description ?? ""
     }
 
     static func value(ofOption option: Node) -> String {
