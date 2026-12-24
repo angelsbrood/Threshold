@@ -84,8 +84,11 @@ public enum Rule {
         case .noneOf:
             // The mirror of one of: a held value equal to any value fails; one the code can't tell
             // from a value in words is for the judgment of meaning, read the other way round
-            // (`RuleCheck`); one it can't compare with a value fails closed, as incomparable.
-            let outcomes = decided.values.map { value in stands(held, to: value).map { $0 == .orderedSame ? Outcome.holds : .fails } ?? text(value, held) }
+            // (`RuleCheck`); one it can't compare with a value fails closed, as incomparable. A day of
+            // the week ruled out by its name is every such day (`onDay`).
+            let outcomes = decided.values.map { value in
+                onDay(held, called: value) ?? stands(held, to: value).map { $0 == .orderedSame ? Outcome.holds : .fails } ?? text(value, held)
+            }
             if outcomes.contains(.holds) { return .fails }
             if outcomes.contains(.textDiffers) { return .textDiffers }
             return outcomes.contains(.incomparable) ? .incomparable : .holds
@@ -143,6 +146,23 @@ public enum Rule {
             guard case .time(let at, let zone) = held, let time = Self.clock(at, zone: zone) else { return nil }
             return order(time, clock)
         }
+    }
+
+    /// Whether a held day, or a held time's or window's starting day in its own zone, is the day of the
+    /// week `decided` names: "not Monday" against any Monday. By the calendar's own names, whole; nil
+    /// for any other words, and for a held value with no day.
+    static func onDay(_ held: Fact.Value, called decided: DecidedFact.Value) -> Outcome? {
+        guard case .held(.text(let name)) = decided else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en_US")
+        guard let named = calendar.weekdaySymbols.firstIndex(where: { folded($0) == folded(name) }) else { return nil }
+        let day: CalendarDay? = switch held {
+        case .date(let day): day
+        case .time(let at, let zone), .window(let at, _, let zone): Self.day(at, zone: zone)
+        default: nil
+        }
+        guard let day, let date = calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day)) else { return nil }
+        return calendar.component(.weekday, from: date) - 1 == named ? .holds : .fails
     }
 
     /// Words equal after folding case, accents and spacing. A decided text or party is for the

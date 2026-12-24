@@ -604,6 +604,17 @@ struct RuleCheckTests {
         #expect(notMonday.map(\.relation) == [.noneOf] && notMonday.first?.values == [.held(.date(CalendarDay(year: 2026, month: 12, day: 7)!))])
         let notMondayFact = try #require(notMonday.first)
         #expect(Rule.check(notMondayFact, against: slot(8)) == .holds && Rule.check(notMondayFact, against: slot(7)) == .fails)
+        // Ruled out with no window, as the day's name or as the one date the writer picked for it:
+        // every Monday, the next one and the one after. Said as a date itself, that day alone.
+        for written in [WrittenFact(label: "Day", relation: .noneOf, type: .text, value: "Monday"), WrittenFact(label: "Day", relation: .noneOf, type: .date, value: "2026-12-14")] {
+            let never = try #require(decided([written], ask: "Book a window clean, any day but Monday", today: 9).first)
+            #expect(Rule.check(never, against: slot(14)) == .fails && Rule.check(never, against: slot(21)) == .fails && Rule.check(never, against: slot(22)) == .holds)
+        }
+        let once = try #require(decided([WrittenFact(label: "Day", relation: .noneOf, type: .date, value: "2026-12-14")], ask: "Any day but Monday the 14th", today: 9).first)
+        #expect(Rule.check(once, against: slot(14)) == .fails && Rule.check(once, against: slot(21)) == .holds)
+        // The writer's one Monday, in a window with two: neither.
+        let month = decided([week("2026-12-09 to 2026-12-22"), WrittenFact(label: "Day", relation: .noneOf, type: .date, value: "2026-12-14")], ask: "From today to the 22nd, but not a Monday", today: 9)
+        #expect(month.first?.values.count == 2)
         // No window: the next Friday from Wednesday the 9th, the 11th.
         let next = decided([WrittenFact(label: "Day", relation: .equal, type: .text, value: "friday")], ask: "Collect the parcel on Friday", today: 9)
         #expect(next.first?.values == [.held(.date(CalendarDay(year: 2026, month: 12, day: 11)!))])

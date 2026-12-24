@@ -51,6 +51,7 @@ public enum Grounding {
             if let stated = Self.note(fact.source), notes.indices.contains(stated) { order.append(stated) }
             order += [nil] + notes.indices.map { Optional($0) }
             if let found = order.first(where: { index in grounded(read, in: index.map { notes[$0] } ?? ask, label: fact.label, today: today, calendar: calendar) }) {
+                read = byWeekday(read, in: found.map { notes[$0] } ?? ask, today: today, calendar: calendar)
                 read.source = found.map { "note \($0 + 1)" } ?? "ask"
                 kept.append(Kept(fact: read, note: found))
             } else {
@@ -60,6 +61,26 @@ public enum Grounding {
         return (weekdays(kept, today: today, calendar: calendar), dropped)
     }
 
+    /// An exclusion written as dates that `text` says only by their weekday's names, as those names
+    /// (`weekdays` reads them in the ask's window): the writer picks one Monday for "not Monday", and
+    /// the person ruled out them all. One said as a date itself, "not Monday the 14th", stays that day.
+    static func byWeekday(_ fact: WrittenFact, in text: String, today: Date, calendar: Calendar) -> WrittenFact {
+        guard fact.type == .date, fact.relation == .noneOf else { return fact }
+        let format = DateFormatter()
+        format.calendar = calendar
+        format.locale = Locale(identifier: "en_US")
+        let haystack = folded(text)
+        let names = fact.value.components(separatedBy: " | ").map { value -> String? in
+            guard let parts = date(value), let day = calendar.date(from: parts), !dated(parts, in: haystack, today: today, calendar: calendar) else { return nil }
+            let weekday = calendar.component(.weekday, from: day) - 1
+            return [format.weekdaySymbols[weekday], format.shortWeekdaySymbols[weekday]].contains { has(folded($0), in: haystack) } ? format.weekdaySymbols[weekday] : nil
+        }
+        guard names.allSatisfy({ $0 != nil }) else { return fact }
+        var said = fact
+        (said.type, said.value) = (.text, names.compactMap(\.self).joined(separator: " | "))
+        return said
+    }
+
     /// A day of the week the ask names, written as text, typed as a date (milestone 9, B4; the
     /// planner, 2026-12-18, after track C's counted 12, where a day written as text could only be
     /// read by meaning and never proved anything). A grounded text that is only weekday names, the
@@ -67,8 +88,10 @@ public enum Grounding {
     /// window (the first window of whole days kept), or the next one from today, today counting,
     /// when none is kept. "is" with one date stays "is", with several becomes "one of"; "one of" and
     /// "none of" take every such date ("not Monday" is none of the window's Mondays); a limit stays a
-    /// limit only with one date. A text with any other word (a recurrence, "Saturdays"; a time of day
-    /// with no clock), or with no such date in the window, stays text: no hand-written words.
+    /// limit only with one date. With no window, "none of" stays the day's name, and the rule reads it
+    /// against any day the site holds: "any day but Monday" rules out every Monday, not the next one.
+    /// A text with any other word (a recurrence, "Saturdays"; a time of day with no clock), or with no
+    /// such date in the window, stays text: no hand-written words.
     static func weekdays(_ kept: [Kept], today: Date, calendar: Calendar) -> [Kept] {
         let format = DateFormatter()
         format.calendar = calendar
@@ -84,7 +107,7 @@ public enum Grounding {
         let start = calendar.startOfDay(for: today)
         let span = window ?? (from: start, to: calendar.date(byAdding: .day, value: 6, to: start)!)
         return kept.map { kept in
-            guard kept.fact.type == .text else { return kept }
+            guard kept.fact.type == .text, window != nil || kept.fact.relation != .noneOf else { return kept }
             let days = kept.fact.value.components(separatedBy: " | ").map { names.firstIndex(of: folded($0)) }
             guard !days.isEmpty, days.allSatisfy({ $0 != nil }) else { return kept }
             let wanted = Set(days.compactMap { $0 })
@@ -506,25 +529,33 @@ public enum Grounding {
         return [day] + Set(dayParts).filter { !$0.isEmpty }.map { near + " " + $0 }
     }
 
-    /// A date: written as itself, by what a day beside today is called (`named(dayAhead:)`),
-    /// by its weekday within the past week or the next fortnight (a day already gone is the past
-    /// week's: "Monday's sailing was cancelled", P4), or by its day of the month with its month's
-    /// name or as an ordinal.
+    /// A date: as the text says that day itself (`dated`), or by its weekday within the past week or
+    /// the next fortnight (a day already gone is the past week's: "Monday's sailing was cancelled", P4).
     static func day(_ components: DateComponents, in text: String, today: Date, calendar: Calendar) -> Bool {
-        guard let date = calendar.date(from: components), let day = components.day, let month = components.month else { return false }
-        let ahead = calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: date)).day ?? -1
-        if has(String(format: "%04d-%02d-%02d", components.year ?? 0, month, day), in: text) { return true }
-        let english = Locale(identifier: "en_US")
-        if named(dayAhead: ahead).contains(where: { has($0, in: text) }) { return true }
+        guard let date = calendar.date(from: components) else { return false }
+        if dated(components, in: text, today: today, calendar: calendar) { return true }
         let format = DateFormatter()
         format.calendar = calendar
-        format.locale = english
+        format.locale = Locale(identifier: "en_US")
         let weekday = calendar.component(.weekday, from: date) - 1
-        if (-6...13).contains(ahead), [format.weekdaySymbols[weekday], format.shortWeekdaySymbols[weekday]].contains(where: { has(folded($0), in: text) }) {
-            return true
-        }
-        let ordinal = NumberFormatter()
-        ordinal.locale = english
+        return (-6...13).contains(ahead(date, of: today, calendar: calendar))
+            && [format.weekdaySymbols[weekday], format.shortWeekdaySymbols[weekday]].contains { has(folded($0), in: text) }
+    }
+
+    /// Days from `today` to `date`.
+    static func ahead(_ date: Date, of today: Date, calendar: Calendar) -> Int {
+        calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: date)).day ?? -1
+    }
+
+    /// A date said as that one day: written as itself, by what a day beside today is called
+    /// (`named(dayAhead:)`), or by its day of the month with its month's name or as an ordinal.
+    static func dated(_ components: DateComponents, in text: String, today: Date, calendar: Calendar) -> Bool {
+        guard let date = calendar.date(from: components), let day = components.day, let month = components.month else { return false }
+        if has(String(format: "%04d-%02d-%02d", components.year ?? 0, month, day), in: text) { return true }
+        if named(dayAhead: ahead(date, of: today, calendar: calendar)).contains(where: { has($0, in: text) }) { return true }
+        let format = DateFormatter(), ordinal = NumberFormatter()
+        format.calendar = calendar
+        (format.locale, ordinal.locale) = (Locale(identifier: "en_US"), Locale(identifier: "en_US"))
         ordinal.numberStyle = .ordinal
         if let nth = ordinal.string(from: NSNumber(value: day)), has(folded(nth), in: text) { return true }
         return digits("\(day)", in: text) && [format.monthSymbols[month - 1], format.shortMonthSymbols[month - 1]].contains { has(folded($0), in: text) }

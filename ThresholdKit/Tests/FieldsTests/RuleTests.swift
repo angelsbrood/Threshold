@@ -228,6 +228,17 @@ struct RuleTests {
         #expect(DecidedFact.Relation.noneOf.symbol == "none of")
     }
 
+    @Test("A day of the week ruled out by its name is every such day, in the held time's own zone; the name says nothing of a value with no day")
+    func noneOfADay() {
+        // Friday the 18th, and the Friday after it.
+        for held in [Self.day(18), Self.day(25), Self.time("2026-12-18T10:00:00")] { #expect(Self.check(.noneOf, [.text("Friday")], held) == .fails) }
+        for held in [Self.day(17), Self.time("2026-12-19T10:00:00")] { #expect(Self.check(.noneOf, [.text("friday")], held) == .holds) }
+        #expect(Self.check(.noneOf, [.text("Monday"), .text("Friday")], Self.day(25)) == .fails && Self.check(.noneOf, [.text("Monday"), .text("Friday")], Self.day(24)) == .holds)
+        // Other words, a value with no day, and any other relation are read as before.
+        #expect(Self.check(.noneOf, [.text("Fridays")], Self.day(18)) == .textDiffers && Self.check(.noneOf, [.text("Friday")], .text("Friday club")) == .textDiffers)
+        #expect(Self.check(.equal, [.text("Friday")], Self.day(18)) == .textDiffers)
+    }
+
     @Test("A decided fact or held value that isn't well formed can't be checked")
     func malformed() {
         #expect(Rule.check(DecidedFact("x", .atMost, [.text("cheap")], source: .ask), against: .text("cheap")) == .incomparable)
