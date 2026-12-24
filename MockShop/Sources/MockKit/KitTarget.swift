@@ -142,10 +142,12 @@ extension KitSpec {
                 answered[question.id] = try answer(question, fact, on: calendar)
             case let source? where source.hasPrefix("answer:") && entry?.to != nil:
                 // A span: a day for each of its two questions, the ends it's expected to have.
-                guard [.equal, .any].contains(fact.relation), case .held(.window(let from, let to, _))? = fact.values.first, let days = calendar.days(from: from, to: to) else {
-                    throw refuse("\(fact.label) is expected as one window, equal, from the start of its first day to the start of its last")
+                let times = entry?.times ?? []
+                guard [.equal, .any].contains(fact.relation), case .held(.window(let from, let to, _))? = fact.values.first, times.count == 2,
+                      calendar.at(times[0], on: calendar.date(at: from)) == from, calendar.at(times[1], on: calendar.date(at: to)) == to else {
+                    throw refuse("\(fact.label) is expected as one window, equal, from \(times.first ?? "") on its first day to \(times.last ?? "") on its last")
                 }
-                for (source, day) in [(source, days.from), (entry?.to ?? "", days.to)] { answered[String(source.dropFirst("answer:".count))] = day.description }
+                for (source, day) in [(source, calendar.date(at: from)), (entry?.to ?? "", calendar.date(at: to))] { answered[String(source.dropFirst("answer:".count))] = day.description }
             case let source? where source.hasPrefix("answer:"):
                 guard let question = self.question(String(source.dropFirst("answer:".count))) else { throw refuse("no question answers \(fact.label)") }
                 answered[question.id] = try answer(question, fact, on: calendar)

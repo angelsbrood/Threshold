@@ -698,17 +698,22 @@ public struct KitFactSpec: Sendable, Equatable, Codable {
     public var held: Held?
     public var from: String?
     /// The answer a span ends at (milestone 9), `from` the one it starts at, both dates: held as one
-    /// window, from the start of the one day to the start of the other.
+    /// window, from the first of `times` on the one day to the second on the other.
     public var to: String?
+    /// A span's times of day, `["15:00", "10:00"]`: a room is had from three on the first day and left
+    /// by ten on the last. Every span says them, since one that ended at midnight wouldn't say whether
+    /// its last day is in it.
+    public var times: [String]?
     public var text: String?
     /// The answers it's held after (milestone 9); nil for one that always is.
     public var when: KitWhen?
 
     public init(_ label: String?, from: String? = nil, text: String? = nil, origin: Fact.Origin, group: Group? = nil, as held: Held? = nil, when: KitWhen? = nil,
-                to: String? = nil) {
+                to: String? = nil, times: [String]? = nil) {
         self.label = label
         self.from = from
         self.to = to
+        self.times = times
         self.text = text
         self.origin = origin
         self.group = group
@@ -717,7 +722,7 @@ public struct KitFactSpec: Sendable, Equatable, Codable {
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case label, origin, group, held = "as", from, to, text, when
+        case label, origin, group, held = "as", from, to, times, text, when
     }
 
     public init(from decoder: any Decoder) throws {
@@ -728,6 +733,7 @@ public struct KitFactSpec: Sendable, Equatable, Codable {
         held = try c.maybe("as")
         from = try c.maybe("from")
         to = try c.maybe("to")
+        times = try c.maybe("times")
         text = try c.maybe("text")
         when = try c.maybe("when")
     }

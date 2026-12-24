@@ -14,7 +14,7 @@ struct KitDatesTests {
             {"id": "leave", "label": "Leave", "style": "date", "days": {"first": 2, "last": 74}, "after": "arrive"},
             {"id": "guests", "label": "Guests", "style": "count"}]}
         """#
-    static let span = #"{"label": "Stay", "from": "answer:arrive", "to": "answer:leave", "origin": "entered"}, {"label": "Guests", "from": "answer:guests", "origin": "entered"}"#
+    static let span = #"{"label": "Stay", "from": "answer:arrive", "to": "answer:leave", "times": ["15:00", "10:00"], "origin": "entered"}, {"label": "Guests", "from": "answer:guests", "origin": "entered"}"#
 
     /// A guest house, today Wednesday 9 December 2026.
     static func house(_ asks: String = stay, holds: String = span) throws -> KitSpec {
@@ -30,9 +30,9 @@ struct KitDatesTests {
 
     static func day(_ text: String) -> CalendarDay { CalendarDay(text)! }
 
-    /// From the start of one day to the start of another, as the site's record holds a stay.
+    /// From three on one day to ten on another, as the site's record holds a stay.
     static func window(_ from: String, _ to: String) -> Fact.Value {
-        .window(from: KitSpecs.calendar.start(of: day(from)), to: KitSpecs.calendar.start(of: day(to)), zone: "GMT")
+        .window(from: KitSpecs.calendar.at("15:00", on: day(from)), to: KitSpecs.calendar.at("10:00", on: day(to)), zone: "GMT")
     }
 
     static func staying(_ from: String = "2026-12-18", _ to: String = "2026-12-21") -> [KitExpected] {
@@ -53,8 +53,7 @@ struct KitDatesTests {
         let form = try #require(result.exchanges.firstIndex { $0.method == "GET" && $0.path == "/form/loft" }), review = try #require(result.exchanges.firstIndex { $0.path == "/review" })
         #expect(result.bodies[form].contains(#"type="date" min="2026-12-10" max="2027-02-07" required>"#))
         #expect(result.bodies[form].contains(#"type="date" min="2026-12-11" max="2027-02-21" required>"#))
-        #expect(result.bodies[review].contains("Friday 18 December to Monday 21 December"))
-        #expect(!result.bodies[review].contains("00:00"))
+        #expect(result.bodies[review].contains("Friday 18 December, 15:00 to Monday 21 December, 10:00"))
         #expect(try JSONDecoder().decode(KitSpec.self, from: JSONEncoder().encode(house)) == house)
     }
 
@@ -82,6 +81,9 @@ struct KitDatesTests {
             let open = try await KitQuestionPagesTests.walked(house, expected(arrive))
             #expect(open.confirmed?.facts.value("Arrive") == .date(Self.day(first)), "\(arrive)")
         }
+        // A stay is expected at the times the site gives it: its days alone don't say when it ends.
+        let bare = KitExpected("Stay", .window(from: KitSpecs.calendar.start(of: Self.day("2026-12-18")), to: KitSpecs.calendar.start(of: Self.day("2026-12-21")), zone: "GMT"))
+        #expect(Self.refusal([Self.staying()[0], bare, KitExpected("Guests", .count(2))], on: try Self.house())?.contains("from 15:00 on its first day to 10:00 on its last") == true)
         #expect(Self.refusal(expected(KitExpected("Arrive", .date(Self.day("2027-06-01")))), on: house)?.contains("takes no day") == true)
     }
 
@@ -165,6 +167,10 @@ struct KitDatesTests {
             (Self.stay.replacingOccurrences(of: #""first": 1, "last": 60"#, with: #""weekdays": [0]"#), Self.span, "arrive's days"),
             (Self.stay.replacingOccurrences(of: #""style": "count""#, with: #""style": "count", "days": {"first": 1}"#), Self.span, "guests has days"),
             (Self.stay, Self.span.replacingOccurrences(of: #""to": "answer:leave""#, with: #""to": "answer:guests""#), "Stay runs from"),
+            (Self.stay, Self.span.replacingOccurrences(of: #""times": ["15:00", "10:00"], "#, with: ""), "Stay needs its two times"),
+            (Self.stay, Self.span.replacingOccurrences(of: #""10:00""#, with: #""00:00""#), "Stay needs its two times"),
+            (Self.stay, Self.span.replacingOccurrences(of: #", "10:00""#, with: ""), "Stay needs its two times"),
+            (Self.stay, Self.span.replacingOccurrences(of: #""to": "answer:leave", "#, with: ""), "times are a span's"),
             (Self.stay, Self.span.replacingOccurrences(of: #""from": "answer:arrive", "to": "answer:leave""#, with: #""from": "answer:leave", "to": "answer:arrive""#), "Stay runs from"),
         ]
         for (asks, holds, says) in wrong {

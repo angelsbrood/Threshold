@@ -64,11 +64,9 @@ extension KitCalendar {
         calendar.component(.weekday, from: start(of: day))
     }
 
-    /// The days a window runs between, when it's one of days (a stay's): both its ends are where a
-    /// day starts, and not the same one.
-    func days(from: Date, to: Date) -> (from: CalendarDay, to: CalendarDay)? {
-        guard from < to, [from, to].allSatisfy({ calendar.startOfDay(for: $0) == $0 }) else { return nil }
-        return (date(at: from), date(at: to))
+    /// `time` on `day`.
+    func at(_ time: String, on day: CalendarDay) -> Date {
+        start(Time(dayOffset: offset(day), time: time))
     }
 }
 
@@ -114,7 +112,11 @@ extension KitSpec {
             if ends.contains(where: { $0?.style != .date }) || ends[1]?.after != ends[0]?.id {
                 found.append("the record's \(entry.label ?? "span") runs from one date's answer to another's that comes after it")
             }
+            if entry.times?.count != 2 || entry.times?.contains(where: { Kit.minutes($0) == nil }) == true || entry.times?.last == "00:00" {
+                found.append("the record's \(entry.label ?? "span") needs its two times of day, such as [\"15:00\", \"10:00\"], the second not midnight")
+            }
         }
+        if commitment.contains(where: { $0.to == nil && $0.times != nil }) { found.append("times are a span's: they go with `from` and `to`") }
         return found
     }
 }

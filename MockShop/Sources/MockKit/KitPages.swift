@@ -482,8 +482,15 @@ enum KitPages {
     /// The commitment as its page shows it: each fact the site's record holds, under its label.
     static func summary(_ facts: [Fact], _ frame: Frame) -> String {
         "<dl class=\"summary\" id=\"commitment-summary\">" + facts.map { fact in
-            "<dt>\(escape(fact.label))</dt><dd>\(escape(shown(fact.value, calendar: frame.state.calendar, currency: frame.spec.currency)))</dd>"
+            "<dt>\(escape(fact.label))</dt><dd>\(escape(span(fact, frame) ?? shown(fact.value, calendar: frame.state.calendar, currency: frame.spec.currency)))</dd>"
         }.joined() + "</dl>"
+    }
+
+    /// A span's both ends, each its day and its time (milestone 9); nil for any other fact. A booking's
+    /// time is said by its start alone (`shown`).
+    private static func span(_ fact: Fact, _ frame: Frame) -> String? {
+        guard case .window(let from, let to, _) = fact.value, frame.spec.commitment.contains(where: { $0.to != nil && $0.label == fact.label }) else { return nil }
+        return "\(frame.state.calendar.named(from)) to \(frame.state.calendar.named(to))"
     }
 
     /// A value as the site's pages state it: an amount with its symbol, a time on its day in the
@@ -492,9 +499,7 @@ enum KitPages {
         switch value {
         case .money(let amount): money(amount.minorUnits, amount.currency)
         case .time(let at, _): calendar.named(at)
-        case .window(let from, let to, _):
-            // A booking's time is said by its start; a span of days by both its days.
-            calendar.days(from: from, to: to).map { "\(calendar.named($0.from)) to \(calendar.named($0.to))" } ?? calendar.named(from)
+        case .window(let from, _, _): calendar.named(from)
         case .date(let day): calendar.named(day)
         default: value.words ?? value.shown
         }

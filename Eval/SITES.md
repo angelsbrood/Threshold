@@ -183,17 +183,19 @@ A question with the style `"date"` is answered in a date box, and the record hol
 
 A day the site doesn't take, or one that isn't later than the one it comes `after`, brings the page back with a line that says so, holding what was typed. Nothing goes on until it's right.
 
-In `commitment`, take each day by its own question, `answers` or `answer:arrive`, or both as one span, with `from` and `to`:
+In `commitment`, take each day by its own question, `answers` or `answer:arrive`, or both as one span, with `from`, `to` and the times of day it runs between:
 
 ```json
-{"label": "Stay", "from": "answer:arrive", "to": "answer:leave", "origin": "entered"}
+{"label": "Stay", "from": "answer:arrive", "to": "answer:leave", "times": ["15:00", "10:00"], "origin": "entered"}
 ```
 
-A span is held as a `window`, from the start of its first day to the start of its last, and the pages say both days: "Friday 18 December to Monday 21 December". A task expects it by both, `equal`, in UTC, and the site's walk chooses the two days from it:
+A span is held as a `window`, from the first of `times` on its first day to the second on its last, and the pages say both: "Friday 18 December, 15:00 to Monday 21 December, 10:00". Every span gives its `times`, and the second isn't midnight, which wouldn't say whether the last day is in it. A task expects both ends, `equal`, in UTC, and the site's walk chooses the two days from them:
 
 ```json
-{"label": "Stay", "relation": "equal", "values": [{"window": {"from": "2026-12-18T00:00:00Z", "to": "2026-12-21T00:00:00Z", "zone": "UTC"}}]}
+{"label": "Stay", "relation": "equal", "values": [{"window": {"from": "2026-12-18T15:00:00Z", "to": "2026-12-21T10:00:00Z", "zone": "UTC"}}]}
 ```
+
+**For now, hold each day by itself.** A run reads a booked window by its start alone, so it stops at the commitment of a site that holds a span, and `scenarios check --walk` says so.
 
 For an ask that leaves the days open, hold each day by itself: `within`, `atLeast` or `oneOf` then says which would do, and a span takes only `equal` or `any`. How many nights it comes to isn't something the record works out.
 
@@ -278,6 +280,7 @@ Two keys are kept for files written before this format and aren't for new sites:
 | `label` | the fact's name, as the site's record and the person's phone show it |
 | `from` | where its value comes from (below) |
 | `to` | optional, with a `from` that's a date's answer: the date's answer a span ends at (under "A day, and a stay") |
+| `times` | with a `to`: the two times of day a span runs between, `["15:00", "10:00"]` |
 | `text` | instead of `from`: words with sources in braces, such as `"{item.name}, {item.address}"` |
 | `origin` | who gave the value: `"site"` (the site states it), `"chosen"` (picked on the way), `"entered"` (given on the form: every question's answer, one picked from its choices too). An entry the site writes from its own record has origin `"site"`, such as a service's length (`{"label": "Length", "from": "service.minutes", "origin": "site"}`) or a line's price (`{"label": "Price each", "from": "line.price", "origin": "site", "group": "line"}`): no decided fact need pair with it. Code reads only the origin, so an entry the site writes marked `"chosen"` fails closed |
 | `as` | optional, for words: hold them as a `"party"`, `"reference"` or `"option"` rather than text. The first party is who the commitment is with: a run is checked against it. A source that already has a type, such as an item's fact written as a party, keeps it: `as` is refused there. |
@@ -564,7 +567,7 @@ threshold-dev local eval scenarios --scenarios <folder> --households <household>
 - a value of the wrong type for its relation, such as `atMost` on text, or `noneOf` on a text or a party;
 - a question with a `unit` that isn't a `quantity`, or a `quantity` with none;
 - a question with a `least` that isn't a `count` or a `quantity`, or one below 0;
-- `days` or `after` on a question that isn't a `date`, an `after` that isn't a date asked before it, or a span that isn't from one date to another that comes `after` it;
+- `days` or `after` on a question that isn't a `date`, an `after` that isn't a date asked before it, a span that isn't from one date to another that comes `after` it, or one without its two `times`;
 - an ask that expects a day the site doesn't take.
 
 `--walk` then takes each task through the site as a person would: the pages in order, choosing and typing what `expects` says, up to the commitment page. The record there must hold the expected facts. It's then held to the rule a run stops by, so a file that passes here isn't stopped in a run for what it expects. A task with `stops` must stop where its variant says.
@@ -586,7 +589,7 @@ What some refusals mean:
 | `the ask has 28 words: asks stay short` | An ask has at most 22 words. |
 | `<label> is a whole number …, from 1` | The ask answers a count or a quantity with less than its question takes. Where 0 is an answer, the question needs `"least": 0`. |
 | `<label> takes no day that's …`, `the site won't take it: …` | No day the question's `days` allow is one the ask expects, or the second day isn't later than the first. Count `days` from the file's `today`. |
-| `<label> is expected as one window …` | A span is expected by one `window` with `equal` (or `any`), each end at 00:00 UTC. |
+| `<label> is expected as one window …` | A span is expected by one `window` with `equal` (or `any`), its ends at the span's own `times`, in UTC. |
 | `the entry leaves <question> unanswered` | Expect an answer to that question, or `any`. |
 | `the profiles it wants, each once, or none said` | `profiles` is a list of labels, none twice and never empty. Leave the key out for the default. |
 | `<household> has no profile it wants by that label` | Spell the label as the household's file does, capitals too. |

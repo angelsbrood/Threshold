@@ -71,8 +71,8 @@ struct KitRecordFacts {
         }
         guard let label = entry.label, let value = value(source, chosen, line: line, held: entry.held) else { return [] }
         if let to = entry.to {
-            guard case .date(let first) = value, case .date(let last)? = self.value(to, chosen, line: line, held: nil) else { return [] }
-            return [(label, .window(from: calendar.start(of: first), to: calendar.start(of: last), zone: zone))]
+            guard case .date(let first) = value, case .date(let last)? = self.value(to, chosen, line: line, held: nil), let times = entry.times, times.count == 2 else { return [] }
+            return [(label, .window(from: calendar.at(times[0], on: first), to: calendar.at(times[1], on: last), zone: zone))]
         }
         return [(label, value)]
     }
