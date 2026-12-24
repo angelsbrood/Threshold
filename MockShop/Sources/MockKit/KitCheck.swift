@@ -49,6 +49,7 @@ extension KitSpec {
         check(KitBasket.Word.allCases.allSatisfy { $0 == .total || !basket[$0].isEmpty }, "one of the basket's words is empty; only its total may be, which leaves the amounts out")
         check(basket.showsAmounts || !commitment.contains { ["line.price", "lines.total"].contains($0.from ?? "") }, "the record holds an amount the basket leaves out")
         found += questionProblems
+        found += links?.problems ?? []
         check(!has(.message) || !(message ?? "").isEmpty, "an entry of words needs its box's label")
         // The way in: no page has a link to a part its listing doesn't lead to.
         check(!has(.message) || listing.style == .threads, "an entry of words starts from a listing of threads")

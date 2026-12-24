@@ -47,10 +47,13 @@ public struct KitSpec: Sendable, Codable, Equatable {
     public var formNames: [String: String]?
     /// How its times are spelled in paths and element ids.
     public var timeIDs: KitTimeIDs?
+    /// The menu and the footer every page has (milestone 9); nil for neither.
+    public var links: KitLinks?
 
     public init(host: String, name: String, tagline: String, description: String, party: String? = nil, currency: String = "USD", items: [KitItem],
                 pages: [KitPage], commitment: [KitFactSpec], fields: [String], variants: [KitVariant] = [], clock: KitClock? = nil,
-                account: KitAccount? = nil, paths: [String: String]? = nil, formNames: [String: String]? = nil, timeIDs: KitTimeIDs? = nil) {
+                account: KitAccount? = nil, paths: [String: String]? = nil, formNames: [String: String]? = nil, timeIDs: KitTimeIDs? = nil,
+                links: KitLinks? = nil) {
         self.host = host
         self.name = name
         self.tagline = tagline
@@ -67,10 +70,11 @@ public struct KitSpec: Sendable, Codable, Equatable {
         self.paths = paths
         self.formNames = formNames
         self.timeIDs = timeIDs
+        self.links = links
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case host, name, tagline, description, party, currency, items, pages, commitment, fields, variants, clock, account, paths, formNames, timeIDs
+        case host, name, tagline, description, party, currency, items, pages, commitment, fields, variants, clock, account, paths, formNames, timeIDs, links
     }
 
     public init(from decoder: any Decoder) throws {
@@ -92,6 +96,7 @@ public struct KitSpec: Sendable, Codable, Equatable {
         paths = try c.maybe("paths")
         formNames = try c.maybe("formNames")
         timeIDs = try c.maybe("timeIDs")
+        links = try c.maybe("links")
     }
 
     public func item(_ id: String) -> KitItem? {
@@ -1297,6 +1302,9 @@ public enum KitPath: String, Sendable, Codable, CaseIterable {
     /// A page of questions after the first choice (milestone 9), by its number: `/step/2`.
     case step
 
+    /// A page the menu or the footer leads to (milestone 9), by its label: `/page/contact-us`.
+    case page
+
     /// The kit's own path. `{item}`, `{service}` and `{time}` are filled in by the page.
     public var standard: String {
         switch self {
@@ -1322,6 +1330,7 @@ public enum KitPath: String, Sendable, Codable, CaseIterable {
         case .schedule: "/schedule"
         case .reason: "/schedule/{service}"
         case .step: "/step"
+        case .page: "/page"
         }
     }
 }

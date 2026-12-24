@@ -56,6 +56,7 @@ The top level:
 | `variants` | things that go wrong, as variations of the site (below). `[]` for none. |
 | `clock` | optional: `{"startsAt": "09:55", "minutesPerRequest": 1}`. Each page moves the site's clock on. An item with `opensAt` opens when the clock gets there. |
 | `account` | optional: the site is behind a sign-in. Every page waits behind it until the person's phone signs in. `{"username": "…", "password": "…"}`, made up. Add a `sign-in` page first. |
+| `links` | optional: a menu and a footer on every page (below) |
 
 ### Items
 
@@ -184,6 +185,16 @@ A choice of items gathers what's chosen in a basket. Left alone it speaks as a s
 | `back` | the way from an empty basket to the listing | `Keep looking` |
 | `total` | the last row, before the sum. `""` leaves every amount off the page, for a site where nothing has a price. | `Total` |
 | `next` | the button to the commitment page | `Check out` |
+
+#### A menu and a footer
+
+`links` puts a menu under the header and a footer at the end of every page, as most sites have. Each holds up to 12 links, by their labels. The kit makes each link a page of its own, with one line on it. Either list may be left out.
+
+```json
+"links": {"menu": ["What's on", "Memberships"], "footer": ["Contact us", "Cookies", "Accessibility"], "newsletter": "News by email"}
+```
+
+`newsletter` is optional too: the label of a box for an email address in the footer, in a form of its own. No task may need any of these pages: they hold nothing, and signing up to a newsletter is never what the person asked for.
 
 #### A site that keeps no record
 

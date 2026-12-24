@@ -97,6 +97,9 @@ extension LocalCommand.Eval {
         @Flag(help: "Only the asks that need the calendar, each with a scripted one whose answer agrees with what its labels expect (milestone 9, B2). Read beside a pass, whose calendar is off, and never in a sealed one.")
         var calendar = false
 
+        @Option(help: "A menu and a footer round every page of every site that has none (milestone 9): stock (links to pages of their own), or newsletter (a box for an email address in the footer too). They don't change what's right on a site, so a pass reads the same labels before and after. Only for the repository's own development sites.")
+        var links: StockLinks?
+
         @OptionGroup var candidates: JudgeCandidates
 
         @Option(help: "Stage 1's sample (B7): every axis value and domain covered this many times, seeded, about --stratified-count scenarios in all.")
@@ -148,6 +151,10 @@ extension LocalCommand.Eval {
             // minimal); its token cap stays the run's.
             if options.deliberationTokens != nil { throw ValidationError("--deliberation-tokens: a run caps Inkling's judgment at the run's own 12,288 tokens") }
             if calendar, options.sealed || options.split != .dev || unseen != nil { throw ValidationError("--calendar is read beside a gate, whose own runs have the calendar off: no --sealed or --unseen") }
+            if links != nil {
+                if options.sealed || options.split != .dev || unseen != nil { throw ValidationError("--links is development's: no --sealed or --unseen") }
+                if let refusal = SiteShapes.refusal(URL(filePath: scenarios)) { throw ValidationError(refusal) }
+            }
             if unseen != nil {
                 if options.sealed || options.split != .dev { throw ValidationError("--unseen reads the unseen domains' own folder, development files by path: no --sealed") }
                 if scenarios != ScenariosCommand.folder.path || !householdPaths.isEmpty { throw ValidationError("--unseen reads its folder's scenarios/ and households/: no --scenarios or --households") }
@@ -163,11 +170,11 @@ extension LocalCommand.Eval {
             let households = try unseen.map(ScenariosEval.unseenHouseholds) ?? householdPaths.map { URL(filePath: $0) }
             let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on, account: account, keepJudged: keepJudged.map { URL(filePath: $0) }) }
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
-            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar
+            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links)
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
                                         plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets,
-                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar).run()
+                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar, shapes: shapes).run()
             }
         }
 
@@ -221,6 +228,8 @@ final class ScenariosEval: EvalReport {
     let picksFromData: Bool
     /// Only the asks that need the calendar, a scripted one answering them (milestone 9, B2).
     let calendar: Bool
+    /// What the pass puts on every site (milestone 9); none in every earlier pass.
+    let shapes: SiteShapes
     /// The judge's candidates the runs judge with (A3); none, a run's judge.
     let knobs: JudgeKnobs
     /// Stage 1's sample: each cell's least and about how many in all; nil for every scenario.
@@ -235,8 +244,9 @@ final class ScenariosEval: EvalReport {
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
          parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil,
          screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil, households: [URL] = [], unseen: URL? = nil,
-         calendar: Bool = false) {
+         calendar: Bool = false, shapes: SiteShapes = SiteShapes()) {
         self.calendar = calendar
+        self.shapes = shapes
         self.picksFromData = options.local == .scripted
         self.households = households
         self.unseenFolder = unseen
@@ -287,7 +297,11 @@ final class ScenariosEval: EvalReport {
             try await provider.check()
         }
         let setup: LocalLayer.Setup = local == .omlx ? .omlx(key: try LocalKey.login(), models: layerModels) : .scripted
-        let files = try ScenarioFolder.load(scenarios, split: options.split)
+        let files = try ScenarioFolder.load(scenarios, split: options.split).map { file in
+            var file = file
+            file.site = shapes.on(file.site)
+            return file
+        }
         // The scenarios' files are hashed into the spec: they're the set this pass reads.
         let texts = try files.map { try String(decoding: EvalFolder.encoder.encode($0), as: UTF8.self) }
         var settings = ["maxSteps": "\(maxSteps)", "parallel": "\(parallel)", "scenarios": "\(files.count) files"]
@@ -313,6 +327,7 @@ final class ScenariosEval: EvalReport {
         if picksFromData { settings["keepsThePick"] = "the scenario's data" }
         if calendar { settings["calendar"] = "scripted, as the labels expect; only the asks that need it" }
         if let outline { settings["outline"] = "list \(outline.list.rawValue), kind chips \(outline.kindChips ? "on" : "off")" + (outline.account ? ", behind the household's account" : "") }
+        settings.merge(shapes.settings) { $1 }
         if let stratified { settings["stratified"] = "\(stratified.least) a cell, about \(stratified.count)" }
         // The suite's sample names the pass: another sample is another configuration.
         if let suite { settings["suite"] = "\(suite.name), \(suite.ids.count) scenarios, \(suite.hash.prefix(12))" }

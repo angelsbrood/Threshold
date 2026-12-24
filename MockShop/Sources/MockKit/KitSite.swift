@@ -568,6 +568,21 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             return html(KitPages.search(query, state.frame(context.session)))
         }
     }
+    // The menu's and the footer's own pages: no step of anything, so nothing chosen changes.
+    if let links = spec.links {
+        router.get(RouterPath(state.path(.page) + "/:page")) { _, context in
+            state.tick()
+            guard let label = context.parameters.get("page").flatMap(links.label) else { throw HTTPError(.notFound) }
+            return html(KitPages.page(of: label, state.frame(context.session)))
+        }
+        if links.newsletter != nil {
+            router.post(route(.page)) { request, context in
+                let form = try await Form.read(request)
+                guard form["email"]?.contains("@") == true else { throw HTTPError(.badRequest) }
+                return html(KitPages.signedUp(state.frame(context.session)))
+            }
+        }
+    }
     // A lookup (a listing of what references hold): an item's pages wait for its reference.
     let lookup = spec.listing.style == .lookup
     @Sendable func looked(_ item: KitItem, _ context: EndpointContext) -> Bool {
