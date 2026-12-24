@@ -173,6 +173,18 @@ struct GroundingTests {
         }
     }
 
+    @Test("A limit a minute inside a time the words say is found by that time, on its own side of it")
+    func besideATime() {
+        for (value, relation, ask) in [("09:59", WrittenFact.Relation.atMost, "finishing before 10."), ("09:59", .atMost, "before ten in the morning"), ("10:01", .atLeast, "any time after 10"),
+                                       ("10:29", .atMost, "back before 10:30"), ("11:59", .atMost, "before noon"), ("12:01", .atLeast, "after noon")] {
+            #expect(Self.kept(Self.fact(.clock, value, relation), ask: ask) != nil, "\(value) in \(ask)")
+        }
+        for (value, relation, ask) in [("09:59", WrittenFact.Relation.equal, "before 10"), ("09:59", .atLeast, "before 10"), ("10:01", .atMost, "after 10"), ("09:58", .atMost, "before 10"),
+                                       ("09:59", .atMost, "before 10:30"), ("23:59", .atMost, "before 10"), ("00:00", .atLeast, "after 10"), ("10:01", .equal, "after 10"), ("23:59", .atMost, "before 12")] {
+            #expect(Self.kept(Self.fact(.clock, value, relation), ask: ask) == nil, "\(value) in \(ask)")
+        }
+    }
+
     @Test("An amount beside another currency's sign isn't found; beside its own, or none, it is")
     func signs() {
         for (value, ask) in [("50.00 GBP", "no more than £50"), ("50.00 USD", "no more than 50"), ("50.00 CAD", "under $50"), ("50.00 EUR", "50 € at most"), ("1350.00 GBP", "£1,350"),

@@ -332,7 +332,7 @@ public enum Grounding {
         let values = [.oneOf, .noneOf].contains(fact.relation) ? fact.value.components(separatedBy: " | ") : [fact.value]
         return values.allSatisfy { value in
             (found(fact.type, value, in: text, label: label, today: today, calendar: calendar) && !otherYear(fact, value, in: text, today: today, calendar: calendar))
-                || (fact.type == .clock && clock(value).map { partOfDay($0, fact.relation, in: folded(text)) } == true)
+                || (fact.type == .clock && clock(value).map { partOfDay($0, fact.relation, in: folded(text)) || besideATime($0, fact.relation, in: folded(text)) } == true)
         }
     }
 
@@ -350,6 +350,14 @@ public enum Grounding {
         return day != (start.timeIntervalSince(last) < next.timeIntervalSince(start) ? last : next) && day != next
     }
 
+    /// A clock-time limit a minute inside a time the words say, found by that time: "before 10" as at most
+    /// 09:59, "before noon" as at most 11:59, "after 10" as at least 10:01.
+    static func besideATime(_ clock: (hour: Int, minute: Int), _ relation: WrittenFact.Relation, in text: String) -> Bool {
+        guard relation == .atMost || relation == .atLeast else { return false }
+        let minute = clock.hour * 60 + clock.minute + (relation == .atMost ? 1 : -1)
+        return (0..<24 * 60).contains(minute) && time((minute / 60, minute % 60), in: text)
+    }
+
     /// A clock-time limit at the edge of a part of the day, found by that part's name in the
     /// formatter's own words (P4): the last word of its day period ("in the morning"). The limit
     /// keeps the part at its edge and the next one on, since the formatter's noon is an hour of its
@@ -362,8 +370,6 @@ public enum Grounding {
         func part(_ minute: Int) -> String? { parts.indices.contains(minute) ? parts[minute] : nil }
         guard let at = part(limit) else { return false }
         guard let beyond = part(limit - inward), beyond != at else { return false }
-        // "Before noon": the time just past the limit, by its name.
-        if inward < 0, let name = called(limit + 1), has(name, in: text) { return true }
         // The next part on from the edge, inward.
         var minute = limit, next: String?
         while let here = part(minute), next == nil {
