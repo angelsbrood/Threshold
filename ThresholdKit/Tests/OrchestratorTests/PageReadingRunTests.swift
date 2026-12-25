@@ -168,6 +168,27 @@ struct PageReadingRunTests {
         let picks = Reader(Self.asked, requests: 0), picked = try await FreeTimeRunTests.run(busy: [], older: true, facts: facts(picks)).ran
         #expect(picks.pages.count == 2 && picks.pages.allSatisfy { page in page.lines.filter { $0.origin == .picked }.map(\.label) == ["When"] && !page.notes.contains { $0.hasPrefix("[calendar]") } }, "\(picks.pages.map(\.lines))\n\(picked.report)")
         #expect(pages.allSatisfy { page in !page.lines.contains { $0.origin == .picked } })
+        // The person picked it, so the sheet doesn't say it was chosen for them.
+        #expect(picked.report.contains(Self.look) && !Self.marksTheTime(picked.report), "\(picked.report)")
+    }
+
+    static let look = "PASS every day and time on the last page that nobody gave is marked on the sheet"
+    /// Whether the run says its sheet marks the time as nobody's.
+    static func marksTheTime(_ report: String) -> Bool {
+        report.split(separator: "; ").contains { $0.hasPrefix("chosen with nothing deciding it, marked on the sheet: ") && $0.contains("\"When\"") }
+    }
+
+    @Test("Orchestrator: the one time a site has open is the person's own when their calendar gave it, so nothing marks it as chosen for them")
+    func orchestratorLeavesTheCalendarsTime() async throws {
+        var scenario = try FreeTimeRunTests.scenario()
+        let calendar = scenario.file.calendar, day = try #require(Calendar(identifier: .gregorian).dateComponents(in: calendar.timeZone, from: calendar.day(2)).weekday)
+        for place in scenario.file.site.items.indices where scenario.file.site.items[place].hours != nil {
+            scenario.file.site.items[place].hours = KitHours(days: [day], opens: "12:00", closes: "12:01", span: 7, takenOneIn: 0)
+        }
+        let facts = FactsLayer(decided: ScriptedDecidedWriter(), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), pages: Reader(Self.asked, requests: 0))
+        let (ran, asked, _) = try await FreeTimeRunTests.run(scenario, busy: [], facts: facts)
+        #expect(asked.first?.starts.count == 1 && ran.report.contains("PASS the time is the one the person's calendar gave, whole"), "\(ran.report)")
+        #expect(ran.report.contains(Self.look) && !Self.marksTheTime(ran.report) && ran.unexpected.isEmpty, "\(ran.report)")
     }
 }
 
