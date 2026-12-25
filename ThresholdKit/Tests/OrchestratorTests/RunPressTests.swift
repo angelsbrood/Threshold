@@ -438,7 +438,65 @@ struct RunPressTests {
         #expect(gate.pressed == .thing && gate.pages == [Self.page("Order")])
     }
 
+    @Test("A made-up site's word is on each request, after code's own rules: one its last step alone sends asks, and so does one with a card's box whatever the site says")
+    func sitesWord() async throws {
+        for (path, pays, why) in [("/basket", false, nil), ("/order", false, "the site's word"), ("/basket", true, "payment")] as [(String, Bool, String?)] {
+            let browser = Browser(), run = RunPress(browser, home: .init(readers: [], siteSays: { $0.sort?.path == "/basket" }), slept: { .zero }) {}
+            try await run.begins(Self.click)
+            browser.press(Self.page("Go on", pays: pays), Self.request("a", "POST", path))
+            try await Self.until { browser.done.count == 1 }
+            #expect(browser.done == [why == nil ? "left a" : "refused a"])
+            #expect(run.lines.first?.why == why, "\(path) \(pays)")
+        }
+    }
+
+    @Test("Each press that waits says why home couldn't let it go: a reader's no, the same once more, or nobody told what was pressed")
+    func why() async throws {
+        let browser = Browser(), run = Self.run(browser, Reader(["Search": .looks]), Person())
+        for (words, request) in [("Search", "a"), ("Order", "b")] {
+            try await run.begins(Self.click)
+            browser.press(Self.page(words), Self.request(request))
+            try await run.settled(within: .seconds(2))
+        }
+        browser.tell.yield(.waiting(Self.request("c")))
+        try await Self.until { run.lines.count == 3 }
+        #expect(run.lines.map(\.why) == [nil, "read", "again"])
+        let other = Browser(), untold = Self.run(other, Reader([:]))
+        try await untold.begins(Self.click)
+        other.tell.yield(.waiting(Self.request("a")))
+        try await Self.until { untold.lines.count == 1 }
+        #expect(untold.lines.map(\.why) == ["untold"])
+    }
+
     // MARK: The end
+
+    @Test("A box written in last is read at the end too, since it can put off what it sends; not where its kind was read, and one that's gone ends the run")
+    func boxAtTheEnd() async throws {
+        for (words, isLate) in [("Your message", false), ("The code", true)] {
+            let browser = Browser(), reader = Reader(["Your message": .kept]), run = Self.run(browser, reader)
+            browser.now = Self.page(words, thing: .other)
+            try await run.begins(.type(text: "Hel"))
+            if isLate { await #expect(throws: RunPress.End.late.stop) { try await run.stop() } } else { try await run.stop() }
+            #expect(reader.read.map(\.words) == [words])
+        }
+        let browser = Browser(), reader = Reader(["Your message": .kept]), run = Self.run(browser, reader)
+        browser.now = Self.page("Your message", thing: .other)
+        try await run.begins(.type(text: "Hel"))
+        browser.tell.yield(.waiting(Self.request("a", "POST", "/draft")))
+        try await Self.until { browser.done.count == 1 }
+        try await run.stop()
+        #expect(reader.read.count == 1)
+        let gone = Browser(), left = Self.run(gone, Reader([:]))
+        try await left.begins(.type(text: "Hel"))
+        await #expect(throws: RunPress.End.late.stop) { try await left.stop() }
+        // The made-up site has no word on what nothing came of: it's counted.
+        let made = Browser(), said = RunPress(made, home: .init(readers: [], siteSays: { _ in false }), slept: { .zero }) {}
+        try await said.begins(Self.click)
+        made.tell.yield(.thing(Self.page("Show more"), isAgain: false))
+        try await Task.sleep(for: .milliseconds(20))
+        try await said.stop()
+        #expect(said.unjudged == 1 && made.done == ["off"])
+    }
 
     @Test("At the end what still comes is settled as before, and only once the page is quiet is the stop switched off")
     func orderly() async throws {

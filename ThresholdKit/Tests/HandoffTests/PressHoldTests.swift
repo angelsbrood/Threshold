@@ -246,6 +246,8 @@ struct PressHoldTests {
         #expect(event("Page.frameNavigated", ["frame": ["id": "2", "parentId": "1"]]) == nil)
         #expect(event("Network.webSocketCreated", [:]) == .line)
         #expect(event("Network.webTransportCreated", [:]) == .line)
+        #expect(event("Target.targetCreated", ["targetInfo": ["type": "service_worker"]], nil) == .line)
+        #expect(event("Target.targetCreated", ["targetInfo": ["type": "page"]], nil) == nil)
         #expect(event("Network.requestWillBeSent", [:]) == nil)
         // A page that isn't told whole is no page, and one that doesn't say how long it is counts as cut, as paying and as opening an account.
         #expect(PressScript.event(#"{"what":"thing","page":{"origin":"o","lines":[{"odd":1}],"thing":"button"}}"#) == nil)

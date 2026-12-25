@@ -123,6 +123,10 @@ final class RunHold: Screen {
         var person: (@MainActor (FormBox) async throws -> Int?)?
         /// Keeps the page from the agent, once something it wasn't told is in it. Nil: nothing like that is entered.
         var handsBack: (@MainActor () async throws -> Void)?
+        /// What ties the site to this errand; nil where nothing does.
+        var tie: SiteTie?
+        /// The errand already asked for its first detail.
+        var hasAsked = false
     }
 
     /// One held form, as a run's log keeps it: counts and the kinds of its boxes, never a word or a value.
@@ -134,10 +138,13 @@ final class RunHold: Screen {
             /// What let in what was entered, or what the answer that stayed rests on.
             var by: String?
         }
+        static let detail = "detail"
         var form: Int
         var boxes: [Box]
         /// Whether it went without a look, and why.
         var passed: String?
+        /// Why it would have asked for a Face ID, once anything asks.
+        var asks: [FormAsks] = []
         var went: Bool
         var seconds: Double
     }
@@ -164,6 +171,10 @@ final class RunHold: Screen {
     /// What the hand entered, and by which way: a form that stayed holds it still when it's sent again.
     private var entered: [Question: (value: BoxValue, by: String)] = [:]
     private var isStopped = false
+    /// The first form that asked for a detail of the person's, and what every page had shown by then. At home alone, never written.
+    private(set) var firstDetail: (form: Int, seen: String)?
+    private var shown: [String] = []
+    private(set) var hasAsked: Bool
 
     init(_ screen: any Screen, page: any FormHold, presses: RunPress? = nil, origin: String, home: Home, log: URL? = nil, patience: Duration = .milliseconds(300)) {
         self.screen = screen
@@ -173,6 +184,7 @@ final class RunHold: Screen {
         self.home = home
         self.log = log
         self.patience = patience
+        hasAsked = home.hasAsked
     }
 
     var width: Int { screen.width }
@@ -227,13 +239,30 @@ final class RunHold: Screen {
         let ours = entered.isEmpty || passed != nil ? [] : try await handed(form)
         // What the press set off before its form was sent is another matter.
         try await presses?.settled()
-        let at = Date(), went = try await page.letGo()
+        shown.append(form.page + "\n" + form.shown)
+        if firstDetail == nil, form.boxes.contains(where: { $0.isShown && isDetail($0, on: form.page) }) { firstDetail = (lines.count + 1, (shown + (presses?.seen ?? [])).joined(separator: "\n")) }
+        let settled = presses?.lines.count ?? 0, at = Date(), went = try await page.letGo()
         if went { try await presses?.settled(within: patience) }
         for var one in ours where went { one.at = at; entries.append(one) }
-        let boxes = form.boxes.map { Line.Box(kind: isDetail($0, on: form.page) ? "detail" : $0.asks?.kind.rawValue ?? "other", required: $0.asks?.isRequired ?? false, act: Self.name(acts[$0.place]), by: by[$0.place]) }
-        lines.append(Line(form: lines.count + 1, boxes: passed == nil ? boxes : [], passed: passed, went: went, seconds: started.duration(to: .now) / .seconds(1)))
+        let boxes = form.boxes.map { Line.Box(kind: isDetail($0, on: form.page) ? Line.detail : $0.asks?.kind.rawValue ?? "other", required: $0.asks?.isRequired ?? false, act: Self.name(acts[$0.place]), by: by[$0.place]) }
+        let isFinal = presses?.lines.dropFirst(settled).contains { $0.why != nil } ?? false
+        lines.append(Line(form: lines.count + 1, boxes: passed == nil ? boxes : [], passed: passed, asks: passed == nil ? asks(boxes, isFinal: isFinal) : [], went: went, seconds: started.duration(to: .now) / .seconds(1)))
         try write()
         return went
+    }
+
+    /// Why a form with `boxes` would ask.
+    private func asks(_ boxes: [Line.Box], isFinal: Bool) -> [FormAsks] {
+        var why: [FormAsks] = isFinal ? [.cantBeUndone] : []
+        // Needed whether the box was empty or a made-up one came out of it.
+        if home.tie == nil, !hasAsked, boxes.contains(where: { $0.kind == Line.detail && $0.required && $0.act != HoldAct.Why.hidden.rawValue }) {
+            why.append(.newSite)
+            hasAsked = true
+        }
+        let waits = boxes.compactMap(\.by)
+        if waits.contains(HoldAct.Grounds.askFirst.rawValue) { why.append(.askFirst) }
+        if waits.contains(HoldAct.Grounds.note.rawValue) { why.append(.otherNote) }
+        return why
     }
 
     /// Does what each box takes. Whether anything changed.
@@ -265,6 +294,7 @@ final class RunHold: Screen {
                 by[box.place] = pick?.by.rawValue
                 if let pick, pick.by != .told, let asks = box.asks { entered[Question(asks, on: form.page)] = (value, pick.by.rawValue) }
             case .putBack:
+                if let pick, pick.by.waits { by[box.place] = pick.by.rawValue }
                 try await page.putBack(box)
                 changed = true
             }
@@ -369,6 +399,9 @@ final class RunHold: Screen {
         let kinds = Dictionary(grouping: boxes, by: { $0.act + ($0.by.map { ", by " + $0 } ?? "") }).map { "\($0.value.count) \($0.key)" }.sorted().joined(separator: "; ")
         run.note("     forms held: \(lines.count), \(looked.count) looked at with \(boxes.count) box\(boxes.count == 1 ? "" : "es")" + (kinds.isEmpty ? "" : ": " + kinds)
                  + (unread > 0 ? "; \(unread) went as the agent left \(unread == 1 ? "it" : "them"), the picker having failed" : ""))
+        let asking = looked.filter { !$0.asks.isEmpty }, whys = Dictionary(grouping: asking.flatMap(\.asks), by: { $0 }).map { "\($0.value.count) as \($0.key.rawValue)" }.sorted().joined(separator: ", ")
+        run.note("     the site is " + (home.tie.map { "tied to the errand, \($0.rawValue)" } ?? "tied to the errand by nothing") + "; \(asking.count) of the \(looked.count) forms would ask for a Face ID" + (whys.isEmpty ? "" : ": " + whys)
+                 + (home.tie != nil && asking.contains { $0.asks == [.otherNote] } ? "; \(asking.count { $0.asks == [.otherNote] }) for another note alone" : ""))
         presses?.report(run)
         run.check(page.unheld == 0, "every form the agent's page sent was held first" + (page.unheld == 0 ? "" : ": \(page.unheld) weren't"))
     }
@@ -398,6 +431,7 @@ final class HeldForms {
     func screen(told: String) async throws -> any Screen {
         _ = try await room.liftLockdown(timeout: .seconds(10))
         home.told = told
+        home.hasAsked = holds.last?.hasAsked ?? false
         let page = try await room.openFormHold(), room = room
         do {
             let presses: RunPress? = if let home = presses {
@@ -430,14 +464,30 @@ final class HeldForms {
     /// The pipe alone, however the run ends.
     func close() { for hold in holds { hold.close() } }
 
-    /// Each hold's once: the first pass's at its end, and the way back's at its own.
-    func report(_ run: RoomCheck) {
+    /// Each hold's once: the first pass's at its end, and the way back's at its own. `last`: what the last page commits to.
+    func report(_ run: RoomCheck, last: Commitment? = nil) {
         for hold in holds[reported...] { hold.report(run) }
         reported = holds.count
+        let line = errand(last)
+        run.note(line.words)
+        try? JSONEncoder().encode(line).write(to: log.deletingLastPathComponent().appending(path: "held-errand.json"))
+    }
+
+    /// The errand over every pass, its forms counted on.
+    private func errand(_ last: Commitment?) -> ErrandLine {
+        var before = 0, first: (form: Int, seen: String)?, final: Int?, shown = ""
+        for hold in holds {
+            if first == nil, let its = hold.firstDetail { first = (before + its.form, shown + its.seen) }
+            if final == nil, let its = hold.lines.first(where: { $0.asks.contains(.cantBeUndone) }) { final = before + its.form }
+            before += hold.lines.count
+            shown += hold.everythingShown + "\n"
+        }
+        return ErrandLine(forms: before, firstDetail: first?.form, final: final, last: last, asked: home.asked.ask, seen: first?.seen, today: home.asked.today, calendar: home.asked.calendar)
     }
 }
 
 extension RunHold {
+    var everythingShown: String { (shown + (presses?.seen ?? [])).joined(separator: "\n") }
     func asksSomething() async -> Bool { (try? await page.asksSomething()) ?? false }
     func stop() async throws {
         guard !isStopped else { return }

@@ -149,6 +149,9 @@ final class RunPress {
     struct Home {
         /// Who reads whether it can be taken back: each has to say so.
         var readers: [any PressReader]
+        /// A made-up site's own word on a request, in the readers' place while there are none: whether its pages send it before
+        /// their last step. Code's rules come first all the same.
+        var siteSays: (@MainActor (WaitingRequest) -> Bool)?
         /// The person's yes to something that can't be, shown the page it was pressed on. `isAgain`: it was sent once already.
         /// Nil: there's nobody to ask.
         var asks: (@MainActor (_ press: FormPress, _ isAgain: Bool) async throws -> Bool)?
@@ -159,8 +162,10 @@ final class RunPress {
         var press: Int
         var what: String
         var waited: Int
-        /// Whether home's own reading let it go, or the person, or nobody.
+        /// Whether home's own reading let it go, or the site's word, or the person, or nobody.
         var by: String
+        /// Why home couldn't say it can be taken back; nil where it could.
+        var why: String?
         /// Whether the page had given up by then, and it was pressed once more.
         var gaveUp = 0
         var seconds: Double
@@ -204,6 +209,10 @@ final class RunPress {
     private(set) var lines: [Line] = []
     /// Requests that went with nothing asked, and lines the page opened that can't be held.
     private(set) var passed = 0, openLines = 0
+    /// Presses that had set nothing off by the end, with the site's word in the readers' place.
+    private(set) var unjudged = 0
+    /// The words of every page something was pressed on. At home alone, and never written.
+    private(set) var seen: [String] = []
 
     init(_ page: any PressHold, home: Home, log: URL? = nil, slept: @escaping @MainActor () -> Duration = RunPress.slept, shut: @escaping () -> Void) {
         self.page = page
@@ -260,6 +269,9 @@ final class RunPress {
         case .waiting(let request): take(request)
         case .line: openLines += 1
         case .opened where !waiting.isEmpty || deciding != nil: hasOpened = true
+        case .link(let page), .thing(let page, _):
+            seen.append(FormPress(page).text)
+            gate.heard(event)
         default: gate.heard(event)
         }
     }
@@ -319,12 +331,12 @@ final class RunPress {
             let asked = waiting, turn = gate.turn, isBox = gate.pressed == .box, isAgain = gate.ruling == .approved
             let own = isBox ? (try? await page.page(box: true)).flatMap { $0 } : nil, pages = gate.asked + [own].compactMap { $0 }
             let isKnown = isBox ? own != nil : !gate.pages.isEmpty
-            let goes = !isAgain && isKnown ? await canBeTakenBack(pages, asked) : false
+            let why = isAgain ? "again" : isKnown ? await whyNot(pages, asked) : "untold", goes = why == nil
             guard end == nil else { break }
             guard slept() - before < Self.sleep else { finish(.slept); break }
             // Something else was pressed, or the page had changed by the click: that's read as well.
             guard gate.turn == turn, isBox || gate.asked.last == pages.last else { continue }
-            var line = Line(press: presses, what: gate.pressed.map { "\($0)" } ?? "nothing", waited: asked.count, by: "home", seconds: 0)
+            var line = Line(press: presses, what: gate.pressed.map { "\($0)" } ?? "nothing", waited: asked.count, by: home.siteSays == nil ? "home" : "the site's word", why: why, seconds: 0)
             if goes {
                 gate.canBeTakenBack(asked)
                 let (went, all) = await send(isBox ? asked : waiting)
@@ -347,16 +359,23 @@ final class RunPress {
         for request in new { take(request) }
     }
 
-    private func canBeTakenBack(_ pages: [PressedPage], _ asked: [WaitingRequest]) async -> Bool {
+    /// Why home can't say that what was pressed on `pages`, and set off `asked`, can be taken back; nil where it can.
+    private func whyNot(_ pages: [PressedPage], _ asked: [WaitingRequest]) async -> String? {
         for page in pages {
-            guard !page.isCut else { return false }
+            guard !page.isCut else { return PressRules.Reason.tooLong.rawValue }
             var known: PressRules.Known = []
             if page.pays { known.insert(.pays) }
             if page.opensAccount { known.insert(.opensAccount) }
             if asked.contains(where: { $0.opensAPage && !$0.isPlainRead && $0.origin != page.origin }) { known.insert(.goesElsewhere) }
-            guard await Self.read(FormPress(page), known, home.readers) else { return false }
+            let press = FormPress(page)
+            if let reason = PressRules.asks(press, known) { return reason.rawValue }
+            guard home.siteSays == nil else { continue }
+            guard await Self.read(press, known, home.readers) else { return "read" }
         }
-        return true
+        guard let siteSays = home.siteSays else { return nil }
+        // The site has a word on what's sent alone. What set nothing off by the end only a reader can judge, so it's counted.
+        if asked.isEmpty { unjudged += pages.count }
+        return asked.allSatisfy(siteSays) ? nil : "the site's word"
     }
 
     /// The press has happened, so the page to compare with is the one it was made on. Where that had changed by the click,
@@ -421,8 +440,13 @@ final class RunPress {
         try await settled()
         // On a page with a line of its own, nobody can say that nothing went.
         if openLines > 0 { finish(.line) } else if gate.pressed == .unknown { finish(.late) } else {
-            let untold = gate.untold
-            if !untold.isEmpty { if await canBeTakenBack(untold, []) { gate.canBeTakenBack([]) } else { finish(.late) } }
+            var untold = gate.untold
+            // A box can put off what it sends as a button can.
+            if gate.pressed == .box, gate.read.isEmpty {
+                guard let own = (try? await page.page(box: true)) ?? nil else { finish(.late); throw End.late.stop }
+                untold.append(own)
+            }
+            if !untold.isEmpty { if await whyNot(untold, []) == nil { gate.canBeTakenBack([]) } else { finish(.late) } }
         }
         try await settled()
         isStopped = true
@@ -449,7 +473,9 @@ final class RunPress {
     /// The report's lines: counts alone.
     func report(_ run: RoomCheck) {
         let by = Dictionary(grouping: lines, by: \.by).map { "\($0.value.count) by \($0.key)" }.sorted().joined(separator: ", ")
+        let whys = Dictionary(grouping: lines.compactMap(\.why), by: { $0 }).map { "\($0.value.count) \($0.key)" }.sorted().joined(separator: ", ")
         run.note("     presses held: \(lines.count) of \(presses) set something off that waited" + (by.isEmpty ? "" : "; let go: \(by)")
+                 + (whys.isEmpty ? "" : "; why it wasn't home's to let go: \(whys)") + (unjudged > 0 ? "; \(unjudged) set nothing off by the end, which a site's word can't judge" : "")
                  + "; the page gave up \(lines.reduce(0) { $0 + $1.gaveUp }) times; \(passed) requests went with nothing asked" + (end.map { "; it ended: \($0.rawValue)" } ?? ""))
         run.check(openLines == 0, "every request the agent's page sent could be held" + (openLines == 0 ? "" : ": it opened \(openLines) line\(openLines == 1 ? "" : "s") that can't be"))
     }

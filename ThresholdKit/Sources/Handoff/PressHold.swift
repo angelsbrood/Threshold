@@ -96,7 +96,8 @@ public enum PressEvent: Sendable, Equatable {
     case waiting(WaitingRequest)
     /// Another page stands in the tab.
     case opened
-    /// The page opened a line to its site that no request goes by, so nothing sent on it can be held.
+    /// The page opened a line to its site that no request goes by, or a worker of its own that outlives it: nobody has shown that
+    /// what's sent there is held.
     case line
 }
 
@@ -329,6 +330,7 @@ final class DevToolsPressHold: PressHold {
         do {
             try await session.send("Runtime.addBinding", ["name": .string(PressScript.binding), "executionContextName": .string(FormHoldScript.world)], session: target)
             try await session.send("Network.enable", ["maxTotalBufferSize": 0, "maxResourceBufferSize": 0], session: target)
+            try await session.send("Target.setDiscoverTargets", ["discover": true, "filter": .array([["type": "service_worker"]])])
             // To the browser, not to one page: a page of its own that a press opens is stopped too. No kind is left out here, so
             // a kind nobody thought of waits.
             try await session.send("Fetch.enable", ["patterns": .array([["urlPattern": "*", "requestStage": "Request"]])])
@@ -359,6 +361,7 @@ final class DevToolsPressHold: PressHold {
         case "Runtime.bindingCalled" where event.session == target && event.params["name"]?.string == PressScript.binding: event.params["payload"]?.string.flatMap(PressScript.event)
         case "Page.frameNavigated" where event.session == target && event.params["frame"]?["parentId"] == nil: .opened
         case "Network.webSocketCreated", "Network.webTransportCreated": .line
+        case "Target.targetCreated" where event.params["targetInfo"]?["type"]?.string == "service_worker": .line
         default: nil
         }
     }

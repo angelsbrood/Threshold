@@ -164,6 +164,9 @@ public enum Orchestrator {
         public var holdsPresses = false
         /// Who reads whether it can: each has to say so. With none, a run that holds presses refuses to start.
         public var pressReaders: [any PressReader] = []
+        /// Without a reader, a made-up site's own word on what its pages send before their last step (m9-face-id.md): the count
+        /// says so. Runs that hold are kept to made-up sites (`RunHold.refusal`).
+        public var pressesBySitesWord = false
         /// The person's yes to what can't be taken back. Nothing but a test sets it until the phone's sheet is built, and
         /// without it such a press ends the run with nothing sent.
         var asksForPresses: (@MainActor @Sendable (_ press: FormPress, _ isAgain: Bool) async throws -> Bool)?
@@ -629,8 +632,8 @@ public enum Orchestrator {
         let siteStart = if case .buyer(let pick, _)? = options.part { pick.url } else { family.startURL }
         let sites = [family.host, URLComponents(string: siteStart)?.host ?? ""]
         if options.holdsForms, let why = RunHold.refusal(sites) { throw Refusal(description: why) }
-        if options.holdsPresses, !options.holdsForms || options.pressReaders.isEmpty {
-            throw Refusal(description: "holding what's pressed goes with holding forms, and needs a reader of whether it can be taken back")
+        if options.holdsPresses, !options.holdsForms || options.pressReaders.isEmpty != options.pressesBySitesWord {
+            throw Refusal(description: "holding what's pressed goes with holding forms, and needs either a reader of whether it can be taken back or the made-up site's own word, and not both")
         }
         // A site behind a sign-in (C5: the clinic's portal) is never run unoutlined: every page of it
         // holds private data. Where the site lists advisories (C6), its items are the person's to
@@ -1401,8 +1404,13 @@ public enum Orchestrator {
                         let entries = draw?.compartment.profiles.flatMap { profile in profile.fields.map { FormAsk.Entry($0.rawValue.replacing("-", with: " "), whose: profile.label) } } ?? []
                         let asked = FormAsk(site: family.site?.name ?? family.host, line: family.site?.tagline ?? "", ask: options.task, notes: notes, entries: entries,
                                             today: options.today ?? Date(), calendar: Grounding.calendar(in: .current))
-                        let made = HeldForms(room: room, origin: family.origin, home: RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), told: settings.brief, picker: boxes, handsBack: options.handsBack),
-                                             presses: options.holdsPresses ? RunPress.Home(readers: options.pressReaders, asks: options.asksForPresses) : nil,
+                        // Its log's rule has the forms its pages send before the last step.
+                        let sends = Set(endpoint.open.forms.keys)
+                        var siteSays: (@MainActor (WaitingRequest) -> Bool)?
+                        if options.pressesBySitesWord { siteSays = { request in request.isPlainRead || request.sort.map { sends.contains($0.path) } == true } }
+                        let tie = SiteTie.of(family.host, origin: family.origin, ask: options.task, saved: (draw?.compartment.signIns ?? []).map(\.origin))
+                        let made = HeldForms(room: room, origin: family.origin, home: RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), told: settings.brief, picker: boxes, handsBack: options.handsBack, tie: tie),
+                                             presses: options.holdsPresses ? RunPress.Home(readers: options.pressReaders, siteSays: siteSays, asks: options.asksForPresses) : nil,
                                              log: out.appending(path: "held-forms.jsonl"))
                         loopScreen = try await made.screen(told: settings.brief)
                         settings.instructions = TaskLoop.standardInstructions(width: loopScreen.width, height: loopScreen.height) + " " + RunHold.fromTheStart
@@ -1523,7 +1531,7 @@ public enum Orchestrator {
                     }
                     record.endState = .loop(outcome.endState)
                     try await heldForms?.stop()
-                    heldForms?.report(run)
+                    heldForms?.report(run, last: endpoint.signals.last?.commitment)
                     // The outline's log and notes, and the controls' picture of the room (C2).
                     if let outline {
                         await outline.takeControl(room)
@@ -1634,7 +1642,7 @@ public enum Orchestrator {
                             }
                             // Its page lets go in its turn, before anything of Threshold's own reads or presses there.
                             try await heldForms?.stop()
-                            heldForms?.report(run)
+                            heldForms?.report(run, last: endpoint.signals.last?.commitment)
                             record.wentBack = left ? .short : .refused(RunReturn.Refusal.notLeft.rawValue)
                             // One that was never asked anything is no agent of the run's, which stops as it did.
                             if left { agents.append(agent) }
