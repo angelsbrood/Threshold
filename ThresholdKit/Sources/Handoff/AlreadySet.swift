@@ -21,7 +21,8 @@ public struct AlreadySet: Sendable, Equatable {
         case detail
     }
 
-    /// The control, as `FormControl.id` has it; nil for a drawn one, which the form doesn't hold.
+    /// The control, as `FormControl.id` has it; nil for a drawn one, which the form doesn't hold, and
+    /// for a name the form would send that none of its controls has.
     public var control: String?
     public var type: String
     /// The site's words for it: a box's label, a radio group's heading.

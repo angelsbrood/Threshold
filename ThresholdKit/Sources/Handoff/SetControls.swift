@@ -8,8 +8,13 @@ enum SetControls {
     /// disabled control isn't sent. The words are the page's: a control's label, else what the page
     /// tells a screen reader, less those of any control inside it. A box for a detail of the person's,
     /// by its type or its token, says only that it holds one.
+    ///
+    /// Then what the form would send that none of them is, as the browser itself has it: a site's own
+    /// component, or an entry its script adds as the form is sent. By name alone, each a thing set
+    /// with no words. The browser is asked first, since asking lets the page's script act.
     static let ofForm = """
         function() {
+          const sent = [...new Set(new FormData(this).keys())];
           const words = text => (text ?? '').replace(/\\s+/g, ' ').trim();
           const own = node => {
             const copy = node.cloneNode(true);
@@ -25,7 +30,8 @@ enum SetControls {
             return group ? (legend ? own(legend) : '') || said(group) : '';
           };
           const isOn = (e, place, type, group, name) => group ? {place, type, state: 'chosen', label: heading(e), words: name} : {place, type, state: 'on', label: name};
-          const set = (\(DevToolsFormPage.controlsOfForm)).call(this).flatMap((e, place) => {
+          const controls = (\(DevToolsFormPage.controlsOfForm)).call(this);
+          const set = controls.flatMap((e, place) => {
             const type = e.type;
             if (e.matches(':disabled') || ['hidden', 'submit', 'button', 'reset', 'image', 'file'].includes(type)) return [];
             if (type === 'checkbox' || type === 'radio') return e.checked ? [isOn(e, place, type, type === 'radio', label(e))] : [];
@@ -38,10 +44,13 @@ enum SetControls {
             return [isDetail ? {place, type, state: 'detail', label: label(e)} : {place, type, state: 'holds', label: label(e), words: e.value.trim()}];
           });
           const drawn = [...this.querySelectorAll('[aria-checked=true]:not(input):not([aria-disabled=true])')].filter(e => !e.querySelector('input'));
+          // A box can send the direction of its words too, under a name of its own.
+          const known = [...controls, ...(\(FormMethod.buttonsOfForm)).call(this), ...drawn].flatMap(e => [e.getAttribute('name'), e.getAttribute('dirname')]);
+          const unread = sent.filter(name => name === '' || !known.includes(name));
           return set.concat(drawn.map(e => {
             const role = words(e.getAttribute('role'));
             return isOn(e, null, role, role === 'radio' || role === 'menuitemradio', said(e) || own(e));
-          }));
+          }), unread.map(() => ({place: null, type: '', state: 'on', label: ''})));
         }
         """
 

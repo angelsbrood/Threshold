@@ -77,6 +77,9 @@ private final class StandInChromium: @unchecked Sendable {
         class HTMLSelectElement extends HTMLElement {}
         class HTMLTextAreaElement extends HTMLElement {}
 
+        // No form here sends anything that isn't a control's.
+        class FormData { keys() { return []; } }
+
         const forms = [], controls = [], sent = [], held = [];
         const document = {forms, documentElement: {scrollWidth: 1280, scrollHeight: 800}, querySelectorAll: () => controls, getElementById: () => null};
         const window = {scrollX: 0, scrollY: 0};
@@ -245,6 +248,48 @@ struct DevToolsFormTests {
             AlreadySet(control: "c11", type: "text", label: "Code", state: .holds("SAVE10")), AlreadySet(control: "c13", type: "tel", label: "Work phone", state: .detail),
             AlreadySet(control: "c14", type: "text", label: "Name", state: .detail), AlreadySet(control: "c15", type: "checkbox", label: "", state: .on),
             AlreadySet(type: "switch", label: "Gift wrap, $4", state: .on), AlreadySet(type: "radio", label: "Seat", state: .chosen("Window, $8")),
+        ])
+    }
+
+    @Test("What a form would send that none of its controls is, as a real browser engine has it: a site's own component, an entry its script adds; by name alone, and none where every name is a control's", .timeLimit(.minutes(1)))
+    func whatNobodyRead() async throws {
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600)), loading = Loading()
+        view.navigationDelegate = loading
+        await withCheckedContinuation { waiting in
+            loading.waiting = waiting
+            view.loadHTMLString("""
+                <!doctype html><form><own-box name=towels>Add towel hire, $6 a month</own-box><input name=note></form>
+                <form><input name=note></form>
+                <form><input name=""></form>
+                <form><label><input type=checkbox name=insurance> Add insurance, $5</label></form>
+                <form><input type=hidden name=token value=k3><input name=note dirname=note.dir><input type=checkbox name=news><select name=size><option>M</option></select>
+                <own-box>In no name</own-box><own-box name=wrap role=checkbox aria-checked=true>Gift wrap, $4</own-box><button name=act value=yes>Book</button></form>
+                <script>
+                  customElements.define('own-box', class extends HTMLElement {
+                    static formAssociated = true;
+                    held = this.attachInternals();
+                    connectedCallback() { this.held.setFormValue('k3'); }
+                  });
+                  const adds = (form, name) => document.forms[form].addEventListener('formdata', e => e.formData.append(name, 'k3'));
+                  adds(1, 'cover');
+                  adds(2, '');
+                  adds(4, 'act');
+                  document.forms[3].addEventListener('formdata', () => { document.forms[3].insurance.checked = true; });
+                </script>
+                """, baseURL: URL(string: "http://shop.threshold.test/review"))
+        }
+        let script = "return JSON.stringify([...document.forms].map(form => (\(SetControls.ofForm)).call(form)));"
+        let text = try #require(try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) as? String)
+        #expect(!text.contains("k3") && !text.contains("towels") && !text.contains("cover"))
+        let forms = try #require(try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)).array)
+        let nobodyRead = AlreadySet(type: "", label: "", state: .on)
+        #expect(nobodyRead.line == nil)
+        #expect(try forms.map { try ($0.array ?? []).map { try SetControls.read($0, controls: []) } } == [
+            [nobodyRead], [nobodyRead], [nobodyRead],
+            // A box the page's script ticks as the form is sent is read as it's then.
+            [AlreadySet(type: "checkbox", label: "Add insurance, $5", state: .on)],
+            // Each name a control's own: hidden, off, a menu's, the button's, a box's direction, a drawn box's that says it's on.
+            [AlreadySet(type: "select-one", label: "", state: .chosen("M")), AlreadySet(type: "checkbox", label: "Gift wrap, $4", state: .on)],
         ])
     }
 
