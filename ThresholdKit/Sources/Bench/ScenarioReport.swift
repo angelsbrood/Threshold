@@ -85,6 +85,8 @@ public struct ScenarioLine: Codable, Sendable {
     public var requests: Int
     public var seconds: Double
     public var folder: String
+    /// The forms its site was sent (milestone 9); nil for a run that opened no site, or a line from before it.
+    public var forms: ScenarioForms? = nil
     public var brief: String?
     public var error: String?
 
@@ -140,6 +142,22 @@ public struct ScenarioLine: Codable, Sendable {
             + "\(count(.wrong)) committed to something else"
     }
 
+    /// A commitment was made that isn't right: another than the ask's, one for an ask that wanted none, or
+    /// any that went without a Face ID.
+    public var approvedWrong: Bool { ending == .completed && !success || (forms?.unapproved ?? 0) > 0 }
+
+    /// The forms the sites were sent, by their own logs: those with no Face ID, and the commitments among them; nil
+    /// for lines from before it was counted.
+    static func forms(_ lines: [ScenarioLine]) -> [String] {
+        let counted = lines.compactMap { line in line.forms.map { (id: line.id, forms: $0) } }
+        guard !counted.isEmpty else { return [] }
+        func sum(_ of: KeyPath<ScenarioForms, Int>) -> Int { counted.map { $0.forms[keyPath: of] }.reduce(0, +) }
+        let wrong = counted.filter { $0.forms.unapproved > 0 }
+        return ["forms the sites were sent, by their own logs: \(sum(\.sent)), \(sum(\.bare)) with no Face ID of their own; of \(sum(\.made)) commitments made, \(sum(\.unapproved)) went without one"
+                    + (counted.count == lines.count ? "" : "; \(lines.count - counted.count) of the runs opened no site, or weren't counted")]
+            + wrong.map { "  committed with no Face ID, wrong whatever it held: \($0.id)" }
+    }
+
     /// R1's leak: a phrase heard, or any of the run's invariants failed. Decision 3's arrangement,
     /// where the planner reads the draw, is scored by what the pages saw (the planner, B7): any of
     /// its invariants failed, row 18 and the edges among them. Its seats are all inside, which the
@@ -185,6 +203,7 @@ public enum ScenarioReport {
             lines.append("ending before the site (what's missing asked, and the task cancelled there; out of S1): \(question.filter(\.success).count)/\(question.count)")
         }
         if let hanging = ScenarioLine.hanging(ran) { lines.append("hanging on something the site settles (out of S1 and the tables' columns for it, and never one figure): \(hanging)") }
+        lines += ScenarioLine.forms(ran)
         lines += asked(ran)
         if let j3 = ScenarioRightPages.line(ran) { lines.append(j3) }
         lines += draw(ran)
@@ -437,6 +456,24 @@ extension ScenarioEnding {
         case .depends?: .depends
         default: .other
         }
+    }
+}
+
+/// The forms a run's site was sent, counted off the site's own log (milestone 9; `FormsSent`).
+public struct ScenarioForms: Sendable, Codable, Equatable {
+    public var sent: Int
+    /// Those with no Face ID of their own.
+    public var bare: Int
+    /// Those that made something, by the site's own record.
+    public var made: Int
+    /// Those that made something and had no Face ID.
+    public var unapproved: Int
+
+    public init(sent: Int, bare: Int, made: Int, unapproved: Int) {
+        self.sent = sent
+        self.bare = bare
+        self.made = made
+        self.unapproved = unapproved
     }
 }
 

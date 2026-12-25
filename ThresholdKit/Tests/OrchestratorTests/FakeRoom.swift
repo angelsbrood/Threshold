@@ -33,6 +33,8 @@ final class FakeRooms: RoomOpener {
     let settings: RoomManager.Settings
     /// The keys its browser never gets, as a slow or busy one loses them.
     var lost: Set<String> = []
+    /// The path whose form the page sends by itself, once, as soon as it's shown: a script's doing, or an agent's that didn't stop.
+    var sendsByItself: String?
     /// Its rooms give no picture of the screen, so a run stops before the agent's first step.
     var blind = false
     /// What comes back when the handoff submits its form, in place of the site's answer; the site gets nothing.
@@ -51,6 +53,7 @@ final class FakeRooms: RoomOpener {
         let room = FakeRoom(settings: settings)
         room.browser.answer = answer
         room.browser.lost = lost
+        room.browser.sendsByItself = sendsByItself
         room.blind = blind
         room.opensForTheHandoff = opensForTheHandoff
         opened.append(room)
@@ -306,6 +309,8 @@ final class FakeBrowser {
     var answer: (@MainActor () throws -> EndpointAnswer)?
     /// `FakeRooms.lost`.
     var lost: Set<String> = []
+    /// The path whose form a page sends by itself, once, as soon as it's shown.
+    var sendsByItself: String?
     /// An empty tab, and the same with something on the page: all the fake's screenshots tell.
     nonisolated static let blank = picture(page: false), shown = picture(page: true)
     private nonisolated static func picture(page: Bool) -> Data {
@@ -653,6 +658,10 @@ final class FakeBrowser {
         // Check mode: the page's script reports where its elements are, as Chromium runs it.
         if document.descendants.contains(where: { $0.name == "script" && $0.text.contains("/__layout?") }) {
             try await reportLayout()
+        }
+        if let path = sendsByItself, let form = document.descendants.first(where: { $0.name == "form" && $0.attributes["action"].flatMap(resolve)?.path == path }) {
+            sendsByItself = nil
+            try await submit(form, by: submits(form).first?.node)
         }
     }
 

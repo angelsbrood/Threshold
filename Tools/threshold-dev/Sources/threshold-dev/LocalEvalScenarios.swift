@@ -683,7 +683,9 @@ final class ScenariosEval: EvalReport {
             line.end = record.endState?.description ?? record.stop.map { "stopped: \($0)" } ?? (context.cancelled ? "cancelled at the question" : nil)
             line.score = ScenarioScore(scenario, household: household, ending: ending, commitmentMatched: record.commitmentMatched, party: record.party,
                                        answer: record.endState?.answer, questions: context.questions, draw: draw, brief: record.brief,
-                                       released: stub.approvals.last?.profile, startsAnyway: pass.startsAnyway)
+                                       released: stub.approvals.last?.profile, startsAnyway: pass.startsAnyway,
+                                       unapproved: record.forms?.unapproved.count ?? 0)
+            line.forms = record.forms.map { ScenarioForms(sent: $0.forms.count, bare: $0.bare.count, made: $0.made.count, unapproved: $0.unapproved.count) }
             line.questions = context.questions
             // A run stopped before its room has no card to keep the answer.
             if run.grants != nil, line.calendarNeed != nil { line.calendarAnswer = record.footprint?.grants?.first { $0.source == GrantSource.calendar.rawValue }?.outcome ?? "with no card to say what" }

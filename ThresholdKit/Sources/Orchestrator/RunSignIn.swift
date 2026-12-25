@@ -28,6 +28,8 @@ final class RunSignIn {
     let site: String
     /// The approvals, in order: each a release of the sign-in's fields alone, for row 8.
     private(set) var approvals: [Authorization] = []
+    /// Each, with when this Mac had it.
+    private(set) var approved: [(at: Date, commitment: Commitment?)] = []
     /// How many sign-ins were declined.
     private(set) var declined = 0
     /// The approval each page's values came from, by its place, in order.
@@ -115,6 +117,7 @@ final class RunSignIn {
             return nil
         }
         approvals.append(release.authorization)
+        approved.append((Date(), release.authorization.commitment))
         guard nameAlone else {
             defer { release.clear() }
             return try values(of: release, for: fields)

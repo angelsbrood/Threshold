@@ -1189,6 +1189,13 @@ public enum Orchestrator {
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
+                    // The forms that went, by the site's own log, and each Face ID's place among them (the planner, 2026-12-25).
+                    @MainActor func forms(_ approvals: [(at: Date, commitment: Commitment?)]) -> FormsSent {
+                        FormsSent(endpoint.requests, host: endpoint.host, confirmations: endpoint.confirmations, approvals: approvals)
+                    }
+                    let sent = forms((signIn?.approved ?? []) + (handoff?.approved ?? []))
+                    sent.report(run, endpoint: family.name, control: forms([]))
+                    record.forms = sent
                     // What each agent was told is every request's brief: the local layer's, or the
                     // task as typed with where the browser starts; the executor's, with the plan.
                     let seconds = Int(record.total.components.seconds)
@@ -1797,6 +1804,9 @@ public struct RunRecord {
     public var debug = false
     /// Whether the order at the checkout signal was the task's; nil when the task names none.
     public var orderMatched: Bool?
+    /// The forms its site was sent, and which had a Face ID of their own (milestone 9); nil for a run
+    /// that opened no room.
+    public var forms: FormsSent?
     /// Whether the commitment at the signal was the task's, for any family (milestone 6
     /// breadth, item 6); nil when the task names none.
     public var commitmentMatched: Bool?

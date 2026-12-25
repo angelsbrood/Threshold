@@ -104,6 +104,9 @@ struct RunHandoff {
     /// The record of each release the authorizer approved.
     var approvals: [Authorization] { witness.approvals }
 
+    /// Each, with when this Mac had it.
+    var approved: [(at: Date, commitment: Commitment?)] { zip(witness.approvedAt, witness.approvals).map { ($0, $1.commitment) } }
+
     /// The asks the authorizer sent the phone (item 6).
     var asked: [Authorization.Asked] { witness.asked }
 
@@ -541,6 +544,8 @@ final class Witness: Authorizer {
     private(set) weak var release: Release?
     /// The authorization of each release that passed through.
     private(set) var approvals: [Authorization] = []
+    /// When this Mac had each, which is before anything of it went anywhere.
+    private(set) var approvedAt: [Date] = []
     /// Called once each release is approved, before it's handed on (`--change-cart`).
     var afterApproval: (@MainActor () async -> Void)?
     /// Shown each release as it's approved, before it's handed on (milestone 8, C6: the screen
@@ -582,6 +587,7 @@ final class Witness: Authorizer {
         let release = try await authorizer.authorize(request)
         self.release = release
         approvals.append(release.authorization)
+        approvedAt.append(Date())
         fieldDigests = release.digests(fieldDigest)
         if let digest {
             for kind in release.authorization.content ?? [] {
