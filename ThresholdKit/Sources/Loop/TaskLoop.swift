@@ -140,6 +140,9 @@ public enum TaskLoop {
         public var said: [Saying] = []
         /// What it has tried and seen, where an agent going round ends it.
         public var rounds = Rounds()
+        /// Whose words and tries those are: the provider the loop asked. A loop that goes on with another
+        /// starts without them.
+        var agent: ObjectIdentifier? = nil
 
         /// The number of the last step taken, or 0 for none.
         public var lastStep: Int { timings.last?.step ?? 0 }
@@ -185,10 +188,12 @@ public enum TaskLoop {
         var history = previous?.history ?? []
         var timings = previous?.timings ?? []
         var sent = previous?.requests ?? 0
-        let said = previous?.said ?? []
-        var rounds = previous?.rounds ?? Rounds()
+        // What an agent said and tried goes back to that agent alone, whoever takes over from it.
+        let agent = ObjectIdentifier(provider as AnyObject), own = previous?.agent == agent ? previous : nil
+        let said = own?.said ?? []
+        var rounds = own?.rounds ?? Rounds()
         func outcome(_ endState: EndState, droppedReply: Bool = false) -> Outcome {
-            Outcome(endState: endState, requests: sent, history: history, timings: timings, droppedReply: droppedReply, note: settings.note, said: said, rounds: rounds)
+            Outcome(endState: endState, requests: sent, history: history, timings: timings, droppedReply: droppedReply, note: settings.note, said: said, rounds: rounds, agent: agent)
         }
 
         let first = (previous?.lastStep ?? 0) + 1

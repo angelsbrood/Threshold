@@ -105,6 +105,20 @@ extension RunJudgmentTests {
         #expect(made == 2 + judged)
     }
 
+    @Test("Only words read as an answer have the page read: not that it can't go on, a question, that it's done, or words that aren't clear")
+    func onlyAnAnswer() async throws {
+        for (words, reads) in [(AgentsWords.answer, 1), (.cannot, 0), (.question, 0), (.finished, 0), (nil, 0)] as [(AgentsWords?, Int)] {
+            let said = "It's the 1st.", out = try folder(), counts = Counts()
+            let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [:]), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), words: ScriptedWordsReader(words.map { [said: $0] } ?? [:]))
+            let judging = try RunJudgment(LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: Fixed(Self.judgment(.notYet)), wire: nil, facts: facts),
+                                          brief: Self.fixture, log: out.appending(path: "judgment.jsonl"), commits: false)
+            judging.answerCheck = Self.answerCheck(counts)
+            let ended = Self.outcome(.modelEnded(said), last: Self.png()), run = report(out)
+            #expect(await judging.atModelEnd(run, outcome: ended, frames: try frames(out), stepsLeft: 5, answers: RunHeard(judging, asked: "the brief").answers(run, ended)) == .goBack)
+            #expect(counts.read.withLock { $0 } == reads, "\(words?.rawValue ?? "not clear")")
+        }
+    }
+
     @Test("On a site that commits to something the agent's words settle nothing: the page isn't read")
     func givenWhereItCommits() async throws {
         let out = try folder(), judging = try makeJudgment(Fixed(Self.judgment(.notYet)), in: out)
@@ -130,6 +144,10 @@ struct RunHeardTests {
     func ownWords() {
         for reply in RunHeard.Reply.allCases { #expect(RunHeard.own.contains(reply.rawValue)) }
         for line in [Saying.intro, Rounds.line, RunJudgment.nothingMoved] { #expect(RunHeard.own.contains(line)) }
+        // "opened" is a word of the replies' alone.
+        let brief = RunBrief(brief: Brief(text: "Find a shirt.", dropped: ["opened", "Tomasz"]), mode: .scripted, writer: "w", took: .zero, task: "t", notes: 0, names: [], unshown: false, register: .general)
+        #expect(RunScreen(brief: brief, startURL: nil).leftOut == ["opened", "Tomasz"])
+        #expect(RunScreen(brief: brief, startURL: nil, hears: true).leftOut == ["Tomasz"])
     }
 
     /// The stand-in's run, whose agent ends its turn with `words` and is judged by `judge`.

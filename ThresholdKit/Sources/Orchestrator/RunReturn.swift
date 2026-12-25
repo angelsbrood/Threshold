@@ -241,10 +241,7 @@ struct SecondPass {
         again.maxSteps = first.lastStep + RunReturn.steps
         again.until = .now + RunReturn.time
         agent.requests.expect(brief: again.brief)
-        // What the first agent said, and what it tried, aren't this one's.
-        var taken = first
-        (taken.said, taken.rounds) = ([], Rounds())
-        let outcome = try await TaskLoop.run(again, screen: PageOnly(screen), provider: gate, checkout: watch, frames: frames, requests: agent.requests, continuing: taken)
+        let outcome = try await TaskLoop.run(again, screen: PageOnly(screen), provider: gate, checkout: watch, frames: frames, requests: agent.requests, continuing: first)
         report(outcome, after: first)
         return (outcome, watch)
     }

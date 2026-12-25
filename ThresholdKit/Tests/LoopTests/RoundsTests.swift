@@ -27,6 +27,11 @@ struct RoundsTests {
         private(set) var received: [StepRequest] = []
         var whileAnswering: (Int) -> Void = { _ in }
         init(_ script: [StepReply]) { self.script = script }
+        /// The same agent, asked again from here on.
+        func then(_ script: [StepReply]) -> Says {
+            (self.script, received) = (script, [])
+            return self
+        }
         func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
             received.append(request)
             try log.record(provider: name, request: request, body: Data())
@@ -80,36 +85,49 @@ struct RoundsTests {
         let first = Says([1, 2, 3, 4, 5, 6, 7, 8].map(Self.click) + [.endTurn("It can't be done.")]), turns = Shows { $0 % 2 == 0 ? "a" : "b" }
         let ended = try await run(first, turns)
         #expect(ended.endState == .modelEnded("It can't be done.") && ended.history.count == 8)
-        let second = Says((11...30).map(Self.click)), outcome = try await run(second, turns, after: replied(ended))
+        let second = first.then((11...30).map(Self.click)), outcome = try await run(second, turns, after: replied(ended))
         #expect(outcome.endState == .wentRound && outcome.history.count == 13 && second.received.count == 5)
         #expect(second.received.allSatisfy { $0.brief == "the brief" && $0.historyText.contains(#"Step 9: you ended your turn and said "It can't be done." → Go on."#) })
         // The fourth action after the reply shows something new, so five more go by before it ends.
-        let third = Says((11...30).map(Self.click)), new = Shows { $0 == 12 ? "c" : $0 % 2 == 0 ? "a" : "b" }
-        let start = try await run(Says([1, 2, 3, 4, 5, 6, 7, 8].map(Self.click) + [.endTurn("It can't be done.")]), new)
-        #expect(try await run(third, new, after: replied(start)).endState == .wentRound && third.received.count == 9)
+        let third = Says([1, 2, 3, 4, 5, 6, 7, 8].map(Self.click) + [.endTurn("It can't be done.")]), new = Shows { $0 == 12 ? "c" : $0 % 2 == 0 ? "a" : "b" }
+        let start = try await run(third, new)
+        #expect(try await run(third.then((11...30).map(Self.click)), new, after: replied(start)).endState == .wentRound && third.received.count == 9)
     }
 
     @Test("A second reply starts the count again, and what it said and tried stays with the run; off, it's never ended")
     func again() async throws {
-        let turns = Shows { $0 % 2 == 0 ? "a" : "b" }
-        var outcome = try await run(Says([1, 2].map(Self.click) + [.endTurn("No.")]), turns)
-        outcome = try await run(Says([3, 4, 5, 6].map(Self.click) + [.endTurn("No.")]), turns, after: replied(outcome))
+        let turns = Shows { $0 % 2 == 0 ? "a" : "b" }, says = Says([1, 2].map(Self.click) + [.endTurn("No.")])
+        var outcome = try await run(says, turns)
+        outcome = try await run(says.then([3, 4, 5, 6].map(Self.click) + [.endTurn("No.")]), turns, after: replied(outcome))
         #expect(outcome.endState == .modelEnded("No.") && outcome.said.count == 1)
-        let last = Says([7, 8, 9, 10].map(Self.click) + [.endTurn("No.")])
+        let last = says.then([7, 8, 9, 10].map(Self.click) + [.endTurn("No.")])
         outcome = try await run(last, turns, after: replied(outcome))
         #expect(outcome.endState == .modelEnded("No.") && outcome.said.count == 2 && last.received.last?.said.count == 2)
-        let off = Says((11...30).map(Self.click)), before = try await run(off, turns, on: false, after: replied(outcome))
+        let off = says.then((11...30).map(Self.click)), before = try await run(off, turns, on: false, after: replied(outcome))
         #expect(before.endState == .stepLimit)
     }
 
-    @Test("The signal comes first: an action that brings it ends the loop at the signal, however often it was tried")
+    @Test("An agent that takes over from another gets its steps, and none of what it said or tried")
+    func anotherAgent() async throws {
+        let first = Says([1, 1].map(Self.click) + [.endTurn("It can't be done.")]), still = Shows { _ in "still" }
+        let handed = replied(try await run(first, still)), second = Says([1, 1].map(Self.click))
+        let outcome = try await run(second, still, after: handed)
+        #expect(outcome.endState == .modelEnded("out of script") && outcome.said.isEmpty && !outcome.history.contains { $0.outcome != "done" })
+        #expect(second.received.allSatisfy { $0.said.isEmpty && $0.history.count >= 2 && !$0.historyText.contains("can't") })
+        // The same agent, handed the same, is told both.
+        #expect(try await run(first.then([1, 1].map(Self.click)), still, after: handed).endState == .wentRound)
+        #expect(first.received.allSatisfy { $0.said.count == 1 } && first.received.last?.historyText.contains(Rounds.line) == true)
+    }
+
+    @Test("The signal comes first: the action that would end it for showing nothing new brings the page it asked for, and that's how it ends")
     func signalFirst() async throws {
-        let checkout = CheckoutWatch(), says = Says((1...9).map(Self.click)), screen = Shows { acted in "still" }
-        var previous = try await run(Says([.endTurn("No.")]), screen)
-        previous = replied(previous)
-        says.whileAnswering = { step in if step == 6 { Task { @MainActor in checkout.fire() } } }
-        screen.picture = { acted in if acted == 5 { checkout.fire() }; return "still" }
-        let outcome = try await run(says, screen, checkout: checkout, after: previous)
-        #expect(outcome.endState == .readyForAuthorization)
+        for brings in [true, false] {
+            let checkout = CheckoutWatch(), says = Says([.endTurn("No.")]), screen = Shows { _ in "still" }
+            let previous = replied(try await run(says, screen))
+            // The fifth action since the reply: the signal is there by the time its picture is.
+            screen.picture = { acted in if brings, acted == 5 { checkout.fire() }; return "still" }
+            let outcome = try await run(says.then((1...9).map(Self.click)), screen, checkout: checkout, after: previous)
+            #expect(outcome.endState == (brings ? .readyForAuthorization : .wentRound) && screen.acted == 5)
+        }
     }
 }
