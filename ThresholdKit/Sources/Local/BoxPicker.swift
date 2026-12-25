@@ -112,7 +112,8 @@ public enum BoxPicks {
         case .words: return .text(words)
         case .list: return pick.answer.flatMap { box.answers.indices.contains($0) ? .answer($0) : nil }
         case .tick: return pick.answer == 0 ? .tick : nil
-        case .number: return number(words, today: today, calendar: calendar).map { .text(Grounding.shown($0)) }
+        // Digits alone go in as they stand: a card's "0412" isn't 412.
+        case .number: return words.allSatisfy(isDigit) ? .text(words) : number(words, today: today, calendar: calendar).map { .text(Grounding.shown($0)) }
         case .day: return day(words, today: today, calendar: calendar).map { .text($0) }
         case .time: return time(words, today: today, calendar: calendar).map { .text($0) }
         }
@@ -132,12 +133,14 @@ public enum BoxPicks {
         case (.list, .answer(let place)): return box.answers.indices.contains(place) && stands(box.answers[place], in: text)
         case (.tick, _): return stands(box.question, in: text)
         case (.words, .text(let words)): return stands(words, in: text)
-        case (.number, .text(let number)): (type, held) = (.number, number)
+        case (.number, .text(let digits)):
+            if withoutCodes(digits) != digits { return stands(digits, in: text) }
+            (type, held) = (.number, digits)
         case (.day, .text(let day)): (type, held) = (.date, day)
         case (.time, .text(let time)): (type, held) = (.clock, time)
         default: return false
         }
-        return Grounding.grounded(WrittenFact(label: box.question, relation: .equal, type: type, value: held), in: text, label: box.question, today: today, calendar: calendar)
+        return Grounding.grounded(WrittenFact(label: box.question, relation: .equal, type: type, value: held), in: type == .number ? withoutCodes(text) : text, label: box.question, today: today, calendar: calendar)
     }
 
     /// Whether every answer of a list is a day to come or a time of day: the site's own to choose from.
@@ -167,8 +170,16 @@ public enum BoxPicks {
         return String(source[words[first].lowerBound..<words[first + sought.count - 1].upperBound])
     }
 
+    /// The text less what's written with a nought before it: "0412" is a card's or a room's, and no four hundred and twelve.
+    private static func withoutCodes(_ text: String) -> String {
+        text.replacingOccurrences(of: #"(?<![\w.:,/-])0\d+(?![\w:/-]|[.,]\d)"#, with: " ", options: .regularExpression)
+    }
+
+    private static func isDigit(_ character: Character) -> Bool { character.isASCII && character.isNumber }
+
     /// The one number the words say, whatever it's of: "340 pages", "three hours".
     private static func number(_ words: String, today: Date, calendar: Calendar) -> Decimal? {
+        guard withoutCodes(words) == words else { return nil }
         let said = Said(words, today: today, calendar: calendar)
         guard !said.numbers.contains(where: { $0.isVague || $0.isEither || $0.isRun || $0.isDayOrTime || $0.isCode }), !said.amounts.contains(where: \.isEither),
               !said.measures.contains(where: { $0.isEither || !$0.isCounted }), said.packs.isEmpty else { return nil }

@@ -8,7 +8,7 @@ struct BoxPickerTests {
     private static let calendar = Grounding.calendar(in: TimeZone(identifier: "Europe/London")!)
     /// A Monday.
     private static let today = calendar.date(from: DateComponents(year: 2027, month: 3, day: 1, hour: 9))!
-    private static let ask = "Have my loom reeded at the weavers' hall: three hundred and forty ends, on Friday or on 18 March at half past two in the afternoon. My tartan is the Old Kilbrae."
+    private static let ask = "Have my loom reeded at the weavers' hall: three hundred and forty ends, on Friday or on 18 March at half past two in the afternoon. My tartan is the Old Kilbrae. My hall card is 0412, and I pay £38 an hour."
     private static let notes = ["The loom is a countermarch, 120 cm wide.", "Its next service is on 5 March 2029."]
 
     private func value(_ words: String, _ kind: FormBox.Kind, note: Int? = nil, answer: Int? = nil, answers: [String] = []) -> BoxValue? {
@@ -34,6 +34,9 @@ struct BoxPickerTests {
         #expect(value("three hundred and forty ends", .number) == .text("340"))
         #expect(value("120 cm wide", .number, note: 0) == .text("120"))
         #expect(value("the Old Kilbrae", .number) == nil)
+        #expect(value("£38 an hour", .number) == .text("38"))
+        #expect(value("0412", .number) == .text("0412"), "a card's number goes in as it stands")
+        #expect(value("My hall card is 0412", .number) == nil, "and is never a four hundred and twelve")
         #expect(value("three hundred and forty ends, on Friday or on 18 March", .number) == nil, "two numbers")
     }
 
@@ -63,6 +66,8 @@ struct BoxPickerTests {
             BoxPicks.says(Self.ask, value, of: FormBox("Bring the old Kilbrae", kind, answers: answers), today: Self.today, calendar: Self.calendar)
         }
         #expect(says(.text("340"), .number) && !says(.text("341"), .number) && !says(.text("1"), .number))
+        #expect(says(.text("38"), .number) && !says(.text("39"), .number))
+        #expect(says(.text("0412"), .number) && !says(.text("412"), .number) && !says(.text("0413"), .number), "a card's number is told as it stands alone")
         #expect(says(.text("2027-03-18"), .day) && !says(.text("2027-03-19"), .day) && says(.text("14:30"), .time) && !says(.text("15:30"), .time))
         #expect(says(.text("weavers hall"), .words) && !says(.text("a new hall"), .words))
         #expect(says(.answer(0), .list, answers: ["Old Kilbrae", "Royal"]) && !says(.answer(1), .list, answers: ["Old Kilbrae", "Royal"]) && !says(.answer(2), .list, answers: ["Old Kilbrae"]))
