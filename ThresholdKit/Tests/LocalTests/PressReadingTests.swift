@@ -79,6 +79,12 @@ struct PressReadingTests {
         }
         #expect(Set(cases.map(\.2)) == Set(PressRules.Reason.allCases))
         #expect(PressRules.asks(Self.press, []) == nil, "a tick box that may stay empty agrees to nothing")
+        // Another form's tick box isn't this one's, before it or after it; without a form it may be.
+        let consent = FormPress.Line.box(FormBox("I agree", .tick, isRequired: true), .empty)
+        #expect(PressRules.asks(with { $0.lines.append(consent) }, []) == nil)
+        #expect(PressRules.asks(with { $0.lines.insert(consent, at: 0); $0.form = 2..<6 }, []) == nil)
+        #expect(PressRules.asks(with { $0.lines.append(consent); $0.form = 0..<0 }, []) == .agreement)
+        #expect(PressRules.asks(with { $0.lines[2] = consent; $0.form = 1..<99 }, []) == .agreement, "a form said to be longer than its page is read to the page's end")
         #expect(PressRules.asks(with { $0.lines[1] = .box(FormBox("Your reply", .words, isRequired: true), .filled) }, []) == nil)
     }
 
@@ -123,6 +129,21 @@ struct PressReadingTests {
         var alone = Self.press
         alone.form = 0..<0
         #expect(!alone.text.contains("the form"))
+        // What's pressed is named for what it is.
+        let marks: [FormPress.Thing: String] = [.button: "THE BUTTON ABOUT TO BE PRESSED", .link: "THE LINK ABOUT TO BE PRESSED", .toggle: "THE SWITCH ABOUT TO BE TURNED", .other: "WHAT'S ABOUT TO BE PRESSED"]
+        for thing in FormPress.Thing.allCases {
+            alone.thing = thing
+            #expect(marks[thing].map { alone.text.contains("- \($0): \"Reply\"") } == true, "\(thing)")
+        }
+    }
+
+    @Test("A press is written and read back whole, and one written before links and switches is a button's")
+    func written() throws {
+        var press = Self.press
+        press.thing = .toggle
+        #expect(try JSONDecoder().decode(FormPress.self, from: JSONEncoder().encode(press)) == press)
+        let old = Data(#"{"site": "Loom Talk", "title": "Reply", "lines": [{"pressed": {"_0": "Reply"}}], "form": [0, 1]}"#.utf8)
+        #expect(try JSONDecoder().decode(FormPress.self, from: old) == FormPress(site: "Loom Talk", title: "Reply", lines: [.pressed("Reply")], form: 0..<1))
     }
 
     /// Answers the look afterwards, and counts how often it's asked; nil for none.
