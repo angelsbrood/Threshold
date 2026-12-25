@@ -434,6 +434,38 @@ struct RunJudgmentTests {
         #expect(!run.report.joined().contains(/zebra|quagga|gnu/), "never a value")
     }
 
+    @Test("What the brief told the agent and the site's page doesn't answer is on the phone's sheet and named in the report, and the run goes on: a day the site has no place for, and something ruled out the page doesn't mention (2026-12-24)")
+    func theUnansweredIsListed() async throws {
+        func item(_ name: String) -> [Fact] { [Fact("Item", .text(name), origin: .chosen, group: 1), Fact("Quantity", .count(1), origin: .chosen, group: 1), Fact("Total", .money(Money(minorUnits: 2400, currency: "USD")), origin: .site)] }
+        let friday = DecidedFact("Arrives", .atMost, [.date(try #require(CalendarDay("2026-12-11")))], source: .ask), nuts = DecidedFact("Without", .noneOf, [.text("nuts")], source: .ask)
+        for (page, said) in [(item("Lemon cake"), friday), (item("Frangipane slice"), nuts)] {
+            func judged(_ facts: [DecidedFact], held: [Fact], needed: Bool = true) async throws -> (RunJudgment.Decision, [DecidedFact], [String]) {
+                let out = try folder(), judging = try makeJudgment(Fixed(Self.judgment(.ready)), in: out), commitment = Commitment(facts: held)
+                var rule = try Self.rule(Commitment(facts: page))
+                rule.decided += facts
+                rule.carried = RuleCheck.carried(rule.decided, template: held.map(\.value))
+                if needed { rule.needed = Set(rule.decided.indices) }
+                judging.rule = rule
+                let run = report(out)
+                let decision = await judging.atSignal(run, screen: Still(Self.png(0.9)), frames: try frames(out), step: 7, signal: Self.threshold(commitment), settle: .zero)
+                return (decision, judging.notHeld, run.report)
+            }
+            let (decision, sheet, told) = try await judged([said], held: page)
+            #expect(decision == .goOn && sheet == [said])
+            #expect(told.contains { $0.contains("1 needed and not on the site's page (\"\(said.label)\")") } && !told.joined().contains(/2026-12-11|11 December|nuts/), "by its label, never its value")
+            #expect(!told.contains { $0.contains("nothing held the site to") }, "the sheet says it")
+            // Left out of the brief, the report alone names it, as before.
+            let (left, unlisted, named) = try await judged([said], held: page, needed: false)
+            #expect(left == .goOn && unlisted.isEmpty && named.contains { $0.contains("nothing held the site to it: \"\(said.label)\"") })
+            // Where the page answers it, it's held to the page: nothing is listed, or the run stops.
+            for (answer, right) in [(said == friday ? "2026-12-10" : "seeds", true), (said == friday ? "2026-12-15" : "nuts", false)] {
+                let value: Fact.Value = said == friday ? .date(try #require(CalendarDay(answer))) : .option(answer)
+                let (answered, rows, _) = try await judged([said], held: page + [Fact(said.label, value, origin: .chosen, group: 1)])
+                #expect((answered == .goOn) == right && rows.isEmpty, "\(answer)")
+            }
+        }
+    }
+
     @Test("What was said to tell which one is right never stops the run for having no place on the page: it's shown on the sheet; paired with a fact that says otherwise, it stops as any other (the planner, 2026-12-23)")
     func tellingWhich() async throws {
         let signal = try #require(try Self.threshold([1]))

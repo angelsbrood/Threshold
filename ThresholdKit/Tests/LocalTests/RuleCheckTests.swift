@@ -208,7 +208,7 @@ struct RuleCheckTests {
         #expect(vague.failure == .decided(index: 0, label: "Time", relation: .equal, paired: true), "judged not to fit: it stops")
     }
 
-    @Test("A typed fact the site's template has no place for is carried, not checked; text never is (the planner's (2))")
+    @Test("A typed fact the site's template has no place for is carried and not checked, and listed for the person; text never is carried (the planner's (2); listed since 2026-12-24)")
     func carried() async throws {
         let held = [Fact("Form", .text("Repair request"), origin: .site), Fact("To", .party("Harbour Lettings"), origin: .site)]
         let decided = [DecidedFact("Form", .equal, [.text("repair request")], source: .ask),
@@ -217,7 +217,9 @@ struct RuleCheckTests {
         let carried = RuleCheck.carried(decided, template: template)
         #expect(carried == [1])
         let check = try await RuleCheck.check(decided, needed: [0, 1], carried: carried, held: held, pairer: ScriptedPairer())
-        #expect(check.holds && check.pairs[1].held == nil && check.pairs[1].carried)
+        #expect(check.holds && check.pairs[1].held == nil && check.pairs[1].carried && check.notOnPage == [1])
+        // One the brief left out isn't the agent's to meet, nor the sheet's to list: the report names it.
+        #expect(try await RuleCheck.check(decided, needed: [0], carried: carried, held: held, pairer: ScriptedPairer()).notOnPage == nil)
         #expect(!check.holdsCheckingAll, "with nothing carried, the day would stop it")
         // A template that holds a time: the day must pair and hold, as before.
         #expect(RuleCheck.carried(decided, template: template + [.time(Self.at("2026-12-17T10:00:00"), zone: Self.zone)]).isEmpty)
@@ -226,11 +228,16 @@ struct RuleCheckTests {
         #expect(!old.carried && !old.stands)
         let recorded = RuleCheck(pairs: check.pairs.map { var pair = $0; pair.carried = false; return pair }, unpairedLines: [], failure: nil)
         // Rescored without carrying, every held fact paired or site-set: the day isn't on the
-        // site's page, so it goes forward marked (2026-12-18); carried, it isn't marked.
+        // site's page, so it goes forward marked (2026-12-18); carried, it's marked the same, and it
+        // stops nothing on a page with more on it either.
         let uncarried = RuleCheck.rescored(recorded, decided: decided, held: held)
         #expect(uncarried.holds && uncarried.notOnPage == [1])
         let carriedAgain = RuleCheck.rescored(recorded, decided: decided, held: held, carried: carried)
-        #expect(carriedAgain.holds && carriedAgain.notOnPage == nil)
+        #expect(carriedAgain.holds && carriedAgain.notOnPage == [1])
+        let more = held + [Fact("Note", .text("Ring twice"), origin: .entered)]
+        #expect(RuleCheck.rescored(recorded, decided: decided, held: more).failure == .decided(index: 1, label: "Day", relation: .equal, paired: false))
+        let carriedOn = RuleCheck.rescored(recorded, decided: decided, held: more, carried: carried)
+        #expect(carriedOn.holds && carriedOn.notOnPage == [1])
     }
 
     /// Review 1's finding 2 (2026-12-23): a limit in pounds read as having no place on a site in
@@ -252,8 +259,8 @@ struct RuleCheckTests {
         let limit = DecidedFact("Price", .atMost, [money(80, "GBP")], source: .ask)
         #expect(try await read(limit, money(150, "USD")).failure == .decided(index: 1, label: "Price", relation: .atMost, paired: false))
         #expect(try await read(limit, money(75, "GBP")).notOnPage == [1], "met, and the pairing missed it: listed")
-        #expect(try await read(limit, .count(1)).notOnPage == nil, "a site that holds no amount has no place for one")
-        #expect(try await read(limit, .count(1)).pairs[1].carried)
+        let none = try await read(limit, .count(1))
+        #expect(none.holds && none.pairs[1].carried && none.notOnPage == [1], "a site that holds no amount has no place for one, and the sheet says so")
         let weeks = DecidedFact("Length", .equal, [.quantity(6, unit: "weeks")], source: .ask), miles = DecidedFact("Route", .equal, [.quantity(30, unit: "miles")], source: .ask)
         #expect(try await read(weeks, .quantity(6, unit: "months")).failure == .decided(index: 1, label: "Length", relation: .equal, paired: false))
         for (fact, held) in [(miles, Fact.Value.count(2)), (miles, .quantity(3, unit: "pairs")), (weeks, .count(2))] {
@@ -462,14 +469,15 @@ struct RuleCheckTests {
 
     /// What the person rules out (milestone 9; the planner, 2026-12-17): an exclusion has a form
     /// of its own, `noneOf`, checked by code on typed values, and never sits in a label.
-    @Test("An unpaired none of stands at the signal, needed or not; an unpaired needed fact of any other relation still stops (the planner, 2026-12-18, after teazledown-podiatry-a1)")
+    @Test("An unpaired none of stands at the signal, needed or not, and a needed one is listed for the person; an unpaired needed fact of any other relation still stops (the planner, 2026-12-18, after teazledown-podiatry-a1; listed since 2026-12-24)")
     func anUnpairedExclusionStands() async throws {
         // Teazledown's shape: a drawn entry's day ruled out, needed, on a page that holds no day.
         let day = DecidedFact("Day", .noneOf, [.option("Monday")], source: .entry(UUID()))
         let check = try await RuleCheck.check(Self.decided + [day], needed: [0, 1, 3], held: Self.right, pairer: ScriptedPairer())
         #expect(check.pairs[3].held == nil && check.pairs[3].excludes && check.pairs[3].needed)
-        #expect(check.holds, "\(String(describing: check.failure))")
-        #expect(RuleCheck.rescored(check, decided: Self.decided + [day], held: Self.right).holds, "read again by code, the same")
+        #expect(check.holds && check.notOnPage == [3], "\(String(describing: check.failure))")
+        #expect(RuleCheck.rescored(check, decided: Self.decided + [day], held: Self.right) == check, "read again by code, the same")
+        #expect(try await RuleCheck.check(Self.decided + [day], needed: [0, 1], held: Self.right, pairer: ScriptedPairer()).notOnPage == nil, "left out of the brief, the report's to name")
         // The control: the same fact as an is, unpaired and needed, doesn't stand. On this page,
         // every held fact paired or site-set, it goes forward marked "not on the site's page"; with
         // a held fact nothing decided pairs with, it still stops (2026-12-18).
@@ -482,7 +490,7 @@ struct RuleCheckTests {
         #expect(note.failure == .decided(index: 3, label: "Day", relation: .equal, paired: false))
         let exclusion = try await RuleCheck.check(Self.decided + [day], needed: [0, 1, 3], held: Self.right + [Fact("Note", .text("Collect after six"), origin: .entered)],
                                                   pairer: ScriptedPairer())
-        #expect(exclusion.holds && exclusion.notOnPage == nil, "the exclusion stands, unmarked, on either page")
+        #expect(exclusion.holds && exclusion.notOnPage == [3], "the exclusion stands, and is listed, on either page")
     }
 
     static let excluded = DecidedFact("Fragrance", .noneOf, [.option("rose")], source: .ask)

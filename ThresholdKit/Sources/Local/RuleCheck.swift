@@ -175,7 +175,8 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         /// exclusion. A none of reads the page only when it pairs, and it pairs wherever the page has,
         /// chosen or entered, what code finds it rules out (`ruledOut`): unpaired, nothing it rules out
         /// is held, needed or not (the planner, 2026-12-18, after teazledown-podiatry-a1; the
-        /// swapped-exclusion arm guards that a page's own words for it pair too).
+        /// swapped-exclusion arm guards that a page's own words for it pair too). Standing isn't being
+        /// met: a needed one the page doesn't answer is listed for the person (`notOnPage`).
         public var stands: Bool {
             if overTotal != nil { return false }
             guard held != nil, let outcome else { return !needed || carried || excludes }
@@ -378,8 +379,9 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// decided fact or site-set, so nothing on the page is left where one might belong. They don't
     /// stop the run; they go forward marked "the site's page doesn't say this", for the person to approve
     /// knowing. Structure alone, no words read. With any held fact unpaired and not site-set, a
-    /// needed fact paired with nothing fails closed, as before. Nil for none, and in a record from
-    /// before it.
+    /// needed fact paired with nothing fails closed, as before. With them, every other needed fact that
+    /// stands and nothing on the page answers: one carried, one ruled out, one naming none of the items
+    /// (2026-12-24). Nil for none, and in a record from before it.
     public var notOnPage: [Int]? = nil
     /// The held facts the person's own picks put on the page, by index, as the run gave them
     /// (`check`'s `picked`). Nil for none, and in a record from before it.
@@ -712,11 +714,11 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         let unmet = Set(alone.map(\.decided).filter { decided[$0].source != .act })
         let unsaid = unmet.filter { askFirst.contains($0) || contradicted(decided[$0], held) }
         let marked = placeless.union(excused)
-        // A needed wish that names none of the items stands, and isn't met either: "gluten-free", beside
-        // a cake that something else names. It's listed, as one paired with nothing is.
-        let unnamed = Set(pairs.filter { $0.needed && $0.namesNoItem && decided[$0.decided].source != .act }.map(\.decided))
-        let notOnPage = marked.union(alone.filter { $0.stands && unmet.contains($0.decided) }.map(\.decided))
-            .union(unnamed).union(unsettled(pairs, decided: decided, held: held)).subtracting(unsaid)
+        // Nor does what the brief told the agent and nothing here answers, though it stands: "gluten-free",
+        // beside a cake that something else names; "by Friday", where the site has no place for a day;
+        // "nothing with nuts", where the page doesn't say. It's listed, for the person to see (2026-12-24).
+        let unanswered = Set(pairs.filter { $0.needed && $0.meetsNothing && $0.stands && decided[$0.decided].source != .act }.map(\.decided))
+        let notOnPage = marked.union(alone.filter { $0.stands && unmet.contains($0.decided) }.map(\.decided)).union(unanswered).subtracting(unsaid)
         var failure: Failure?
         if let lost = dropped.first(where: { !isAnswered($0, pairs, held: held, picked: picked) }) {
             failure = .dropped(label: lost.label, type: lost.type)
@@ -761,13 +763,6 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         let outcomes = held.map { (typed: ![.text, .party].contains($0.value.type), outcome: Rule.check(fact, against: $0.value), same: Rule.likeness(fact, to: $0.value) == .same) }
         if fact.relation == .noneOf { return outcomes.contains { $0.outcome == .fails } }
         return outcomes.contains { $0.typed && ($0.outcome == .fails || ($0.outcome == .incomparable && $0.same)) } && !outcomes.contains { $0.outcome == .holds }
-    }
-
-    /// Of the carried facts the brief told the agent and nothing on the page pairs with, those the page
-    /// may be saying otherwise, by a number code can't compare with them: never passed over in silence,
-    /// they're listed as not on the page, for the person to see.
-    static func unsettled(_ pairs: [Pair], decided: [DecidedFact], held: [Fact]) -> Set<Int> {
-        Set(pairs.filter { pair in pair.carried && pair.needed && pair.held == nil && held.contains { Rule.likeness(decided[pair.decided], to: $0.value) == .perhaps } }.map(\.decided))
     }
 
     /// The page's total, where it breaks a limit that one of its other amounts meets, or that pairs with

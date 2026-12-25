@@ -217,7 +217,7 @@ struct SeveralThingsTests {
         // What says nothing of anything else on offer goes on as it did, listed where the brief carried it.
         for second in [Self.fact("Milk", "with oat milk"), Self.fact("Milk", "oat milk", "soy milk"), DecidedFact("Without", .noneOf, [.text("carrot cake")], source: .ask)] {
             let fine = try await check(second)
-            #expect(fine.holds && fine.several == nil && (fine.notOnPage != nil) == (how == 0 && second.relation != .noneOf), "\(second.label)")
+            #expect(fine.holds && fine.several == nil && (fine.notOnPage != nil) == (how == 0), "\(second.label)")
         }
         // Nor does the site the run went to, or the person's own answer to one of its questions, ask for a thing.
         for source in [DecidedFact.Source.routed, .person] where how == 1 {

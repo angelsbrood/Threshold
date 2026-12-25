@@ -590,7 +590,7 @@ final class RunJudgment {
             run.note("     the rule at the signal: \(ruled.pairs.count) decided, \(ruled.pairs.filter { $0.held != nil }.count) paired with one of the commitment's \(signal?.commitment.facts.count ?? 0) facts, "
                      + "\(ruled.pairs.filter { $0.outcome == .holds }.count) met"
                      + (ruled.pairs.contains(where: \.carried) ? ", \(ruled.pairs.filter { $0.carried && $0.held == nil }.count) carried and not checked" : "")
-                     + (ruled.notOnPage.map { marked in ", \(marked.count) " + (ruled.onlyPicks == true ? "the page didn't meet, where the pick alone accounts for an item or a line" : "needed and not on the site's page, every held fact paired, site-set or the person's pick")
+                     + (ruled.notOnPage.map { marked in ", \(marked.count) " + (ruled.onlyPicks == true ? "the page didn't meet, where the pick alone accounts for an item or a line" : "needed and not on the site's page")
                          + (ruled.excused.map { ", \($0.count) of them about what the person picked" } ?? "") + " ("
                          + marked.map { index in "\"\(rule.flatMap { $0.decided.indices.contains(index) ? $0.decided[index].label : nil } ?? "")\"" }.joined(separator: ", ") + ")" } ?? "") + "; "
                      + (ruled.failure.map(RunRule.said) ?? "it holds")

@@ -50,6 +50,8 @@ struct ExceptionPageTests {
     static let wishes: [Wish] = [
         Wish(testDescription: "a wish with a line of its own", fact: ask("Diet", .equal, .text("gluten-free")), carried: .line),
         Wish(testDescription: "a need from a note", fact: DecidedFact("Allergy", .equal, [.text("no nuts")], source: .entry(note)), carried: .line),
+        Wish(testDescription: "yes or no, with a line of its own, which the site has no place for", fact: ask("Delivered", .equal, .yesNo(true)), carried: .line),
+        Wish(testDescription: "what's ruled out, with a line of its own", fact: ask("Without", .noneOf, .text("nuts")), carried: .line),
         Wish(testDescription: "what tells which one is right", fact: ask("Shop", .equal, .text("the one that opens on Sundays")), carried: .telling),
         Wish(testDescription: "a wish the task line carries", fact: ask("Style", .equal, .text("quiet")), carried: .taskLine),
         Wish(testDescription: "another one of several", fact: ask("Finish", .oneOf, .text("plain"), .text("iced")), carried: .taskLine),
@@ -67,7 +69,8 @@ struct ExceptionPageTests {
             var rule = RunRule(decided: decided, needed: wish.carried == .line ? [0, 1, 2] : [0, 1], pairer: pairer)
             rule.telling = wish.carried == .telling ? [2] : []
             rule.needs = [1, 1, wish.carried == .line ? 1 : wish.carried == .taskLine ? Need(line: 0.1, carried: 0.8) : Need(line: 0.1, tells: wish.carried == .telling ? 0.9 : 0.1)]
-            return (try await RuleCheck.check(decided, needed: rule.needed, held: held, offerings: [0], items: ["Classic birthday cake", "Lemon drizzle"], either: [2], pairer: pairer), rule)
+            return (try await RuleCheck.check(decided, needed: rule.needed, carried: RuleCheck.carried(decided, template: held.map(\.value)), held: held, offerings: [0],
+                                               items: ["Classic birthday cake", "Lemon drizzle"], either: [2], pairer: pairer), rule)
         }
         let cake = ["Cake": [0.9, 0.05, 0.05]]
         for pairs in [["Cake": 0, "Day": 1], ["Cake": 0, "Day": 1, wish.fact.label: 0]] {
@@ -149,6 +152,12 @@ struct ExceptionPageTests {
             #expect(check.holds == holds && check.pairs[2].actAway && check.pairs[2].stands, "\(same)")
             #expect(check.notOnPage == (holds ? [1] : nil))
         }
+        // The act is no row of its own on the sheet: one that names none of the items stands beside the fact
+        // that does, though it's counted among what the brief carried.
+        let cake = [Fact("Item", .text("Classic birthday cake"), origin: .chosen)], asked = [Self.ask("Cake", .equal, .text("birthday cake")), try #require(Typed.act("sort out the party"))]
+        let check = try await RuleCheck.check(asked, needed: [0, 1], held: cake, offerings: [0], items: ["Classic birthday cake", "Lemon drizzle"],
+                                              pairer: Planted(pairs: ["Cake": 0, "Act": 0], items: ["Cake": [0.9, 0.05, 0.05]]))
+        #expect(check.holds && check.pairs[1].namesNoItem && check.notOnPage == nil, "\(String(describing: check.failure))")
     }
 
     // MARK: 3, an option the person ruled out
