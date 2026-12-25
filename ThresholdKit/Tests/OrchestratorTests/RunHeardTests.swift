@@ -18,12 +18,13 @@ extension RunJudgmentTests {
         return (judging, judge)
     }
 
-    @Test("Where the picture doesn't look finished, a page the agent gave an answer on is read, and one that answers ends the run with it; the same words unread, or no answer in them, change nothing")
+    @Test("Where the picture doesn't look finished, a page the agent gave an answer on is read, and one read as answering doesn't end the run: no card has it, and the agent is told to go on")
     func givenAnswer() async throws {
         let ended = Self.outcome(.modelEnded("It's taken on the 1st."), last: Self.png())
         let out = try folder(), run = report(out), (judging, _) = try unfinished(Self.answerCheck(ScriptedAnswerReader()), in: out)
-        #expect(await judging.atModelEnd(run, outcome: ended, frames: try frames(out), stepsLeft: 5, answers: { true }) == .stop(Judged(point: .modelEnded, verdict: .ready, reason: .answered)))
-        #expect(judging.answer == Self.tariffs && judging.answerReadings.map(\.page) == [.answers] && judging.lines.map(\.answer?.page) == [.answers] && judging.lines.map(\.judged) == [.notYet])
+        #expect(await judging.atModelEnd(run, outcome: ended, frames: try frames(out), stepsLeft: 5, answers: { true }) == .goBack)
+        #expect(judging.answer == nil && judging.answerReadings.isEmpty && judging.lines.map(\.answer?.page) == [nil] && judging.lines.map(\.given?.page) == [.answers] && judging.lines.map(\.verdict) == [.notYet])
+        #expect(RunHeard.reply(to: judging.lines.last?.given?.page, told: true) == .notFinished)
         for answers in [nil, { @MainActor in false }] as [(@MainActor () async -> Bool)?] {
             let (unheard, _) = try unfinished(Self.answerCheck(FailingReader()), in: try folder())
             #expect(await unheard.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5, answers: answers) == .goBack)
@@ -31,10 +32,10 @@ extension RunJudgmentTests {
         }
     }
 
-    @Test("A page that doesn't answer, one that can't be read and no page at all change nothing: the run goes back and stops exactly when it would have, and its one time back over a page the judge finds is still there")
+    @Test("Whatever the page is read as, answering or not, one that can't be read and no page at all change nothing: the run goes back and stops exactly when it would have, and its one time back over a page the judge finds is still there")
     func givenOtherwise() async throws {
         let frames = (0..<4).map { Self.outcome(.modelEnded("It's the 1st."), last: Self.png(0.1 * Double($0 + 1))) }
-        let checks = [Self.answerCheck(ScriptedAnswerReader(silent: ["Tariffs"])), Self.answerCheck(ScriptedAnswerReader(another: ["Tariffs"])), Self.answerCheck(FailingReader()), Self.answerCheck(FailingReader()) { nil }, nil]
+        let checks = [Self.answerCheck(ScriptedAnswerReader(silent: ["Tariffs"])), Self.answerCheck(ScriptedAnswerReader()), Self.answerCheck(ScriptedAnswerReader(another: ["Tariffs"])), Self.answerCheck(FailingReader()), Self.answerCheck(FailingReader()) { nil }, nil]
         for (place, check) in checks.enumerated() {
             for same in [false, true] {
                 let out = try folder(), (heard, _) = try unfinished(check, in: out), (before, _) = try unfinished(check, in: try folder())
@@ -60,8 +61,16 @@ extension RunJudgmentTests {
         let ended = Self.outcome(.modelEnded("It's the 1st."), last: Self.png())
         let out = try folder(), (judging, judge) = try unfinished(Self.answerCheck(ScriptedAnswerReader()), in: out)
         #expect(await judging.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5, answers: { false }) == .goBack)
-        #expect(await judging.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5, answers: { true }) == .stop(Judged(point: .modelEnded, verdict: .ready, reason: .answered)))
-        #expect(judge.asked.withLock { $0.count } == 1 && judging.answer == Self.tariffs && judging.lines.map(\.made) == [1, 0])
+        // Then it does what the same run unheard does: it goes back once more, and stops as unfinished.
+        let unheard = try unfinished(Self.answerCheck(ScriptedAnswerReader()), in: try folder()).0
+        for one in [judging, unheard] { one.rule = RunRule(decided: [], needed: [], pairer: ScriptedPairer()) }
+        _ = await unheard.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5)
+        for decision in [.goBack, .stop(Judged(point: .modelEnded, verdict: .notYet, reason: .notFinished))] as [RunJudgment.Decision] {
+            #expect(await unheard.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5) == decision)
+            #expect(await judging.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5, answers: { true }) == decision)
+        }
+        #expect(judge.asked.withLock { $0.count } == 1 && judging.answer == nil && judging.lines.map(\.made) == [1, 0] && judging.lines.last?.given?.page == .answers)
+        #expect(judging.wentBackCount == unheard.wentBackCount && judging.lines.last?.verdict == .notYet)
         let counts = Counts(), (silent, _) = try unfinished(Self.answerCheck(counts), in: try folder())
         silent.rule = RunRule(decided: [], needed: [], pairer: ScriptedPairer())
         for _ in 0..<3 { _ = await silent.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5, answers: { true }) }

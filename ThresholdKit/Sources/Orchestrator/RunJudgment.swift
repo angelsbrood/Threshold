@@ -216,8 +216,7 @@ final class RunJudgment {
         /// (milestone 9, B4). Absent on every other line.
         var answer: AnswerReading? = nil
         /// The agent gave an answer though the screen didn't look finished (`RunHeard`): how the last page it
-        /// had opened about one thing was read, which didn't answer and so changed nothing. Absent on every
-        /// other line.
+        /// had opened about one thing was read, to pick the reply and nothing else. Absent on every other line.
         var given: AnswerReading? = nil
         /// The rule's second look at the signal (`lookAgain`): how many things the page's form already
         /// had set, which it read with the site's record, in the place of the line before and with no
@@ -437,9 +436,9 @@ final class RunJudgment {
     /// outlines, so `page` takes a picture of the real page in Threshold's room instead, for the
     /// judge alone. `answers`: whether the model's last words give an answer, where the run hears them
     /// (`RunHeard`). On a site that commits to nothing the last page it opened about one thing is then read
-    /// even where the screen doesn't look finished, and the screen may be another page. The page's reader
-    /// alone settles it, and never sees those words. A page that answers ends the run; any other changes
-    /// nothing, so no run ends sooner for having said it.
+    /// even where the screen doesn't look finished, and the screen may be another page. That only picks the
+    /// reply: whatever the page's reader says, the run goes on and stops as it would have, and no card shows
+    /// the page for it. The reader never sees those words.
     func atModelEnd(_ run: RoomCheck, outcome: TaskLoop.Outcome, frames: FrameLog, stepsLeft: Int,
                     page: (@MainActor () async throws -> Data)? = nil, answers: (@MainActor () async -> Bool)? = nil) async -> Decision {
         let last: (Data, String)? = if let page { (try? await page()).map { ($0, "a picture of the real page in Threshold's room") } }
@@ -449,18 +448,10 @@ final class RunJudgment {
             return .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged))
         }
         if isWhereSentBack(png) {
-            // Sent back from a page nobody read, it now gives an answer there: the page is read, not judged again.
+            // Sent back from a page nobody read, it now gives an answer there: the page is read, for the reply.
             if var line = lines.last, line.answer == nil, line.given == nil, let reading = await given(run, answers) {
-                let answered = reading.page == .answers
-                (line.time, line.requests, line.seconds) = (Date(), 0, 0)
-                (line.answer, line.given) = answered ? (reading, nil) : (nil, reading)
-                if answered { (line.verdict, line.reason) = (.ready, .answered) }
+                (line.time, line.requests, line.seconds, line.given) = (Date(), 0, 0, reading)
                 log.append(line)
-                if answered {
-                    let decision = Decision.stop(Judged(point: .modelEnded, verdict: .ready, reason: .answered))
-                    report(run, decision)
-                    return decision
-                }
             }
             return stillThere(run, stepsLeft: stepsLeft)
         }
@@ -479,8 +470,6 @@ final class RunJudgment {
         case .ready where !commits:
             // The judge finds the answer: nothing to commit to, so no signal will come.
             (decision, answered) = await heldToTheAsk(run, stepsLeft: stepsLeft)
-        case .notYet where given?.page == .answers:
-            (decision, answered) = (.stop(Judged(point: .modelEnded, verdict: .ready, reason: .answered)), given)
         case .notYet, .ready:
             // Ready without the signal can't be right: the checkout hasn't been served.
             if wentBackCount >= goBacks || stepsLeft < 1 {
@@ -490,14 +479,15 @@ final class RunJudgment {
                 decision = .goBack
             }
         }
-        record(judgment, png: png, frames: frames, at: .modelEnded, signal: nil, orderCount: nil, decision: decision, seconds: seconds, answer: answered, given: answered == nil ? given : nil)
+        record(judgment, png: png, frames: frames, at: .modelEnded, signal: nil, orderCount: nil, decision: decision, seconds: seconds, answer: answered, given: given)
         report(run, decision, overAnswer: answered != nil)
         return decision
     }
 
     /// How the page's own reader reads the last page the agent opened about one thing, where it gave an answer
     /// and the screen didn't look finished; nil where it gave none, the site commits to something or no page of
-    /// its records states anything, and where the reading failed, which changes nothing but is a failed check.
+    /// its records states anything, and where the reading failed, which is a failed check. It decides nothing:
+    /// over the pages of kept runs that reader took some without the answer for one that has it.
     private func given(_ run: RoomCheck, _ answers: (@MainActor () async -> Bool)?) async -> AnswerReading? {
         guard !commits, let answers, let answerCheck, let page = answerCheck.page(), await answers() else { return nil }
         let before = layer.wire?.records.count ?? 0
@@ -508,10 +498,7 @@ final class RunJudgment {
             return nil
         }
         run.note("     the agent gave an answer: the last page it opened about one thing, held to what was asked by \(answerCheck.reader.name): \(RunAnswerCheck.said(reading.page)); "
-                 + RunAnswerCheck.scores(reading))
-        guard reading.page == .answers else { return reading }
-        answerReadings.append(reading)
-        answer = page
+                 + RunAnswerCheck.scores(reading) + "; it only picks the reply")
         return reading
     }
 
