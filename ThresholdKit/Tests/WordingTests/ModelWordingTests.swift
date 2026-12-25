@@ -83,21 +83,22 @@ struct ModelWordingTests {
 
         // A group's phrase stays even when the title names one of its values: the check then
         // finds it shown again, and the fallback is shown.
-        let cart = WordingRequest(moment: .approve, site: "Harbor & Pine", facts: Self.cart)
-        let cartPhrases = ["Plain white t-shirt in size M", "2 × Canvas tote bag", "$50.00 in all"]
+        let cart = WordingRequest(moment: .approve, site: "Harbor & Pine", facts: [Self.cart[0], Self.cart[1], Self.cart[4]])
+        let cartPhrases = ["Plain white t-shirt in size M", "$50.00 in all"]
         let cartTitle = "Order a Plain white t-shirt from Harbor & Pine?"
         let cartLines = ModelWording.composed(cartPhrases, slots: ModelWording.slots(cart.facts), title: cartTitle, request: cart, locale: WordingCheckTests.locale)
         #expect(cartLines == cartPhrases)
         #expect(WordingCheckTests.problems(Wording(title: cartTitle, lines: cartLines), cart).contains(.shownAgain(fact: 1)))
     }
 
-    /// A change as a site holds it: what it was booked for, a time, and the new one, a window.
+    /// A change as a site holds it: what it was booked for, a time, and the new one, a window. Only
+    /// its times are two of a kind.
     static var change: [ShownFact] {
         let old = WordingCheckTests.closes, new = old.addingTimeInterval(3 * 86_400)
         return [
             rendering.words("Booking", "Pottery class"),
             rendering.words("Reference", "PK-2207", kind: .reference),
-            rendering.words("Change", "Move it"),
+            rendering.words("Change", "Move it", kind: .option),
             rendering.time("Booked for", old),
             rendering.window("New time", from: new, to: new.addingTimeInterval(1800)),
         ]
@@ -139,6 +140,60 @@ struct ModelWordingTests {
         let four = WordingRequest(moment: .approve, site: "Kiln & Clay", facts: Self.change + Self.change.suffix(2))
         let many = ModelWording.lines(swapped + swapped.suffix(2), slots: ModelWording.slots(four.facts), title: title, request: four, locale: WordingCheckTests.locale)
         #expect(many.count == 7)
+    }
+
+    /// Two facts of one kind, and the model's phrases for them: each holds its own value, in the
+    /// facts' order, in the other's words.
+    static var pairs: [(facts: [ShownFact], swapped: [String])] {
+        [
+            ([rendering.money("Deposit", minorUnits: 2000, currency: "USD"), rendering.money("Price", minorUnits: 8000, currency: "USD")],
+             ["$20.00 is the whole price", "A deposit of $80.00"]),
+            ([rendering.count("Guests", 2), rendering.count("Nights", 3)], ["2 nights", "3 guests"]),
+            ([rendering.number("Rating", 4.5), rendering.number("Handicap", 9)], ["A handicap of 4.5", "Rated 9"]),
+            ([rendering.quantity("Weight", 3, unit: "kg"), rendering.quantity("Most allowed", 9, unit: "kg")], ["At most 3 kg", "It weighs 9 kg"]),
+            ([rendering.duration("Lesson", seconds: 2700), rendering.duration("Break", seconds: 600)], ["A break of 45 minutes", "10 minutes of lesson"]),
+            ([rendering.words("From", "Fernhill", kind: .option), rendering.words("To", "Ostlemere", kind: .option)], ["To Fernhill", "From Ostlemere"]),
+            ([rendering.words("Sender", "Maren Holt", kind: .party), rendering.words("Recipient", "Idris Vane", kind: .party)], ["To Maren Holt", "From Idris Vane"]),
+            ([rendering.words("Order", "PK-2207", kind: .reference), rendering.words("Replaces", "PK-1180", kind: .reference)], ["Replaces PK-2207", "The order is PK-1180"]),
+            ([rendering.words("Send", "the blue mug"), rendering.words("Return", "the green bowl")], ["Returning the blue mug", "Sending the green bowl"]),
+        ]
+    }
+
+    @Test("With two facts of any one kind, code draws each as \"label: value\": in the right order with the other's words, the check can't tell", arguments: pairs.indices)
+    func twoOfAKindByCode(place: Int) {
+        let (facts, swapped) = Self.pairs[place]
+        let title = "Go ahead at Kiln & Clay?"
+        func text(_ phrases: [String], _ request: WordingRequest) -> Wording {
+            Wording(title: title, lines: ModelWording.lines(phrases, slots: ModelWording.slots(request.facts), title: title, request: request, locale: WordingCheckTests.locale))
+        }
+        let request = WordingRequest(moment: .approve, site: "Kiln & Clay", facts: facts)
+        // The words are each other's, and the check finds nothing wrong: it can't be what keeps them apart.
+        #expect(WordingCheckTests.problems(Wording(title: title, lines: swapped), request).isEmpty)
+
+        let shown = text(swapped, request)
+        #expect(shown.lines == facts.map { "\($0.label): \($0.shown)" })
+        #expect(WordingCheckTests.problems(shown, request).isEmpty)
+
+        // The control: one of the kind alone is the model's to word.
+        var alone = WordingRequest(moment: .approve, site: "Kiln & Clay", facts: [facts[0]])
+        #expect(text([swapped[0]], alone).lines == [swapped[0]])
+        // The other drawn beside the text (a marked one) counts too.
+        alone.beside = [facts[1]]
+        #expect(text([swapped[0]], alone).lines == ["\(facts[0].label): \(facts[0].shown)"])
+    }
+
+    @Test("Two lines of a cart are code's, each whole; a yes or no is said with its label, so two of them stay the model's")
+    func groupsAndYesOrNo() {
+        let cart = WordingRequest(moment: .approve, site: "Harbor & Pine", facts: Self.cart)
+        // The one count, written with the other line's item: right by the check, and wrong.
+        let phrases = ["2 × Plain white t-shirt in size M", "A Canvas tote bag", "$50.00 in all"]
+        #expect(WordingCheckTests.problems(Wording(title: "Order at Harbor & Pine?", lines: phrases), cart).isEmpty)
+        let lines = ModelWording.lines(phrases, slots: ModelWording.slots(cart.facts), title: "Order at Harbor & Pine?", request: cart, locale: WordingCheckTests.locale)
+        #expect(lines == ["Item: Plain white t-shirt; Size: M", "Item: Canvas tote bag; Quantity: 2", "$50.00 in all"])
+        #expect(WordingCheckTests.problems(Wording(title: "Order at Harbor & Pine?", lines: lines), cart).isEmpty)
+
+        let said = WordingRequest(moment: .approve, site: "Harbor & Pine", facts: [Self.rendering.yesNo("Gift wrap", true), Self.rendering.yesNo("Insured", false)])
+        #expect(ModelWording.byCode(ModelWording.slots(said.facts), request: said).isEmpty)
     }
 }
 #endif

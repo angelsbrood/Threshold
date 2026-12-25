@@ -30,8 +30,7 @@ public struct WordingRequest: Sendable, Equatable {
     /// than you allowed."): a hint for the writer, free to show, never a value.
     public var reason: String?
     /// Facts the phone draws itself beside the text, each a row of its own with a mark: none is
-    /// asked for or checked here, but a day or a time among them counts with the text's
-    /// (`ModelWording`).
+    /// asked for or checked here, but each counts with the text's of its kind (`ModelWording`).
     public var beside: [ShownFact]
 
     public init(moment: Moment, site: String?, action: String? = nil, facts: [ShownFact], others: [String] = [], reason: String? = nil, beside: [ShownFact] = []) {

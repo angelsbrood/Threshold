@@ -19,9 +19,10 @@ import FoundationModels
 /// puts each phrase on a line of its own, at most four, and leaves out a lone fact's phrase when the
 /// title already shows its value. The title is code's (`PhoneWords`), and the model isn't asked for one.
 ///
-/// Two days or times are told apart only by what's said of each, which the check doesn't read (a
-/// change's old time and its new one, each shown once with their words swapped, passes it), so with
-/// two or more code draws those lines itself, "label: value", whatever the model wrote for them.
+/// Two facts of one kind are told apart only by what's said of each, which the check doesn't read (a
+/// change's old time and its new one, or a deposit and a price, each shown once with their words
+/// swapped, passes it), so with two or more code draws those lines itself, "label: value", whatever
+/// the model wrote for them.
 public struct ModelWording: WordingWriter {
     static let rules = """
         You write the words an iPhone shows a person about something done for them on a website. You get the site and the facts, \
@@ -85,19 +86,28 @@ public struct ModelWording: WordingWriter {
         return lines(composed(phrases, slots: slots, title: title, request: request, locale: locale), apart: rows)
     }
 
-    /// The slots code draws, by place: each that holds a day or a time, when the commitment holds
-    /// two or more, those the phone draws beside the text included.
+    /// The slots code draws, by place: each that holds a fact of a kind the commitment holds two or
+    /// more of, those the phone draws beside the text included.
     static func byCode(_ slots: [[ShownFact]], request: WordingRequest) -> Set<Int> {
-        let isTime = { (fact: ShownFact) in [ShownFact.Kind.time, .date, .window].contains(fact.kind) }
-        guard (request.facts + request.beside).count(where: isTime) > 1 else { return [] }
-        return Set(slots.indices.filter { slots[$0].contains(where: isTime) })
+        let held = Dictionary(grouping: (request.facts + request.beside).compactMap(readAs)) { $0 }
+        return Set(slots.indices.filter { slots[$0].compactMap(readAs).contains { held[$0, default: []].count > 1 } })
+    }
+
+    /// The kind a value reads as with nothing said of it: its own, a day, a time and a window all as
+    /// one. Nil for a yes or no, which is always said with its label, so no words can be swapped.
+    static func readAs(_ fact: ShownFact) -> ShownFact.Kind? {
+        switch fact.kind {
+        case .time, .date, .window: .time
+        case .yesNo: nil
+        default: fact.kind
+        }
     }
 
     /// The phrases the lines hold: each slot's, but a lone fact's when the title already shows
     /// its value, as the check finds it there among all the facts it checks (the site's name
-    /// included), so it isn't shown twice; and a phrase that is its values alone, or one of two
-    /// days or times (`byCode`), as "label: value". Such a time stays when the title shows it too,
-    /// so the check finds it twice and the text isn't shown. The model wrote every other word; code
+    /// included), so it isn't shown twice; and a phrase that is its values alone, or one of two of a
+    /// kind (`byCode`), as "label: value". One of two stays when the title shows it too, so the check
+    /// finds it twice and the text isn't shown. The model wrote every other word; code
     /// leaves a phrase out or names its values with the site's own labels, and the whole text is
     /// checked after.
     static func composed(_ phrases: [String], slots: [[ShownFact]], title: String, request: WordingRequest, locale: Locale) -> [String] {
