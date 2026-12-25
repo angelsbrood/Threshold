@@ -90,8 +90,10 @@ public enum ClaudeCodeStep {
         public var strangers: [String] = []
     }
 
-    /// How long a tool call is held for the step's rate-limit event before the stop.
-    public static let rateLimitGrace = Duration.seconds(1)
+    /// How long a tool call is held for the step's rate-limit event before the stop. The event comes
+    /// when the whole answer is written, and an answer can go on after its first call, with another
+    /// one: at 1 s such a step was stopped first (milestone 9, 2026-12-25).
+    public static let rateLimitGrace = Duration.seconds(5)
 
     /// Runs one step. Nothing is written to the process before its module's word
     /// (`ClaudeStepModule`). Each batch is a list of stream-json input lines. After every

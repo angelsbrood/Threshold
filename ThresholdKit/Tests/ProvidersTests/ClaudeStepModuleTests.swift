@@ -30,10 +30,10 @@ private struct Bench {
 
     func text(_ name: String) -> String? { try? String(contentsOf: folder.appending(path: name), encoding: .utf8) }
 
-    func run(anyVersion: Bool = false, wordTimeout: Duration = .seconds(10)) async throws -> ClaudeCodeStep.Report {
+    func run(anyVersion: Bool = false, wordTimeout: Duration = .seconds(10), timeout: Duration = .seconds(20)) async throws -> ClaudeCodeStep.Report {
         let server = try await InertMCPServer.start(tools: ToolSet.mcpTools)
         let configuration = ClaudeCodeStep.Configuration(executable: executable, configDirectory: configDirectory, systemPrompt: "test",
-                                                         timeout: .seconds(20), anyVersion: anyVersion, wordTimeout: wordTimeout)
+                                                         timeout: timeout, anyVersion: anyVersion, wordTimeout: wordTimeout)
         let report = try await ClaudeCodeStep.run(configuration, server: server, batches: [[Data("THE MESSAGE".utf8)]])
         await server.stop()
         return report
@@ -190,19 +190,22 @@ struct ClaudeStepModuleTests {
     }
 
     /// Makes one call of `type` with `text`, as Claude Code does: its request's body where it's told to write it,
-    /// changed by `adds` (jq), its events, then the call, held until it's stopped.
-    private static func types(_ text: String, adds: String = ".") -> String {
+    /// changed by `adds` (jq), its events, then the call, held until it's stopped. The word on the plan's
+    /// use comes `late` seconds after the rest.
+    private static func types(_ text: String, adds: String = ".", late: Int = 0) -> String {
         let tools = ClaudeProvider.expectedTools.map { "\"\($0)\"" }.joined(separator: ",")
+        let use = "echo '{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"isUsingOverage\":false}}'"
         let post = "curl -s -X POST \"$url\" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d"
+        let call = "\(post) '{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"type\",\"arguments\":{\"text\":\"\(text)\"}}}'"
         return """
             for a in "$@"; do [ "$was" = --system-prompt ] && said="$a"; was="$a"; case "$a" in *mcpServers*) url=$(printf '%s' "$a" | sed -E 's/.*"url":"([^"]*)".*/\\1/; s,\\\\/,/,g');; esac; done
             \(speaks)\(keeps)
             jq -nc --arg said "$said" --argjson line "$line" '{model:"m",metadata:{user_id:"{}"},system:[{type:"text",text:$said}],messages:[$line.message],tools:[]}|\(adds)' > "${OTEL_LOG_RAW_API_BODIES#file:}/1.request.json"
             echo '{"type":"system","subtype":"init","apiKeySource":"none","claude_code_version":"2.1.334","tools":[\(tools)],"mcp_servers":[{"name":"threshold","status":"connected"}]}'
             echo '{"type":"assistant","request_id":"req_1","message":{"content":[{"type":"text","text":"I write \(text)"}]}}'
-            echo '{"type":"rate_limit_event","rate_limit_info":{"isUsingOverage":false}}'
+            \(late > 0 ? "" : use)
             \(post) '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}' >/dev/null
-            exec \(post) '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"type","arguments":{"text":"\(text)"}}}'
+            \(late == 0 ? "exec \(call)" : "trap 'kill $(jobs -p); exit 143' TERM; \(call) & sleep \(late) & wait $!; \(use); wait")
             """
     }
 
@@ -226,6 +229,16 @@ struct ClaudeStepModuleTests {
             #expect(!account.isIn(events) && events.contains(ClaudeAccount.mask) == held)
             #expect(!account.isIn("\(provider.records)") && provider.records[0].claudeVersion == "2.1.334")
         }
+    }
+
+    @Test("A call is held until the word on the plan's use, two seconds behind it, is read, and no longer; the step's own time still ends it")
+    func lateWordOnTheUse() async throws {
+        let late = try await Bench(Self.types("a shirt", late: 2)).run()
+        #expect(late.ending == .toolCall(ToolCall(name: "type", arguments: ["text": "a shirt"])) && late.events.contains { $0.contains("rate_limit_event") })
+        let held = try #require(late.held)
+        #expect(held > .seconds(1) && held < ClaudeCodeStep.rateLimitGrace, "\(held)")
+        let never = try await Bench(Self.types("a shirt", late: 60)).run(timeout: .seconds(2))
+        #expect(never.ending == .timedOut)
     }
 
     @Test("A request that carried more than the step's own is named by kind, counted, and not kept; a clean one is kept, without the picture or who asked")
