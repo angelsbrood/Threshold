@@ -308,11 +308,22 @@ struct UndecidedTests {
                     let value = DecidedFact.Value.held(start), label = held[place].label
                     #expect(held[place].origin != .site && marked.contains(place), "\(file.site.host) \(label)")
                     #expect(!found(theirs: [place]).contains(place) && !found([Self.ask(label, .equal, value)]).contains(place), "\(file.site.host) \(label)")
+                    // Another day ruled out leaves this one standing, but gives nobody's word for it.
+                    let other = Self.ask(label, .noneOf, Self.day(site, 40))
+                    #expect(Rule.check(other, against: held[place].value) == .holds && found([other]).contains(place), "\(file.site.host) \(label)")
                     #expect(found([Self.ask(label, .noneOf, value)]).contains(place) && found([DecidedFact(label, .equal, values: [value], source: .act)]).contains(place), "\(file.site.host) \(label)")
                 }
             }
         }
         #expect(times > 100, "\(times)")
+    }
+
+    /// `site` with nothing open but that one day, for one start at noon.
+    static func alone(_ site: KitSite, _ day: Int) -> KitSpec {
+        var spec = site.spec
+        let weekday = site.calendar.calendar.component(.weekday, from: site.calendar.day(day))
+        for place in spec.items.indices where spec.items[place].hours != nil { spec.items[place].hours = KitHours(days: [weekday], opens: "12:00", closes: "12:01", span: 7, takenOneIn: 0) }
+        return spec
     }
 
     @Test("With a reader, a time nobody gave is marked though the site has no other: one open time alone, or the only one left by what was ruled out; not one given, picked or decided, and without a reader as before")
@@ -323,9 +334,7 @@ struct UndecidedTests {
             return Undecided.places(in: held, pairs: pairs, decided: decided, picked: picked, timesGiven: given, spec: spec, calendar: site.calendar).map { held[$0].label }
         }
         // Open on that one day, and for one start.
-        var alone = site.spec
-        let weekday = site.calendar.calendar.component(.weekday, from: site.calendar.day(day))
-        for place in alone.items.indices where alone.items[place].hours != nil { alone.items[place].hours = KitHours(days: [weekday], opens: "12:00", closes: "12:01", span: 7, takenOneIn: 0) }
+        let alone = Self.alone(site, day)
         #expect(marked(given: nil, on: alone) == [] && marked(on: alone) == ["When"])
         #expect(marked(given: [when], on: alone) == [] && marked(picked: [when], on: alone) == [])
         #expect(marked([Self.ask("When", .equal, Self.day(site, day))], on: alone) == [] && marked([Self.ask("When", .noneOf, Self.day(site, day + 1))], on: alone) == ["When"])

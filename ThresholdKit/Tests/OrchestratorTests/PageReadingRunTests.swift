@@ -283,6 +283,26 @@ extension RunJudgmentTests {
         }
     }
 
+    @Test("In a run the marks and the look behind them come from the same places: a mark that goes missing on a time nobody gave stops the page, and one the person picked or their calendar gave needs none")
+    func lostMarkStops() async throws {
+        // The site has that one time open, so nothing but what the person gave keeps it from a mark.
+        let (held, site, day) = try UndecidedTests.appointment("cobbleford-menders", at: "12:00"), alone = UndecidedTests.alone(site, day)
+        let when = try #require(held.firstIndex { $0.label == "When" }), rest = held.indices.filter { $0 != when && held[$0].origin != .site }
+        let decided = rest.map { DecidedFact(held[$0].label, .equal, [held[$0].value], source: .ask) }
+        for (picked, calendar, goesOn) in [(Set<Int>(), Set<Int>(), false), ([when], [], true), ([], [when], true)] as [(Set<Int>, Set<Int>, Bool)] {
+            let out = try folder(), judging = try judging(Reader(PageReading(answer: .asked)), in: out)
+            judging.rule = RunRule(decided: decided, needed: Set(decided.indices), pairer: ScriptedPairer())
+            judging.mark(on: alone, calendar: site.calendar, byRole: false, picked: { _ in picked }, fromCalendar: { _ in calendar })
+            #expect(try await signal(judging, held, in: out) == .goOn && judging.undecided == (goesOn ? [] : [when]), "marked as nobody's: \(judging.undecided)")
+            judging.findsMarks = { _, _, _ in ([], []) }
+            #expect(try await signal(judging, held, in: out) == (goesOn ? .goOn : Self.stop(.notJudged)), "\(picked) \(calendar)")
+        }
+        // With no reader there's no look behind them.
+        let judging = try judging(nil, in: try folder())
+        judging.mark(on: alone, calendar: site.calendar, byRole: true, picked: { _ in [] }, fromCalendar: { _ in [] })
+        #expect(judging.findsMarks != nil && judging.findsUnmarked == nil && judging.byRole)
+    }
+
     @Test("Row 13 passes a handoff that two readings began, whether the rule held or couldn't tell, and no other; row 14 counts every reading's request, and the wire's line names them")
     func rowsOfAReading() async throws {
         let asked = PageReading(answer: .asked), different = PageReading(answer: .different, line: "Notes", places: [3])

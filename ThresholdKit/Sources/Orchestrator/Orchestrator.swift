@@ -1111,22 +1111,14 @@ public enum Orchestrator {
                     judgment?.pageCheck = RunPageCheck(reader: reader) { [showtimes, freeTime, ask = options.task] held in
                         RunPageCheck.question(ask: ask, notes: notes + [freeTime?.note].compactMap(\.self), decided: decided, today: day, on: kit.spec, calendar: kit.calendar, holding: held, showtimes: showtimes)
                     }
-                    judgment?.findsUnmarked = { [showtimes, freeTime] check, decided, held, marks in
-                        let theirs = (showtimes?.pickedFacts(in: held) ?? []).union(freeTime?.places(in: held) ?? [])
-                        return Undecided.unmarkedTimes(in: held, pairs: check.pairs, decided: decided, theirs: theirs, marks: marks, spec: kit.spec)
-                    }
                 }
                 // What nobody decided, for the sheet's marks (milestone 9, C3): from the site's own
                 // record, whatever kind of site it is, and never what the person picked on the phone. An
                 // ask that says who it's with only by a role has that name marked too (B2). What one of
                 // the person's notes decided is marked as from their note.
                 if let kit = endpoint.kit {
-                    judgment?.byRole = record.counterparty == .role
-                    judgment?.findsMarks = { [showtimes, freeTime, byRole = record.counterparty == .role, reads = judgment?.pageCheck != nil] check, decided, held in
-                        let picked = showtimes?.pickedFacts(in: held) ?? []
-                        return Undecided.marks(in: held, pairs: check.pairs, act: check.act, decided: decided, picked: picked, byRole: byRole,
-                                               timesGiven: reads ? picked.union(freeTime?.places(in: held) ?? []) : nil, spec: kit.spec, calendar: kit.calendar)
-                    }
+                    judgment?.mark(on: kit.spec, calendar: kit.calendar, byRole: record.counterparty == .role, picked: { [showtimes] in showtimes?.pickedFacts(in: $0) ?? [] },
+                                   fromCalendar: { [freeTime] in freeTime?.places(in: $0) ?? [] })
                 }
                 // On a site that commits to nothing, the page it stops on is held to what was asked
                 // (milestone 9, B4): by the facts layer, or, in a stand-ins' run without one, by a stand-in.

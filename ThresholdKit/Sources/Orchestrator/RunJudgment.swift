@@ -337,6 +337,23 @@ final class RunJudgment {
     /// Whether the ask says who it's with only by a role ("my dentist"), for the report: where the
     /// site's record names nobody, the sheet has nobody to mark, and the report says so.
     var byRole = false
+    /// Finds the sheet's marks from the site's record, and with a reader looks for a day or time they leave
+    /// out: set together, from the same places, so no run has the one without the other. `picked` and
+    /// `fromCalendar` are the places in what's held that the person picked on the phone and that their
+    /// calendar gave. Set after `pageCheck`.
+    func mark(on spec: KitSpec, calendar: KitCalendar, byRole: Bool, picked: @escaping @MainActor ([Fact]) -> Set<Int>, fromCalendar: @escaping @MainActor ([Fact]) -> Set<Int>) {
+        self.byRole = byRole
+        let reads = pageCheck != nil
+        findsMarks = { check, decided, held in
+            let picks = picked(held)
+            return Undecided.marks(in: held, pairs: check.pairs, act: check.act, decided: decided, picked: picks, byRole: byRole,
+                                   timesGiven: reads ? picks.union(fromCalendar(held)) : nil, spec: spec, calendar: calendar)
+        }
+        guard reads else { return }
+        findsUnmarked = { check, decided, held, marks in
+            Undecided.unmarkedTimes(in: held, pairs: check.pairs, decided: decided, theirs: picked(held).union(fromCalendar(held)), marks: marks, spec: spec)
+        }
+    }
     /// What the site's own record offers in the place of each held fact (`SiteAnswers.offers`), for
     /// the rule's exact offer: set where Threshold holds the record.
     var readsOffers: (@MainActor ([Fact]) -> [[Fact.Value]])?
