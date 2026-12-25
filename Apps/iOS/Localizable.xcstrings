@@ -1473,13 +1473,13 @@
         }
       }
     },
-    "This iPhone checked %lld of the site's times against ^[%lld busy event](inflect: true) in ^[%lld calendar](inflect: true), read no titles, and told your Mac that none is free." : {
+    "This iPhone checked %lld of the site's times against ^[%lld busy event](inflect: true) in ^[%lld calendar](inflect: true), read no titles, and told your Mac that you aren't free at any of them." : {
       "comment" : "A task's detail: what a grant about a site's times did when the person was free for none. The variables are counts.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This iPhone checked %1$lld of the site's times against ^[%2$lld busy event](inflect: true) in ^[%3$lld calendar](inflect: true), read no titles, and told your Mac that none is free."
+            "value" : "This iPhone checked %1$lld of the site's times against ^[%2$lld busy event](inflect: true) in ^[%3$lld calendar](inflect: true), read no titles, and told your Mac that you aren't free at any of them."
           }
         }
       }

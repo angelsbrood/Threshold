@@ -843,6 +843,27 @@ final class MomentsShots: XCTestCase {
         shoot("61-card-free", app)
     }
 
+    /// The same where none of them was: the card says that's what the Mac was told.
+    func test61CardFreeNone() {
+        let app = launch(.linked, extra: household)
+        send("Book a haircut when I'm free, or none", in: app)
+        XCTAssert(grant(in: app))
+        allow(in: app)
+        let haircut = card("haircut", in: app)
+        XCTAssert(wait(seconds: 30, until: haircut.label.contains("reference 1000")), haircut.label)
+        XCTAssert(reveal(haircut, in: app, down: true))
+        haircut.tap()
+        let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "told your Mac that you aren't free at any of them")).firstMatch
+        XCTAssert(reveal(line, in: app, seconds: 30), "what the Mac was told")
+        XCTAssert(line.label.contains("read no titles") && !line.label.contains(":"), "no time: \(line.label)")
+        shoot("61-card-free-none", app)
+        // What the Mac was told, which the largest text puts below the first screen.
+        if ProcessInfo.processInfo.environment["MOMENTS_PASS"] == "ax" {
+            app.swipeUp(velocity: .slow)
+            shoot("61-card-free-none-end", app)
+        }
+    }
+
     /// Don't Allow on it: nothing read, and the person picks.
     func test61GrantFreeDeclined() {
         let app = launch(.linked, extra: household)

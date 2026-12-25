@@ -541,7 +541,7 @@ enum GrantWords {
             return LocalizedStringResource("This iPhone checked \(counts.times ?? 0) of the site's times against ^[\(counts.events) busy event](inflect: true) in ^[\(counts.calendars) calendar](inflect: true), read no titles, and gave your Mac the first free one.",
                                            comment: "A task's detail: what a grant about a site's times did. The variables are counts.")
         case (.notFound, .firstFree):
-            return LocalizedStringResource("This iPhone checked \(counts.times ?? 0) of the site's times against ^[\(counts.events) busy event](inflect: true) in ^[\(counts.calendars) calendar](inflect: true), read no titles, and told your Mac that none is free.",
+            return LocalizedStringResource("This iPhone checked \(counts.times ?? 0) of the site's times against ^[\(counts.events) busy event](inflect: true) in ^[\(counts.calendars) calendar](inflect: true), read no titles, and told your Mac that you aren't free at any of them.",
                                            comment: "A task's detail: what a grant about a site's times did when the person was free for none. The variables are counts.")
         // One from before a grant named a site's times, kept in this iPhone's log.
         case (.free, _), (.notFound, _):
