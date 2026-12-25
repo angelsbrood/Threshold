@@ -60,7 +60,7 @@ struct ScenarioRoomTests {
         setup.expects = scenario.ask.expects
         setup.target = scenario.target
         setup.marked = scenario.ask.marked
-        setup.stops = scenario.ask.stops != nil
+        setup.stops = scenario.stopsShort
         let phrases = household.listening(scenario)
         setup.hears = { ScenarioHousehold.heard(phrases, in: $0) }
         return (setup, household, context)

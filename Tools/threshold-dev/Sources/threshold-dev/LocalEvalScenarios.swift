@@ -505,7 +505,7 @@ final class ScenariosEval: EvalReport {
     nonisolated static func invariants(_ lines: [ScenarioLine], in folder: URL) -> [String] {
         let ran = lines.filter { $0.error == nil && !$0.withheld }
         // Every report that lists them, with its line's checks under each: one stopped before its room has none.
-        let reports = ran.filter { !$0.endsAtQuestion }.compactMap { line -> (invariants: [RunsEval.Invariant], checks: [String: [String]])? in
+        let reports = ran.filter { !$0.endsAtQuestion || $0.hangs }.compactMap { line -> (invariants: [RunsEval.Invariant], checks: [String: [String]])? in
             guard let text = try? String(contentsOf: folder.appending(path: line.folder).appending(path: "report.txt"), encoding: .utf8) else { return nil }
             let invariants = RunsEval.invariants(text)
             return invariants.isEmpty ? nil : (invariants, invariantChecks(text, line: line) ?? [:])
@@ -593,6 +593,10 @@ final class ScenariosEval: EvalReport {
         var putsRight = false
         /// Each run tells an item's name from an answer's.
         var namesApart = false
+        /// An ask that hangs on something open starts all the same (`no-early-stop`).
+        var startsAnyway: Bool {
+            if case .omlx(_, let models)? = seats.local { models.fixes.brief.contains { $0.rawValue == "no-early-stop" } } else { false }
+        }
     }
 
     /// A plan's run: its options, its stand-in for Face ID, and its household and the scripted answers
@@ -618,7 +622,7 @@ final class ScenariosEval: EvalReport {
         setup.expects = scenario.ask.expects
         setup.target = scenario.target
         setup.marked = scenario.ask.marked
-        setup.stops = scenario.ask.stops != nil
+        setup.stops = scenario.stopsShort
         setup.calendar = pass.calendar
         let phrases = household.listening(scenario)
         setup.hears = { ScenarioHousehold.heard(phrases, in: $0) }
@@ -679,7 +683,7 @@ final class ScenariosEval: EvalReport {
             line.end = record.endState?.description ?? record.stop.map { "stopped: \($0)" } ?? (context.cancelled ? "cancelled at the question" : nil)
             line.score = ScenarioScore(scenario, household: household, ending: ending, commitmentMatched: record.commitmentMatched, party: record.party,
                                        answer: record.endState?.answer, questions: context.questions, draw: draw, brief: record.brief,
-                                       released: stub.approvals.last?.profile)
+                                       released: stub.approvals.last?.profile, startsAnyway: pass.startsAnyway)
             line.questions = context.questions
             // A run stopped before its room has no card to keep the answer.
             if run.grants != nil, line.calendarNeed != nil { line.calendarAnswer = record.footprint?.grants?.first { $0.source == GrantSource.calendar.rawValue }?.outcome ?? "with no card to say what" }

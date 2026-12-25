@@ -156,18 +156,19 @@ struct AskReadingRunTests {
         #expect(!failed.passed && failed.brief == nil && failed.stop == .couldntStart && failed.steps == 0, "\(String(describing: failed.stop))")
     }
 
-    @Test("Orchestrator: a scripted pass takes it from the scenario's data; the run stops there and is scored a success, and one that went on is not, though it made what the site settles it to",
+    @Test("Orchestrator: a scripted pass takes it from the scenario's data; the run stops there and is scored a success; one that went on is one only where it made what the site settles it to",
           arguments: ["gannetstep-a1", "gannetstep-a2", "corriemoss-physio-a2"])
     func orchestratorRunsWhatDepends(_ id: String) async throws {
         let scenario = ScenarioRoomTests.scenario(id)
         #expect(scenario.ask.stops == .depends && scenario.ask.expects != nil)
         var rooms: Int?
         let ran = try await ScenarioRoomTests.run(scenario, opened: { rooms = $0 }, with: { $0.depends = { _ in true } })
-        #expect(ran.score.success && ran.ending == .depends && ran.unexpected.isEmpty && ran.record.brief == nil && rooms == 0, "\(ran.score.why ?? "")\n\(ran.report)")
+        #expect(ran.score.success && ran.score.hanging == .stopped && ran.ending == .depends && ran.unexpected.isEmpty && ran.record.brief == nil && rooms == 0, "\(ran.score.why ?? "")\n\(ran.report)")
         let on = try await ScenarioRoomTests.run(scenario)
-        #expect(!on.score.success && on.score.why?.hasPrefix("what to do depends on something open, and it didn't stop there: ") == true, "\(on.score.why ?? "")")
-        // The scripted writer is handed the first's outcome, so it went on to the right commitment: still no success.
-        #expect(id != "gannetstep-a1" || on.ending == .completed)
+        // The scripted writer is handed the first's outcome, so that one went on to the right commitment.
+        let made = id == "gannetstep-a1"
+        #expect(on.score.success == made && on.score.hanging == (made ? .settled : .other) && (on.ending == .completed) == made, "\(on.ending) \(on.score.why ?? "")")
+        #expect(made || on.score.why?.hasPrefix("it neither went on to what the site settles it to nor stopped for it: ") == true, "\(on.score.why ?? "")")
     }
 }
 

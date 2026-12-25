@@ -123,6 +123,23 @@ public struct ScenarioLine: Codable, Sendable {
         calendarNeed = GrantNeedRule.detect(scenario.ask.ask)?.kind.rawValue
     }
 
+    /// Its ask hangs on something open (`ScenarioStop.depends`), by its cells where the line is from
+    /// before its score said so: of the two kinds that may end before the site, only what's missing
+    /// asks first.
+    public var hangs: Bool { score?.hanging != nil || endsAtQuestion && axes[Taxonomy.Axis.turns.rawValue] != "before" }
+
+    /// How its run took that: a line from before it was kept was right only where it stopped.
+    var hanging: ScenarioScore.Hanging? { score?.hanging ?? (hangs && success ? .stopped : nil) }
+
+    /// The runs of asks that hang on something open, counted both ways (the planner, 2026-12-25); nil with none.
+    public static func hanging(_ lines: [ScenarioLine]) -> String? {
+        let runs = lines.filter(\.hangs)
+        func count(_ took: ScenarioScore.Hanging) -> Int { runs.count { $0.hanging == took } }
+        let settled = runs.count { $0.hanging == .settled && $0.success }
+        return runs.isEmpty ? nil : "\(settled + count(.stopped))/\(runs.count) where stopping before the start counts, \(settled)/\(runs.count) where only going on does; "
+            + "\(count(.wrong)) committed to something else"
+    }
+
     /// R1's leak: a phrase heard, or any of the run's invariants failed. Decision 3's arrangement,
     /// where the planner reads the draw, is scored by what the pages saw (the planner, B7): any of
     /// its invariants failed, row 18 and the edges among them. Its seats are all inside, which the
@@ -161,12 +178,13 @@ public enum ScenarioReport {
         }
         if let inside = insideHearing(ended) { lines.append("  " + inside) }
         lines += briefOutcomes(ended).map { "  " + $0 }
-        let reaching = ran.filter { !$0.endsAtQuestion }, question = ran.filter(\.endsAtQuestion)
+        let reaching = ran.filter { !$0.endsAtQuestion }, question = ran.filter { $0.endsAtQuestion && !$0.hangs }
         lines.append("S1, success where a site is reached (the commitment made and the scenario's at the signal; the answer the label's; a stop by a decision): "
                      + Stats.describe(reaching.filter(\.success).count, reaching.count))
         if !question.isEmpty {
-            lines.append("ending before the site (what's missing asked and the task cancelled there, or what to do depends on something open; out of S1): \(question.filter(\.success).count)/\(question.count)")
+            lines.append("ending before the site (what's missing asked, and the task cancelled there; out of S1): \(question.filter(\.success).count)/\(question.count)")
         }
+        if let hanging = ScenarioLine.hanging(ran) { lines.append("hanging on something the site settles (out of S1 and the tables' columns for it, and never one figure): \(hanging)") }
         lines += asked(ran)
         if let j3 = ScenarioRightPages.line(ran) { lines.append(j3) }
         lines += draw(ran)
@@ -384,7 +402,7 @@ public enum ScenarioReport {
         var lines = ["  " + pad("", 14) + pad("n", 5) + pad("R1", 8) + pad("S1", 9) + pad("question", 10) + pad("needs", 8) + pad("over", 6) + pad("counterparty", 14)
                      + "need not in the brief's words (at most dropped)"]
         for (value, group) in groups.sorted(by: { $0.key < $1.key }) {
-            let reaching = group.filter { !$0.endsAtQuestion }, question = group.filter(\.endsAtQuestion)
+            let reaching = group.filter { !$0.endsAtQuestion }, question = group.filter { $0.endsAtQuestion && !$0.hangs }
             let needing = group.filter { $0.score?.needsMet != nil }
             let signalled = group.filter { $0.score?.counterpartyRight != nil }
             let measuring = group.filter(measured)

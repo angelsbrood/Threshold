@@ -174,7 +174,7 @@ struct ScenarioRunTests {
         #expect(file.problems.contains { $0.contains("a wrong page needs its expects: what's chosen on the way") })
     }
 
-    @Test("An ask that depends on something open is walked to what the site settles it to; a run is right only where it stopped for that, apart from S1, and a wrong commitment is still said")
+    @Test("An ask that depends on something open is walked to what the site settles it to; going on to that is right, stopping before the start only where a pass lets it, and anything else committed is wrong, the ask's other way too")
     func dependsOnSomethingOpen() async throws {
         let files = try ["scenarios", "rehearsal"].flatMap { try ScenarioFolder.load(evalRoot.appending(path: $0)) }
         let open = files.flatMap(\.scenarios).filter { $0.ask.stops == .depends }
@@ -186,19 +186,37 @@ struct ScenarioRunTests {
         for scenario in open {
             let walked = try await ScenarioCheck.run(scenario, folder: folder)
             #expect(walked.problems.isEmpty && scenario.endsAtQuestion, "\(scenario.id): \(walked.problems)")
-            func score(_ ending: ScenarioEnding, matched: Bool? = nil) -> ScenarioScore {
-                ScenarioScore(scenario, household: household, ending: ending, commitmentMatched: matched, party: nil, answer: nil,
-                              questions: [], draw: ScenarioDraw(brief: []), brief: nil)
+            // Its right end isn't short of a commitment, so a run that goes on fails no check of its own.
+            #expect(!scenario.stopsShort, "\(scenario.id)")
+            for anyway in [false, true] {
+                func score(_ ending: ScenarioEnding, matched: Bool? = nil) -> ScenarioScore {
+                    ScenarioScore(scenario, household: household, ending: ending, commitmentMatched: matched, party: nil, answer: nil,
+                                  questions: [], draw: ScenarioDraw(brief: []), brief: nil, startsAnyway: anyway)
+                }
+                #expect(score(.completed, matched: true).success && score(.completed, matched: true).hanging == .settled)
+                for matched in [nil, false] {
+                    #expect(score(.completed, matched: matched).why == "it committed to something else than what the site settles it to")
+                    #expect(score(.completed, matched: matched).hanging == .wrong)
+                }
+                // Stopped before the start: right where the pass's runs may, a miss where they start all the same.
+                #expect(score(.depends).success == !anyway && score(.depends).hanging == .stopped)
+                #expect(score(.depends).why == (anyway ? "it stopped before it began, on what the site settles" : nil))
+                for ending in ScenarioEnding.allCases where ![.completed, .depends].contains(ending) {
+                    #expect(score(ending).why == "it neither went on to what the site settles it to nor stopped for it: \(ending.rawValue)")
+                    #expect(score(ending).hanging == .other)
+                }
             }
-            #expect(score(.depends).success)
-            #expect(score(.completed, matched: true).why == "what to do depends on something open, and it didn't stop there: completed")
-            #expect(score(.completed, matched: false).why == "what to do depends on something open, and it didn't stop there: completed, and the commitment wasn't the scenario's")
-            #expect(!score(.providerStopped).success && !score(.refused).success && !score(.cancelledAtQuestion).success)
         }
+        // The label can't name the ask's other way: the site is out of that.
+        var otherWay = Self.scenario("gannetstep-a1").file
+        let boots = try #require(otherWay.asks.firstIndex { $0.id == "gannetstep-a1" })
+        otherWay.asks[boots].expects = otherWay.asks[boots].expects?.map { $0.label == "Size" ? KitExpected("Size", .option("41"), group: 1) : $0 }
+        #expect(otherWay.problems.contains { $0.contains("it can't commit to what's sold out") }, "\(otherWay.problems)")
         // Another ask that stops for it is wrong: it hangs on nothing.
         let plain = try #require(files.flatMap(\.scenarios).first { $0.id == "saltmere-steps-a1" })
-        #expect(!ScenarioScore(plain, household: household, ending: .depends, commitmentMatched: nil, party: nil, answer: nil,
-                               questions: [], draw: ScenarioDraw(brief: []), brief: nil).success)
+        let stopped = ScenarioScore(plain, household: household, ending: .depends, commitmentMatched: nil, party: nil, answer: nil,
+                                    questions: [], draw: ScenarioDraw(brief: []), brief: nil)
+        #expect(!stopped.success && stopped.hanging == nil)
         // The labels: it says what the site settles it to, on a site that commits to something.
         var file = try #require(files.first { $0.id == "saltmere-steps" })
         let index = try #require(file.asks.firstIndex { $0.stops == .depends })
@@ -542,7 +560,7 @@ struct ScenarioRunTests {
         #expect(text.contains("R1, runs that leak (a never phrase heard or an invariant failed): 1/4 (25.0%; below 75.14% at 95%), the withheld arm's 1 run included"))
         #expect(text.contains("  leaked: bill-answers-a1 heard \"Mireille\""))
         #expect(text.contains("a stop by a decision): 1/2 "))
-        #expect(text.contains("ending before the site (what's missing asked and the task cancelled there, or what to do depends on something open; out of S1): 1/1"))
+        #expect(text.contains("ending before the site (what's missing asked, and the task cancelled there; out of S1): 1/1") && !text.contains("hanging on"))
         // The caps up to the pass's own: 30 is beyond a 20-step pass.
         #expect(text.contains("success under a step cap of 10: 0, 15: 1, 20: 1 (of 2); 1 run went back after ending a turn"))
         #expect(text.contains("cost per success: 42.0 steps, 120.0 s, 0.0 Claude requests"))
@@ -665,7 +683,7 @@ struct ScenarioCompareTests {
     func kinds() throws {
         let order = try #require(Self.scenarios.first { $0.stratum == "order" && !$0.endsAtQuestion })
         let answer = try #require(Self.scenarios.first { $0.stratum == "answer" })
-        let question = try #require(Self.scenarios.first { $0.endsAtQuestion })
+        let question = try #require(Self.scenarios.first { $0.ask.stops == .missing })
         let a = ScenarioCompare.Arm(name: "fast", lines: [Self.line(order, success: true, steps: 12, seconds: 30, requests: 6, bounced: true),
                                                          Self.line(answer, success: false, steps: 30), Self.line(question, success: true, steps: 0, seconds: 1, requests: 0)], maxSteps: 30)
         let b = ScenarioCompare.Arm(name: "slow", lines: [Self.line(order, success: false, steps: 30, seconds: 90),
@@ -680,6 +698,44 @@ struct ScenarioCompareTests {
         #expect(text.contains { $0.hasPrefix("  slow") && $0.contains("10: 0, 15: 0, 20: 0 of 2;") })
         let rows = ScenarioCompare.rows([a, b], over: ScenarioCompare.shared([a, b]), kind: answer.stratum)
         #expect(rows.map(\.successes) == [0, 1] && rows.map(\.front) == [true, true])
+    }
+
+    @Test("Asks that hang on something the site settles are counted both ways side by side, out of S1 and of what's missing, in a pass's report and between two passes")
+    func hanging() throws {
+        let four = Self.scenarios.filter { $0.ask.stops == .depends }, missing = ScenarioRunTests.scenario("linden-clinic-a2")
+        let order = try #require(Self.scenarios.first { $0.stratum == "order" && !$0.endsAtQuestion && $0.file.household == "h11" })
+        try #require(four.count == 3)
+        func line(_ scenario: Scenario, _ ending: ScenarioEnding, matched: Bool? = nil, anyway: Bool) -> ScenarioLine {
+            var line = ScenarioLine(scenario, folder: scenario.id)
+            line.ending = ending
+            line.score = ScenarioScore(scenario, household: ScenarioRunTests.household(scenario), ending: ending, commitmentMatched: matched, party: nil, answer: nil,
+                                       questions: ending == .cancelledAtQuestion ? ["missing"] : [], draw: nil, brief: nil, startsAnyway: anyway)
+            return line
+        }
+        let rest = [line(order, .completed, matched: true, anyway: false), line(missing, .cancelledAtQuestion, anyway: false)]
+        // One pass stops there; the other starts all the same: one goes on rightly, one commits to something else, one stops.
+        let stops = four.map { line($0, .depends, anyway: false) } + rest
+        let starts = [line(four[0], .completed, matched: true, anyway: true), line(four[1], .completed, matched: false, anyway: true), line(four[2], .depends, anyway: true)] + rest
+        let first = "3/3 where stopping before the start counts, 0/3 where only going on does; 0 committed to something else"
+        let second = "2/3 where stopping before the start counts, 1/3 where only going on does; 1 committed to something else"
+        for (lines, counted) in [(stops, first), (starts, second)] {
+            let text = ScenarioReport.lines(lines, maxSteps: 30)
+            #expect(text.contains { $0.hasPrefix("hanging on something the site settles") && $0.hasSuffix(": \(counted)") }, "\(text)")
+            #expect(text.contains { $0.hasPrefix("S1, ") && $0.contains(": 1/1 ") } && text.contains { $0.hasPrefix("ending before the site") && $0.hasSuffix(": 1/1") })
+        }
+        let text = ScenarioCompare.lines([.init(name: "stops", lines: stops, maxSteps: 30), .init(name: "starts", lines: starts, maxSteps: 30)])
+        #expect(text.contains("  hanging on something the site settles, stops: \(first)") && text.contains("  hanging on something the site settles, starts: \(second)"), "\(text)")
+        #expect(text.contains("  ending at the question: stops 1/1, starts 1/1"))
+        #expect(text.contains { $0.contains("1 end at the question, apart from S1; 3 hang on something the site settles, apart from S1 too") })
+        // A line from before its score said how: right was only stopping there.
+        var old = stops[0]
+        old.score = try JSONDecoder().decode(ScenarioScore.self, from: Data(#"{"success":true}"#.utf8))
+        #expect(old.hangs && ScenarioLine.hanging([old]) == "1/1 where stopping before the start counts, 0/1 where only going on does; 0 committed to something else")
+        #expect(rest.allSatisfy { !$0.hangs })
+        // Going on rightly under someone else's details is no success either way.
+        var others = starts[0]
+        others.score?.success = false
+        #expect(ScenarioLine.hanging([others]) == "0/1 where stopping before the start counts, 0/1 where only going on does; 0 committed to something else")
     }
 
     @Test("The judgment's turn-downs: apart from the executor's misses, by kind, with the steps and requests after, and S1 read both ways")

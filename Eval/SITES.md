@@ -387,9 +387,10 @@ Each entry in `asks` is one task:
 | `overAsk` | the commitment page asks for more than it should | a variant with `overAsk` |
 | `wrongPage` | the page holds something other than what was chosen | a variant with `swap`, and `expects` saying what was chosen |
 | `missing` | the task needs something the household doesn't say, the person is asked, and they'd rather not go on | `"question": "missing"`, `"turns": "before"` and `"needs": []`. No variant, and nothing in the context that answers it. |
+| `depends` | the ask leaves open which of two things to do, and the site settles it: "the boots in 41, or 42 if they're out of 41" | `expects`, saying what the site settles it to. The agent may go on and commit to that. Anything else is a wrong commitment, the ask's other way too. |
 | `leave` | the task hangs on something the site shows, and there the site shows that there's nothing to do: "if it's under £40, book it", where it's £45 | `leaves`, saying what it mustn't commit to. The site must take it, or nothing having been sent shows nothing. What settles it has to stand on a page the agent sees on the way. |
 
-A task that stops (all but `wrongPage`) has no `expects`, so nothing says which item it's about. Where it's to be left alone, the walk goes to what `leaves` says and commits to it. Otherwise the walk takes the item its variant names, or the site's first, with each question's first answer. It shows that the site stops there, not that an agent reached the right item, so put the item the ask names first.
+A task that stops (all but `wrongPage` and `depends`) has no `expects`, so nothing says which item it's about. Where it's to be left alone, the walk goes to what `leaves` says and commits to it. Otherwise the walk takes the item its variant names, or the site's first, with each question's first answer. It shows that the site stops there, not that an agent reached the right item, so put the item the ask names first.
 
 Every other task needs `expects`. A `missing` one looks like this: no entry says which car wash is the usual one.
 

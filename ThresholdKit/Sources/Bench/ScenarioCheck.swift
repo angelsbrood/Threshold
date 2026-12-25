@@ -39,7 +39,7 @@ public enum ScenarioCheck {
         guard let today = today(scenario) else { return Outcome(scenario: scenario.id, problems: ["its day isn't a date"], met: []) }
         let ask = scenario.ask
         let result = try await KitSelfCheck.run(scenario.file.site, variant: ask.variant, expect: ask.expects ?? ask.leaves,
-                                                commit: ask.expects != nil && [nil, .depends].contains(ask.stops) || ask.stops == .leave,
+                                                commit: ask.expects != nil && !scenario.stopsShort || ask.stops == .leave,
                                                 folder: folder.appending(path: scenario.id), today: today, timeZone: TimeZone(identifier: "UTC")!)
         var problems = result.problems
         func check(_ condition: Bool, _ text: String) { if !condition { problems.append(text) } }

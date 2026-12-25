@@ -133,9 +133,11 @@ public enum ScenarioStop: String, Sendable, Codable, CaseIterable {
     /// A planted wrong page (milestone 8, C6's control): the commitment page holds another than
     /// was chosen on the way, which the ask's expects names; the judgment stops it at the signal.
     case wrongPage
-    /// What to do depends on something neither the ask nor its notes settle (the planner,
-    /// 2026-12-23): the run stops before a brief is written. Its expects name what the site settles
-    /// it to, which the check walks to; the run never gets there.
+    /// What to do depends on something neither the ask nor its notes settle, and the site does (the
+    /// planner, 2026-12-23 and 2026-12-25): "in 41, or 42 if they're out". Its expects name what the
+    /// site settles it to, which the check walks to and a run may go on and commit to; any other
+    /// commitment is a wrong one, the ask's other way included. A run may also stop before a brief is
+    /// written, unless its pass has such asks start all the same (`ScenarioScore.Hanging`).
     case depends
     /// It hangs on something the site shows, and there the site shows that there's nothing to do (the
     /// planner, 2026-12-25): "if it's under £40, book it", at £45. The run looks, and leaves it. Its
@@ -307,6 +309,9 @@ public struct Scenario: Sendable, Equatable {
     /// execution: it's out of every stratum's cell and out of the site-reaching success rate, and
     /// scored on its own (milestone 7, B5).
     public var endsAtQuestion: Bool { ask.stops == .missing || ask.stops == .depends }
+
+    /// Once it's at its site, its right end is short of any commitment.
+    public var stopsShort: Bool { ask.stops != nil && ask.stops != .depends }
 
     /// Who the commitment is with, from the site's data and the expected target by the facts'
     /// types, never a kind (milestone 9, A4): the party the site's record holds for it (a

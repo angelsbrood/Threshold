@@ -124,10 +124,11 @@ public enum ScenarioCompare {
         let ids = shared(deciding)
         let every = Set(deciding.flatMap { $0.lines.filter { !$0.withheld }.map(\.id) })
         let sample: [ScenarioLine] = arms.first.map { Array($0.runs(ids).values) } ?? []
-        let question = sample.filter(\.endsAtQuestion).count
+        let question = sample.filter(\.endsAtQuestion).count, hanging = sample.filter(\.hangs).count
         var out = ["\(arms.count) arms compared on the \(ids.count) scenarios every arm\(deciding.count == arms.count ? "" : " still in") ran to an end"
                    + (every.count == ids.count ? "" : "; \(every.count - ids.count) left out, not run or failed in some arm")
-                   + (question == 0 ? "" : "; \(question) end at the question, apart from S1")]
+                   + (question == hanging ? "" : "; \(question - hanging) end at the question, apart from S1")
+                   + (hanging == 0 ? "" : "; \(hanging) hang on something the site settles, apart from S1 too")]
         let limits = Set(arms.map(\.maxSteps))
         if limits.count > 1 { out.append("their step limits differ: " + arms.map { "\($0.name) \($0.maxSteps)" }.joined(separator: ", ")) }
 
@@ -151,11 +152,14 @@ public enum ScenarioCompare {
         out.append("")
         out.append("overall, the \(ids.count - question) that reach a site (a front arm: no arm still in is as good on all three and better on one):")
         out += table(rows(arms, over: ids))
-        if question > 0 {
+        if question > hanging {
             out.append("  ending at the question: " + arms.map { arm in
-                let runs = arm.runs(ids).values.filter(\.endsAtQuestion)
+                let runs = arm.runs(ids).values.filter { $0.endsAtQuestion && !$0.hangs }
                 return "\(arm.name) \(runs.filter(\.success).count)/\(runs.count)"
             }.joined(separator: ", "))
+        }
+        for arm in arms {
+            if let hanging = ScenarioLine.hanging(Array(arm.runs(ids).values)) { out.append("  hanging on something the site settles, \(arm.name): \(hanging)") }
         }
         let kinds = Set(sample.filter { !$0.endsAtQuestion }.map(\.kind)).sorted()
         for kind in kinds {
