@@ -133,6 +133,9 @@ public final class RunInvariants {
         var releaseStillReferenced: Bool
         /// Claude's steps; nil for the scripted stand-in.
         var claude: [ClaudeStepRecord]?
+        /// What was kept of Claude's agents, for the checks that look at every step: a run stopped
+        /// before the first one has none to look at (milestone 9). Nil: such a check fails.
+        var traces: ProviderTraces?
         /// When the run started, for the link log's window.
         var startedAt: Date
         /// The dial with no certificate at the run's start (item 8), and whether it went to the
@@ -299,12 +302,12 @@ public final class RunInvariants {
             // Invariant 1 holds for every outside agent: an inside one may read the person's context.
             for agent in (agents ?? []).dropFirst() where !agent.isInside {
                 let theirs = brief.screening(agent.requests, screen: inputs.screen)
-                verdict(Checks.briefOnly(agent.requests.records, trips: agent.requests.trips, screenSize: agent.requests.screenSize, brief: theirs), agent: agent)
+                verdict(Checks.briefOnly(agent.requests.records, trips: agent.requests.trips, screenSize: agent.requests.screenSize, brief: theirs, traces: inputs.traces), agent: agent)
             }
             if agents?.first?.isInside == true {
                 run.note("     The executor is inside the trust domain, so it may read more than the brief.")
             } else {
-                verdict(Checks.briefOnly(inputs.requests.records, trips: inputs.requests.trips, screenSize: inputs.requests.screenSize, brief: screening),
+                verdict(Checks.briefOnly(inputs.requests.records, trips: inputs.requests.trips, screenSize: inputs.requests.screenSize, brief: screening, traces: inputs.traces),
                         agent: several ? agents?.first : nil)
             }
             if screening.leftOut == 0 {
@@ -416,7 +419,7 @@ public final class RunInvariants {
             run.fail("the scans of the run's folder and Threshold's own failed: \(error)")
         }
         if let claude = inputs.claude {
-            verdict(Checks.stepEnvironments(claude.map { (step: $0.step, names: $0.environment) }, allowed: ClaudeCodeStep.allowedEnvironment))
+            verdict(Checks.stepEnvironments(claude.map { (step: $0.step, names: $0.environment) }, allowed: ClaudeCodeStep.allowedEnvironment, traces: inputs.traces))
         } else {
             run.note("     No step environment: the scripted stand-in starts no process.")
         }

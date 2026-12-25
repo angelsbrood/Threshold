@@ -45,6 +45,20 @@ private func wire(host: String? = "127.0.0.1", requests: [LocalBoundary.Request]
                        isClosed: isClosed, control: control, made: made, framesSent: framesSent)
 }
 
+extension ProviderTraces {
+    /// Nobody was asked, as all four places say.
+    static func none() -> ProviderTraces { ProviderTraces(processes: 0, requests: 0, frames: 0, ledger: 0) }
+
+    /// The same, but for one place: it holds one, or can't be read.
+    static let oneDisagrees: [ProviderTraces] = [\ProviderTraces.processes, \.requests, \.frames, \.ledger].flatMap { place in
+        [1, nil].map { said in
+            var traces = none()
+            traces[keyPath: place] = said
+            return traces
+        }
+    }
+}
+
 @Suite("Section 6's rows for the local layer")
 struct LocalChecksTests {
     // MARK: Row 1, the brief
@@ -56,6 +70,15 @@ struct LocalChecksTests {
         #expect(clean.checked == "every request carried the local layer's brief, not the task (2 of 2), and the screen, armed with its 3 details left out, stopped none; the control: it stops the task as typed (3 of the 3 details quote it)")
 
         #expect(Checks.briefOnly([], trips: [], screenSize: 3, brief: screen).violations == ["no request was recorded"])
+        // A provider never asked got no request (milestone 9), and only all four places say so. The screen still holds what it should.
+        let never = Checks.briefOnly([], trips: [], screenSize: 3, brief: screen, traces: .none())
+        #expect(never.passed && never.checked == "nothing to check: the provider was never asked (the brief in each request)" && never.invariant == .framesHoldNoReleasedValue)
+        for traces in ProviderTraces.oneDisagrees {
+            #expect(Checks.briefOnly([], trips: [], screenSize: 3, brief: screen, traces: traces).violations == ["no request was recorded"], "\(traces)")
+        }
+        let unarmed = Checks.briefOnly([], trips: [], screenSize: 0, brief: screen, traces: .none())
+        #expect(unarmed.violations == ["the screen held 0 of the brief's 3 details left out"] && !unarmed.checked.contains("nothing to check"))
+        #expect(!Checks.briefOnly([record(1, carries: false)], trips: [], screenSize: 3, brief: screen, traces: .none()).passed, "a request that is there is looked at")
         #expect(Checks.briefOnly([record(1), record(2, carries: false), record(3, carries: nil)], trips: [], screenSize: 3, brief: screen).violations
             == ["2 of the 3 requests didn't carry the brief"])
         #expect(Checks.briefOnly([record(1)], trips: [], screenSize: 0, brief: screen).violations == ["the screen held 0 of the brief's 3 details left out"])

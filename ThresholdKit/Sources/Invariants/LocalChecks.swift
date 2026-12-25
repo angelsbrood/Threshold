@@ -125,10 +125,12 @@ extension Checks {
 
     /// With the local layer on, every request carried the brief, and the screen, armed with
     /// what the brief left out, stopped none. Its control: the screen stops the task as typed,
-    /// whenever a left-out detail quotes it.
-    public static func briefOnly(_ records: [RequestLog.Record], trips: [RequestLog.Trip], screenSize: Int, brief: BriefScreen) -> Verdict {
+    /// whenever a left-out detail quotes it. A run that never asked its provider has no request to
+    /// look at, and its screen and control still hold.
+    public static func briefOnly(_ records: [RequestLog.Record], trips: [RequestLog.Trip], screenSize: Int, brief: BriefScreen, traces: ProviderTraces? = nil) -> Verdict {
         var violations: [String] = []
-        if records.isEmpty { violations.append("no request was recorded") }
+        let never = records.isEmpty && traces?.neverAsked == true
+        if records.isEmpty && !never { violations.append("no request was recorded") }
         let missed = records.filter { $0.carriesBrief != true }.count
         if missed > 0 { violations.append("\(missed) of the \(records.count) requests didn't carry the brief") }
         if screenSize != brief.leftOut + brief.drawn + brief.others {
@@ -148,6 +150,7 @@ extension Checks {
         }
         if brief.setAside > 0 { checked += "; \(details(brief.setAside)) left out set aside, in Threshold's own words or the site's catalog, of \(brief.details) in all" }
         if brief.quoted > 0 { checked += "; the control: it stops the task as typed (\(brief.quoted) of the \(details(brief.leftOut)) quote it)" }
+        if never && violations.isEmpty { checked = ProviderTraces.nothingToCheck("the brief in each request") }
         return Verdict(.framesHoldNoReleasedValue, checked, violations)
     }
 

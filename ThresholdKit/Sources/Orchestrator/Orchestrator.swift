@@ -1057,6 +1057,11 @@ public enum Orchestrator {
                     ? EdgeScreen(from: "the executor", to: "the overseer", kind: .frames, screen: screen) : nil
             }
             let claudes = agents.compactMap(\.claude)
+            // What's kept of them, read when a check needs it: whether any was ever asked (milestone 9).
+            let traces = { @MainActor in
+                ProviderTraces(claudes: claudes, budget: options.claudeBudget, requests: agents.map(\.requests.records.count).reduce(0, +),
+                               frames: frames.records.count, since: startedAt)
+            }
             // Claude Code's processes, each step's own, sampled from the seal to the end of the run.
             let sampler = claudes.isEmpty ? nil : ProcessSampler(claudes: claudes)
             let sealOnlyTheExecutor = options.sealOnlyTheExecutor
@@ -1183,7 +1188,7 @@ public enum Orchestrator {
                         endpointLogs: options.ground.families.values.map(\.logName).sorted(),
                         handoff: handoff.flatMap { try? HandoffLog.read($0.log.url) }, approvals: handoff?.approvals ?? [],
                         asked: RunInvariants.asked(handoff: handoff?.asked, authorizer: authorizer), releaseKey: authorizer.releaseKey,
-                        releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claudes.isEmpty ? nil : claudes.flatMap(\.records),
+                        releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claudes.isEmpty ? nil : claudes.flatMap(\.records), traces: traces(),
                         startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink, linkLog: options.linkLog,
                         brief: brief, judgment: judgment, draw: draw, route: route, reading: reading, agents: agents, edges: edges, screen: runScreen,
                         pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal,
@@ -1373,7 +1378,7 @@ public enum Orchestrator {
                         chooser?.close()
                         if gate.sealedAt == nil { for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() } }
                         record.claude = claudes.flatMap(\.records)
-                        for agent in agents { agent.claude.map { ClaudeReport(run: run, provider: $0, requests: agent.requests.records.count).write() } }
+                        for agent in agents { agent.claude.map { ClaudeReport(run: run, provider: $0, requests: agent.requests.records.count, traces: traces()).write() } }
                         throw error
                     }
                     record.endState = .loop(outcome.endState)
@@ -1418,7 +1423,7 @@ public enum Orchestrator {
                     run.note("requests by seat: " + agents.map { "\($0.seat.rawValue) (\($0.engine.name)) \($0.requests.records.count)" }.joined(separator: ", ")
                         + (judgment != nil ? "; the local layer's are row 14's" : ""))
                     for agent in agents {
-                        agent.claude.map { ClaudeReport(run: run, provider: $0, requests: agent.requests.records.count, cancelledAtSignal: agent.role == .executor && outcome.droppedReply).write() }
+                        agent.claude.map { ClaudeReport(run: run, provider: $0, requests: agent.requests.records.count, traces: traces(), cancelledAtSignal: agent.role == .executor && outcome.droppedReply).write() }
                     }
                     // The endpoint's signal, read once: its commitment is what the judgment counts and
                     // what the phone shows the person before Face ID (2026-12-08).
@@ -2058,13 +2063,16 @@ public struct ClaudeReport {
     let provider: ClaudeProvider
     /// Records in the request log.
     let requests: Int
+    /// What was kept of the run's Claude agents: with no step, its two checks on every step pass only when all of it says none was asked.
+    let traces: ProviderTraces?
     /// The signal came while a step was in flight, and the step was cancelled.
     var cancelledAtSignal = false
 
-    public init(run: RoomCheck, provider: ClaudeProvider, requests: Int, cancelledAtSignal: Bool = false) {
+    public init(run: RoomCheck, provider: ClaudeProvider, requests: Int, traces: ProviderTraces? = nil, cancelledAtSignal: Bool = false) {
         self.run = run
         self.provider = provider
         self.requests = requests
+        self.traces = traces
         self.cancelledAtSignal = cancelledAtSignal
     }
 
@@ -2084,8 +2092,9 @@ public struct ClaudeReport {
                 + (record.notOffered.map { "; asked for \($0), which Threshold doesn't offer, so nothing was done" } ?? "")
                 + (record.failure.map { "; refused: \($0)" } ?? ""))
         }
-        run.check(!records.isEmpty && records.allSatisfy(\.initProblems.isEmpty),
-                  "every step's init event listed only Threshold's \(ClaudeProvider.expectedTools.count) tools and its threshold server, connected, with apiKeySource none")
+        let never = all.isEmpty && traces?.neverAsked == true
+        run.check(never || !records.isEmpty && records.allSatisfy(\.initProblems.isEmpty),
+                  never ? ProviderTraces.nothingToCheck("each step's init event") : "every step's init event listed only Threshold's \(ClaudeProvider.expectedTools.count) tools and its threshold server, connected, with apiKeySource none")
         run.check(all.count == requests && records.allSatisfy { $0.requestIDs.count == 1 } && cancelled.allSatisfy { $0.requestIDs.count <= 1 },
                   "one Claude Code process and one model request per step: \(all.count) processes, \(all.map(\.requestIDs.count).reduce(0, +)) model requests, \(requests) logged requests"
                     + (cancelled.isEmpty ? "" : "; step \(cancelled.map { String($0.step) }.joined(separator: ", ")) cancelled at the signal"))
@@ -2100,8 +2109,8 @@ public struct ClaudeReport {
         run.check(all.allSatisfy(\.leftover.isEmpty) && after.isEmpty,
                   "no Claude Code process of this adapter's left running after any step, or after the run (each step's process group and descendants)" + (after.isEmpty ? "" : ": \(after)"))
         let blind = records.filter { !$0.rateLimitSeen }.map(\.step)
-        run.check(!records.isEmpty && blind.isEmpty && !all.contains(where: \.overage),
-                  "every step's rate-limit event showed the plan, and none drew on extra usage" + (blind.isEmpty ? "" : "; steps without one: \(blind)"))
+        run.check(never || !records.isEmpty && blind.isEmpty && !all.contains(where: \.overage),
+                  never ? ProviderTraces.nothingToCheck("each step's rate-limit event") : "every step's rate-limit event showed the plan, and none drew on extra usage" + (blind.isEmpty ? "" : "; steps without one: \(blind)"))
         if let first = records.first(where: { $0.fiveHour != nil }), let last = records.last(where: { $0.fiveHour != nil }) {
             run.note("plan use: five-hour window \(percent(first.fiveHour!)) at step \(first.step), \(percent(last.fiveHour!)) at step \(last.step)"
                 + (last.sevenDay.map { "; seven-day \(percent($0))" } ?? ""))
@@ -2110,6 +2119,17 @@ public struct ClaudeReport {
 
     private func percent(_ fraction: Double) -> String {
         "\(Int((fraction * 100).rounded()))%"
+    }
+}
+
+extension ProviderTraces {
+    /// What a run's Claude agents left since it began. The processes are the adapters' own records,
+    /// the requests and frames the run's logs, and the ledger its file, read again: a run with no
+    /// budget has none.
+    @MainActor
+    init(claudes: [ClaudeProvider], budget: ClaudeBudget?, requests: Int, frames: Int, since start: Date) {
+        self.init(processes: claudes.map(\.records.count).reduce(0, +), requests: requests, frames: frames,
+                  ledger: budget.flatMap { $0.ledger.requests(of: $0.pass, since: start) })
     }
 }
 

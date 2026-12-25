@@ -61,13 +61,25 @@ public final class ClaudeLedger: Sendable {
     }
 
     /// Every entry, read from the file each time, so another process's count too.
-    public var entries: [Entry] {
+    public var entries: [Entry] { (read() ?? []).compactMap(\.self) }
+
+    /// Every line, nil for one that can't be read; nil when the file can't be.
+    private func read() -> [Entry?]? {
         lock.withLock { _ in
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
-            return ((try? String(contentsOf: url, encoding: .utf8)) ?? "").split(whereSeparator: \.isNewline)
-                .compactMap { try? decoder.decode(Entry.self, from: Data($0.utf8)) }
+            return (try? String(contentsOf: url, encoding: .utf8))?.split(whereSeparator: \.isNewline)
+                .map { try? decoder.decode(Entry.self, from: Data($0.utf8)) }
         }
+    }
+
+    /// How many requests `pass` has entered since `start`, or nil when the file or a line of it
+    /// can't be read: only a ledger read whole says that nobody was asked (milestone 9). A line's
+    /// time is in whole seconds, so one entered within `start`'s own second counts.
+    public func requests(of pass: String, since start: Date) -> Int? {
+        guard let lines = read(), !lines.contains(nil) else { return nil }
+        let second = Date(timeIntervalSince1970: start.timeIntervalSince1970.rounded(.down))
+        return lines.compactMap(\.self).filter { $0.pass == pass && $0.time >= second }.count
     }
 
     public var used: Int { entries.count }

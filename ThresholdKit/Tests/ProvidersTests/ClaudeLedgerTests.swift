@@ -86,6 +86,26 @@ struct ClaudeLedgerTests {
         }
     }
 
+    @Test("What a pass entered since a run began: its own lines from that second on, and no answer from a ledger that can't be read whole")
+    func requestsSince() throws {
+        let ledger = try ledger()
+        let start = Date(timeIntervalSince1970: 1_800_000_000.7)
+        for (pass, seconds) in [("run", -60.0), ("run", -1.7), ("another", 5)] {
+            try ledger.append(ClaudeLedger.Entry(time: start + seconds, pass: pass, kind: "run step", step: 1, rateLimitSeen: true, overage: false))
+        }
+        #expect(ledger.requests(of: "run", since: start) == 0)
+        // The file holds whole seconds: a line entered 0.1 s after the start reads as before it.
+        try ledger.append(ClaudeLedger.Entry(time: start + 0.1, pass: "run", kind: "run step", step: 1, rateLimitSeen: true, overage: false))
+        #expect(ledger.requests(of: "run", since: start) == 1 && ledger.requests(of: "another", since: start) == 1)
+        let handle = try FileHandle(forWritingTo: ledger.url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("{\"pass\":\"run\"\n".utf8))
+        try handle.close()
+        #expect(ledger.requests(of: "run", since: start) == nil && ledger.used == 4, "a line that can't be read could be anyone's")
+        try FileManager.default.removeItem(at: ledger.url)
+        #expect(ledger.requests(of: "run", since: start) == nil && ledger.used == 0)
+    }
+
     @Test("A run's step the ledger stops sends nothing: no process, no request logged, nothing entered")
     @MainActor
     func runStep() async throws {

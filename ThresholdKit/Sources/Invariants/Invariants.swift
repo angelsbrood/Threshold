@@ -81,6 +81,31 @@ public struct Verdict: Sendable, Equatable {
     }
 }
 
+/// What four places kept of a run's Claude agents, each written at its own moment (milestone 9):
+/// their processes, the request logs, the frames logged for a step, and the ledger's lines. Nil for
+/// one that couldn't be read.
+public struct ProviderTraces: Sendable, Equatable {
+    public var processes: Int?
+    public var requests: Int?
+    public var frames: Int?
+    public var ledger: Int?
+
+    public init(processes: Int?, requests: Int?, frames: Int?, ledger: Int?) {
+        self.processes = processes
+        self.requests = requests
+        self.frames = frames
+        self.ledger = ledger
+    }
+
+    /// Threshold stopped before the first step: all four say 0. A check that looks at every step
+    /// then has nothing to look at, which is no failure. Where one of them says otherwise, or can't
+    /// be read, a step's record may be missing, and the check fails.
+    public var neverAsked: Bool { [processes, requests, frames, ledger].allSatisfy { $0 == 0 } }
+
+    /// The line of a check that looks at every step's `part`, when there was no step.
+    public static func nothingToCheck(_ part: String) -> String { "nothing to check: the provider was never asked (\(part))" }
+}
+
 /// One sample of the provider's processes: who was running at `time`.
 public struct ProcessSample: Sendable, Equatable {
     public var time: Date
@@ -272,7 +297,8 @@ public enum Checks {
 
     /// Every step's environment held only allowlisted names, and nothing that could put a
     /// proxy, another endpoint or another certificate authority between Claude Code and Anthropic.
-    public static func stepEnvironments(_ steps: [(step: Int, names: [String])], allowed: Set<String>) -> Verdict {
+    public static func stepEnvironments(_ steps: [(step: Int, names: [String])], allowed: Set<String>, traces: ProviderTraces? = nil) -> Verdict {
+        if steps.isEmpty, traces?.neverAsked == true { return Verdict(.noTokenHeldOrRelayed, ProviderTraces.nothingToCheck("each step's environment"), []) }
         var violations: [String] = []
         if steps.isEmpty { violations.append("no step's environment was recorded") }
         for (step, names) in steps {

@@ -33,6 +33,8 @@ final class FakeRooms: RoomOpener {
     let settings: RoomManager.Settings
     /// The keys its browser never gets, as a slow or busy one loses them.
     var lost: Set<String> = []
+    /// Its rooms give no picture of the screen, so a run stops before the agent's first step.
+    var blind = false
     /// What comes back when the handoff submits its form, in place of the site's answer; the site gets nothing.
     private let answer: (@MainActor () throws -> EndpointAnswer)?
     /// Whether the handoff gets the room's browser once the lockdown is lifted.
@@ -49,6 +51,7 @@ final class FakeRooms: RoomOpener {
         let room = FakeRoom(settings: settings)
         room.browser.answer = answer
         room.browser.lost = lost
+        room.blind = blind
         room.opensForTheHandoff = opensForTheHandoff
         opened.append(room)
         do {
@@ -80,6 +83,7 @@ final class FakeRoom: RunRoom {
     private let watch: TrafficWatch
     private(set) var lifted = false
     var opensForTheHandoff = true
+    var blind = false
 
     init(settings: RoomManager.Settings) {
         egress = EgressProxy(policy: settings.egress)
@@ -100,7 +104,8 @@ final class FakeRoom: RunRoom {
     func narrowEgress(to endpoint: String) -> EgressProxy.Narrowing { egress.narrow(to: endpoint) }
 
     func screenshot() async throws -> Door.Image {
-        Door.Image(width: width, height: height, png: browser.url == nil ? FakeBrowser.blank : FakeBrowser.shown)
+        guard !blind else { throw FakeRoomError("the room shows nothing") }
+        return Door.Image(width: width, height: height, png: browser.url == nil ? FakeBrowser.blank : FakeBrowser.shown)
     }
 
     @discardableResult

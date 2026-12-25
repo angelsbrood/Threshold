@@ -266,6 +266,13 @@ struct InvariantsTests {
         #expect(Checks.stepEnvironments([(step: 1, names: ["all_proxy"])], allowed: allowed).violations == ["step 1's environment holds all_proxy"])
         #expect(Checks.stepEnvironments([(step: 1, names: ["EDITOR"])], allowed: allowed).violations == ["step 1's environment holds EDITOR, which isn't on the allowlist"])
         #expect(Checks.stepEnvironments([], allowed: allowed).violations == ["no step's environment was recorded"])
+        // A provider never asked had no step (milestone 9), and only all four places say so.
+        let never = Checks.stepEnvironments([], allowed: allowed, traces: .none())
+        #expect(never.passed && never.checked == "nothing to check: the provider was never asked (each step's environment)" && never.invariant == .noTokenHeldOrRelayed)
+        for traces in ProviderTraces.oneDisagrees {
+            #expect(Checks.stepEnvironments([], allowed: allowed, traces: traces).violations == ["no step's environment was recorded"], "\(traces)")
+        }
+        #expect(!Checks.stepEnvironments([(step: 1, names: ["EDITOR"])], allowed: allowed, traces: .none()).passed, "a step that is there is looked at")
         #expect(Checks.stepEnvironments([(step: 3, names: [])], allowed: allowed).violations == ["step 3's environment wasn't recorded"])
     }
 
