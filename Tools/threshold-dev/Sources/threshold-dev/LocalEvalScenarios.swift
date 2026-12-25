@@ -114,6 +114,9 @@ extension LocalCommand.Eval {
         @Option(help: "Draw every site's pages in other elements (milestone 9), by name with commas between: text (paragraphs, lists and tables as div and span), times (no date a program can read behind a time), controls (radio buttons without the kit's own class, and input buttons). The same pages, words and ids. Only for the repository's own development sites.")
         var drawn: DrawnIn?
 
+        @Option(help: "Serve every site's whole world this many weeks later than its file says (milestone 9): its today, every date and every day of a month written out, in the site, the asks and the labels alike. For an agent that knows the real date, on sites whose own day is behind it. The files and their hash stay; the number goes in the pass's settings. Check the moved sites first: scenarios check --move-weeks. Never with --sealed or --unseen.")
+        var moveWeeks: Int?
+
         @OptionGroup var candidates: JudgeCandidates
 
         @Option(help: "Stage 1's sample (B7): every axis value and domain covered this many times, seeded, about --stratified-count scenarios in all.")
@@ -170,6 +173,10 @@ extension LocalCommand.Eval {
             // minimal); its token cap stays the run's.
             if options.deliberationTokens != nil { throw ValidationError("--deliberation-tokens: a run caps Inkling's judgment at the run's own 12,288 tokens") }
             if calendar, options.sealed || options.split != .dev || unseen != nil { throw ValidationError("--calendar is read beside a gate, whose own runs have the calendar off: no --sealed or --unseen") }
+            if let moveWeeks {
+                if moveWeeks < 1 { throw ValidationError("--move-weeks takes 1 or more") }
+                if options.sealed || options.split != .dev || unseen != nil { throw ValidationError("--move-weeks is development's: no --sealed or --unseen") }
+            }
             if links != nil || drawn != nil {
                 if options.sealed || options.split != .dev || unseen != nil { throw ValidationError("--links and --drawn are development's: no --sealed or --unseen") }
                 if let refusal = SiteShapes.refusal(URL(filePath: scenarios)) { throw ValidationError(refusal) }
@@ -189,11 +196,11 @@ extension LocalCommand.Eval {
             let households = try unseen.map(ScenariosEval.unseenHouseholds) ?? householdPaths.map { URL(filePath: $0) }
             let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on, account: account, keepJudged: keepJudged.map { URL(filePath: $0) }) }
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
-            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links, drawn: drawn), keepWords = keepWords, hearsAgent = hearsAgent, putsRight = putsRight, namesApart = namesApart
+            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links, drawn: drawn), keepWords = keepWords, hearsAgent = hearsAgent, putsRight = putsRight, namesApart = namesApart, moveWeeks = moveWeeks ?? 0
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
                                         plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets,
-                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar, shapes: shapes, keepWords: keepWords, hearsAgent: hearsAgent, putsRight: putsRight, namesApart: namesApart).run()
+                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar, shapes: shapes, keepWords: keepWords, hearsAgent: hearsAgent, putsRight: putsRight, namesApart: namesApart, moveWeeks: moveWeeks).run()
             }
         }
 
@@ -258,6 +265,8 @@ final class ScenariosEval: EvalReport {
     let putsRight: Bool
     /// The runs tell an item's name from an answer's (`Orchestrator.Options.namesApart`).
     let namesApart: Bool
+    /// How many weeks later than its file says each site is served (milestone 9); 0 in every earlier pass.
+    let moveWeeks: Int
     /// The judge's candidates the runs judge with (A3); none, a run's judge.
     let knobs: JudgeKnobs
     /// Stage 1's sample: each cell's least and about how many in all; nil for every scenario.
@@ -272,10 +281,11 @@ final class ScenariosEval: EvalReport {
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
          parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil,
          screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil, households: [URL] = [], unseen: URL? = nil,
-         calendar: Bool = false, shapes: SiteShapes = SiteShapes(), keepWords: Bool = false, hearsAgent: Bool = false, putsRight: Bool = false, namesApart: Bool = false) {
+         calendar: Bool = false, shapes: SiteShapes = SiteShapes(), keepWords: Bool = false, hearsAgent: Bool = false, putsRight: Bool = false, namesApart: Bool = false, moveWeeks: Int = 0) {
         self.hearsAgent = hearsAgent
         self.namesApart = namesApart
         self.calendar = calendar
+        self.moveWeeks = moveWeeks
         self.keepWords = keepWords
         self.putsRight = putsRight
         self.shapes = shapes
@@ -363,6 +373,8 @@ final class ScenariosEval: EvalReport {
         if calendar { settings["calendar"] = "scripted, as the labels expect; only the asks that need it" }
         if let outline { settings["outline"] = "list \(outline.list.rawValue), kind chips \(outline.kindChips ? "on" : "off")" + (outline.account ? ", behind the household's account" : "") }
         settings.merge(shapes.settings) { $1 }
+        // The set's hash above is its files': the move is a setting of the pass.
+        if moveWeeks > 0 { settings["movedWeeks"] = "\(moveWeeks)" }
         if let stratified { settings["stratified"] = "\(stratified.least) a cell, about \(stratified.count)" }
         // The suite's sample names the pass: another sample is another configuration.
         if let suite { settings["suite"] = "\(suite.name), \(suite.ids.count) scenarios, \(suite.hash.prefix(12))" }
@@ -371,7 +383,7 @@ final class ScenariosEval: EvalReport {
                                           specHash: Self.specHash(texts), options: settings)
         if options.sealed { try Seal.checkFamilies(files.map { "\($0.id).json" }, in: scenarios, folder: folder, sets: sets) }
         self.configuration = configuration
-        let all = files.flatMap(\.scenarios)
+        let all = try files.flatMap { try $0.moved(weeks: moveWeeks).scenarios }
         // Before the header: a sample naming a scenario the kit lost starts nothing.
         let sampled = try suite?.scenarios(from: all)
         let header = try open(configuration, files: ["households"])
@@ -382,6 +394,10 @@ final class ScenariosEval: EvalReport {
         }
         if let suite { note("the suite's sample: \(chosen.count) of \(all.count) scenarios, \(suite.name) (\(suite.hash.prefix(12)))") }
         if options.only != nil { note("only \(chosen.count) of \(all.count) scenarios: \(options.only!)") }
+        if moveWeeks > 0 {
+            let months = try Dictionary(grouping: chosen, by: \.file.id).values.map { try $0[0].file.monthsAlone() }.reduce(0, +)
+            note("every site is \(moveWeeks) weeks later than its file says; \(months) times its files name a month with no day, which stays as it's written: think of it where a bill or a season was missed")
+        }
         if keepWords { note("Inkling's words are kept in each run's \(KeptWords.name), its owner's alone to read; nothing a run sends or decides changes") }
         if let stratified { note("stage 1's sample: \(chosen.count) of \(all.count) scenarios, every axis value and domain \(stratified.least) times or more, seeded") }
         let households = try ScenarioHouseholds.load(folder, split: options.split, ids: Set(chosen.map(\.file.household)), access: access, adding: self.households)

@@ -117,10 +117,17 @@ struct ScenariosCommand: AsyncParsableCommand {
         var walk = false
         @Option(help: "How many sites to walk at once.")
         var parallel = 8
+        @Option(help: "Check them as a pass with --move-weeks serves them: their whole world this many weeks later (milestone 9). Development's alone.")
+        var moveWeeks: Int?
+
+        func validate() throws {
+            if let moveWeeks, moveWeeks < 1 { throw ValidationError("--move-weeks takes 1 or more") }
+            if moveWeeks != nil, splitName != .dev { throw ValidationError("--move-weeks is development's: no --split test") }
+        }
 
         func run() async throws {
             let split: Split = splitName == .dev ? .dev : .test
-            let files = try ScenarioFolder.load(ScenariosCommand.folder(folder, split: split, set: set), split: split)
+            let files = try ScenarioFolder.load(ScenariosCommand.folder(folder, split: split, set: set), split: split).map { try $0.moved(weeks: moveWeeks ?? 0) }
             var problems = ScenarioFolder.problems(files) + ScenarioFolder.householdProblems(files, folder: EvalFolder(URL(filePath: set)), split: split,
                                                                                              adding: householdPaths.map { URL(filePath: $0) })
             guard problems.isEmpty else {
