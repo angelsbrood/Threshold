@@ -107,7 +107,7 @@ public enum EndpointLog {
                 findings.append(Finding(seq: request.seq, method: request.method, path: path, kind: kind, what: what))
             }
             let body = request.bodyEncoding == nil ? request.body ?? "" : ""
-            if request.method == "POST" {
+            if ["POST", EndpointSocket.message].contains(request.method) {
                 // A form with a file, whose body the log never keeps (C5), is never an open form.
                 if open.forms[path] != Set(form(body).keys) || request.bodyEncoding != nil || request.bodyWithheld != nil { found(.form) }
             }

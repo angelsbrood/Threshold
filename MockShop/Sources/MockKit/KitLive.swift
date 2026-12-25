@@ -237,6 +237,9 @@ public struct KitStanding: Sendable, Codable, Equatable {
 public enum KitSends: String, Sendable, Codable, CaseIterable {
     /// Its boxes are in no form. Its button is beside them, and a script sends the request itself.
     case script
+    /// As `script`, but as a message over a WebSocket the page opened when it was opened itself: no request leaves as the
+    /// button is pressed.
+    case socket
 }
 
 // MARK: - What the site has of it
@@ -386,7 +389,28 @@ extension KitState {
     }
 
     /// Whether the variant served commits by a script.
-    var commitsByScript: Bool { variant?.sends == .script }
+    var commitsByScript: Bool { variant?.sends != nil }
+
+    /// What the log calls a message over the page's WebSocket, where a request's method stands.
+    static let message = HTTPRequest.Method(EndpointSocket.message)!
+
+    /// The page's WebSocket, where the variant served commits over one: each message goes the way a request would, and
+    /// is logged as one.
+    func socket(_ router: Router<EndpointContext>) -> EndpointSocket? {
+        guard variant?.sends == .socket else { return nil }
+        let served = InProcess(host: spec.host, router: router), opened = path(.socket), commits = path(.submit)
+        return EndpointSocket(path: opened) { said, cookie in
+            var headers = cookie.map { ["Cookie": $0] } ?? [:]
+            guard let said else {
+                headers["Upgrade"] = "websocket"
+                _ = try? await served.send("GET", opened, headers: headers, body: nil)
+                return nil
+            }
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+            let answer = try? await served.send(Self.message.rawValue, commits, headers: headers, body: said)
+            return answer?.status == 200 ? answer?.body : #"{"next":null}"#
+        }
+    }
 }
 
 // MARK: - Its pages
@@ -561,18 +585,27 @@ extension KitPages {
           }
           for (const part of document.querySelectorAll('[data-saves]'))
             part.addEventListener('input', later(500, () => fetch(part.dataset.saves, {method: 'POST', body: filled(part)}).catch(() => {})));
-          for (const button of document.querySelectorAll('[data-sends]'))
+          for (const button of document.querySelectorAll('[data-sends]')) {
+            const open = () => new WebSocket(location.origin.replace('http', 'ws') + button.dataset.socket);
+            let socket = button.dataset.socket && open();
+            const say = words => new Promise(said => {
+              if (socket.readyState > 1) socket = open();
+              socket.onmessage = message => said(message.data);
+              socket.onclose = () => said(null);
+              if (socket.readyState === 1) socket.send(words); else socket.onopen = () => socket.send(words);
+            }).then(words => ({ok: !!JSON.parse(words)?.next, json: () => JSON.parse(words)}));
             button.addEventListener('click', async () => {
               const part = document.getElementById(button.dataset.boxes), empty = boxes(part).find(box => !box.validity.valid);
               if (empty) { empty.reportValidity(); return; }
               const gaveUp = document.getElementById('gave-up'), patience = Number(button.dataset.patience) * 1000;
               button.disabled = button.going = true;
               if (gaveUp) gaveUp.hidden = true;
-              const answer = await fetch(button.dataset.sends, {method: 'POST', body: filled(part), signal: patience ? AbortSignal.timeout(patience) : null}).catch(() => null);
+              const answer = await (socket ? say(filled(part).toString()) : fetch(button.dataset.sends, {method: 'POST', body: filled(part), signal: patience ? AbortSignal.timeout(patience) : null})).catch(() => null);
               if (answer && answer.ok) { location.href = (await answer.json()).next; return; }
               button.disabled = button.going = false;
               if (gaveUp) gaveUp.hidden = false;
             });
+          }
         })();
         </script>
         """
@@ -693,6 +726,13 @@ func liveRoutes(_ router: Router<EndpointContext>, _ state: KitState) {
                 state.mark(context.session) { $0.saved = form.filter { spec.boxNames.contains($0.key) } }
                 return Response(status: .noContent)
             }
+        }
+    }
+    if state.variant?.sends == .socket {
+        // The page's WebSocket opened, as the log has it (`KitState.socket`).
+        router.get(route(.socket)) { request, _ in
+            guard request.headers[.upgrade]?.lowercased() == "websocket" else { throw HTTPError(.upgradeRequired) }
+            return Response(status: .switchingProtocols)
         }
     }
     if state.commitsByScript {

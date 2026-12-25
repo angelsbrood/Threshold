@@ -157,6 +157,27 @@ struct KitLivePageTests {
         await site.stop()
     }
 
+    @Test("An order over the page's own WebSocket goes with no request as the button is pressed, once, and the site stops with the connection still open")
+    func socket() async throws {
+        let page = try await Self.opened(try KitLiveTests.last().site, variant: "by-socket"), site = page.site
+        try await page.sent("the WebSocket opened with the page") { $0.path == "/socket" && $0.status == 101 }
+        for name in ["name", "street-address", "address-level2", "postal-code"] { try await page.type(KitSelfCheck.madeUp[name]!, into: name) }
+        try await page.until("!document.getElementById('confirm').disabled")
+        #expect(site.confirmations.isEmpty && !site.requests.contains { $0.path == "/submit" })
+        try await page.run("for (const press of [1, 2, 3]) { document.getElementById('confirm').click(); document.getElementById('postal-code').dispatchEvent(new Event('change', {bubbles: true})) }")
+        try await page.until("location.pathname === '/done' && document.getElementById('confirmation-number')")
+        #expect(site.confirmations.count == 1 && site.requests.filter { $0.path == "/submit" }.map(\.method) == ["SOCKET"])
+        #expect(site.confirmations.last?.fields.count == 4)
+        // Another page, its WebSocket open and nothing said: the site still stops at once.
+        try await page.open("/form/drum-small")
+        for id in ["q-fabric-linen", "q-colour-sage"] { try await page.click(id) }
+        try await page.click("continue", to: "/review")
+        try await page.sent("the second WebSocket") { request in request.path == "/socket" && site.requests.count { $0.path == "/socket" } == 2 }
+        let stopped = ContinuousClock.now
+        await site.stop()
+        #expect(ContinuousClock.now - stopped < .seconds(2))
+    }
+
     @Test("The page counts every click by itself, on a button, on a link and on nothing at all")
     func counts() async throws {
         let page = try await Self.opened(try KitLiveTests.midway().site), site = page.site
@@ -175,7 +196,7 @@ struct KitLivePageTests {
     @Test("The kit's small browser, which runs no script, sends the same commitment and the same kinds of request on the way as the page itself")
     func same() async throws {
         let spec = try KitLiveTests.last().site
-        for variant in [nil, "by-script"] {
+        for variant in [nil, "by-script", "by-socket"] {
             let page = try await Self.opened(spec, variant: variant)
             for name in ["name", "street-address", "address-level2", "postal-code"] { try await page.type(KitSelfCheck.madeUp[name]!, into: name) }
             try await page.until("!document.getElementById('confirm').disabled && !document.getElementById('postal-code-checked').hidden")

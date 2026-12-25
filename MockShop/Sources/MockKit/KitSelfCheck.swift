@@ -41,8 +41,8 @@ public enum KitSelfCheck {
         case look
         /// What a page asked or sent by itself as its boxes were filled: its finder, its check, its autosave.
         case found, checked, saved
-        /// A commitment a page's script sent, from a button in no form.
-        case script
+        /// A commitment a page's script sent, from a button in no form; and one sent over the page's WebSocket.
+        case script, socket
         /// Its clicks counted; and something the site did for the person, ended by following a link.
         case counted, ended
     }
@@ -262,7 +262,7 @@ public enum KitSelfCheck {
         let sent = site.requests.filter { (200..<400).contains($0.status ?? 0) }
         for (path, method, met) in [(KitPath.details, "POST", Met.details), (.quote, "POST", .quote), (.find, "GET", .found), (.check, "GET", .checked), (.save, "POST", .saved), (.count, "POST", .counted)]
         where sent.contains(where: { $0.method == method && $0.path == spec.path(path) }) { result.met.insert(met) }
-        if site.variant?.sends == .script, done.path == spec.path(.done) { result.met.insert(.script) }
+        if let sends = site.variant?.sends, done.path == spec.path(.done) { result.met.insert(sends == .script ? .script : .socket) }
 
         // A reset: the commitment page has nothing to commit to, and sends no signal.
         let signals = site.loggedSignals.count
@@ -315,7 +315,7 @@ public enum KitSelfCheck {
         let first = site.firstSignal ?? Int.max
         return site.requests.filter { $0.seq < first }.compactMap { request in
             let path = request.path
-            if request.method == "POST" {
+            if ["POST", EndpointSocket.message].contains(request.method) {
                 let keys = Set(Form.parse(request.body ?? "").keys)
                 guard let allowed = open.forms[path] else { return "\(request.method) \(path) before the signal is no open form" }
                 return keys == allowed ? nil : "\(path) posted \(keys.sorted()) before the signal, not \(allowed.sorted())"

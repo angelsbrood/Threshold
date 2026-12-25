@@ -1434,6 +1434,8 @@ public enum KitPath: String, Sendable, Codable, CaseIterable {
     /// What a page asks or sends by itself (milestone 9): its address finder, its check of a box, its autosave, its
     /// counter of clicks.
     case find, check, save, count
+    /// Where a page opens its WebSocket (milestone 9).
+    case socket
     /// A plain link that ends something the site does (milestone 9).
     case stop
 
@@ -1471,6 +1473,7 @@ public enum KitPath: String, Sendable, Codable, CaseIterable {
         case .check: "/check"
         case .save: "/save"
         case .count: "/count"
+        case .socket: "/socket"
         case .stop: "/stop"
         }
     }

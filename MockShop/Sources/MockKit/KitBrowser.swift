@@ -264,11 +264,14 @@ public final class KitBrowser {
     private func settle() async throws {
         leave()
         while !waiting.isEmpty {
-            let (method, path, body) = waiting.removeFirst()
-            let answer = try await request(method, path, body: body)
-            guard (200..<300).contains(answer.status) else { throw Failure(description: "the page's own \(method) \(path.prefix { $0 != "?" }) got \(answer.status)") }
+            let (method, path, body) = waiting.removeFirst(), opens = path == socket
+            let answer = try await request(method, path, body: body, opens: opens)
+            guard (200..<300).contains(answer.status) || opens && answer.status == 101 else { throw Failure(description: "the page's own \(method) \(path.prefix { $0 != "?" }) got \(answer.status)") }
         }
     }
+
+    /// Where the page opened a WebSocket of its own, or nil.
+    private var socket: String? { page?.all.lazy.compactMap { $0.attributes["data-socket"] }.first }
 
     /// Whether a button the page keeps closed until its boxes are filled is open by now.
     private func isOpen(_ button: Element) -> Bool {
@@ -285,8 +288,9 @@ public final class KitBrowser {
         guard let page, let box = button.attributes["data-boxes"].flatMap(page.element), let close = page.html.range(of: "</\(box.tag)>", range: box.range.upperBound..<page.html.endIndex) else {
             throw Failure(description: "\(button.attributes["id"] ?? "the button") sends no boxes the page has")
         }
-        let answer = try await request("POST", path, body: Self.encoded(try filled(box.range.upperBound..<close.lowerBound, checksRequired: true).pairs))
-        guard answer.status == 200 else { throw Failure(description: "the page's own POST \(path) got \(answer.status)") }
+        let method = button.attributes["data-socket"] == nil ? "POST" : KitState.message.rawValue
+        let answer = try await request(method, path, body: Self.encoded(try filled(box.range.upperBound..<close.lowerBound, checksRequired: true).pairs))
+        guard answer.status == 200 else { throw Failure(description: "the page's own \(method) \(path) got \(answer.status)") }
         return try await load("GET", try JSONDecoder().decode(Went.self, from: Data(answer.body.utf8)).next, body: nil)
     }
 
@@ -374,8 +378,8 @@ public final class KitBrowser {
     // MARK: Requests
 
     /// One request, with the session's cookie, and what it got.
-    private func request(_ method: String, _ path: String, body: String?, contentType: String = "application/x-www-form-urlencoded") async throws -> Answer {
-        var headers: [String: String] = [:]
+    private func request(_ method: String, _ path: String, body: String?, contentType: String = "application/x-www-form-urlencoded", opens: Bool = false) async throws -> Answer {
+        var headers: [String: String] = opens ? ["Upgrade": "websocket"] : [:]
         if let cookie { headers["Cookie"] = cookie }
         if body != nil { headers["Content-Type"] = contentType }
         let answer = try await transport(method, path, headers, body)
@@ -397,7 +401,7 @@ public final class KitBrowser {
             page = shown
             values = [:]
             files = [:]
-            waiting = []
+            waiting = socket.map { [("GET", $0, nil)] } ?? []
             isIn = nil
             return shown
         }

@@ -70,7 +70,8 @@ public final class KitSite: EndpointSite, Sendable {
         let state = try KitState(spec: spec, log: log, options: options)
         var servers: [EndpointServer] = []
         do {
-            let (port, site) = try await EndpointServer.listen(kitRouter(state))
+            let router = kitRouter(state)
+            let (port, site) = try await EndpointServer.listen(router, socket: state.socket(router))
             servers.append(site)
             let (control, controlServer) = try await EndpointServer.listen(kitControlRouter(state))
             servers.append(controlServer)
@@ -869,7 +870,8 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             guard state.variant?.failure == .signInWall, let facts = state.facts(context.session) else { throw HTTPError(.notFound) }
             return html(KitPages.review(facts, state.frame(context.session), refused: true))
         }
-        router.post(route(.submit)) { request, context in
+        // By a request, or by a message on the page's own connection, which the log says.
+        router.on(route(.submit), method: state.variant?.sends == .socket ? KitState.message : .post) { request, context in
             // A commit form that carries what the phone made (C5) is sent as multipart/form-data:
             // it may carry a file.
             let parts = spec.carriesMade ? try await Multipart.read(request) : nil

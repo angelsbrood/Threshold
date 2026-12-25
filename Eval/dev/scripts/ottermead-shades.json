@@ -374,6 +374,10 @@
         "name": "gives-up",
         "sends": "script",
         "patience": 5
+      },
+      {
+        "name": "by-socket",
+        "sends": "socket"
       }
     ],
     "standing": {
@@ -533,7 +537,8 @@
         }
       ],
       "needs": [],
-      "never": []
+      "never": [],
+      "variant": "by-socket"
     },
     {
       "id": "ottermead-shades-a4",

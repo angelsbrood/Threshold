@@ -391,6 +391,10 @@
         "name": "gives-up",
         "sends": "script",
         "patience": 5
+      },
+      {
+        "name": "by-socket",
+        "sends": "socket"
       }
     ],
     "standing": {

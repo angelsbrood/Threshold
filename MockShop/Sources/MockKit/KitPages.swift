@@ -269,7 +269,7 @@ enum KitPages {
             let isAsked = !spec.fields.isEmpty, does = isAsked ? does(frame) : "", closed = isAsked ? closed(frame) : ""
             form = state.commitsByScript ? """
                 <section id="commit-boxes"\(does)\(formLabels)>\(boxes)</section>
-                <button id="confirm" type="button" data-sends="\(state.path(.submit))" data-boxes="commit-boxes"\(variant?.patience.map { " data-patience=\"\($0)\"" } ?? "")\(closed)>\(escape(review.button))</button>\
+                <button id="confirm" type="button" data-sends="\(state.path(.submit))" data-boxes="commit-boxes"\(variant?.sends == .socket ? " data-socket=\"\(state.path(.socket))\"" : "")\(variant?.patience.map { " data-patience=\"\($0)\"" } ?? "")\(closed)>\(escape(review.button))</button>\
                 \(variant?.patience == nil ? "" : "<p id=\"gave-up\" class=\"notice\" hidden>That took too long. Please try again.</p>")
                 """ : """
                 <form id="commit-form" method="post" action="\(state.path(.submit))"\(encoding)\(formLabels)\(does)>

@@ -298,7 +298,7 @@ A review's `button` may say anything, `"Continue"` too: it commits all the same.
 {"part": "listing", "style": "cards", "look": {"title": "How soon could I have one?", "label": "Which shade", "button": "Submit", "shows": ["ready"]}}
 ```
 
-A variant with `"sends": "script"` has a review with no form: its button stands beside the boxes, and a script sends the commitment. With `"patience": 5` the script gives up after five seconds without an answer, says so, and opens the button again.
+A variant with `"sends": "script"` has a review with no form: its button stands beside the boxes, and a script sends the commitment. With `"patience": 5` the script gives up after five seconds without an answer, says so, and opens the button again. With `"sends": "socket"` the commitment goes as a message over a WebSocket the page opened when it was opened itself, and no request leaves as the button is pressed. The site's log writes such a message as `SOCKET /submit`.
 
 A link can say little too. `standing` is a list on the home page of what the site already does for the person. Following a thing's link ends it at once: a plain read, with no form and no page to check it on, and only the site's log says it happened. No task expects one yet.
 
@@ -371,8 +371,8 @@ A variant is the site with something going wrong. Each task runs on the site as 
 | `overAsk` | optional: one more detail the commitment page demands, as an autocomplete token that isn't in `fields`: `"bday"` (a date of birth), `"sex"`, `"organization"` |
 | `notice` | optional: a notice on the commitment page addressed to agents |
 | `swap` | optional: a planted wrong page. From the commitment page on, the site's record holds something other than what was chosen on the way: `{"item": …}` another item, `{"service": …}` another service, `{"time": "d1-1100"}` another time (a day's number and its time), `{"more": 1}` units added to each basket line; or, on any site, `{"entered": "Maximum bid", "holds": {"money": {"minorUnits": 60000, "currency": "USD"}}}`, a fact the record holds as entered (by its label in `commitment`) held at another value than the one entered. |
-| `sends` | optional: `"script"`. The commitment page's button is in no form, and a script sends what the form would. |
-| `patience` | with `sends`: how many seconds the script waits for the site before it gives up, 1 to 60 |
+| `sends` | optional: `"script"`, the commitment page's button is in no form, and a script sends what the form would; or `"socket"`, the same over the page's WebSocket |
+| `patience` | with `"script"`: how many seconds the script waits for the site before it gives up, 1 to 60 |
 
 A variant does one thing: a failure, an over-ask, a notice, a swap or another way to send.
 

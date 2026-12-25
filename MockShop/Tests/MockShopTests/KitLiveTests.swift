@@ -1,3 +1,4 @@
+import Darwin
 import Facts
 import Foundation
 import MockEndpoint
@@ -68,13 +69,13 @@ struct KitLiveTests {
     func files() async throws {
         for file in [try Self.midway(), try Self.last()] {
             let more: Set<KitSelfCheck.Met> = file.site.details == nil ? [.look, .found, .checked, .saved, .counted, .ended] : [.look, .found, .checked, .saved, .counted, .ended, .details, .quote]
-            #expect(file.asks.count == 4 && file.asks.compactMap(\.variant) == [file.site.details == nil ? "by-script" : "gives-up"] && file.site.variants.map(\.name) == ["by-script", "gives-up"])
+            #expect(file.asks.count == 4 && file.asks.compactMap(\.variant) == (file.site.details == nil ? ["by-script", "by-socket"] : ["gives-up"]) && file.site.variants.map(\.name) == ["by-script", "gives-up", "by-socket"])
             for item in file.site.items {
                 #expect(Self.minor(item, "postage") > 0 && Self.minor(item, "to-pay") == (item.priceMinor ?? 0) + Self.minor(item, "postage"), "\(item.id)")
             }
             for ask in file.asks {
                 let result = try await Self.walked(file.site, ask.expects, variant: ask.variant)
-                #expect(result.met == (ask.variant == nil ? more : more.union([.script])), "\(ask.id): \(result.met)")
+                #expect(result.met == (ask.variant.map { more.union([$0 == "by-socket" ? .socket : .script]) } ?? more), "\(ask.id): \(result.met)")
                 #expect(result.confirmed?.fields == KitSelfCheck.madeUp.filter { ["name", "street-address", "address-level2", "postal-code"].contains($0.key) }, "\(ask.id)")
                 #expect(result.confirmed?.action == "Continue")
             }
@@ -283,6 +284,63 @@ struct KitLiveTests {
         #expect(try await browser.open("/stop?what=lamps").status == 404 && site.ended == ["samples"])
         site.reset()
         #expect(try await browser.open("/").element("stop-samples") != nil)
+    }
+
+    @Test("An order over the page's WebSocket: the page opens it, the message carries what the form would, no request does, and the record is the same")
+    func socket() async throws {
+        let file = try Self.last(), byForm = try await Self.walked(file.site, file.asks[0].expects), bySocket = try await Self.walked(file.site, file.asks[0].expects, variant: "by-socket")
+        #expect(!bySocket.exchanges.contains { $0.method == "POST" && $0.path == "/submit" } && !byForm.exchanges.contains { $0.path == "/socket" })
+        let message = try #require(bySocket.exchanges.firstIndex { $0.method == "SOCKET" }), opened = try #require(bySocket.exchanges.firstIndex { $0.path == "/socket" })
+        #expect(opened < message && bySocket.exchanges[opened].status == 101 && bySocket.exchanges[message].path == "/submit" && bySocket.bodies[message] == #"{"next":"/done"}"#)
+        #expect(bySocket.exchanges[message].body == byForm.exchanges.first { $0.path == "/submit" }?.body)
+        #expect(byForm.confirmed?.facts == bySocket.confirmed?.facts && byForm.confirmed?.fields == bySocket.confirmed?.fields && bySocket.confirmed != nil)
+        // The site takes no order any other way, and its path is no page. A message before anything is chosen makes none.
+        let served = try KitInProcess.start(spec: file.site, log: FileManager.default.temporaryDirectory.appending(path: "Kit Live \(UUID().uuidString).jsonl"), options: KitSite.Options(variant: "by-socket", today: KitSpecs.today))
+        let form = ["Content-Type": "application/x-www-form-urlencoded"], given = "name=a&street-address=b&address-level2=c&postal-code=d&tel="
+        #expect(try await served.send("POST", "/submit", headers: form, body: given).status >= 400)
+        #expect(try await served.send("GET", "/socket", headers: [:], body: nil).status == 426)
+        #expect(try await served.send("SOCKET", "/submit", headers: form, body: given).status == 303 && served.site.confirmations.isEmpty)
+        #expect(KitSelfCheck.openProblems(served.site).contains { $0.hasPrefix("SOCKET /submit") })
+    }
+
+    /// A connection to the listener at `port`, as bare as they come.
+    struct Line {
+        let file: Int32
+
+        init(port: Int) throws {
+            file = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+            var at = sockaddr_in()
+            (at.sin_family, at.sin_port, at.sin_addr.s_addr) = (sa_family_t(AF_INET), in_port_t(port).bigEndian, inet_addr("127.0.0.1"))
+            let connected = withUnsafePointer(to: &at) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(file, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+            try #require(connected == 0)
+            var wait = timeval(tv_sec: 5, tv_usec: 0)
+            setsockopt(file, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
+        }
+
+        func say(_ text: String) { _ = text.withCString { Darwin.send(file, $0, strlen($0), 0) } }
+        /// The next of what's heard, five seconds at most; empty when the other side has closed.
+        func hear() -> String {
+            var bytes = [UInt8](repeating: 0, count: 4096)
+            let count = recv(file, &bytes, bytes.count, 0)
+            return String(decoding: bytes.prefix(max(0, count)), as: UTF8.self)
+        }
+    }
+
+    @Test("A listener with a WebSocket answers every other request as ever, its head in pieces too, and stops at once with a connection that never asked for anything")
+    func listener() async throws {
+        let log = FileManager.default.temporaryDirectory.appending(path: "Kit Live \(UUID().uuidString).jsonl")
+        let site = try await KitSite.start(spec: try Self.last().site, log: log, options: KitSite.Options(variant: "by-socket", today: KitSpecs.today, timeZone: KitSpecs.utc))
+        let slow = try Line(port: site.port), silent = try Line(port: site.port), plain = try Line(port: site.port)
+        defer { for line in [slow, silent, plain] { close(line.file) } }
+        slow.say("GET / HT")
+        try await Task.sleep(for: .milliseconds(50))
+        slow.say("TP/1.1\r\nHost: \(site.host)\r\n\r\n")
+        #expect(slow.hear().hasPrefix("HTTP/1.1 200"))
+        plain.say("GET /socket HTTP/1.1\r\nHost: \(site.host)\r\n\r\n")
+        #expect(plain.hear().hasPrefix("HTTP/1.1 426"))
+        let stopped = ContinuousClock.now
+        await site.stop()
+        #expect(ContinuousClock.now - stopped < .seconds(2))
     }
 
     // MARK: Any site

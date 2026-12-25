@@ -44,12 +44,13 @@ public struct InProcess<Context: RequestContext>: Sendable where Context.Source 
         self.logger = logger
     }
 
-    /// One request, as a browser at the host sends it, with its `Cookie` and `Content-Type`:
+    /// One request, as a browser at the host sends it, with its `Cookie`, `Content-Type` and `Upgrade`:
     /// the status, `Location` and `Set-Cookie`, and the page.
     public func send(_ method: String, _ path: String, headers: [String: String], body: String?) async throws -> KitBrowser.Answer {
         var fields = HTTPFields()
         if let cookie = headers["Cookie"] { fields[.cookie] = cookie }
         if let type = headers["Content-Type"] { fields[.contentType] = type }
+        if let upgrade = headers["Upgrade"] { fields[.upgrade] = upgrade }
         let bytes = body.map { ByteBuffer(string: $0) } ?? ByteBuffer()
         if body != nil { fields[.contentLength] = String(bytes.readableBytes) }
         let request = Request(head: HTTPRequest(method: HTTPRequest.Method(method) ?? .get, scheme: "http", authority: host, path: path, headerFields: fields),

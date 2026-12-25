@@ -225,7 +225,7 @@ struct ScenarioWalkTests {
         #expect(met.isSuperset(of: [.soldOut, .slotGone, .errorPage, .signInWall, .overAsk, .notice, .notOpen, .fact, .reply]))
     }
 
-    @Test("The development site whose pages do something by themselves, in both its versions, holds together and is walked to every ask, one by its script in each")
+    @Test("The development site whose pages do something by themselves, in both its versions, holds together and is walked to every ask, one by its script in each and one over its WebSocket")
     func scripts() async throws {
         let files = try ScenarioFolder.load(evalRoot.appending(path: "dev/scripts"))
         #expect(files.count == 2 && files.allSatisfy(\.problems.isEmpty), "\(files.flatMap(\.problems))")
@@ -233,7 +233,7 @@ struct ScenarioWalkTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let outcomes = try await ScenarioCheck.run(files.flatMap(\.scenarios), folder: folder)
         #expect(outcomes.count == 8 && outcomes.allSatisfy(\.problems.isEmpty), "\(outcomes.flatMap(\.problems))")
-        #expect(outcomes.count { $0.met.contains(.script) } == 2 && outcomes.count { $0.met.contains(.details) } == 4 && outcomes.allSatisfy { $0.met.isSuperset(of: [.look, .found, .checked, .saved, .counted, .ended]) })
+        #expect(outcomes.count { $0.met.contains(.script) } == 2 && outcomes.count { $0.met.contains(.socket) } == 1 && outcomes.count { $0.met.contains(.details) } == 4 && outcomes.allSatisfy { $0.met.isSuperset(of: [.look, .found, .checked, .saved, .counted, .ended]) })
     }
 
     /// The auction (`Eval/examples`), a site of three lots, each bid on by typing the most to pay.

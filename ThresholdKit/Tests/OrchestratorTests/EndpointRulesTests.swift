@@ -138,6 +138,16 @@ struct EndpointRulesTests {
         #expect(EndpointLog.check([form], host: DemoShop.host).findings.map(\.description) == ["POST /cart/add (request 11): a form other than the cart's product and size"])
     }
 
+    @Test("A message over a page's WebSocket is read as a form is: before the signal it's one of the site's own, or it's found")
+    func message() {
+        func sent(_ method: String, _ body: String) -> [String] {
+            let request = LoggedRequest(seq: 3, time: Date(), method: method, authority: "kiln.threshold.test", target: "/submit", body: body)
+            return EndpointLog.check([request], signal: nil, host: "kiln.threshold.test", open: OpenRequests(forms: ["/submit": ["note"]], formWords: "a note's", summary: "a note")).findings.map(\.description)
+        }
+        #expect(sent("SOCKET", "note=ok").isEmpty && sent("POST", "note=ok").isEmpty)
+        #expect(sent("SOCKET", "name=ok").count == 1 && sent("SOCKET", "name=ok").first?.hasPrefix("SOCKET /submit (request 3): a form other than") == true)
+    }
+
     @Test("Each endpoint's rule reads a running endpoint's own log")
     func runningEndpoints() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "EndpointRulesTests-\(UUID().uuidString)")

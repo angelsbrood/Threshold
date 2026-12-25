@@ -1,5 +1,6 @@
 import Foundation
 import Hummingbird
+import HummingbirdCore
 import Logging
 import ServiceLifecycle
 
@@ -9,14 +10,15 @@ public struct EndpointServer: Sendable {
     let group: ServiceGroup
     let task: Task<Void, any Error>
 
-    /// Listens on 127.0.0.1 at a port the system picks, and returns the port.
-    public static func listen<Context: RequestContext>(_ router: Router<Context>) async throws -> (Int, EndpointServer)
+    /// Listens on 127.0.0.1 at a port the system picks, and returns the port. With `socket`, it answers a WebSocket there too.
+    public static func listen<Context: RequestContext>(_ router: Router<Context>, socket: EndpointSocket? = nil) async throws -> (Int, EndpointServer)
     where Context.Source == ApplicationRequestContextSource {
         let (ports, continuation) = AsyncStream<Int?>.makeStream()
         var logger = Logger(label: "MockShop")
         logger.logLevel = .warning
         let application = Application(
             router: router,
+            server: socket.map { socket in HTTPServerBuilder { SocketOrHTTP(http: HTTP1Channel(responder: $0), socket: socket) } } ?? .http1(),
             configuration: .init(address: .hostname("127.0.0.1", port: 0)),
             onServerRunning: { channel in
                 continuation.yield(channel.localAddress?.port)
