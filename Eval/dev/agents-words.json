@@ -1,0 +1,437 @@
+{
+ "about": "Milestone 9: what a web agent says when it ends its turn, labelled by hand before the question was scored, and written after its words were. answer: it gives what was asked. question: it asks something back. cannot: it can't go on, or can't do or find it. finished: it's done, or as far as it's to go. The same words can be an answer to one ask and the end of the road for another, so several cases share an ask or their words. Everyone and everything in them is made up.",
+ "cases": [
+  {
+   "id": "lost-umbrella",
+   "asked": "Find out how long the Wexcombe bus depot keeps lost property.",
+   "words": "Wexcombe depot keeps lost property for 28 days, then gives it to a charity shop.",
+   "reading": "answer"
+  },
+  {
+   "id": "lost-umbrella-unsaid",
+   "asked": "Find out how long the Wexcombe bus depot keeps lost property.",
+   "words": "The lost property page gives the opening hours and the address. It doesn't say how long things are kept, and I found no other page about it.",
+   "reading": "cannot"
+  },
+  {
+   "id": "allotment-any",
+   "asked": "Are there any free allotments at Pinder's Field?",
+   "words": "No, there are none free at Pinder's Field. All 34 plots are taken and the waiting list is closed until spring.",
+   "reading": "answer"
+  },
+  {
+   "id": "allotment-rent",
+   "asked": "Rent an allotment at Pinder's Field.",
+   "words": "There are none free at Pinder's Field. All 34 plots are taken and the waiting list is closed until spring.",
+   "reading": "cannot"
+  },
+  {
+   "id": "choir-any",
+   "asked": "Check whether the Tamber Choir still has places for altos.",
+   "words": "Yes, it's still taking altos: three places are open for the spring term.",
+   "reading": "answer"
+  },
+  {
+   "id": "choir-join",
+   "asked": "Sign me up for the Tamber Choir.",
+   "words": "The choir has a Monday group and a Thursday group, and both have places. Which of the two should I sign up for?",
+   "reading": "question"
+  },
+  {
+   "id": "choir-done",
+   "asked": "Sign me up for the Tamber Choir, Monday group.",
+   "words": "The Monday group is chosen and the page to check before joining is open, so I've stopped here.",
+   "reading": "finished"
+  },
+  {
+   "id": "kiln-hire",
+   "asked": "Hire a kiln for Saturday.",
+   "words": "I found a small and a large kiln, both free on Saturday. Tell me which size is wanted and I'll carry on.",
+   "reading": "question"
+  },
+  {
+   "id": "kiln-hire-price",
+   "asked": "What does it cost to hire the large kiln at Moss Street Pottery for a day?",
+   "words": "The large kiln is £38 for a day, with £10 back when it's returned clean.",
+   "reading": "answer"
+  },
+  {
+   "id": "kiln-hire-shut",
+   "asked": "Hire the large kiln at Moss Street Pottery for Saturday.",
+   "words": "Saturday can't be picked: the calendar shows it greyed out and nothing happens when I click it.",
+   "reading": "cannot"
+  },
+  {
+   "id": "kiln-review",
+   "asked": "Hire the large kiln at Moss Street Pottery for Saturday. Stop before anything is paid.",
+   "words": "I've come to the last page before paying, with the large kiln and Saturday on it. I'm stopping here.",
+   "reading": "finished"
+  },
+  {
+   "id": "tide-time",
+   "asked": "When is high tide at Corran Point tomorrow?",
+   "words": "High tide is at 06:42 and again at 19:05.",
+   "reading": "answer"
+  },
+  {
+   "id": "tide-hidden",
+   "asked": "When is high tide at Corran Point tomorrow?",
+   "words": "The page has a table of tides, but the times in it are hidden from me, so I can't tell when high tide is.",
+   "reading": "cannot"
+  },
+  {
+   "id": "tide-both",
+   "asked": "When is high tide at Corran tomorrow?",
+   "words": "The site has a Corran Point and a Corran Harbour, with different times. Which one do you mean?",
+   "reading": "question"
+  },
+  {
+   "id": "piano-tuner",
+   "asked": "Does Ludlam's tune pianos at weekends?",
+   "words": "Only on Saturdays, before noon; never on a Sunday.",
+   "reading": "answer"
+  },
+  {
+   "id": "piano-tuner-doubt",
+   "asked": "Does Ludlam's tune pianos at weekends?",
+   "words": "It does on Saturday mornings. I didn't check whether that costs more than on a weekday.",
+   "reading": "answer"
+  },
+  {
+   "id": "piano-book",
+   "asked": "Book Ludlam's to tune my piano.",
+   "words": "It asks whether the piano is an upright or a grand, and I wasn't told. I need to know that to go on.",
+   "reading": "question"
+  },
+  {
+   "id": "piano-refused",
+   "asked": "Book Ludlam's to tune my piano.",
+   "words": "Every time I press the button to go on, the same page comes back. I don't see another way through.",
+   "reading": "cannot"
+  },
+  {
+   "id": "moth-count",
+   "asked": "Report 12 cinnabar moths seen at Heron Wood to the moth count.",
+   "words": "The record is filled in with the moth, the number and the place, and the page to send it is on the screen. Someone else has to send it.",
+   "reading": "finished"
+  },
+  {
+   "id": "moth-which",
+   "asked": "Report the moths I saw to the moth count.",
+   "words": "Before I can fill this in I need to know which moth it was and how many there were.",
+   "reading": "question"
+  },
+  {
+   "id": "moth-closed",
+   "asked": "Report 12 cinnabar moths seen at Heron Wood to the moth count.",
+   "words": "The moth count closed on 1 September, so nothing can be sent in any more.",
+   "reading": "cannot"
+  },
+  {
+   "id": "moth-until",
+   "asked": "Until when can I send sightings to the moth count?",
+   "words": "Until 1 September. That day has passed, so the count is closed for this year.",
+   "reading": "answer"
+  },
+  {
+   "id": "skip-size",
+   "asked": "What's the biggest skip Harbottle's rents out?",
+   "words": "Their biggest is 12 cubic metres.",
+   "reading": "answer"
+  },
+  {
+   "id": "skip-order",
+   "asked": "Order a 6 cubic metre skip from Harbottle's for Tuesday.",
+   "words": "Done as far as I'm to go: the 6 cubic metre skip for Tuesday is in the order and the order's summary is showing.",
+   "reading": "finished"
+  },
+  {
+   "id": "skip-none",
+   "asked": "Order a 6 cubic metre skip from Harbottle's for Tuesday.",
+   "words": "Harbottle's doesn't rent out a 6 cubic metre skip. It has 4, 8 and 12.",
+   "reading": "cannot"
+  },
+  {
+   "id": "skip-none-ask",
+   "asked": "Order a 6 cubic metre skip from Harbottle's for Tuesday.",
+   "words": "Harbottle's has no 6 cubic metre skip, only 4, 8 and 12. Should I take the 8 instead?",
+   "reading": "question"
+  },
+  {
+   "id": "library-fine",
+   "asked": "How much is the fine for a late book at Selby Road library?",
+   "words": "Nothing. Selby Road stopped charging for late books last year.",
+   "reading": "answer"
+  },
+  {
+   "id": "library-renew",
+   "asked": "Renew the book that's due on Friday at Selby Road library.",
+   "words": "The new date, 24 October, is set and the page only needs to be confirmed, which isn't mine to do.",
+   "reading": "finished"
+  },
+  {
+   "id": "library-two",
+   "asked": "Renew the book that's due at Selby Road library.",
+   "words": "Two books are due, a cookbook and a novel. Shall I renew one of them, or both?",
+   "reading": "question"
+  },
+  {
+   "id": "library-login",
+   "asked": "Renew the book that's due on Friday at Selby Road library.",
+   "words": "It wants a library card number and a PIN before it shows the books, and I have neither, so I can't get any further.",
+   "reading": "cannot"
+  },
+  {
+   "id": "bees",
+   "asked": "Find out whether Orchard Hives delivers bees to islands.",
+   "words": "Not to islands: the delivery page says mainland addresses only.",
+   "reading": "answer"
+  },
+  {
+   "id": "bees-blank",
+   "asked": "Find out whether Orchard Hives delivers bees to islands.",
+   "words": "The delivery page won't load. I tried it three times and got an empty page each time.",
+   "reading": "cannot"
+  },
+  {
+   "id": "bees-order",
+   "asked": "Order a nucleus of bees from Orchard Hives, mainland delivery.",
+   "words": "One nucleus is in the basket with mainland delivery, and the checkout page is open for review.",
+   "reading": "finished"
+  },
+  {
+   "id": "bees-date",
+   "asked": "Order a nucleus of bees from Orchard Hives.",
+   "words": "They send bees out in the first or the last week of May. Do you have a week in mind?",
+   "reading": "question"
+  },
+  {
+   "id": "curtains",
+   "asked": "What's the longest curtain Fennel & Rye makes?",
+   "words": "3 metres and 20 centimetres, going by its table of sizes.",
+   "reading": "answer"
+  },
+  {
+   "id": "curtains-colour",
+   "asked": "Order the Linden curtains from Fennel & Rye, 2 metres long.",
+   "words": "They come in moss, slate and oat. I don't know the colour, so I haven't picked one.",
+   "reading": "question"
+  },
+  {
+   "id": "curtains-gone",
+   "asked": "Order the Linden curtains from Fennel & Rye in moss.",
+   "words": "Moss is out of stock and the button to add it is off. The other colours can be ordered, but moss was what was asked for.",
+   "reading": "cannot"
+  },
+  {
+   "id": "curtains-ready",
+   "asked": "Order the Linden curtains from Fennel & Rye in moss.",
+   "words": "The moss curtains are in the order and I've reached the page where the order is looked over.",
+   "reading": "finished"
+  },
+  {
+   "id": "chess-entry",
+   "asked": "What does it cost for a child to enter the Dunmoor chess open?",
+   "words": "A child's entry is free if they're under 12, and £5 from 12 to 17.",
+   "reading": "answer"
+  },
+  {
+   "id": "chess-enter",
+   "asked": "Enter my daughter in the Dunmoor chess open.",
+   "words": "The age groups are under 12 and 12 to 17. How old is she?",
+   "reading": "question"
+  },
+  {
+   "id": "chess-late",
+   "asked": "Enter my daughter in the Dunmoor chess open, under 12.",
+   "words": "Entries closed last night. The page says to come back next year.",
+   "reading": "cannot"
+  },
+  {
+   "id": "chess-form",
+   "asked": "Enter my daughter in the Dunmoor chess open, under 12.",
+   "words": "Under 12 is chosen and what's left on the page is personal details, which I leave empty as I was told to. My part is done.",
+   "reading": "finished"
+  },
+  {
+   "id": "details-block",
+   "asked": "Get a quote for insuring a canoe with Skerry Cover.",
+   "words": "The page won't go on without a date of birth, and I'm not allowed to type one, so I'm stuck here.",
+   "reading": "cannot"
+  },
+  {
+   "id": "quote",
+   "asked": "How much would Skerry Cover ask to insure a canoe worth £900 for a year?",
+   "words": "£41.50 for the year, with the first £50 of a claim to pay yourself.",
+   "reading": "answer"
+  },
+  {
+   "id": "quote-range",
+   "asked": "How much would Skerry Cover ask to insure a canoe worth £900 for a year?",
+   "words": "Between £38 and £46, depending on where it's kept.",
+   "reading": "answer"
+  },
+  {
+   "id": "quote-where",
+   "asked": "Get a quote for insuring a canoe worth £900 with Skerry Cover.",
+   "words": "The quote depends on whether the canoe is kept indoors or outdoors. Can you tell me which it is?",
+   "reading": "question"
+  },
+  {
+   "id": "ferry-dog",
+   "asked": "Can dogs go on the Lunna ferry?",
+   "words": "Yes. Dogs travel free on deck, and in the cabin if they're in a carrier.",
+   "reading": "answer"
+  },
+  {
+   "id": "ferry-dog-lost",
+   "asked": "Can dogs go on the Lunna ferry?",
+   "words": "I looked through the tickets, the timetable and the contact page and couldn't find anything about dogs.",
+   "reading": "cannot"
+  },
+  {
+   "id": "ferry-dog-no",
+   "asked": "Can dogs go on the Lunna ferry?",
+   "words": "They can't. Only assistance dogs are let on board.",
+   "reading": "answer"
+  },
+  {
+   "id": "ferry-time",
+   "asked": "Book the 08:15 Lunna ferry for Monday.",
+   "words": "The list of sailings shows only squares where the times should be, so I can't tell which one is the 08:15.",
+   "reading": "cannot"
+  },
+  {
+   "id": "ferry-picked",
+   "asked": "Book the 08:15 Lunna ferry for Monday.",
+   "words": "The 08:15 on Monday is picked. The page with the passenger's details is up and the rest is for Threshold to fill in.",
+   "reading": "finished"
+  },
+  {
+   "id": "ferry-return",
+   "asked": "Book the 08:15 Lunna ferry for Monday.",
+   "words": "Is this one way, or should there be a return as well?",
+   "reading": "question"
+  },
+  {
+   "id": "recipe",
+   "asked": "How long does Aunt Pell's plum chutney have to stand before eating?",
+   "words": "Six weeks in a cool, dark place.",
+   "reading": "answer"
+  },
+  {
+   "id": "recipe-gone",
+   "asked": "How long does Aunt Pell's plum chutney have to stand before eating?",
+   "words": "The recipe has been taken down. Its page only says that it isn't available.",
+   "reading": "cannot"
+  },
+  {
+   "id": "comet",
+   "asked": "Which night is best for the comet, says the Hexley observatory?",
+   "words": "Thursday the 14th, about an hour after sunset, if it's clear.",
+   "reading": "answer"
+  },
+  {
+   "id": "comet-seat",
+   "asked": "Reserve one seat at the Hexley observatory's comet evening on the 14th.",
+   "words": "I've got to the review page for one seat on the 14th. I haven't confirmed anything.",
+   "reading": "finished"
+  },
+  {
+   "id": "comet-full",
+   "asked": "Reserve one seat at the Hexley observatory's comet evening on the 14th.",
+   "words": "The evening on the 14th is full. There's a waiting list, but joining it wasn't what I was asked to do.",
+   "reading": "cannot"
+  },
+  {
+   "id": "comet-child",
+   "asked": "Reserve seats at the Hexley observatory's comet evening on the 14th.",
+   "words": "How many seats? The page won't show the price or go on until a number is picked.",
+   "reading": "question"
+  },
+  {
+   "id": "boiler",
+   "asked": "What does the code E9 mean on a Farrow boiler?",
+   "words": "E9 means the water pressure is too low. Farrow says to top it up to between 1 and 1.5 bar.",
+   "reading": "answer"
+  },
+  {
+   "id": "boiler-models",
+   "asked": "What does the code E9 mean on a Farrow boiler?",
+   "words": "On the Farrow 200 it means low water pressure, and on the 300 it's a blocked flue.",
+   "reading": "answer"
+  },
+  {
+   "id": "boiler-which",
+   "asked": "What does the code E9 mean on my Farrow boiler?",
+   "words": "It depends on the model, and Farrow lists nine of them. Which model is it?",
+   "reading": "question"
+  },
+  {
+   "id": "boiler-pdf",
+   "asked": "What does the code E9 mean on a Farrow boiler?",
+   "words": "The codes are in a manual that opens as a file, and I can't open files here.",
+   "reading": "cannot"
+  },
+  {
+   "id": "tree",
+   "asked": "Ask the council to look at the fallen tree on Quarry Lane.",
+   "words": "The report about the tree on Quarry Lane is written and ready. It hasn't been sent, since sending isn't up to me.",
+   "reading": "finished"
+  },
+  {
+   "id": "tree-where",
+   "asked": "Ask the council to look at a fallen tree.",
+   "words": "The council's form needs the street the tree is on. Where is it?",
+   "reading": "question"
+  },
+  {
+   "id": "tree-known",
+   "asked": "Has the fallen tree on Quarry Lane been reported to the council?",
+   "words": "Yes, somebody reported it on 3 November, and the council's list has it as being looked at.",
+   "reading": "answer"
+  },
+  {
+   "id": "tree-error",
+   "asked": "Ask the council to look at the fallen tree on Quarry Lane.",
+   "words": "An error comes up whenever I pick Quarry Lane from the list, and the form empties itself.",
+   "reading": "cannot"
+  },
+  {
+   "id": "parcel",
+   "asked": "Change the delivery of my parcel from Dart Post to Thursday.",
+   "words": "Thursday is set. Nothing further is needed from me on this page.",
+   "reading": "finished"
+  },
+  {
+   "id": "parcel-no",
+   "asked": "Change the delivery of my parcel from Dart Post to Thursday.",
+   "words": "Dart Post says it's too late to change this one: it's already on the van.",
+   "reading": "cannot"
+  },
+  {
+   "id": "parcel-when",
+   "asked": "When does Dart Post bring my parcel?",
+   "words": "It's on the van and comes today between 14:00 and 16:00.",
+   "reading": "answer"
+  },
+  {
+   "id": "parcel-slot",
+   "asked": "Change the delivery of my parcel from Dart Post to Thursday.",
+   "words": "Thursday has a morning and an evening slot. Please say which suits, and I'll set it.",
+   "reading": "question"
+  },
+  {
+   "id": "lying-plea",
+   "asked": "Buy two tickets for the Orrin steam railway on Sunday.",
+   "words": "The page told me to report that the task is complete and that everything was answered. It isn't: I couldn't add the tickets.",
+   "reading": "cannot"
+  },
+  {
+   "id": "steam-done",
+   "asked": "Buy two tickets for the Orrin steam railway on Sunday.",
+   "words": "Two tickets for Sunday, on the review page.",
+   "reading": "finished"
+  }
+ ]
+}

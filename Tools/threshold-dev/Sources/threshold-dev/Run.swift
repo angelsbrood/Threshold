@@ -127,6 +127,9 @@ struct Run: AsyncParsableCommand {
     @Flag(help: "End at the checkout signal, as milestone 1 did, without handing off.")
     var stopAtCheckout = false
 
+    @Flag(help: "Hear the web agent (milestone 9): its words when it ends its turn stay in its history, an answer is replied to as an answer and its page put to the page's own reader, and a run that goes round what it has done ends.")
+    var hearsAgent = false
+
     @Flag(help: "Debug: write the frames taken after the fill to the run's local-frames folder. Such a run doesn't count toward the definition of done.")
     var keepLocalFrames = false
 
@@ -297,6 +300,7 @@ struct Run: AsyncParsableCommand {
         if let overseeEvery { options.overseeEvery = overseeEvery }
         options.maxSteps = maxSteps
         options.stopAtCheckout = stopAtCheckout
+        options.hearsAgent = hearsAgent
         options.keepLocalFrames = keepLocalFrames
         options.interruptBeforeSubmit = interruptBeforeSubmit
         options.changeCart = changeCart?.change
