@@ -143,6 +143,26 @@ struct ExceptionPageTests {
         #expect(!Undecided.places(in: held, pairs: check.pairs, act: check.act, decided: decided, picked: [2], spec: spec, calendar: KitCalendar(today: Self.day(1), timeZone: .gmt)).contains(2))
     }
 
+    @Test("An act that may be either of two actions is another where the page takes a third; where it takes one of the two it's neither another nor the one asked for")
+    func oneOfSeveralActions() {
+        func act(_ action: Int?) -> RuleCheck.Act { RuleCheck.Act(decided: 0, held: 0, action: action, named: [0.04, 0.48, 0.46, 0.02]) }
+        #expect(act(0).isAnother && !act(0).isHeld && act(nil).isAnother)
+        #expect(!act(1).isAnother && !act(1).isHeld && !act(2).isAnother)
+    }
+
+    @Test("An act that names none of the site's actions meets the one taken no more for pairing with it: a needed wish the page doesn't answer still stops")
+    func anActThatNamesNone() async throws {
+        let held = [Fact("Booking", .text("Pottery class"), origin: .site), Fact("What to do", .text(Self.actions[0]), origin: .chosen)]
+        let decided = [Self.ask("Class", .equal, .text("Pottery class")), Self.ask("With", .equal, .text("a refund")), try #require(Typed.act("sort out my pottery class"))]
+        let arms: [(named: [Double], holds: Bool)] = [([0.1, 0.1, 0.8], false), ([0.95, 0.03, 0.02], true)]
+        for (named, holds) in arms {
+            let pairer = Planted(pairs: ["Class": 0, "Act": 1], actions: named, same: 0.9)
+            let check = try await RuleCheck.check(decided, needed: [0, 1], held: held, action: (held: 1, offers: Self.actions), pairer: pairer)
+            #expect(check.holds == holds && check.pairs[2].held == 1, "\(named)")
+            #expect(check.notOnPage == (holds ? [1] : nil), "\(named)")
+        }
+    }
+
     @Test("An act judged not to fit what it pairs with meets nothing there: a needed wish the page doesn't answer stops, where the act alone accounted for a choice (review 6's 2)")
     func anActThatDoesNotFit() async throws {
         let held = [Fact("Item", .text("Haircut"), origin: .chosen), Fact("Extra", .text("Head massage"), origin: .chosen)]
