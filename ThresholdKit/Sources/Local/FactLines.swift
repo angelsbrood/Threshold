@@ -21,14 +21,11 @@ public enum FactLines {
     /// The relation and the values in words.
     public static func said(_ fact: DecidedFact) -> String {
         let values = fact.values.map(value)
-        let instant = switch fact.values.first {
-        case .held(.time)?, .held(.date)?, .clock?: true
-        default: false
-        }
+        let isWhen = fact.values.first?.isWhen == true
         switch fact.relation {
         case .equal: return values.first ?? ""
-        case .atMost: return (instant ? "no later than " : "at most ") + (values.first ?? "")
-        case .atLeast: return (instant ? "no earlier than " : "at least ") + (values.first ?? "")
+        case .atMost: return (isWhen ? "no later than " : "at most ") + (values.first ?? "")
+        case .atLeast: return (isWhen ? "no earlier than " : "at least ") + (values.first ?? "")
         case .within: return values.count == 2 ? "between \(values[0]) and \(values[1])" : values.first ?? ""
         case .oneOf: return list(values)
         case .noneOf: return "not " + list(values)

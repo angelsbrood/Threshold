@@ -354,6 +354,9 @@
     "Buyer" : {
       "comment" : "An agent's role: it acts on the option the person picked."
     },
+    "by %@" : {
+      "comment" : "A decided day or time on the release sheet: this or earlier, such as by Friday, December 11."
+    },
     "Calendar" : {
       "comment" : "Settings, Sources: the calendar as a source Threshold can ask."
     },
@@ -595,6 +598,9 @@
     },
     "Found on %@" : {
       "comment" : "A card's block header, read aloud: the site the answer was found on, by its address."
+    },
+    "from %@" : {
+      "comment" : "A decided day or time on the release sheet: this or later, such as from Friday, December 11."
     },
     "From %@" : {
       "comment" : "A section of details, by the profile they come from."

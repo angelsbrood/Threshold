@@ -60,6 +60,15 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
             }
         }
 
+        /// Whether it's a day or a time, whose limit is said as one: "by" it or "from" it, never
+        /// "at most" or "at least" it.
+        public var isWhen: Bool {
+            switch self {
+            case .held(.time), .held(.date), .clock: true
+            case .held: false
+            }
+        }
+
         /// Why it isn't well formed, or nil.
         public var problem: String? {
             switch self {

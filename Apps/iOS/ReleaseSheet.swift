@@ -841,6 +841,11 @@ struct NotHeldRows: View {
             return values.formatted(.list(type: .and))
         case .oneOf:
             return values.formatted(.list(type: .or))
+        // A day or a time as a limit: "at most December 11" says nothing.
+        case .atMost where fact.values.first?.isWhen == true:
+            return String(localized: "by \(first)", comment: "A decided day or time on the release sheet: this or earlier, such as by Friday, December 11.")
+        case .atLeast where fact.values.first?.isWhen == true:
+            return String(localized: "from \(first)", comment: "A decided day or time on the release sheet: this or later, such as from Friday, December 11.")
         case .atMost:
             return String(localized: "at most \(first)", comment: "A decided value on the release sheet: no more than this, such as at most £90.00.")
         case .atLeast:

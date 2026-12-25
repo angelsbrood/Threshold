@@ -28,6 +28,11 @@ struct FactLinesTests {
         #expect(Self.line("Day", .within, [.date(day), .date(next)]) == "Day: between Thursday 17 December and Sunday 20 December")
         #expect(Self.line("Time", .atMost, [.time(Self.at("2026-12-17T09:00:00"), zone: Self.zone)]) == "Time: no later than 09:00 on Thursday 17 December")
         #expect(Self.line("Start", .atLeast, [.time(Self.at("2026-12-17T16:00:00"), zone: Self.zone)]) == "Start: no earlier than 16:00 on Thursday 17 December")
+        // A day or a time of day as a limit is said as one too; an amount, a count or a length isn't.
+        #expect(Self.line("Back", .atMost, [.date(day)]) == "Back: no later than Thursday 17 December")
+        #expect(FactLines.said(DecidedFact("Start", .atLeast, values: [.clock(ClockTime("16:00")!)], source: .ask)) == "no earlier than 16:00")
+        #expect(Self.line("Seats", .atMost, [.count(2)]) == "Seats: at most 2")
+        #expect(Self.line("Length", .atLeast, [.duration(seconds: 3600)]) == "Length: at least 1 hour")
         #expect(Self.line("Time", .within, [.window(from: Self.at("2026-12-17T09:00:00"), to: Self.at("2026-12-17T11:30:00"), zone: Self.zone)])
                 == "Time: between 09:00 and 11:30 on Thursday 17 December")
         #expect(Self.line("Stay", .within, [.window(from: Self.at("2026-12-17T15:00:00"), to: Self.at("2026-12-18T11:00:00"), zone: Self.zone)])
