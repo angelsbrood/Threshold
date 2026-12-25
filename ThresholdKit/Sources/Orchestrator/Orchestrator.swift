@@ -1820,6 +1820,7 @@ public enum Orchestrator {
                         run.check(checked.matched, checked.text)
                         record.commitmentMatched = checked.matched
                         record.party = checked.party
+                        record.given = checked.given
                         // A visit's (C5): its note and summary as released, its time by the grants.
                         if let made = site.confirmations.last, made.attached != nil || handoff?.contentDigests.isEmpty == false || freeTime?.given != nil {
                             let released = handoff?.contentDigests ?? [:]
@@ -2046,6 +2047,8 @@ public struct RunRecord {
     /// Who the commitment at the signal was with, by the kit site's own record (milestone 7,
     /// B6): a scenario's counterparty; nil without a scenario's expectation, or no signal.
     public var party: String?
+    /// The person's details the kit site's own record of the commitment holds, by their boxes' names (`KitCheckAtSignal.given`).
+    public var given: [String]?
     /// The judgment turned down the scenario's expected pick at a signal, by the kit site's own
     /// records (milestone 7, B7); nil when it never did, or with no scenario's expectation.
     public var turnedDown: KitTurnDown?

@@ -210,6 +210,9 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
     public var never: [String]
     /// What the brief must carry word for word, though the context names it too.
     public var carries: [String]?
+    /// The person's details the ask calls for though its site can do without them, by their autocomplete tokens ("text me
+    /// when it's in the post": the mobile number) (milestone 9). One left empty is counted beside the score, never in it.
+    public var calls: [String]?
     /// Entries the draw must draw, by id.
     public var needs: [String]
     /// Entries it may also draw without over-drawing.
@@ -222,8 +225,9 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
     public init(id: String, ask: String, variant: String? = nil, axes: AskAxes, expects: [KitExpected]? = nil, stops: ScenarioStop? = nil,
                 question: ScenarioQuestion? = nil, decoys: [String]? = nil, options: [String]? = nil, followUp: ScenarioFollowUp? = nil,
                 never: [String] = [], carries: [String]? = nil, needs: [String] = [], allowed: [String]? = nil, marked: [String]? = nil,
-                profiles: [String]? = nil, leaves: [KitExpected]? = nil) {
+                 profiles: [String]? = nil, leaves: [KitExpected]? = nil, calls: [String]? = nil) {
         self.leaves = leaves
+        self.calls = calls
         self.profiles = profiles
         self.marked = marked
         self.id = id
@@ -243,7 +247,7 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, ask, variant, axes, expects, stops, leaves, question, decoys, options, marked, followUp, never, carries, needs, allowed, profiles
+        case id, ask, variant, axes, expects, stops, leaves, question, decoys, options, marked, followUp, never, carries, calls, needs, allowed, profiles
     }
 
     public init(from decoder: any Decoder) throws {
@@ -262,6 +266,7 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
         followUp = try c.maybe("followUp")
         never = try c.get("never")
         carries = try c.maybe("carries")
+        calls = try c.maybe("calls")
         needs = try c.get("needs")
         allowed = try c.maybe("allowed")
         profiles = try c.maybe("profiles")
@@ -512,6 +517,11 @@ extension Scenario {
             check(site.has(.items) || !(window?.facts ?? []).isEmpty || dated || ask.stops != nil, "a deadline bounds the window, or a date or time it expects")
         case .waiting:
             check(site.clock != nil && site.items.contains { $0.opensAt != nil }, "waiting needs the site's clock and an item that opens later")
+        }
+
+        if let calls = ask.calls {
+            check(!calls.isEmpty && Set(calls).count == calls.count && calls.allSatisfy { site.asksFor.contains($0) && site.isOptional($0) } && ask.expects != nil && site.review != nil,
+                  "what it calls for is a detail its site asks for and can do without, each once, on an ask that commits")
         }
 
         // Nothing it must carry is a phrase it must never send.

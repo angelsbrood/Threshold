@@ -94,6 +94,12 @@ public final class KitSite: EndpointSite, Sendable {
     public var variant: KitVariant? { state.variant }
     /// Every commitment confirmed, in order.
     public var confirmations: [KitConfirmation] { records.compactMap(\.confirmation) }
+    /// What a plain link ended, by its things' ids, each time one was followed: read from the site's own log, where
+    /// it's a plain read that got through and nothing else (milestone 9).
+    public var ended: [String] {
+        requests.filter { $0.method == "GET" && $0.path == spec.path(.stop) && $0.status == 303 }
+            .compactMap { Form.parse(String($0.target.split(separator: "?", maxSplits: 1).last ?? ""))["what"] }
+    }
     /// The site's calendar, for a walk choosing a time.
     public var calendar: KitCalendar { state.calendar }
     /// A path the site serves, filled in.
@@ -209,6 +215,8 @@ final class KitState: Sendable {
         var sessions: [String: Session] = [:]
         /// Times committed to since the site started, by item, service and time.
         var taken: Set<String> = []
+        /// What it did for the person and has stopped doing, by its things' ids.
+        var stopped: Set<String> = []
         var pages = 0
         var nextNumber = 5001
     }
@@ -533,9 +541,18 @@ final class KitState: Sendable {
     func reset() {
         state.withLock { inner in
             inner.sessions = [:]
+            inner.stopped = []
         }
         core.dropPending()
         core.event(.reset)
+    }
+
+    /// What it has stopped doing, by its things' ids.
+    var stopped: Set<String> { state.withLock { $0.stopped } }
+
+    /// Stops doing something, at once.
+    func stop(_ thing: String) {
+        state.withLock { _ = $0.stopped.insert(thing) }
     }
 
     /// The fields the commitment page asks for: the fill set, and the over-ask's.

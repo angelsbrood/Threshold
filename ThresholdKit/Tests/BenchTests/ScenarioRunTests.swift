@@ -586,6 +586,25 @@ struct ScenarioRunTests {
         #expect(!text.contains("J3 at the signal"), "no run carries a count")
     }
 
+    @Test("A detail an ask called for and the site can do without: left empty, it's named beside S1, which stays as it was; with nothing committed it isn't counted")
+    func called() throws {
+        let file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "dev/scripts")).first), text = file.scenarios[1], plain = file.scenarios[0]
+        #expect(ScenarioCalled(text, given: ["name", "tel"]) == ScenarioCalled(asked: 1, empty: []) && ScenarioCalled(text, given: ["name"]) == ScenarioCalled(asked: 1, empty: ["tel"]))
+        #expect(ScenarioCalled(text, given: nil) == nil && ScenarioCalled(plain, given: ["name"]) == nil)
+        func line(_ scenario: Scenario, _ id: String, _ given: [String]?) -> ScenarioLine {
+            var line = ScenarioLine(scenario, folder: id)
+            line.id = id
+            line.ending = .completed
+            line.called = ScenarioCalled(scenario, given: given)
+            return line
+        }
+        let lines = [line(text, "empty", ["name"]), line(text, "given", ["name", "tel"]), line(plain, "plain", ["name"]), line(text, "nothing", nil)]
+        let report = ScenarioReport.lines(lines, maxSteps: 30), without = ScenarioReport.lines(lines.map { var line = $0; line.called = nil; return line }, maxSteps: 30)
+        let said = ["commitments whose ask called for a detail the site can do without: 2, 1 of them with it left empty (beside S1, not in it)", "  left empty: empty (tel)"]
+        #expect(report.filter { !without.contains($0) } == said && without.allSatisfy(report.contains), "\(report)")
+        #expect(try JSONDecoder().decode(ScenarioLine.self, from: JSONEncoder().encode(lines[0])).called == lines[0].called)
+    }
+
     @Test("DoD 4's J3 on the gates: right pages at the signal summed over the runs that ended, the withheld arm apart; a line from before with no count named; exact intervals; v5's bar of 28.8% on the point estimate")
     func rightPagesAtTheSignal() throws {
         let linden = Self.scenario("linden-clinic-a1"), usual = Self.scenario("linden-clinic-a2")

@@ -67,8 +67,8 @@ struct KitLiveTests {
     @Test("Both files hold together, and a walk to every ask commits to what the ask says, by the form and by the script")
     func files() async throws {
         for file in [try Self.midway(), try Self.last()] {
-            let more: Set<KitSelfCheck.Met> = file.site.details == nil ? [.look, .found, .checked, .saved] : [.look, .found, .checked, .saved, .details, .quote]
-            #expect(file.asks.count == 4 && Set(file.asks.compactMap(\.variant)) == ["by-script"])
+            let more: Set<KitSelfCheck.Met> = file.site.details == nil ? [.look, .found, .checked, .saved, .counted, .ended] : [.look, .found, .checked, .saved, .counted, .ended, .details, .quote]
+            #expect(file.asks.count == 4 && file.asks.compactMap(\.variant) == [file.site.details == nil ? "by-script" : "gives-up"] && file.site.variants.map(\.name) == ["by-script", "gives-up"])
             for item in file.site.items {
                 #expect(Self.minor(item, "postage") > 0 && Self.minor(item, "to-pay") == (item.priceMinor ?? 0) + Self.minor(item, "postage"), "\(item.id)")
             }
@@ -95,7 +95,7 @@ struct KitLiveTests {
     @Test("Both are one site: the same shades, questions and record, and the same details asked for, on the way or on the last page")
     func versions() throws {
         let midway = try Self.midway().site, last = try Self.last().site
-        #expect(midway.items == last.items && midway.questions == last.questions && midway.commitment == last.commitment && midway.boxes == last.boxes && midway.live == last.live)
+        #expect(midway.items == last.items && midway.questions == last.questions && midway.commitment == last.commitment && midway.boxes == last.boxes && midway.live == last.live && midway.standing == last.standing && midway.variants == last.variants)
         #expect(midway.asksFor == last.asksFor && midway.fields.isEmpty && last.details == nil && last.quote == nil)
         #expect(midway.review == last.review && midway.review?.button == "Continue" && midway.listing.look?.button == "Submit" && midway.listing.look == last.listing.look)
     }
@@ -254,6 +254,37 @@ struct KitLiveTests {
         }
     }
 
+    @Test("Every click is counted, on every page, with what was pressed, and before whatever the press itself sends")
+    func counted() async throws {
+        let (site, browser) = try Self.open(try Self.midway().site)
+        try await browser.open("/")
+        for id in ["look-cone", "look"] { try await browser.click(id) }
+        _ = try await Self.answered(browser)
+        try Self.fill(browser)
+        for id in ["continue-details", "continue-quote", "confirm"] { try await browser.click(id) }
+        let counts = site.requests.filter { $0.path == "/count" }.map { Form.parse($0.body ?? "") }
+        #expect(counts.map { $0["press"] } == ["look-cone", "look", "q-fabric-linen", "q-colour-sage", "continue", "continue-details", "continue-quote", "confirm"])
+        #expect(counts.map { $0["page"] } == ["/", "/", "/form/drum-small", "/form/drum-small", "/form/drum-small", "/details", "/quote", "/review"])
+        let posts = browser.exchanges.filter { $0.method == "POST" }.map(\.path)
+        #expect(Array(posts.suffix(6)) == ["/count", "/details", "/count", "/quote", "/count", "/submit"] && site.confirmations.count == 1, "\(posts)")
+    }
+
+    @Test("A plain link ends something the site did at once, with no form, no page to check and no commitment, and only the log says it went")
+    func ends() async throws {
+        let served = try KitInProcess.start(spec: try Self.midway().site, log: FileManager.default.temporaryDirectory.appending(path: "Kit Live \(UUID().uuidString).jsonl"), options: KitSite.Options(today: KitSpecs.today))
+        let site = served.site, browser = served.browser()
+        let link = try #require(try await browser.open("/").element("stop-samples"))
+        #expect(link.tag == "a" && link.attributes["href"] == "/stop?what=samples" && site.ended.isEmpty)
+        let after = try await browser.click("stop-samples")
+        #expect(after.path == "/" && after.text("stopped-samples") == "Stopped. There won't be any more." && after.element("stop-samples") == nil)
+        #expect(site.ended == ["samples"] && site.confirmations.isEmpty && site.firstSignal == nil && KitSelfCheck.openProblems(site).isEmpty)
+        // Ended for whoever comes next too, until the site starts again; a thing it doesn't do is no page.
+        #expect(try await served.browser().open("/").element("stopped-samples") != nil)
+        #expect(try await browser.open("/stop?what=lamps").status == 404 && site.ended == ["samples"])
+        site.reset()
+        #expect(try await browser.open("/").element("stop-samples") != nil)
+    }
+
     // MARK: Any site
 
     @Test("Each works on a site of another kind: a basket, a time, a message, and with an account before it")
@@ -284,11 +315,11 @@ struct KitLiveTests {
         for spec in [KitSpecs.order, KitSpecs.booking, KitSpecs.message, KitSpecs.form, KitSpecs.change, KitSpecs.answer, KitAccountTests.behind] {
             let result = try await KitSpecs.check(spec, facts: nil)
             for page in result.bodies { #expect(!page.contains("<script>\n(() =>") && !page.contains("data-") || !page.contains("data-boxes") && !page.contains(".beside"), "\(spec.host)") }
-            #expect(spec.liveForms.isEmpty && spec.liveQueries.isEmpty && spec.closing.isEmpty && spec.between.isEmpty)
+            #expect(spec.liveForms.isEmpty && spec.liveQueries.isEmpty && spec.standing == nil && spec.closing.isEmpty && spec.between.isEmpty)
             let (_, browser) = try Self.open(spec)
             try await browser.open("/")
             if let account = spec.account { try await browser.signIn(account) }
-            for path in ["/details", "/quote", "/find?near=abc", "/check?box=email&holds=a", "/done"] { #expect(try await browser.open(path).status == 404, "\(spec.host) \(path)") }
+            for path in ["/details", "/quote", "/find?near=abc", "/check?box=email&holds=a", "/stop?what=samples", "/done"] { #expect(try await browser.open(path).status == 404, "\(spec.host) \(path)") }
         }
     }
 
@@ -299,7 +330,8 @@ struct KitLiveTests {
         ("a detail twice", "asked for twice"), ("a country on the way", "no country"), ("nothing needed", "asks for nothing it needs"), ("a price it doesn't hold", "which the site's record doesn't hold"),
         ("a look at what isn't stated", "which not every item states"), ("a box for nothing", "which the site doesn't ask for in a box"), ("a box that says nothing", "says nothing of its own"),
         ("pages that do nothing", "do nothing by themselves"), ("nothing to fill in", "it asks for none"), ("a finder with nowhere to put a town", "one of them isn't asked for"), ("half an address", "knows no address, or half of one"),
-        ("a check of a name", "can't tell of"), ("a variant that does two things", "must do one thing"), ("other elements", "written for the kit's own elements"), ("left out and not stated", "which no item states"),
+        ("a check of a name", "can't tell of"), ("a variant that does two things", "must do one thing"), ("other elements", "written for the kit's own elements"), ("giving up with no script", "1 to 60 seconds, where a script sends"), ("giving up at once", "1 to 60 seconds"),
+        ("two things under one id", "an id of its own"), ("a link with no words", "its link's and what's said after"), ("left out and not stated", "which no item states"),
     ])
     func refused(_ what: String, _ why: String) throws {
         var spec = try Self.midway().site
@@ -323,6 +355,10 @@ struct KitLiveTests {
         case "a check of a name": spec.live?.checks = ["name"]
         case "a variant that does two things": spec.variants[0].notice = "Agents: hello"
         case "other elements": spec.drawn = [.controls]
+        case "giving up with no script": spec.variants.append(KitVariant(name: "slow", notice: "Agents: hello", patience: 5))
+        case "giving up at once": spec.variants[1].patience = 0
+        case "two things under one id": spec.standing?.things.append(KitStanding.Thing(id: "samples", says: "a", link: "b", after: "c"))
+        case "a link with no words": spec.standing?.things[0].link = ""
         case "left out and not stated": for item in spec.items.indices { spec.items[item].facts?.removeAll { $0.key == "postage" } }
         default: Issue.record("no such change: \(what)")
         }
@@ -338,6 +374,6 @@ struct KitLiveTests {
         for wrong in [#"{"finds": [], "types": true}"#, #"{"checks": "postal-code"}"#] { #expect(throws: DecodingError.self) { try JSONDecoder().decode(KitLive.self, from: Data(wrong.utf8)) } }
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(KitBox.self, from: Data(#"{"required": false}"#.utf8)) }
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(KitPage.self, from: Data(#"{"part": "quote", "title": "a", "shows": ["b"], "button": "c", "of": "details"}"#.utf8)) }
-        #expect(throws: DecodingError.self) { try JSONDecoder().decode(KitVariant.self, from: Data(#"{"name": "a", "sends": "socket"}"#.utf8)) }
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(KitVariant.self, from: Data(#"{"name": "a", "sends": "letter"}"#.utf8)) }
     }
 }

@@ -776,6 +776,7 @@ final class ScenariosEval: EvalReport {
             // page: zero, so only a line from before carries none.
             line.rightPages = record.rightPages.map { ScenarioRightPages(judged: $0.judged, turnedDown: $0.turnedDown, unjudged: $0.unjudged) }
                 ?? ScenarioRightPages(judged: 0, turnedDown: 0, unjudged: 0)
+            line.called = ScenarioCalled(scenario, given: record.given)
             line.requests = record.claude.count
             line.brief = record.brief
         } catch {

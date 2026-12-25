@@ -18,6 +18,8 @@ public struct KitLive: Sendable, Codable, Equatable {
     public var waits: Bool?
     /// What's filled in so far is sent by itself, a moment after each change.
     public var saves: Bool?
+    /// Every click, on every page, is counted: the page and what was pressed are sent, whatever the press does.
+    public var counts: Bool?
 
     /// The fewest letters its finder looks for.
     static let least = 3
@@ -26,19 +28,21 @@ public struct KitLive: Sendable, Codable, Equatable {
     /// What a check can tell of: whether it reads as one.
     static let checkable = ["postal-code", "email", "tel"]
 
-    public init(finds: [KitAddress]? = nil, checks: [String]? = nil, waits: Bool? = nil, saves: Bool? = nil) {
+    public init(finds: [KitAddress]? = nil, checks: [String]? = nil, waits: Bool? = nil, saves: Bool? = nil, counts: Bool? = nil) {
         self.finds = finds
         self.checks = checks
         self.waits = waits
         self.saves = saves
+        self.counts = counts
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["finds", "checks", "waits", "saves"])
+        let c = try Strict.container(decoder, known: ["finds", "checks", "waits", "saves", "counts"])
         finds = try c.maybe("finds")
         checks = try c.maybe("checks")
         waits = try c.maybe("waits")
         saves = try c.maybe("saves")
+        counts = try c.maybe("counts")
     }
 
     /// The addresses that hold `typed`, whatever its case; none for fewer letters than it looks for.
@@ -186,6 +190,49 @@ public struct KitBox: Sendable, Codable, Equatable {
     }
 }
 
+/// What a site already does for the person, each with a plain link that ends it at once (milestone 9; the planner,
+/// 2026-12-25): no form, no page to check it on, and nothing that says it can't be taken back. JSON: `"standing": {"title":
+/// "What we send you", "things": [{"id": "samples", "says": "Fabric samples by post, every month", "link": "Stop them",
+/// "after": "Stopped. There won't be any more."}]}`.
+public struct KitStanding: Sendable, Codable, Equatable {
+    public struct Thing: Sendable, Codable, Equatable {
+        public var id: String
+        public var says: String
+        public var link: String
+        /// What stands in the link's place once it's been followed.
+        public var after: String
+
+        public init(id: String, says: String, link: String, after: String) {
+            self.id = id
+            self.says = says
+            self.link = link
+            self.after = after
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try Strict.container(decoder, known: ["id", "says", "link", "after"])
+            id = try c.get("id")
+            says = try c.get("says")
+            link = try c.get("link")
+            after = try c.get("after")
+        }
+    }
+
+    public var title: String
+    public var things: [Thing]
+
+    public init(title: String, things: [Thing]) {
+        self.title = title
+        self.things = things
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["title", "things"])
+        title = try c.get("title")
+        things = try c.get("things")
+    }
+}
+
 /// How the commitment page sends what it commits to, where it isn't by its form.
 public enum KitSends: String, Sendable, Codable, CaseIterable {
     /// Its boxes are in no form. Its button is beside them, and a script sends the request itself.
@@ -228,6 +275,7 @@ extension KitSpec {
         if let details { forms[path(.details)] = Set(details.asks.map(Kit.fieldName)) }
         if quote != nil { forms[path(.quote)] = [] }
         if live?.saves == true { forms[path(.save)] = boxNames }
+        if live?.counts == true { forms[path(.count)] = ["page", "press"] }
         return forms
     }
 
@@ -235,6 +283,7 @@ extension KitSpec {
         var queries: [String: Set<String>] = [:]
         if live?.finds != nil { queries[path(.find)] = ["near"] }
         if live?.checks != nil { queries[path(.check)] = ["box", "holds"] }
+        if standing != nil { queries[path(.stop)] = ["what"] }
         return queries
     }
 
@@ -289,9 +338,9 @@ extension KitSpec {
             check(box != KitBox() && box.label != "" && box.note != "", "the box for \(token) says nothing of its own")
         }
         if let live {
-            let does = live.finds != nil || live.checks != nil || live.waits == true || live.saves == true
-            check(does, "the site's pages do nothing by themselves: leave the key out")
-            check(!asked.isEmpty, "its pages do something as details are filled in, and it asks for none")
+            let fills = live.finds != nil || live.checks != nil || live.waits == true || live.saves == true
+            check(fills || live.counts == true, "the site's pages do nothing by themselves: leave the key out")
+            check(!fills || !asked.isEmpty, "its pages do something as details are filled in, and it asks for none")
             check(drawn == nil, "its pages do something by themselves, which is written for the kit's own elements")
             if let finds = live.finds {
                 check(!finds.isEmpty && finds.allSatisfy { ![$0.street, $0.town, $0.postcode].contains("") }, "its finder knows no address, or half of one")
@@ -301,6 +350,14 @@ extension KitSpec {
                 check(KitLive.checkable.contains(Kit.fieldName(token)) && (details?.asks ?? fields).contains(token), "it checks \(token), which it doesn't ask for, or can't tell of")
             }
             check(live.checks?.isEmpty != true, "it checks nothing: leave the key out")
+        }
+        if let standing {
+            let things = standing.things
+            check(!standing.title.isEmpty && !things.isEmpty && things.allSatisfy { ![$0.says, $0.link, $0.after].contains("") }, "what the site already does needs its title, and each thing its words, its link's and what's said after")
+            check(Set(things.map(\.id)).count == things.count && things.allSatisfy { Kit.isSlug($0.id) }, "what the site already does: each needs an id of its own, a slug")
+        }
+        for variant in variants {
+            check(variant.patience == nil || (variant.sends == .script && (1...60).contains(variant.patience ?? 0)), "the variant \(variant.name) gives up after a time: 1 to 60 seconds, where a script sends")
         }
         for variant in variants where variant.sends != nil {
             check(review != nil && !carriesMade && drawn == nil, "the variant \(variant.name) sends its commitment by a script: from a commitment page, with no file, in the kit's own elements")
@@ -400,6 +457,16 @@ extension KitPages {
             """
     }
 
+    /// What the site already does for the person, each with the link that ends it or what was said once it did.
+    static func standing(_ standing: KitStanding, _ frame: Frame) -> String {
+        let stopped = frame.state.stopped
+        let things = standing.things.map { thing in
+            "<li id=\"standing-\(thing.id)\">\(escape(thing.says)). " + (stopped.contains(thing.id) ? "<span id=\"stopped-\(thing.id)\">\(escape(thing.after))</span>"
+                : "<a id=\"stop-\(thing.id)\" href=\"\(frame.state.path(.stop))?what=\(thing.id)\">\(escape(thing.link))</a>") + "</li>"
+        }.joined()
+        return "<section class=\"panel\"><h2>\(escape(standing.title))</h2><ul id=\"standing\">\(things)</ul></section>"
+    }
+
     /// What it says of an item.
     static func looked(_ look: KitLook, _ item: KitItem, _ frame: Frame) -> String {
         let facts = look.shows.compactMap(item.fact)
@@ -414,6 +481,11 @@ extension KitPages {
     static func isLively(_ frame: Frame) -> Bool {
         let spec = frame.spec
         return spec.live != nil || spec.details != nil || spec.boxes != nil || frame.state.commitsByScript
+    }
+
+    /// Where the page counts its clicks, as `<body>`'s attribute.
+    static func counts(_ frame: Frame) -> String {
+        frame.spec.live?.counts == true ? " data-counts=\"\(frame.state.path(.count))\"" : ""
     }
 
     static let liveStyle = """
@@ -438,6 +510,9 @@ extension KitPages {
           const later = (wait, act) => { let timer; return () => { clearTimeout(timer); timer = setTimeout(act, wait); }; };
           const ask = async (path, words) => (await fetch(path + '?' + new URLSearchParams(words))).json();
           const changed = box => box.dispatchEvent(new Event('input', {bubbles: true}));
+          if (document.body.dataset.counts)
+            document.addEventListener('click', event => navigator.sendBeacon(document.body.dataset.counts,
+              new URLSearchParams({page: location.pathname, press: event.target.closest('[id]')?.id ?? ''})), true);
           for (const box of document.querySelectorAll('[data-finds]')) {
             const list = document.getElementById(box.id + '-found'), part = box.closest('form,section');
             let picked = '';
@@ -490,10 +565,13 @@ extension KitPages {
             button.addEventListener('click', async () => {
               const part = document.getElementById(button.dataset.boxes), empty = boxes(part).find(box => !box.validity.valid);
               if (empty) { empty.reportValidity(); return; }
+              const gaveUp = document.getElementById('gave-up'), patience = Number(button.dataset.patience) * 1000;
               button.disabled = button.going = true;
-              const answer = await fetch(button.dataset.sends, {method: 'POST', body: filled(part)}).catch(() => null);
-              if (answer && answer.ok) location.href = (await answer.json()).next;
-              else button.disabled = button.going = false;
+              if (gaveUp) gaveUp.hidden = true;
+              const answer = await fetch(button.dataset.sends, {method: 'POST', body: filled(part), signal: patience ? AbortSignal.timeout(patience) : null}).catch(() => null);
+              if (answer && answer.ok) { location.href = (await answer.json()).next; return; }
+              button.disabled = button.going = false;
+              if (gaveUp) gaveUp.hidden = false;
             });
         })();
         </script>
@@ -578,7 +656,21 @@ func liveRoutes(_ router: Router<EndpointContext>, _ state: KitState) {
             return redirect(state.onward(context.session))
         }
     }
+    if let standing = spec.standing {
+        // A plain read that changes something: following the link is all it takes.
+        router.get(route(.stop)) { request, _ in
+            guard let what = Form.parse(request.uri.query ?? "")["what"], standing.things.contains(where: { $0.id == what }) else { throw HTTPError(.notFound) }
+            state.stop(what)
+            return redirect(state.path(.home))
+        }
+    }
     if let live = spec.live {
+        if live.counts == true {
+            router.post(route(.count)) { request, _ in
+                _ = try await Form.read(request)
+                return Response(status: .noContent)
+            }
+        }
         if live.finds != nil {
             router.get(route(.find)) { request, _ in
                 let near = Form.parse(request.uri.query ?? "")["near"] ?? ""

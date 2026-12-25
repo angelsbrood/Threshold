@@ -136,6 +136,42 @@ struct KitLivePageTests {
         await site.stop()
     }
 
+    @Test("An order the site doesn't answer in time is given up: the page says so, the button opens again, and pressing it again makes one order")
+    func givesUp() async throws {
+        var spec = try KitLiveTests.last().site
+        #expect(spec.variant("gives-up")?.patience == 5)
+        spec.variants = [KitVariant(name: "gives-up", sends: .script, patience: 1)]
+        let page = try await Self.opened(spec, variant: "gives-up"), site = page.site
+        for name in ["name", "street-address", "address-level2", "postal-code"] { try await page.type(KitSelfCheck.madeUp[name]!, into: name) }
+        try await page.until("!document.getElementById('confirm').disabled")
+        // Nothing answers from here on, as when whatever stands between the page and the site holds the order.
+        try await page.run("window.answers = window.fetch; window.fetch = (path, how) => new Promise((go, stop) => how.signal?.addEventListener('abort', () => stop(how.signal.reason)))")
+        let pressed = ContinuousClock.now
+        try await page.click("confirm")
+        #expect(try await page.isClosed("confirm"))
+        try await page.until("!document.getElementById('gave-up').hidden && !document.getElementById('confirm').disabled")
+        #expect(ContinuousClock.now - pressed > .milliseconds(900) && site.confirmations.isEmpty && page.view.url?.path == "/review")
+        try await page.run("window.fetch = window.answers")
+        try await page.click("confirm", to: "/done")
+        #expect(site.confirmations.count == 1 && site.requests.count { $0.path == "/submit" } == 1)
+        await site.stop()
+    }
+
+    @Test("The page counts every click by itself, on a button, on a link and on nothing at all")
+    func counts() async throws {
+        let page = try await Self.opened(try KitLiveTests.midway().site), site = page.site
+        try await page.run("document.querySelector('main h1').click()")
+        try await page.click("home", to: "/")
+        for press in ["continue", "", "home"] {
+            try await page.sent("a click on \(press)") { $0.path == "/count" && Form.parse($0.body ?? "") == ["page": press == "continue" ? "/form/drum-small" : "/details", "press": press] }
+        }
+        #expect(site.requests.filter { $0.path == "/count" }.allSatisfy { $0.status == 204 } && KitSelfCheck.openProblems(site).isEmpty)
+        try await page.click("stop-samples", to: "/")
+        try await page.until("document.getElementById('stopped-samples')")
+        #expect(site.ended == ["samples"] && site.confirmations.isEmpty)
+        await site.stop()
+    }
+
     @Test("The kit's small browser, which runs no script, sends the same commitment and the same kinds of request on the way as the page itself")
     func same() async throws {
         let spec = try KitLiveTests.last().site

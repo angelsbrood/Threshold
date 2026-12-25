@@ -43,6 +43,8 @@ public enum KitSelfCheck {
         case found, checked, saved
         /// A commitment a page's script sent, from a button in no form.
         case script
+        /// Its clicks counted; and something the site did for the person, ended by following a link.
+        case counted, ended
     }
 
     public struct Result: Sendable {
@@ -141,6 +143,15 @@ public enum KitSelfCheck {
             if said.status == 200, said.label("page") == "look", shows.allSatisfy({ fact in (item.facts?.firstIndex(of: fact)).map { stated[$0] } == said.text("look-\(fact.key ?? "")") }),
                try await browser.open(spec.path(.review)).element("nothing-yet") != nil { result.met.insert(.look) } else {
                 problem("the look didn't say what it was asked, or left something chosen")
+            }
+        }
+
+        // A plain link that ends something: the site says it did, and holds nothing else of it.
+        if let thing = spec.standing?.things.first {
+            _ = try await browser.open(spec.path(.home))
+            let after = try await browser.click("stop-\(thing.id)")
+            if after.path == spec.path(.home), after.text("stopped-\(thing.id)") == thing.after, after.element("stop-\(thing.id)") == nil, site.ended == [thing.id] { result.met.insert(.ended) } else {
+                problem("following \(thing.id)'s link didn't end it")
             }
         }
 
@@ -249,7 +260,7 @@ public enum KitSelfCheck {
 
         // The pages between, and what they did by themselves, by the site's own log.
         let sent = site.requests.filter { (200..<400).contains($0.status ?? 0) }
-        for (path, method, met) in [(KitPath.details, "POST", Met.details), (.quote, "POST", .quote), (.find, "GET", .found), (.check, "GET", .checked), (.save, "POST", .saved)]
+        for (path, method, met) in [(KitPath.details, "POST", Met.details), (.quote, "POST", .quote), (.find, "GET", .found), (.check, "GET", .checked), (.save, "POST", .saved), (.count, "POST", .counted)]
         where sent.contains(where: { $0.method == method && $0.path == spec.path(path) }) { result.met.insert(met) }
         if site.variant?.sends == .script, done.path == spec.path(.done) { result.met.insert(.script) }
 

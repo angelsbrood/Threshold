@@ -194,6 +194,10 @@ public final class KitBrowser {
     public func click(_ id: String) async throws -> Page {
         guard let page else { throw Failure(description: "no page is open") }
         guard let element = page.element(id) else { throw Failure(description: "\(page.path) has no \(id)") }
+        if let path = page.all.first(where: { $0.tag == "body" })?.attributes["data-counts"] {
+            leave()
+            waiting.append(("POST", path, Self.encoded([("page", String(page.path.prefix { $0 != "?" })), ("press", id)])))
+        }
         switch element.tag {
         case "a":
             guard let href = element.attributes["href"], href.hasPrefix("/") else { throw Failure(description: "\(id) on \(page.path) isn't a link on the site") }

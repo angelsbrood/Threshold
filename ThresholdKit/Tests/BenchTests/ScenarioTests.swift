@@ -141,6 +141,23 @@ struct ScenarioTests {
         #expect(problems(other).contains { $0.contains("over-ask") })
     }
 
+    @Test("What an ask calls for is a detail its site asks for and can do without, on an ask that commits")
+    func calls() throws {
+        let files = try ScenarioFolder.load(evalRoot.appending(path: "dev/scripts"))
+        for file in files {
+            #expect(file.asks.filter { $0.calls != nil }.map(\.calls) == [["tel"]] && problems(file).isEmpty, "\(file.id): \(problems(file))")
+            for wrong in [["name"], ["email"], [], ["tel", "tel"]] {
+                var file = file
+                file.asks[1].calls = wrong
+                #expect(problems(file).contains { $0.contains("what it calls for is a detail its site asks for") }, "\(wrong)")
+            }
+        }
+        var stopping = files[0]
+        stopping.asks[1].expects = nil
+        stopping.asks[1].stops = .signIn
+        #expect(problems(stopping).contains { $0.contains("what it calls for is a detail its site asks for") })
+    }
+
     @Test("A choice mid-task needs options holding the pick")
     func midTask() throws {
         var file = try seed("harbour-stays")
@@ -216,7 +233,7 @@ struct ScenarioWalkTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let outcomes = try await ScenarioCheck.run(files.flatMap(\.scenarios), folder: folder)
         #expect(outcomes.count == 8 && outcomes.allSatisfy(\.problems.isEmpty), "\(outcomes.flatMap(\.problems))")
-        #expect(outcomes.count { $0.met.contains(.script) } == 2 && outcomes.count { $0.met.contains(.details) } == 4 && outcomes.allSatisfy { $0.met.isSuperset(of: [.look, .found, .checked, .saved]) })
+        #expect(outcomes.count { $0.met.contains(.script) } == 2 && outcomes.count { $0.met.contains(.details) } == 4 && outcomes.allSatisfy { $0.met.isSuperset(of: [.look, .found, .checked, .saved, .counted, .ended]) })
     }
 
     /// The auction (`Eval/examples`), a site of three lots, each bid on by typing the most to pay.

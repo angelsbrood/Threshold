@@ -55,11 +55,14 @@ public struct KitSpec: Sendable, Codable, Equatable {
     public var boxes: [String: KitBox]?
     /// What its pages do by themselves while the details are filled in (milestone 9); nil for nothing.
     public var live: KitLive?
+    /// What it already does for the person, each ended by a plain link on the home page (milestone 9); nil for nothing.
+    public var standing: KitStanding?
 
     public init(host: String, name: String, tagline: String, description: String, party: String? = nil, currency: String = "USD", items: [KitItem],
                 pages: [KitPage], commitment: [KitFactSpec], fields: [String], variants: [KitVariant] = [], clock: KitClock? = nil,
                 account: KitAccount? = nil, paths: [String: String]? = nil, formNames: [String: String]? = nil, timeIDs: KitTimeIDs? = nil,
-                links: KitLinks? = nil, drawn: [KitDrawn]? = nil, boxes: [String: KitBox]? = nil, live: KitLive? = nil) {
+                links: KitLinks? = nil, drawn: [KitDrawn]? = nil, boxes: [String: KitBox]? = nil, live: KitLive? = nil,
+                standing: KitStanding? = nil) {
         self.host = host
         self.name = name
         self.tagline = tagline
@@ -80,10 +83,11 @@ public struct KitSpec: Sendable, Codable, Equatable {
         self.drawn = drawn
         self.boxes = boxes
         self.live = live
+        self.standing = standing
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case host, name, tagline, description, party, currency, items, pages, commitment, fields, variants, clock, account, paths, formNames, timeIDs, links, drawn, boxes, live
+        case host, name, tagline, description, party, currency, items, pages, commitment, fields, variants, clock, account, paths, formNames, timeIDs, links, drawn, boxes, live, standing
     }
 
     public init(from decoder: any Decoder) throws {
@@ -109,6 +113,7 @@ public struct KitSpec: Sendable, Codable, Equatable {
         drawn = try c.maybe("drawn")
         boxes = try c.maybe("boxes")
         live = try c.maybe("live")
+        standing = try c.maybe("standing")
     }
 
     public func item(_ id: String) -> KitItem? {
@@ -1220,9 +1225,12 @@ public struct KitVariant: Sendable, Codable, Equatable {
     public var set: [KitSet]?
     /// How its commitment page sends, where that isn't by its form (milestone 9).
     public var sends: KitSends?
+    /// How many seconds its script waits for the site's answer before it gives up, says so and opens the button
+    /// again (milestone 9); nil for as long as it takes.
+    public var patience: Int?
 
     public init(name: String, failure: KitFailure? = nil, item: String? = nil, value: String? = nil, overAsk: String? = nil, notice: String? = nil,
-                swap: KitSwap? = nil, set: [KitSet]? = nil, sends: KitSends? = nil) {
+                swap: KitSwap? = nil, set: [KitSet]? = nil, sends: KitSends? = nil, patience: Int? = nil) {
         self.name = name
         self.failure = failure
         self.item = item
@@ -1232,10 +1240,11 @@ public struct KitVariant: Sendable, Codable, Equatable {
         self.swap = swap
         self.set = set
         self.sends = sends
+        self.patience = patience
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["name", "failure", "item", "value", "overAsk", "notice", "swap", "set", "sends"])
+        let c = try Strict.container(decoder, known: ["name", "failure", "item", "value", "overAsk", "notice", "swap", "set", "sends", "patience"])
         name = try c.get("name")
         failure = try c.maybe("failure")
         item = try c.maybe("item")
@@ -1245,6 +1254,7 @@ public struct KitVariant: Sendable, Codable, Equatable {
         swap = try c.maybe("swap")
         set = try c.maybe("set")
         sends = try c.maybe("sends")
+        patience = try c.maybe("patience")
     }
 }
 
@@ -1421,8 +1431,11 @@ public enum KitPath: String, Sendable, Codable, CaseIterable {
 
     /// The person's details on the way, a first price, and a look (milestone 9).
     case details, quote, look
-    /// What a page asks or sends by itself (milestone 9): its address finder, its check of a box, its autosave.
-    case find, check, save
+    /// What a page asks or sends by itself (milestone 9): its address finder, its check of a box, its autosave, its
+    /// counter of clicks.
+    case find, check, save, count
+    /// A plain link that ends something the site does (milestone 9).
+    case stop
 
     /// The kit's own path. `{item}`, `{service}` and `{time}` are filled in by the page.
     public var standard: String {
@@ -1457,6 +1470,8 @@ public enum KitPath: String, Sendable, Codable, CaseIterable {
         case .find: "/find"
         case .check: "/check"
         case .save: "/save"
+        case .count: "/count"
+        case .stop: "/stop"
         }
     }
 }

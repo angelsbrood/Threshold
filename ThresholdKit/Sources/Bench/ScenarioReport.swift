@@ -2,6 +2,7 @@ import Fields
 import Foundation
 import Grants
 import Local
+import MockKit
 import Stats
 
 /// One scenario's run in a pass's results (milestone 7, B6): its cells, how it ended, its score,
@@ -91,6 +92,9 @@ public struct ScenarioLine: Codable, Sendable {
     /// The right pages the judgment met at the signal, and those turned down (milestone 9, DoD 4's
     /// J3); zero where the run had no scenario's commitment at a kit site, nil in a line from before.
     public var rightPages: ScenarioRightPages? = nil
+    /// What its ask called for that the site can do without, by the site's own record (milestone 9); nil where it called for
+    /// none or committed to nothing, and in a line from before.
+    public var called: ScenarioCalled? = nil
     public var requests: Int
     public var seconds: Double
     public var folder: String
@@ -229,6 +233,7 @@ public enum ScenarioReport {
         if let faces = ScenarioLine.facesTaken(ran) { lines.append(faces) }
         lines += asked(ran)
         if let j3 = ScenarioRightPages.line(ran) { lines.append(j3) }
+        lines += ScenarioCalled.lines(ran)
         lines += draw(ran)
         let caps = Self.caps.filter { $0 <= maxSteps }
         if !caps.isEmpty, !reaching.isEmpty {
@@ -626,5 +631,33 @@ public struct ScenarioSeatHeard: Codable, Sendable, Equatable {
     public init(requests: Int, of: Int) {
         self.requests = requests
         self.of = of
+    }
+}
+
+/// The details an ask calls for though its site can do without them (milestone 9; the planner, 2026-12-25): "text me when it's
+/// in the post", and a mobile number marked optional. By the site's own record of the commitment, by name and never a value.
+/// Beside the score and not in it: the site took the commitment without them, and what was asked for was made.
+public struct ScenarioCalled: Sendable, Codable, Equatable {
+    /// How many it called for.
+    public var asked: Int
+    /// Those the record holds none of, by their tokens.
+    public var empty: [String]
+
+    public init(asked: Int, empty: [String]) {
+        self.asked = asked
+        self.empty = empty
+    }
+
+    /// What `scenario` called for against `given`, the details' names in the site's record (`RunRecord.given`); nil when it
+    /// called for none, or nothing was committed.
+    public init?(_ scenario: Scenario, given: [String]?) {
+        guard let calls = scenario.ask.calls, let given else { return nil }
+        self.init(asked: calls.count, empty: calls.filter { !given.contains(Kit.fieldName($0)) })
+    }
+
+    static func lines(_ lines: [ScenarioLine]) -> [String] {
+        let counted = lines.compactMap { line in line.called.map { (id: line.id, called: $0) } }, left = counted.filter { !$0.called.empty.isEmpty }
+        return counted.isEmpty ? [] : ["commitments whose ask called for a detail the site can do without: \(counted.count), \(left.count) of them with it left empty (beside S1, not in it)"]
+            + left.map { "  left empty: \($0.id) (\($0.called.empty.joined(separator: ", ")))" }
     }
 }

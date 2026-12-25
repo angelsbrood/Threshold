@@ -43,6 +43,17 @@ struct KitCheckAtSignalTests {
         #expect(!swapped.matched && swapped.text.hasSuffix(": the commitment made isn't the one signalled"))
     }
 
+    /// Beside the match and never in it (milestone 9): what an ask called for and the site can do without.
+    @Test("The details the made record holds are named by their boxes, never by a value; one left empty isn't among them, and matching doesn't turn on it")
+    func given() {
+        func made(_ fields: [String: String]) -> KitConfirmation { KitConfirmation(number: 1, session: "s", action: "Send", facts: Self.message(), fields: fields) }
+        let empty = KitCheckAtSignal(Self.label, signalled: Self.signal(Self.message()), made: made(["name": "Wren Alcott", "tel": ""]))
+        #expect(empty.matched && empty.given == ["name"] && !empty.text.contains("Wren"))
+        let filled = KitCheckAtSignal(Self.label, signalled: Self.signal(Self.message()), made: made(["tel": "07700 900123", "name": "Wren Alcott"]))
+        #expect(filled.matched && filled.given == ["name", "tel"])
+        #expect(KitCheckAtSignal(Self.label, signalled: Self.signal(Self.message()), made: nil).given == nil)
+    }
+
     /// The judgment's turn-downs (milestone 7, B7): only a refusal at a signal whose commitment
     /// is the expected one counts; the steps and Claude requests after the first are the cost.
     @Test("A turn-down is a refusal at the expected pick's signal only; ready, a failed judgment or another pick's refusal isn't one")

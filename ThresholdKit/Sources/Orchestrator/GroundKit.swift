@@ -121,8 +121,12 @@ public struct KitCheckAtSignal: Sendable, Equatable {
     public var text: String
     /// Who the signalled commitment was with: its record's first party.
     public var party: String?
+    /// The person's details the record of the one made holds, by their boxes' names and never a value (milestone 9): one
+    /// left empty isn't among them. Nil when nothing was made.
+    public var given: [String]?
 
     public init(_ expected: [KitExpected], signalled: KitSignal?, made: KitConfirmation?) {
+        given = made?.fields.filter { !$0.value.isEmpty }.keys.sorted()
         party = signalled?.facts.lazy.compactMap { fact -> String? in if case .party(let name) = fact.value { name } else { nil } }.first
         let why: String? = if let signalled {
             KitExpected.mismatch(expected, held: signalled.facts)

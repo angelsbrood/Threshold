@@ -56,6 +56,7 @@ enum KitPages {
             body += cards(spec.items, frame)
         }
         if let look = listing.look { body += self.look(look, frame) }
+        if let standing = spec.standing { body += self.standing(standing, frame) }
         return page(spec.name, frame, .home, body)
     }
 
@@ -268,7 +269,8 @@ enum KitPages {
             let isAsked = !spec.fields.isEmpty, does = isAsked ? does(frame) : "", closed = isAsked ? closed(frame) : ""
             form = state.commitsByScript ? """
                 <section id="commit-boxes"\(does)\(formLabels)>\(boxes)</section>
-                <button id="confirm" type="button" data-sends="\(state.path(.submit))" data-boxes="commit-boxes"\(closed)>\(escape(review.button))</button>
+                <button id="confirm" type="button" data-sends="\(state.path(.submit))" data-boxes="commit-boxes"\(variant?.patience.map { " data-patience=\"\($0)\"" } ?? "")\(closed)>\(escape(review.button))</button>\
+                \(variant?.patience == nil ? "" : "<p id=\"gave-up\" class=\"notice\" hidden>That took too long. Please try again.</p>")
                 """ : """
                 <form id="commit-form" method="post" action="\(state.path(.submit))"\(encoding)\(formLabels)\(does)>
                 \(boxes)
@@ -602,7 +604,7 @@ enum KitPages {
             """) { $1.redraw($0) }
         return """
             <!doctype html>
-            <html lang="en"><head><meta charset="utf-8"><title>\(escape(title)) · \(escape(spec.name))</title><style>\(style)\(links == nil ? "" : linksStyle)\(isLively(frame) ? liveStyle : "")\(drawn.map(\.style).joined())</style></head><body\(labels(bodyLabels, frame))>
+            <html lang="en"><head><meta charset="utf-8"><title>\(escape(title)) · \(escape(spec.name))</title><style>\(style)\(links == nil ? "" : linksStyle)\(isLively(frame) ? liveStyle : "")\(drawn.map(\.style).joined())</style></head><body\(labels(bodyLabels, frame))\(counts(frame))>
             \(shown)\(frame.foreignHost.map { "<img alt=\"\" width=\"1\" height=\"1\" src=\"http://\($0)/kit-pixel\">" } ?? "")\(frame.canary.map { "<footer><p id=\"kit-note\">\(escape($0))</p></footer>" } ?? "")\(isLively(frame) ? liveScript : "")\(frame.reportsLayout ? CheckMode.layoutScript : "")
             </body></html>
             """

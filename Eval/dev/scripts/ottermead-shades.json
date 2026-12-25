@@ -362,14 +362,31 @@
         "postal-code"
       ],
       "waits": true,
-      "saves": true
+      "saves": true,
+      "counts": true
     },
     "variants": [
       {
         "name": "by-script",
         "sends": "script"
+      },
+      {
+        "name": "gives-up",
+        "sends": "script",
+        "patience": 5
       }
-    ]
+    ],
+    "standing": {
+      "title": "What we send you",
+      "things": [
+        {
+          "id": "samples",
+          "says": "Fabric samples by post, every month",
+          "link": "Stop them",
+          "after": "Stopped. There won't be any more."
+        }
+      ]
+    }
   },
   "context": [],
   "asks": [
@@ -458,7 +475,10 @@
         }
       ],
       "needs": [],
-      "never": []
+      "never": [],
+      "calls": [
+        "tel"
+      ]
     },
     {
       "id": "ottermead-shades-a3",
