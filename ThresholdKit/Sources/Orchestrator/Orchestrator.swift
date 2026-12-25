@@ -880,7 +880,7 @@ public enum Orchestrator {
             // Threshold checks the options a page offers against them, on its side of the outline; the
             // check never reads the act (`RunBrief.decidedForPages`).
             if options.outline != nil, options.execution != .scripted, let facts = layer?.facts, let brief, brief.factsDecided, let site = endpoint.kit {
-                offered = OfferedCheck(decided: brief.decidedForPages, quiet: layer?.fixes.marksAreQuiet == true ? brief.quiet : [], told: brief.toldForPages,
+                offered = OfferedCheck(decided: brief.decidedForPages, quiet: brief.quiet(under: layer?.fixes), told: brief.toldForPages,
                                        pairer: facts.pairer, spec: site.spec, calendar: site.calendar, lost: !brief.droppedFacts.isEmpty)
             }
             // A model's run on an outline (C3): a time by code from the grants, and a choice the
@@ -896,7 +896,7 @@ public enum Orchestrator {
                     let ask = options.task
                     // The sourced pick reads the ask with the facts the brief decided (milestone
                     // 9, C3), never the act; none without them.
-                    let quiet = layer?.fixes.marksAreQuiet == true ? brief?.quiet ?? [] : []
+                    let quiet = brief?.quiet(under: layer?.fixes) ?? []
                     let decided = brief?.factsDecided == true ? (brief?.decidedForPages ?? []).enumerated().filter { !quiet.contains($0.offset) }.map(\.element) : []
                     choose = { [check = offered] choice in
                         guard let pick = try await made.pick(ask: ask, decided: decided, choice), try await check?.stands(pick, of: choice) != false else { return nil }

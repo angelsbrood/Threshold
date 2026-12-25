@@ -86,8 +86,9 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// without it, the fact still held to at the last page (`RunBrief.mend`). A task line that holds what
     /// mustn't cross still ends the run. Only with `facts`. Outside `chosen`.
     case mendLines = "mend-lines"
-    /// Milestone 9's (F7): a fact the brief left out marks no option on an outlined page either, since
-    /// the mark would tell what the line didn't (`OfferedCheck`). Only with `facts`. Outside `chosen`.
+    /// Milestone 9's (F7): no fact the brief left out marks an option on an outlined page, since the mark
+    /// would tell what the line didn't (`OfferedCheck`), whatever it was left out for. What was kept back on
+    /// purpose marks none with either of the two above already. Only with `facts`. Outside `chosen`.
     case quietMarks = "quiet-marks"
 
     /// The fixes that change only the run's check of a brief.
@@ -136,10 +137,6 @@ public struct LocalFixes: Sendable, Hashable, CustomStringConvertible {
 
     /// Milestone 4's requests, byte for byte: an eval's default.
     public static let stock = LocalFixes()
-
-    /// Whether what the brief doesn't say marks nothing on a page (`OfferedCheck`): with `quiet-marks`, and
-    /// with either fix that keeps a needed fact out of the brief, since a mark would tell the agent that fact.
-    public var marksAreQuiet: Bool { !brief.isDisjoint(with: [.quietMarks, .mendLines, .askPrivate]) }
 
     /// A run's: the fixes item 6's selection rule kept on development (PLAN-M5, decision 6):
     /// over-asks' boundary and the neutral ids for Clef's judgment, the notes as wishes and the

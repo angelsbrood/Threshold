@@ -7,8 +7,8 @@ import Outlined
 import Testing
 
 /// Milestone 9, F7: a line the check refuses the brief over goes and the run goes on without it, the fact
-/// still held to at the last page; a task line that holds what mustn't cross still ends the run. And what the
-/// brief leaves out marks nothing on a page.
+/// still held to at the last page; a task line that holds what mustn't cross still ends the run. And what was
+/// kept back on purpose marks nothing on a page, where a fact the agent only didn't need does.
 @MainActor @Suite("A refused line goes")
 struct MendedLinesTests {
     typealias Judge = HeldLinesTests.Judge
@@ -102,7 +102,7 @@ struct MendedLinesTests {
         OfferedCheck(decided: facts, quiet: quiet, told: told, pairer: ScriptedPairer(), spec: RunHomeNotesTests.spec, calendar: KitCalendar(today: RunHomeNotesTests.today, timeZone: .gmt))
     }
 
-    @Test("A fact the brief left out marks no option and leaves the group to the person; what the brief says of the group still rules out what it did; an option nothing holds still stops")
+    @Test("A fact that stays quiet marks no option and leaves the group to the person; what the brief says of the group still rules out what it did; an option nothing holds still stops")
     func quietMarks() async throws {
         let slow = DecidedFact("Group", .equal, [.option("Slow")], source: .ask), notFast = DecidedFact("Group", .noneOf, [.option("Fast")], source: .ask), gone = DecidedFact("Group", .equal, [.option("Brisk")], source: .ask)
         let spoken = Self.check([slow])
@@ -121,19 +121,50 @@ struct MendedLinesTests {
         #expect(try await Self.check([gone], quiet: [0]).check(Self.group) == Self.check([gone]).check(Self.group))
     }
 
-    @Test("Each switch that keeps a fact out of the brief keeps the marks quiet by itself: with mend-lines alone, the line that went marks no option either")
-    func marksHoldEachOther() async throws {
-        for fix in [BriefFix.mendLines, .askPrivate, .quietMarks] { #expect(LocalFixes(brief: [.facts, fix]).marksAreQuiet, "\(fix.rawValue)") }
-        #expect(!LocalFixes.chosen.marksAreQuiet && !LocalFixes(brief: [.facts]).marksAreQuiet && !LocalFixes.stock.marksAreQuiet)
+    static let places = OutlineHandlers.Choice(kind: .choice, options: ["Keswick square", "Grange"], whens: [nil, nil], heading: "Where")
+    static let from = WrittenFact(label: "Where", relation: .equal, type: .option, value: "Keswick square", source: "ask")
+    /// A walk from a place the ask, or the one note, says.
+    static func walk(_ facts: [WrittenFact], ask: String = "Book me on the ridge walk from Keswick square", note: String? = nil, names: [String] = [], judge: Judge = Judge(), fixes: Set<BriefFix> = [.facts, .mendLines]) async throws -> RunBrief {
+        let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: LocalFixes(brief: fixes), facts: .scripted())
+        let writer = ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: "book", facts: facts)])
+        return try await RunBrief.fromFacts(layer, FactsLayer(decided: writer, needs: judge, pairer: ScriptedPairer()), task: ask, notes: note.map { [$0] } ?? [], entries: note.map { _ in [UUID()] } ?? [], names: names,
+                                            register: .general(asked: [], commits: true), site: "Walks: Guided walks", today: RunHomeNotesTests.today, zone: .gmt)
+    }
+    /// What a page of `made`'s run, under `fixes`, marks of `choice`.
+    static func offered(_ made: RunBrief, _ choice: OutlineHandlers.Choice, _ fixes: Set<BriefFix>) async throws -> OutlineHandlers.Offered {
+        try await check(made.decidedForPages, quiet: made.quiet(under: LocalFixes(brief: fixes)), told: made.toldForPages).check(choice)
+    }
 
+    @Test("A place the agent only didn't seem to need still marks its option once the site asks where, with either switch that keeps a fact back or both; quiet-marks alone keeps it quiet")
+    func notNeededStillMarks() async throws {
+        let made = try await Self.walk([Self.from], judge: Judge(leaves: ["Where"]))
+        #expect(made.refusal == nil && made.leftOut == [0] && made.keptBack.isEmpty && !made.providerText.contains("Keswick"))
+        for fixes in [[], [.mendLines], [.askPrivate], [.mendLines, .askPrivate]] as [Set<BriefFix>] { #expect(try await Self.offered(made, Self.places, fixes) == .one(0), "\(fixes.map(\.rawValue))") }
+        for fixes in [[.quietMarks], [.quietMarks, .mendLines, .askPrivate]] as [Set<BriefFix>] { #expect(try await Self.offered(made, Self.places, fixes) == .narrowed([0, 1])) }
+        #expect(LocalFixes.chosen.brief.isDisjoint(with: [.quietMarks, .mendLines, .askPrivate]) && made.quiet(under: .chosen).isEmpty && made.quiet(under: nil).isEmpty)
+    }
+
+    @Test("A line the check took out marks nothing: neither one that says a note's condition nor one that says a left-out detail")
+    func mendedLineIsQuiet() async throws {
         // The note's own word is the option's, so the line goes and the fact stays.
-        let ask = "Book me on the ridge walk", note = "[health] Slow, for my heart.", fixes = LocalFixes(brief: [.facts, .mendLines]), pace = WrittenFact(label: "Group", relation: .equal, type: .option, value: "Slow", source: "note 1")
-        let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: fixes, facts: .scripted())
-        let made = try await RunBrief.fromFacts(layer, FactsLayer(decided: ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: "book", facts: [pace])]), needs: ScriptedFactNeeds(), pairer: ScriptedPairer()), task: ask, notes: [note], entries: [UUID()],
-                                                names: [], register: .general(asked: [], commits: true), site: "Walks: Guided walks", today: RunHomeNotesTests.today, zone: .gmt)
-        #expect(made.refusal == nil && made.mended == 1 && !made.providerText.contains("Slow") && made.quiet.count == 1)
-        #expect(try await Self.check(made.decidedForPages, quiet: layer.fixes.marksAreQuiet ? made.quiet : []).check(Self.group) == .narrowed([0, 1, 2]))
-        #expect(try await Self.check(made.decidedForPages).check(Self.group) == .one(0), "the control: the mark that would have told it")
+        let pace = WrittenFact(label: "Group", relation: .equal, type: .option, value: "Slow", source: "note 1"), named = WrittenFact(label: "Friend", relation: .equal, type: .text, value: "Keswick", source: "ask")
+        for (made, choice, all) in try await [(Self.walk([pace], note: "[health] Slow, for my heart."), Self.group, [0, 1, 2]), (Self.walk([Self.from, named], judge: Judge(leaves: ["Friend"])), Self.places, [0, 1])] {
+            #expect(made.refusal == nil && made.mended == 1 && made.withheld == [0] && made.keptBack == [0] && !made.providerText.contains(choice.options[0]))
+            for fix in [BriefFix.mendLines, .askPrivate, .quietMarks] { #expect(try await Self.offered(made, choice, [.facts, fix]) == .narrowed(all), "\(fix.rawValue)") }
+            #expect(try await Self.offered(made, choice, [.facts]) == .one(0), "the control: the mark that would have told it")
+        }
+    }
+
+    @Test("What was left out for what it says of someone marks nothing either: by the judge that read the brief, or, needed or not, for a name the draw kept back or a note's condition")
+    func leftOutOnPurpose() async throws {
+        let theirs = WrittenFact(label: "Where", relation: .equal, type: .option, value: "Keswick square", source: "note 1")
+        for (reason, made) in try await [("the reading", Self.walk([Self.from], judge: Judge(["Where": LineRead(goes: 0.01, words: 0.99)]))),
+                                         ("a name", Self.walk([Self.from], names: ["Keswick"], judge: Judge(leaves: ["Where"]))),
+                                         ("a condition", Self.walk([theirs], ask: "Book me on the ridge walk", note: "[health] My Keswick square clinic days.", judge: Judge(leaves: ["Where"])))] {
+            #expect(made.refusal == nil && made.withheld.isEmpty && made.leftOut == [0] && made.keptBack == [0], "\(reason)")
+            for fix in [BriefFix.mendLines, .askPrivate] { #expect(try await Self.offered(made, Self.places, [.facts, fix]) == .narrowed([0, 1]), "\(reason), \(fix.rawValue)") }
+            #expect(try await Self.offered(made, Self.places, [.facts]) == .one(0), "\(reason): as today without the switches")
+        }
     }
 
     @Test("The local layer picks nothing in a group something unsaid is about, so the question is the person's")

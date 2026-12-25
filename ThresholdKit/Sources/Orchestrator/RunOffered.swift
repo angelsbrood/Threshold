@@ -21,9 +21,9 @@ import Outlined
 @MainActor
 final class OfferedCheck {
     let decided: [DecidedFact]
-    /// The places in `decided` of what no mark on a page may tell (milestone 9, F7): `quiet`, the facts the
-    /// brief left out, and `told`, those a health or circumstance note alone says, which a page's times may
-    /// still be read against, as its brief line says them. Both still rule every option out.
+    /// The places in `decided` of what no mark on a page may tell (milestone 9, F7): `quiet`, what was
+    /// kept back on purpose (`RunBrief.quiet`), and `told`, what a health or circumstance note alone says, which
+    /// a page's times may still be read against, as its brief line says it. Both still rule every option out.
     let quiet: Set<Int>
     let told: Set<Int>
     /// The groups one of those was about, each by its question and options.
@@ -135,7 +135,7 @@ final class OfferedCheck {
             let line = "\(decided[pair.decided].label) → \(pair.label) " + (outcomes.indices.contains { byMeaning[$0][place] } ? "by meaning" : "by code")
             if !paired.contains(line) { paired.append(line) }
         }
-        // What the brief doesn't say marks nothing: the rest of it says what it can, and the person the rest.
+        // What stays quiet marks nothing: the brief's other facts say what they can, and the person the rest.
         let silent = choice.kind == .dateAndTime ? quiet : quiet.union(told), spoken = pairs.indices.filter { !silent.contains(pairs[$0].decided) }
         func read(_ places: [Int], proves: Bool = true) -> OutlineHandlers.Offered {
             Self.verdict(outcomes.map { row in places.map { row[$0] } }, byMeaning: byMeaning.map { row in places.map { row[$0] } }, pairs: places.map { decided[pairs[$0].decided] }, proves: proves)
@@ -154,7 +154,7 @@ final class OfferedCheck {
         return verdict
     }
 
-    /// Whether something the brief doesn't say is about `choice`, or the group it's part of.
+    /// Whether something that stays quiet is about `choice`, or the group it's part of.
     func isQuiet(_ choice: OutlineHandlers.Choice) -> Bool { quieted.contains { $0.heading == choice.heading && $0.options.isSuperset(of: choice.options) } }
 
     /// The local layer's pick, unless it's of one of the site's items while something decided is open:

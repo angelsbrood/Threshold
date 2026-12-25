@@ -153,9 +153,27 @@ struct RunBrief {
     var neededAtTheEnd: Set<Int> { needed.union(withheld.filter { needs[$0].answered != .tells }) }
     var tellingAtTheEnd: Set<Int> { telling.union(withheld.filter { needs[$0].answered == .tells }) }
 
-    /// Of `decidedForPages`, those the brief left out, and those a health or circumstance note alone says.
-    var quiet: Set<Int> { forPages(leftOut) }
-    var toldForPages: Set<Int> { forPages(Set(decided.indices.filter { index in if case .entry(let entry) = decided[index].source { told.contains(entry) } else { false } })) }
+    /// The decided facts a health or circumstance note alone says, under `ask-private`.
+    private var tellingNotes: Set<Int> {
+        Set(decided.indices.filter { index in if case .entry(let entry) = decided[index].source { told.contains(entry) } else { false } })
+    }
+
+    /// Of what the brief left out, what was kept back on purpose, whatever the agent needs: what code keeps out
+    /// (`withheld`), what the judge that read the brief left out for what it says of someone, what a health or
+    /// circumstance note alone says, and a fact whose line the check would have refused, had it been needed.
+    var keptBack: Set<Int> {
+        leftOut.filter { withheld.contains($0) || needs[$0].read?.answer == .words || tellingNotes.contains($0) || refusedLine($0, beside: []) != nil }
+    }
+
+    /// Of `decidedForPages`, what no mark on a page may tell, by the layer's `fixes`: what was kept back, with
+    /// either that keeps a needed fact out of the brief; all the brief left out, with `quiet-marks`; else nothing.
+    /// What the agent only didn't seem to need is needed once a site asks for it, and whoever answers, the agent
+    /// sees the answer (the planner, 2026-12-24).
+    func quiet(under fixes: LocalFixes?) -> Set<Int> {
+        let fixes = fixes?.brief ?? []
+        return forPages(fixes.contains(.quietMarks) ? leftOut : fixes.isDisjoint(with: [.mendLines, .askPrivate]) ? [] : keptBack)
+    }
+    var toldForPages: Set<Int> { forPages(tellingNotes) }
     private func forPages(_ places: Set<Int>) -> Set<Int> {
         Set(decided.indices.filter { decided[$0].source != .act }.enumerated().filter { places.contains($0.element) }.map(\.offset))
     }
@@ -604,6 +622,11 @@ struct RunBrief {
         return left.joined(separator: "\n")
     }
 
+    /// What the check says of the line on the fact at `index` by itself, in a brief that left out `dropped`.
+    private func refusedLine(_ index: Int, beside dropped: [String]) -> Refusal? {
+        check(Brief(text: FactLines.line(FactBrief.named(decided[index], needs[index])), kept: [], dropped: dropped))
+    }
+
     /// Under `mend-lines`: takes out of the brief each line the check would refuse by itself, until it
     /// refuses none (milestone 9, F7). The fact stays decided and the last page is held to it, as if the brief
     /// had said it; its words are looked for as any left-out detail's are, so they can take another line
@@ -614,7 +637,7 @@ struct RunBrief {
             let lines = needed.union(telling).filter { index in
                 guard made.needs[index].held != true else { return false }
                 return switch decided[index].source {
-                case .ask, .entry, .granted: check(Brief(text: FactLines.line(FactBrief.named(decided[index], needs[index])), kept: [], dropped: brief.dropped))?.isALine == true
+                case .ask, .entry, .granted: refusedLine(index, beside: brief.dropped)?.isALine == true
                 default: false
                 }
             }

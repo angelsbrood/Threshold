@@ -77,10 +77,22 @@ struct PrivateAnswerTests {
         let rule = RunRule(decided: alone.decided, needed: alone.neededAtTheEnd, pairer: ScriptedPairer(), needs: alone.needs, telling: alone.tellingAtTheEnd, withheld: alone.withheld)
         #expect(!rule.inBrief.contains(alone.decided[place]) && rule.inBrief.count == alone.needed.count, "no agent is told what the brief wasn't")
         #expect(alone.home?.open.contains("Group") == true && alone.home?.asked == false && alone.siteWords == ["Slow"] && !RunScreen(brief: alone, startURL: nil).leftOut.contains("Slow"), "the page says the option itself")
-        #expect(alone.toldForPages.count == 1 && alone.quiet == alone.toldForPages)
+        #expect(alone.toldForPages.count == 1 && alone.quiet(under: LocalFixes(brief: Self.on)) == alone.toldForPages)
+        for fixes in [Self.on, [.facts, .askPrivate]] { #expect(try await MendedLinesTests.offered(alone, MendedLinesTests.group, fixes) == .narrowed([0, 1, 2]), "nor does a page's mark tell it") }
         // Nor does a note that shares no word with the answer, which the check can't see.
         let weak = HomeNotes.Note(id: UUID(), words: "[health] My heart is weak."), unseen = try await Self.made(sent: [weak], told: [Self.told(by: weak)], phone: nil).brief
         #expect(!unseen.providerText.contains("Slow") && unseen.mended == 0 && unseen.withheld.count == 1)
+    }
+
+    @Test("What such a note says stays quiet on a page of times too when the brief left it out, and is read against them when the brief says it")
+    func leftOutOfTheBrief() async throws {
+        // Said as a need, so no check of words sees it.
+        let weak = HomeNotes.Note(id: UUID(), words: "[health] My heart is weak, so a late start."), late = WrittenFact(label: "Setting off", relation: .equal, type: .text, value: "a late start", source: "note 1")
+        for (needs, quiet) in [(Kit.Leaving(labels: ["Setting off"]), true), (Kit.Leaving(labels: []), false)] {
+            let made = try await Self.made([Kit.walk, late], sent: [weak], told: [], phone: nil, needs: needs).brief, place = try #require(made.decidedForPages.firstIndex { $0.label == "Setting off" })
+            #expect(made.refusal == nil && made.withheld.isEmpty && made.toldForPages == [place] && made.providerText.contains("a late start") != quiet)
+            #expect(made.quiet(under: LocalFixes(brief: Self.on)) == (quiet ? [place] : []))
+        }
     }
 
     @Test("The person's tap is theirs to say, though its words are among what the brief left out")
