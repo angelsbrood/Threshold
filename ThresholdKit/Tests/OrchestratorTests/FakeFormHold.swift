@@ -22,10 +22,11 @@ final class FakeFormHold: FormHold {
     func held(within patience: Duration) async throws -> HeldForm? { try await again() }
 
     func again() async throws -> HeldForm? {
-        guard let (form, _) = held, let origin = browser.origin else { return nil }
+        guard let (form, button) = held, let origin = browser.origin else { return nil }
         boxes = read(form)
         let all = browser.controls(of: form)
-        return HeldForm(page: words(browser.document.descendants.first { $0.name == "h1" }), origin: origin, isSearch: form.attributes["role"] == "search", asksForAPassword: all.contains { FakeBrowser.type(of: $0) == "password" },
+        let action = button?.attributes["formaction"] ?? form.attributes["action"] ?? "", to = action.isEmpty ? browser.url : browser.resolve(action)
+        return HeldForm(page: words(browser.document.descendants.first { $0.name == "h1" }), origin: origin, path: to?.path ?? "", method: (button?.attributes["formmethod"] ?? form.attributes["method"] ?? "get").uppercased(), isSearch: form.attributes["role"] == "search", asksForAPassword: all.contains { FakeBrowser.type(of: $0) == "password" },
                         boxes: boxes.enumerated().map { box($1, at: $0) })
     }
 
@@ -100,8 +101,12 @@ final class FakeFormHold: FormHold {
         case "select": node.value == first(node)
         default: node.value == sites(node)
         }
+        let sends = switch type {
+        case "radio", "checkbox": nodes.first(where: \.checked).map { $0.attributes["value"] ?? "on" }
+        default: node.value
+        }
         return HeldBox(place: place, asks: kind.map { FormBox(question, $0, answers: answers, isRequired: required) }, holds: holds, isSites: isSites,
-                       isShown: nodes.allSatisfy(FakeBrowser.isShown), isDetail: isDetail)
+                       isShown: nodes.allSatisfy(FakeBrowser.isShown), isDetail: isDetail, field: node.attributes["name"] ?? "", sends: isDetail || holds == nil ? nil : sends)
     }
 
     private func words(_ node: Node?) -> String { (node?.textContent ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ") }

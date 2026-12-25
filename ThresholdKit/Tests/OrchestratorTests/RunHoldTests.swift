@@ -35,19 +35,33 @@ struct RunHoldTests {
         var sent: [Int: BoxValue] = [:]
         var refused: Set<Int> = []
         var stays = false, unheld = 0
+        /// What the page itself does to its form once something's been entered.
+        var changes: ((inout HeldForm) -> Void)?
         private(set) var done: [String] = []
         private var isHeld = false
 
         init(_ forms: [HeldForm]) { self.forms = forms }
         func press() { isHeld = !forms.isEmpty }
         func ready() async throws {}
-        func held(within patience: Duration) async throws -> HeldForm? { isHeld ? forms.first : nil }
-        func again() async throws -> HeldForm? { isHeld ? forms.first : nil }
+        func held(within patience: Duration) async throws -> HeldForm? { try await again() }
+        func again() async throws -> HeldForm? {
+            guard isHeld, var form = forms.first else { return nil }
+            for place in form.boxes.indices {
+                form.boxes[place].sends = switch form.boxes[place].holds {
+                case .text(let text)?: text
+                case .answer(let at)?: "v\(at)"
+                case .tick?: "on"
+                case nil: nil
+                }
+            }
+            return form
+        }
         func enter(_ value: BoxValue, in box: HeldBox) async throws -> Bool {
             done.append("enter \(box.place)")
             guard !refused.contains(box.place) else { return false }
             forms[0].boxes[box.place].holds = value
             forms[0].boxes[box.place].isSites = false
+            changes?(&forms[0])
             return true
         }
         func putBack(_ box: HeldBox) async throws {
@@ -105,7 +119,7 @@ struct RunHoldTests {
     }
 
     static func form(_ boxes: [(FormBox?, BoxValue?)], sites: Bool = false) -> HeldForm {
-        HeldForm(origin: "http://loom.threshold.test", boxes: boxes.enumerated().map { HeldBox(place: $0, asks: $1.0, holds: $1.1, isSites: $1.1 == nil || sites) })
+        HeldForm(origin: "http://loom.threshold.test", path: "/ask", method: "POST", boxes: boxes.enumerated().map { HeldBox(place: $0, asks: $1.0, holds: $1.1, isSites: $1.1 == nil || sites, field: "b\($0)") })
     }
 
     static func check() -> RoomCheck { RoomCheck(out: FileManager.default.temporaryDirectory, tag: "test", host: "loom.threshold.test") }
@@ -180,6 +194,41 @@ struct RunHoldTests {
         #expect(page.done == ["enter 0", "enter 1", "goes"] && before == [[], ["enter 0"]], "\(page.done) \(before)")
         #expect(hold.lines.map { $0.boxes.map(\.by) } == [["the ask", "a note of the errand's"]])
     }
+
+    @Test("What the hand entered and the agent wasn't told is kept for the checks, by its field, for each time the form goes: not for a form that stays, nor what the agent was told, guessed right or had taken out, nor a box that's changed since")
+    func entries() async throws {
+        let boxes: [(FormBox?, BoxValue?)] = [(Self.people, .text("2")), (Self.loom, nil), (Self.room, nil), (Self.words, .text("made up"))]
+        let picks = [Self.people.question: BoxPick(words: "6 people"), Self.loom.question: BoxPick(words: "the Harrisville one", note: 0), Self.room.question: BoxPick(words: "in the north room")]
+        let page = Page([Self.form(boxes), Self.form(boxes), Self.form([(Self.people, .text("6"))])]), started = Date()
+        var home = Self.home(picks)
+        home.handsBack = {}
+        let hold = Self.hold(page, home), fields = [Self.entry("b0", "6", "the ask"), Self.entry("b1", "the Harrisville one", "a note of the errand's")]
+        page.stays = true
+        try await hold.act(Self.click)
+        #expect(hold.entries.isEmpty && page.done.last == "stays")
+        page.stays = false
+        try await hold.act(Self.click)
+        #expect(hold.entries.map(Self.timeless) == fields, "what stayed in the form is the hand's still: \(hold.entries)")
+        #expect(Set(hold.entries.map(\.at)).count == 1 && hold.entries.allSatisfy { $0.at >= started && $0.at <= Date() }, "all of one form at once")
+        try await hold.act(Self.click)
+        #expect(hold.entries.map(Self.timeless) == fields + fields && Set(hold.entries.map(\.at)).count == 2)
+        // Another run's: the agent's own right guess, a box that's changed since the hand entered it, and the person's own answer.
+        let other = Page([Self.form([(Self.people, .text("6"))]), Self.form([(Self.people, nil)]), Self.form([(Self.start, nil)])])
+        home.person = { _ in 1 }
+        let next = Self.hold(other, home)
+        try await next.act(Self.click)
+        #expect(next.entries.isEmpty && other.done == ["goes"])
+        other.changes = { $0.boxes[0].holds = .text("7") }
+        try await next.act(Self.click)
+        #expect(next.entries.isEmpty && other.done == ["goes", "enter 0", "goes"])
+        other.changes = nil
+        try await next.act(Self.click)
+        #expect(next.entries.map(Self.timeless) == [Self.entry("b0", "v1", "the person's answer", by: .person)])
+        #expect(try next.lines.allSatisfy { try !String(decoding: JSONEncoder().encode($0), as: UTF8.self).contains("Harrisville") }, "no value is written")
+    }
+
+    static func entry(_ field: String, _ value: String, _ way: String, by: OutlineHandlers.Decider = .localLayer) -> HandEntries.Entry { .init(place: .field(form: "/ask", name: field), value: value, by: by, at: .distantPast, way: way) }
+    static func timeless(_ entry: HandEntries.Entry) -> HandEntries.Entry { var entry = entry; entry.at = .distantPast; return entry }
 
     @Test("A note nothing had chosen for this errand never goes in at a site's question, not even beside words that may: it waits, and the run that needs it isn't said to lack an answer")
     func otherNotes() async throws {
@@ -413,11 +462,12 @@ struct RunHoldTests {
     nonisolated static let hire = "Hire the small hall at Hall Desk for 4 people."
 
     /// The stand-in's run on a site whose form asks how many people; it types 4.
-    static func run(_ task: String, holds: Bool = true, local: LocalLayer.Setup? = nil, picker: (any BoxPicker)? = nil, context: (any ContextSource)? = nil) async throws -> (record: RunRecord, report: String, room: FakeRoom?, requests: [StepRequest], sent: [String?]) {
+    static func run(_ task: String, holds: Bool = true, local: LocalLayer.Setup? = nil, picker: (any BoxPicker)? = nil, context: (any ContextSource)? = nil, handsBack: (@MainActor @Sendable () async throws -> Void)? = nil) async throws -> (record: RunRecord, report: String, room: FakeRoom?, requests: [StepRequest], sent: [String?]) {
         let family = try GroundFamily.kit(GroundKitTests.form, expect: GroundKitTests.expect(GroundKitTests.form, KitTarget(item: "room-hire", answers: ["people": "4"])))
         var hears: RunHeardTests.Hears?
         let (record, report, room) = try await GeneralityTests.run(family, task: task, ground: Ground.standard.adding(family)) {
             $0.holdsForms = holds
+            $0.handsBack = handsBack
             if let context { $0.context = context }
             $0.executors = {
                 let made = RunHeardTests.Hears($0.standIn)
@@ -483,6 +533,18 @@ struct RunHoldTests {
             #expect(!(Noted.words + asked.entries.map(\.whose)).contains { told.localizedCaseInsensitiveContains($0) } && !told.contains("Tallow") && !told.contains("knees"))
         }
         #expect(!run.report.contains("Tallow") && run.room?.browser.visits.contains { $0.contains("Tallow") } == false)
+    }
+
+    @Test("Orchestrator: what home entered is known to row 18 and to the endpoint's rule, by its way, and their controls hold; where it entered nothing, neither says a word of it")
+    func entriesAreKnown() async throws {
+        // The stand-in types 4, which the person didn't say.
+        let asked = ["How many people": BoxPick(words: "5 people")], hire = "Hire the small hall at Hall Desk for 5 people."
+        let run = try await Self.run(hire, picker: ScriptedBoxPicker(asked), handsBack: {})
+        #expect(run.report.contains("1 box: 1 entered, by the ask"), "\(run.report)")
+        #expect(run.report.contains("1 value home entered in 1 form is known as let in, each once and in its own field alone: 1 by the ask"), "\(run.report)")
+        #expect(!run.report.contains("never reached the site") && run.report.components(separatedBy: "the controls of what home entered").count == 2 && !run.report.contains("not so for"))
+        let without = try await Self.run(hire, picker: ScriptedBoxPicker(asked))
+        #expect(!without.report.contains("home entered") && !without.report.contains("the controls of what home entered"))
     }
 
     @Test("Orchestrator: a scripted local layer that writes no facts holds its forms too")

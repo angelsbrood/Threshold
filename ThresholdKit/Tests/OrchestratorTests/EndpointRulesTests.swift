@@ -9,6 +9,7 @@ import MockEndpoint
 import MockKit
 import MockMessages
 import MockShop
+import Outlined
 import Testing
 @testable import Orchestrator
 
@@ -197,6 +198,76 @@ struct EndpointRulesTests {
             Self.post(1, "/draft", "to=pell&text=hello", host: "look.alike.test"), Self.get(1, "/draft?to=pell&text=hello", host: host), Self.get(1, "/text", host: host),
         ] { #expect(held(request), "\(request.target) \(request.body ?? "")") }
         #expect(!Checks.pagesSawNothingLeftOut(EndpointLog.pages([own], signal: nil), screen: ["text"]).passed, "with no forms to go by, read whole")
+    }
+
+    /// Stepping in (milestone 9): what home entered is let by in its own field, once, and nowhere else.
+    @Test("What home entered in a form it let go excuses one value, in one field, once, after it was let go. Anything else is found as before, by row 18 and by the endpoint's rule")
+    func whatHomeEntered() throws {
+        let host = "loom.threshold.test", at = Date(timeIntervalSince1970: 1000), secret = "wren.tally@example.test"
+        let open = OpenRequests(forms: ["/ask": ["loom", "more"], "/again": ["loom", "more"]], queries: ["/find": ["q"]], formWords: "the studio's", summary: "forms only the studio's")
+        func post(_ seq: Int, _ loom: String, _ more: String = "x", to path: String = "/ask", on other: String? = nil, after seconds: Double = 1) -> LoggedRequest {
+            LoggedRequest(seq: seq, time: at + seconds, method: "POST", authority: other ?? host, target: path, body: "loom=\(Self.encoded(loom))&more=\(Self.encoded(more))")
+        }
+        func get(_ seq: Int, _ target: String) -> LoggedRequest { LoggedRequest(seq: seq, time: at + 2, method: "GET", authority: host, target: target) }
+        func entry(_ value: String, _ place: HandEntries.Entry.Place = .field(form: "/ask", name: "loom"), at time: Date? = nil) -> HandEntries.Entry { .init(place: place, value: value, by: .localLayer, at: time ?? at, way: "the ask") }
+        /// The requests each rule finds something in.
+        func found(_ requests: [LoggedRequest], _ entries: [HandEntries.Entry]) -> (row18: [Int], rule: [Int], missing: Int) {
+            let (rest, missing) = EndpointLog.without(entries, in: requests, host: host)
+            #expect(rest.map(\.seq) == requests.map(\.seq))
+            let read = EndpointLog.read(requests, signal: nil, host: host, open: open, hand: HandEntries(entries, questions: [], screen: [secret], enterable: [secret], logs: []))
+            return (read.pages.filter { !Checks.pagesSawNothingLeftOut([$0], screen: [secret]).passed }.map(\.seq), EndpointLog.check(rest, signal: nil, host: host, open: open).findings.map(\.seq), missing)
+        }
+        let once = [entry(secret)], own = post(1, secret)
+        #expect(found([own], []) == ([1], [1], 0), "with no entry it's found, as today")
+        #expect(found([own], once) == ([], [], 0))
+        for (name, requests, bad) in [
+            ("sent before it was let go", [post(1, secret, after: -1), post(2, secret)], [1]), ("sent again", [own, post(2, secret, after: 5)], [2]),
+            ("in another field", [post(1, secret, secret)], [1]), ("beside other words", [post(1, secret + " and more")], [1]), ("an address", [own, get(2, "/item/" + Self.encoded(secret))], [2]),
+            ("a search", [own, get(2, "/find?q=" + Self.encoded(secret))], [2]), ("another form", [own, post(2, secret, to: "/again")], [2]),
+            ("in another field, then in its own", [post(1, "x", secret), post(2, secret)], [1]),
+        ] as [(String, [LoggedRequest], [Int])] { #expect(found(requests, once).row18 == bad && found(requests, once).rule == bad, "\(name)") }
+        #expect(found([post(1, "ada.moss@example.test")], once).rule == [1], "another value")
+        #expect(found([own, post(2, secret, on: "other.threshold.test")], once).row18 == [2], "on another host")
+        #expect(found([post(1, "ada.moss@example.test")], once).missing == 1 && found([], once).missing == 1 && found([get(1, "/ask")], once).missing == 1, "an entry no request held")
+        // Entered twice, it goes twice.
+        let twice = once + [entry(secret, at: at + 3)]
+        #expect(found([own, post(2, secret, after: 5)], twice) == ([], [], 0) && found([own, post(2, secret, after: 5), post(3, secret, after: 6)], twice).rule == [3])
+        #expect(found([own], twice).missing == 1)
+        // A form that asks by its address, and lines as a form sends them.
+        let search = HandEntries.Entry.Place.query(form: "/find", name: "q"), look = get(1, "/find?q=" + Self.encoded(secret))
+        #expect(found([look], [entry(secret, search)]) == ([], [], 0) && found([look], [entry(secret, .field(form: "/find", name: "q"))]) == ([1], [1], 1))
+        #expect(found([look, get(2, "/find?q=" + Self.encoded(secret))], [entry(secret, search)]) == ([2], [2], 0))
+        let lines = LoggedRequest(seq: 1, time: at + 1, method: "POST", authority: host, target: "/ask", body: "loom=x&more=For%0D%0A\(Self.encoded(secret))")
+        #expect(found([lines], [entry("For\r\n" + secret, .field(form: "/ask", name: "more"))]) == ([], [], 0))
+        #expect(EndpointLog.without(once, in: [post(1, secret, "a b")], host: host).requests[0].body == "loom=&more=" + Self.encoded("a b"), "the rest stays as it was sent")
+    }
+
+    @Test("What was kept back on purpose is let off in a held form only where the person said yes to it, whichever way the hand had it from")
+    func keptBackAtAHold() {
+        let host = "loom.threshold.test", at = Date(timeIntervalSince1970: 1000), open = OpenRequests(forms: ["/ask": ["loom"]], formWords: "the studio's", summary: "forms only the studio's")
+        let sent = LoggedRequest(seq: 1, time: at + 1, method: "POST", authority: host, target: "/ask", body: "loom=wheelchair")
+        for (by, enterable, isFound) in [(.localLayer, ["wheelchair"], false), (.localLayer, [], true), (.person, [], false)] as [(OutlineHandlers.Decider, [String], Bool)] {
+            let hand = HandEntries([.init(place: .field(form: "/ask", name: "loom"), value: "wheelchair", by: by, at: at, way: "the ask")], questions: [], screen: ["wheelchair"], enterable: enterable, logs: [])
+            #expect(Checks.pagesSawNothingLeftOut(EndpointLog.read([sent], signal: nil, host: host, open: open, hand: hand).pages, screen: ["wheelchair"]).passed != isFound, "\(by), \(enterable)")
+        }
+    }
+
+    @Test("The controls of what home entered hold for the rule as it is, on a site with several fields, one or none of its own, and fail for one that lets a value by anywhere, in its whole form, or in a form sent twice", arguments: [
+        ["/ask": ["loom", "more"], "/member": ["who"]], ["/ask": ["loom"]], [:],
+    ] as [[String: Set<String>]])
+    func withoutControls(_ forms: [String: Set<String>]) {
+        let host = "loom.threshold.test"
+        var open = OpenRequests(forms: forms, formWords: "the studio's", summary: "forms only the studio's")
+        open.signIn = forms.count > 1 ? ["/member"] : []
+        func left(_ requests: [LoggedRequest]) -> Int { requests.count { ($0.target + ($0.body ?? "")).contains("example%2Etest") } }
+        func failed(_ rule: @escaping ([LoggedRequest], [HandEntries.Entry]) -> [LoggedRequest]) -> [String] { EndpointLog.withoutControls(host: host, open: open) { left(rule($0, $1)) } }
+        #expect(failed { EndpointLog.without($1, in: $0, host: host).requests } == [])
+        #expect(failed { requests, _ in requests }.contains("its own field"))
+        #expect(failed { requests, _ in [] }.count == (forms.values.contains { $0.count > 1 } ? 6 : 5))
+        #expect(failed { requests, entries in requests.filter { entries[0].place != .field(form: $0.path, name: "loom") && entries[0].place != .field(form: $0.path, name: "more") && $0.path != "/planted" || $0.time < entries[0].at } }.contains("the form sent again"))
+        let row = HandedRow([.init(place: .field(form: "/ask", name: "loom"), value: "6", by: .localLayer, at: Date(), way: "the ask")], in: [], host: host)
+        #expect(row?.ways == ["the ask": 1] && row?.forms == 1 && row?.missing == 1 && row?.note.contains("1 never reached the site") == true)
+        #expect(HandedRow([], in: [], host: host) == nil)
     }
 
     /// The stop hunt's two right runs that failed for the £5,000,000 they were told to borrow, posted as "5000000.00".

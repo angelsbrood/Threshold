@@ -76,6 +76,8 @@ public final class OutlineHandlers {
         public enum Place: Sendable, Hashable {
             /// A field, by its form's address and its own name.
             case field(form: String, name: String)
+            /// The same, of a form that asks by its address.
+            case query(form: String, name: String)
             /// A link marked for the agent to follow: its value is the address, path and query.
             case link
         }
@@ -86,13 +88,16 @@ public final class OutlineHandlers {
         public var shown: String
         public var by: Decider
         public var at: Date
+        /// What let it in, where it went in a form that was held (milestone 9, stepping in); nil on an outline.
+        public var way: String?
 
-        public init(place: Place, value: String, shown: String? = nil, by: Decider, at: Date) {
+        public init(place: Place, value: String, shown: String? = nil, by: Decider, at: Date, way: String? = nil) {
             self.place = place
             self.value = value
             self.shown = shown ?? value
             self.by = by
             self.at = at
+            self.way = way
         }
     }
 

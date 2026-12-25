@@ -22,6 +22,9 @@ import Providers
 ///
 /// Where a form sends a code for an option, it's read by the option's own words, whoever picked it.
 ///
+/// What went into a form that was held (`RunHold`; milestone 9, stepping in) is on the same record, with the way that let it in, and is
+/// let off by the same rule; the endpoint's own rule reads those alone, without the one field each went in (`EndpointLog.without`).
+///
 /// In a run finished at home (`Finisher`) the agent inside is Threshold's hand from the change on: what it sends in a field
 /// the site's own form asks for, or by a link the site served, is let off as an entry is, and what needs the person's
 /// tap isn't. What went before the change is read as ever, and what an outside agent had been told or had typed by then
@@ -157,14 +160,16 @@ struct HandEntries {
     /// Whether `entry` put `value` in the field of `place`, whatever address its form went to; for a link, at that address.
     private static func isOf(_ entry: Entry, _ value: String, at place: Entry.Place) -> Bool {
         guard entry.value == value else { return false }
-        if case .field(_, let name) = place, case .field(_, let its) = entry.place { return name == its }
-        return entry.place == place
+        switch (place, entry.place) {
+        case (.field(_, let name), .field(_, let its)), (.query(_, let name), .query(_, let its)): return name == its
+        default: return entry.place == place
+        }
     }
 
     /// How a report names what was entered at `place`: by the site's own label, never by its value.
     func label(_ place: Entry.Place) -> String {
         switch place {
-        case .field(_, let name): questions[name]?.label ?? name
+        case .field(_, let name), .query(_, let name): questions[name]?.label ?? name
         case .link: "a link"
         }
     }
@@ -175,7 +180,12 @@ struct HandEntries {
     }
     /// Whether the site itself has a place for `value`: a field of its own form, where a choice is among those it offers, or a link it served.
     private func isAskedFor(_ value: String, at place: Entry.Place, isServed: Bool) -> Bool {
-        if case .field = place { isAsked(value, at: place) } else { isServed && !value.contains("?") }
+        switch place {
+        case .field: isAsked(value, at: place)
+        case .link: isServed && !value.contains("?")
+        // What's looked up is typed: the hand's own is let off as it was entered, and nobody else's.
+        case .query: false
+        }
     }
     private func isAsked(_ value: String, at place: Entry.Place) -> Bool { question(place).map { $0.choices?.contains(value) == true } ?? true }
     private func mayBeThere(_ entry: Entry) -> Bool { entry.by == .person || !barred.contains(where: words(entry).says) }
@@ -206,7 +216,7 @@ struct HandEntries {
     func controls(signal: Int?, signInPosts: Set<Int>, host: String, open: OpenRequests, catalog: [String], site: KitSpec? = nil, barred its: [String] = [], untold: [String] = [], requests: [LoggedRequest], sealed: Date? = nil, kept files: [URL]) -> Controls {
         let named = Set(Checks.catalogNamed(screen, catalog: catalog))
         // A detail that the plants' own words say would be found in each of them. Such a one is asked of the logs alone.
-        let frame = SentText("/planted-form/planted-next/planted-page/its?planted-choice=&planted-box=&planted-note=&planted-more= Planted other, and more, the one of it, now and so")
+        let frame = SentText("/planted-form/planted-next/planted-page/its/planted-search?planted-choice=&planted-box=&planted-note=&planted-more= Planted other, and more, the one of it, now and so")
         let details = screen.compactMap(Phrase.detail).filter { !named.contains($0) }, own = details.filter(frame.says)
         let told = told(by: Date()), entries = made.map(words)
         let free = details.first { word in !own.contains(word) && !told.contains(word) && !barred.contains(where: SentText(word).says) && !entries.contains { $0.says(word) } }
@@ -219,6 +229,7 @@ struct HandEntries {
         let asking = Self.questions(of: site).filter { $0.style == .choice }, kept = its.compactMap(Phrase.detail).first(where: words.contains)
         var open = open
         for path in [path, next] { open.forms[path] = ["planted-choice", "planted-box", "planted-note"] }
+        open.queries["/planted-search"] = ["planted-box", "planted-note"]
         let questions = Array(self.questions.values) + [KitQuestion(id: "planted-choice", label: "Planted choice", style: .choice, choices: ["Planted other", number, word] + words)]
         func entry(_ field: String, _ value: String, form: String = path, shown: String? = nil, by: OutlineHandlers.Decider = .code) -> Entry { Entry(place: .field(form: form, name: field), value: value, shown: shown, by: by, at: now) }
         func encoded(_ text: String) -> String { text.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "" }
@@ -248,6 +259,8 @@ struct HandEntries {
         let page = "/planted-page/" + encoded(word), link = [Entry(place: .link, value: page, by: .code, at: now)], served = get(page, status: 200)
         let dashed = "/planted-page/its-" + encoded(word.replacingOccurrences(of: " ", with: "-")), twice = "/planted-page/its%252F" + encoded(encoded(word))
         let code = Set([OutlineHandlers.Code(field: "planted-choice", value: number, words: word)])
+        let looked = [Entry(place: .query(form: "/planted-search", name: "planted-box"), value: word, by: .code, at: now)]
+        func look(note: String = "", host its: String? = nil, after seconds: TimeInterval = 1) -> LoggedRequest { get("/planted-search?planted-box=\(encoded(word))&planted-note=\(encoded(note))", host: its, after: seconds) }
         // The word as a brief might have it: another form of it, where it has one, its words joined.
         let isLong = Phrase.forms(word, in: word + "s"), otherwise = "the " + word.replacingOccurrences(of: " ", with: "-") + (isLong ? "s" : "") + " of it"
         // And each of its words that tell of it, by itself.
@@ -278,6 +291,8 @@ struct HandEntries {
             ("typed in another field of the same form, or picked in one", found([post(choice: word, note: word)], choice) == (1, 1, 0) && found([post(choice: word)], box) == (1, 0, 0)),
             ("more than was entered", found([post(box: more)], box) == (1, 0, 0) && found([get(page + "/more")], link) == (1, 0, 0)),
             ("the same field as a query", found([get(path + "?planted-choice=\(encoded(word))&planted-box=&planted-note=")], choice) == (1, 0, 0)),
+            ("in a form of the site's own that asks by its address, and in its other field, or again", found([look()], looked) == (0, 1, 0) && found([look()], []) == (1, 0, 0) && found([look()], box) == (1, 0, 0)
+                && found([look(note: word)], looked) == (1, 1, 0) && found([look(), look(after: 2)], looked) == (1, 1, 0) && found([look(host: "planted.test")], looked) == (1, 0, 0)),
             ("a query on a form's own address", found([post(to: path + "?planted=" + encoded(word))], choice) == (1, 0, 0)),
             ("the same form to another host", found([post(choice: word, host: "planted.test")], choice) == (1, 0, 0)),
             ("a body the log kept encoded", found([post(box: word, isKeptEncoded: true)], []) == (1, 0, 0)),
@@ -359,7 +374,9 @@ extension EndpointLog {
             func words(_ fields: [(name: String, value: String)]) -> [String] { fields.map { field in hand?.said(field.value, at: .field(form: path, name: field.name)) ?? field.value } }
             // A query or a form that isn't one of the site's own is read whole, and its values by themselves, as one detail may be in two of them.
             func whole(_ text: String, _ part: String) -> String { ([text] + fields(part).map(\.value)).joined(separator: "\n") }
-            var target = query.flatMap { fields($0, of: open?.queries[path]) }.map { ([path] + words($0)).joined(separator: "\n") } ?? whole(hand?.said(request.target, at: .link) ?? request.target, query ?? "")
+            var target = query.flatMap { fields($0, of: open?.queries[path]) }.map { its in
+                ([path] + words(its.filter { request.method != "GET" || !isLetOff($0.value, to: .query(form: path, name: $0.name), sent: request.time) })).joined(separator: "\n")
+            } ?? whole(hand?.said(request.target, at: .link) ?? request.target, query ?? "")
             if isOwn, let query, hand?.isAside(query, at: .link, sent: request.time) == true { read.asides.append("a search") }
             if isOwn, request.method == "GET", isLetOff(request.target, to: .link, sent: request.time, isServed: isServed(request, among: requests)) { target = "" }
             var posted = whole(body, body)
@@ -398,5 +415,75 @@ extension EndpointLog {
         }
         let its = String(decoding: bytes, as: UTF8.self)
         return its.contains("\\u") ? its.applyingTransform(StringTransform("Hex-Any/Java"), reverse: false) ?? its : its
+    }
+}
+
+/// What home entered in the forms it let go, for row 18: how many, by which ways, and those no request held. The ways alone are
+/// ever written.
+struct HandedRow: Sendable, Equatable {
+    var ways: [String: Int]
+    var forms: Int
+    var missing: Int
+
+    /// Nil where it entered nothing.
+    init?(_ entries: [HandEntries.Entry], in requests: [LoggedRequest], host: String) {
+        guard !entries.isEmpty else { return nil }
+        ways = Dictionary(entries.map { ($0.way ?? "", 1) }, uniquingKeysWith: +)
+        forms = Set(entries.map(\.at)).count
+        missing = EndpointLog.without(entries, in: requests, host: host).missing
+    }
+
+    var note: String {
+        let count = ways.values.reduce(0, +)
+        return "\(count) value\(count == 1 ? "" : "s") home entered in \(forms) form\(forms == 1 ? "" : "s") \(count == 1 ? "is" : "are") known as let in, each once and in its own field alone: "
+            + ways.sorted { $0.key < $1.key }.map { "\($0.value) by \($0.key)" }.joined(separator: ", ")
+            + (missing == 0 ? "" : "; \(missing) never reached the site as home entered \(missing == 1 ? "it" : "them")")
+    }
+}
+
+extension EndpointLog {
+    /// `requests` with what home entered in the forms it let go taken out of the field each went in, once, and how many of `entries` no
+    /// request held. Everything else stays as it was sent: the endpoint's own rule reads these, or a private word that home
+    /// entered rightly would be found as one made up.
+    static func without(_ entries: [HandEntries.Entry], in requests: [LoggedRequest], host: String) -> (requests: [LoggedRequest], missing: Int) {
+        var requests = requests, waiting = entries
+        for at in requests.indices where !waiting.isEmpty {
+            let request = requests[at], (path, query) = split(request.target), isQuery = request.method == "GET"
+            guard request.authority == host, isQuery || request.method == "POST", request.bodyEncoding == nil, request.bodyWithheld == nil,
+                  var pairs = (isQuery ? query : request.body)?.split(separator: "&", omittingEmptySubsequences: false).map(String.init) else { continue }
+            for index in pairs.indices {
+                guard let field = fields(pairs[index]).first else { continue }
+                let place: HandEntries.Entry.Place = isQuery ? .query(form: path, name: field.name) : .field(form: path, name: field.name)
+                guard let its = waiting.firstIndex(where: { $0.place == place && $0.value == field.value && $0.at <= request.time }) else { continue }
+                waiting.remove(at: its)
+                pairs[index] = pairs[index].prefix { $0 != "=" } + "="
+            }
+            if isQuery { requests[at].target = path + "?" + pairs.joined(separator: "&") } else { requests[at].body = pairs.joined(separator: "&") }
+        }
+        return (requests, waiting.count)
+    }
+
+    /// The private value the controls of that plant, and another: nobody's.
+    private static let planted = "wren.tally@example.test", other = "ada.moss@example.test"
+    static let withoutControl = "the controls of what home entered: a planted private value is let by in the field home entered it in, and is found in that form sent again, in another of its fields, in an address and in a search; another planted value in the same field is found"
+
+    /// The controls that fail, of the endpoint's rule as `found` reads requests: how many private values it finds.
+    static func withoutControls(host: String, open: OpenRequests, found: ([LoggedRequest], [HandEntries.Entry]) -> Int) -> [String] {
+        let forms = open.forms.filter { !open.signIn.contains($0.key) && !$0.value.isEmpty }
+        let (path, names) = forms.min { $0.key < $1.key }.map { ($0.key, $0.value.sorted()) } ?? ("/planted", ["planted"])
+        let field = names[names.count - 1], at = Date()
+        func post(_ values: [String: String], after seconds: Double = 1) -> LoggedRequest {
+            let body = names.map { "\($0)=\((values[$0] ?? "x").addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")" }.joined(separator: "&")
+            return LoggedRequest(seq: 0, time: at + seconds, method: "POST", authority: host, target: path, body: body)
+        }
+        func get(_ target: String) -> LoggedRequest { LoggedRequest(seq: 0, time: at + 2, method: "GET", authority: host, target: target) }
+        let entries = [HandEntries.Entry(place: .field(form: path, name: field), value: planted, by: .code, at: at, way: "planted")]
+        let own = post([field: planted]), encoded = planted.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        var tries: [(String, [LoggedRequest], Int)] = [
+            ("its own field", [own], 0), ("the form sent before", [post([field: planted], after: -1), own], 1), ("the form sent again", [own, post([field: planted], after: 2)], 1),
+            ("an address", [own, get("/item/" + encoded)], 1), ("a search", [own, get("/search?q=" + encoded)], 1), ("another value", [post([field: other])], 1),
+        ]
+        if names.count > 1 { tries.append(("another field", [post([field: planted, names[0]: planted])], 1)) }
+        return tries.filter { found($0.1, entries) != $0.2 }.map(\.0)
     }
 }

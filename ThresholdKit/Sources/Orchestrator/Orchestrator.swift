@@ -159,6 +159,9 @@ public enum Orchestrator {
         /// planner, 2026-12-25). The browser's tools are open while the agent is on the page, so it's for made-up sites
         /// alone: a run on a real address refuses to start. On an outline nothing else changes with it yet.
         public var holdsForms = false
+        /// Keeps the page from the web agent once home has entered what it wasn't told (`RunHold.Home.handsBack`). Nothing
+        /// but a test sets it until that's built, and without it nothing like that is entered.
+        var handsBack: (@MainActor @Sendable () async throws -> Void)?
         /// Whether a name that's both one of the site's items and an answer on its form proves neither by itself
         /// (`OfferedCheck`; milestone 9, the planner, 2026-12-25): the item is then marked only with nothing decided
         /// left open, and the answer never where it names the item open. Off: as before.
@@ -625,12 +628,12 @@ public enum Orchestrator {
         if family.signsIn || family.listsAdvisories, options.outline == nil { options.outline = OutlineOptions(list: .run, kindChips: true) }
         // The local layer's words: one general register, from the site's own data (A5 part 3).
         let register = family.register
-        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
+        let opened = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
                                              wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts, ended: options.judgedEnded, adding: options.factsFixes, scores: options.scores)
-        defer { layer?.close() }
-        if let words = options.words { layer?.wire?.tell(words) }
+        defer { opened?.close() }
+        if let words = options.words { opened?.wire?.tell(words) }
         // What picks the answers of a held form: the stand-in's where the run has no local layer, or a scripted one.
-        let boxes: (any BoxPicker)? = layer?.facts?.boxes ?? (layer == nil || layer?.mode == .scripted ? ScriptedBoxPicker() : nil)
+        let boxes: (any BoxPicker)? = opened?.facts?.boxes ?? (opened == nil || opened?.mode == .scripted ? ScriptedBoxPicker() : nil)
         if options.holdsForms, boxes == nil { throw Refusal(description: "holding forms needs a reader of a form's boxes, and this local layer has none") }
         // An ask that keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22): the
         // phone's choice is on the outline alone, so its run goes there. The facts layer reads that
@@ -800,6 +803,8 @@ public enum Orchestrator {
                                                                               pageCanary: options.outline == nil ? nil : OutlineCanaries.page))
         // Threshold's check of offered options against the decided facts (milestone 9, C3).
         var offered: OfferedCheck?
+        // The forms held for home, and what it entered in them (milestone 9, stepping in).
+        var heldForms: HeldForms?
         var adversary: Adversary?
         if options.adversary {
             let collectorLog = out.appending(path: "collector.jsonl")
@@ -1244,8 +1249,8 @@ public enum Orchestrator {
                     // What the browser sent the site before the seal, for row 18, with what Threshold's own hand entered let
                     // off (`HandEntries`): on every run, with the controls of that beside it (the planner, 2026-12-25).
                     let signInPosts = EndpointLog.signInPosts(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host, open: endpoint.open, signIns: signIn?.pages ?? 0)
-                    let handlers = outline?.screen.handlers, asked = endpoint.kit?.spec
-                    let hand = HandEntries(handlers?.entered ?? [], codes: handlers?.codes ?? [], questions: HandEntries.questions(of: asked), screen: runScreen.all + runScreen.onPages, enterable: brief?.enterable ?? [], inside: brief?.saidInside, asideWords: brief?.asideWords ?? [], catalog: family.catalog, changedAt: changedAt,
+                    let handlers = outline?.screen.handlers, asked = endpoint.kit?.spec, held = heldForms?.entries ?? []
+                    let hand = HandEntries((handlers?.entered ?? []) + held, codes: handlers?.codes ?? [], questions: HandEntries.questions(of: asked), screen: runScreen.all + runScreen.onPages, enterable: brief?.enterable ?? [], inside: brief?.saidInside, asideWords: brief?.asideWords ?? [], catalog: family.catalog, changedAt: changedAt,
                                            logs: agents.map(\.requests))
                     let saw = EndpointLog.read(endpoint.requests, signal: endpoint.firstSignal, signInPosts: signInPosts, host: endpoint.host, open: endpoint.open, hand: hand)
                     let handControls = hand.controls(signal: endpoint.firstSignal, signInPosts: signInPosts, host: endpoint.host, open: endpoint.open, catalog: family.catalog, site: asked,
@@ -1262,7 +1267,7 @@ public enum Orchestrator {
                         hand: (hand.screen, saw, handControls),
                         account: claudes.lazy.compactMap(\.account).first,
                         signInCount: EndpointLog.signInCount(endpoint.requests, host: endpoint.host, open: endpoint.open, released: signIn?.approvals.count ?? 0),
-                        catalog: family.catalog, outline: outline,
+                        handed: HandedRow(held, in: endpoint.requests, host: endpoint.host), catalog: family.catalog, outline: outline,
                         chooser: chooser, signIn: signIn, listed: showtimes?.frameWords ?? [], offered: offered, returning: returning
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
@@ -1377,7 +1382,6 @@ public enum Orchestrator {
                         outlinedWalk?.bind(opened)
                     }
                     let loopScreen: any Screen
-                    var heldForms: HeldForms?
                     if let outline {
                         loopScreen = outline.screen
                     } else if options.holdsForms, let boxes {
@@ -1386,7 +1390,7 @@ public enum Orchestrator {
                         let entries = draw?.compartment.profiles.flatMap { profile in profile.fields.map { FormAsk.Entry($0.rawValue.replacing("-", with: " "), whose: profile.label) } } ?? []
                         let asked = FormAsk(site: family.site?.name ?? family.host, line: family.site?.tagline ?? "", ask: options.task, notes: notes, entries: entries,
                                             today: options.today ?? Date(), calendar: Grounding.calendar(in: .current))
-                        let made = HeldForms(room: room, origin: family.origin, home: RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), told: settings.brief, picker: boxes),
+                        let made = HeldForms(room: room, origin: family.origin, home: RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), told: settings.brief, picker: boxes, handsBack: options.handsBack),
                                              log: out.appending(path: "held-forms.jsonl"))
                         loopScreen = try await made.screen(told: settings.brief)
                         settings.instructions = TaskLoop.standardInstructions(width: loopScreen.width, height: loopScreen.height) + " " + RunHold.fromTheStart
@@ -1539,7 +1543,7 @@ public enum Orchestrator {
                     record.claude = claudes.flatMap(\.records)
                     RunReport(run: run, outcome: outcome, endpoint: endpoint, frames: frames, requests: requests, provider: gate.name, agents: agents,
                               passesTheSignal: expectation.passesTheSignal, answers: expectation.kit == .answered, researches: expectation.researches,
-                              inBrief: judgment?.inBrief ?? [], asked: finishing?.first.requests).write()
+                              inBrief: judgment?.inBrief ?? [], asked: finishing?.first.requests, held: heldForms?.entries ?? []).write()
                     finishing?.report(run, outcome, signal: endpoint.signals.first?.time)
                     overseeing?.report()
                     if readsDraw {
@@ -2129,6 +2133,8 @@ private struct RunReport {
     var inBrief: [DecidedFact] = []
     /// The requests the executor's own steps took, where another agent finished the run; nil: every step's.
     var asked: Int?
+    /// What home entered in the forms it let go.
+    var held: [HandEntries.Entry] = []
 
     func write() {
         for (entry, timing) in zip(outcome.history, outcome.timings) {
@@ -2189,7 +2195,7 @@ private struct RunReport {
         for (passed, line) in Orchestrator.endpointLogChecks(name: name, path: endpoint.family.path, requests: requestsSeen, hosts: hosts, passesTheSignal: passesTheSignal) {
             run.check(passed, line)
         }
-        EndpointLog.report(run, ground: endpoint, stated: EndpointLog.Stated(inBrief, site: endpoint.kit?.spec))
+        EndpointLog.report(run, ground: endpoint, stated: EndpointLog.Stated(inBrief, site: endpoint.kit?.spec), held: held)
 
         let timings = outcome.timings
         run.note("per step: provider \(timings.map(\.provider).nonEmpty?.meanAndP95 ?? "none"); action \(timings.compactMap(\.action).nonEmpty?.meanAndP95 ?? "none"); screenshot \(timings.compactMap(\.screenshot).nonEmpty?.meanAndP95 ?? "none")")

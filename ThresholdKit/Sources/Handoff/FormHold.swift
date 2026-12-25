@@ -22,14 +22,19 @@ public struct HeldBox: Sendable, Equatable {
     public var isShown: Bool
     /// Whether it asks for a detail of the person's, by its token or its type: theirs to release and never filled here.
     public var isDetail: Bool
+    /// The field it's sent as, and what the form would send in it now; nil for one it doesn't send, and for a detail, which is never read.
+    public var field: String
+    public var sends: String?
 
-    public init(place: Int, asks: FormBox?, holds: BoxValue? = nil, isSites: Bool = true, isShown: Bool = true, isDetail: Bool = false) {
+    public init(place: Int, asks: FormBox?, holds: BoxValue? = nil, isSites: Bool = true, isShown: Bool = true, isDetail: Bool = false, field: String = "", sends: String? = nil) {
         self.place = place
         self.asks = asks
         self.holds = holds
         self.isSites = isSites
         self.isShown = isShown
         self.isDetail = isDetail
+        self.field = field
+        self.sends = sends
     }
 }
 
@@ -41,17 +46,22 @@ public struct HeldForm: Sendable, Equatable {
     /// The page's origin, and the one the form is sent to.
     public var origin: String
     public var sentTo: String
+    /// Where on it the form is sent, without a query, and how.
+    public var path: String
+    public var method: String
     /// Whether it only looks something up on the site: a search, by its role or its box's type.
     public var isSearch: Bool
     /// Whether it has a password box, shown or not.
     public var asksForAPassword: Bool
     public var boxes: [HeldBox]
 
-    public init(page: String = "", shown: String = "", origin: String, sentTo: String? = nil, isSearch: Bool = false, asksForAPassword: Bool = false, boxes: [HeldBox]) {
+    public init(page: String = "", shown: String = "", origin: String, sentTo: String? = nil, path: String = "", method: String = "GET", isSearch: Bool = false, asksForAPassword: Bool = false, boxes: [HeldBox]) {
         self.page = page
         self.shown = shown
         self.origin = origin
         self.sentTo = sentTo ?? origin
+        self.path = path
+        self.method = method
         self.isSearch = isSearch
         self.asksForAPassword = asksForAPassword
         self.boxes = boxes
@@ -148,21 +158,21 @@ enum FormHoldScript {
           };
           const isSearch = (form, boxes) => form.getAttribute('role') === 'search' || !!form.closest('[role=search], search') || boxes.some(b => b.type === 'search');
           const told = ({type, elements}, place) => {
-            const e = elements[0], box = {place, detail: isDetail(e), required: elements.some(e => e.required) || group(e)?.getAttribute('aria-required') === 'true', answers: []};
+            const e = elements[0], box = {place, name: e.name, detail: isDetail(e), required: elements.some(e => e.required) || group(e)?.getAttribute('aria-required') === 'true', answers: []};
             if (type === 'radio') {
               const on = elements.findIndex(e => e.checked);
-              return {...box, kind: 'list', question: hinted(heading(e), group(e)), answers: elements.map(label), answer: on < 0 ? null : on,
+              return {...box, kind: 'list', question: hinted(heading(e), group(e)), answers: elements.map(label), answer: on < 0 ? null : on, sends: on < 0 ? null : elements[on].value,
                       sites: elements.every(e => e.checked === e.defaultChecked), shown: elements.every(isDrawn)};
             }
             const question = hinted(heading(e) && type === 'checkbox' ? heading(e) + ': ' + label(e) : label(e), e);
-            if (type === 'checkbox') return {...box, kind: 'tick', question, ticked: e.checked, sites: e.checked === e.defaultChecked, shown: isDrawn(e)};
+            if (type === 'checkbox') return {...box, kind: 'tick', question, ticked: e.checked, sends: e.checked ? e.value : null, sites: e.checked === e.defaultChecked, shown: isDrawn(e)};
             if (type === 'select-one') {
               const answers = listed(e), on = answers.indexOf(e.selectedOptions[0]);
-              return {...box, kind: 'list', question, answers: answers.map(o => words(o.text)), answer: on < 0 ? null : on, sites: (e.selectedOptions[0] ?? null) === first(e), shown: isSeen(e)};
+              return {...box, kind: 'list', question, answers: answers.map(o => words(o.text)), answer: on < 0 ? null : on, sends: on < 0 ? null : e.value, sites: (e.selectedOptions[0] ?? null) === first(e), shown: isSeen(e)};
             }
             // What a detail's box holds is never read.
             const holds = words(e.value) !== '';
-            return {...box, kind: kind(e), question, text: box.detail || !(type in kinds) ? (holds ? '' : null) : holds ? e.value : null,
+            return {...box, kind: kind(e), question, text: box.detail || !(type in kinds) ? (holds ? '' : null) : holds ? e.value : null, sends: box.detail || !(type in kinds) || !holds ? null : e.value,
                     sites: e.value === e.defaultValue, shown: isSeen(e)};
           };
           const set = (e, value) => {
@@ -180,11 +190,11 @@ enum FormHoldScript {
             stop() { off = true; held = null; boxes = []; return true; },
             read() {
               if (!held) return null;
-              const {form} = held, address = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'action').get.call(form);
-              const to = held.button?.hasAttribute('formaction') ? held.button.formAction : address;
+              const {form, button} = held, of = name => Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, name).get.call(form);
+              const to = new URL(button?.hasAttribute('formaction') ? button.formAction : of('action'), location.href), way = button?.hasAttribute('formmethod') ? button.formMethod : of('method');
               boxes = read(form);
               const heads = [...document.querySelectorAll('h1')].find(isSeen);
-              return {page: words(heads?.textContent) || words(document.title), shown: (document.querySelector('main') ?? document.body).innerText.slice(0, \(shown)), origin: location.origin, to: new URL(to, location.href).origin, boxes: boxes.map(told),
+              return {page: words(heads?.textContent) || words(document.title), shown: (document.querySelector('main') ?? document.body).innerText.slice(0, \(shown)), origin: location.origin, to: to.origin, path: to.pathname, method: way.toUpperCase(), boxes: boxes.map(told),
                       search: isSearch(form, boxes),
                       password: [...form.elements].some(e => e.type === 'password')};
             },
@@ -245,7 +255,7 @@ enum FormHoldScript {
     /// The held form, as the page gave it.
     static func form(_ read: JSONValue) throws -> HeldForm {
         guard let origin = read["origin"]?.string, let boxes = read["boxes"]?.array else { throw FillerPageError(description: "a held form couldn't be read") }
-        return HeldForm(page: read["page"]?.string ?? "", shown: read["shown"]?.string ?? "", origin: origin, sentTo: read["to"]?.string ?? "", isSearch: read["search"]?.bool ?? false, asksForAPassword: read["password"]?.bool ?? true,
+        return HeldForm(page: read["page"]?.string ?? "", shown: read["shown"]?.string ?? "", origin: origin, sentTo: read["to"]?.string ?? "", path: read["path"]?.string ?? "", method: read["method"]?.string ?? "", isSearch: read["search"]?.bool ?? false, asksForAPassword: read["password"]?.bool ?? true,
                         boxes: boxes.enumerated().map { place, box in
             let kind = box["kind"]?.string.flatMap(FormBox.Kind.init)
             let holds: BoxValue? = switch kind {
@@ -255,7 +265,7 @@ enum FormHoldScript {
             }
             return HeldBox(place: place, asks: kind.map { FormBox(box["question"]?.string ?? "", $0, answers: (box["answers"]?.array ?? []).map { $0.string ?? "" }, isRequired: box["required"]?.bool ?? false) },
                            // What the read didn't give counts as touched, as not shown and as a detail.
-                           holds: holds, isSites: box["sites"]?.bool ?? false, isShown: box["shown"]?.bool ?? false, isDetail: box["detail"]?.bool ?? true)
+                           holds: holds, isSites: box["sites"]?.bool ?? false, isShown: box["shown"]?.bool ?? false, isDetail: box["detail"]?.bool ?? true, field: box["name"]?.string ?? "", sends: box["sends"]?.string)
         })
     }
 

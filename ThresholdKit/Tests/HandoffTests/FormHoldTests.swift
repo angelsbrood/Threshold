@@ -129,7 +129,22 @@ struct FormHoldTests {
             FormBox("First day", .day), FormBox("From", .time), FormBox("Bring your own yarn", .tick), FormBox("Anything else", .words), FormBox("Email", .words), FormBox("Name", .words)])
         #expect(form.boxes.map(\.holds) == [.text("4"), .answer(1), nil, nil, .text("10:00"), nil, nil, .text(""), nil], "\(form.boxes.map(\.holds))")
         #expect(form.boxes.map(\.isSites) == [false, false, true, true, true, true, true, false, true])
+        #expect(form.path == "/ask" && form.method == "POST" && form.boxes.map(\.field) == ["people", "room", "loom", "day", "at", "yarn", "more", "mail", "who"])
+        #expect(form.boxes.map(\.sends) == ["4", "n", nil, nil, "10:00", nil, nil, nil, nil], "what the form sends, and of a detail nothing: \(form.boxes.map(\.sends))")
         #expect(form.boxes.map(\.isDetail) == [false, false, false, false, false, false, false, true, true] && form.boxes.allSatisfy(\.isShown))
+    }
+
+    @Test("Where a held form goes and how is the browser's own word: its button's before the form's, the page's address where neither says, and never a box that's named as the form's own part", .timeLimit(.minutes(1)), arguments: [
+        ("<form action=\"/a?of=1\"><button id=\"go\">Go</button></form>", "/a", "GET"), ("<form><button id=\"go\">Go</button></form>", "/ask", "GET"),
+        ("<form action=\"/a\" method=\"post\"><button id=\"go\" formaction=\"/b\" formmethod=\"get\">Go</button></form>", "/b", "GET"),
+        ("<form action=\"/a\"><button id=\"go\" formmethod=\"post\">Go</button></form>", "/a", "POST"),
+        ("<form action=\"/a\" method=\"post\"><input name=\"action\" value=\"/c\"><input name=\"method\" value=\"get\"><button id=\"go\">Go</button></form>", "/a", "POST"),
+    ])
+    func whereItGoes(_ body: String, _ path: String, _ method: String) async throws {
+        let page = try await Page(body)
+        try await page.page("go.click()")
+        let form = try #require(try await page.held())
+        #expect(form.path == path && form.method == method && form.sentTo == "http://loom.threshold.test")
     }
 
     @Test("A page told to stop holds nothing more, a form just caught among it, and holds again once the hold is put in anew", .timeLimit(.minutes(1)))

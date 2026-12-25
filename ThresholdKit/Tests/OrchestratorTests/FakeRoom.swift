@@ -627,7 +627,7 @@ final class FakeBrowser {
         return (text.addingPercentEncoding(withAllowedCharacters: allowed) ?? text).replacingOccurrences(of: " ", with: "+")
     }
 
-    private func resolve(_ href: String) -> URL? {
+    func resolve(_ href: String) -> URL? {
         URL(string: href, relativeTo: url)?.absoluteURL
     }
 

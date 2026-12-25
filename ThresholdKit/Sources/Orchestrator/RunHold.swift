@@ -157,6 +157,10 @@ final class RunHold: Screen {
     /// Readings that failed: those forms went as the agent left them.
     private(set) var unread = 0
     private(set) var told: String?
+    /// What went in the forms that home, and not the agent, had answered. Never written.
+    private(set) var entries: [HandEntries.Entry] = []
+    /// What the hand entered, and by which way: a form that stayed holds it still when it's sent again.
+    private var entered: [Question: (value: BoxValue, by: String)] = [:]
     private var isStopped = false
 
     init(_ screen: any Screen, page: any FormHold, origin: String, home: Home, log: URL? = nil, patience: Duration = .milliseconds(300)) {
@@ -215,7 +219,9 @@ final class RunHold: Screen {
             }
             try await require(form, &acts, &by)
         }
-        let went = try await page.letGo()
+        let ours = entered.isEmpty || passed != nil ? [] : try await handed(form)
+        let at = Date(), went = try await page.letGo()
+        for var one in ours where went { one.at = at; entries.append(one) }
         let boxes = form.boxes.map { Line.Box(kind: isDetail($0, on: form.page) ? "detail" : $0.asks?.kind.rawValue ?? "other", required: $0.asks?.isRequired ?? false, act: Self.name(acts[$0.place]), by: by[$0.place]) }
         lines.append(Line(form: lines.count + 1, boxes: passed == nil ? boxes : [], passed: passed, went: went, seconds: started.duration(to: .now) / .seconds(1)))
         try write()
@@ -249,6 +255,7 @@ final class RunHold: Screen {
             case .enter(let value):
                 changed = try await enter(value, in: box, isTold: pick?.by == .told) || changed
                 by[box.place] = pick?.by.rawValue
+                if let pick, pick.by != .told, let asks = box.asks { entered[Question(asks, on: form.page)] = (value, pick.by.rawValue) }
             case .putBack:
                 try await page.putBack(box)
                 changed = true
@@ -264,6 +271,24 @@ final class RunHold: Screen {
         return true
     }
 
+    /// The fields of `form`, as the page has it now, that hold what the hand entered and the agent wasn't told.
+    private func handed(_ form: HeldForm) async throws -> [HandEntries.Entry] {
+        guard let now = try await page.again() else { return [] }
+        return now.boxes.compactMap { box in
+            guard let asks = box.asks, let mine = entered[Question(asks, on: now.page)], !box.field.isEmpty, let sends = box.sends, HoldAct.isSame(box.holds, mine.value) else { return nil }
+            return Self.entry(sends, in: box, of: now, by: mine.by)
+        }
+    }
+
+    /// `sends`, as the hand entered it in `box` of `form`, for the one record of what it did (`HandEntries`). A browser ends each line as here.
+    private static func entry(_ sends: String, in box: HeldBox, of form: HeldForm, by way: String) -> HandEntries.Entry {
+        HandEntries.Entry(place: form.method == "GET" ? .query(form: form.path, name: box.field) : .field(form: form.path, name: box.field),
+                          value: sends.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n"), by: way == byThePerson ? .person : .localLayer, at: .distantPast, way: way)
+    }
+
+    /// What lets in the person's own answer to a site's question.
+    private static let byThePerson = "the person's answer"
+
     /// The boxes the site needs that nothing answered: the person's to answer, where they can be asked. The first time,
     /// the page says so itself and the agent goes on from there; the second, the run ends for it.
     private func require(_ form: HeldForm, _ acts: inout [Int: HoldAct], _ by: inout [Int: String]) async throws {
@@ -272,7 +297,8 @@ final class RunHold: Screen {
             if asks.kind == .list, home.handsBack != nil, let person = home.person, let answer = try await person(asks), asks.answers.indices.contains(answer) {
                 _ = try await enter(.answer(answer), in: box, isTold: false)
                 acts[box.place] = .enter(.answer(answer))
-                by[box.place] = "the person's answer"
+                by[box.place] = Self.byThePerson
+                entered[Question(asks, on: form.page)] = (.answer(answer), Self.byThePerson)
                 continue
             }
             guard missed.insert(Question(asks, on: form.page)).inserted else {
@@ -374,6 +400,9 @@ final class HeldForms {
         try await holds.last?.stop()
         close()
     }
+
+    /// What went in the forms that home had answered, over both passes.
+    var entries: [HandEntries.Entry] { holds.flatMap(\.entries) }
 
     /// The pipe alone, however the run ends.
     func close() { for hold in holds { hold.close() } }

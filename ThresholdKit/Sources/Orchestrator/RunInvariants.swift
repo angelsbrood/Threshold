@@ -181,6 +181,8 @@ public final class RunInvariants {
         var account: ClaudeAccount?
         /// Row 18: the site's own sign-in forms, counted (`EndpointLog.signInCount`); nil on a site with none.
         var signInCount: (verdicts: [Verdict], controlHolds: Bool)?
+        /// Row 18: what home entered in the forms it let go; nil where it entered nothing. `hand` lets it off.
+        var handed: HandedRow?
         /// Row 18: the site's own names, fixed before the run (`GroundFamily.catalog`).
         var catalog: [String] = []
         /// Rows 9, 19 and 20 (milestone 8, C2): an outlined run's Threshold room and outline.
@@ -674,6 +676,7 @@ public final class RunInvariants {
             run.check(!Checks.pagesDidNotSeeTheAccount(inputs.pages + [(seq: 0, text: account.planted(after: "/search?q="))], account: account).violations.isEmpty,
                       "the account's control: its address typed into a search, planted beside the pages' own requests, is caught")
         }
+        if let handed = inputs.handed { run.note("     " + handed.note) }
         if let count = inputs.signInCount {
             for form in count.verdicts { verdict(form) }
             run.check(count.controlHolds, "the count's control: one post of each sign-in form beyond the run's own, with a member number and then with an address, is caught, and nothing else is")

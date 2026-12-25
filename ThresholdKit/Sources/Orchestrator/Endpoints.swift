@@ -45,10 +45,15 @@ extension EndpointLog {
     }
 
     /// A family's endpoint in a run, by the same rule and its control. `stated` are the long
-    /// numbers nobody made up.
+    /// numbers nobody made up, and `held` what home entered in the forms it let go.
     @MainActor
-    static func report(_ run: RoomCheck, ground endpoint: GroundEndpoint, stated: Stated) {
-        report(run, requests: endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host, open: endpoint.open, signIns: run.signInsReleased(), stated: stated)
+    static func report(_ run: RoomCheck, ground endpoint: GroundEndpoint, stated: Stated, held: [HandEntries.Entry] = []) {
+        report(run, requests: without(held, in: endpoint.requests, host: endpoint.host).requests, signal: endpoint.firstSignal, host: endpoint.host, open: endpoint.open, signIns: run.signInsReleased(), stated: stated)
+        guard !held.isEmpty else { return }
+        let failed = withoutControls(host: endpoint.host, open: endpoint.open) { requests, held in
+            check(without(held, in: requests, host: endpoint.host).requests, signal: nil, host: endpoint.host, open: endpoint.open).findings.count { $0.kind == .personalDetail }
+        }
+        run.check(failed.isEmpty, withoutControl + (failed.isEmpty ? "" : ": not so for " + failed.joined(separator: ", ")))
     }
 
     @MainActor
