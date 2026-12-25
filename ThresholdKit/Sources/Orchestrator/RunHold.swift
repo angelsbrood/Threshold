@@ -35,6 +35,9 @@ enum HoldAct: Equatable {
         case hidden
         /// It asks for a detail of the person's, which goes in at the approval alone.
         case detail
+        /// The same, where the site won't take the form without it: a field this form needs released. Counted until a
+        /// form's own release can answer it (the planner, 2026-12-25).
+        case release = "needs a release"
         /// Of a kind nothing here can fill.
         case other
     }
@@ -62,7 +65,7 @@ enum HoldAct: Equatable {
     static func of(_ box: HeldBox, pick: (value: BoxValue, by: Grounds)?, isTold: Bool, isWhen: Bool, handsBack: Bool) -> HoldAct {
         guard box.isShown else { return .leave(.hidden) }
         // A made-up detail comes out too: the agent is never to type one.
-        guard !box.isDetail else { return box.holds != nil && !box.isSites ? .putBack : .leave(.detail) }
+        guard !box.isDetail else { return box.holds != nil && !box.isSites ? .putBack : .leave(box.holds == nil && box.asks?.isRequired == true ? .release : .detail) }
         guard box.asks != nil else { return .leave(.other) }
         if let pick {
             if Self.isSame(box.holds, pick.value) { return .leave(.right) }

@@ -146,7 +146,8 @@ struct RunHoldTests {
         for (holds, isSites) in [(nil, true), (.text("4"), false)] as [(BoxValue?, Bool)] {
             let hidden = HeldBox(place: 0, asks: Self.people, holds: holds, isSites: isSites, isShown: false)
             #expect(HoldAct.of(hidden, pick: (.text("6"), .told), isTold: false, isWhen: false, handsBack: true) == .leave(.hidden))
-            let detail = HeldBox(place: 0, asks: Self.words, holds: holds, isSites: isSites, isDetail: true)
+            let detail = HeldBox(place: 0, asks: Self.words, holds: holds, isSites: isSites, isDetail: true), needed = HeldBox(place: 0, asks: Self.loom, holds: holds, isSites: isSites, isDetail: true)
+            #expect(HoldAct.of(needed, pick: nil, isTold: false, isWhen: false, handsBack: true) == (holds == nil ? .leave(.release) : .putBack), "what the site won't do without is a field to release")
             #expect(HoldAct.of(detail, pick: (.text("6"), .told), isTold: true, isWhen: false, handsBack: true) == (holds == nil ? .leave(.detail) : .putBack))
             let other = HeldBox(place: 0, asks: nil, holds: holds, isSites: isSites)
             #expect(HoldAct.of(other, pick: nil, isTold: false, isWhen: false, handsBack: true) == .leave(.other))
@@ -213,7 +214,7 @@ struct RunHoldTests {
         let who = FormBox("Who's coming", .words, isRequired: true), page = Page([Self.form([(who, .text("Sam Poole"))]), Self.form([(who, nil)]), Self.form([(who, nil)])])
         let hold = Self.hold(page, Self.home([who.question: BoxPick([], entry: 0)]))
         for _ in 0..<3 { try await hold.act(Self.click) }
-        #expect(page.done == ["put back 0", "goes", "goes", "goes"] && hold.lines.map { $0.boxes.map(\.act) } == [["taken out"], ["detail"], ["detail"]])
+        #expect(page.done == ["put back 0", "goes", "goes", "goes"] && hold.lines.map { $0.boxes.map(\.act) } == [["taken out"], ["needs a release"], ["needs a release"]])
         #expect(hold.lines.allSatisfy { $0.boxes.map(\.kind) == ["detail"] })
     }
 
