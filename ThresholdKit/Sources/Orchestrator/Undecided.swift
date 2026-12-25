@@ -12,6 +12,7 @@ public enum Undecided {
     /// one mark: one a note leaves open is still nobody's.
     public static func marks(in held: [Fact], pairs: [RuleCheck.Pair], act: RuleCheck.Act? = nil, decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = false,
                              timesGiven: Set<Int>? = nil, spec: KitSpec, calendar: KitCalendar) -> (undecided: [Int], noted: [Int]) {
+        let pairs = timesGiven == nil ? pairs : pairs + saidOnce(in: held, pairs: pairs, decided: decided)
         let undecided = places(in: held, pairs: pairs, act: act, decided: decided, picked: picked, byRole: byRole, timesGiven: timesGiven, spec: spec, calendar: calendar)
         let noted = noted(in: held, pairs: pairs, decided: decided, picked: picked, byRole: byRole, spec: spec)
         return (undecided, noted.filter { !undecided.contains($0) })
@@ -45,8 +46,14 @@ public enum Undecided {
     /// days and times the person picked or their calendar gave. Any other that nothing decided stands on is
     /// marked too, though the site left the agent no second one: the person never gave it either. Nil, as
     /// without the switch: one with no other left isn't marked.
+    ///
+    /// With a reader a page goes on that the rule can't tell about, and "chosen for you" has to be true there
+    /// too (the planner, 2026-12-25): what a decided fact is paired with, where the rule can't tell whether
+    /// it's met, isn't marked. "Four balls" beside the page's 4 is the person's own. A day or a time is, all
+    /// the same, and words that name one: whatever was said of it, nobody gave the very one.
     public static func places(in held: [Fact], pairs: [RuleCheck.Pair], act: RuleCheck.Act? = nil, decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = false,
                               timesGiven: Set<Int>? = nil, spec: KitSpec, calendar: KitCalendar) -> [Int] {
+        let unclear = timesGiven == nil ? [] : Self.unclear(pairs, decided: decided)
         let pairs = pairs.filter { $0.held != nil && $0.stands && decided.indices.contains($0.decided) && decided[$0.decided].source != .act }
         let record = SiteAnswers(spec: spec, calendar: calendar)
         // What the record takes from the item, the site or the action, which are no answer of a form.
@@ -76,6 +83,7 @@ public enum Undecided {
             if place == action { return fact.origin != .site && !picked.contains(place) && !(act?.held == place && act?.isHeld == true) && !pairs.contains { $0.held == place && !$0.excludes } }
             guard fact.origin == .chosen || fact.origin == .entered, !given.contains(fact.label), !picked.contains(place), fact.value != .count(1) else { return false }
             if let timesGiven, isWhen(fact), !timesGiven.contains(place), !pairs.contains(where: { $0.held == place && !$0.excludes }) { return true }
+            if unclear.contains(place), !fact.saysWhen { return false }
             let beside = record.beside(place, in: held)
             guard let answers = record.choices(for: beside.map { held[$0] }).first(where: { $0.contains { $0.contains { $0.label == fact.label } } }) else {
                 return !pairs.contains { $0.held == place && !$0.excludes }
@@ -121,6 +129,38 @@ public enum Undecided {
             let sources = pairs.filter { $0.held == place && $0.stands && !$0.excludes && !$0.actAway && !$0.namesNoItem && decided.indices.contains($0.decided) }
                 .map { decided[$0.decided].source }
             return sources.contains(where: \.isNote) && !sources.contains { $0 == .ask || $0 == .act || $0 == .person }
+        }
+    }
+
+    /// Whether a pair says what the person wants of a line: not an exclusion, which leaves the rest to be
+    /// chosen, and not the act.
+    private static func says(_ pair: RuleCheck.Pair, _ decided: [DecidedFact]) -> Bool {
+        !pair.excludes && decided.indices.contains(pair.decided) && decided[pair.decided].source != .act
+    }
+
+    /// The places something decided is paired with where the rule can't tell whether they meet it: neither
+    /// met nor shown to be another value.
+    private static func unclear(_ pairs: [RuleCheck.Pair], decided: [DecidedFact]) -> Set<Int> {
+        Set(pairs.filter { !$0.stands && $0.outcome != .fails && says($0, decided) }.compactMap(\.held))
+    }
+
+    /// What was said once may be so of several lines of one kind: "digital scans of" three records. The rule
+    /// pairs a decided fact with one of them; here it's paired as well with each fact of the same label in
+    /// another group that no decided fact has for its own. One with the same value is as the first is; one
+    /// with another is read by code alone, since the judgment of meaning read the first one's. Never a day
+    /// or a time: said of one line, it may not be meant for another.
+    private static func saidOnce(in held: [Fact], pairs: [RuleCheck.Pair], decided: [DecidedFact]) -> [RuleCheck.Pair] {
+        let said = pairs.filter { says($0, decided) }, own = Set(said.compactMap(\.held))
+        return said.flatMap { pair -> [RuleCheck.Pair] in
+            guard let first = pair.held, held[first].group != nil, !isWhen(held[first]) else { return [] }
+            return held.indices.filter { !own.contains($0) && held[$0].label == held[first].label && held[$0].group != nil && held[$0].group != held[first].group }.map { place in
+                guard SiteAnswers.alike(held[place].value, held[first].value) else {
+                    return RuleCheck.Pair(decided: pair.decided, held: place, outcome: Rule.check(decided[pair.decided], against: held[place].value), needed: pair.needed)
+                }
+                var same = pair
+                same.held = place
+                return same
+            }
         }
     }
 

@@ -43,6 +43,11 @@ extension RuleCheck {
     }
 }
 
+extension Fact {
+    /// Whether it's a day or a time, or words that name one: "Thursday 21 January, at the price shown".
+    public var saysWhen: Bool { value.saysWhen { Grounding.saysWhen($0, today: Date(timeIntervalSinceReferenceDate: 0), calendar: Grounding.calendar) } }
+}
+
 private extension DecidedFact.Value {
     func saysWhen(_ says: (String) -> Bool) -> Bool {
         switch self {

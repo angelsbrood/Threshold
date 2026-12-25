@@ -339,12 +339,117 @@ struct UndecidedTests {
         #expect(marked(given: [when], on: alone) == [] && marked(picked: [when], on: alone) == [])
         #expect(marked([Self.ask("When", .equal, Self.day(site, day))], on: alone) == [] && marked([Self.ask("When", .noneOf, Self.day(site, day + 1))], on: alone) == ["When"])
         #expect(marked([DecidedFact("When", .equal, values: [Self.day(site, day)], source: .act)], on: alone) == ["When"])
+        // Something said of it that the rule can't tell about is no word for that very time.
+        #expect(marked([Self.ask("When", .equal, .held(.text("no great rush")))], on: alone) == ["When"])
         // Every other day and hour ruled out: what's left is still nobody's word.
         let others = site.spec.items.compactMap(\.hours).flatMap { site.calendar.times($0, minutes: 1) }.filter { $0.dayOffset != day || $0.time != "12:00" }
         let ruledOut = [DecidedFact("When", .noneOf, values: Set(others.map { site.calendar.start($0) }).sorted().map { .held(.time($0, zone: site.calendar.timeZone.identifier)) }, source: .ask)]
         #expect(marked(ruledOut, given: nil, on: site.spec) == [] && marked(ruledOut, on: site.spec) == ["When"])
         // Where there are others, the same with a reader as without.
         #expect(marked(given: nil, on: site.spec) == ["When"] && marked(on: site.spec) == ["When"])
+    }
+
+    /// The places marked, nobody's and a note's, with each of `decided` paired with the place given.
+    static func marks(_ held: [Fact], _ paired: [(fact: DecidedFact, place: Int)], reader: Bool = true, same: Double? = 0.3, _ site: KitSite) -> (undecided: [Int], noted: [Int]) {
+        let decided = paired.map(\.fact), pairs = pairs(held, paired, same: same)
+        return Undecided.marks(in: held, pairs: pairs, decided: decided, timesGiven: reader ? [] : nil, spec: site.spec, calendar: site.calendar)
+    }
+
+    static func pairs(_ held: [Fact], _ paired: [(fact: DecidedFact, place: Int)], same: Double? = 0.3) -> [RuleCheck.Pair] {
+        paired.enumerated().map { index, pair in
+            let outcome = Rule.check(pair.fact, against: held[pair.place].value)
+            return RuleCheck.Pair(decided: index, held: pair.place, outcome: outcome, same: outcome == .textDiffers ? same : nil, needed: true, excludes: pair.fact.relation == .noneOf)
+        }
+    }
+
+    @Test("With a reader, what something said is paired with isn't marked where the rule can't tell; it is where that's shown to be another value, only ruled out or the act's, and without a reader as before")
+    func saidButUnclear() throws {
+        let site = try Self.site("hollin-wren")
+        let four = Fact.Value.quantity(4, unit: "balls")
+        // Each: what the page holds, what was said, and whether the line is marked with a reader.
+        let cases: [(Fact.Value, DecidedFact, Bool)] = [
+            (.count(4), Self.ask("Balls", .equal, .held(four)), false),
+            (.count(4), Self.ask("Balls", .equal, .held(.text("enough for a jumper"))), false),
+            (.text("A little"), Self.ask("Milk", .equal, .held(.text("not much"))), false),
+            (.option("A little"), Self.ask("Milk", .equal, .held(.count(2))), false),
+            (.money(Money(minorUnits: 5000, currency: "USD")), Self.ask("Share", .equal, .held(.text("a bit more to the first"))), false),
+            (.count(4), Self.ask("Balls", .equal, .held(.count(5))), true),
+            (.count(4), DecidedFact("Balls", .equal, values: [.held(four)], source: .act), true),
+            (.text("A little"), Self.ask("Milk", .noneOf, .held(.text("a lot"))), true),
+        ]
+        for (value, said, marked) in cases {
+            for origin in [Fact.Origin.chosen, .entered] {
+                let held = [Fact("Line", value, origin: origin)]
+                #expect(!Self.pairs(held, [(said, 0)])[0].stands || said.relation == .noneOf || said.source == .act, "the rule can't tell, or says no")
+                #expect(Self.marks(held, [(said, 0)], site).undecided == (marked ? [0] : []), "\(value.type) beside \(said)")
+                #expect(Self.marks(held, [(said, 0)], reader: false, site).undecided == [0], "without a reader such a page doesn't go on")
+                #expect(Self.marks(held, [], site).undecided == [0], "nothing said")
+                #expect(Self.marks(held, [(Self.ask("Milk", .noneOf, .held(.text("a lot"))), 0)], same: 0.95, site).undecided == [0], "ruled out, and it may be that very one")
+            }
+        }
+    }
+
+    @Test("A day or a time nobody gave is marked whatever something said is paired with it, one an option's words name among them; and the look behind the marks finds it on every site")
+    func aTimeSaidButUnclear() throws {
+        let site = try Self.site("hollin-wren"), soon = Self.ask("When", .equal, .held(.text("no great rush")))
+        for value in [Fact.Value.option("Thursday 21 January, at the price shown"), .text("by 14 March"), .date(CalendarDay(year: 2027, month: 1, day: 21)!)] {
+            #expect(Self.marks([Fact("Back by", value, origin: .entered)], [(soon, 0)], site).undecided == [0], "\(value.type)")
+        }
+        #expect(Self.marks([Fact("Back by", .option("When it's ready"), origin: .entered)], [(soon, 0)], site).undecided == [])
+        var times = 0
+        for file in Self.files {
+            let site = try PickedFactsTests.site(file.site).site
+            for item in site.spec.items {
+                guard let hours = item.hours, let service = item.services?.first, let time = site.calendar.times(hours, minutes: service.minutes).first else { continue }
+                var chosen = Record.Chosen()
+                (chosen.item, chosen.service) = (item, service)
+                chosen.time = (site.calendar.start(time), site.calendar.start(time).addingTimeInterval(TimeInterval(service.minutes * 60)))
+                let held = Record(spec: site.spec, calendar: site.calendar).facts(chosen)
+                for place in Undecided.unmarkedTimes(in: held, pairs: [], decided: [], marks: [], spec: site.spec) {
+                    times += 1
+                    for said in [soon, Self.ask("When", .equal, .held(.count(3)))] {
+                        let pairs = Self.pairs(held, [(said, place)])
+                        #expect(!pairs[0].stands && Self.marks(held, [(said, place)], site).undecided.contains(place), "\(file.site.host) \(held[place].label)")
+                        #expect(Undecided.unmarkedTimes(in: held, pairs: pairs, decided: [said], marks: [], spec: site.spec).contains(place), "\(file.site.host) \(held[place].label): a mark lost is found")
+                    }
+                }
+            }
+        }
+        #expect(times > 100, "\(times)")
+    }
+
+    @Test("What was said once holds for each line of its kind: one with the same value is as the first, one with another by code alone; a line with something of its own, another value or a day stays as it was")
+    func saidOnce() throws {
+        let site = try Self.site("hollin-wren")
+        func lines(_ values: Fact.Value..., label: String = "Copy") -> [Fact] { values.enumerated().map { Fact(label, $1, origin: .chosen, group: $0 + 1) } }
+        let scan = Self.ask("Copy", .equal, .held(.option("Digital scan"))), scans = Self.ask("Format", .equal, .held(.text("digital scans")))
+        let copies = lines(.option("Digital scan"), .option("Digital scan"), .option("Digital scan"))
+        // Said in the page's words, in others the judgment finds alike, and in others nobody can tell of.
+        #expect(Self.marks(copies, [(scan, 0)], site).undecided == [] && Self.marks(copies, [(scans, 1)], same: 0.95, site).undecided == [])
+        #expect(Self.marks(copies, [(scans, 0)], site).undecided == [])
+        #expect(Self.marks(copies, [(scan, 0)], reader: false, site).undecided == [1, 2] && Self.marks(copies, [], site).undecided == [0, 1, 2])
+        // Another value: nobody's where code says it isn't met, met by code where it is, and open where code can't tell.
+        let counts = lines(.count(2), .count(2), .count(5), .count(3))
+        #expect(Self.marks(counts, [(Self.ask("Each", .equal, .held(.count(2))), 0)], site).undecided == [2, 3])
+        #expect(Self.marks(counts, [(Self.ask("Each", .atMost, .held(.count(3))), 0)], site).undecided == [2])
+        #expect(Self.marks(lines(.text("Small"), .text("Large")), [(Self.ask("Size", .equal, .held(.text("the little one and the big one"))), 0)], same: 0.95, site).undecided == [])
+        // Shown to be another, only ruled out, the act's: none of them speaks for the others.
+        #expect(Self.marks(counts, [(Self.ask("Each", .equal, .held(.count(4))), 0)], site).undecided == [0, 1, 2, 3])
+        #expect(Self.marks(copies, [(Self.ask("Copy", .noneOf, .held(.option("Photocopy"))), 0)], site).undecided.count == 3)
+        #expect(Self.marks(copies, [(DecidedFact("Copy", .equal, values: scan.values, source: .act), 0)], site).undecided.count == 3)
+        #expect(Self.marks(copies, [(scan, 0), (Self.ask("Copy", .noneOf, .held(.option("Photocopy"))), 1)], site).undecided == [], "ruling something out of a line says nothing for it")
+        // A line with something said of it for itself: by that alone.
+        #expect(Self.marks(counts, [(Self.ask("Each", .equal, .held(.count(2))), 0), (Self.ask("Last", .equal, .held(.count(9))), 1)], site).undecided == [1, 2, 3])
+        // Another kind of line, one of the same group, one of no group.
+        let mixed = [Fact("Copy", .option("Digital scan"), origin: .chosen, group: 1), Fact("Copy", .option("Digital scan"), origin: .chosen, group: 1),
+                     Fact("Paper", .option("Digital scan"), origin: .chosen, group: 2), Fact("Copy", .option("Digital scan"), origin: .chosen)]
+        #expect(Self.marks(mixed, [(scan, 0)], site).undecided == [1, 2, 3])
+        // A day said once may be meant for one line only.
+        let day = CalendarDay(year: 2027, month: 1, day: 21)!
+        #expect(Self.marks(lines(.date(day), .date(day), label: "Day"), [(Self.ask("Day", .equal, .held(.date(day))), 0)], site).undecided == [1])
+        // From a note, each says so.
+        let entry = DecidedFact("Copy", .equal, values: scan.values, source: .entry(UUID())), noted = Self.marks(copies, [(entry, 0)], site)
+        #expect(noted.undecided == [] && noted.noted == [0, 1, 2] && Self.marks(copies, [(entry, 0)], reader: false, site).noted == [0])
     }
 
     /// The facts whose mark says a note names them, by label, with `decided` each paired with the
