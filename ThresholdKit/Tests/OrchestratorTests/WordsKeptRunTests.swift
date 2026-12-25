@@ -155,6 +155,41 @@ struct WordsKeptRunTests {
         #expect(throws: Refusal.self) { try app.check(approvedBy: stub) }
     }
 
+    @Test("Orchestrator: a run given kept answers asks for one before each of its layer's requests, and what it's given never reaches a model")
+    func orchestratorIsGivenAnswers() async throws {
+        for given in [false, true] {
+            let asked = Mutex<[Data]>([])
+            let folder = FileManager.default.temporaryDirectory.appending(path: "threshold-words-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: folder) }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            // Nothing listens on the discard port: a request that goes out fails.
+            var models = OMLXModels()
+            models.endpoint = URL(string: "http://127.0.0.1:9/v1")!
+            var options = try Self.practice {
+                $0.words = nil
+                $0.notesSwitches = true
+                $0.keptAnswers = { body in
+                    asked.withLock { $0.append(body) }
+                    return given ? LocalWire.Kept(answer: Data("{}".utf8), type: "application/json") : nil
+                }
+            }
+            options.out = folder
+            options.local = .omlx(key: "test-key", models: models)
+            _ = try await Orchestrator.run(options, authorizer: StubAuthorizer())
+            let logged = try JSONLines<LocalWire.Record>.read(folder.appending(path: "local.jsonl"))
+            #expect(!logged.isEmpty && asked.withLock { $0 }.map(\.sha256) == logged.map(\.sha256))
+            #expect(logged.allSatisfy { given ? $0.kept == true && $0.outcome == .sent : $0.kept == nil && $0.outcome == .failed })
+            // No switch had a chance, so none wrote.
+            #expect(!FileManager.default.fileExists(atPath: folder.appending(path: SwitchLog.name).path))
+        }
+        // As its words are kept, on stand-ins alone.
+        var real = try Self.practice { $0.words = nil; $0.keptAnswers = { _ in nil } }
+        #expect(throws: Never.self) { try real.check(approvedBy: StubAuthorizer()) }
+        real.context = PhoneContext(run: Self.phone)
+        let refusal = #expect(throws: Refusal.self) { try real.check(approvedBy: StubAuthorizer()) }
+        #expect(refusal?.description.hasPrefix("another run's answers are given again in practice runs on invented people alone: ") == true, "\(refusal?.description ?? "none")")
+    }
+
     @Test("Orchestrator: a refused run stops before anything of it starts: no folder of its own, no file, no request")
     func orchestratorRefusesBeforeItStarts() async throws {
         let told = Mutex(0)

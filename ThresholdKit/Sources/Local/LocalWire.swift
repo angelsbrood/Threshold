@@ -51,6 +51,9 @@ public final class LocalWire: Sendable {
         public var retried: MemoryRefusal?
         /// The models the wire unloaded before sending it again.
         public var unloaded: [String]?
+        /// True when a practice run was given an answer kept from another run (`answers(from:)`), so
+        /// no model was asked. Nil in every other.
+        public var kept: Bool?
     }
 
     /// oMLX refusing a request for want of memory: any 507 (a model it can't load, or memory
@@ -124,6 +127,19 @@ public final class LocalWire: Sendable {
         public var body: Data
         /// Nil when nothing came back.
         public var answer: Data?
+        /// The answer's media type.
+        public var type: String?
+    }
+
+    /// An answer oMLX gave to the same question in another run of a practice ask.
+    public struct Kept: Sendable, Equatable {
+        public var answer: Data
+        public var type: String?
+
+        public init(answer: Data, type: String?) {
+            self.answer = answer
+            self.type = type
+        }
     }
 
     /// Sends a checked request on, and returns oMLX's answer. Tests inject one.
@@ -140,6 +156,7 @@ public final class LocalWire: Sendable {
     private let transport: Transport
     private let shut = Atomic<Bool>(false)
     private let listener = Mutex<(@Sendable (Exchange) -> Void)?>(nil)
+    private let keeper = Mutex<(@Sendable (Data) -> Kept?)?>(nil)
     /// Between unloading models and asking oMLX whether they're out.
     private let unloadPause: Duration
 
@@ -173,10 +190,16 @@ public final class LocalWire: Sendable {
         self.listener.withLock { $0 = listener }
     }
 
+    /// From now on, a request that may go is answered with what `keeper` has for its body, and only
+    /// one it has nothing for reaches oMLX. Every check comes first, as for one that's sent.
+    public func answers(from keeper: @escaping @Sendable (Data) -> Kept?) {
+        self.keeper.withLock { $0 = keeper }
+    }
+
     /// The end of a request that was sent: its record, and the exchange to whoever listens.
-    private func ended(_ record: Record, body: Data, answer: Data?) {
+    private func ended(_ record: Record, body: Data, answer: Data?, type: String? = nil) {
         lines.append(record)
-        listener.withLock { $0 }?(Exchange(time: record.time, model: record.model, status: record.status, log: url.lastPathComponent, body: body, answer: answer))
+        listener.withLock { $0 }?(Exchange(time: record.time, model: record.model, status: record.status, log: url.lastPathComponent, body: body, answer: answer, type: type))
     }
 
     /// The headers each model on this wire sends: oMLX's cache switch, off, and the route here.
@@ -227,6 +250,15 @@ public final class LocalWire: Sendable {
             throw Refused(outcome: refusal)
         }
         record.sha256 = body.sha256
+        if let url = request.url, let kept = keeper.withLock({ $0 })?(body),
+           let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: kept.type.map { ["Content-Type": $0] }) {
+            record.kept = true
+            record.status = 200
+            record.seconds = started.duration(to: .now).inSeconds
+            (record.promptTokens, record.outputTokens, record.reasoningTokens) = Self.usage(in: kept.answer)
+            ended(record, body: body, answer: kept.answer, type: kept.type)
+            return (kept.answer, response)
+        }
         var forwarded = request
         forwarded.setValue(nil, forHTTPHeaderField: Self.routeHeader)
         forwarded.httpBodyStream = nil
@@ -249,7 +281,7 @@ public final class LocalWire: Sendable {
             record.status = response.statusCode
             record.seconds = started.duration(to: .now).inSeconds
             (record.promptTokens, record.outputTokens, record.reasoningTokens) = Self.usage(in: data)
-            ended(record, body: body, answer: data)
+            ended(record, body: body, answer: data, type: response.value(forHTTPHeaderField: "Content-Type"))
             return (data, response)
         } catch let refused as Refused {
             throw refused

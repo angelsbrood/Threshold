@@ -316,6 +316,14 @@ public enum Orchestrator {
         /// it; the app never does, and `check(approvedBy:)` refuses it wherever the person or the
         /// household isn't a stand-in. Nil: nobody, and the run's logs hold shapes alone.
         public var words: (@Sendable (LocalWire.Exchange) -> Void)?
+        /// What another run of the same practice ask was answered by the local layer's models, for each
+        /// question asked again (milestone 9: `Bench.KeptAnswers`): the run gets that answer, and only a
+        /// question it has nothing for reaches a model. The layer's alone, never an agent's. Refused
+        /// wherever `words` is. Nil: every question is asked.
+        public var keptAnswers: (@Sendable (Data) -> LocalWire.Kept?)?
+        /// Whether each switch the run has on writes what it did, in `switches.jsonl` (`SwitchLog`): names,
+        /// steps and hashes, never a value. It changes nothing the run sends or decides.
+        public var notesSwitches = false
         /// The families a run can reach.
         public var ground = Ground.standard
         /// Route the task to a site of a book, or to none, before anything else (milestone 8,
@@ -524,14 +532,14 @@ public enum Orchestrator {
                 throw Refusal(description: "the iPhone isn't asked to approve what nothing on this Mac has checked, and \(arrangement) has no local layer: "
                     + "start the arrangement with L, as \(Leader.arrangement) does (TaskArrangement, in Threshold for macOS's settings; deleted, it's \(Leader.arrangement))")
             }
-            if words != nil {
+            if words != nil || keptAnswers != nil {
                 let real: String? = if !(authorizer is StubAuthorizer) { "a person approves this one" }
                     else if context?.isInvented != true { "nothing says this one's household is invented" }
                     else if let grants, !(grants is ScriptedGrants) { "an iPhone's Calendar or Health answers this one" }
                     else if let chooser, !(chooser is ScriptedPhoneChooser || chooser is ScriptedChooser) { "a person picks in this one" }
                     else if servesTheLink { "this one's process serves an iPhone" }
                     else { nil }
-                if let real { throw Refusal(description: "the models' words are kept in practice runs on invented people alone: \(real)") }
+                if let real { throw Refusal(description: "\(words != nil ? "the models' words are kept" : "another run's answers are given again") in practice runs on invented people alone: \(real)") }
             }
         }
     }
@@ -645,10 +653,15 @@ public enum Orchestrator {
         if family.signsIn || family.listsAdvisories, options.outline == nil { options.outline = OutlineOptions(list: .run, kindChips: true) }
         // The local layer's words: one general register, from the site's own data (A5 part 3).
         let register = family.register
-        let opened = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
-                                             wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts, ended: options.judgedEnded, adding: options.factsFixes, scores: options.scores)
+        let opened = try options.local.map { local in
+            var layer = try local.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
+                                        wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts, ended: options.judgedEnded, adding: options.factsFixes, scores: options.scores)
+            if options.notesSwitches { layer.switches = SwitchLog(in: out) }
+            return layer
+        }
         defer { opened?.close() }
         if let words = options.words { opened?.wire?.tell(words) }
+        if let kept = options.keptAnswers { opened?.wire?.answers(from: kept) }
         // What picks the answers of a held form: the stand-in's where the run has no local layer, or a scripted one.
         let boxes: (any BoxPicker)? = opened?.facts?.boxes ?? (opened == nil || opened?.mode == .scripted ? ScriptedBoxPicker() : nil)
         if options.holdsForms, boxes == nil { throw Refusal(description: "holding forms needs a reader of a form's boxes, and this local layer has none") }

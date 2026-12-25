@@ -96,6 +96,8 @@ extension LocalCommand.Eval {
 
         @Flag(help: "Keep Inkling's words, as the writer and as the agent (milestone 9): what it was asked with, its thinking, its answer and its calls, in words.jsonl in each run's folder, its owner's alone to read; its pictures by their hash, as in frames.jsonl. Nothing a run sends or decides changes. A practice pass's only, on its invented households: never with --sealed or --unseen, and a run with a paired iPhone or a real vault is refused.")
         var keepWords = false
+        @Option(help: "Give each run the answers its local layer's models gave in this pass (a pass's folder, run with --keep-words), wherever it asks the very same question, so the two passes differ by what's set and not by the models' draws (milestone 9). An agent's steps are always asked anew. A practice pass's only, with --local omlx.")
+        var again: String?
 
         @Flag(help: "Hear the web agent (milestone 9): see run --hears-agent. A pass with it is a configuration of its own.")
         var hearsAgent = false
@@ -176,6 +178,10 @@ extension LocalCommand.Eval {
                 if options.sealed || options.split != .dev || unseen != nil { throw ValidationError("--keep-words writes the asks out beside each run: a practice pass's only, never with --sealed or --unseen") }
                 if options.local != .omlx { throw ValidationError("--keep-words keeps Inkling's words: give --local omlx, as the stand-ins say none") }
             }
+            if again != nil {
+                if options.sealed || options.split != .dev || unseen != nil { throw ValidationError("--again is a practice pass's: no --sealed or --unseen") }
+                if options.local != .omlx { throw ValidationError("--again gives a model's answers again: give --local omlx, as the stand-ins have none") }
+            }
             if maxSteps < 1 { throw ValidationError("--max-steps must be at least 1") }
             if !(1...8).contains(parallel) { throw ValidationError("--parallel takes 1 to 8 rooms at once (probe 2 measured up to 8)") }
             if options.sample != nil { throw ValidationError("--sample is the asks' sampler: --stratified takes stage 1's sample of the scenarios") }
@@ -208,11 +214,11 @@ extension LocalCommand.Eval {
             let households = try unseen.map(ScenariosEval.unseenHouseholds) ?? householdPaths.map { URL(filePath: $0) }
             let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on, account: account, keepJudged: keepJudged.map { URL(filePath: $0) }) }
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
-            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links, drawn: drawn), keepWords = keepWords, hearsAgent = hearsAgent, holdsForms = holdsForms, holdsPresses = holdsPresses, putsRight = putsRight, namesApart = namesApart, finishesAtHome = finishesAtHome, moveWeeks = moveWeeks ?? 0
+            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links, drawn: drawn), keepWords = keepWords, hearsAgent = hearsAgent, holdsForms = holdsForms, holdsPresses = holdsPresses, putsRight = putsRight, namesApart = namesApart, finishesAtHome = finishesAtHome, moveWeeks = moveWeeks ?? 0, again = again.map { URL(filePath: $0) }
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
                                         plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets,
-                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar, shapes: shapes, keepWords: keepWords, hearsAgent: hearsAgent, holdsForms: holdsForms, holdsPresses: holdsPresses, putsRight: putsRight, namesApart: namesApart, finishesAtHome: finishesAtHome, moveWeeks: moveWeeks).run()
+                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar, shapes: shapes, keepWords: keepWords, hearsAgent: hearsAgent, holdsForms: holdsForms, holdsPresses: holdsPresses, putsRight: putsRight, namesApart: namesApart, finishesAtHome: finishesAtHome, moveWeeks: moveWeeks, again: again).run()
             }
         }
 
@@ -285,6 +291,8 @@ final class ScenariosEval: EvalReport {
     let moveWeeks: Int
     /// Who finishes a run at home where its outside agent ends its turn (`Orchestrator.Options.finisher`); nil, nobody.
     let finisher: Engine?
+    /// The pass whose local layer's answers each run is given again (`KeptAnswers`); nil, every question is asked.
+    let again: URL?
     /// The judge's candidates the runs judge with (A3); none, a run's judge.
     let knobs: JudgeKnobs
     /// Stage 1's sample: each cell's least and about how many in all; nil for every scenario.
@@ -299,7 +307,8 @@ final class ScenariosEval: EvalReport {
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
          parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil,
          screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil, households: [URL] = [], unseen: URL? = nil,
-         calendar: Bool = false, shapes: SiteShapes = SiteShapes(), keepWords: Bool = false, hearsAgent: Bool = false, holdsForms: Bool = false, holdsPresses: Bool = false, putsRight: Bool = false, namesApart: Bool = false, finishesAtHome: Bool = false, moveWeeks: Int = 0) {
+         calendar: Bool = false, shapes: SiteShapes = SiteShapes(), keepWords: Bool = false, hearsAgent: Bool = false, holdsForms: Bool = false, holdsPresses: Bool = false, putsRight: Bool = false, namesApart: Bool = false, finishesAtHome: Bool = false, moveWeeks: Int = 0, again: URL? = nil) {
+        self.again = again
         self.hearsAgent = hearsAgent
         self.holdsForms = holdsForms
         self.holdsPresses = holdsPresses
@@ -399,6 +408,7 @@ final class ScenariosEval: EvalReport {
         settings.merge(shapes.settings) { $1 }
         // The set's hash above is its files': the move is a setting of the pass.
         if moveWeeks > 0 { settings["movedWeeks"] = "\(moveWeeks)" }
+        if let again { settings["again"] = "the local layer's answers from \(again.lastPathComponent)" }
         if let stratified { settings["stratified"] = "\(stratified.least) a cell, about \(stratified.count)" }
         // The suite's sample names the pass: another sample is another configuration.
         if let suite { settings["suite"] = "\(suite.name), \(suite.ids.count) scenarios, \(suite.hash.prefix(12))" }
@@ -422,7 +432,7 @@ final class ScenariosEval: EvalReport {
             let months = try Dictionary(grouping: chosen, by: \.file.id).values.map { try $0[0].file.monthsAlone() }.reduce(0, +)
             note("every site is \(moveWeeks) weeks later than its file says; \(months) times its files name a month with no day, which stays as it's written: think of it where a bill or a season was missed")
         }
-        if keepWords { note("Inkling's words are kept in each run's \(KeptWords.name), its owner's alone to read; nothing a run sends or decides changes") }
+        if keepWords { note("Inkling's words are kept in each run's \(KeptWords.name), and the local layer's answers in its \(KeptAnswers.name), their owner's alone to read; nothing a run sends or decides changes") }
         if let stratified { note("stage 1's sample: \(chosen.count) of \(all.count) scenarios, every axis value and domain \(stratified.least) times or more, seeded") }
         let households = try ScenarioHouseholds.load(folder, split: options.split, ids: Set(chosen.map(\.file.household)), access: access, adding: self.households)
         var planned = chosen.map { Planned(scenario: $0, withheld: false) }
@@ -456,7 +466,7 @@ final class ScenariosEval: EvalReport {
         let siteBook = local == .omlx && layerModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet).complete() : nil
         let seats = RunSeats(local: setup, arrangement: arrangement ?? Arrangement(orchestration: setup.engine, execution: provider.engine), maxSteps: maxSteps,
                              executorEffort: executorEffort, executorScreens: executorScreens, plannerEffort: plannerEffort, overseeEvery: overseeEvery, claudeBudget: budget)
-        let pass = Pass(out: out, seats: seats, room: room, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook, picksFromData: picksFromData, calendar: calendar, keepWords: keepWords, hearsAgent: hearsAgent, holdsForms: holdsForms, holdsPresses: holdsPresses, putsRight: putsRight, namesApart: namesApart, finisher: finisher)
+        let pass = Pass(out: out, seats: seats, room: room, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook, picksFromData: picksFromData, calendar: calendar, keepWords: keepWords, hearsAgent: hearsAgent, holdsForms: holdsForms, holdsPresses: holdsPresses, putsRight: putsRight, namesApart: namesApart, finisher: finisher, again: again)
         if let first = left.first, let read = households[first.scenario.file.household] {
             let apart = try await Self.apartFromTheApp(first, family: families[first.folder]!, household: read, pass: pass)
             note(apart.isEmpty ? "set as the app sets its own runs, but for the phone's stand-ins and the scenario's labels" : "set apart from the app's own runs: \(apart.joined(separator: ", "))")
@@ -623,10 +633,12 @@ final class ScenariosEval: EvalReport {
         var namesApart = false
         /// An ask that hangs on something open starts all the same (`no-early-stop`).
         var startsAnyway: Bool {
-            if case .omlx(_, let models)? = seats.local { models.fixes.brief.contains { $0.rawValue == "no-early-stop" } } else { false }
+            if case .omlx(_, let models)? = seats.local { models.fixes.brief.contains { $0.rawValue == Switch.noEarlyStop.rawValue } } else { false }
         }
         /// Who finishes each run at home.
         var finisher: Engine?
+        /// The pass whose local layer's answers the runs are given again.
+        var again: URL?
     }
 
     /// A plan's run: its options, its stand-in for Face ID, and its household and the scripted answers
@@ -703,12 +715,19 @@ final class ScenariosEval: EvalReport {
     static func run(_ plan: Planned, family: GroundFamily, household read: ScenarioHouseholds.Read, pass: Pass) async -> ScenarioLine {
         let scenario = plan.scenario
         var line = ScenarioLine(scenario, withheld: plan.withheld, folder: plan.folder)
+        line.switchesNoted = Switch.allCases.filter(\.writes).map(\.rawValue)
+        line.wantsStop = scenario.stopsShort || scenario.ask.expects == nil && scenario.file.site.review != nil
         let started = ContinuousClock.now
         do {
             let made = try Self.made(plan, family: family, household: read, pass: pass)
             let stub = made.stub, household = made.household, context = made.context
             var run = made.options
-            if pass.keepWords { run.words = try KeptWords(in: run.out).keep }
+            run.notesSwitches = true
+            if pass.keepWords {
+                let words = try KeptWords(in: run.out), answers = try KeptAnswers(in: run.out)
+                run.words = { words.keep($0); answers.keep($0) }
+            }
+            if let again = pass.again { run.keptAnswers = try KeptAnswers.Again(again.appending(path: plan.folder)).answer }
             let record = try await Orchestrator.run(run, authorizer: stub)
             let completed: Bool = if case .completed? = record.endState { true } else { false }
             let ending = ScenarioEnding(completed: completed, answered: record.endState?.answer != nil, stop: record.endState?.stop ?? record.stop,

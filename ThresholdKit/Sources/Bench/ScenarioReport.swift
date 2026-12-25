@@ -69,6 +69,12 @@ public struct ScenarioLine: Codable, Sendable {
     public var answerReadings: [AnswerReading]? = nil
     /// The writer's failure by class, when it failed: "missing-count" or "other" (milestone 8, A6).
     public var writerFailure: String? = nil
+    /// Its label's right end is a stop, in any pass (milestone 9: what a switch that kept a run going is
+    /// scored by): not for one that hangs on something its site settles. Nil in a line from before.
+    public var wantsStop: Bool? = nil
+    /// The switches whose code wrote their lines in this run's build (milestone 9: `Switch.places`), by
+    /// name: one that was on and isn't here did what nobody can tell. Nil in a line from before.
+    public var switchesNoted: [String]? = nil
     /// The invariants whose checks failed, each by its line.
     public var invariantsFailed: [String]
     public var passed: Bool

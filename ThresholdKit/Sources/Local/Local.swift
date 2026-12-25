@@ -310,6 +310,9 @@ public struct LocalLayer: Sendable {
     /// With `BriefFix.facts` (milestone 9): the brief from what may cross, and the rule at the
     /// signal. Nil otherwise.
     public let facts: FactsLayer?
+    /// Where the run's switches write what they did (milestone 9): everything that has one reaches it
+    /// through the layer. Nil in a run nobody scores switches in.
+    public var switches: SwitchLog?
 
     public init(mode: Mode, briefs: any BriefWriter, judge: any Judge, drawer: any Drawer = ScriptedDrawer(), wire: LocalWire?, fixes: LocalFixes = .stock,
                 facts: FactsLayer? = nil) {

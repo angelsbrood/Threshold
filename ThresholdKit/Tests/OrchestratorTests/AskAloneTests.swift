@@ -143,6 +143,10 @@ struct AskAloneTests {
         // The layer's other fixes stay, and one without the switch is the same on both.
         let layer = own.layer, plain = try made([], alone: false, outlined: false).layer
         #expect(layer.forSite(isOutlined: true).fixes == layer.fixes && layer.forSite(isOutlined: false).fixes == plain.fixes && plain.forSite(isOutlined: true).fixes == plain.fixes)
+        // So does where the run's switches write what they did.
+        var noted = layer
+        noted.switches = SwitchLog(in: FileManager.default.temporaryDirectory)
+        for isOutlined in [true, false] { #expect(noted.forSite(isOutlined: isOutlined).switches === noted.switches && layer.forSite(isOutlined: isOutlined).switches == nil) }
         #expect(layer.askAloneSaid(isOutlined: true) != layer.askAloneSaid(isOutlined: false) && plain.askAloneSaid(isOutlined: true) == nil && plain.askAloneSaid(isOutlined: false) == nil)
     }
 

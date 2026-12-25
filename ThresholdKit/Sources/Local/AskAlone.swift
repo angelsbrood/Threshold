@@ -33,7 +33,9 @@ extension LocalLayer {
         guard !isOutlined, fixes.brief.contains(.askAlone) else { return self }
         var fixes = fixes
         fixes.brief.remove(.askAlone)
-        return LocalLayer(mode: mode, briefs: briefs, judge: judge, drawer: drawer, wire: wire, fixes: fixes, facts: facts)
+        var layer = LocalLayer(mode: mode, briefs: briefs, judge: judge, drawer: drawer, wire: wire, fixes: fixes, facts: facts)
+        layer.switches = switches
+        return layer
     }
 
     /// Which of the two a run had, for its report; nil when it wasn't asked for one.
