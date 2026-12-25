@@ -10,7 +10,7 @@ import Orchestrator
 struct Probe: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Milestone 1, 2 and 8 probes (diagnostics, removed when the milestone lands).",
-        subcommands: [Boot.self, Exec.self, Claude.self, Tools.self, Devtools.self, Fill.self, Disk.self, OutlinePlumbing.self, OutlineCompetence.self]
+        subcommands: [Boot.self, Exec.self, Claude.self, ClaudeAddsProbe.self, Tools.self, Devtools.self, Fill.self, Disk.self, OutlinePlumbing.self, OutlineCompetence.self]
     )
 
     struct Boot: AsyncParsableCommand {

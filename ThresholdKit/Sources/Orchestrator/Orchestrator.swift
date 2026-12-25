@@ -1170,6 +1170,7 @@ public enum Orchestrator {
                                                  signInPosts: EndpointLog.signInPosts(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host,
                                                                                       open: endpoint.open, signIns: signIn?.pages ?? 0),
                                                  host: endpoint.host, open: endpoint.open),
+                        account: claudes.lazy.compactMap(\.account).first,
                         signInCount: EndpointLog.signInCount(endpoint.requests, host: endpoint.host, open: endpoint.open, released: signIn?.approvals.count ?? 0),
                         catalog: family.catalog, outline: outline,
                         chooser: chooser, signIn: signIn, listed: showtimes?.frameWords ?? [], offered: offered, returning: returning
@@ -2060,6 +2061,9 @@ public struct ClaudeReport {
         run.check(all.count == requests && records.allSatisfy { $0.requestIDs.count == 1 } && cancelled.allSatisfy { $0.requestIDs.count <= 1 },
                   "one Claude Code process and one model request per step: \(all.count) processes, \(all.map(\.requestIDs.count).reduce(0, +)) model requests, \(requests) logged requests"
                     + (cancelled.isEmpty ? "" : "; step \(cancelled.map { String($0.step) }.joined(separator: ", ")) cancelled at the signal"))
+        run.check(all.allSatisfy { $0.requestsRead >= $0.requestIDs.count && $0.strangers.isEmpty },
+                  "every model request was read as it was made (\(all.map(\.requestsRead).reduce(0, +))), and held only Threshold's instructions, tools and message, the date, and Claude Code's own fixed lines"
+                    + (all.allSatisfy(\.strangers.isEmpty) ? "" : "; not allowed: " + Set(all.flatMap(\.strangers)).sorted().joined(separator: ", ")))
         let toolSteps = records.filter { $0.tool != nil }
         run.check(toolSteps.allSatisfy { $0.exit.hasPrefix("SIGTERM") },
                   "every tool step (\(toolSteps.count)) was stopped at its first tool call by SIGTERM")

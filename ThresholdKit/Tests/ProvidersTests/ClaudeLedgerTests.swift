@@ -16,7 +16,7 @@ func overageStandIn() throws -> URL {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let executable = folder.appending(path: "stand-in")
     let event = #"{"type":"rate_limit_event","rate_limit_info":{"isUsingOverage":true,"status":"allowed_warning"}}"#
-    try "#!/bin/sh\nread line\necho '\(event)'\necho '{\"type\":\"result\",\"subtype\":\"success\"}'\n".write(to: executable, atomically: true, encoding: .utf8)
+    try "#!/bin/sh\nprintf '{\"module\":\"\(ClaudeStepModule.version)\",\"claude\":\"2.1.334\"}' > in-place\nread line\necho '\(event)'\necho '{\"type\":\"result\",\"subtype\":\"success\"}'\n".write(to: executable, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
     return executable
 }
@@ -115,7 +115,7 @@ struct ClaudeLedgerTests {
             let ledger = try ledger()
             let budget = try ClaudeBudget(ledger: ledger, pass: "run", cap: 5, milestoneCap: 10)
             let folder = ledger.url.deletingLastPathComponent()
-            let provider = ClaudeProvider(settings: .init(executable: executable, configDirectory: folder, budget: budget))
+            let provider = ClaudeProvider(settings: .init(executable: executable, configDirectory: folder, budget: budget, account: ClaudeAccount(address: "synthetic.person@example.test")))
             let log = try RequestLog(url: folder.appending(path: "requests.jsonl"))
             await #expect(throws: (any Error).self) { try await provider.step(request, log: log) }
             #expect(ledger.used == 1 && ledger.entries[0].kind == "run step" && ledger.entries[0].pass == "run")

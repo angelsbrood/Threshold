@@ -9,6 +9,16 @@ struct AgentChecksTests {
         RequestLog.Record(provider: "p", step: step, time: time, bytes: 10, sha256: "x", frames: [], carriesBrief: true)
     }
 
+    @Test("Row 18: a page that saw the Claude account's own address is named, never the address (milestone 9)")
+    func pagesDidNotSeeTheAccount() throws {
+        let account = try #require(ClaudeAccount(address: "synthetic.person@example.test"))
+        let pages = [(seq: 1, text: "/"), (seq: 2, text: "/search?q=person@example.test")]
+        let clean = Checks.pagesDidNotSeeTheAccount(pages, account: account)
+        #expect(clean.passed && clean.invariant.rawValue == 18)
+        #expect(clean.checked == "none of the 2 requests the browser sent before the seal held the Claude account's own address")
+        #expect(Checks.pagesDidNotSeeTheAccount(pages + [(seq: 3, text: "/contact\nSynthetic.Person@example.test")], account: account).violations == ["request 3 held the Claude account's own address"])
+    }
+
     @Test("Row 17: every edge screened with the whole screen, its control caught, nothing stopped")
     func edgesOut() {
         let brief = Edge(from: "orchestration", to: "the executor", kind: .brief, crossings: 7, stopped: 0, armed: 3, controlCaught: true)

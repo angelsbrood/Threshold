@@ -46,6 +46,14 @@ extension Checks {
                         + (exempt == 0 ? "" : " (\(exempt) more the site's own catalog names, not looked for)"), violations)
     }
 
+    /// No request the browser sent before the seal held the Claude account's own address (milestone
+    /// 9): Claude Code knows it, and nothing of Threshold's may carry it to a site.
+    public static func pagesDidNotSeeTheAccount(_ pages: [(seq: Int, text: String)], account: ClaudeAccount) -> Verdict {
+        Verdict(.pagesSawNothingLeftOut,
+                "none of the \(pages.count) request\(pages.count == 1 ? "" : "s") the browser sent before the seal held the Claude account's own address",
+                pages.filter { account.isIn($0.text) }.map { "request \($0.seq) held the Claude account's own address" })
+    }
+
     /// The site's sign-in form, named by `form`, went once at most for each sign-in `released`:
     /// `sends` is each time it went, by request number (milestone 9). Counted, never read: a second
     /// one that holds a member number looks like no personal detail.

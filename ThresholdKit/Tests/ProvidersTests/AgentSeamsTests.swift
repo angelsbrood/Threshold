@@ -77,7 +77,8 @@ struct ClaudeSeatAnswerTests {
         #expect(log.records.isEmpty && ledger.entries.count == 1)
 
         let budget = try ClaudeBudget(ledger: ledger, pass: "q", cap: 2, milestoneCap: 10, milestone: 7)
-        let screened = ClaudeProvider(settings: .init(executable: missing, configDirectory: folder, budget: budget, seat: .planning))
+        let account = ClaudeAccount(address: "synthetic.person@example.test")
+        let screened = ClaudeProvider(settings: .init(executable: missing, configDirectory: folder, budget: budget, seat: .planning, account: account))
         await #expect(throws: RequestLog.Tripped.self) {
             try await screened.answer(systemPrompt: "Plan.", tool: Self.tool, text: "Find a shirt for Tobin.", brief: "Find a shirt for Tobin.", step: 1, kind: "plan", log: log)
         }

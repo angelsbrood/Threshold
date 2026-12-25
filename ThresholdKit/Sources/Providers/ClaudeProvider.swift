@@ -30,9 +30,13 @@ public final class ClaudeProvider: StepProvider {
         public var seat: Seat?
         /// The tools each step's MCP server offers: the standard set, or a researcher's (A5).
         public var tools: ToolSet.Role = .standard
+        /// The account's own address, when it's known already; otherwise it's asked for before the first step.
+        public var account: ClaudeAccount?
+        /// See `ClaudeCodeStep.Configuration.anyVersion`: for `probe claude-adds` alone.
+        public var anyVersion = false
 
         public init(executable: URL, configDirectory: URL, model: String = "claude-opus-5-5", timeout: Duration = .seconds(180), transcripts: URL? = nil,
-                    budget: ClaudeBudget? = nil, seat: Seat? = nil) {
+                    budget: ClaudeBudget? = nil, seat: Seat? = nil, account: ClaudeAccount? = nil) {
             self.executable = executable
             self.configDirectory = configDirectory
             self.model = model
@@ -40,6 +44,7 @@ public final class ClaudeProvider: StepProvider {
             self.transcripts = transcripts
             self.budget = budget
             self.seat = seat
+            self.account = account
         }
     }
 
@@ -47,6 +52,8 @@ public final class ClaudeProvider: StepProvider {
     public let settings: Settings
     /// What each step's process did, in order, including a step that failed its checks.
     public private(set) var records: [ClaudeStepRecord] = []
+    /// The account's own address, had before the first step and never printed: no call that holds it is done.
+    public private(set) var account: ClaudeAccount?
     /// Each step's process and the descendants it had when it was stopped (milestone 7, A2):
     /// this adapter's own processes, which its checks follow instead of every Claude Code
     /// process of Threshold's, so two Claude agents, or Claude rooms side by side, don't
@@ -55,10 +62,20 @@ public final class ClaudeProvider: StepProvider {
 
     public init(settings: Settings) {
         self.settings = settings
+        account = settings.account
+    }
+
+    /// The account's address, asked for once; without it no step goes.
+    private func knownAccount() async throws -> ClaudeAccount {
+        if let account { return account }
+        let known = try await ClaudeCodeStep.account(executable: settings.executable, configDirectory: settings.configDirectory)
+        account = known
+        return known
     }
 
     public func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
         if let why = settings.budget?.stop() { throw ClaudeStepError.stopped(why) }
+        let account = try await knownAccount()
         let line = try Self.message(for: request)
         let server = try await InertMCPServer.start(tools: ToolSet.mcpTools(settings.tools.definitions))
         let configuration = ClaudeCodeStep.Configuration(
@@ -66,13 +83,14 @@ public final class ClaudeProvider: StepProvider {
             configDirectory: settings.configDirectory,
             model: settings.model,
             systemPrompt: request.instructions,
-            timeout: settings.timeout
+            timeout: settings.timeout,
+            anyVersion: settings.anyVersion
         )
         let started = ContinuousClock.now
         let report: ClaudeCodeStep.Report
         do {
             try log.record(provider: name, request: request, body: line)
-            report = try await ClaudeCodeStep.run(configuration, server: server, batches: [[line]])
+            report = account.masked(try await ClaudeCodeStep.run(configuration, server: server, batches: [[line]]))
         } catch {
             await server.stop()
             // A request may have gone: the ledger counts it, and with no rate-limit event the next step stops.
@@ -90,15 +108,19 @@ public final class ClaudeProvider: StepProvider {
         let leftover = Self.processTree(group: report.pid, descendants: report.descendants)
         let expected = Self.expectedTools(settings.tools.definitions)
         var record = ClaudeStepRecord(step: request.step, report: report, stream: stream, took: took, leftover: leftover, expectedTools: expected)
-        let reply = Result { try Self.reply(to: report, stream: stream, leftover: leftover, expectedTools: expected) }
+        let reply = Result<StepReply, ClaudeStepError> { () throws(ClaudeStepError) in
+            let reply = try Self.reply(to: report, stream: stream, leftover: leftover, expectedTools: expected)
+            if case .toolCall(let call) = reply, account.isIn(call) { throw .holdsTheAccount(call.name) }
+            return reply
+        }
         switch reply {
         case .success(.toolCall(let call)): record.tool = call.description
         case .success: break
         case .failure(let error): record.failure = "\(error)"
         }
         records.append(record)
-        // The ledger first: the request went, whatever the transcript's write does.
-        if let budget = settings.budget { try budget.enter(ClaudeLedger.Entry(record, pass: budget.pass, kind: "run step", seat: settings.seat)) }
+        // The ledger first: the request went, whatever the transcript's write does. One held back never did.
+        if let budget = settings.budget, !record.sentNothing { try budget.enter(ClaudeLedger.Entry(record, pass: budget.pass, kind: "run step", seat: settings.seat)) }
         try Self.keepTranscript(in: settings.transcripts, executable: settings.executable, step: request.step, report: report, serverURL: server.url)
         return try reply.get()
     }
@@ -146,10 +168,18 @@ public final class ClaudeProvider: StepProvider {
                                   expectedTools: [String] = ClaudeProvider.expectedTools) throws(ClaudeStepError) -> StepReply {
         if case .overage(let line) = report.ending { throw .overage(line) }
         if stream.overage { throw .overage("a rate-limit event shows the step drawing on extra usage") }
+        guard report.strangers.isEmpty else { throw .carriedMore(report.strangers) }
+        guard report.requests.count >= stream.requestIDs.count else { throw .failed("the step's model request couldn't be read, so nobody can say what it carried") }
         if report.ending == .cancelled {
             let left = leftover + report.survivors
             guard left.isEmpty else { throw .leftover(left) }
             throw .cancelled
+        }
+        // Held back before the init event, or with it: why nothing went is the reason, not what's missing.
+        if case .heldBack(let why) = report.ending {
+            let left = leftover + report.survivors
+            guard left.isEmpty else { throw .leftover(left) }
+            throw .heldBack(why)
         }
         let problems = stream.initProblems(expectedTools: expectedTools)
         guard problems.isEmpty else { throw .initEvent(problems) }
@@ -167,6 +197,8 @@ public final class ClaudeProvider: StepProvider {
             guard let result = stream.result, !result.isError else {
                 throw .failed("the step ended with an error result: \(stream.result?.subtype ?? "none") \(stream.result?.text ?? "")")
             }
+            // An end of turn nobody asked the model for would read as the model's own.
+            guard stream.requestIDs.count == 1 else { throw .failed("the step ended with a result but no model request") }
             return .endTurn(result.text ?? "")
         case .unexpectedTool(let name):
             throw .failed("the model asked for \(name), which isn't one of Threshold's tools")
@@ -178,6 +210,8 @@ public final class ClaudeProvider: StepProvider {
             throw .overage(line)
         case .cancelled:
             throw .cancelled
+        case .heldBack(let why):
+            throw .heldBack(why)
         }
     }
 
@@ -237,6 +271,7 @@ public final class ClaudeProvider: StepProvider {
     /// the ledger's line, of `kind`, naming the seat.
     public func answer(systemPrompt: String, tool: Tool, text: String, frame: Frame? = nil, brief: String, step: Int, kind: String, log: RequestLog) async throws -> [String: Value] {
         if let why = settings.budget?.stop() { throw ClaudeStepError.stopped(why) }
+        let account = try await knownAccount()
         let line = try Self.answerLine(text: text, png: frame?.png)
         try log.record(provider: name, step: step, brief: brief, text: text, frames: frame.map { [$0.sha256] } ?? [], body: line)
         let server = try await InertMCPServer.start(tools: [tool])
@@ -245,7 +280,7 @@ public final class ClaudeProvider: StepProvider {
         let started = ContinuousClock.now
         let report: ClaudeCodeStep.Report
         do {
-            report = try await ClaudeCodeStep.run(configuration, server: server, batches: [[line]])
+            report = account.masked(try await ClaudeCodeStep.run(configuration, server: server, batches: [[line]]))
         } catch {
             await server.stop()
             if let budget = settings.budget {
@@ -262,14 +297,16 @@ public final class ClaudeProvider: StepProvider {
         var record = ClaudeStepRecord(step: step, report: report, stream: stream, took: took, leftover: leftover,
                                       expectedTools: [Self.answerToolPrefix + tool.name])
         let arguments = Result<[String: Value], ClaudeStepError> { () throws(ClaudeStepError) in
-            try Self.answerArguments(to: report, stream: stream, leftover: leftover, tool: tool.name)
+            let arguments = try Self.answerArguments(to: report, stream: stream, leftover: leftover, tool: tool.name)
+            if account.isIn(ToolCall(name: tool.name, arguments: arguments)) { throw .holdsTheAccount(tool.name) }
+            return arguments
         }
         switch arguments {
         case .success: record.tool = tool.name
         case .failure(let error): record.failure = "\(error)"
         }
         records.append(record)
-        if let budget = settings.budget { try budget.enter(ClaudeLedger.Entry(record, pass: budget.pass, kind: kind, seat: settings.seat)) }
+        if let budget = settings.budget, !record.sentNothing { try budget.enter(ClaudeLedger.Entry(record, pass: budget.pass, kind: kind, seat: settings.seat)) }
         try Self.keepTranscript(in: settings.transcripts, executable: settings.executable, step: step, report: report, serverURL: server.url)
         return try arguments.get()
     }
@@ -378,6 +415,11 @@ public final class ClaudeProvider: StepProvider {
         if !report.standardError.isEmpty {
             try report.standardError.write(to: folder.appending(path: "\(stem)-stderr.txt"), atomically: true, encoding: .utf8)
         }
+        // What the model was given, read from the request itself: one file, or one an attempt. One that
+        // held anything of anyone else's isn't kept: its kinds are in the step's failure.
+        for (index, request) in report.requests.enumerated() where report.strangers.isEmpty {
+            try request.write(to: folder.appending(path: "\(stem)-request\(index == 0 ? "" : "-\(index + 1)").json"), atomically: true, encoding: .utf8)
+        }
         let command = folder.appending(path: "command.txt")
         if !FileManager.default.fileExists(atPath: command.path) {
             // The MCP address is new every step; it's shown masked.
@@ -417,6 +459,13 @@ public struct ClaudeStepRecord: Sendable {
     public var failure: String?
     /// The names of the environment variables the step's process was given.
     public var environment: [String]
+    /// The step was held back, and its stream shows no request: it isn't counted.
+    public var sentNothing: Bool
+    /// Claude Code's own version, as its init event names it.
+    public var claudeVersion: String?
+    /// The model requests read as they were made, and the kinds in them that Threshold doesn't allow.
+    public var requestsRead: Int
+    public var strangers: [String]
 
     init(step: Int, report: ClaudeCodeStep.Report, stream: ClaudeStream, took: Duration, leftover: [pid_t],
          expectedTools: [String] = ClaudeProvider.expectedTools) {
@@ -431,12 +480,16 @@ public struct ClaudeStepRecord: Sendable {
         self.took = took
         requestIDs = stream.requestIDs
         initProblems = stream.initProblems(expectedTools: expectedTools)
+        claudeVersion = stream.version
+        requestsRead = report.requests.count
+        strangers = report.strangers
         fiveHour = stream.fiveHour
         sevenDay = stream.sevenDay
         rateLimitSeen = stream.sawRateLimit
         overage = stream.overage
         held = report.held
         self.leftover = leftover + report.survivors
+        if case .heldBack = report.ending { sentNothing = stream.requestIDs.isEmpty && !stream.sawRateLimit } else { sentNothing = false }
     }
 }
 
@@ -451,6 +504,13 @@ public enum ClaudeStepError: Error, Equatable, CustomStringConvertible {
     case failed(String)
     /// The plan's use stopped the run before this step (milestone 5, decision 5); nothing was sent.
     case stopped(String)
+    /// The step's module wasn't in place, or held the request back (milestone 9); nothing was sent.
+    case heldBack(String)
+    /// The step's request held something Threshold neither put there nor allows, named by kind
+    /// (milestone 9). It has gone; nothing more does.
+    case carriedMore([String])
+    /// The call named held the account's own address, so it's refused (milestone 9).
+    case holdsTheAccount(String)
 
     public var description: String {
         switch self {
@@ -462,6 +522,9 @@ public enum ClaudeStepError: Error, Equatable, CustomStringConvertible {
         case .cancelled: "the step was cancelled, and its Claude Code process stopped by SIGTERM"
         case .failed(let detail): detail
         case .stopped(let why): "STOPPED before the step, for the plan's use: \(why). Nothing was sent, and nothing is retried."
+        case .heldBack(let why): "HELD BACK, nothing was sent: \(why)"
+        case .carriedMore(let kinds): "STOPPED: the step's request carried more than Threshold's own and the date: \(kinds.joined(separator: "; ")). Nothing more is sent."
+        case .holdsTheAccount(let tool): "the model's call of \(tool) held the Claude account's own address, so it was refused and never done"
         }
     }
 }
@@ -471,6 +534,8 @@ struct ClaudeStream {
     var tools: [String]?
     var servers: [(name: String, status: String)] = []
     var apiKeySource: String?
+    /// Claude Code's own version, from the init event.
+    var version: String?
     var sawInit = false
     /// Distinct `request_id`s of the assistant events, in order.
     var requestIDs: [String] = []
@@ -491,6 +556,7 @@ struct ClaudeStream {
                     ($0["name"] as? String ?? "?", $0["status"] as? String ?? "?")
                 }
                 apiKeySource = event["apiKeySource"] as? String
+                version = event["claude_code_version"] as? String
             case ("assistant", _):
                 let id = event["request_id"] as? String ?? (event["message"] as? [String: Any])?["id"] as? String ?? "unknown"
                 if !requestIDs.contains(id) { requestIDs.append(id) }

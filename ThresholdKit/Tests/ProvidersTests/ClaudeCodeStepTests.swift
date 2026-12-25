@@ -42,14 +42,15 @@ struct ClaudeCodeStepTests {
         #expect(steer([.unexpectedTool("Bash")]) == [.stop(.unexpectedTool("Bash"))])
     }
 
-    @Test("A cancelled step stops its process by SIGTERM at once")
-    func cancelled() async throws {
+    @Test("A cancelled step stops its process by SIGTERM at once, while it waits for its module's word and after", arguments: [false, true])
+    func cancelled(saysTheWord: Bool) async throws {
         // A stand-in for Claude Code that ignores its arguments and waits.
         let folder = URL.temporaryDirectory.appending(path: "threshold-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let executable = folder.appending(path: "stand-in")
-        try "#!/bin/sh\nexec /bin/sleep 30\n".write(to: executable, atomically: true, encoding: .utf8)
+        let word = saysTheWord ? "printf '{\"module\":\"\(ClaudeStepModule.version)\",\"claude\":\"2.1.334\"}' > in-place\n" : ""
+        try "#!/bin/sh\n\(word)exec /bin/sleep 30\n".write(to: executable, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
 
         let server = try await InertMCPServer.start(tools: ToolSet.mcpTools)

@@ -254,6 +254,8 @@ struct InvariantsTests {
     func stepEnvironments() {
         let allowed = ClaudeCodeStep.allowedEnvironment
         #expect(allowed.contains("CLAUDE_CONFIG_DIR") && allowed.contains("PATH"))
+        // The step's own record of its request, and no telemetry or exporter beside it (milestone 9).
+        #expect(allowed.filter { $0.contains("OTEL") || $0.contains("TELEMETRY") } == ["OTEL_LOG_RAW_API_BODIES"])
         let clean = [(step: 1, names: allowed.sorted()), (step: 2, names: allowed.sorted())]
         #expect(Checks.stepEnvironments(clean, allowed: allowed).passed)
         #expect(Checks.stepEnvironments([(step: 2, names: allowed.sorted() + ["HTTPS_PROXY"])], allowed: allowed).violations == ["step 2's environment holds HTTPS_PROXY"])

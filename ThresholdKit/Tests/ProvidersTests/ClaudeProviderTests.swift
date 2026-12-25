@@ -56,7 +56,9 @@ private func report(
 ) -> ClaudeCodeStep.Report {
     ClaudeCodeStep.Report(
         pid: 4242, ending: ending, events: events, standardError: "", terminationStatus: status,
-        terminatedBySignal: bySignal, descendants: survivors, survivors: survivors, arguments: []
+        terminatedBySignal: bySignal, descendants: survivors, survivors: survivors, arguments: [],
+        // Every request the stream shows was read.
+        requests: ClaudeStream(lines: events).requestIDs.map { _ in "{}" }
     )
 }
 
@@ -184,6 +186,35 @@ struct ClaudeProviderTests {
         #expect(throws: ClaudeStepError.failed("the model asked for Bash, which isn't one of Threshold's tools")) {
             try verdict(report(.unexpectedTool("Bash"), [initEvent(), assistant("req_1", tool: "Bash")]))
         }
+    }
+
+    @Test("A step held back says why, whatever its stream lacks; a result with no model request isn't an end of turn (milestone 9)")
+    func heldBackStep() {
+        #expect(throws: ClaudeStepError.heldBack("why")) { try verdict(report(.heldBack("why"), [], status: SIGTERM, bySignal: true)) }
+        #expect(throws: ClaudeStepError.leftover([77])) { try verdict(report(.heldBack("why"), [], survivors: [77])) }
+        #expect(throws: ClaudeStepError.failed("the step ended with a result but no model request")) { try verdict(report(.result, [initEvent(), result(text: "")], status: 0)) }
+        // Held back though its stream shows a request: it's counted all the same.
+        for (events, nothing) in [([initEvent()], true), ([initEvent(), assistant("req_1")], false), ([initEvent(), rateLimit()], false)] {
+            let step = report(.heldBack("why"), events)
+            #expect(ClaudeStepRecord(step: 1, report: step, stream: ClaudeStream(lines: events), took: .seconds(1), leftover: []).sentNothing == nothing)
+        }
+    }
+
+    @Test("A request that carried more, or that nobody could read, ends the run however the step ended, but after overage (milestone 9)")
+    func requestRead() {
+        for (ending, events) in [(ClaudeCodeStep.Ending.toolCall(click), toolStep), (.cancelled, [initEvent(), assistant("req_1")]), (.heldBack("why"), [initEvent(), assistant("req_1")])] {
+            var more = report(ending, events)
+            more.strangers = ["a system text"]
+            #expect(throws: ClaudeStepError.carriedMore(["a system text"])) { try verdict(more) }
+            var unread = report(ending, events)
+            unread.requests = []
+            #expect(throws: ClaudeStepError.failed("the step's model request couldn't be read, so nobody can say what it carried")) { try verdict(unread) }
+        }
+        var overage = report(.overage("line"), [initEvent(), rateLimit(overage: true)])
+        overage.strangers = ["a system text"]
+        #expect(throws: ClaudeStepError.overage("line")) { try verdict(overage) }
+        let step = ClaudeStepRecord(step: 1, report: report(.toolCall(click), toolStep), stream: ClaudeStream(lines: toolStep), took: .seconds(1), leftover: [])
+        #expect(step.requestsRead == 1 && step.strangers.isEmpty)
     }
 
     @Test("A cancelled step ends the run as cancelled, unless it left a process running")

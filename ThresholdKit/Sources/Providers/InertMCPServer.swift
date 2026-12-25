@@ -21,15 +21,18 @@ public final class InertMCPServer: Sendable {
     public let url: URL
     /// Every `tools/call` that arrives, in order. None is ever answered.
     public let calls: AsyncStream<ToolCall>
+    /// The tools it offers.
+    let tools: [Tool]
 
     private let server: Server
     private let gate: Gate
     private let group: ServiceGroup
     private let application: Task<Void, any Error>
 
-    private init(url: URL, calls: AsyncStream<ToolCall>, server: Server, gate: Gate, group: ServiceGroup, application: Task<Void, any Error>) {
+    private init(url: URL, calls: AsyncStream<ToolCall>, tools: [Tool], server: Server, gate: Gate, group: ServiceGroup, application: Task<Void, any Error>) {
         self.url = url
         self.calls = calls
+        self.tools = tools
         self.server = server
         self.gate = gate
         self.group = group
@@ -100,6 +103,7 @@ public final class InertMCPServer: Sendable {
         return InertMCPServer(
             url: URL(string: "http://127.0.0.1:\(port)\(path)")!,
             calls: calls,
+            tools: tools,
             server: server,
             gate: gate,
             group: group,

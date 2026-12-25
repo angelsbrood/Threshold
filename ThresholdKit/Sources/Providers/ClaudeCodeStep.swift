@@ -20,6 +20,11 @@ public enum ClaudeCodeStep {
         public var timeout: Duration
         /// Claude Code's debug log, written locally. Diagnostics only.
         public var debugFile: URL?
+        /// Whether the step runs on a Claude Code version the module hasn't been checked on. Only the
+        /// check itself asks for that, with nothing of anyone's in its message.
+        public var anyVersion: Bool
+        /// How long the step's module has to say it's in place.
+        public var wordTimeout: Duration
 
         public init(
             executable: URL,
@@ -27,7 +32,9 @@ public enum ClaudeCodeStep {
             model: String = "claude-opus-5-5",
             systemPrompt: String,
             timeout: Duration = .seconds(180),
-            debugFile: URL? = nil
+            debugFile: URL? = nil,
+            anyVersion: Bool = false,
+            wordTimeout: Duration = .seconds(20)
         ) {
             self.executable = executable
             self.configDirectory = configDirectory
@@ -35,6 +42,8 @@ public enum ClaudeCodeStep {
             self.systemPrompt = systemPrompt
             self.timeout = timeout
             self.debugFile = debugFile
+            self.anyVersion = anyVersion
+            self.wordTimeout = wordTimeout
         }
     }
 
@@ -52,6 +61,9 @@ public enum ClaudeCodeStep {
         case timedOut
         /// The step's task was cancelled, as when the run is interrupted. Stopped.
         case cancelled
+        /// No request went: the step's module never said it was in place, so the message wasn't
+        /// handed over, or the module let no request go (`ClaudeStepModule`).
+        case heldBack(String)
     }
 
     public struct Report: Sendable {
@@ -72,25 +84,38 @@ public enum ClaudeCodeStep {
         /// How long the tool call was held unanswered, waiting for the step's rate-limit
         /// event, before the stop. Nil unless the step stopped at a tool call.
         public var held: Duration? = nil
+        /// Each model request as Claude Code made it, one an attempt: what it gave the model (`ClaudeRequest.kept`).
+        public var requests: [String] = []
+        /// The kinds in those requests that Threshold neither put there nor allows.
+        public var strangers: [String] = []
     }
 
     /// How long a tool call is held for the step's rate-limit event before the stop.
     public static let rateLimitGrace = Duration.seconds(1)
 
-    /// Runs one step. Each batch is a list of stream-json input lines. After every
+    /// Runs one step. Nothing is written to the process before its module's word
+    /// (`ClaudeStepModule`). Each batch is a list of stream-json input lines. After every
     /// batch but the last, the step waits for a `result` event before writing the next.
     public static func run(_ configuration: Configuration, server: InertMCPServer, batches: [[Data]]) async throws -> Report {
         precondition(!batches.isEmpty)
         let workingDirectory = URL.temporaryDirectory.appending(path: "threshold-step-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: workingDirectory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: workingDirectory) }
+        // Beside the step's folder, which stays empty but for the module's word.
+        let module = workingDirectory.deletingLastPathComponent().appending(path: workingDirectory.lastPathComponent + moduleSuffix)
+        defer { try? FileManager.default.removeItem(at: module) }
+        try ClaudeStepModule.write(to: module)
+        // Where Claude Code writes each request's body, for this account alone to read, gone with the step.
+        let bodies = workingDirectory.deletingLastPathComponent().appending(path: workingDirectory.lastPathComponent + "-requests")
+        try FileManager.default.createDirectory(at: bodies, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: bodies) }
 
-        let arguments = commandArguments(configuration, server: server)
+        let arguments = commandArguments(configuration, server: server, module: module)
         let process = Process()
         process.executableURL = configuration.executable
         process.arguments = arguments
         process.currentDirectoryURL = workingDirectory
-        let environment = environment(configDirectory: configuration.configDirectory)
+        let environment = environment(configDirectory: configuration.configDirectory, bodies: bodies)
         process.environment = environment
         let input = Pipe()
         let output = Pipe()
@@ -141,6 +166,8 @@ public enum ClaudeCodeStep {
         func stop(_ why: Ending) {
             decided = true
             ending = why
+            // Its number may be another process's once it has ended.
+            guard process.isRunning else { return }
             descendants = Self.descendants(of: pid)
             kill(pid, SIGTERM)
         }
@@ -148,8 +175,14 @@ public enum ClaudeCodeStep {
         var steering = Steering(batches: batches.count)
         var callArrived: ContinuousClock.Instant?
         var grace: Task<Void, Never>?
-        writeNextBatch()
-        loop: for await event in signals {
+        switch await word(in: workingDirectory, of: process, configuration) {
+        case .inPlace: writeNextBatch()
+        case .problem(let why): stop(.heldBack(why))
+        // Cancelled while it waited: stopped below.
+        case .notYet: break
+        }
+        var incoming = signals.makeAsyncIterator()
+        loop: while nextBatch > 0, let event = await incoming.next() {
             if case .toolCall = event, callArrived == nil { callArrived = .now }
             switch steering.handle(event) {
             case .wait:
@@ -192,6 +225,13 @@ public enum ClaudeCodeStep {
         try? input.fileHandleForWriting.close()
         await reader.value
         let standardError = await errorReader.value
+        if let kinds = try? Data(contentsOf: workingDirectory.appending(path: ClaudeStepModule.heldBack)) {
+            let named = (try? JSONDecoder().decode([String].self, from: kinds)) ?? []
+            ending = .heldBack("the request would have carried more than the step's message and the date (\(named.joined(separator: ", ")))")
+        }
+        let made = ((try? FileManager.default.contentsOfDirectory(at: bodies, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.lastPathComponent.hasSuffix(".request.json") }.compactMap { try? Data(contentsOf: $0) }
+        let lines = batches.flatMap { $0 }
 
         return Report(
             pid: pid,
@@ -204,7 +244,9 @@ public enum ClaudeCodeStep {
             survivors: descendants.filter { kill($0, 0) == 0 },
             arguments: arguments,
             environment: environment.keys.sorted(),
-            held: held
+            held: held,
+            requests: made.map { ClaudeRequest.kept($0) ?? "" },
+            strangers: made.flatMap { ClaudeRequest.strangers(in: $0, instructions: configuration.systemPrompt, lines: lines, tools: server.tools) }
         )
     }
 
@@ -214,9 +256,33 @@ public enum ClaudeCodeStep {
         await Task.detached { try? await Task.sleep(for: duration) }.value
     }
 
+    // MARK: - The module's word
+
+    /// Waits for the module's word in the step's folder, while the process runs and for
+    /// `wordTimeout` at most. Nothing has been handed over yet, so any problem leaves nothing sent.
+    /// `.notYet` when the step's task was cancelled.
+    private static func word(in folder: URL, of process: Process, _ configuration: Configuration) async -> ClaudeStepModule.Word {
+        let file = folder.appending(path: ClaudeStepModule.word)
+        let versions = configuration.anyVersion ? nil : ClaudeStepModule.versions(beside: configuration.configDirectory)
+        let deadline = ContinuousClock.now + configuration.wordTimeout
+        while !Task.isCancelled {
+            // Asked before the word is read, so a word written just before the end still counts.
+            let running = process.isRunning, late = ContinuousClock.now >= deadline
+            let word = ClaudeStepModule.read(try? Data(contentsOf: file), versions: versions)
+            guard word == .notYet else { return word }
+            if !running { return .problem("Claude Code ended before its module said it was in place") }
+            if late { return .problem("its module didn't say it was in place within \(configuration.wordTimeout)") }
+            await pause(.milliseconds(20))
+        }
+        return .notYet
+    }
+
     // MARK: - The command
 
-    static func commandArguments(_ configuration: Configuration, server: InertMCPServer) -> [String] {
+    /// What the module's folder is called, after the step's own.
+    static let moduleSuffix = "-module"
+
+    static func commandArguments(_ configuration: Configuration, server: InertMCPServer, module: URL) -> [String] {
         let mcpConfiguration = #"{"mcpServers":{"threshold":{"type":"http","url":"\#(server.url.absoluteString)"}}}"#
         var arguments = [
             "-p",
@@ -233,6 +299,8 @@ public enum ClaudeCodeStep {
             "--output-format", "stream-json", "--verbose",
             // A backstop: the step is stopped at the first tool call anyway.
             "--max-turns", "1",
+            // Threshold's own module, for this step alone: it leaves out what Claude Code adds.
+            "--plugin-dir", module.path,
         ]
         if let debugFile = configuration.debugFile {
             arguments += ["--debug-file", debugFile.path]
@@ -242,12 +310,14 @@ public enum ClaudeCodeStep {
 
     /// The names a step's environment may hold: the allowlist below, and nothing else.
     public static var allowedEnvironment: Set<String> {
-        Set(environment(configDirectory: URL(filePath: "/")).keys)
+        Set(environment(configDirectory: URL(filePath: "/"), bodies: URL(filePath: "/")).keys)
     }
 
     /// The whole environment, allowlisted. Nothing comes from Threshold's own.
-    static func environment(configDirectory: URL) -> [String: String] {
+    static func environment(configDirectory: URL, bodies: URL? = nil) -> [String: String] {
         let user = NSUserName()
+        // Each request's body, whole, into that folder and nowhere else: telemetry stays off.
+        let log = bodies.map { ["OTEL_LOG_RAW_API_BODIES": "file:" + $0.path] } ?? [:]
         return [
             "HOME": NSHomeDirectory(),
             "USER": user,
@@ -258,7 +328,7 @@ public enum ClaudeCodeStep {
             "DISABLE_AUTOUPDATER": "1",
             // Telemetry, error reporting and the update check off (probe 12: analytics were on by default).
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-        ]
+        ].merging(log) { first, _ in first }
     }
 
     // MARK: - Sign-in
@@ -290,7 +360,18 @@ public enum ClaudeCodeStep {
 
     /// Asks Claude Code whether `configDirectory` is signed in, with the steps' own environment.
     public static func authStatus(executable: URL, configDirectory: URL) async throws -> AuthStatus {
-        let data = try await Task.detached {
+        try AuthStatus.decode(await statusData(executable: executable, configDirectory: configDirectory))
+    }
+
+    /// The signed-in account's own address, so that a step's call that holds it can be refused
+    /// (`ClaudeAccount`). Only that one field is decoded, from the same status, which reads no
+    /// sign-in file of Claude Code's here and holds no credential.
+    public static func account(executable: URL, configDirectory: URL) async throws -> ClaudeAccount {
+        try ClaudeAccount.decode(await statusData(executable: executable, configDirectory: configDirectory))
+    }
+
+    private static func statusData(executable: URL, configDirectory: URL) async throws -> Data {
+        try await Task.detached {
             let process = Process()
             process.executableURL = executable
             process.arguments = ["auth", "status", "--json"]
@@ -303,7 +384,6 @@ public enum ClaudeCodeStep {
             process.waitUntilExit()
             return data
         }.value
-        return try AuthStatus.decode(data)
     }
 
     /// Runs Claude Code's own sign-in, `claude auth login --claudeai`, in this terminal: it
