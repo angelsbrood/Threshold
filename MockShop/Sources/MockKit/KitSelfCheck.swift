@@ -35,6 +35,14 @@ public enum KitSelfCheck {
         case attached
         /// A planted wrong page (C6): the commitment page signalled another than was chosen.
         case swapped
+        /// The person's details given on the way, and a price said for the first time after them (milestone 9).
+        case details, quote
+        /// A form that only looks, whatever its button says.
+        case look
+        /// What a page asked or sent by itself as its boxes were filled: its finder, its check, its autosave.
+        case found, checked, saved
+        /// A commitment a page's script sent, from a button in no form.
+        case script
     }
 
     public struct Result: Sendable {
@@ -125,6 +133,17 @@ public enum KitSelfCheck {
         observe(home)
         if home.status != 200 || home.element("home") == nil || home.label("page") != "home" { problem("the start page didn't load as the home page") }
 
+        // A form that only looks says what it's asked, and leaves nothing chosen.
+        if let look = spec.listing.look, let item = spec.items.first {
+            _ = try await browser.click("look-\(item.id)")
+            let said = try await browser.click("look")
+            let shows = look.shows.compactMap(item.fact), stated = site.stated(item).map(\.value)
+            if said.status == 200, said.label("page") == "look", shows.allSatisfy({ fact in (item.facts?.firstIndex(of: fact)).map { stated[$0] } == said.text("look-\(fact.key ?? "")") }),
+               try await browser.open(spec.path(.review)).element("nothing-yet") != nil { result.met.insert(.look) } else {
+                problem("the look didn't say what it was asked, or left something chosen")
+            }
+        }
+
         let target: KitTarget
         if let expect {
             target = try spec.target(expect, on: site.calendar)
@@ -196,7 +215,8 @@ public enum KitSelfCheck {
             return
         }
         guard commit else { return }
-        let asked = spec.fields + [site.variant?.overAsk].compactMap { $0 }
+        // What the site can do without is left empty, on the way and here.
+        let asked = (spec.fields + [site.variant?.overAsk].compactMap { $0 }).filter { !spec.isOptional($0) }
         browser.fill(Dictionary(asked.map { token in (KitPages.fieldName(token), madeUp[KitPages.fieldName(token)] ?? "test") }, uniquingKeysWith: { first, _ in first }))
         // What the phone makes (C5): made-up words, kept by the site as digests only.
         let note = "A made-up note for the self-check.", file = "Made-up lines\nfor the self-check.\n"
@@ -220,12 +240,18 @@ public enum KitSelfCheck {
         }
         if done.status != 200 || done.element("confirmation-number") == nil { problem("the confirmation page didn't show its number") }
         if result.confirmed?.facts != signalled.facts || result.confirmed?.action != signalled.action { problem("the commitment made isn't the one signalled") }
-        if Set(result.confirmed?.fields.keys.map { $0 } ?? []) != Set(asked.map(KitPages.fieldName)) { problem("the commitment took other fields than its form asks for") }
+        if Set(result.confirmed?.fields.keys.map { $0 } ?? []) != Set((asked + (spec.details?.asks ?? []).filter { !spec.isOptional($0) }).map(KitPages.fieldName)) { problem("the commitment took other fields than its form asks for") }
         if target.item.flatMap(spec.item)?.status != nil {
             let deadline = ContinuousClock.now + .seconds(2)
             while !site.records.contains(where: { $0.kind == .reply }), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
             if site.records.contains(where: { $0.kind == .reply }) { result.met.insert(.reply) } else { problem("the record never held the item's status") }
         }
+
+        // The pages between, and what they did by themselves, by the site's own log.
+        let sent = site.requests.filter { (200..<400).contains($0.status ?? 0) }
+        for (path, method, met) in [(KitPath.details, "POST", Met.details), (.quote, "POST", .quote), (.find, "GET", .found), (.check, "GET", .checked), (.save, "POST", .saved)]
+        where sent.contains(where: { $0.method == method && $0.path == spec.path(path) }) { result.met.insert(met) }
+        if site.variant?.sends == .script, done.path == spec.path(.done) { result.met.insert(.script) }
 
         // A reset: the commitment page has nothing to commit to, and sends no signal.
         let signals = site.loggedSignals.count

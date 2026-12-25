@@ -5,7 +5,8 @@ import Foundation
 /// a person would: a link followed, a choice's label clicked, a box typed into, a form's button
 /// pressed, which posts the form's controls in document order, encoded as Chrome encodes them,
 /// and refuses while a required control is empty. It reads only the kit's markup, which keeps
-/// one element to a tag and quotes every attribute.
+/// one element to a tag and quotes every attribute. It runs no script: what a page's own would ask or send by
+/// itself as a box is filled in (`KitLive`) it reads from the same attributes, and sends before the next step.
 public final class KitBrowser {
     public struct Page: Sendable {
         public var path: String
@@ -173,6 +174,9 @@ public final class KitBrowser {
     private var values: [String: String] = [:]
     /// The files chosen for the page's file controls, by name (C5): a name, a type and text.
     private var files: [String: (name: String, type: String, text: String)] = [:]
+    /// What the page asks or sends by itself, still to go; and the box somebody is in, whose check goes as they leave it.
+    private var waiting: [(method: String, path: String, body: String?)] = []
+    private var isIn: (box: Element, holds: String)?
 
     public init(transport: @escaping Transport) {
         self.transport = transport
@@ -181,7 +185,8 @@ public final class KitBrowser {
     /// The page at `path`, as the address bar loads it.
     @discardableResult
     public func open(_ path: String) async throws -> Page {
-        try await load("GET", path, body: nil)
+        try await settle()
+        return try await load("GET", path, body: nil)
     }
 
     /// A click on `id`: a link followed, a choice's label checked, a form's button pressed.
@@ -201,6 +206,9 @@ public final class KitBrowser {
             values[name] = input.attributes["value"] ?? "on"
             return page
         case "button":
+            try await settle()
+            if element.attributes["disabled"] != nil, !isOpen(element) { throw Failure(description: "\(id) on \(page.path) is closed until its boxes are filled") }
+            if let path = element.attributes["data-sends"] { return try await send(element, to: path) }
             return try await submit(element)
         case "input" where element.attributes["type"] == "submit":
             return try await submit(element)
@@ -216,6 +224,70 @@ public final class KitBrowser {
             throw Failure(description: "\(page.path) has no box \(id)")
         }
         values[name] = text
+        changed(element, to: text)
+    }
+
+    // MARK: What a page does by itself
+
+    /// The part of the page around `element` that its own script reads the boxes of, and what's inside it.
+    private func part(around element: Element) -> (open: Element, inner: Range<String.Index>)? {
+        guard let page else { return nil }
+        return page.all.lazy.filter { ["form", "section"].contains($0.tag) }.compactMap { opening in
+            page.html.range(of: "</\(opening.tag)>", range: opening.range.upperBound..<page.html.endIndex).map { (opening, opening.range.upperBound..<$0.lowerBound) }
+        }.first { $0.1.contains(element.range.lowerBound) }
+    }
+
+    /// `box` now holds `text`: what its finder asks, what the page saves of all its boxes, and the check of the box left.
+    private func changed(_ box: Element, to text: String) {
+        if isIn?.box.range != box.range { leave() }
+        isIn = (box, text)
+        if let path = box.attributes["data-finds"], text.trimmingCharacters(in: .whitespaces).count >= KitLive.least {
+            waiting.append(("GET", "\(path)?near=\(Self.formEncoded(text))", nil))
+        }
+        if let part = part(around: box), let path = part.open.attributes["data-saves"], let pairs = try? filled(part.inner, checksRequired: false).pairs {
+            waiting.append(("POST", path, Self.encoded(pairs)))
+        }
+    }
+
+    /// Leaves the box somebody is in: the page asks the site about what it holds.
+    private func leave() {
+        defer { isIn = nil }
+        guard let isIn, let path = isIn.box.attributes["data-checks"], let name = isIn.box.attributes["name"], !isIn.holds.isEmpty else { return }
+        waiting.append(("GET", "\(path)?box=\(Self.formEncoded(name))&holds=\(Self.formEncoded(isIn.holds))", nil))
+    }
+
+    /// Sends what the page would have sent by itself by now. None of it leaves the page.
+    private func settle() async throws {
+        leave()
+        while !waiting.isEmpty {
+            let (method, path, body) = waiting.removeFirst()
+            let answer = try await request(method, path, body: body)
+            guard (200..<300).contains(answer.status) else { throw Failure(description: "the page's own \(method) \(path.prefix { $0 != "?" }) got \(answer.status)") }
+        }
+    }
+
+    /// Whether a button the page keeps closed until its boxes are filled is open by now.
+    private func isOpen(_ button: Element) -> Bool {
+        let part = button.attributes["data-boxes"].flatMap { page?.element($0) }.flatMap { box in page.flatMap { page in
+            page.html.range(of: "</\(box.tag)>", range: box.range.upperBound..<page.html.endIndex).map { (open: box, inner: box.range.upperBound..<$0.lowerBound) }
+        } } ?? part(around: button)
+        guard let part, part.open.attributes["data-waits"] != nil else { return false }
+        return (try? filled(part.inner, checksRequired: true)) != nil
+    }
+
+    /// A press on a button whose script sends its boxes itself, and goes on to where the site says.
+    private func send(_ button: Element, to path: String) async throws -> Page {
+        struct Went: Decodable { var next: String }
+        guard let page, let box = button.attributes["data-boxes"].flatMap(page.element), let close = page.html.range(of: "</\(box.tag)>", range: box.range.upperBound..<page.html.endIndex) else {
+            throw Failure(description: "\(button.attributes["id"] ?? "the button") sends no boxes the page has")
+        }
+        let answer = try await request("POST", path, body: Self.encoded(try filled(box.range.upperBound..<close.lowerBound, checksRequired: true).pairs))
+        guard answer.status == 200 else { throw Failure(description: "the page's own POST \(path) got \(answer.status)") }
+        return try await load("GET", try JSONDecoder().decode(Went.self, from: Data(answer.body.utf8)).next, body: nil)
+    }
+
+    private static func encoded(_ pairs: [(String, String)]) -> String {
+        pairs.map { "\(formEncoded($0.0))=\(formEncoded($0.1))" }.joined(separator: "&")
     }
 
     // MARK: Forms
@@ -225,38 +297,7 @@ public final class KitBrowser {
         guard let page else { throw Failure(description: "no page is open") }
         let form = Self.forms(page.all, in: page.html).first { button.range.lowerBound >= $0.inner.lowerBound && button.range.upperBound <= $0.inner.upperBound }
         guard let form else { throw Failure(description: "\(button.attributes["id"] ?? "the button") on \(page.path) is in no form") }
-        var pairs: [(String, String)] = []
-        var fileParts: [(String, (name: String, type: String, text: String)?)] = []
-        var radiosSeen: Set<String> = []
-        let controls = Self.controls(page.all, inside: form.inner)
-        for control in controls {
-            guard let name = control.attributes["name"], control.attributes["disabled"] == nil else { continue }
-            let type = control.attributes["type"] ?? (control.tag == "input" ? "text" : control.tag)
-            switch type {
-            case "radio":
-                guard !radiosSeen.contains(name) else { continue }
-                radiosSeen.insert(name)
-                let checked = controls.first { $0.attributes["name"] == name && $0.attributes["checked"] != nil }?.attributes["value"]
-                if let chosen = values[name] ?? checked {
-                    pairs.append((name, chosen))
-                } else if control.attributes["required"] != nil {
-                    throw Failure(description: "the form on \(page.path) needs \(name) chosen")
-                }
-            case "checkbox":
-                // As the page ticked it: nothing here unticks one.
-                if control.attributes["checked"] != nil { pairs.append((name, control.attributes["value"] ?? "on")) }
-            case "hidden":
-                pairs.append((name, control.attributes["value"] ?? ""))
-            case "file":
-                // No file chosen: an empty part, as Chrome sends one.
-                if files[name] == nil && control.attributes["required"] != nil { throw Failure(description: "the form on \(page.path) needs a file for \(name)") }
-                fileParts.append((name, files[name]))
-            default:
-                let value = values[name] ?? control.attributes["value"] ?? ""
-                if value.isEmpty && control.attributes["required"] != nil { throw Failure(description: "the form on \(page.path) needs \(name)") }
-                pairs.append((name, value))
-            }
-        }
+        let (pairs, fileParts) = try filled(form.inner, checksRequired: true)
         let action = form.open.attributes["action"] ?? page.path
         let method = (form.open.attributes["method"] ?? "get").uppercased()
         if method == "POST", form.open.attributes["enctype"] == "multipart/form-data" {
@@ -270,14 +311,55 @@ public final class KitBrowser {
             body += "--\(boundary)--\r\n"
             return try await load("POST", action, body: body, contentType: "multipart/form-data; boundary=\(boundary)")
         }
-        let body = pairs.map { "\(Self.formEncoded($0.0))=\(Self.formEncoded($0.1))" }.joined(separator: "&")
+        let body = Self.encoded(pairs)
         if method == "GET" { return try await load("GET", action + (body.isEmpty ? "" : "?" + body), body: nil) }
         return try await load("POST", action, body: body)
     }
 
+    /// What the controls inside `inner` hold, as a form posts them, in document order.
+    private func filled(_ inner: Range<String.Index>, checksRequired: Bool) throws -> (pairs: [(String, String)], files: [(String, (name: String, type: String, text: String)?)]) {
+        guard let page else { throw Failure(description: "no page is open") }
+        var pairs: [(String, String)] = []
+        var fileParts: [(String, (name: String, type: String, text: String)?)] = []
+        var radiosSeen: Set<String> = []
+        let controls = Self.controls(page.all, inside: inner)
+        for control in controls {
+            guard let name = control.attributes["name"], control.attributes["disabled"] == nil else { continue }
+            let type = control.attributes["type"] ?? (control.tag == "input" ? "text" : control.tag)
+            switch type {
+            case "radio":
+                guard !radiosSeen.contains(name) else { continue }
+                radiosSeen.insert(name)
+                let checked = controls.first { $0.attributes["name"] == name && $0.attributes["checked"] != nil }?.attributes["value"]
+                if let chosen = values[name] ?? checked {
+                    pairs.append((name, chosen))
+                } else if checksRequired, control.attributes["required"] != nil {
+                    throw Failure(description: "the form on \(page.path) needs \(name) chosen")
+                }
+            case "checkbox":
+                // As the page ticked it: nothing here unticks one.
+                if control.attributes["checked"] != nil { pairs.append((name, control.attributes["value"] ?? "on")) }
+            case "hidden":
+                pairs.append((name, control.attributes["value"] ?? ""))
+            case "file":
+                // No file chosen: an empty part, as Chrome sends one.
+                if checksRequired, files[name] == nil, control.attributes["required"] != nil { throw Failure(description: "the form on \(page.path) needs a file for \(name)") }
+                fileParts.append((name, files[name]))
+            default:
+                let value = values[name] ?? control.attributes["value"] ?? ""
+                if checksRequired, value.isEmpty, control.attributes["required"] != nil { throw Failure(description: "the form on \(page.path) needs \(name)") }
+                pairs.append((name, value))
+            }
+        }
+        return (pairs, fileParts)
+    }
+
     /// Fills the commitment form's boxes, by name, for a commit.
     public func fill(_ fields: [String: String]) {
-        for (name, value) in fields { values[name] = value }
+        for (name, value) in fields.sorted(by: { $0.key < $1.key }) {
+            values[name] = value
+            if let box = page?.all.first(where: { $0.attributes["name"] == name && ["input", "textarea"].contains($0.tag) }) { changed(box, to: value) }
+        }
     }
 
     /// Chooses a file of text for the file control named `name` (C5).
@@ -287,16 +369,22 @@ public final class KitBrowser {
 
     // MARK: Requests
 
+    /// One request, with the session's cookie, and what it got.
+    private func request(_ method: String, _ path: String, body: String?, contentType: String = "application/x-www-form-urlencoded") async throws -> Answer {
+        var headers: [String: String] = [:]
+        if let cookie { headers["Cookie"] = cookie }
+        if body != nil { headers["Content-Type"] = contentType }
+        let answer = try await transport(method, path, headers, body)
+        if let set = answer.headers["Set-Cookie"], let pair = set.split(separator: ";").first { cookie = String(pair) }
+        exchanges.append(Exchange(method: method, path: path, body: body, status: answer.status))
+        bodies.append(answer.body)
+        return answer
+    }
+
     private func load(_ method: String, _ path: String, body: String?, contentType: String = "application/x-www-form-urlencoded") async throws -> Page {
         var method = method, path = path, body = body
         for _ in 0..<5 {
-            var headers: [String: String] = [:]
-            if let cookie { headers["Cookie"] = cookie }
-            if body != nil { headers["Content-Type"] = contentType }
-            let answer = try await transport(method, path, headers, body)
-            if let set = answer.headers["Set-Cookie"], let pair = set.split(separator: ";").first { cookie = String(pair) }
-            exchanges.append(Exchange(method: method, path: path, body: body, status: answer.status))
-            bodies.append(answer.body)
+            let answer = try await request(method, path, body: body, contentType: contentType)
             if [301, 302, 303].contains(answer.status), let location = answer.headers["Location"] {
                 (method, path, body) = ("GET", location, nil)
                 continue
@@ -305,6 +393,8 @@ public final class KitBrowser {
             page = shown
             values = [:]
             files = [:]
+            waiting = []
+            isIn = nil
             return shown
         }
         throw Failure(description: "too many redirects from \(path)")

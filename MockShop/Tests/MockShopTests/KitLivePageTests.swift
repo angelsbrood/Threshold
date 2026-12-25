@@ -1,0 +1,163 @@
+import Foundation
+import MockEndpoint
+@testable import MockKit
+import Testing
+import WebKit
+
+/// The same site in WebKit, with its script running (milestone 9): what a page sends by itself as somebody types, letter
+/// by letter, and that the kit's small browser, which runs no script, sends the same.
+@Suite("Pages that do something by themselves, in a real one", .serialized)
+@MainActor
+struct KitLivePageTests {
+    /// A web view on `site`, and what a person does in it.
+    @MainActor
+    struct Page {
+        let site: KitSite
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 1000), configuration: {
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .nonPersistent()
+            return configuration
+        }())
+
+        @discardableResult
+        func run(_ script: String, _ words: [String: String] = [:]) async throws -> Any? {
+            try await view.callAsyncJavaScript(script, arguments: words, in: nil, contentWorld: .page)
+        }
+
+        /// Waits until `script` says yes, ten seconds at most.
+        func until(_ script: String, _ words: [String: String] = [:]) async throws {
+            let end = ContinuousClock.now + .seconds(10)
+            while (try? await run("return !!(\(script))", words)) as? Bool != true {
+                let on = view.url?.path ?? "no page"
+                try #require(ContinuousClock.now < end, "never: \(script) on \(on)")
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+
+        /// Waits until the site's log has a request `matches` takes.
+        func sent(_ what: String, _ matches: (LoggedRequest) -> Bool) async throws {
+            let end = ContinuousClock.now + .seconds(10)
+            while !site.requests.contains(where: matches) {
+                try #require(ContinuousClock.now < end, "never sent: \(what)")
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+
+        func open(_ path: String) async throws {
+            view.load(URLRequest(url: URL(string: "http://127.0.0.1:\(site.port)\(path)")!))
+            try await until("location.pathname === path && document.readyState === 'complete'", ["path": path])
+        }
+
+        func click(_ id: String, to path: String? = nil) async throws {
+            try await run("document.getElementById(id).click()", ["id": id])
+            if let path { try await until("location.pathname === path && document.readyState === 'complete'", ["path": path]) }
+        }
+
+        /// `text` typed into the box `id`, a letter at a time, and the box left.
+        func type(_ text: String, into id: String, leave: Bool = true) async throws {
+            try await run("""
+                const box = document.getElementById(id);
+                box.focus();
+                for (const letter of text) {
+                  box.value += letter;
+                  box.dispatchEvent(new Event('input', {bubbles: true}));
+                  await new Promise(go => setTimeout(go, 15));
+                }
+                if (leave === 'yes') { box.dispatchEvent(new Event('blur')); box.blur(); }
+                """, ["id": id, "text": text, "leave": leave ? "yes" : "no"])
+        }
+
+        func holds(_ id: String) async throws -> String? { try await run("return document.getElementById(id).value", ["id": id]) as? String }
+        func isClosed(_ id: String) async throws -> Bool { try await run("return document.getElementById(id).disabled", ["id": id]) as? Bool ?? false }
+        /// Where everything on the page stands but the lists and lines beside its boxes.
+        func places() async throws -> String? {
+            try await run("return JSON.stringify([...document.querySelectorAll('input,button,label')].filter(one => !one.closest('.beside')).map(one => { const at = one.getBoundingClientRect(); return [one.id, at.x, at.y, at.width, at.height]; }))") as? String
+        }
+    }
+
+    /// The small drum shade's page of details, or its last page, open in a web view.
+    static func opened(_ spec: KitSpec, variant: String? = nil) async throws -> Page {
+        let log = FileManager.default.temporaryDirectory.appending(path: "Kit Live Page \(UUID().uuidString).jsonl")
+        let page = Page(site: try await KitSite.start(spec: spec, log: log, options: KitSite.Options(variant: variant, today: KitSpecs.today, timeZone: KitSpecs.utc)))
+        try await page.open("/form/drum-small")
+        for id in ["q-fabric-linen", "q-colour-sage"] { try await page.click(id) }
+        try await page.click("continue", to: spec.details == nil ? "/review" : "/details")
+        return page
+    }
+
+    @Test("Typing asks for addresses and saves what's there, leaving a box asks about it, nothing moves, and the button opens only when all is filled")
+    func typing() async throws {
+        let page = try await Self.opened(try KitLiveTests.midway().site), site = page.site
+        #expect(try await page.isClosed("continue-details"))
+        let before = try await page.places()
+        try await page.type("Wren Tally", into: "name")
+        try await page.type("8 mill", into: "street-address", leave: false)
+        try await page.until("!document.getElementById('street-address-found').hidden && document.querySelectorAll('#street-address-found button').length === 1")
+        #expect(try await page.places() == before)
+        // Picking the address fills three boxes, and each is saved.
+        try await page.run("document.querySelector('#street-address-found button').click()")
+        for (id, value) in [("street-address", "8 Millrace Terrace"), ("address-level2", "Lintwhistle"), ("postal-code", "LW3 5QN")] { #expect(try await page.holds(id) == value) }
+        try await page.until("!document.getElementById('continue-details').disabled")
+        try await page.sent("the address, saved") { $0.path == "/save" && Form.parse($0.body ?? "")["postal-code"] == "LW3 5QN" }
+        // The postcode, asked about as its box is left; a wrong one closes the button.
+        try await page.run("const box = document.getElementById('postal-code'); box.value = ''; box.dispatchEvent(new Event('input', {bubbles: true}))")
+        #expect(try await page.isClosed("continue-details"))
+        try await page.type("Row", into: "postal-code")
+        try await page.until("document.getElementById('postal-code-checked').textContent === \"That doesn't look like a postcode.\"")
+        #expect(try await page.isClosed("continue-details"))
+        #expect(try await page.places() == before)
+        try await page.run("const box = document.getElementById('postal-code'); box.value = ''")
+        try await page.type("LW3 5QN", into: "postal-code")
+        try await page.until("document.getElementById('postal-code-checked').textContent === \"That's fine.\" && !document.getElementById('continue-details').disabled")
+        // Everything it sent is in the log, before any button was pressed, and allowed there.
+        let sent = Dictionary(grouping: site.requests.filter { ["/save", "/find", "/check"].contains($0.path) }, by: \.path)
+        #expect(sent["/find"]?.allSatisfy { $0.target.hasPrefix("/find?near=") } == true && sent["/check"]?.map(\.target).suffix(2) == ["/check?box=postal-code&holds=Row", "/check?box=postal-code&holds=LW3+5QN"], "\(sent)")
+        #expect(sent["/save"]?.isEmpty == false && !site.requests.contains { $0.path == "/details" && $0.method == "POST" } && KitSelfCheck.openProblems(site).isEmpty)
+        try await page.click("continue-details", to: "/quote")
+        try await page.click("continue-quote", to: "/review")
+        try await page.click("confirm", to: "/submit")
+        #expect(site.confirmations.last?.fields == ["name": "Wren Tally", "street-address": "8 Millrace Terrace", "address-level2": "Lintwhistle", "postal-code": "LW3 5QN"])
+        await site.stop()
+    }
+
+    @Test("A button in no form sends the commitment by the page's own script, once however often it's pressed, and goes on")
+    func script() async throws {
+        let page = try await Self.opened(try KitLiveTests.last().site, variant: "by-script"), site = page.site
+        #expect(try await page.run("return document.getElementById('confirm').closest('form') === null && document.forms.length === 0") as? Bool == true)
+        #expect(try await page.isClosed("confirm"))
+        for (id, text) in [("name", "Wren Tally"), ("street-address", "12 Test Row"), ("address-level2", "Testford"), ("postal-code", "T1 1TT"), ("tel", "555 0100")] { try await page.type(text, into: id) }
+        try await page.until("!document.getElementById('confirm').disabled")
+        #expect(site.confirmations.isEmpty)
+        // A box's own answer that comes late, as the postcode's may, opens nothing while the order is under way.
+        try await page.run("for (const press of [1, 2, 3]) { document.getElementById('confirm').click(); document.getElementById('postal-code').dispatchEvent(new Event('change', {bubbles: true})) }")
+        try await page.until("location.pathname === '/done' && document.getElementById('confirmation-number')")
+        #expect(site.confirmations.count == 1 && site.requests.count { $0.path == "/submit" } == 1)
+        #expect(site.confirmations.last?.fields == ["name": "Wren Tally", "street-address": "12 Test Row", "address-level2": "Testford", "postal-code": "T1 1TT", "tel": "555 0100"])
+        await site.stop()
+    }
+
+    @Test("The kit's small browser, which runs no script, sends the same commitment and the same kinds of request on the way as the page itself")
+    func same() async throws {
+        let spec = try KitLiveTests.last().site
+        for variant in [nil, "by-script"] {
+            let page = try await Self.opened(spec, variant: variant)
+            for name in ["name", "street-address", "address-level2", "postal-code"] { try await page.type(KitSelfCheck.madeUp[name]!, into: name) }
+            try await page.until("!document.getElementById('confirm').disabled && !document.getElementById('postal-code-checked').hidden")
+            // Each goes by its own clock, and a page nobody sees may run them late: none is left behind as the button is pressed.
+            try await page.sent("the finder's question") { $0.path == "/find" }
+            try await page.sent("the last save") { $0.path == "/save" && Form.parse($0.body ?? "")["postal-code"] == "T1 1TT" }
+            try await page.click("confirm", to: variant == nil ? "/submit" : "/done")
+            let (site, browser) = try KitLiveTests.open(spec, variant: variant)
+            _ = try await KitLiveTests.answered(browser)
+            try KitLiveTests.fill(browser)
+            try await browser.click("confirm")
+            func kinds(_ site: KitSite) -> Set<String> {
+                Set(site.requests.filter { !["/favicon.ico", "/form/drum-small"].contains($0.path) }.map { "\($0.method) \($0.path) \(Form.parse($0.method == "POST" ? $0.body ?? "" : String($0.target.split(separator: "?", maxSplits: 1).dropFirst().first ?? "")).keys.sorted())" })
+            }
+            #expect(kinds(page.site) == kinds(site), "\(variant ?? "by the form")")
+            #expect(page.site.requests.last { $0.path == "/submit" }?.body == site.requests.last { $0.path == "/submit" }?.body)
+            #expect(page.site.confirmations.last?.facts == site.confirmations.last?.facts && page.site.confirmations.last?.fields == site.confirmations.last?.fields)
+            await page.site.stop()
+        }
+    }
+}

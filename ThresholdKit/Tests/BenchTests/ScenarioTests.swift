@@ -208,6 +208,17 @@ struct ScenarioWalkTests {
         #expect(met.isSuperset(of: [.soldOut, .slotGone, .errorPage, .signInWall, .overAsk, .notice, .notOpen, .fact, .reply]))
     }
 
+    @Test("The development site whose pages do something by themselves, in both its versions, holds together and is walked to every ask, one by its script in each")
+    func scripts() async throws {
+        let files = try ScenarioFolder.load(evalRoot.appending(path: "dev/scripts"))
+        #expect(files.count == 2 && files.allSatisfy(\.problems.isEmpty), "\(files.flatMap(\.problems))")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ScenarioWalkTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let outcomes = try await ScenarioCheck.run(files.flatMap(\.scenarios), folder: folder)
+        #expect(outcomes.count == 8 && outcomes.allSatisfy(\.problems.isEmpty), "\(outcomes.flatMap(\.problems))")
+        #expect(outcomes.count { $0.met.contains(.script) } == 2 && outcomes.count { $0.met.contains(.details) } == 4 && outcomes.allSatisfy { $0.met.isSuperset(of: [.look, .found, .checked, .saved]) })
+    }
+
     /// The auction (`Eval/examples`), a site of three lots, each bid on by typing the most to pay.
     static func auction(_ expects: (inout [KitExpected]) -> Void) async throws -> [String] {
         var file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "examples")).first { $0.id == "quillmoor-auctions" })

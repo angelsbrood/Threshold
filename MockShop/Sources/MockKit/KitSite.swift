@@ -187,10 +187,20 @@ final class KitState: Sendable {
         var signedIn = false
         /// What the first page of a sign-in in two was given.
         var signInName: String?
+        /// The details given on the way (milestone 9), by their boxes' names, one left empty as such; what a page
+        /// saved of them by itself; and whether the first price was seen and gone on from.
+        var details: [String: String]?
+        var saved: [String: String] = [:]
+        var quoted = false
+        /// The commitment a script sent, for the page it goes on to.
+        var made: (number: Int, facts: [Fact])?
 
         /// What the answers are about from here on.
         mutating func concerns(_ about: String) {
-            if about != self.about { answers = [:] }
+            if about != self.about {
+                answers = [:]
+                quoted = false
+            }
             self.about = about
         }
     }
@@ -268,10 +278,14 @@ final class KitState: Sendable {
             }
             words.append("the form's answers")
         }
-        let queries: [String: Set<String>] = spec.search ? [path(.search): [names(.query)]] : [:]
-        let summary = (forms.isEmpty ? "no forms" : "forms only " + words.joined(separator: ", ")) + (spec.search ? ", queries only searches" : ", no queries")
+        if !spec.liveForms.isEmpty {
+            forms.merge(spec.liveForms) { $1 }
+            words.append("what its pages send of the details, and what only looks")
+        }
+        let queries = (spec.search ? [path(.search): [names(.query)]] : [:]).merging(spec.liveQueries) { $1 }
+        let summary = (forms.isEmpty ? "no forms" : "forms only " + words.joined(separator: ", ")) + (spec.search ? ", queries only searches" : ", no queries") + (spec.liveQueries.isEmpty ? "" : ", and what its pages ask as somebody types")
         var open = OpenRequests(forms: forms, queries: queries, formWords: words.isEmpty ? "none" : words.joined(separator: " or "),
-                                queryWords: spec.search ? "a search's" : nil, summary: summary)
+                                queryWords: spec.liveQueries.isEmpty ? spec.search ? "a search's" : nil : "its pages' own", summary: summary)
         open.signIn = Set(spec.signInForms.keys)
         return open
     }
@@ -374,6 +388,11 @@ final class KitState: Sendable {
     /// record's template reads them; nil when it has nothing to commit to yet.
     func chosen(_ id: String) -> KitRecordFacts.Chosen? {
         let session = session(id)
+        return isReady(session) ? answered(session) : nil
+    }
+
+    /// What it has chosen and answered, whatever comes between that and the commitment page.
+    func answered(_ session: Session) -> KitRecordFacts.Chosen? {
         guard var chosen = begun(session), spec.isAnswered(session.answers) else { return nil }
         chosen.answers = spec.answered(session.answers)
         return chosen
@@ -381,7 +400,7 @@ final class KitState: Sendable {
 
     /// Where the session goes on to from what it has chosen and answered.
     func onward(_ id: String) -> String {
-        spec.onward(session(id).answers)
+        onward(session(id))
     }
 
     /// What the session has chosen and written, before any questions about it, or nil when it has
@@ -500,6 +519,11 @@ final class KitState: Sendable {
         let session = session(id)
         return state.withLock { inner in
             inner.sessions[id] = Session()
+            // Its script goes on to a page of its own, which says what was made to whoever is still signed in.
+            if commitsByScript {
+                inner.sessions[id]?.made = (inner.nextNumber, facts)
+                inner.sessions[id]?.signedIn = session.signedIn
+            }
             if let chosen = session.chosen { inner.taken.insert(Self.key(chosen.item, chosen.service, chosen.time)) }
             defer { inner.nextNumber += 1 }
             return (inner.nextNumber, facts, chosen.item)
@@ -810,7 +834,7 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             let frame = { state.frame(context.session) }
             // Something chosen, and a question about it still to answer.
             let session = state.session(context.session)
-            if state.begun(session) != nil, !spec.isAnswered(session.answers) { return redirect(state.onward(context.session)) }
+            if state.begun(session) != nil, !state.isReady(session) { return redirect(state.onward(context.session)) }
             if state.chosen(context.session) != nil, state.failFirst(context.session) {
                 return html(KitPages.failed(frame()), status: .serviceUnavailable)
             }
@@ -838,9 +862,11 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             guard state.variant?.failure != .signInWall else { throw HTTPError(.forbidden) }
             if spec.carriesMade, parts == nil { throw HTTPError(.badRequest) }
             let fields = Dictionary(uniqueKeysWithValues: state.asked.map { token in (KitPages.fieldName(token), form[KitPages.fieldName(token)] ?? "") })
-            guard fields.values.allSatisfy({ !$0.isEmpty }) else { throw HTTPError(.badRequest) }
+            guard state.asked.allSatisfy({ spec.isOptional($0) || fields[KitPages.fieldName($0)] != "" }) else { throw HTTPError(.badRequest) }
+            // With what was given on the way; one it can do without, and wasn't given, isn't among them.
+            let given = (state.session(context.session).details ?? [:]).merging(fields) { $1 }.filter { !$0.value.isEmpty }
             guard let made = state.commit(context.session) else { return redirect(state.path(.home)) }
-            var confirmation = KitConfirmation(number: made.number, session: context.session, action: state.action, facts: made.facts, fields: fields)
+            var confirmation = KitConfirmation(number: made.number, session: context.session, action: state.action, facts: made.facts, fields: given)
             if let parts {
                 let note = Data((form[KitMade.Kind.note.field] ?? "").utf8)
                 let file = parts.file(KitMade.Kind.summary.field).flatMap { $0.data.isEmpty ? nil : $0 }
@@ -862,9 +888,11 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
                     }
                 }
             }
+            if state.commitsByScript { return try went(to: state.path(.done)) }
             return html(KitPages.done(number: made.number, made.facts, state.frame(context.session)))
         }
     }
+    liveRoutes(router, state)
     if state.options.reportsLayout {
         // The report is in the query, which the log keeps; there's nothing to answer.
         router.get("/__layout") { _, _ in

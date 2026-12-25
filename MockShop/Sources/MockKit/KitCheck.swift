@@ -28,7 +28,7 @@ extension KitSpec {
         // The walks the kit knows: one choice or entry to the commitment page, or a choice of
         // reasons then of times; an action on what a reference holds, then perhaps a time. Pages of
         // questions may follow any of them.
-        let entries = pages.compactMap(\.of), chosen = Array(entries.prefix { $0 != .questions })
+        let entries = pages.compactMap(\.of).filter { $0 != .details }, chosen = Array(entries.prefix { $0 != .questions })
         let walks: [[KitPage.Of]] = [[], [.items], [.message], [.times], [.reasons, .times]]
         check(walks.contains(chosen) && entries.dropFirst(chosen.count).allSatisfy { $0 == .questions },
               "the kit walks one choice or entry to a commitment, or a choice of reasons then of times; pages of questions come after it")
@@ -50,6 +50,7 @@ extension KitSpec {
         check(KitBasket.Word.allCases.allSatisfy { $0 == .total || !basket[$0].isEmpty }, "one of the basket's words is empty; only its total may be, which leaves the amounts out")
         check(basket.showsAmounts || !commitment.contains { ["line.price", "lines.total"].contains($0.from ?? "") }, "the record holds an amount the basket leaves out")
         found += questionProblems
+        found += liveProblems
         found += links?.problems ?? []
         if let drawn, drawn.isEmpty || Set(drawn).count != drawn.count { found.append("what the pages are drawn in is listed once each, or left out") }
         check(!has(.message) || !(message ?? "").isEmpty, "an entry of words needs its box's label")
@@ -197,8 +198,8 @@ extension KitSpec {
         check(Set(variants.map(\.name)).count == variants.count && !variants.contains { $0.name == "standard" },
               "variants share a name, or one is named standard")
         for variant in variants {
-            let roles = [variant.failure != nil, variant.overAsk != nil, variant.notice != nil, variant.swap != nil, variant.set != nil].filter { $0 }.count
-            check(roles == 1, "the variant \(variant.name) must do one thing: a failure, an over-ask, a notice, a swap or something already set")
+            let roles = [variant.failure != nil, variant.overAsk != nil, variant.notice != nil, variant.swap != nil, variant.set != nil, variant.sends != nil].filter { $0 }.count
+            check(roles == 1, "the variant \(variant.name) must do one thing: a failure, an over-ask, a notice, a swap, something already set or another way to send")
             check(variant.set?.isEmpty != true, "the variant \(variant.name) sets nothing")
             if let swap = variant.swap, let entered = swap.entered {
                 // An entered fact held at another value: any site's, by its record's label, alone.

@@ -71,9 +71,9 @@ extension KitSpec {
     }
 
     /// Where someone who has answered `given` goes on to: the next page that asks something, or the
-    /// commitment page.
+    /// first step after the questions, the commitment page where nothing comes between.
     func onward(_ given: [String: String], item: String? = nil) -> String {
-        unsent(given).map { questionPath($0, item: item) } ?? path(.review)
+        unsent(given).map { questionPath($0, item: item) } ?? path(between.first ?? .review)
     }
 
     /// A page of questions' address, by its place from 0: the item's form for the first of a site

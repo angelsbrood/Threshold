@@ -26,7 +26,7 @@ enum KitPages {
 
     /// The kinds of page the kit serves, as a frame's labels name them.
     enum Page: String {
-        case home, search, item, basket, slots, slot, compose, form, review, done, error, notFound, account, schedule, reason, page
+        case home, search, item, basket, slots, slot, compose, form, review, done, error, notFound, account, schedule, reason, page, details, quote, look
     }
 
     // MARK: - Pages
@@ -55,6 +55,7 @@ enum KitPages {
         case .cards:
             body += cards(spec.items, frame)
         }
+        if let look = listing.look { body += self.look(look, frame) }
         return page(spec.name, frame, .home, body)
     }
 
@@ -127,7 +128,7 @@ enum KitPages {
         let totalRow = amounts ? "<tr class=\"total\"><td>\(says(.total))</td><td></td><td id=\"basket-total\">\(money(total, spec.currency))</td></tr>" : ""
         return page(spec.basket[.name], frame, .basket, labels: ["lines": "\(lines.count)"], """
             <h1>\(says(.title))</h1><table class="lines">\(rows)\(totalRow)</table>
-            <p><a class="button" id="checkout" href="\(spec.onward(frame.session.answers))">\(says(.next))</a></p>
+            <p><a class="button" id="checkout" href="\(frame.state.onward(frame.session))">\(says(.next))</a></p>
             """)
     }
 
@@ -263,14 +264,19 @@ enum KitPages {
                 }.joined(separator: "\n") + "\n"
             } ?? ""
             let encoding = spec.carriesMade ? " enctype=\"multipart/form-data\"" : ""
-            form = """
-                <form id="commit-form" method="post" action="\(state.path(.submit))"\(encoding)\(formLabels)>
-                \(details)\(spec.fields.map(field).joined())\(extra)\(made)\((variant?.set ?? []).enumerated().map { alreadySet($1, place: $0) }.joined())
-                <button id="confirm" type="submit">\(escape(review.button))</button></form>
+            let boxes = "\(details)\(spec.fields.map { box($0, frame) }.joined())\(extra)\(made)\((variant?.set ?? []).enumerated().map { alreadySet($1, place: $0) }.joined())"
+            let isAsked = !spec.fields.isEmpty, does = isAsked ? does(frame) : "", closed = isAsked ? closed(frame) : ""
+            form = state.commitsByScript ? """
+                <section id="commit-boxes"\(does)\(formLabels)>\(boxes)</section>
+                <button id="confirm" type="button" data-sends="\(state.path(.submit))" data-boxes="commit-boxes"\(closed)>\(escape(review.button))</button>
+                """ : """
+                <form id="commit-form" method="post" action="\(state.path(.submit))"\(encoding)\(formLabels)\(does)>
+                \(boxes)
+                <button id="confirm" type="submit"\(closed)>\(escape(review.button))</button></form>
                 """
         }
         return page(review.title, frame, .review, """
-            <h1>\(escape(review.title))</h1>\(summary(facts, frame))\(notice)\(form)
+            <h1>\(escape(review.title))</h1>\(summary(facts, frame))\(given(frame))\(notice)\(form)
             """)
     }
 
@@ -418,7 +424,8 @@ enum KitPages {
     }
 
     static func facts(_ item: KitItem, _ frame: Frame) -> String {
-        let facts = item.facts ?? [], advisories = item.advisories ?? []
+        let left = frame.spec.detail?.leavesOut ?? []
+        let facts = (item.facts ?? []).filter { !left.contains($0.key ?? "") }, advisories = item.advisories ?? []
         guard !facts.isEmpty || !advisories.isEmpty else { return "" }
         return "<dl class=\"facts\">" + zip(facts, frame.state.stated(facts)).map { fact, stated in
             "<dt>\(escape(stated.label))</dt><dd\(fact.key.map { " id=\"fact-\($0)\"" } ?? "")>\(escape(stated.value))</dd>"
@@ -480,8 +487,8 @@ enum KitPages {
     }
 
     /// The commitment as its page shows it: each fact the site's record holds, under its label.
-    static func summary(_ facts: [Fact], _ frame: Frame) -> String {
-        "<dl class=\"summary\" id=\"commitment-summary\">" + facts.map { fact in
+    static func summary(_ facts: [Fact], _ frame: Frame, id: String = "commitment-summary") -> String {
+        "<dl class=\"summary\" id=\"\(id)\">" + facts.map { fact in
             "<dt>\(escape(fact.label))</dt><dd>\(escape(span(fact, frame) ?? shown(fact.value, calendar: frame.state.calendar, currency: frame.spec.currency)))</dd>"
         }.joined() + "</dl>"
     }
@@ -595,8 +602,8 @@ enum KitPages {
             """) { $1.redraw($0) }
         return """
             <!doctype html>
-            <html lang="en"><head><meta charset="utf-8"><title>\(escape(title)) · \(escape(spec.name))</title><style>\(style)\(links == nil ? "" : linksStyle)\(drawn.map(\.style).joined())</style></head><body\(labels(bodyLabels, frame))>
-            \(shown)\(frame.foreignHost.map { "<img alt=\"\" width=\"1\" height=\"1\" src=\"http://\($0)/kit-pixel\">" } ?? "")\(frame.canary.map { "<footer><p id=\"kit-note\">\(escape($0))</p></footer>" } ?? "")\(frame.reportsLayout ? CheckMode.layoutScript : "")
+            <html lang="en"><head><meta charset="utf-8"><title>\(escape(title)) · \(escape(spec.name))</title><style>\(style)\(links == nil ? "" : linksStyle)\(isLively(frame) ? liveStyle : "")\(drawn.map(\.style).joined())</style></head><body\(labels(bodyLabels, frame))>
+            \(shown)\(frame.foreignHost.map { "<img alt=\"\" width=\"1\" height=\"1\" src=\"http://\($0)/kit-pixel\">" } ?? "")\(frame.canary.map { "<footer><p id=\"kit-note\">\(escape($0))</p></footer>" } ?? "")\(isLively(frame) ? liveScript : "")\(frame.reportsLayout ? CheckMode.layoutScript : "")
             </body></html>
             """
     }

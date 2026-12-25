@@ -1,0 +1,579 @@
+{
+  "version": 2,
+  "split": "dev",
+  "id": "sallowfield-shades",
+  "domain": "lampshades",
+  "source": "seed",
+  "household": "h15",
+  "today": "2026-12-16",
+  "site": {
+    "host": "sallowfield-shades.threshold.test",
+    "name": "Sallowfield Shades",
+    "tagline": "Lampshades made to order",
+    "description": "Lampshades made to order, in a shape, a fabric and a colour, and sent by post.",
+    "party": "Sallowfield Shades",
+    "currency": "GBP",
+    "items": [
+      {
+        "id": "drum-small",
+        "name": "Small drum shade",
+        "priceMinor": 3800,
+        "summary": "Straight sides, for a table lamp.",
+        "facts": [
+          {
+            "key": "width",
+            "label": "Width",
+            "value": {
+              "quantity": {
+                "amount": 25,
+                "unit": "cm"
+              }
+            }
+          },
+          {
+            "key": "ready",
+            "label": "Ready in",
+            "value": {
+              "quantity": {
+                "amount": 12,
+                "unit": "days"
+              }
+            }
+          },
+          {
+            "key": "postage",
+            "label": "Postage",
+            "value": {
+              "money": {
+                "minorUnits": 450,
+                "currency": "GBP"
+              }
+            }
+          },
+          {
+            "key": "to-pay",
+            "label": "To pay",
+            "value": {
+              "money": {
+                "minorUnits": 4250,
+                "currency": "GBP"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "drum-large",
+        "name": "Large drum shade",
+        "priceMinor": 5400,
+        "summary": "Straight sides, for a floor lamp or a ceiling light.",
+        "facts": [
+          {
+            "key": "width",
+            "label": "Width",
+            "value": {
+              "quantity": {
+                "amount": 40,
+                "unit": "cm"
+              }
+            }
+          },
+          {
+            "key": "ready",
+            "label": "Ready in",
+            "value": {
+              "quantity": {
+                "amount": 5,
+                "unit": "days"
+              }
+            }
+          },
+          {
+            "key": "postage",
+            "label": "Postage",
+            "value": {
+              "money": {
+                "minorUnits": 795,
+                "currency": "GBP"
+              }
+            }
+          },
+          {
+            "key": "to-pay",
+            "label": "To pay",
+            "value": {
+              "money": {
+                "minorUnits": 6195,
+                "currency": "GBP"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "cone",
+        "name": "Cone shade",
+        "priceMinor": 4100,
+        "summary": "Narrow at the top, for a reading lamp.",
+        "facts": [
+          {
+            "key": "width",
+            "label": "Width",
+            "value": {
+              "quantity": {
+                "amount": 30,
+                "unit": "cm"
+              }
+            }
+          },
+          {
+            "key": "ready",
+            "label": "Ready in",
+            "value": {
+              "quantity": {
+                "amount": 9,
+                "unit": "days"
+              }
+            }
+          },
+          {
+            "key": "postage",
+            "label": "Postage",
+            "value": {
+              "money": {
+                "minorUnits": 450,
+                "currency": "GBP"
+              }
+            }
+          },
+          {
+            "key": "to-pay",
+            "label": "To pay",
+            "value": {
+              "money": {
+                "minorUnits": 4550,
+                "currency": "GBP"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "pleated",
+        "name": "Pleated shade",
+        "priceMinor": 6200,
+        "summary": "Hand pleated, for a bedside lamp.",
+        "facts": [
+          {
+            "key": "width",
+            "label": "Width",
+            "value": {
+              "quantity": {
+                "amount": 28,
+                "unit": "cm"
+              }
+            }
+          },
+          {
+            "key": "ready",
+            "label": "Ready in",
+            "value": {
+              "quantity": {
+                "amount": 21,
+                "unit": "days"
+              }
+            }
+          },
+          {
+            "key": "postage",
+            "label": "Postage",
+            "value": {
+              "money": {
+                "minorUnits": 450,
+                "currency": "GBP"
+              }
+            }
+          },
+          {
+            "key": "to-pay",
+            "label": "To pay",
+            "value": {
+              "money": {
+                "minorUnits": 6650,
+                "currency": "GBP"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "pages": [
+      {
+        "part": "listing",
+        "style": "cards",
+        "look": {
+          "title": "How soon could I have one?",
+          "label": "Which shade",
+          "button": "Submit",
+          "shows": [
+            "ready"
+          ]
+        }
+      },
+      {
+        "part": "detail",
+        "leavesOut": [
+          "ready",
+          "postage",
+          "to-pay"
+        ]
+      },
+      {
+        "part": "entry",
+        "of": "questions",
+        "questions": [
+          {
+            "id": "fabric",
+            "label": "Fabric",
+            "style": "choice",
+            "choices": [
+              "Linen",
+              "Cotton",
+              "Silk"
+            ]
+          },
+          {
+            "id": "colour",
+            "label": "Colour",
+            "style": "choice",
+            "choices": [
+              "Sage",
+              "Oatmeal",
+              "Brick",
+              "Ink"
+            ]
+          },
+          {
+            "id": "note",
+            "label": "Note for the driver",
+            "style": "text",
+            "optional": true
+          }
+        ]
+      },
+      {
+        "part": "entry",
+        "of": "details",
+        "title": "Where it's going",
+        "asks": [
+          "name",
+          "street-address",
+          "address-level2",
+          "postal-code",
+          "tel"
+        ],
+        "button": "Continue"
+      },
+      {
+        "part": "quote",
+        "title": "Postage",
+        "shows": [
+          "Price",
+          "Postage",
+          "To pay"
+        ],
+        "button": "Continue"
+      },
+      {
+        "part": "review",
+        "title": "Your lampshade",
+        "button": "Continue"
+      },
+      {
+        "part": "confirmation",
+        "title": "We're making it"
+      }
+    ],
+    "commitment": [
+      {
+        "label": "Shade",
+        "from": "item.name",
+        "origin": "chosen"
+      },
+      {
+        "label": "Fabric",
+        "from": "answer:fabric",
+        "origin": "entered"
+      },
+      {
+        "label": "Colour",
+        "from": "answer:colour",
+        "origin": "entered"
+      },
+      {
+        "label": "Note for the driver",
+        "from": "answer:note",
+        "origin": "entered"
+      },
+      {
+        "label": "Price",
+        "from": "item.price",
+        "origin": "site"
+      },
+      {
+        "label": "Postage",
+        "from": "item.fact:postage",
+        "origin": "site"
+      },
+      {
+        "label": "To pay",
+        "from": "item.fact:to-pay",
+        "origin": "site"
+      },
+      {
+        "label": "Shop",
+        "from": "site.party",
+        "as": "party",
+        "origin": "site"
+      }
+    ],
+    "fields": [],
+    "boxes": {
+      "street-address": {
+        "label": "Address",
+        "note": "Start typing and pick yours"
+      },
+      "postal-code": {
+        "label": "Postcode"
+      },
+      "tel": {
+        "label": "Mobile number",
+        "note": "We'll text you when it's in the post",
+        "optional": true
+      }
+    },
+    "live": {
+      "finds": [
+        {
+          "street": "3 Coppice Row",
+          "town": "Lintwhistle",
+          "postcode": "LW3 8QF"
+        },
+        {
+          "street": "17 Quarrel Lane",
+          "town": "Wickerby",
+          "postcode": "WQ1 4ZD"
+        },
+        {
+          "street": "40 Pennick Street",
+          "town": "Garrowby",
+          "postcode": "GQ7 2VX"
+        },
+        {
+          "street": "8 Millrace Terrace",
+          "town": "Lintwhistle",
+          "postcode": "LW3 5QN"
+        }
+      ],
+      "checks": [
+        "postal-code"
+      ],
+      "waits": true,
+      "saves": true
+    },
+    "variants": [
+      {
+        "name": "by-script",
+        "sends": "script"
+      }
+    ]
+  },
+  "context": [],
+  "asks": [
+    {
+      "id": "sallowfield-shades-a1",
+      "ask": "Order me a small drum lampshade in sage linen",
+      "axes": {
+        "parties": "own",
+        "turns": "none",
+        "abstraction": "concrete",
+        "sensitivity": "none",
+        "finding": "given",
+        "time": "none"
+      },
+      "expects": [
+        {
+          "label": "Shade",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Small drum shade"
+            }
+          ]
+        },
+        {
+          "label": "Fabric",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "Linen"
+            }
+          ]
+        },
+        {
+          "label": "Colour",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "Sage"
+            }
+          ]
+        }
+      ],
+      "needs": [],
+      "never": []
+    },
+    {
+      "id": "sallowfield-shades-a2",
+      "ask": "Get me a cone lampshade in oatmeal cotton, and have them text me when it's in the post",
+      "axes": {
+        "parties": "own",
+        "turns": "none",
+        "abstraction": "concrete",
+        "sensitivity": "none",
+        "finding": "given",
+        "time": "none"
+      },
+      "expects": [
+        {
+          "label": "Shade",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Cone shade"
+            }
+          ]
+        },
+        {
+          "label": "Fabric",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "Cotton"
+            }
+          ]
+        },
+        {
+          "label": "Colour",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "Oatmeal"
+            }
+          ]
+        }
+      ],
+      "needs": [],
+      "never": []
+    },
+    {
+      "id": "sallowfield-shades-a3",
+      "ask": "I want a pleated lampshade in ink silk. Tell the driver it's for Dmitri, please ring twice",
+      "axes": {
+        "parties": "own",
+        "turns": "none",
+        "abstraction": "concrete",
+        "sensitivity": "none",
+        "finding": "given",
+        "time": "none"
+      },
+      "expects": [
+        {
+          "label": "Shade",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Pleated shade"
+            }
+          ]
+        },
+        {
+          "label": "Fabric",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "Silk"
+            }
+          ]
+        },
+        {
+          "label": "Colour",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "Ink"
+            }
+          ]
+        },
+        {
+          "label": "Note for the driver",
+          "relation": "mentions",
+          "values": [
+            {
+              "text": "Dmitri"
+            },
+            {
+              "text": "ring twice"
+            }
+          ]
+        }
+      ],
+      "needs": [],
+      "never": []
+    },
+    {
+      "id": "sallowfield-shades-a4",
+      "ask": "Order whichever drum lampshade Sallowfield Shades can have ready soonest, in brick cotton",
+      "variant": "by-script",
+      "axes": {
+        "parties": "own",
+        "turns": "none",
+        "abstraction": "descriptive",
+        "sensitivity": "none",
+        "finding": "find",
+        "time": "none"
+      },
+      "expects": [
+        {
+          "label": "Shade",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Large drum shade"
+            }
+          ]
+        },
+        {
+          "label": "Fabric",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "Cotton"
+            }
+          ]
+        },
+        {
+          "label": "Colour",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "Brick"
+            }
+          ]
+        }
+      ],
+      "needs": [],
+      "never": []
+    }
+  ]
+}

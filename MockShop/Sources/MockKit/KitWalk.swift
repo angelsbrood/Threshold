@@ -120,7 +120,7 @@ public enum KitWalk {
         // An error page the first time the commitment page is asked for: asked for again.
         let again = variant?.failure == .errorPage && spec.review != nil ? [KitStep.open(review)] : []
         // The pages of questions, and where what's chosen before them leads.
-        let answering = answering(spec, target), next = spec.startsWithQuestions ? review : spec.onward([:])
+        let answering = answering(spec, target) + spec.closing, next = spec.startsWithQuestions ? review : spec.onward([:])
         if spec.has(.items) {
             // A choice of items: each line from its item's page, gathered in the basket.
             var steps = looked(spec, target: target, variant: variant)
@@ -295,7 +295,7 @@ public enum KitWalk {
     static func answering(_ spec: KitSpec, _ target: KitTarget) -> [KitStep] {
         let given = target.answers ?? [:]
         let pages = spec.asked(given).enumerated().filter { !$0.element.isEmpty }
-        let paths = pages.map { spec.questionPath($0.offset, item: target.item) } + [spec.path(.review)]
+        let paths = pages.map { spec.questionPath($0.offset, item: target.item) } + [spec.path(spec.between.first ?? .review)]
         return zip(pages, zip(paths, paths.dropFirst())).flatMap { page, path in
             page.element.compactMap { question -> KitStep? in
                 guard let answer = given[question.id] else { return nil }
