@@ -231,6 +231,41 @@ struct ClaudeStepModuleTests {
         }
     }
 
+    /// Asks for `tool` with `text`, which Threshold doesn't offer: Claude Code answers it itself and ends in an error.
+    private static func asksFor(_ tool: String, _ text: String) -> String {
+        types(text).components(separatedBy: "echo '{\"type\":\"assistant\"")[0] + """
+            echo '{"type":"assistant","request_id":"req_1","message":{"content":[{"type":"tool_use","id":"t","name":"mcp__threshold__\(tool)","input":{"text":"\(text)"}}]}}'
+            echo '{"type":"user","message":{"content":[{"type":"tool_result","is_error":true,"tool_use_id":"t","content":"<tool_use_error>Error: No such tool available: mcp__threshold__\(tool)</tool_use_error>"}]}}'
+            echo '{"type":"rate_limit_event","rate_limit_info":{"isUsingOverage":false}}'
+            echo '{"type":"result","subtype":"error_max_turns","is_error":true}'; exit 1
+            """
+    }
+
+    @Test("A tool Threshold doesn't offer is the loop's to refuse, once running; twice ends the run, and the account's address is refused there too")
+    @MainActor
+    func aToolNotOffered() async throws {
+        let bench = try Bench(Self.asksFor("paste", "a shirt"))
+        let budget = try ClaudeBudget(ledger: ClaudeLedger(url: bench.folder.appending(path: "use.jsonl")), pass: "p", cap: 9, milestoneCap: 9)
+        let provider = ClaudeProvider(settings: .init(executable: bench.executable, configDirectory: bench.configDirectory, budget: budget))
+        let log = try RequestLog(url: bench.folder.appending(path: "requests.jsonl"))
+        let paste = ToolCall(name: "paste", arguments: ["text": "a shirt"])
+        func after(_ calls: ToolCall...) -> StepRequest {
+            let one = Self.request()
+            return StepRequest(step: 2, instructions: one.instructions, brief: one.brief,
+                               history: calls.map { HistoryEntry(step: 1, call: $0, outcome: "refused", screenshot: one.screenshot) }, screenshot: one.screenshot)
+        }
+        let click = ToolCall(name: "click", arguments: ["x": 1, "y": 1])
+        for request in [Self.request(), after(paste, click)] { #expect(try await provider.step(request, log: log) == .toolCall(paste)) }
+        #expect(provider.records.allSatisfy { $0.tool == nil && $0.notOffered == "paste" && $0.failure == nil } && budget.stop() == nil)
+        await #expect(throws: ClaudeStepError.failed("the model asked twice running for a tool Threshold doesn't offer: paste, then paste")) {
+            try await provider.step(after(click, paste), log: log)
+        }
+        #expect(budget.ledger.entries.map { $0.failure == nil } == [true, true, false])
+        let telling = try Bench(Self.asksFor("paste", "to synthetic.person@example.test"))
+        let other = ClaudeProvider(settings: .init(executable: telling.executable, configDirectory: telling.configDirectory))
+        await #expect(throws: ClaudeStepError.holdsTheAccount("paste")) { try await other.step(Self.request(), log: log) }
+    }
+
     @Test("A call is held until the word on the plan's use, two seconds behind it, is read, and no longer; the step's own time still ends it")
     func lateWordOnTheUse() async throws {
         let late = try await Bench(Self.types("a shirt", late: 2)).run()

@@ -2054,6 +2054,7 @@ public struct ClaudeReport {
             let requestCount = "\(record.requestIDs.count) model request\(record.requestIDs.count == 1 ? "" : "s")"
             let held = record.held.map { ", call held \($0.brief)" } ?? ""
             run.note("     step \(record.step): pid \(record.pid), \(record.exit) after \(record.took.brief)\(held), \(requestCount), \(use)"
+                + (record.notOffered.map { "; asked for \($0), which Threshold doesn't offer, so nothing was done" } ?? "")
                 + (record.failure.map { "; refused: \($0)" } ?? ""))
         }
         run.check(!records.isEmpty && records.allSatisfy(\.initProblems.isEmpty),

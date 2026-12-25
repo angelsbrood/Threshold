@@ -107,14 +107,21 @@ public final class ClaudeProvider: StepProvider {
         trees.append((report.pid, report.descendants))
         let leftover = Self.processTree(group: report.pid, descendants: report.descendants)
         let expected = Self.expectedTools(settings.tools.definitions)
+        let offered = { (call: ToolCall) in expected.contains(Self.toolPrefix + call.name) }
         var record = ClaudeStepRecord(step: request.step, report: report, stream: stream, took: took, leftover: leftover, expectedTools: expected)
         let reply = Result<StepReply, ClaudeStepError> { () throws(ClaudeStepError) in
             let reply = try Self.reply(to: report, stream: stream, leftover: leftover, expectedTools: expected)
-            if case .toolCall(let call) = reply, account.isIn(call) { throw .holdsTheAccount(call.name) }
+            guard case .toolCall(let call) = reply else { return reply }
+            // A call read from the stream has the mask where the address was.
+            if account.isIn(call) || call.description.contains(ClaudeAccount.mask) { throw .holdsTheAccount(call.name) }
+            // The history says which tools there are after the first one. A second one running ends the run.
+            if !offered(call), let last = request.history.last?.call, !offered(last) {
+                throw .failed("the model asked twice running for a tool Threshold doesn't offer: \(last.name), then \(call.name)")
+            }
             return reply
         }
         switch reply {
-        case .success(.toolCall(let call)): record.tool = call.description
+        case .success(.toolCall(let call)): if offered(call) { record.tool = call.description } else { record.notOffered = call.name }
         case .success: break
         case .failure(let error): record.failure = "\(error)"
         }
@@ -157,7 +164,7 @@ public final class ClaudeProvider: StepProvider {
 
     /// `tools`' names as Claude Code lists them.
     nonisolated public static func expectedTools(_ tools: [ToolDefinition]) -> [String] {
-        tools.map { "mcp__threshold__" + $0.name }
+        tools.map { toolPrefix + $0.name }
     }
 
     // MARK: - The verdict
@@ -194,6 +201,10 @@ public final class ClaudeProvider: StepProvider {
             guard stream.requestIDs.count == 1 else { throw .modelRequests(stream.requestIDs) }
             return .toolCall(call)
         case .result:
+            // A call to a tool that isn't offered never reaches Threshold: Claude Code answers it itself, and the
+            // step's one turn is over. The loop gets it, as it gets any agent's: it does nothing and says which tools there are.
+            if stream.result?.subtype == "error_max_turns", stream.requestIDs.count == 1,
+               let call = stream.calls.first(where: { !expectedTools.contains(toolPrefix + $0.name) }) { return .toolCall(call) }
             guard let result = stream.result, !result.isError else {
                 throw .failed("the step ended with an error result: \(stream.result?.subtype ?? "none") \(stream.result?.text ?? "")")
             }
@@ -244,7 +255,7 @@ public final class ClaudeProvider: StepProvider {
         let stream = ClaudeStream(lines: report.events)
         let leftover = processTree(group: report.pid, descendants: report.descendants)
         var record = ClaudeStepRecord(step: step, report: report, stream: stream, took: took, leftover: leftover,
-                                      expectedTools: [Self.answerToolPrefix + tool.name])
+                                      expectedTools: [Self.toolPrefix + tool.name])
         let arguments = Result<[String: Value], ClaudeStepError> { () throws(ClaudeStepError) in
             try answerArguments(to: report, stream: stream, leftover: leftover, tool: tool.name)
         }
@@ -295,7 +306,7 @@ public final class ClaudeProvider: StepProvider {
         trees.append((report.pid, report.descendants))
         let leftover = Self.processTree(group: report.pid, descendants: report.descendants)
         var record = ClaudeStepRecord(step: step, report: report, stream: stream, took: took, leftover: leftover,
-                                      expectedTools: [Self.answerToolPrefix + tool.name])
+                                      expectedTools: [Self.toolPrefix + tool.name])
         let arguments = Result<[String: Value], ClaudeStepError> { () throws(ClaudeStepError) in
             let arguments = try Self.answerArguments(to: report, stream: stream, leftover: leftover, tool: tool.name)
             if account.isIn(ToolCall(name: tool.name, arguments: arguments)) { throw .holdsTheAccount(tool.name) }
@@ -311,13 +322,13 @@ public final class ClaudeProvider: StepProvider {
         return try arguments.get()
     }
 
-    /// How Claude Code names a tool of Threshold's server.
-    nonisolated static let answerToolPrefix = "mcp__threshold__"
+    /// How Claude Code names a tool of Threshold's server: this, then its name.
+    nonisolated static let toolPrefix = "mcp__threshold__"
 
     /// An answer step's arguments, once it has passed every check a provider's step does,
     /// with `tool` as the only tool, and the model called it.
     nonisolated static func answerArguments(to report: ClaudeCodeStep.Report, stream: ClaudeStream, leftover: [pid_t], tool: String) throws(ClaudeStepError) -> [String: Value] {
-        switch try reply(to: report, stream: stream, leftover: leftover, expectedTools: [answerToolPrefix + tool]) {
+        switch try reply(to: report, stream: stream, leftover: leftover, expectedTools: [toolPrefix + tool]) {
         case .toolCall(let call) where call.name == tool:
             return call.arguments
         case .toolCall(let call):
@@ -455,6 +466,8 @@ public struct ClaudeStepRecord: Sendable {
     public var leftover: [pid_t]
     /// The tool call, as the model made it.
     public var tool: String?
+    /// The tool the model asked for that Threshold doesn't offer, so nothing was done.
+    public var notOffered: String?
     /// Why the step failed its checks, if it did.
     public var failure: String?
     /// The names of the environment variables the step's process was given.
@@ -539,6 +552,8 @@ struct ClaudeStream {
     var sawInit = false
     /// Distinct `request_id`s of the assistant events, in order.
     var requestIDs: [String] = []
+    /// The calls to Threshold's server, in order, whether it offers the tool or not.
+    var calls: [ToolCall] = []
     var result: (subtype: String?, isError: Bool, text: String?)?
     var fiveHour: Double?
     var sevenDay: Double?
@@ -560,6 +575,12 @@ struct ClaudeStream {
             case ("assistant", _):
                 let id = event["request_id"] as? String ?? (event["message"] as? [String: Any])?["id"] as? String ?? "unknown"
                 if !requestIDs.contains(id) { requestIDs.append(id) }
+                for block in (event["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? [] {
+                    guard block["type"] as? String == "tool_use", let name = block["name"] as? String, name.hasPrefix(ClaudeProvider.toolPrefix),
+                          let input = try? JSONSerialization.data(withJSONObject: block["input"] ?? [:]),
+                          let arguments = try? JSONDecoder().decode([String: Value].self, from: input) else { continue }
+                    calls.append(ToolCall(name: String(name.dropFirst(ClaudeProvider.toolPrefix.count)), arguments: arguments))
+                }
             case ("result", let subtype):
                 result = (subtype, event["is_error"] as? Bool ?? false, event["result"] as? String)
             case ("rate_limit_event", _):

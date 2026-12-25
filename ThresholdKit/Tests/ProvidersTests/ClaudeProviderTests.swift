@@ -131,6 +131,27 @@ struct ClaudeProviderTests {
         #expect(try verdict(report(.toolCall(click), split)) == .toolCall(click))
     }
 
+    @Test("A call to a tool Threshold doesn't offer, which Claude Code answers itself, is the step's call all the same; any other error result fails (milestone 9)")
+    func aToolNotOffered() throws {
+        let answered = json(["type": "user", "message": ["content": [["type": "tool_result", "is_error": true, "content": "<tool_use_error>Error: No such tool available</tool_use_error>"]]]])
+        func ended(_ tool: String, _ subtype: String = "error_max_turns", rate: String = rateLimit(), more: [String] = []) -> ClaudeCodeStep.Report {
+            report(.result, [initEvent(), assistant("req_1", tool: tool), answered] + more + [rate, result(subtype, isError: true, text: "")], status: 1)
+        }
+        let triple = ToolCall(name: "triple_click", arguments: click.arguments)
+        #expect(try verdict(ended("mcp__threshold__triple_click")) == .toolCall(triple))
+        // One it does offer never got here, so nobody can say what came of it; and an error of the service is no call.
+        for failed in [ended("mcp__threshold__click"), ended("mcp__threshold__triple_click", "error_during_execution")] {
+            #expect(throws: ClaudeStepError.self) { try verdict(failed) }
+        }
+        #expect(throws: ClaudeStepError.overage("a rate-limit event shows the step drawing on extra usage")) { try verdict(ended("mcp__threshold__triple_click", rate: rateLimit(overage: true))) }
+        #expect(throws: ClaudeStepError.modelRequests(["req_1", "req_2"])) { try verdict(ended("mcp__threshold__triple_click", more: [assistantText("req_2", "Then.")])) }
+        // An answer by one tool isn't given by another.
+        let events = [initEvent(tools: ["mcp__threshold__brief"]), assistant("req_1", tool: "mcp__threshold__summary"), answered, rateLimit(), result("error_max_turns", isError: true, text: "")]
+        #expect(throws: ClaudeStepError.failed("the model asked for summary, not brief")) {
+            try ClaudeProvider.answerArguments(to: report(.result, events, status: 1), stream: ClaudeStream(lines: events), leftover: [], tool: "brief")
+        }
+    }
+
     @Test("The init event must list Threshold's tools and server only, and no API key", arguments: [
         (initEvent(tools: ClaudeProvider.expectedTools + ["Bash"]), "tools that aren't Threshold's: [\"Bash\"]"),
         (initEvent(tools: Array(ClaudeProvider.expectedTools.dropLast())), "Threshold's tools missing: [\"mcp__threshold__wait\"]"),
