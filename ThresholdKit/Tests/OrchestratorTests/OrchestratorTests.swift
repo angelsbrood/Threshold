@@ -175,8 +175,8 @@ struct OrchestratorTests {
         var options = Orchestrator.Options(task: "a task", provider: .claude, out: ThresholdPaths.runs.appending(path: "2026-12-13T10-00-00Z-phone-claude"), room: room)
         #expect(throws: Refusal.self) { try options.check() }
         let budget = try #require(try options.milestoneBudget(ledger: ledger))
-        #expect(ClaudeBudget.current == ClaudeBudget.milestone9 && ClaudeBudget.milestone9 == (milestone: 9, cap: 600))
-        #expect(budget.milestone == 9 && budget.milestoneCap == 600 && budget.cap == options.stepLimit)
+        #expect(ClaudeBudget.current == ClaudeBudget.milestone9 && ClaudeBudget.milestone9 == (milestone: 9, cap: 2_500))
+        #expect(budget.milestone == 9 && budget.milestoneCap == 2_500 && budget.cap == options.stepLimit)
         #expect(budget.pass == "2026-12-13T10-00-00Z-phone-claude")
         options.claudeBudget = budget
         try options.check()
