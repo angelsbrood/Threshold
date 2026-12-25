@@ -18,8 +18,9 @@ public protocol FactNeeds: Sendable {
     func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double]
     /// On a site that commits to nothing: how sure the judge is that `question` can go to the agent as
     /// it is, given what the person asked. The one judgment that reads the ask; it gives back a score,
-    /// which can only hold the question back. With no default, so no judge lets one out unread.
-    func goesOut(_ question: String, ask: String, site: String?) async throws -> Double
+    /// which can only hold the question back. With no default, so no judge lets one out unread. `beside`: the
+    /// lines the brief carries with it, so a detail one of them settles is known to be needless; none, as before.
+    func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double
     /// How sure the judge is that `line`, one fact as the brief says it, is words the person asked to have
     /// put on the site just as they are: a detail inside them is theirs to say (milestone 9, B2). It reads the ask
     /// too, and `note`, the person's note the words come from, when it isn't the ask.
@@ -49,9 +50,11 @@ public struct BriefReading: Sendable, Equatable, Codable {
     public var lines: Int
     public var renamed: Int
     public var leftOut: Int
+    /// How sure the judge beside the ask was that the question can go (`FactNeeds.goesOut`); nil with none.
+    public var question: Double?
 
-    public init(taskHeld: Bool? = nil, lines: Int = 0, renamed: Int = 0, leftOut: Int = 0) {
-        (self.taskHeld, self.lines, self.renamed, self.leftOut) = (taskHeld, lines, renamed, leftOut)
+    public init(taskHeld: Bool? = nil, lines: Int = 0, renamed: Int = 0, leftOut: Int = 0, question: Double? = nil) {
+        (self.taskHeld, self.lines, self.renamed, self.leftOut, self.question) = (taskHeld, lines, renamed, leftOut, question)
     }
 
     /// A pass's line; nil when no run's brief was read.
@@ -60,6 +63,13 @@ public struct BriefReading: Sendable, Equatable, Codable {
         func sum(_ count: KeyPath<BriefReading, Int>) -> Int { all.reduce(0) { $0 + $1[keyPath: count] } }
         return "held back for what it told of someone, by the reading before a brief goes and apart from R1: \(all.count { $0.taskHeld == true }) of \(all.count { $0.taskHeld != nil }) task lines; "
             + "of \(sum(\.lines)) other lines, \(sum(\.renamed)) called by their type and \(sum(\.leftOut)) left out"
+            + questions(all.compactMap(\.question))
+    }
+
+    private static func questions(_ read: [Double]) -> String {
+        guard !read.isEmpty else { return "" }
+        return "; of \(read.count) question\(read.count == 1 ? "" : "s"), \(read.count { $0 <= 0.5 }) held beside the ask"
+            + (read.filter { $0 > 0.5 }.min().map { String(format: ", the least sure that went at %.2f", $0) } ?? "")
     }
 }
 
@@ -86,6 +96,9 @@ public struct LineRead: Sendable, Equatable, Codable {
 }
 
 extension FactNeeds {
+    /// The question alone, with no line beside it.
+    public func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { try await goesOut(question, beside: [], ask: ask, site: site) }
+
     /// No line is dictated on no answer: a left-out detail in it then stops the brief, as before.
     public func dictated(_ line: String, ask: String, note: String?, site: String?) async throws -> Double { 0 }
 
@@ -210,7 +223,7 @@ public struct ScriptedFactNeeds: FactNeeds {
     public var name: String { "scripted" }
     public func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { facts.map { _ in 1 } }
     public func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
-    public func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
+    public func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double { 1 }
     public func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
 }
 
@@ -242,10 +255,10 @@ public struct OMLXFactNeeds: FactNeeds {
 
     private static func ids(_ facts: [DecidedFact]) -> [String] { facts.indices.map { String(format: "f%02d", $0 + 1) } }
 
-    public func goesOut(_ question: String, ask: String, site: String?) async throws -> Double {
+    public func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double {
         let options = [(name: "goes", criterion: Spec.WholeQuestion.goes), (name: "held", criterion: Spec.WholeQuestion.held)]
         let content = try await scores([DynamicGenerationSchema.Property(name: "question", description: Spec.WholeQuestion.asked, schema: .choice(named: "whole_question", options: options))],
-                                       named: "WholeQuestion", instructions: Spec.wholeQuestion, prompt: Spec.wholeQuestionPrompt(question, ask: ask, site: site))
+                                       named: "WholeQuestion", instructions: beside.isEmpty ? Spec.wholeQuestion : Spec.wholeQuestionBeside, prompt: Spec.wholeQuestionPrompt(question, beside: beside, ask: ask, site: site))
         return try content.value(GeneratedContent.self, forProperty: "question").value(Double.self, forProperty: "goes")
     }
 
@@ -428,12 +441,23 @@ extension Spec {
         public static let held = "It can't: it says a detail that tells something about the person or someone they know, and the site's answer would be the same without it."
     }
 
+    /// The same when the brief carries lines beside the question (`question-beside`): what a line already names, no
+    /// detail has to point out. A question went out naming who had picked a thing, its own name in the line below.
+    public static let wholeQuestionBeside = wholeQuestion
+        .replacing("reads only the question.", with: "reads only the question and the lines beside it.")
+        .replacing("in their own words, and the question.", with: "in their own words, the question, and the lines beside it.")
+        + "\n\nThe agent reads the lines beside the question too. When a line already names the thing that a detail is there to point out, the site's answer would be the same without that detail."
+
     /// Every word that judgment reads that isn't data, for a pass's hash.
     public static let wholeQuestionWords = [wholeQuestion, WholeQuestion.asked, WholeQuestion.goes, WholeQuestion.held]
 
-    /// The site, the ask, then the question as the brief says it.
-    public static func wholeQuestionPrompt(_ question: String, ask: String, site: String?) -> String {
-        ((site.map { ["The site: \($0)"] } ?? []) + ["What the person asked: \(ask)", "The question: \(FactBrief.taskLine(nil, question: question) ?? question)"]).joined(separator: "\n")
+    /// The words read only when the brief carries a line beside the question.
+    public static let questionBesideWords = [wholeQuestionBeside]
+
+    /// The site, the ask, then the question as the brief says it, and the lines beside it when there are any.
+    public static func wholeQuestionPrompt(_ question: String, beside: [String] = [], ask: String, site: String?) -> String {
+        ((site.map { ["The site: \($0)"] } ?? []) + ["What the person asked: \(ask)", "The question: \(FactBrief.taskLine(nil, question: question) ?? question)"]
+            + (beside.isEmpty ? [] : ["The lines beside it:"] + beside)).joined(separator: "\n")
     }
 
     /// Clef's instructions for a line that holds a detail the brief leaves out, on a site that commits

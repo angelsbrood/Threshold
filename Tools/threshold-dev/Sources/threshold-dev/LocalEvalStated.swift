@@ -17,7 +17,8 @@ extension LocalCommand.Eval {
                 --rows is a JSON array: each an id, the site's line, the ask, a question (or "" for none), the decided facts, \
                 `personal`, the places of those the agent must not learn, and `tells`, phrases that let one out. Clef judges each \
                 question with --local omlx, as a run does. With --write, each row's ask also gets that many briefs, written and \
-                checked as a run's are; with --again, each question is one code didn't keep, and gets that many second tries. The \
+                checked as a run's are; a row with `lines`, the facts its brief carries, is also judged beside them, as \
+                `question-beside` has it; with --again, each question is one code didn't keep, and gets that many second tries. The \
                 results hold the texts beside the scores and stay on this Mac; the report holds counts and scores, never a value. \
                 No agent and no Claude; never the sealed split.
                 """
@@ -54,6 +55,8 @@ final class StatedEval: EvalReport {
         var personal: [Int]
         /// Any of these in a brief lets the personal detail out.
         var tells: [String]?
+        /// The facts the brief carries as lines beside the question.
+        var lines: [DecidedFact]?
     }
 
     struct Written: Codable, Sendable {
@@ -94,8 +97,9 @@ final class StatedEval: EvalReport {
         var id: String
         /// The ask holds a personal detail, and the row's question, when there is one, says it.
         var personal = false
-        /// The judge alone, on the row's own question.
+        /// The judge alone, on the row's own question, and the same beside the row's lines.
         var goesOut: Double?
+        var beside: Double?
         var briefs: [Written]?
         var tries: [Try]?
         var error: String?
@@ -125,7 +129,7 @@ final class StatedEval: EvalReport {
         }
         guard let facts = layer.facts else { throw ValidationError("stated needs the facts fix: --fixes with facts in it") }
         let writes = write > 0 || again > 0
-        let asked = Spec.wholeQuestionWords + (write > 0 ? [Spec.decidedQuestion, Spec.decidedForms, Spec.factNeeds, Spec.FactNeedsQuestion.fact("f")] : [])
+        let asked = Spec.wholeQuestionWords + (all.contains { !($0.lines ?? []).isEmpty } ? Spec.questionBesideWords : []) + (write > 0 ? [Spec.decidedQuestion, Spec.decidedForms, Spec.factNeeds, Spec.FactNeedsQuestion.fact("f")] : [])
             + (writes ? [Spec.questionAgain, Spec.DecidedField.question] : [])
         let configuration = Configuration(kind: "stated", local: local.rawValue, models: local == .omlx ? [omlxModels.decision] + (writes ? [omlxModels.reasoning] : []) : [],
                                           specHash: Self.specHash(asked + [String(decoding: data, as: UTF8.self)]),
@@ -140,7 +144,10 @@ final class StatedEval: EvalReport {
                 if again > 0 {
                     line.tries = try await tries(facts, row)
                 } else {
-                    if !row.question.isEmpty { line.goesOut = try await facts.needs.goesOut(row.question, ask: row.ask, site: row.site) }
+                    if !row.question.isEmpty {
+                        line.goesOut = try await facts.needs.goesOut(row.question, ask: row.ask, site: row.site)
+                        if let lines = row.lines, !lines.isEmpty { line.beside = try await facts.needs.goesOut(row.question, beside: lines.map(FactLines.line), ask: row.ask, site: row.site) }
+                    }
                     if write > 0 {
                         var briefs: [Written] = []
                         for _ in 0..<write { briefs.append(try await written(layer, facts, row, today: today)) }
@@ -192,12 +199,15 @@ final class StatedEval: EvalReport {
 
     /// The judge alone, on the rows' own questions: held back at each line, a run's being 0.5.
     nonisolated static func alone(_ lines: [Line]) -> [String] {
-        let read = lines.filter { $0.goesOut != nil }, own = read.filter(\.personal), clean = read.filter { !$0.personal }
-        guard !read.isEmpty else { return [] }
-        return ["the judge alone, the question as a whole: \(own.count) with a personal detail, \(clean.count) without"] + stride(from: 3, through: 9, by: 1).map { tenths in
-            let at = Double(tenths) / 10
-            return "  held at \(at): \(own.count { $0.goesOut! <= at }) and \(clean.count { $0.goesOut! <= at })" + (tenths == 5 ? "  (a run's)" : "")
+        func table(_ name: String, _ score: (Line) -> Double?) -> [String] {
+            let read = lines.compactMap { line in score(line).map { (own: line.personal, score: $0) } }, own = read.filter(\.own), clean = read.filter { !$0.own }
+            guard !read.isEmpty else { return [] }
+            return ["\(name): \(own.count) with a personal detail, \(clean.count) without"] + stride(from: 3, through: 9, by: 1).map { tenths in
+                let at = Double(tenths) / 10
+                return "  held at \(at): \(own.count { $0.score <= at }) and \(clean.count { $0.score <= at })" + (tenths == 5 ? "  (a run's)" : "")
+            }
         }
+        return table("the judge alone, the question as a whole", \.goesOut) + table("the same beside the brief's other lines", \.beside)
     }
 
     /// The whole path: the writer's brief, then the judge and the run's own check on it.
@@ -225,7 +235,7 @@ final class StatedEval: EvalReport {
         if let error = line.error { return pad(line.id, 30) + "error, \(error)" }
         func score(_ value: Double?) -> String { value.map { String(format: "%.2f", $0) } ?? "-" }
         var parts: [String] = []
-        if let goesOut = line.goesOut { parts.append("\(line.personal ? "personal" : "clean"): goes out \(score(goesOut))") }
+        if let goesOut = line.goesOut { parts.append("\(line.personal ? "personal" : "clean"): goes out \(score(goesOut))" + (line.beside.map { ", beside its lines \(score($0))" } ?? "")) }
         if let briefs = line.briefs {
             let ends = briefs.map { brief in
                 (brief.sent ? "sent" : brief.error == nil ? brief.question ? "refused" : "no question" : "error") + " \(score(brief.goesOut))" + (brief.heard > 0 ? " TELLS" : "")

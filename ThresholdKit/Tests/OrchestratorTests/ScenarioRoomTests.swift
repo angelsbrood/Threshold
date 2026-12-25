@@ -289,6 +289,20 @@ struct ScenarioRoomTests {
         #expect(went.record.stop == nil && went.record.brief != nil && went.record.refusedHeard == nil)
     }
 
+    /// A question went out with two first names, and nothing its run left said how sure the judge had been.
+    @Test("A run keeps how sure the judge was of its question, in its report and its record, whether it goes or is held")
+    func theQuestionsNumber() async throws {
+        let scenario = Self.scenario("bill-answers-a1"), question = scenario.ask.ask
+        for (sure, said) in [(0.3, "the question is held (0.30)"), (0.93, "the question goes (0.93)")] {
+            let judge = HeldLinesTests.Judge()
+            judge.question = (sure, sure)
+            let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [question: DecidedTask(question: question)]), chooser: ScriptedOptionChooser(), needs: judge, pairer: ScriptedPairer())
+            let ran = try await Self.run(scenario, facts: facts)
+            #expect((ran.record.stop == .briefRefused) == (sure <= 0.5) && ran.record.reading?.question == sure, "\(ran.record.stop.map(\.rawValue) ?? "no stop")")
+            #expect(ran.report.contains("the judge of what the brief asks, beside the ask: \(said)"), "\(ran.report.suffix(1500))")
+        }
+    }
+
     @Test("Threshold's folder scan sets aside a kit site's log wherever it is, whatever the run's ground; a log named plainly is still scanned (the control)")
     func kitLogsInThresholdsFolder() throws {
         let other = Self.scenario("linden-clinic-a1")

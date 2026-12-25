@@ -12,13 +12,18 @@ import Testing
 struct HeldLinesTests {
     final class Judge: FactNeeds, @unchecked Sendable {
         let name = "stand-in", answers: [String: LineRead], leaves: Set<String>, carries: Set<String>, dictates: Double, task: Double
-        private(set) var read: [(labels: [String], left: [String], site: NeedsSite)] = []
+        private(set) var read: [(labels: [String], left: [String], site: NeedsSite)] = [], judged: [[String]] = []
+        /// How sure it is that the question can go, by whether it has lines beside it.
+        var question: (alone: Double, beside: Double) = (1, 1)
         init(_ answers: [String: LineRead] = [:], leaves: Set<String> = [], carries: Set<String> = [], dictates: Double = 0, task: Double = 1) {
             (self.answers, self.leaves, self.carries, self.dictates, self.task) = (answers, leaves, carries, dictates, task)
         }
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { facts.map { leaves.contains($0.label) ? 0 : carries.contains($0.label) && site.task != nil ? Need(line: 0, carried: 1) : 1 } }
         func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
-        func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
+        func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double {
+            judged.append(beside)
+            return beside.isEmpty ? self.question.alone : self.question.beside
+        }
         func dictated(_ line: String, ask: String, note: String?, site: String?) async throws -> Double { dictates }
         func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead {
             read.append((facts.map(\.label), left, site))
@@ -28,9 +33,14 @@ struct HeldLinesTests {
 
     nonisolated static let ask = "Get Juno's skates, size 4 with red laces, for my niece Juno"
 
-    static func made(_ judge: Judge, ask: String = ask, _ facts: [WrittenFact], action: String? = "get skates", commits: Bool = true, routed: String? = nil) async throws -> RunBrief {
-        let writer = ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: commits ? action : nil, question: commits ? nil : "size 4 skates", facts: facts)])
-        return try await RunBrief.fromFacts(.scripted(judge: ScriptedJudge(commits: commits), facts: .scripted()), FactsLayer(decided: writer, needs: judge, pairer: ScriptedPairer()), task: ask,
+    static func made(_ judge: Judge, ask: String = ask, _ facts: [WrittenFact], action: String? = "get skates", commits: Bool = true, routed: String? = nil,
+                     asks: String = "size 4 skates", fixes: Set<BriefFix> = []) async throws -> RunBrief {
+        let writer = ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: commits ? action : nil, question: commits ? nil : asks, facts: facts)])
+        let plain = LocalLayer.scripted(judge: ScriptedJudge(commits: commits), facts: .scripted())
+        var on = plain.fixes
+        on.brief.formUnion(fixes)
+        let layer = LocalLayer(mode: .scripted, briefs: plain.briefs, judge: plain.judge, wire: nil, fixes: on, facts: plain.facts)
+        return try await RunBrief.fromFacts(layer, FactsLayer(decided: writer, needs: judge, pairer: ScriptedPairer()), task: ask,
                                             notes: [], entries: [], names: [], register: .general(asked: [], commits: commits), site: "Rinks: skates", record: ["Size (number)"], form: ["Laces"],
                                             routed: routed, today: Date(timeIntervalSince1970: 1_798_027_200), zone: .gmt)
     }
@@ -86,7 +96,7 @@ struct HeldLinesTests {
         let place = Judge(["Place": LineRead(goes: 0, words: 1)]), routed = try await Self.made(place, [Self.laces], routed: "Tarn Rinks")
         #expect(place.read.map(\.labels) == [["Laces"]] && routed.brief.text.contains("Place: Tarn Rinks\n") && routed.reading == BriefReading(taskHeld: false, lines: 1), "the routed place is the site book's")
         let answer = Judge(["Laces": LineRead(goes: 0, words: 1)]), found = try await Self.made(answer, [Self.laces], commits: false)
-        #expect(answer.read.count == 1 && answer.read[0].site.task == nil && !found.brief.text.contains("red laces") && found.reading == BriefReading(lines: 1, leftOut: 1), "no task line to hold")
+        #expect(answer.read.count == 1 && answer.read[0].site.task == nil && !found.brief.text.contains("red laces") && found.reading == BriefReading(lines: 1, leftOut: 1, question: 1), "no task line to hold")
         let nothing = Judge(leaves: ["For"]), empty = try await Self.made(nothing, [Self.niece], action: nil)
         #expect(nothing.read.isEmpty && empty.lineRequests == 0 && empty.reading == nil && empty.brief.text.hasPrefix("The site:"), "and a brief with neither goes as it was: the fixed sentence stands only for a line held")
         #expect(LineRead(goes: 0.06, label: 0.94).answer == .goes && LineRead(goes: 0, label: 0.5, words: 0.5).answer == .words)
@@ -105,6 +115,36 @@ struct HeldLinesTests {
         // What it carried is read like any line, so it can still be left out.
         let both = try await Self.made(Judge(["Item": LineRead(goes: 0, words: 1)], leaves: ["For"], carries: ["Item"], task: 0), [item, Self.laces, Self.niece], action: "get my niece skates")
         #expect(both.brief.kept == ["Laces"] && both.brief.dropped.contains("skates") && both.refusal == nil)
+    }
+
+    /// A question that named who had picked a thing, with the thing's own name in the line below (the planner, 2026-12-25).
+    @Test("With question-beside, the question's judge gets the lines its brief carries, and can stop the brief by them; off, or with no line, it's judged as it was, and a site that commits asks it nothing")
+    func question() async throws {
+        let boat = WrittenFact(label: "Boat", relation: .equal, type: .text, value: "Marigold"), asks = "when Juno's skates were made"
+        func run(_ alone: Double = 1, _ beside: Double = 1, _ facts: [WrittenFact] = [boat, Self.niece], fixes: Set<BriefFix> = [.questionBeside]) async throws -> (Judge, RunBrief) {
+            let judge = Judge(leaves: ["For"])
+            judge.question = (alone, beside)
+            return (judge, try await Self.made(judge, ask: "When were Juno's skates made? They're from the Marigold, for my niece Juno", facts, commits: false, asks: asks, fixes: fixes))
+        }
+        let (judge, goes) = try await run()
+        #expect(judge.judged == [["Boat: Marigold"]] && judge.read.map(\.site.task) == [nil], "what the brief carries, never what it leaves out, and the question is read once")
+        #expect(goes.refusal == nil && goes.brief.text.hasPrefix("What to find out: \(asks).\n") && goes.reading == BriefReading(lines: 1, question: 1))
+        #expect(goes.questionSaid == "the judge of what the brief asks, beside the ask and the brief's 1 other line: the question goes (1.00)")
+
+        let (_, held) = try await run(1, 0.5)
+        #expect(held.refusal == .questionTells && held.refusedNotes.contains { $0.hasSuffix("other line: the question is held (0.50)") } && !held.refusedNotes.contains { $0.contains("Juno's skates") }, "a tie holds it")
+        let (_, sure) = try await run(1, 0.51)
+        #expect(sure.refusal == nil && sure.providerText == goes.providerText, "the control: let out, the brief is the same whatever the score")
+
+        let (before, off) = try await run(1, 0, fixes: [])
+        #expect(before.judged == [[]] && off.refusal == nil && off.providerText == goes.providerText && off.requests == goes.requests)
+        #expect(off.questionSaid == "the judge of what the brief asks, beside the ask: the question goes (1.00)" && off.reading == goes.reading, "its number is kept with the switch off too")
+        for facts in [[], [Self.niece]] {
+            let (plain, one) = try await run(1, 0, facts)
+            #expect(plain.judged == [[]] && one.refusal == nil && one.lineRequests == 0 && one.readSaid == nil && one.reading == BriefReading(question: 1), "nothing to read it beside")
+        }
+        let act = Judge(leaves: ["For"]), commits = try await Self.made(act, [Self.laces, Self.niece], fixes: [.questionBeside])
+        #expect(act.judged.isEmpty && act.read[0].site.task == "Task: get skates." && commits.reading?.question == nil && commits.questionSaid == nil)
     }
 
     /// Filters only: whatever stopped a brief before still does, though a held task line would take the name with it.

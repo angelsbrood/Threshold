@@ -511,7 +511,7 @@ struct RunBriefTests {
                 return facts.indices.map { stated.contains($0) ? Need(line: 0, carried: 1) : need }
             }
             func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
-            func goesOut(_ question: String, ask: String, site: String?) async throws -> Double {
+            func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double {
                 asked = [question, ask, site ?? ""]
                 return goes
             }
@@ -619,7 +619,7 @@ struct RunBriefTests {
             facts.map { byTaskLine.contains($0.label) ? Need(line: 0.1, carried: 0.8) : unneeded.contains($0.label) ? 0 : 1 }
         }
         func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
-        func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
+        func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double { 1 }
     }
 
     @Test("What the person said that isn't needed but tells which one is right has a line in the brief, isn't needed at the signal, and is asked for in one more request; the rest stays home and arms the screens (the planner, 2026-12-23)")

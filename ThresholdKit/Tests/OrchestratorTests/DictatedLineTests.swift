@@ -14,7 +14,7 @@ struct DictatedLineTests {
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { facts.map { $0.label == "Recipient" ? 0 : 1 } }
         func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
         func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
-        func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
+        func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double { 1 }
         func dictated(_ line: String, ask: String, note: String?, site: String?) async throws -> Double {
             #expect(ask.contains("Juno") && site == "Notices: a paper")
             read.append(line)

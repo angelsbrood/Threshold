@@ -342,7 +342,7 @@ struct ActAndOfferingTests {
         var judged: [[DecidedFact]] = []
         var name: String { "recording" }
         func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
-        func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
+        func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double { 1 }
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
             given.append(site)
             judged.append(facts)

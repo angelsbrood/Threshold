@@ -474,6 +474,8 @@ struct ScenarioRunTests {
         a.catalogNamed = 0; c.catalogNamed = 2
         a.dictated = 0; c.dictated = 2
         a.reading = BriefReading(taskHeld: false, lines: 3, renamed: 1); c.reading = BriefReading(taskHeld: true, lines: 4, leftOut: 2)
+        #expect(BriefReading.said([a.reading!, c.reading!])?.hasSuffix("1 called by their type and 2 left out") == true, "with no question read, nothing is said of one")
+        #expect(BriefReading.said([BriefReading(question: 0.9), BriefReading(question: 0.62), BriefReading(question: 0.5)])?.hasSuffix("; of 3 questions, 1 held beside the ask, the least sure that went at 0.62") == true)
         var withheld = ScenarioLine(linden, withheld: true, folder: linden.id + "-withheld")
         withheld.score = success
         withheld.ending = .completed

@@ -96,12 +96,16 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// Face ID, only when two readings both call it what was asked for. Only with `facts`. The requests there
     /// were stay as they are. Outside `chosen`.
     case understand
+    /// Milestone 9's (B2; the planner, 2026-12-25): on a site that commits to nothing, the question's judge gets
+    /// the lines the brief carries with it, so a name that only points out what a line already gives holds the
+    /// question back. A question with no line beside it is judged as before. Only with `facts`. Outside `chosen`.
+    case questionBeside = "question-beside"
 
     /// The fixes that change only the run's check of a brief.
     public static let checks: Set<BriefFix> = [.leftOutForms, .conditionForms]
 
     /// The fixes that act on the brief from facts and after it.
-    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand]
+    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .questionBeside]
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown && !Self.afterFacts.contains(self) && !Self.checks.contains(self) }

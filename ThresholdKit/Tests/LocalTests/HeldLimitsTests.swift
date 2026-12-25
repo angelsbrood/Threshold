@@ -23,7 +23,7 @@ struct HeldLimitsTests {
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { facts.map { labels.contains($0.label) ? 1 : 0 } }
         func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
         func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: nil, lines: facts.map { _ in LineRead() }) }
-        func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
+        func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double { 1 }
     }
     /// Two texts sharing a word of five letters or more mean the same; keeps what it was asked.
     final class Sharing: Pairer, @unchecked Sendable {

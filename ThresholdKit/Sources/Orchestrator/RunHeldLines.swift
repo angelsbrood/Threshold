@@ -38,14 +38,22 @@ extension RunBrief.Decided {
 extension RunBrief {
     /// What the judge made of the brief it read, in counts, for a pass's report; nil for one it didn't read.
     var reading: BriefReading? {
-        guard lineRequests > 0 else { return nil }
+        guard lineRequests > 0 || goesOut != nil else { return nil }
         let read = needs.compactMap(\.read)
-        return BriefReading(taskHeld: taskGoes.map { _ in taskHeld }, lines: read.count, renamed: read.count { $0.answer == .label }, leftOut: read.count { $0.answer == .words })
+        return BriefReading(taskHeld: taskGoes.map { _ in taskHeld }, lines: read.count, renamed: read.count { $0.answer == .label }, leftOut: read.count { $0.answer == .words }, question: goesOut)
+    }
+
+    /// How sure the judge was of the question a brief asks: a run kept no number, so why one went out couldn't be
+    /// read afterwards. A score and a count, never a word of it.
+    var questionSaid: String? {
+        guard let goesOut else { return nil }
+        return "the judge of what the brief asks, beside the ask" + (besideQuestion == 0 ? "" : " and the brief's \(besideQuestion) other line\(besideQuestion == 1 ? "" : "s")")
+            + String(format: ": the question %@ (%.2f)", goesOut > 0.5 ? "goes" : "is held", goesOut)
     }
 
     /// The same by label and score, never a line's words or the task line's.
     var readSaid: String? {
-        guard let reading else { return nil }
+        guard let reading, lineRequests > 0 else { return nil }
         func named(_ answer: LineRead.Answer, _ score: (LineRead) -> Double) -> String {
             let some = zip(decided, needs).filter { $0.1.read?.answer == answer }
             return some.isEmpty ? "none" : some.map { "\($0.label)" + String(format: " (%.2f)", score($1.read!)) }.joined(separator: ", ")

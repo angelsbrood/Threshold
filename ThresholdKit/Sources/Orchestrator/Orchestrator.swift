@@ -753,6 +753,7 @@ public enum Orchestrator {
                 record.decided = written.decidedNames
                 if let refusal = written.refusal {
                     record.refusedHeard = options.watch.map { written.heard(by: $0) }
+                    if written.goesOut != nil { record.reading = written.reading }
                     refusedNotes = written.refusedNotes
                     throw refusal
                 }

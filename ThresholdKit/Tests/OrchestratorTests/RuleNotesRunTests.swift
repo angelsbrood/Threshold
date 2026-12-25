@@ -33,7 +33,7 @@ struct RuleNotesRunTests {
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { facts.map { $0.source == .ask ? 1 : 0 } }
         func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
         func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
-        func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
+        func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double { 1 }
     }
 
     @Test("Orchestrator: a fact from an ask-first note reaches the rule as one, a plain note's doesn't")
@@ -59,7 +59,7 @@ struct RuleNotesRunTests {
         func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead {
             BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { $0.label == "Size" ? LineRead(goes: 0.01, label: 0.9, words: 0.09) : LineRead() })
         }
-        func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
+        func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double { 1 }
     }
 
     /// What was held back is said where the person and a pass look for it, the report and the

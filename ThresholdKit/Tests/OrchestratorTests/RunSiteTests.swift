@@ -45,9 +45,9 @@ struct RunSiteTests {
             return BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() })
         }
 
-        func goesOut(_ question: String, ask: String, site: String?) async throws -> Double {
-            _ = try? await OMLXFactNeeds(models: .run, key: "k", wire: wire).goesOut(question, ask: ask, site: site)
-            return try await answers.goesOut(question, ask: ask, site: site)
+        func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double {
+            _ = try? await OMLXFactNeeds(models: .run, key: "k", wire: wire).goesOut(question, beside: beside, ask: ask, site: site)
+            return try await answers.goesOut(question, beside: beside, ask: ask, site: site)
         }
 
         var layer: FactsLayer { FactsLayer(decided: self, chooser: ScriptedOptionChooser(), needs: self, pairer: ScriptedPairer()) }

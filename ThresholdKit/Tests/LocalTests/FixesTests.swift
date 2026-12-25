@@ -55,7 +55,7 @@ struct FixesTests {
         #expect(!Spec.unshown(notes: [], fixes: fixes))
         #expect(!Spec.unshown(notes: ["[preference] Muted colours."], fixes: [.wishes, .deadline]))
         #expect(!BriefFix.unshown.changesTheWriter && BriefFix.checks == [.leftOutForms, .conditionForms] && !BriefFix.checks.contains(where: \.changesTheWriter)
-                && BriefFix.allCases.filter { ![.unshown, .homeNotes, .askPrivate, .mendLines, .quietMarks, .understand].contains($0) && !BriefFix.checks.contains($0) }.allSatisfy(\.changesTheWriter))
+                && BriefFix.allCases.filter { ![.unshown, .homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .questionBeside].contains($0) && !BriefFix.checks.contains($0) }.allSatisfy(\.changesTheWriter))
         #expect(try LocalFixes("condition-forms, left-out-forms, rewrite").name == "rewrite,left-out-forms,condition-forms")
         #expect(LocalFixes.chosen.brief.isDisjoint(with: BriefFix.checks))
         #expect(try LocalFixes("unshown, wishes").name == "wishes,unshown")

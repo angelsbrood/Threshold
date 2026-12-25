@@ -63,6 +63,9 @@ struct QuestionBriefTests {
         return String(decoding: try #require(forwarded.requests.first?.httpBody), as: UTF8.self)
     }
 
+    /// Whether `body` gives the model `instructions` whole, between what JSON escapes.
+    static func tells(_ body: String, _ instructions: String) -> Bool { instructions.split { "\"\n/\\".contains($0) }.allSatisfy(body.contains) }
+
     @Test("The writer's request asks a site that commits for the action, and one that doesn't for the question")
     func writer() async throws {
         for commits in [true, false] {
@@ -144,6 +147,26 @@ struct QuestionBriefTests {
         #expect(SHA256.hash(data: Data(Spec.wholeQuestion.utf8)).map { String(format: "%02x", $0) }.joined().hasPrefix("be8162f5b8b4"))
     }
 
+    /// A question named who had picked a thing, the thing's own name in the line below (the planner, 2026-12-25).
+    @Test("With lines beside it, the question's judge reads them and is told what they settle; with none, the request is byte for byte the one it was")
+    func beside() async throws {
+        let question = "when the boat Juno chose was built", lines = ["Boat: Marigold", "Pier: at most 3"]
+        func body(_ beside: [String]?) async throws -> String {
+            try await Self.sent { models, wire in
+                let judge = OMLXFactNeeds(models: models, key: "k", wire: wire)
+                if let beside { _ = try await judge.goesOut(question, beside: beside, ask: Self.ask, site: "Boats: a museum") } else { _ = try await judge.goesOut(question, ask: Self.ask, site: "Boats: a museum") }
+            }
+        }
+        let alone = try await body(nil), none = try await body([]), with = try await body(lines)
+        #expect(alone == none && !none.contains("beside"))
+        #expect(Self.tells(with, Spec.wholeQuestionBeside) && Self.tells(none, Spec.wholeQuestion) && !Self.tells(none, Spec.wholeQuestionBeside), "it's told what a line settles")
+        #expect(with.contains("The lines beside it:") && lines.allSatisfy(with.contains) && with.contains("What the person asked: \(Self.ask)") && with.contains(Spec.WholeQuestion.held))
+        #expect(Spec.wholeQuestionPrompt(question, beside: lines, ask: Self.ask, site: nil) == Spec.wholeQuestionPrompt(question, ask: Self.ask, site: nil) + "\nThe lines beside it:\nBoat: Marigold\nPier: at most 3")
+        #expect(!Spec.wholeQuestionBeside.contains("reads only the question.") && !Spec.wholeQuestionBeside.contains("own words, and the question."), "it no longer says it reads only the question")
+        // The words as they were scored on 2026-12-25: another wording is another judge.
+        #expect(SHA256.hash(data: Data(Spec.wholeQuestionBeside.utf8)).map { String(format: "%02x", $0) }.joined().hasPrefix("f247ee1ecb58"))
+    }
+
     @Test("The brief about to go is read in one request, its task line and each line beside what was left out, and never the ask; what's read of the reply is each one's three answers")
     func reads() async throws {
         let facts = [DecidedFact("Juno's size", .equal, [.count(4)], source: .ask), DecidedFact("Laces", .equal, [.text("red laces")], source: .entry(UUID()))]
@@ -196,7 +219,7 @@ struct QuestionBriefTests {
                 return facts.indices.map { $0 == 0 ? 0.8 : 0.5 }
             }
             func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
-            func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
+            func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double { 1 }
         }
         let facts = [DecidedFact("Item", .equal, [.text("ramp")], source: .ask), DecidedFact("Where", .equal, [.text("the jetty")], source: .ask),
                      DecidedFact("Knee", .equal, [.text("sore")], source: .entry(UUID())), DecidedFact("For", .equal, [.party("Juno")], source: .ask)]
@@ -234,7 +257,7 @@ struct QuestionBriefTests {
             }
             func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
             func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { BriefRead(task: site.task.map { _ in 1 }, lines: facts.map { _ in LineRead() }) }
-            func goesOut(_ question: String, ask: String, site: String?) async throws -> Double { 1 }
+            func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double { 1 }
         }
         let facts = [DecidedFact("Item", .equal, [.text("long ramps")], source: .ask), DecidedFact("Start", .equal, [.text("after work")], source: .ask),
                      DecidedFact("Count", .equal, [.count(2)], source: .ask), DecidedFact("Lift", .equal, [.yesNo(true)], source: .ask)]
