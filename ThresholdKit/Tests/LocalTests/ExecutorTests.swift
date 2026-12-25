@@ -204,11 +204,13 @@ struct ExecutorTests {
 
     @Test("A step that takes too long ends as timed out")
     func timeout() async throws {
-        let fake = FakeOMLX([(Self.qwenCall, 200)], delay: .seconds(5))
+        // It ends when its 200 ms are up, and doesn't wait for the answer: that's a minute away, and
+        // the bound is half of one, so a Mac too busy to be on time doesn't fail it.
+        let fake = FakeOMLX([(Self.qwenCall, 200)], delay: .seconds(60))
         let (executor, log) = try Self.executor(fake, settings: .init(model: "Qwen4-35B-A3B-oQ4e-mtp", timeout: .milliseconds(200)))
         let started = ContinuousClock.now
         await #expect(throws: OMLXExecutor.Failure.timedOut(.milliseconds(200))) { try await executor.step(Self.request(step: 1), log: log) }
-        #expect(started.duration(to: .now) < .seconds(3))
+        #expect(started.duration(to: .now) < .seconds(30))
     }
 
     @Test("A researcher's executor is offered propose too, and its words writing propose as a call count as one (milestone 7, A5)")
