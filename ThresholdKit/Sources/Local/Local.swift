@@ -259,10 +259,12 @@ public struct FactsLayer: Sendable {
     public let words: any WordsReader
     /// Reads the whole last page beside the whole ask (`BriefFix.understand`). Nil without that switch.
     public let pages: (any PageReader)?
+    /// Picks what answers the boxes of a held form (milestone 9, stepping in). Nil where nothing reads them: such a run holds no forms.
+    public let boxes: (any BoxPicker)?
 
     public init(decided: any DecidedWriter, chooser: any OptionChooser = ScriptedOptionChooser(), needs: any FactNeeds, pairer: any Pairer,
                 asks: any AskReader = ScriptedAskReader(), answers: any AnswerReader = ScriptedAnswerReader(),
-                periods: any PeriodReader = ScriptedPeriodReader(), words: any WordsReader = ScriptedWordsReader(), pages: (any PageReader)? = nil) {
+                periods: any PeriodReader = ScriptedPeriodReader(), words: any WordsReader = ScriptedWordsReader(), pages: (any PageReader)? = nil, boxes: (any BoxPicker)? = nil) {
         self.decided = decided
         self.chooser = chooser
         self.needs = needs
@@ -272,13 +274,14 @@ public struct FactsLayer: Sendable {
         self.periods = periods
         self.words = words
         self.pages = pages
+        self.boxes = boxes
     }
 
     /// The stand-ins: `decided`'s fixtures by ask, the option sharing the most of the ask's
     /// words, every fact needed, pairs by label, the asks `asks` is told of, every page
-    /// answering, and any time in a period doing.
+    /// answering, any time in a period doing, and no box of a form answered by anything the person said.
     public static func scripted(_ decided: ScriptedDecidedWriter = ScriptedDecidedWriter(), asks: ScriptedAskReader = ScriptedAskReader(), pages: ScriptedPageReader? = nil) -> FactsLayer {
-        FactsLayer(decided: decided, chooser: ScriptedOptionChooser(), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), asks: asks, pages: pages)
+        FactsLayer(decided: decided, chooser: ScriptedOptionChooser(), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), asks: asks, pages: pages, boxes: ScriptedBoxPicker())
     }
 
     public var name: String { "facts: \(decided.name) writes, \(needs.name) judges the needs, code writes" }
