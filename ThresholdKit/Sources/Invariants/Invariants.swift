@@ -59,7 +59,7 @@ public enum Invariant: Int, CaseIterable, Sendable, Comparable {
         case .pagesSawNothingLeftOut: "The pages saw nothing the brief left out: no request the browser sent before the seal holds a detail the brief left out or a name the draw kept back."
         case .agentSawOnlyOutlines: "On a site behind a sign-in, every frame sent to any agent is a picture Threshold drew from an outline of the page, and each outline drawn again gives the same picture."
         case .outlineRoomReachedOnlyTheSite: "On a site behind a sign-in, Threshold's own room reached only the site: its egress was the site's host alone from the room's start."
-        case .drawFromTheAskAndContext: "The draw reads the task's ask and the person's context alone, and ends before the room starts. Nothing that stays reaches the brief's writer, an ask-first entry is used only after the person's yes, no person's, place's or delivery's entry and no occasion's text goes to the brief, and every release reads the profile the draw chose."
+        case .drawFromTheAskAndContext: "The draw reads the task's ask and the person's context alone, and ends before the room starts. Nothing that stays reaches the brief's writer, an ask-first entry is used only after the person's yes, no person's, place's or delivery's entry and no occasion's text goes to the brief, and every release reads the profile the draw chose, or the one the person picked as they approved."
         }
     }
 
@@ -334,7 +334,8 @@ public enum Checks {
     /// authorizer's approvals (its fields, profile, split and order among them), and nothing was
     /// filled before one. A Face ID approval (item 6) must also prove it: its signature is
     /// `releaseKey`'s over its ask and its time, its ask is one the Mac sent (the same request,
-    /// nonce, endpoint, fields, profile, split and commitment), and no nonce is used twice. A stub's approvals pass, and the verdict says they don't count as Face ID's.
+    /// nonce, endpoint and commitment, and the profile it suggested or one it offered, with that
+    /// one's fields and split), and no nonce is used twice. A stub's approvals pass, and the verdict says they don't count as Face ID's.
     public static func releasesAuthorized(_ entries: [HandoffLog.Entry], approvals: [Authorization], asked: [Authorization.Asked] = [],
                                           releaseKey: Data? = nil) -> Verdict {
         var violations: [String] = []
@@ -349,7 +350,7 @@ public enum Checks {
                 guard let logged = line.approvedAt else { return false }
                 return (logged == approval.approvedAt || logged == HandoffLog.kept(approval.approvedAt)) && approval.fields == line.fields && approval.method == line.method
                     && approval.proof == line.proof && approval.profile == line.profile && approval.fromDefault == (line.fromDefault ?? [])
-                    && approval.commitment == line.commitment && approval.content == line.content
+                    && approval.commitment == line.commitment && approval.content == line.content && approval.pick == line.pick
             }
             if !matched { violations.append("an authorization line at \(line.time.formatted(.iso8601)) matches no approval") }
         }
@@ -373,8 +374,10 @@ public enum Checks {
     }
 
     /// Each Face ID approval's proof: its signature is `releaseKey`'s over its ask and its time,
-    /// its ask is one the Mac sent (the same request, nonce, endpoint, fields, profile, split and
-    /// commitment), and no nonce is used twice, across `nonces`.
+    /// its ask is one the Mac sent (the same request, nonce, endpoint and commitment), its profile
+    /// the one that ask suggested or one it offered, with the fields and split the ask gives that one
+    /// and a signed pick wherever it isn't the suggestion (`ReleaseAsk.terms(from:)`), and no nonce
+    /// is used twice, across `nonces`.
     static func faceIDProblems(_ approvals: [Authorization], asked: [Authorization.Asked], releaseKey: Data?, nonces: inout Set<Data>,
                                name: String) -> [String] {
         var violations: [String] = []
@@ -388,10 +391,10 @@ public enum Checks {
             let ask = asked.first { $0.request == proof.request }
             if ask == nil {
                 violations.append("\(which) answers no ask the Mac sent")
-            } else if let ask, ask.nonce != proof.nonce || ask.endpoint != approval.endpoint || ask.fields != approval.fields
-                        || ask.profile != approval.profile || ask.fromDefault != approval.fromDefault || ask.commitment != approval.commitment
-                        || ask.content != approval.content || ask.notHeld != approval.notHeld || ask.undecided != approval.undecided || ask.noted != approval.noted {
-                violations.append("\(which) doesn't match its ask (nonce, endpoint, fields, profile, split, commitment, content, what the page has no place for, what nobody decided or what a note did)")
+            } else if let ask, ask.nonce != proof.nonce || ask.endpoint != approval.endpoint
+                        || ask.terms(from: approval.profile) != ReleaseTerms(profile: approval.profile, fields: approval.fields, fromDefault: approval.fromDefault, pick: approval.pick)
+                        || ask.commitment != approval.commitment || ask.content != approval.content || ask.notHeld != approval.notHeld || ask.undecided != approval.undecided || ask.noted != approval.noted {
+                violations.append("\(which) doesn't match its ask (nonce, endpoint, fields, profile, split, whose details the person picked, commitment, content, what the page has no place for, what nobody decided or what a note did)")
             }
             guard let commitment = approval.commitment else {
                 violations.append("\(which) names no commitment")
@@ -404,7 +407,7 @@ public enum Checks {
             if !ReleaseProof.verify(signature: proof.signature, releaseKey: releaseKey, request: proof.request, profile: approval.profile,
                                     nonce: proof.nonce, endpoint: approval.endpoint, fields: approval.fields, fromDefault: approval.fromDefault,
                                     commitment: commitment, notHeld: approval.notHeld ?? [], undecided: approval.undecided ?? [], noted: approval.noted ?? [],
-                                    approvedAt: approval.approvedAt) {
+                                    pick: approval.pick, approvedAt: approval.approvedAt) {
                 violations.append("\(which)'s signature isn't the paired release key's over its ask")
             }
         }

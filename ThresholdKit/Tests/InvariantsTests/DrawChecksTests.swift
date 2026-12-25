@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Invariants
 import Testing
@@ -25,8 +26,9 @@ struct DrawChecksTests {
                                    requests: [.init(time: ended.addingTimeInterval(-2), outcome: "sent", images: 0)], names: 3, namesHeld: 3)
 
     func check(_ record: DrawRecord = record, firstFrame: Date? = later, firstRequest: Date? = later, approvals: [UUID] = [home],
-               asked: [UUID] = [home], trips: Int = 0) -> Verdict {
-        Checks.drawFromTheAskAndContext(record, firstFrame: firstFrame, firstRequest: firstRequest, approvals: approvals, asked: asked, screenTrips: trips)
+               asked: [UUID?] = [home], picks: [DrawRecord.Approval] = [], trips: Int = 0) -> Verdict {
+        Checks.drawFromTheAskAndContext(record, firstFrame: firstFrame, firstRequest: firstRequest, approvals: approvals.map { .init(profile: $0) } + picks,
+                                        asked: asked.map { .init(suggested: $0) }, screenTrips: trips)
     }
 
     func with(_ change: (inout DrawRecord) -> Void) -> DrawRecord {
@@ -69,8 +71,9 @@ struct DrawChecksTests {
         ("a person in the brief", "1 person, place or delivery entry drawn into the brief"),
         ("a stayed note", "the writer's notes held the text of 1 entry it may not get"),
         ("an occasion's text", "the writer's notes held the text of 1 entry it may not get"),
-        ("another profile", "1 approval or ask named a profile the draw didn't choose"),
-        ("no profile", "the draw chose no profile"),
+        ("another profile", "1 approval or ask named a profile that neither the draw nor the person chose"),
+        ("another approval", "1 approval or ask named a profile that neither the draw nor the person chose"),
+        ("nobody suggested", "1 approval or ask named a profile that neither the draw nor the person chose"),
         ("the screen unarmed", "the request log's screen held 2 of the draw's 3 names"),
         ("a trip", "the screen stopped 1 request"),
     ])
@@ -86,11 +89,33 @@ struct DrawChecksTests {
         case "a stayed note": verdict = check(with { $0.entries[3].inNotes = true })
         case "an occasion's text": verdict = check(with { $0.entries[1].inNotes = true })
         case "another profile": verdict = check(asked: [Self.studio])
-        case "no profile": verdict = check(with { $0.profile = nil }, approvals: [], asked: [])
+        case "another approval": verdict = check(approvals: [Self.studio])
+        case "nobody suggested": verdict = check(asked: [nil])
         case "the screen unarmed": verdict = check(with { $0.namesHeld = 2 })
         default: verdict = check(trips: 1)
         }
         #expect(verdict.violations == [expected])
+    }
+
+    @Test("Whose details, on the approval (milestone 9): one the person picked from what the draw suggested passes, or from nobody where it wasn't sure; a pick the ask didn't make so, or an approval nobody picked, fails")
+    func whose() {
+        func pick(_ profile: UUID, from suggested: UUID?) -> [DrawRecord.Approval] { [.init(profile: profile, pick: Authorization.Pick(suggested: suggested))] }
+        let changed = check(approvals: [], picks: pick(Self.studio, from: Self.home))
+        #expect(changed.passed && changed.checked.contains("1 approval and 1 ask read the draw's profile, 1 changed by the person;"), "\(changed.violations)")
+        let unsure = with { $0.profile = nil }
+        let left = check(unsure, approvals: [], asked: [nil], picks: pick(Self.studio, from: nil))
+        #expect(left.passed && left.checked.contains("read whom the person chose, the draw suggesting nobody;"), "\(left.violations)")
+        #expect(check(unsure, approvals: [], asked: []).passed, "a run that ended before the approval")
+        let stray = ["1 approval or ask named a profile that neither the draw nor the person chose"]
+        #expect(check(approvals: [], picks: pick(Self.studio, from: nil)).violations == stray, "the draw had suggested one")
+        #expect(check(approvals: [], picks: pick(Self.home, from: Self.home)).violations == stray, "no change is no pick")
+        #expect(check(unsure, approvals: [], asked: [nil], picks: pick(Self.studio, from: Self.home)).violations == stray, "it had suggested nobody")
+        #expect(check(unsure, approvals: [Self.home], asked: [nil]).violations == stray, "nobody picked it")
+        #expect(check(unsure, approvals: [], asked: [Self.home]).violations == stray, "the ask said which was likeliest")
+        // An approval of the act alone takes nothing of anybody's, so it names the default.
+        let nothing = Checks.drawFromTheAskAndContext(unsure, firstFrame: Self.later, firstRequest: Self.later, approvals: [.init(profile: Self.home, takes: false)],
+                                                      asked: [.init(suggested: Self.home, takes: false)], screenTrips: 0)
+        #expect(nothing.passed, "\(nothing.violations)")
     }
 
     @Test("The control: with nothing it could catch, the row says so; it catches whenever an entry asks first, names a person, place or delivery, or is an occasion")

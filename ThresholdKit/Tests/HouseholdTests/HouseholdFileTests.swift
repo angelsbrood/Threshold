@@ -117,8 +117,8 @@ struct HouseholdFileTests {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let id = SyntheticHousehold.studio
-        let question = DrawQuestion(profiles: [id], sensitive: [])
-        #expect(String(decoding: try encoder.encode(question), as: UTF8.self) == "{\"profiles\":[\"\(id.uuidString)\"],\"sensitive\":[]}")
+        let question = DrawQuestion(sensitive: [id])
+        #expect(String(decoding: try encoder.encode(question), as: UTF8.self) == "{\"sensitive\":[\"\(id.uuidString)\"]}")
         let line = DrawLine(drawn: [], profile: id, stayed: 13)
         #expect(String(decoding: try encoder.encode(line), as: UTF8.self) == "{\"drawn\":[],\"heldBack\":0,\"profile\":\"\(id.uuidString)\",\"stayed\":13}")
         for question in [question, DrawQuestion(missing: true)] {
@@ -133,21 +133,21 @@ struct HouseholdFileTests {
     @Test func scriptedAnswersAnswerWhatTheyCover() async throws {
         let context = try ScriptedContext(household: .synthetic, answers: [.profile("studio"), .sensitive(true)])
         #expect(try await context.compartment() == HouseholdFile.synthetic.compartment)
-        let both = DrawQuestion(profiles: [Self.home, Self.studio], sensitive: Self.sensitive)
-        #expect(try await context.ask(both) == DrawAnswer(profile: Self.studio, allowed: Self.sensitive))
-        #expect(try await context.ask(DrawQuestion(sensitive: Self.sensitive)) == DrawAnswer(allowed: Self.sensitive))
+        let question = DrawQuestion(sensitive: Self.sensitive)
+        #expect(try await context.ask(question) == DrawAnswer(allowed: Self.sensitive))
+        #expect(context.pick([Self.home, Self.studio]) == Self.studio, "whose details, at the approval")
         let no = try ScriptedContext(household: .synthetic, answers: [.profile("Studio"), .sensitive(false)])
-        #expect(try await no.ask(both) == DrawAnswer(profile: Self.studio))
+        #expect(try await no.ask(question) == DrawAnswer())
     }
 
-    /// A question the answers don't cover stops the run: no profile scripted, the one
-    /// scripted not offered, or no answer for the ask-first entries.
+    /// A question the answers don't cover stops the run, and a profile none was scripted for, or
+    /// the one scripted not among those that could go, is nobody's pick.
     @Test func aQuestionTheAnswersDontCoverThrows() async throws {
         let profileOnly = try ScriptedContext(household: .synthetic, answers: [.profile("Studio")])
         let sensitiveOnly = try ScriptedContext(household: .synthetic, answers: [.sensitive(true)])
-        await #expect(throws: ContextError.unscripted) { try await sensitiveOnly.ask(DrawQuestion(profiles: [Self.home, Self.studio])) }
-        await #expect(throws: ContextError.unscripted) { try await profileOnly.ask(DrawQuestion(profiles: [Self.home, SyntheticHousehold.grans])) }
-        await #expect(throws: ContextError.unscripted) { try await profileOnly.ask(DrawQuestion(profiles: [Self.studio], sensitive: Self.sensitive)) }
+        #expect(sensitiveOnly.pick([Self.home, Self.studio]) == nil)
+        #expect(profileOnly.pick([Self.home, SyntheticHousehold.grans]) == nil && profileOnly.pick([Self.home, Self.studio]) == Self.studio)
+        await #expect(throws: ContextError.unscripted) { try await profileOnly.ask(DrawQuestion(sensitive: Self.sensitive)) }
         #expect(ContextError.unscripted.description == "no scripted answer for the question")
     }
 

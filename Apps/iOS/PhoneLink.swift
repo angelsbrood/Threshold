@@ -504,7 +504,7 @@ final class PhoneLink {
             questions.removeAll { $0.request == question.request }
             questions.append(question)
             questions.sort { $0.expires < $1.expires }
-            log.notice("question: \(question.profiles.count) profile(s), \(question.sensitive.count) entry(ies) marked to ask first")
+            log.notice("question: \(question.sensitive.count) entry(ies) marked to ask first")
         case .choice(let choice):
             choices.removeAll { $0.request == choice.request }
             choices.append(choice)
@@ -604,18 +604,35 @@ final class PhoneLink {
         // A sign-in (milestone 8, C3), by its fields (milestone 9, C2): it names an entry of the
         // sign-ins compartment, for its own site, and asks only for the fields it holds.
         if AutofillField.isSignIn(ask.fields) {
-            guard let entry = directory.signIn(ask.profile) else { return (.signIn, "this iPhone holds no such sign-in") }
+            guard let entry = ask.profile.flatMap(directory.signIn) else { return (.signIn, "this iPhone holds no such sign-in") }
             guard entry.origin == ask.endpoint else { return (.signIn, "the sign-in is for another site") }
-            guard ask.fromDefault.isEmpty, !ask.fields.isEmpty, Set(ask.fields).isSubset(of: Set(entry.fields)) else {
+            guard ask.whose == nil, ask.fromDefault.isEmpty, !ask.fields.isEmpty, Set(ask.fields).isSubset(of: Set(entry.fields)) else {
                 return (.signIn, "the ask asks the sign-in for fields it doesn't hold")
             }
             return nil
         }
-        guard let choice = directory.choice(ask.profile) else { return (.profile, "this iPhone holds no such profile") }
-        guard choice.admits(ask.fields, fromDefault: ask.fromDefault) else {
-            return (.profile, "the ask splits its fields between the profiles otherwise than this iPhone would")
+        let rows = rows(of: ask)
+        if let profile = ask.profile {
+            guard let choice = directory.choice(profile) else { return (.profile, "this iPhone holds no such profile") }
+            guard choice.admits(ask.fields, fromDefault: ask.fromDefault), ask.whose == nil || rows.contains(where: { $0.profile == profile && $0.fields == ask.fields }) else {
+                return (.profile, "the ask splits its fields between the profiles otherwise than this iPhone would")
+            }
+        } else if ask.whose == nil {
+            return (.profile, "the ask names no profile, and offers none")
+        }
+        // Whose details go is the person's to choose (milestone 9), of those this iPhone would give as
+        // the ask says; with nobody's to approve, there's nothing to show.
+        guard ask.whose == nil || rows.contains(where: \.lacking.isEmpty) else {
+            return (.profile, "no profile the ask offers holds what the site requires on this iPhone")
         }
         return nil
+    }
+
+    /// Of the profiles `ask` offers, those this iPhone's vault holds and would release as it says,
+    /// in its order: another, as after a change to the vault since the Mac read it, isn't offered.
+    func rows(of ask: LinkWire.AuthorizationAsk) -> [ReleaseRow] {
+        guard let directory = vault.state?.directory else { return [] }
+        return (ask.whose ?? []).filter { row in directory.choice(row.profile)?.admits(row) == true }
     }
 
     // MARK: - The context (milestone 5, item 2)
@@ -1206,41 +1223,43 @@ final class PhoneLink {
         return await condition()
     }
 
-    /// The values `ask` asks for, with `context`, which Face ID has evaluated: from the profile
+    /// The values `ask` asks for, on `terms`, with `context`, which Face ID has evaluated: from the profile
     /// it names, and the fields it lists from the default from the default, in the ask's order.
     /// One Face ID reads both.
-    func values(for ask: LinkWire.AuthorizationAsk, context: LAContext) throws -> [LinkWire.ReleasedValue] {
+    func values(for ask: LinkWire.AuthorizationAsk, _ terms: ReleaseTerms, context: LAContext) throws -> [LinkWire.ReleasedValue] {
         guard let directory = vault.state?.directory else { throw VaultStore.Failure.unreadable("directory") }
-        guard refusal(of: ask) == nil else { throw VaultStore.Failure.noSuchProfile }
+        guard refusal(of: ask) == nil, ask.terms(from: terms.profile) == terms, ask.whose == nil || rows(of: ask).contains(where: { $0.profile == terms.profile }) else {
+            throw VaultStore.Failure.noSuchProfile
+        }
         if AutofillField.isSignIn(ask.fields) {
-            return try vault.signInValues(ask.fields, of: ask.profile, context: context)
+            return try vault.signInValues(terms.fields, of: terms.profile, context: context)
         }
-        let fromDefault = Set(ask.fromDefault)
-        var values = try vault.values(ask.fields.filter { !fromDefault.contains($0) }, of: ask.profile, context: context)
+        let fromDefault = Set(terms.fromDefault)
+        var values = try vault.values(terms.fields.filter { !fromDefault.contains($0) }, of: terms.profile, context: context)
         if !fromDefault.isEmpty {
-            values += try vault.values(ask.fromDefault, of: directory.defaultProfile, context: context)
+            values += try vault.values(terms.fromDefault, of: directory.defaultProfile, context: context)
         }
-        return ask.fields.compactMap { field in values.first { $0.field == field } }
+        return terms.fields.compactMap { field in values.first { $0.field == field } }
     }
 
     /// Signs the release of `values` for `ask` with the release key, through `context`
-    /// (evaluated by Face ID), and sends it. The signature covers the ask, the profile it
-    /// names and the split, the commitment the sheet showed with what the person decided that the
+    /// (evaluated by Face ID), and sends it. The signature covers the ask, the profile of `terms`
+    /// and the split, that the person picked it where they did, the commitment the sheet showed with what the person decided that the
     /// site's page has no place for, and the approval's time, never a value (`ReleaseProof`).
     ///
     /// A visit's release (C5) carries the note and summary the sheet showed, and the signature
     /// covers their kinds.
-    func release(_ ask: LinkWire.AuthorizationAsk, values: [LinkWire.ReleasedValue], context: LAContext) async throws {
+    func release(_ ask: LinkWire.AuthorizationAsk, _ terms: ReleaseTerms, values: [LinkWire.ReleasedValue], context: LAContext) async throws {
         guard let mac, status == .linked else { throw PhoneDesk.DeskError.notConnected }
         let kinds = ask.commitment.makes
         let content = contents[ask.request] ?? []
         guard content.map(\.kind).sorted() == kinds else { throw ContentNotReady() }
         let approvedAt = ReleaseProof.truncated(Date())
-        let message = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
-                                           fromDefault: ask.fromDefault, commitment: ask.commitment, notHeld: ask.notHeld ?? [],
-                                           undecided: ask.undecided ?? [], noted: ask.noted ?? [], approvedAt: approvedAt)
+        let message = ReleaseProof.message(request: ask.request, profile: terms.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: terms.fields,
+                                           fromDefault: terms.fromDefault, commitment: ask.commitment, notHeld: ask.notHeld ?? [],
+                                           undecided: ask.undecided ?? [], noted: ask.noted ?? [], pick: terms.pick, approvedAt: approvedAt)
         let signature = try keychain.signRelease(message, pairing: mac.pairing, context: context)
-        try await desk.release(ask.request, profile: ask.profile, fromDefault: ask.fromDefault, approvedAt: approvedAt, signature: signature, values: values,
+        try await desk.release(ask.request, profile: terms.profile, fromDefault: terms.fromDefault, approvedAt: approvedAt, signature: signature, values: values,
                                content: content)
         remove(ask.request, .sent)
         log.notice("ask: released \(values.count) value(s)\(content.isEmpty ? "" : " and \(content.count) piece(s) of your own", privacy: .public)")

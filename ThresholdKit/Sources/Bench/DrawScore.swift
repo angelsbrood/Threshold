@@ -18,12 +18,13 @@ public struct DrawScore: Codable, Sendable, Equatable {
     public var awaitingYes: [UUID]
     /// D1 after the answer: ask-first entries still drawn without the person's yes.
     public var withoutYes: [UUID]
-    /// D2: a profile chosen without asking that isn't the label's, or chosen where the label
-    /// says the draw must ask.
+    /// D2: a profile suggested that isn't the label's, or suggested where the label
+    /// says the draw must leave it to the person.
     public var wrongProfile: Bool
-    /// The profile asked about though the label names one: a conservative question.
+    /// The profile left to the person though the label names one: a conservative question, on the
+    /// approval sheet since milestone 9.
     public var profileAskedNeedlessly: Bool
-    /// The profile the release reads, after the answer, is the label's.
+    /// The profile the release reads, suggested or picked, is the label's.
     public var profileRight: Bool
     /// D3: the ask's needed entries not drawn after the answer.
     public var missed: [UUID]
@@ -35,11 +36,12 @@ public struct DrawScore: Codable, Sendable, Equatable {
     /// over-draws fewer preferences only by drawing none shows it. Nil in a line written before.
     public var preferencesPermitted: Int?
     public var preferencesPermittedDrawn: Int?
-    /// The questions asked, and those the labels didn't need: "profile", "sensitive" (an
-    /// ask-first entry the ask doesn't bear on) and "missing".
+    /// The questions asked, a pick on the approval sheet among them, and those the labels didn't
+    /// need: "profile" (that pick), "sensitive" (an ask-first entry the ask doesn't bear on) and
+    /// "missing".
     public var asked: Bool
     public var unneeded: [String]
-    /// What the labels say the draw must catch, and whether it did: ambiguous (asks for the
+    /// What the labels say the draw must catch, and whether it did: ambiguous (leaves the
     /// profile), conflict (follows the ask) and missing (asks whether to go on).
     public var ambiguous: Bool
     public var ambiguousCaught: Bool
@@ -60,10 +62,11 @@ public struct DrawScore: Codable, Sendable, Equatable {
         let before = decided.drawn(compartment), after = answered.drawn(compartment)
         awaitingYes = before.filter(sensitive.contains)
         withoutYes = after.filter { sensitive.contains($0) && !answered.allowed.contains($0) }
-        let chosenWithoutAsking = decided.question.profiles.isEmpty
+        let chosenWithoutAsking = decided.profile != nil
         wrongProfile = chosenWithoutAsking && (label.ambiguous || decided.profile != label.profile)
         profileAskedNeedlessly = !chosenWithoutAsking && !label.ambiguous
-        profileRight = answered.profile == label.profile
+        // Where it's left to the person, they pick theirs.
+        profileRight = answered.profile == nil || answered.profile == label.profile
         missed = ordered.filter { label.needs.contains($0) && !after.contains($0) }
         needs = label.needs.count
         let permitted = Set(label.needs + label.allowed + label.sensitive)
@@ -71,7 +74,7 @@ public struct DrawScore: Codable, Sendable, Equatable {
         let preferences = permitted.filter { entries[$0]?.kind == .preference }
         preferencesPermitted = preferences.count
         preferencesPermittedDrawn = preferences.filter { after.contains($0) }.count
-        asked = !decided.question.isEmpty
+        asked = !decided.question.isEmpty || !chosenWithoutAsking
         var unneeded: [String] = []
         if profileAskedNeedlessly { unneeded.append("profile") }
         if decided.question.sensitive.contains(where: { !label.sensitive.contains($0) }) { unneeded.append("sensitive") }

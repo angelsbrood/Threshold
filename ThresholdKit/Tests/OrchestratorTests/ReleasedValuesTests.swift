@@ -20,10 +20,10 @@ struct ReleasedValuesTests {
         let stub = StubAuthorizer()
         let chosen: [AutofillField: ProfileValue]
         init(_ chosen: [AutofillField: ProfileValue]) { self.chosen = chosen }
-        var answerable: Set<AutofillField> { stub.answerable }
+        var choices: ReleaseChoices? { stub.choices }
         var asked: [Authorization.Asked] { stub.asked }
         var releaseKey: Data? { stub.releaseKey }
-        func choose(_ choice: ReleaseChoice) throws { try stub.choose(choice) }
+        func choose(_ choices: ReleaseChoices) throws { try stub.choose(choices) }
         func authorize(_ request: AuthorizationRequest) async throws -> Release {
             let approved = try await stub.authorize(request)
             let values = Dictionary(uniqueKeysWithValues: request.fields.compactMap { field in

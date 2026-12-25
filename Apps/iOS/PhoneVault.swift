@@ -35,6 +35,9 @@ final class PhoneVault {
     static let seedHousehold = "-ThresholdSeedHousehold"
     /// Adds two entries that disagree about the time of day (`SyntheticHousehold.times`).
     static let seedTimes = "-ThresholdSeedTimes"
+    /// Adds a profile that holds a name and a street alone, so a site that needs a postal code
+    /// needs what it doesn't have (milestone 9).
+    static let seedPartial = "-ThresholdSeedPartial"
     #endif
 
     /// Opens the vault: at first launch, or from the vault before milestone 5, it's seeded with
@@ -50,6 +53,9 @@ final class PhoneVault {
         if arguments.contains(Self.seedHousehold) { seedHousehold() }
         if arguments.contains(Self.seedTimes) {
             for entry in SyntheticHousehold.times where state?.context.contains(where: { $0.id == entry.id }) == false { try? save(entry) }
+        }
+        if arguments.contains(Self.seedPartial), !labels.values.contains("Allotment") {
+            _ = try? saveProfile(nil, label: "Allotment", changes: [.name: .text("Ottoline Quaxby"), .streetAddress: .text("Plot 9 Cinderbeck Rise")])
         }
         #endif
     }

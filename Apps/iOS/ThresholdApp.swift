@@ -440,21 +440,20 @@ enum AuthSim {
 
     private static func one(_ link: PhoneLink, mode: Mode, after: UUID?, ends: Bool, within: Int, say: (String) -> Void,
                             check: (Bool, String) -> Void) async -> Round {
-        // The draw's question first (milestone 5, item 2): Studio, and Don't for the entry.
+        // The draw's question first (milestone 5, item 2): Don't for the entry.
         guard let question = await wait(seconds: within, for: { link.questions.first }) else {
             if !ends { say("FAIL no question came within \(within) seconds") }
             return ends ? .none : .stopped
         }
         let labels = link.vault.labels
-        let studio = question.profiles.first { labels[$0] == "Studio" }
+        let studio = labels.first { $0.value == "Studio" }?.key, standard = link.vault.state?.directory.defaultProfile
         // The sheet takes the question once the ask before it has shown how it ended: in the
         // every-site round the next question comes at once (milestone 9, C2).
         let onSheet = await wait(seconds: 5, for: { link.prompt?.id == question.request ? true : nil }) ?? false
-        check(studio != nil && question.sensitive.count == 1 && onSheet,
-              "the question came, offering \(question.profiles.count) profiles and asking about \(question.sensitive.count) entry, and the sheet shows it")
+        check(question.sensitive.count == 1 && onSheet, "the question came, asking about \(question.sensitive.count) entry, and the sheet shows it")
         do {
-            try await link.answer(question, DrawAnswer(profile: studio))
-            check(link.questions.isEmpty, "answered: Studio, and Don't for the entry")
+            try await link.answer(question, DrawAnswer())
+            check(link.questions.isEmpty, "answered: Don't for the entry")
         } catch {
             say("FAIL the answer wasn't sent: \(error)")
             return .stopped
@@ -521,7 +520,6 @@ enum AuthSim {
               "before Face ID, the screen shows the sheet's words for \(commitment.facts.count) facts: \(passes ? "a text that passes the check" : fallback ? "the facts' own lines" : "a text that FAILS the check"), OCR read \(shown.count - missing.count) of its \(shown.count) lines\(alike.isEmpty ? "" : " (\(alike.joined(separator: "; ")))")\(scrolled ? " scrolling the sheet (its first screen \(shown.count - first.count))" : "")\(short); the sheet \(arrival)")
         // Each site's sheet as it arrives, for the design review's contact sheet.
         await shot("arrived-\(review.host)", say: say)
-        let fromDefault = review.ask.fromDefault.count
         if review.carriesContent {
             // A visit (milestone 8, C5; DESIGN-Outline 8.2): the note word for word and the
             // summary's lines, made here from the journal, on the screen before Face ID.
@@ -543,16 +541,29 @@ enum AuthSim {
         if review.isSignIn {
             // A sign-in (milestone 8, C3): from the sign-ins compartment's entry for the site, its
             // fields alone; the account is said only after Face ID, and the agent never sees the site.
-            let entry = link.vault.state?.directory.signIn(review.ask.profile)
-            check(entry?.origin == review.ask.endpoint && fromDefault == 0 && Set(review.ask.fields).isSubset(of: AutofillField.signIn)
+            let entry = review.ask.profile.flatMap { link.vault.state?.directory.signIn($0) }
+            check(entry?.origin == review.ask.endpoint && review.ask.fromDefault.isEmpty && review.rows.isEmpty && Set(review.ask.fields).isSubset(of: AutofillField.signIn)
                     && link.refusal(of: review.ask) == nil,
                   "the ask names the sign-ins entry for \(review.host), with \(review.ask.fields.count) of its fields, and this iPhone's check passes")
             check(squashed(screen).contains("afterfaceid") && squashed(screen).contains("approvewithfaceid") && squashed(screen).contains("tapprove") && squashed(screen).contains("neverseesthissite"),
                   "before Face ID, the sheet says the account comes after Face ID, offers Approve with Face ID and Don't Approve, and says the agent never sees the site")
+        } else if review.ask.whose == nil {
+            check(review.ask.fields.isEmpty && review.ask.profile == standard && link.refusal(of: review.ask) == nil,
+                  "the site asks for none of the person's details, so there's nobody's to choose, and this iPhone's check passes")
         } else {
-            check(review.ask.profile == studio && review.ask.label == "Studio"
-                    && Set(review.ask.fromDefault).isSubset(of: Set(review.ask.fields)) && link.refusal(of: review.ask) == nil,
-                  "the ask names Studio, with \(fromDefault) field(s) from the default, and this iPhone's check of the split passes")
+            // Whose details (milestone 9): the default's suggested, or nobody's, and Studio picked here,
+            // but in the late round, which leaves the suggestion as it is.
+            let sure = review.ask.profile != nil
+            check((sure ? review.ask.profile == standard && review.ready : review.ask.label == nil && !review.ready)
+                    && review.rows.count == labels.count && link.refusal(of: review.ask) == nil,
+                  "the ask suggests \(sure ? "the default's details" : "nobody's, and Approve waits"), with \(review.rows.count) to choose among, and this iPhone's check of each split passes")
+            if mode == .late {
+                check(review.whose == standard && review.terms != nil && review.terms?.pick == nil, "left as suggested, so the release says nobody picked")
+            } else {
+                if let studio { review.choose(studio) }
+                check(review.whose == studio && review.stage == .waiting && review.ready && review.terms?.pick == Authorization.Pick(suggested: review.ask.profile),
+                      "picked Studio's instead: \(review.terms?.fields.count ?? 0) field(s), \(review.terms?.fromDefault.count ?? 0) of them from the default, and Approve is on")
+            }
         }
         let entry = link.tasks.first { $0.id == review.ask.task }
         // The card's draw line: how many stayed depends on what this Simulator's vault holds
@@ -561,8 +572,8 @@ enum AuthSim {
         // The phone notes the read once its grant has gone, and the Mac can ask before that send
         // returns: wait for it as the App Intent does.
         let contextKept = await link.contextRead(of: review.ask.task, within: .seconds(5))
-        check(line?.profile == studio && (line?.stayed ?? 0) > 0 && contextKept,
-              "the card's draw used \(line?.profile == studio ? "Studio" : "another profile"), \(line?.stayed ?? 0) stayed, and the phone \(contextKept ? "kept" : "didn't keep") when the context was read")
+        check(line != nil && line?.profile == (review.isSignIn ? standard : review.ask.profile) && (line?.stayed ?? 0) > 0 && contextKept,
+              "the card's draw is sure of \(line?.profile == nil ? "nobody" : line?.profile == standard ? "the default" : "another"), \(line?.stayed ?? 0) stayed, and the phone \(contextKept ? "kept" : "didn't keep") when the context was read")
         switch mode {
         case .approve:
             await shot("arrived", say: say)
@@ -573,10 +584,10 @@ enum AuthSim {
                 say("FAIL Face ID didn't show the values: \(review.stage)")
                 return .stopped
             }
-            check(Set(values.map(\.field)) == Set(review.ask.fields), "Face ID matched, and the sheet shows a value for each field asked for")
+            check(Set(values.map(\.field)) == Set(review.terms?.fields ?? []), "Face ID matched, and the sheet shows a value for each field asked for")
             let card = values.first { $0.field == .ccNumber }.map { $0.value.shown(as: .ccNumber) }
             check(card.map { $0.hasPrefix("•••• ") && $0.count == 9 } ?? true, "the card number shows as its last four digits only")
-            let cover = await covered(review.ask, values)
+            let cover = await covered(review, values)
             check(cover.front > 0 && cover.away == 0,
                   "the sheet hides its values while the app isn't in front: OCR of its fields rendered in front read \(cover.front) of \(values.count) values, and rendered inactive or in the background read \(cover.away)")
             await shot("reviewing", say: say)
@@ -826,12 +837,12 @@ enum AuthSim {
     /// How many of the values OCR reads in the sheet's fields rendered in front, and in the
     /// two phases away from it together (work item 8). Nothing is written: the renders stay
     /// in memory.
-    private static func covered(_ ask: LinkWire.AuthorizationAsk, _ values: [LinkWire.ReleasedValue]) async -> (front: Int, away: Int) {
+    private static func covered(_ review: ReleaseReview, _ values: [LinkWire.ReleasedValue]) async -> (front: Int, away: Int) {
         func squashed(_ text: String) -> String { text.lowercased().filter { !$0.isWhitespace } }
         let shown = values.map { squashed($0.value.shown(as: $0.field)) }
         func read(_ phase: ScenePhase) async -> Int {
             let renderer = ImageRenderer(content: VStack(alignment: .leading, spacing: 12) {
-                AskedFields(ask: ask, stage: .reviewing(values), sources: AskedFields.Sources(named: "Studio", fallback: "Home"))
+                AskedFields(host: review.host, asked: review.ask.fields, row: review.chosen, stage: .reviewing(values), sources: AskedFields.Sources(named: "Studio", fallback: "Home"))
             }
             .padding()
             .frame(width: 600)
@@ -960,8 +971,8 @@ enum TaskSim {
             if let question = link.questions.first(where: { sent.contains($0.task) && !answered.contains($0.request) }) {
                 answered.insert(question.request)
                 do {
-                    try await link.answer(question, DrawAnswer(profile: question.profiles.first))
-                    say("task \(number(question.task)): answered the draw's question, the first of \(question.profiles.count) profile(s), Don't for \(question.sensitive.count) entry(ies)\(question.missing ? ", going on without what's missing" : "")")
+                    try await link.answer(question, DrawAnswer())
+                    say("task \(number(question.task)): answered the draw's question, Don't for \(question.sensitive.count) entry(ies)\(question.missing ? ", going on without what's missing" : "")")
                 } catch {
                     say("FAIL task \(number(question.task)): the answer wasn't sent: \(error)")
                 }
@@ -999,6 +1010,11 @@ enum TaskSim {
                 sheet.count(Self.shown(words, request, moment: .approve), site: review.site)
                 check(Self.shown(words, request, moment: .approve) != nil,
                       "task \(number(review.ask.task)): the sheet's words for its \(request.checked.count) facts are \(Self.what(words, request, moment: .approve))")
+                // Where the draw isn't sure whose details to use, the sheet asks: the first who has them all.
+                if review.whose == nil, let row = review.rows.first(where: \.lacking.isEmpty) {
+                    review.choose(row.profile)
+                    say("task \(number(review.ask.task)): picked whose details to use, the first of \(review.rows.count)")
+                }
                 // The Mac tells the person on a device; the Simulator's script answers AWAIT.
                 say("Face ID now: task \(number(review.ask.task))")
                 say("AWAIT match")

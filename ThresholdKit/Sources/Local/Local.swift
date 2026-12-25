@@ -362,12 +362,14 @@ public struct LocalLayer: Sendable {
         /// stand-ins draw as `draw` says, and have no words; their judge reads only whether the
         /// site commits to something, from the register. `facts`: the stand-ins' facts layer, a test's
         /// (milestone 9, B4), so a scripted run decides facts and the rule acts at the signal; nil,
-        /// none. `notesFirst`: whether that layer reads the notes left at home (`BriefFix.homeNotes`).
+        /// none. `scores`: what the stand-ins' draw gives an ask it knows, a test's too, for a draw
+        /// `draw` can't make, as one that isn't sure whose details to use. `notesFirst`: whether that layer reads the notes left at home (`BriefFix.homeNotes`).
         /// oMLX's layer makes its own from its fixes and ignores both.
         public func layer(log: URL, draw: ScriptedDrawer.Mode = .words, register: Register = .general, wire: LocalWire? = nil,
-                          site: SiteDescriptor? = nil, facts: FactsLayer? = nil, notesFirst: Bool = false) throws -> LocalLayer {
+                          site: SiteDescriptor? = nil, facts: FactsLayer? = nil, notesFirst: Bool = false,
+                          scores: [String: DrawScores] = [:]) throws -> LocalLayer {
             switch self {
-            case .scripted: .scripted(judge: ScriptedJudge(commits: register.commits), drawer: ScriptedDrawer(draw), facts: facts, notesFirst: notesFirst)
+            case .scripted: .scripted(judge: ScriptedJudge(commits: register.commits), drawer: ScriptedDrawer(draw, fixtures: scores), facts: facts, notesFirst: notesFirst)
             case .omlx(let key, let models): try .omlx(key: key, log: log, models: models, register: register, wire: wire, site: site)
             }
         }

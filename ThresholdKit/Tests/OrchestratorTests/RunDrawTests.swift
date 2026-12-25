@@ -12,12 +12,12 @@ import Providers
 import Synchronization
 import Testing
 
-/// An authorizer that takes any profile, and keeps what it was told.
+/// An authorizer that takes any profiles, and keeps what it was told.
 @MainActor
 final class Choosing: Authorizer {
-    var chosen: [ReleaseChoice] = []
-    func choose(_ choice: ReleaseChoice) throws { chosen.append(choice) }
-    var answerable: Set<AutofillField> { [] }
+    var chosen: [ReleaseChoices] = []
+    func choose(_ choices: ReleaseChoices) throws { chosen.append(choices) }
+    var choices: ReleaseChoices? { chosen.last }
     func authorize(_ request: AuthorizationRequest) async throws -> Release { throw AuthorizationError.emptyRequest }
 }
 
@@ -71,11 +71,8 @@ struct RunDrawTests {
         return folder
     }
 
-    /// The draw for a site that fills a delivery, as an order's checkout does: the fields its
-    /// question names are the site's (A5 part 3).
     func draw(_ ask: String, layer: LocalLayer = .scripted(), source: any ContextSource, authorizer: any Authorizer) async throws -> RunDraw {
-        try await RunDraw.run(try await RunContext.read(source), ask: ask, layer: layer, source: source, authorizer: authorizer,
-                              fields: AutofillField.fulfilment.sorted(), today: Self.today)
+        try await RunDraw.run(try await RunContext.read(source), ask: ask, layer: layer, source: source, authorizer: authorizer, today: Self.today)
     }
 
     /// Everything to the brief, Home and Studio even, the ask disagreeing and something missing.
@@ -94,7 +91,7 @@ struct RunDrawTests {
         #expect(draw.drawer == "scripted (words)" && draw.draw.source == .drawn && draw.asked.isEmpty && draw.answering == nil)
         #expect(draw.notes == ["[size] My shirt and jumper size is M in most brands.", "[note] I like gifts wrapped in plain brown paper."])
         #expect(draw.names == ["Gran", "Tobin", "Wren"])
-        #expect(choosing.chosen == [Self.compartment.choice(SyntheticHousehold.home)!])
+        #expect(choosing.chosen == [Self.compartment.choices(suggesting: SyntheticHousehold.home)!] && choosing.chosen[0].all.count == 3)
         #expect(source.asked.withLock { $0 }.isEmpty)
         #expect(source.shown.withLock { $0 } == [DrawLine(drawn: [Self.id(1), Self.id(13)], profile: SyntheticHousehold.home, stayed: 11)])
         // The card's footprint (milestone 6, item 5): ids by where they went, and how the profile came.
@@ -106,7 +103,7 @@ struct RunDrawTests {
         let ask = "Send a navy jumper to Gran's"
         let choosing = Choosing()
         let draw = try await draw(ask, source: try Answering(), authorizer: choosing)
-        #expect(draw.draw.profile == SyntheticHousehold.grans && choosing.chosen.map(\.profile) == [SyntheticHousehold.grans])
+        #expect(draw.draw.profile == SyntheticHousehold.grans && choosing.chosen.map(\.suggested?.profile) == [SyntheticHousehold.grans])
         #expect(draw.draw.destination(Self.id(12)) == .lastMile && draw.notes.count == 2 && draw.names == ["Tobin", "Wren"])
 
         let source = try Answering()
@@ -114,26 +111,23 @@ struct RunDrawTests {
         #expect(source.shown.withLock { $0 }.isEmpty)
     }
 
-    @Test("Undecided: the person picks the profile, says no to the ask-first entries and goes on; the occasion goes as its window")
+    @Test("Undecided: whose details is left to the approval, suggesting nobody; the person says no to the ask-first entries and goes on without what's missing; the occasion goes as its window")
     func asked() async throws {
         let ask = "Get a gift for a family birthday"
-        let source = try Answering("profile:Studio", "sensitive:no", "missing:go")
+        let source = try Answering("sensitive:no", "missing:go")
         let choosing = Choosing()
         let draw = try await draw(ask, layer: Self.undecided(ask), source: source, authorizer: choosing)
-        let question = DrawQuestion(profiles: [SyntheticHousehold.home, SyntheticHousehold.studio, SyntheticHousehold.grans],
-                                    sensitive: [Self.id(10), Self.id(11)], missing: true, fields: Array(AutofillField.fulfilment))
-        // The question names the fields the site will ask for, the shop's register's here
-        // (milestone 8, B3; fields since milestone 9, A1).
+        let question = DrawQuestion(sensitive: [Self.id(10), Self.id(11)], missing: true)
         #expect(source.asked.withLock { $0 } == [question] && draw.asked == question)
-        #expect(draw.draw.profile == SyntheticHousehold.studio && draw.draw.source == .answered && choosing.chosen.map(\.profile) == [SyntheticHousehold.studio])
+        #expect(draw.draw.profile == nil && draw.draw.source == .unsure && choosing.chosen == [Self.compartment.choices(suggesting: nil)!])
         #expect(draw.draw.destination(Self.id(10)) == .stays && draw.draw.destination(Self.id(11)) == .stays)
         #expect(draw.notes.count == 8 && draw.notes.contains("[occasion] Needed within 38 days."))
         #expect(!draw.notes.contains { $0.contains("Tobin's birthday") || $0.contains("Wren") || $0.contains("Gran") || $0.contains("studio") })
         let line = try #require(source.shown.withLock { $0 }.first)
-        #expect(line.followedTheAsk && line.profile == SyntheticHousehold.studio && line.stayed == 3)
-        // The footprint keeps the two ask-first entries the person said no to, and the answer.
+        #expect(line.followedTheAsk && line.profile == nil && line.stayed == 3)
+        // The footprint keeps the two ask-first entries the person said no to, and that nobody was suggested.
         let footprint = draw.footprint
-        #expect(footprint.keptBack == [Self.id(10), Self.id(11)] && footprint.allowed.isEmpty && footprint.profileSource == "answered")
+        #expect(footprint.keptBack == [Self.id(10), Self.id(11)] && footprint.allowed.isEmpty && footprint.profileSource == "unsure")
         #expect(footprint.brief.count == 8 && footprint.lastMile.count == 2 && Set(footprint.brief).isDisjoint(with: footprint.lastMile))
 
         let run = RoomCheck(out: try folder(), tag: "test", host: DemoShop.host)
@@ -141,8 +135,8 @@ struct RunDrawTests {
         let report = run.report.joined(separator: "\n")
         #expect(report.contains("draw by scripted (words) in "))
         #expect(report.contains("to the brief 8 (1 avoid, 1 note, 1 occasion, 2 preference, 3 size), 1 occasion as a window; to the last mile 2 (1 delivery, 1 place); stayed 3 (1 circumstance, 1 health, 1 person); 0 held back by the vault"))
-        #expect(report.contains("the profile: the person's answer"))
-        #expect(report.contains("asked the person: which profile, of 3; 2 ask-first entries (0 allowed); whether to go on without what the vault doesn't hold (went on), answered in "))
+        #expect(report.contains("the profile: left to the person at the approval, of 3: none is likely enough to suggest"))
+        #expect(report.contains("asked the person: 2 ask-first entries (0 allowed); whether to go on without what the vault doesn't hold (went on), answered in "))
         #expect(report.contains("the ask disagreed with a note, and the ask was followed: the card says so"))
         #expect(report.contains("the writer gets 8 notes; the screen holds 2 names from what it never sees"))
         for words in Self.compartment.entries.map(\.text) + ["Home", "Studio", "Gran", "Tobin", "Wren"] { #expect(!report.contains(words), "\(words)") }
@@ -156,13 +150,13 @@ struct RunDrawTests {
         await #expect(throws: ContextError.cancelled) { try await self.draw(ask, layer: Self.undecided(ask), source: cancelling, authorizer: choosing) }
         #expect(cancelling.shown.withLock { $0 }.isEmpty && choosing.chosen.isEmpty)
 
-        let offside = StandIn(answer: DrawAnswer(profile: UUID(), allowed: []))
+        let offside = StandIn(answer: DrawAnswer(allowed: [UUID()]))
         await #expect(throws: ContextError.answerOutOfRange) { try await self.draw(ask, layer: Self.undecided(ask), source: offside, authorizer: choosing) }
         #expect(offside.shown.withLock { $0 }.isEmpty && choosing.chosen.isEmpty)
 
         let unscripted = StandIn()
         await #expect(throws: ContextError.unscripted) { try await self.draw(ask, layer: .scripted(drawer: ScriptedDrawer(.everything)), source: unscripted, authorizer: choosing) }
-        #expect(unscripted.asked.withLock { $0 } == [DrawQuestion(sensitive: [Self.id(10), Self.id(11)], fields: Array(AutofillField.fulfilment))])
+        #expect(unscripted.asked.withLock { $0 } == [DrawQuestion(sensitive: [Self.id(10), Self.id(11)])])
         #expect(RunDraw.Breach(reason: "an ask-first entry was drawn without the person's yes").description == "the draw failed its check: an ask-first entry was drawn without the person's yes")
     }
 
@@ -187,23 +181,24 @@ struct RunDrawTests {
         }
     }
 
-    @Test("Row 15 reads the draw: it passes as drawn, and fails on an approval from another profile or a screen that doesn't hold the names")
+    @Test("Row 15 reads the draw: it passes with whom the person picked where the draw suggested nobody, and fails on an approval nobody picked or a screen that doesn't hold the names")
     func rowFifteen() async throws {
         let ask = "Get a gift for a family birthday"
-        let draw = try await draw(ask, layer: Self.undecided(ask), source: try Answering("profile:Studio", "sensitive:no", "missing:go"), authorizer: Choosing())
+        let draw = try await draw(ask, layer: Self.undecided(ask), source: try Answering("sensitive:no", "missing:go"), authorizer: Choosing())
         let out = try folder()
         let armed = try RequestLog(url: out.appending(path: "armed.jsonl"), screen: draw.names)
         let record = draw.record(armed, names: draw.names)
-        #expect(record.entries.count == 13 && record.names == 2 && record.namesHeld == 2 && record.profile == SyntheticHousehold.studio)
+        #expect(record.entries.count == 13 && record.names == 2 && record.namesHeld == 2 && record.profile == nil)
         #expect(record.entries.filter(\.inNotes).count == 7, "the occasion goes as its window, not its text")
         let later = Date().addingTimeInterval(1)
-        let passed = Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [SyntheticHousehold.studio], asked: [],
+        let picked = DrawRecord.Approval(profile: SyntheticHousehold.studio, pick: Authorization.Pick(suggested: nil))
+        let passed = Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [picked], asked: [],
                                                      screenTrips: 0)
         #expect(passed.passed, "\(passed.violations)")
         #expect(passed.invariant == .drawFromTheAskAndContext && passed.checked.hasSuffix("the control: a draw of everything with no yes fails it"))
 
-        let home = Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [SyntheticHousehold.home], asked: [], screenTrips: 0)
-        #expect(home.violations == ["1 approval or ask named a profile the draw didn't choose"])
+        let home = Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [.init(profile: SyntheticHousehold.home)], asked: [], screenTrips: 0)
+        #expect(home.violations == ["1 approval or ask named a profile that neither the draw nor the person chose"])
         let unarmed = draw.record(try RequestLog(url: out.appending(path: "unarmed.jsonl")), names: draw.names)
         #expect(Checks.drawFromTheAskAndContext(unarmed, firstFrame: later, firstRequest: later, approvals: [], asked: [], screenTrips: 0).violations
             == ["the request log's screen held 0 of the draw's 2 names"])
@@ -214,23 +209,23 @@ struct RunDrawTests {
         let origin = "http://ferrowyn.threshold.test"
         let signIn = Authorization.Asked(request: UUID(), nonce: Data(count: 32), endpoint: origin, fields: [.currentPassword, .username], profile: UUID(),
                                          fromDefault: [], commitment: .signIn(at: "Ferrowyn Clinic"))
-        let release = Authorization.Asked(request: UUID(), nonce: Data(count: 32), endpoint: origin, fields: [.name], profile: SyntheticHousehold.studio,
+        let release = Authorization.Asked(request: UUID(), nonce: Data(count: 32), endpoint: origin, fields: [.name], profile: nil,
                                           fromDefault: [], commitment: Commitment(facts: [Fact("Where", .party("Ferrowyn Clinic"), origin: .site)]))
-        #expect(RunInvariants.profilesAsked([signIn, release]) == [SyntheticHousehold.studio])
-        #expect(Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [SyntheticHousehold.studio],
+        #expect(RunInvariants.profilesAsked([signIn, release]) == [.init(suggested: nil)])
+        #expect(Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [picked],
                                                 asked: RunInvariants.profilesAsked([signIn, release]), screenTrips: 0).passed)
-        #expect(Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [SyntheticHousehold.studio],
-                                                asked: [signIn, release].map(\.profile), screenTrips: 0).violations
-            == ["1 approval or ask named a profile the draw didn't choose"])
+        #expect(Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [picked],
+                                                asked: [signIn, release].map { .init(suggested: $0.profile) }, screenTrips: 0).violations
+            == ["1 approval or ask named a profile that neither the draw nor the person chose"])
         let elsewhere = Authorization.Asked(request: UUID(), nonce: Data(count: 32), endpoint: origin, fields: [.name], profile: SyntheticHousehold.home,
                                             fromDefault: [], commitment: release.commitment)
-        #expect(!Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [SyntheticHousehold.studio],
+        #expect(!Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [picked],
                                                  asked: RunInvariants.profilesAsked([signIn, elsewhere]), screenTrips: 0).passed,
-                "a release's ask from another profile still fails")
+                "a release's ask that suggests whom the draw didn't still fails")
     }
 
-    @Test("Orchestrator: a run's draw asks as its site fills and its options say: the question names the site's own fields, and entries that disagree are asked about only with the option on (milestone 9, A5 part 3)")
-    func orchestratorAsksAsTheSiteFills() async throws {
+    @Test("Orchestrator: a run's draw asks as its options say, whatever its site fills: entries that disagree are asked about only with the option on (milestone 9, A5 part 3)")
+    func orchestratorAsksAsItsOptionsSay() async throws {
         #expect(GroundFamily.shop.fills != GroundFamily.hold.fills, "two sites' fields: neither stands for the other")
         for (family, contradictions) in [(GroundFamily.shop, false), (GroundFamily.hold, false), (GroundFamily.shop, true)] {
             var options = Orchestrator.Options(task: RunBriefTests.task, provider: .scripted, out: try folder(),
@@ -245,7 +240,6 @@ struct RunDrawTests {
             options.context = source
             _ = try await Orchestrator.run(options, authorizer: StubAuthorizer())
             let asked = try #require(source.asked.withLock { $0 }.first, "\(family.name)")
-            #expect(asked.fields == family.fills.sorted(), "\(family.name)")
             #expect(asked.contradictions.isEmpty == !contradictions, "\(family.name)")
         }
     }

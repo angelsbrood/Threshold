@@ -193,10 +193,10 @@ public final class RunInvariants {
         handoff ?? authorizer.asked
     }
 
-    /// The profiles row 15 reads from the asks: each release's delivery profile. A sign-in's ask
-    /// (milestone 8, C3) names its sign-in entry, not a profile; row 8 checks it.
-    static func profilesAsked(_ asked: [Authorization.Asked]) -> [UUID] {
-        asked.filter { !AutofillField.isSignIn($0.fields) }.map(\.profile)
+    /// The asks as row 15 reads them: the profile each release's ask suggested, if any. A sign-in's
+    /// ask (milestone 8, C3) names its sign-in entry, not a profile; row 8 checks it.
+    static func profilesAsked(_ asked: [Authorization.Asked]) -> [DrawRecord.Ask] {
+        asked.filter { !AutofillField.isSignIn($0.fields) }.map { DrawRecord.Ask(suggested: $0.profile, takes: !$0.fields.isEmpty || $0.whose != nil) }
     }
 
     /// Every frame sent to any of the run's agents, by hash, in order.
@@ -578,7 +578,7 @@ public final class RunInvariants {
             let logs = (agents ?? []).isEmpty ? [inputs.requests] : (agents ?? []).map(\.requests)
             let screened = logs.flatMap(\.trips).filter { $0.kind == .screen }.count
             verdict(Checks.drawFromTheAskAndContext(draw.record(inputs.requests, names: inputs.screen.drawn), firstFrame: inputs.frames.records.first?.time,
-                                                    firstRequest: logs.compactMap(\.records.first?.time).min(), approvals: inputs.approvals.map(\.profile),
+                                                    firstRequest: logs.compactMap(\.records.first?.time).min(), approvals: inputs.approvals.map(DrawRecord.Approval.init),
                                                     asked: Self.profilesAsked(inputs.asked), screenTrips: screened))
             if draw.drawer == nil, draw.wholeTask == nil { run.note("     No local layer, so nothing was drawn: every entry stayed, and the release named the default profile.") }
         } else {

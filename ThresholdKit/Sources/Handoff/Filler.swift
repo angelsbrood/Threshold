@@ -196,7 +196,7 @@ public final class Filler {
     }
 
     /// Why the filler wouldn't go on. Tokens and counts only, never a value.
-    public enum Refusal: Sendable, Equatable, CustomStringConvertible {
+    public enum Refusal: Error, Equatable, CustomStringConvertible {
         /// The fields of an `outsideFulfilment` refusal, read back from its own words as a
         /// handoff log records them (milestone 8, A3's J1 amendment), or nil for any other
         /// reason: its words, then tokens joined as `description` joins them, every one a field.
@@ -446,7 +446,8 @@ public final class Filler {
             let forms = try await page.forms()
             await page.close()
             guard origin == endpoint else { return .pageMoved(origin: origin) }
-            return Self.refusal(forms, address: address, answerable: authorizer.answerable, fulfilment: fulfilment)
+            guard let choices = authorizer.choices else { return .notAuthorized(String(describing: AuthorizationError.unchosen)) }
+            return Self.refusal(forms, address: address, choices: choices, fulfilment: fulfilment)
         } catch {
             await page.close()
             throw error
@@ -474,16 +475,23 @@ public final class Filler {
     }
 
     /// Why a handoff would refuse a page's `forms` before anything is asked of the phone, or nil
-    /// where it would ask: the one form sent to the commitment's `address`, its plan for the fields a
-    /// release could hold (`answerable`) and the commitment may be filled with (`fulfilment`),
-    /// and the checks on that plan. It reads the forms' controls, never a value. The handoff's
+    /// where it would ask: the one form sent to the commitment's `address`, its plan for the fields
+    /// each profile the person may choose could release (`choices`) and the commitment may be filled
+    /// with (`fulfilment`), and the checks on those plans. It reads the forms' controls, never a value. The handoff's
     /// read before the ask calls it, and the fill makes the same checks by the same parts on
     /// the form it plans (milestone 9, B4: a rejudge calls it with a frame's forms as the kit
     /// serves them).
-    public nonisolated static func refusal(_ forms: [PageForm], address: String, answerable: Set<AutofillField>, fulfilment: Set<AutofillField>) -> Refusal? {
+    public nonisolated static func refusal(_ forms: [PageForm], address: String, choices: ReleaseChoices, fulfilment: Set<AutofillField>) -> Refusal? {
         let committing = forms.filter { $0.couldCommit(to: address) }
         guard committing.count == 1, let form = committing.first else { return committing.isEmpty ? .noForm : .forms(committing.count) }
-        return check(form, FieldPlan(controls: form.controls, answerable: answerable, fulfilment: fulfilment), address: address, fulfilment: fulfilment)
+        guard case .failure(let refusal) = FormOffer.make(form, choices: choices, address: address, fulfilment: fulfilment) else { return nil }
+        return refusal
+    }
+
+    /// The same for one profile that answers `answerable`, with no other to change to.
+    public nonisolated static func refusal(_ forms: [PageForm], address: String, answerable: Set<AutofillField>, fulfilment: Set<AutofillField>) -> Refusal? {
+        refusal(forms, address: address, choices: ReleaseChoices(ReleaseChoice(profile: SyntheticProfile.id, label: SyntheticProfile.label, held: answerable)),
+                fulfilment: fulfilment)
     }
 
     /// The checks on the form and its plan before anything is asked: the field check, then
@@ -516,8 +524,12 @@ public final class Filler {
             return .refused(committing.isEmpty ? .noForm : .forms(committing.count))
         }
 
-        let plan = FieldPlan(controls: form.controls, answerable: authorizer.answerable, fulfilment: fulfilment), content = contentControls(form)
-        let left = form.left(by: plan, content: content.map(\.control))
+        guard let choices = authorizer.choices else { return .refused(.notAuthorized(String(describing: AuthorizationError.unchosen))) }
+        let content = contentControls(form)
+        // What's asked for, and what each profile the person may choose would release. What the form has
+        // set is what the rule read, or the person would be shown a page nobody judged.
+        let offer = FormOffer.make(form, choices: choices, address: address, fulfilment: fulfilment, content: content.map(\.control), alreadySet: alreadySet)
+        let plan = (try? offer.get().plan) ?? FieldPlan(controls: form.controls, answerable: choices.asked, fulfilment: fulfilment)
         var planned = entry(.form)
         planned.forms = forms.count
         planned.controls = notes(form, plan, filled: false, content: content)
@@ -525,26 +537,34 @@ public final class Filler {
         planned.unanswered = plan.unanswered
         log.append(planned)
         // The field check, before anything is asked or released: the checks `refusal` makes.
-        if let refusal = Self.check(form, plan, address: address, fulfilment: fulfilment, content: content.map(\.control)) { return .refused(refusal) }
-        // What it has set is what the rule read, or the person would be shown a page nobody judged.
-        guard left.compactMap(\.line) == alreadySet else { return .refused(.setChanged(approved: false)) }
+        let whose: FormOffer
+        switch offer {
+        case .failure(let refusal): return .refused(refusal)
+        case .success(let made): whose = made
+        }
 
         do {
             return try await authorizer.withRelease(plan.request(endpoint: endpoint, commitment: Self.making(commitment, content.map(\.kind))?.adding(alreadySet), approvalOnly: fulfilment.isEmpty,
-                                                                 notHeld: notHeld, undecided: undecided, noted: noted)) { release in
+                                                                 notHeld: notHeld, undecided: undecided, noted: noted, whose: whose.rows)) { release in
                 self.release = release
                 var approved = entry(.authorization)
                 approved.fields = release.authorization.fields
                 approved.method = release.authorization.method
                 approved.profile = release.authorization.profile
                 approved.fromDefault = release.authorization.fromDefault
+                approved.pick = release.authorization.pick
                 approved.commitment = release.authorization.commitment
                 approved.approvedAt = release.authorization.approvedAt
                 approved.proof = release.authorization.proof
                 approved.content = release.authorization.content
                 log.append(approved)
                 if let refusal = try await held(release) { return .refused(refusal) }
-                return try await fillAndSubmit(page, form, plan, release, content: content)
+                // The form is filled by the plan of the profile the release came from, which its
+                // checked record names.
+                guard let own = whose.plans[release.authorization.profile] else {
+                    return .refused(.notAuthorized(String(describing: AuthorizationError.profileRefused), stop: .releaseCheckFailed))
+                }
+                return try await fillAndSubmit(page, form, own, release, content: content)
             }
         } catch let error where release == nil && !(error is CancellationError) {
             // The authorizer said no; nothing was released.

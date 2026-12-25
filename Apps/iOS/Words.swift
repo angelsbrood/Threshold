@@ -114,7 +114,7 @@ enum OwnNo: String {
         case .journalShort: LocalizedStringResource("Your headache journal had too few headaches in the last 90 days for a summary.", comment: "A card's line: this iPhone answered the ask no by itself, since the journal gives no summary; the person declined nothing.")
         case .journalUnreadable: LocalizedStringResource("Your iPhone couldn't read your headache journal.", comment: "A card's line: this iPhone answered the ask no by itself, since it couldn't read the journal; the person declined nothing.")
         case .signIn: LocalizedStringResource("The sign-in your Mac asked for doesn't match one on this iPhone.", comment: "A card's line: this iPhone answered the ask no by itself: it has no such sign-in, or one for another site or without a detail asked for; the person declined nothing.")
-        case .profile: LocalizedStringResource("The details your Mac asked for don't match the profiles on this iPhone.", comment: "A card's line: this iPhone answered the ask no by itself: it has no such profile, or would take the details from its profiles otherwise; the person declined nothing.")
+        case .profile: LocalizedStringResource("The details your Mac asked for don't match the ones on this iPhone.", comment: "A card's line: this iPhone answered the ask no by itself: it has no such profile, or would take the details from its profiles otherwise; the person declined nothing.")
         }
     }
 
@@ -265,38 +265,6 @@ extension AutofillField {
         case .country, .countryName: LocalizedStringResource("country", comment: "A vault field, mid-sentence.")
         case .bday: LocalizedStringResource("birthday", comment: "A vault field, mid-sentence.")
         default: LocalizedStringResource(String.LocalizationValue(label.lowercased()))
-        }
-    }
-}
-
-/// The profile question's words, the question sheet's and Siri's (milestone 9, C2): one question
-/// for any task, and under the profiles, the fields the site's page asks for, by name.
-enum ProfileQuestion {
-    /// The question sheet's title, and Siri's question, when it asks which profile to use.
-    static let question = LocalizedStringResource("Which profile should this use?",
-                                                  comment: "The question sheet's title and Siri's question when it asks which profile a task uses.")
-
-    /// Siri's question when the vault also lacks a detail the task needs.
-    static let questionGoingOn = LocalizedStringResource("Which profile should this use? Your notes don't have a detail this task needs, so it goes on without it.",
-                                                         comment: "Siri's question for a task's profile, when the vault also lacks a detail the task needs.")
-
-    /// The profiles' heading, beside other questions on the sheet.
-    static let heading = LocalizedStringResource("Profile", comment: "The question sheet's heading over the profiles, beside other questions.")
-
-    /// Under the profiles: the details the one chosen gives, by the fields the site asks for, and
-    /// that `fallback`, the default profile's label, fills in the rest.
-    static func footer(_ fields: [AutofillField]?, fallback: String) -> LocalizedStringResource {
-        let named = (fields ?? []).filter { !AutofillField.signIn.contains($0) }
-        switch named.count {
-        case 0:
-            return LocalizedStringResource("Its details come from the one you choose. \(fallback) fills in what it doesn't have.",
-                                           comment: "Under the profiles, when the site names no detail it asks for. The variable is the default profile's label.")
-        case 1:
-            return LocalizedStringResource("Your \(AutofillField.listed(named)) comes from the one you choose. \(fallback) fills it in if it doesn't have it.",
-                                           comment: "Under the profiles: the one detail the site asks for, such as email. The first variable names it; the second is the default profile's label.")
-        default:
-            return LocalizedStringResource("Your \(AutofillField.listed(named)) come from the one you choose. \(fallback) fills in what it doesn't have.",
-                                           comment: "Under the profiles: the details the site asks for, such as name, address, and card number. The first variable lists them; the second is the default profile's label.")
         }
     }
 }

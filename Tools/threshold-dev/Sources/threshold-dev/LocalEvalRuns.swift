@@ -252,7 +252,7 @@ final class RunsEval: EvalReport {
                 }
                 run.notes = [plan.ask.map { "milestone \(sets.rawValue)'s ask \($0.id), in the \(family) family" } ?? "invariant 13's control"]
                     + (plan.control.map { ["a control's run: \($0.rawValue)"] } ?? [])
-                let record = try await Orchestrator.run(run, authorizer: StubAuthorizer(standingIn: standIns))
+                let record = try await Orchestrator.run(run, authorizer: StubAuthorizer(standingIn: standIns, picks: context?.pick))
                 if case .completed? = record.endState { line.completed = true }
                 line.end = record.endState?.description ?? record.stop.map { "stopped: \($0)" }
                 line.commitmentMatched = record.commitmentMatched

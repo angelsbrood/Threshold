@@ -41,10 +41,10 @@ struct SeveralThingsRunTests {
     final class Seen: Authorizer {
         let stub = StubAuthorizer()
         var times: [Date] = []
-        var answerable: Set<AutofillField> { stub.answerable }
+        var choices: ReleaseChoices? { stub.choices }
         var asked: [Authorization.Asked] { stub.asked }
         var releaseKey: Data? { stub.releaseKey }
-        func choose(_ choice: ReleaseChoice) throws { try stub.choose(choice) }
+        func choose(_ choices: ReleaseChoices) throws { try stub.choose(choices) }
         func authorize(_ request: AuthorizationRequest) async throws -> Release {
             times += (request.commitment?.facts ?? []).compactMap { if case .window(let from, _, _) = $0.value { from } else { nil } }
             return try await stub.authorize(request)

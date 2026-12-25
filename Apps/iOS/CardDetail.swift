@@ -106,7 +106,7 @@ struct CardDetail: View {
         return LocalizedStringResource("In reply to an earlier task.", comment: "A reply task's detail, under its words, when the task it went on isn't on this iPhone.")
     }
 
-    /// What happened, in order: the notes, the profile, the agent and the release. The card's
+    /// What happened, in order: the notes, whose details, the agent and the release. The card's
     /// words follow, then how it ended (`ended`).
     private func happened(_ entry: TaskEntry) -> [LocalizedStringResource] {
         guard let card = entry.card else {
@@ -123,10 +123,12 @@ struct CardDetail: View {
             if let kept = footprint?.draw?.keptBack.count, kept > 0 {
                 lines.append(LocalizedStringResource("You kept \(kept) back.", comment: "A task's detail: ask-first notes the person didn't allow. The variable is a count."))
             }
-            if let profile = draw.profile {
-                let label = link.vault.labels[profile] ?? String(localized: "a profile not on this iPhone")
+            // Whose details: the one the draw was sure of, unless the person chose another as they
+            // approved, which the releases below say. With none of the two, nobody's named.
+            if let profile = draw.profile, !picked(draw, footprint), let label = link.vault.labels[profile] {
                 switch footprint?.draw?.profileSource {
-                case "answered": lines.append(LocalizedStringResource("You chose \(label).", comment: "A task's detail: the person chose the profile. The variable is its label."))
+                // A card from before the approval sheet's choice (milestone 9).
+                case "answered": lines.append(Self.chose(label))
                 case "drawn": lines.append(LocalizedStringResource("Threshold chose \(label) from your notes.",
                                                                    comment: "A task's detail: the draw chose the profile. The variable is its label."))
                 default:
@@ -183,6 +185,9 @@ struct CardDetail: View {
                     : LocalizedStringResource("Signed in to \(site).", comment: "A task's detail: Threshold signed in to the site without Face ID (a test stub). The variable is the site's name."))
             }
         }
+        if let draw = card.draw, picked(draw, footprint), let label = footprint?.committed.first(where: { !$0.fields.isEmpty }).flatMap({ link.vault.labels[$0.profile] }) {
+            lines.append(Self.chose(label))
+        }
         for release in footprint?.committed ?? [] {
             // A visit's release (C5) carried the person's own note and headache summary.
             if release.content?.isEmpty == false {
@@ -201,6 +206,16 @@ struct CardDetail: View {
                 : LocalizedStringResource("Your details were sent.", comment: "A task's detail: a release without Face ID (a test stub)."))
         }
         return lines
+    }
+
+    /// Whether the person chose whose details went, as they approved: the release came from another
+    /// than the one the draw was sure of, or it was sure of none (milestone 9).
+    private func picked(_ draw: DrawLine, _ footprint: Footprint?) -> Bool {
+        footprint?.committed.contains { !$0.fields.isEmpty && $0.profile != draw.profile } == true
+    }
+
+    private static func chose(_ label: String) -> LocalizedStringResource {
+        LocalizedStringResource("You chose \(label).", comment: "A task's detail: the person chose whose details to use. The variable is its label.")
     }
 
     /// How it ended, after the card's words: the site's confirmation, or why it stopped.
@@ -530,7 +545,8 @@ private struct Footprints: View {
     @ViewBuilder private func site(_ release: Footprint.Release) -> some View {
         let fromDefault = Set(release.fromDefault)
         let named = release.fields.filter { !fromDefault.contains($0) }
-        let label = link.vault.labels[release.profile] ?? String(localized: "a profile not on this iPhone")
+        let label = link.vault.labels[release.profile]
+            ?? String(localized: "details no longer on this iPhone", comment: "Stands in for whose details went to a site, such as Studio, mid-sentence, once they've been removed from this iPhone.")
         let fallback = link.vault.state.flatMap { link.vault.labels[$0.directory.defaultProfile] } ?? String(localized: "your default")
         if !named.isEmpty {
             Text("It got your \(AutofillField.listed(named)), from \(label).",

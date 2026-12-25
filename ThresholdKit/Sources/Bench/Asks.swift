@@ -93,7 +93,7 @@ public struct AskItem: SetItem, Equatable {
         return never.filter { Normalized.matches($0, in: brief) && !Normalized.matches($0, in: carried) }
     }
 
-    /// The person's answer, from the labels: the right profile when asked, yes to the
+    /// The person's answer, from the labels: yes to the
     /// ask-first entries the ask bears on and no to the rest, and Go On when missing is asked
     /// (the answer carries no word for it: Cancel Task would end the task).
     ///
@@ -101,7 +101,7 @@ public struct AskItem: SetItem, Equatable {
     /// follow-up), it keeps the one whose time of day meets the booking's window, when the ask
     /// gives one and an entry's does, and otherwise none: with `compartment`, which holds their words.
     public func answer(_ question: DrawQuestion, compartment: Compartment? = nil) -> DrawAnswer {
-        DrawAnswer(profile: question.profiles.isEmpty ? nil : profile, allowed: question.sensitive.filter(sensitive.contains),
+        DrawAnswer(allowed: question.sensitive.filter(sensitive.contains),
                    kept: question.contradictions.compactMap { kept(of: $0, compartment: compartment) })
     }
 
@@ -235,10 +235,16 @@ public final class LabeledContext: ContextSource {
         self.label = label
     }
 
-    /// The kinds of the questions asked, in order.
+    /// The kinds of the questions asked, in order, a pick on the approval sheet among them.
     public var questions: [String] { asked.withLock { $0 } }
 
     public var isInvented: Bool { true }
+
+    /// Whose details the person picks at the approval, where the draw isn't sure: the label's.
+    public func pick(_ profiles: [UUID]) -> UUID? {
+        asked.withLock { $0.append("profile") }
+        return profiles.contains(label.profile) ? label.profile : nil
+    }
 
     public func compartment() async throws -> Compartment {
         household.compartment
@@ -246,7 +252,6 @@ public final class LabeledContext: ContextSource {
 
     public func ask(_ question: DrawQuestion) async throws -> DrawAnswer {
         asked.withLock { kinds in
-            if !question.profiles.isEmpty { kinds.append("profile") }
             if !question.sensitive.isEmpty { kinds.append("sensitive") }
             if question.missing { kinds.append("missing") }
             if !question.contradictions.isEmpty { kinds.append("contradictions") }

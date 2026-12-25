@@ -15,12 +15,14 @@ import Phases
 /// run first reads the context, as the Mac's do, and puts the draw's line on the card
 /// (milestone 5, item 2):
 ///
-/// - "question": asks which profile, and with "entry" also about the first entry marked to ask
-///   first, before the rest of the words decide (with the household seeded:
-///   `-ThresholdSeedHousehold`). "disagree" asks which of two entries that disagree about the
+/// - "note": asks about the first entry marked to ask first, before the rest of the words decide
+///   (with the household seeded: `-ThresholdSeedHousehold`). "disagree" asks which of two entries that disagree about the
 ///   time of day to keep (with them added: `-ThresholdSeedTimes`; milestone 6 breadth's follow-up).
-/// - "checkout": asks for the release (an `AuthorizationAsk` for the shop's checkout, from the
-///   draw's profile, for a two-line order), and completes when it's released; with
+/// - A profile's label ("for the studio"): the draw is sure of that one. "whoever": it's sure of
+///   none, so the approval sheet asks the person (milestone 9). Otherwise the default, which nobody
+///   chose. On a card made up as "ordered", "whoever" and "switched" are as if the person had picked another. `-ThresholdSeedPartial` adds a profile, Allotment, with no postal code.
+/// - "checkout": asks for the release (an `AuthorizationAsk` for the shop's checkout, with a row for
+///   each profile, for a two-line order), and completes when it's released; with
 ///   "withdraw" the run ends two seconds in, and the ask is withdrawn with it. With "booking"
 ///   the ask is a booking's, with "message" a message's, which asks for no detail (milestone 6
 ///   breadth); with " form" a form's, and starting "Move " a change's (milestone 7, B4). With
@@ -271,15 +273,12 @@ final class Fixture {
             return
         }
         var answer = DrawAnswer()
-        // "question" asks the profile, and "entry" an entry marked to ask first; "missing" asks
-        // whether to go on without what the vault doesn't hold (item 3). "note" asks about an
-        // entry alone (milestone 6). With "withdraw" and no "checkout", the run ends two seconds
-        // in, while the question waits.
-        let asks = text.contains("question")
+        // "note" asks about an entry marked to ask first (milestone 6); "missing" asks
+        // whether to go on without what the vault doesn't hold (item 3). With "withdraw" and no
+        // "checkout", the run ends two seconds in, while the question waits.
         let note = text.contains("note")
         let times = SyntheticHousehold.times.map(\.id).filter { id in compartment.entries.contains { $0.id == id } }
-        let question = DrawQuestion(profiles: asks && compartment.profiles.count > 1 ? compartment.profiles.map(\.id) : [],
-                                    sensitive: (asks && text.contains("entry")) || note ? compartment.entries.filter(\.sensitive).prefix(1).map(\.id) : [],
+        let question = DrawQuestion(sensitive: note ? compartment.entries.filter(\.sensitive).prefix(1).map(\.id) : [],
                                     missing: text.contains("missing"),
                                     contradictions: text.contains("disagree") && times.count > 1 ? [times] : [])
         if !question.isEmpty, text.contains("withdraw"), !text.contains("checkout") {
@@ -296,8 +295,16 @@ final class Fixture {
                 return
             }
         }
+        // Whose details the draw is sure of, by the label the task's words hold; "whoever" leaves it to
+        // the person, on the approval sheet.
+        let named = compartment.profiles.first { text.contains($0.label.lowercased()) }?.id
+        let source = text.contains("whoever") ? "unsure" : named == nil ? "defaulted" : "drawn"
+        guard let choices = compartment.choices(suggesting: source == "unsure" ? nil : named ?? compartment.defaultProfile) else {
+            await run.update(.failed, detail: "the fixture's default profile isn't in the context", reason: .contextUnavailable)
+            return
+        }
         // "conflict": the ask disagreed with the vault, and was followed.
-        await context.show(DrawLine(drawn: answer.allowed + answer.kept, profile: answer.profile ?? compartment.defaultProfile,
+        await context.show(DrawLine(drawn: answer.allowed + answer.kept, profile: choices.suggested?.profile,
                                     stayed: compartment.entries.count - answer.allowed.count - answer.kept.count, heldBack: compartment.heldBack,
                                     followedTheAsk: text.contains("conflict"), wentOnWithout: question.missing))
         // "calendar" and "free": a grant, after the draw, as the Mac's run asks one; with no event's
@@ -316,9 +323,14 @@ final class Fixture {
         try? await Task.sleep(for: .milliseconds(400))
         await run.update(.working, provider: "scripted")
         try? await Task.sleep(for: .milliseconds(400))
-        let drawn = Self.draw(compartment, answer: answer, question: question)
+        let drawn = Self.draw(source, answer: answer, question: question)
+        // Whose details went, on a card made up as if they had: the draw's, or, with "whoever" or
+        // "switched", another's, as if the person had picked it.
+        let own = (choices.suggested ?? choices.standard).profile
+        let picks = text.contains("whoever") || text.contains("switched")
+        let profile = picks ? compartment.profiles.first { $0.id != own }?.id ?? own : own
         if text.contains("movie") {
-            await showtimes(run, text: text, compartment: compartment, draw: drawn, profile: answer.profile ?? compartment.defaultProfile)
+            await showtimes(run, text: text, choices: choices, draw: drawn, profile: profile)
             return
         }
         if text.contains("theatre") {
@@ -328,20 +340,17 @@ final class Fixture {
         }
         // "ordered": as if the release had gone with Face ID, so the card has a shop to show: the
         // checkout given at launch, if one was.
-        let profile = answer.profile ?? compartment.defaultProfile
         let ordered = text.contains("ordered")
             ? [Footprint.Release(endpoint: Self.givenCheckout?.url ?? "http://shop.threshold.test", profile: profile, fields: [.name, .streetAddress, .postalCode, .tel, .email],
                                  fromDefault: profile == compartment.defaultProfile ? [] : [.email], commitment: Self.givenCheckout?.commitment ?? order,
                                  approvedAt: Date(), faceID: true)]
             : []
         if text.contains("choose") {
-            await choose(run, text: text, draw: drawn, profile: answer.profile ?? compartment.defaultProfile,
-                         fromDefault: (answer.profile ?? compartment.defaultProfile) != compartment.defaultProfile)
+            await choose(run, text: text, draw: drawn, profile: profile, fromDefault: profile != compartment.defaultProfile)
             return
         }
         if text.contains("checkout") {
-            await release(run, text: text, compartment: compartment, profile: answer.profile ?? compartment.defaultProfile,
-                          withdraws: text.contains("withdraw"), draw: drawn)
+            await release(run, text: text, compartment: compartment, choices: choices, withdraws: text.contains("withdraw"), draw: drawn)
         } else if text.contains("hold") {
             if !ordered.isEmpty { await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: ordered, checksPassed: false)) }
             while !Task.isCancelled {
@@ -396,7 +405,7 @@ final class Fixture {
             await run.update(.failed, detail: "the endpoint answered 500 from the fixture's shop", reason: .handoffFailed)
         } else if text.contains("message") {
             let endpoint = endpoint(for: text)
-            let release = Footprint.Release(endpoint: endpoint.url, profile: answer.profile ?? compartment.defaultProfile, fields: [], fromDefault: [],
+            let release = Footprint.Release(endpoint: endpoint.url, profile: profile, fields: [], fromDefault: [],
                                             commitment: endpoint.commitment, approvedAt: Date(), faceID: true)
             var footprint = Self.footprint(Self.messageBrief, draw: drawn, releases: [release], checksPassed: true)
             // The reply's arrival, as the messenger's record holds it (dialect 5's status fact).
@@ -418,7 +427,7 @@ final class Fixture {
             // visit went with the note and summary, each with Face ID.
             var signIn = Self.clinicSignedIn
             (signIn.filled, signIn.signedIn) = (signIn.fields, true)
-            let visit = Footprint.Release(endpoint: Self.clinic, profile: answer.profile ?? compartment.defaultProfile, fields: [.tel], fromDefault: [],
+            let visit = Footprint.Release(endpoint: Self.clinic, profile: profile, fields: [.tel], fromDefault: [],
                                           commitment: Self.visit, approvedAt: Date(), faceID: true, content: [.note, .summary])
             var footprint = Self.footprint(Self.clinicBrief, draw: drawn, releases: [signIn, visit], checksPassed: true)
             footprint.outlinePages = 5
@@ -480,10 +489,10 @@ final class Fixture {
 
     /// The fixture's draw, as the Mac's `RunDraw.footprint` words it: the allowed notes to the
     /// brief, nothing to the last mile.
-    nonisolated private static func draw(_ compartment: Compartment, answer: DrawAnswer, question: DrawQuestion) -> Footprint.Draw {
+    nonisolated private static func draw(_ source: String, answer: DrawAnswer, question: DrawQuestion) -> Footprint.Draw {
         Footprint.Draw(brief: answer.allowed + answer.kept, lastMile: [], allowed: answer.allowed,
                        keptBack: question.sensitive.filter { !answer.allowed.contains($0) },
-                       profileSource: question.profiles.isEmpty ? "default" : "answered")
+                       profileSource: source)
     }
 
     /// A footprint as the Mac's run makes one: the scripted provider, told the brief. `reached`: how far
@@ -547,7 +556,7 @@ final class Fixture {
     /// A "movie" task, as an outlined run on the cinema does one (C6): the showings as a choice,
     /// the person's pick back alone, then two tickets for it with Face ID: asked, with
     /// "checkout", or made as approved.
-    nonisolated private static func showtimes(_ run: LinkDesk.Run, text: String, compartment: Compartment, draw: Footprint.Draw,
+    nonisolated private static func showtimes(_ run: LinkDesk.Run, text: String, choices: ReleaseChoices, draw: Footprint.Draw,
                                               profile: UUID) async {
         let rows = Self.showings
         let reply: LinkDesk.ChoiceReply
@@ -572,15 +581,16 @@ final class Fixture {
         var release = Footprint.Release(endpoint: endpoint, profile: profile, fields: [.name, .email], fromDefault: [],
                                         commitment: order, approvedAt: Date(), faceID: true)
         if text.contains("checkout") {
-            guard let choice = compartment.choice(profile), let fromDefault = choice.split(release.fields) else {
+            guard let offer = Self.offer(choices, requiring: release.fields) else {
                 await run.update(.failed, detail: "the fixture's profile can't answer the tickets' fields", reason: .handoffFailed)
                 return
             }
             do {
-                let answer = try await run.ask(endpoint: endpoint, fields: release.fields, choice: choice, fromDefault: fromDefault, commitment: order)
+                let answer = try await run.ask(endpoint: endpoint, fields: offer.fields, choice: choices.suggested, fromDefault: offer.fromDefault, commitment: order,
+                                               whose: offer.whose ?? [])
                 try? await Task.sleep(for: .milliseconds(300))
                 await run.cleared(answer.ask.request, held: .milliseconds(300))
-                release = Footprint.Release(endpoint: answer.ask.endpoint, profile: answer.profile, fields: answer.ask.fields,
+                release = Footprint.Release(endpoint: answer.ask.endpoint, profile: answer.profile, fields: answer.ask.terms(from: answer.profile)?.fields ?? [],
                                             fromDefault: answer.fromDefault, commitment: answer.ask.commitment, approvedAt: answer.approvedAt, faceID: true)
             } catch is CancellationError {
                 return
@@ -911,36 +921,37 @@ final class Fixture {
         return ("http://shop.threshold.test", shopFields, order)
     }
 
-    /// Asks for the release from `profile`, for the endpoint `text` picks, as the Mac's handoff
+    /// What an ask for `fields`, each of which the site requires, takes from whom, as the Mac's
+    /// filler works it out (`FormOffer`): a row for each profile, and the suggestion's.
+    nonisolated private static func offer(_ choices: ReleaseChoices, requiring fields: [AutofillField]) -> ReleaseOffer? {
+        let rows = choices.rows(requiring: fields)
+        let own = rows.first { $0.profile == choices.suggested?.profile }
+        let asked = own?.fields ?? (rows.isEmpty ? fields.filter { choices.standard.answerable.contains($0) } : Set(rows.flatMap(\.fields)).sorted())
+        return choices.offer(for: AuthorizationRequest(endpoint: "", fields: asked, commitment: Commitment(facts: []), approvalOnly: fields.isEmpty, whose: rows))
+    }
+
+    /// Asks for the release, for the endpoint `text` picks, as the Mac's handoff
     /// does, and ends the run by its answer. `withdraws`: the run ends two seconds in instead, which withdraws the ask.
-    nonisolated private static func release(_ run: LinkDesk.Run, text: String, compartment: Compartment, profile: UUID, withdraws: Bool,
+    nonisolated private static func release(_ run: LinkDesk.Run, text: String, compartment: Compartment, choices: ReleaseChoices, withdraws: Bool,
                                             draw: Footprint.Draw) async {
         let endpoint = endpoint(for: text)
         // A sign-in is released from the vault's sign-ins entry for the site, as the Mac's
-        // `RunSignIn` asks it (milestone 8, C3); the rest from the draw's profile.
-        let chosen: ReleaseChoice?
-        if AutofillField.isSignIn(endpoint.fields) {
-            chosen = compartment.signIn(origin: endpoint.url).map { entry in
-                ReleaseChoice(profile: entry.id, label: entry.site, held: Set(entry.fields).intersection(AutofillField.signIn))
-            }
-        } else {
-            chosen = compartment.choice(profile)
-        }
-        guard let choice = chosen else {
-            await run.update(.failed, detail: "the fixture's profile or sign-in isn't in the context", reason: .handoffFailed)
+        // `RunSignIn` asks it (milestone 8, C3); the rest from the draw's profile, or the person's pick.
+        let entry = AutofillField.isSignIn(endpoint.fields) ? compartment.signIn(origin: endpoint.url).map { entry in
+            ReleaseChoice(profile: entry.id, label: entry.site, held: Set(entry.fields).intersection(AutofillField.signIn))
+        } : nil
+        guard let offer = entry.map({ ReleaseOffer(profile: $0.profile, fields: endpoint.fields.filter($0.held.contains), fromDefault: []) })
+            ?? (AutofillField.isSignIn(endpoint.fields) ? nil : Self.offer(choices, requiring: endpoint.fields)) else {
+            await run.update(.failed, detail: "the fixture's profile or sign-in can't answer the site's fields", reason: .formRefused)
             return
         }
-        let fields = endpoint.fields.filter(choice.answerable.contains)
-        guard let fromDefault = choice.split(fields) else {
-            await run.update(.failed, detail: "the fixture's fields can't be answered", reason: .formRefused)
-            return
-        }
+        let suggested = entry ?? choices.all.first { $0.profile == offer.profile }
         // The person's own content the commitment makes, a visit's note and summary (C5), rides
         // in the commitment (milestone 9, A1).
         let ask = {
-            try await run.ask(endpoint: endpoint.url, fields: fields, choice: choice, fromDefault: fromDefault, commitment: endpoint.commitment,
+            try await run.ask(endpoint: endpoint.url, fields: offer.fields, choice: suggested, fromDefault: offer.fromDefault, commitment: endpoint.commitment,
                               notHeld: notHeld(for: text), undecided: undecided(for: text, in: endpoint.commitment),
-                              noted: noted(for: text, in: endpoint.commitment))
+                              noted: noted(for: text, in: endpoint.commitment), whose: offer.whose ?? [])
         }
         if withdraws {
             // Not awaited: the runner returns, and the desk withdraws what it left open.
@@ -953,7 +964,7 @@ final class Fixture {
             let answer = try await ask()
             try? await Task.sleep(for: .milliseconds(300))
             await run.cleared(answer.ask.request, held: .milliseconds(300))
-            let release = Footprint.Release(endpoint: answer.ask.endpoint, profile: answer.profile, fields: answer.ask.fields,
+            let release = Footprint.Release(endpoint: answer.ask.endpoint, profile: answer.profile, fields: answer.ask.terms(from: answer.profile)?.fields ?? [],
                                             fromDefault: answer.fromDefault, commitment: answer.ask.commitment, approvedAt: answer.approvedAt, faceID: true,
                                             content: answer.ask.commitment.makes, notHeld: answer.ask.notHeld,
                                             undecided: answer.ask.undecided, noted: answer.ask.noted)

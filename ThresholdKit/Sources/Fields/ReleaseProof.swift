@@ -29,7 +29,12 @@ import Foundation
 /// chosen facts nobody decided, which the sheet marks (milestone 9, C3): a 2, their count and each
 /// one's place among the commitment's facts, ascending, all `UInt32`s. Then, in the same way and
 /// only when there are any, those a note of the person's decided, which the sheet marks as theirs
-/// (B2): a 3, their count and each one's place. Then the approval time in
+/// (B2): a 3, their count and each one's place. Then, in the same way and only when the person chose
+/// whose details go (they changed the draw's suggestion, or it had none), what the ask had suggested:
+/// a 4, then a 1 and that profile's 16 bytes, or a 0 for nobody. The profile, the fields and the
+/// default's fields above are then the chosen one's. Left as suggested, nothing is added, so an
+/// untouched ask signs the bytes it always did; a phone that can't show the choice signs without the
+/// mark, and the Mac's check fails. Then the approval time in
 /// whole milliseconds since 1970, a big-endian `Int64`, whose first byte is a 0 for any time a
 /// phone can hold, so no list's mark is read as one.
 /// The facts carry everything a sheet shows. `/6`, which signed a kind's typed parts and the content's kinds after the time, and
@@ -39,7 +44,7 @@ public enum ReleaseProof {
 
     public static func message(request: UUID, profile: UUID, nonce: Data, endpoint: String, fields: [AutofillField],
                                fromDefault: [AutofillField], commitment: Commitment, notHeld: [DecidedFact] = [], undecided: [Int] = [],
-                               noted: [Int] = [], approvedAt: Date) -> Data {
+                               noted: [Int] = [], pick: Authorization.Pick? = nil, approvedAt: Date) -> Data {
         var message = Data(context.utf8)
         message.append(0)
         message.append(contentsOf: withUnsafeBytes(of: request.uuid) { Array($0) })
@@ -63,6 +68,11 @@ public enum ReleaseProof {
                 append(UInt32(clamping: place), to: &message)
             }
         }
+        if let pick {
+            message.append(4)
+            message.append(pick.suggested == nil ? 0 : 1)
+            if let suggested = pick.suggested { message.append(contentsOf: withUnsafeBytes(of: suggested.uuid) { Array($0) }) }
+        }
         append(UInt64(bitPattern: milliseconds(approvedAt)), to: &message)
         return message
     }
@@ -81,13 +91,13 @@ public enum ReleaseProof {
     /// `releaseKey`'s over this release. `releaseKey` is the X9.63 public key pairing kept.
     public static func verify(signature: Data, releaseKey: Data, request: UUID, profile: UUID, nonce: Data, endpoint: String,
                               fields: [AutofillField], fromDefault: [AutofillField], commitment: Commitment, notHeld: [DecidedFact] = [],
-                              undecided: [Int] = [], noted: [Int] = [], approvedAt: Date) -> Bool {
+                              undecided: [Int] = [], noted: [Int] = [], pick: Authorization.Pick? = nil, approvedAt: Date) -> Bool {
         guard let key = try? P256.Signing.PublicKey(x963Representation: releaseKey),
               let signature = try? P256.Signing.ECDSASignature(derRepresentation: signature)
         else { return false }
         return key.isValidSignature(signature, for: message(request: request, profile: profile, nonce: nonce, endpoint: endpoint,
                                                             fields: fields, fromDefault: fromDefault, commitment: commitment, notHeld: notHeld,
-                                                            undecided: undecided, noted: noted, approvedAt: approvedAt))
+                                                            undecided: undecided, noted: noted, pick: pick, approvedAt: approvedAt))
     }
 
     private static func append(_ fields: [AutofillField], to message: inout Data) {

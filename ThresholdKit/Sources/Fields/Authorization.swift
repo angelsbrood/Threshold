@@ -33,9 +33,14 @@ public struct AuthorizationRequest: Sendable, Equatable {
     /// B2 and C3): the sheet marks each as from their note, and the release's signature covers
     /// them. Empty for most asks.
     public let noted: [Int]
+    /// What each profile the person may choose would release (`ReleaseRow`): the draw's suggestion is
+    /// `fields`' own, and with none, `fields` are every field some row holds. Empty when there's
+    /// nothing to choose.
+    public let whose: [ReleaseRow]
 
     public init(endpoint: String, fields: some Sequence<AutofillField>, commitment: Commitment? = nil, approvalOnly: Bool = false,
-                notHeld: [DecidedFact] = [], undecided: [Int] = [], noted: [Int] = []) {
+                notHeld: [DecidedFact] = [], undecided: [Int] = [], noted: [Int] = [], whose: [ReleaseRow] = []) {
+        self.whose = whose
         self.endpoint = endpoint
         self.fields = Set(fields).sorted()
         self.commitment = commitment
@@ -69,15 +74,27 @@ public struct Authorization: Sendable, Equatable, Codable {
         }
     }
 
+    /// That the person chose whose details went, on the approval sheet: they changed the draw's
+    /// suggestion, or picked where it had none. The signature covers it (`ReleaseProof`'s mark 4).
+    public struct Pick: Sendable, Equatable, Codable {
+        /// The profile the ask suggested; nil where it suggested nobody.
+        public let suggested: UUID?
+
+        public init(suggested: UUID?) {
+            self.suggested = suggested
+        }
+    }
+
     /// An ask, as the Mac sent it to the phone: what a Face ID approval's proof is checked
     /// against.
-    public struct Asked: Sendable, Equatable, Codable {
+    public struct Asked: ReleaseAsk, Sendable, Equatable, Codable {
         public let request: UUID
         public let nonce: Data
         public let endpoint: String
         public let fields: [AutofillField]
-        /// The delivery profile the ask names, and the fields the default profile fills.
-        public let profile: UUID
+        /// The delivery profile the ask suggests, and the fields the default profile fills. No
+        /// profile where the draw wasn't sure.
+        public let profile: UUID?
         public let fromDefault: [AutofillField]
         /// The commitment the ask showed the person.
         public let commitment: Commitment
@@ -90,9 +107,13 @@ public struct Authorization: Sendable, Equatable, Codable {
         public let undecided: [Int]?
         /// The places a note of the person's decided, marked on the sheet as theirs; nil for none.
         public let noted: [Int]?
+        /// What each profile the person could choose would release; nil when there was nothing to choose.
+        public let whose: [ReleaseRow]?
 
-        public init(request: UUID, nonce: Data, endpoint: String, fields: [AutofillField], profile: UUID, fromDefault: [AutofillField],
-                    commitment: Commitment, content: [ReleaseContentKind]? = nil, notHeld: [DecidedFact]? = nil, undecided: [Int]? = nil, noted: [Int]? = nil) {
+        public init(request: UUID, nonce: Data, endpoint: String, fields: [AutofillField], profile: UUID?, fromDefault: [AutofillField],
+                    commitment: Commitment, content: [ReleaseContentKind]? = nil, notHeld: [DecidedFact]? = nil, undecided: [Int]? = nil, noted: [Int]? = nil,
+                    whose: [ReleaseRow]? = nil) {
+            self.whose = whose?.isEmpty == true ? nil : whose
             self.noted = noted?.isEmpty == true ? nil : noted
             self.notHeld = notHeld?.isEmpty == true ? nil : notHeld
             self.undecided = undecided?.isEmpty == true ? nil : undecided
@@ -131,10 +152,14 @@ public struct Authorization: Sendable, Equatable, Codable {
     /// The places a note of the person's decided, which the sheet marked as theirs, signed with it;
     /// nil for none.
     public let noted: [Int]?
+    /// That the person chose the profile, signed with the release; nil where they left the ask's
+    /// suggestion as it was.
+    public let pick: Pick?
 
     public init(endpoint: String, fields: [AutofillField], profile: UUID, fromDefault: [AutofillField] = [], commitment: Commitment? = nil,
                 approvedAt: Date, method: Method, proof: Proof? = nil, content: [ReleaseContentKind]? = nil,
-                notHeld: [DecidedFact]? = nil, undecided: [Int]? = nil, noted: [Int]? = nil) {
+                notHeld: [DecidedFact]? = nil, undecided: [Int]? = nil, noted: [Int]? = nil, pick: Pick? = nil) {
+        self.pick = pick
         self.noted = noted?.isEmpty == true ? nil : noted
         self.content = content?.isEmpty == true ? nil : content
         self.notHeld = notHeld?.isEmpty == true ? nil : notHeld

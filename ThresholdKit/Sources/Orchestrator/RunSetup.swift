@@ -93,6 +93,8 @@ public struct ScenarioSetup {
     public var context: any ContextSource
     /// The household's profiles, which the stand-in for Face ID releases under.
     public var profiles: Set<UUID>
+    /// Whose details the person's stand-in picks at the approval, where the draw isn't sure.
+    public var picks: (([UUID]) -> UUID?)?
     /// The scenario's own day; nil for today.
     public var today: Date?
     /// The commitment the ask is for, as facts, or nil for a scenario that makes none.
@@ -108,12 +110,13 @@ public struct ScenarioSetup {
     /// The phrases no provider may be sent that a text holds.
     public var hears: (@Sendable (String) -> [String])?
 
-    public init(ask: String, site: KitSpec, family: GroundFamily?, context: any ContextSource, profiles: Set<UUID>, today: Date?) {
+    public init(ask: String, site: KitSpec, family: GroundFamily?, context: any ContextSource, profiles: Set<UUID>, picks: (([UUID]) -> UUID?)? = nil, today: Date?) {
         self.ask = ask
         self.site = site
         self.family = family
         self.context = context
         self.profiles = profiles
+        self.picks = picks
         self.today = today
     }
 
@@ -147,7 +150,7 @@ public struct ScenarioSetup {
     /// The stand-in for Face ID: the household's profiles, the synthetic values standing in for
     /// theirs, and what the phone makes where the site's commitment carries it.
     public func authorizer() -> StubAuthorizer {
-        let stub = StubAuthorizer(standingIn: profiles)
+        let stub = StubAuthorizer(standingIn: profiles, picks: picks)
         if site.carriesMade, let today { stub.content = ScriptedHealth.content(now: today) }
         return stub
     }

@@ -10,8 +10,10 @@ import Providers
 /// A task's draw on the person's context (milestone 5, item 3), after the compartment is read
 /// and before the brief: the local layer's drawer scores it from the ask and the context alone,
 /// Threshold's rules decide, the person is asked if the rules say so, the checks run, and the
-/// authorizer is told the profile. With no local layer, nothing is drawn: every entry stays,
-/// and the release names the default profile, as item 2 ran.
+/// authorizer is told the profiles a release may come from and the one the draw suggests, if it's
+/// sure of one: the person chooses on the approval sheet (milestone 9). Nothing here or after it
+/// reads that suggestion before the approval. With no local layer, nothing is drawn: every entry
+/// stays, and the release suggests the default profile, as item 2 ran.
 ///
 /// It holds the writer's notes and the screen's names in memory for the run only. The report
 /// gives the draw by counts and kinds, never an entry's text, a label or a name.
@@ -49,12 +51,9 @@ struct RunDraw {
     /// Draws on `context` for `ask`. Throws what stops the run before the room: the drawer's
     /// error, the person's cancel, an answer the question didn't offer, a breach, or a profile
     /// the authorizer refuses. With `contradictions`, entries that disagree about the time of
-    /// day are asked about too, on any site. `fields` are those the site will fill from the
-    /// person's profile, which the question names (milestone 9, A5 part 3: the site's own, not a
-    /// kind's).
+    /// day are asked about too, on any site.
     static func run(_ context: RunContext, ask: String, layer: LocalLayer?, source: any ContextSource, authorizer: any Authorizer,
-                    register: Register = .general, fields: [AutofillField] = [], today: Date = Date(),
-                    contradictions: Bool = false, choices: [SiteChoice]? = nil) async throws -> RunDraw {
+                    register: Register = .general, today: Date = Date(), contradictions: Bool = false, choices: [SiteChoice]? = nil) async throws -> RunDraw {
         let compartment = context.compartment
         let started = ContinuousClock.now
         let before = layer?.wire?.records.count ?? 0
@@ -71,11 +70,7 @@ struct RunDraw {
         if let choices, let chooser = layer?.facts?.chooser { (draw, told) = try await draw.told(among: choices, ask: ask, compartment: compartment, chooser: chooser) }
         let took = started.duration(to: .now)
         let requests = (layer?.wire?.records.dropFirst(before) ?? []).map { LocalBoundary.Request(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) }
-        // The fields the site will ask for go with the question, so the phone words which profile
-        // to use by what it'll give (milestone 8, B3; by fields since milestone 9, A1; the site's
-        // own since A5 part 3).
-        var asked = draw.question
-        asked.fields = fields
+        let asked = draw.question
         var answering: Duration?
         if !asked.isEmpty {
             let waited = ContinuousClock.now
@@ -86,8 +81,8 @@ struct RunDraw {
         }
         let notes = draw.notes(compartment)
         if let reason = draw.breach(compartment, notes: notes) { throw Breach(reason: reason) }
-        guard let profile = draw.profile, let choice = compartment.choice(profile) else { throw Breach(reason: "the draw names no profile the person's context holds") }
-        try authorizer.choose(choice)
+        guard let whose = compartment.choices(suggesting: draw.profile) else { throw Breach(reason: "the draw names no profile the person's context holds") }
+        try authorizer.choose(whose)
         await source.show(draw.line(compartment))
         return RunDraw(context: context, draw: draw, drawer: layer?.drawer.name, took: took, answering: answering, endedAt: Date(), notes: notes,
                        names: draw.screen(ask: ask, compartment: compartment), requests: requests, asked: asked, told: told)
@@ -119,6 +114,7 @@ struct RunDraw {
                               keptBack: draw.answered ? ids.filter { asked.sensitive.contains($0) && !draw.allowed.contains($0) } : [],
                               profileSource: draw.source.rawValue)
     }
+    /// The profile the approval suggests; nil where the person chooses.
     var choice: ReleaseChoice? { draw.profile.flatMap(compartment.choice) }
 
     /// Before the room: the draw by counts and kinds.
@@ -143,15 +139,14 @@ struct RunDraw {
         run.note("     to the brief \(kinds(.brief))\(windows > 0 ? ", \(windows) occasion\(windows == 1 ? "" : "s") as a window" : ""); to the last mile \(kinds(.lastMile)); stayed \(kinds(.stays)); \(compartment.heldBack) held back by the vault")
         let source = switch draw.source {
         case .drawn: "drawn"
-        case .answered: "the person's answer"
+        case .unsure: "left to the person at the approval, of \(compartment.profiles.count): none is likely enough to suggest"
         case .defaulted: "the default"
         }
-        run.note("     the profile: \(source); the release reads it, \(choice?.answerable.count ?? 0) fields answerable")
+        run.note("     the profile: \(source)" + (choice.map { "; the approval suggests it, \($0.answerable.count) fields answerable" } ?? ""))
         if asked.isEmpty {
             run.note("     nothing to ask the person")
         } else {
             var parts: [String] = []
-            if !asked.profiles.isEmpty { parts.append("which profile, of \(asked.profiles.count)") }
             if !asked.sensitive.isEmpty { parts.append("\(asked.sensitive.count) ask-first entr\(asked.sensitive.count == 1 ? "y" : "ies") (\(draw.allowed.count) allowed)") }
             if asked.missing { parts.append("whether to go on without what the vault doesn't hold (went on)") }
             for group in asked.contradictions {

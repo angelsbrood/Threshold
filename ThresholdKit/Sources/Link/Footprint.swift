@@ -135,7 +135,8 @@ public struct Footprint: Sendable, Equatable, Codable {
         /// Ask-first entries the person allowed, and those they kept back.
         public var allowed: [UUID]
         public var keptBack: [UUID]
-        /// How the release's profile was chosen: "drawn", "answered" or "defaulted".
+        /// How the profile the approval suggested was chosen: "drawn", "unsure" (none, so the person
+        /// picks) or "defaulted"; "answered" on a card from before milestone 9's choice on the sheet.
         public var profileSource: String
 
         public init(brief: [UUID] = [], lastMile: [UUID] = [], allowed: [UUID] = [], keptBack: [UUID] = [], profileSource: String) {

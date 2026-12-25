@@ -220,12 +220,12 @@ struct LinkFramesTests {
         let key = P256.Signing.PrivateKey()
         let approvedAt = ReleaseProof.truncated(Date(timeIntervalSince1970: 1_797_000_000.25))
         func signed(_ commitment: Commitment) throws -> Data {
-            try key.signature(for: ReleaseProof.message(request: onThePhone.request, profile: onThePhone.profile, nonce: onThePhone.nonce,
+            try key.signature(for: ReleaseProof.message(request: onThePhone.request, profile: try #require(onThePhone.profile), nonce: onThePhone.nonce,
                                                         endpoint: onThePhone.endpoint, fields: onThePhone.fields, fromDefault: onThePhone.fromDefault,
                                                         commitment: commitment, approvedAt: approvedAt)).derRepresentation
         }
-        func verifies(_ signature: Data) -> Bool {
-            ReleaseProof.verify(signature: signature, releaseKey: key.publicKey.x963Representation, request: ask.request, profile: ask.profile,
+        func verifies(_ signature: Data) throws -> Bool {
+            ReleaseProof.verify(signature: signature, releaseKey: key.publicKey.x963Representation, request: ask.request, profile: try #require(ask.profile),
                                 nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields, fromDefault: ask.fromDefault, commitment: ask.commitment,
                                 approvedAt: approvedAt)
         }
@@ -244,11 +244,11 @@ struct LinkFramesTests {
         #expect(try Self.body(LinkWire.ContextGrant(request: Self.one, unavailable: .tooLarge))
             == #"{"request":"00000000-0000-0000-0000-000000000001","unavailable":"too-large"}"#)
         #expect(Unavailability.allCases.map(\.rawValue) == ["vault-unreadable", "too-large", "label", "tripwire"])
-        let question = Household.DrawQuestion(profiles: [Self.three], sensitive: [Self.four])
+        let question = Household.DrawQuestion(sensitive: [Self.four])
         #expect(try Self.body(LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: question, expires: Date(timeIntervalSinceReferenceDate: 300)))
-            == #"{"expires":300,"profiles":["00000000-0000-0000-0000-000000000003"],"request":"00000000-0000-0000-0000-000000000001","sensitive":["00000000-0000-0000-0000-000000000004"],"task":"00000000-0000-0000-0000-000000000002"}"#)
-        #expect(try Self.body(LinkWire.DrawAnswer(request: Self.one, answer: Household.DrawAnswer(profile: Self.three, allowed: [])))
-            == #"{"allowed":[],"profile":"00000000-0000-0000-0000-000000000003","request":"00000000-0000-0000-0000-000000000001"}"#)
+            == #"{"expires":300,"profiles":[],"request":"00000000-0000-0000-0000-000000000001","sensitive":["00000000-0000-0000-0000-000000000004"],"task":"00000000-0000-0000-0000-000000000002"}"#)
+        #expect(try Self.body(LinkWire.DrawAnswer(request: Self.one, answer: Household.DrawAnswer(allowed: [])))
+            == #"{"allowed":[],"request":"00000000-0000-0000-0000-000000000001"}"#)
         #expect(try Self.body(LinkWire.Card(id: Self.one, revision: 3, state: .working, draw: DrawLine(drawn: [Self.four], profile: Self.three, stayed: 12, heldBack: 1)))
             == #"{"draw":{"drawn":["00000000-0000-0000-0000-000000000004"],"heldBack":1,"profile":"00000000-0000-0000-0000-000000000003","stayed":12},"id":"00000000-0000-0000-0000-000000000001","revision":3,"state":"working"}"#)
         // Item 3's fields, written only when true (item 2's bytes above don't change).
@@ -263,18 +263,13 @@ struct LinkFramesTests {
             == #"{"contradictions":[["00000000-0000-0000-0000-000000000003","00000000-0000-0000-0000-000000000004"]],"expires":300,"profiles":[],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"task":"00000000-0000-0000-0000-000000000002"}"#)
         #expect(try Self.body(LinkWire.DrawAnswer(request: Self.one, answer: Household.DrawAnswer(kept: [Self.four])))
             == #"{"allowed":[],"kept":["00000000-0000-0000-0000-000000000004"],"request":"00000000-0000-0000-0000-000000000001"}"#)
-        // Milestone 9, A1 (dialect 5; the task's kind since milestone 8, B3): the fields the
-        // routed site will ask for, sorted, and its name, each written only when the Mac knows it
-        // (the bytes above don't change), and read back; a frame without them reads as nil.
-        let booking = LinkWire.DrawQuestion(request: Self.one, task: Self.two,
-                                            question: Household.DrawQuestion(profiles: [Self.three], fields: [.tel, .name, .email], site: "Studio Fennick"),
-                                            expires: Date(timeIntervalSinceReferenceDate: 300))
-        #expect(try Self.body(booking)
-            == #"{"expires":300,"fields":["email","name","tel"],"profiles":["00000000-0000-0000-0000-000000000003"],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"site":"Studio Fennick","task":"00000000-0000-0000-0000-000000000002"}"#)
-        let read = try JSONDecoder().decode(LinkWire.DrawQuestion.self, from: JSONEncoder().encode(booking)).question
-        #expect(read.fields == [.email, .name, .tel] && read.site == "Studio Fennick" && read == booking.question)
-        let without = try JSONDecoder().decode(LinkWire.DrawQuestion.self, from: Data(#"{"expires":300,"profiles":[],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"task":"00000000-0000-0000-0000-000000000002"}"#.utf8))
-        #expect(without.fields == nil && without.site == nil)
+        // Whose details go is chosen on the approval sheet (milestone 9), so the list of profiles is
+        // written empty, for a phone from before; a question from a Mac from before that lists
+        // some says so, and the phone's desk declines it.
+        func read(_ profiles: String) throws -> LinkWire.DrawQuestion {
+            try JSONDecoder().decode(LinkWire.DrawQuestion.self, from: Data(#"{"expires":300,"fields":["email"],"profiles":[\#(profiles)],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"site":"Studio Fennick","task":"00000000-0000-0000-0000-000000000002"}"#.utf8))
+        }
+        #expect(try read(#""00000000-0000-0000-0000-000000000003""#).asksForAProfile && !read("").asksForAProfile)
         // Milestone 6's, written only when true.
         #expect(try Self.body(LinkWire.Card(id: Self.one, revision: 3, state: .working, draw: DrawLine(drawn: [], profile: nil, stayed: 13, wentOnWithout: true)))
             == #"{"draw":{"drawn":[],"heldBack":0,"stayed":13,"wentOnWithout":true},"id":"00000000-0000-0000-0000-000000000001","revision":3,"state":"working"}"#)
@@ -301,9 +296,9 @@ struct LinkFramesTests {
             LinkWire.ContextAsk(request: Self.one, task: Self.two, expires: Date(timeIntervalSinceReferenceDate: 30)),
             LinkWire.ContextGrant(request: Self.one, compartment: Self.compartment),
             LinkWire.ContextGrant(request: Self.one, unavailable: .vaultUnreadable),
-            LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: .init(profiles: [Self.three], sensitive: []), expires: Date(timeIntervalSinceReferenceDate: 300)),
+            LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: .init(sensitive: [Self.three]), expires: Date(timeIntervalSinceReferenceDate: 300)),
             LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: .init(missing: true), expires: Date(timeIntervalSinceReferenceDate: 300)),
-            LinkWire.DrawAnswer(request: Self.one, answer: .init(profile: nil, allowed: [Self.four])),
+            LinkWire.DrawAnswer(request: Self.one, answer: .init(allowed: [Self.four])),
             LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: .init(contradictions: [[Self.three, Self.four]]), expires: Date(timeIntervalSinceReferenceDate: 300)),
             LinkWire.DrawAnswer(request: Self.one, answer: .init(kept: [Self.three])),
             LinkWire.ActivityToken(task: Self.one, token: Data([1, 2, 3])),

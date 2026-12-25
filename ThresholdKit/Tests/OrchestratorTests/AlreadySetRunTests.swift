@@ -20,10 +20,10 @@ struct AlreadySetRunTests {
     final class Seeing: Authorizer {
         let stub = StubAuthorizer()
         var requests: [AuthorizationRequest] = []
-        var answerable: Set<AutofillField> { stub.answerable }
+        var choices: ReleaseChoices? { stub.choices }
         var asked: [Authorization.Asked] { stub.asked }
         var releaseKey: Data? { stub.releaseKey }
-        func choose(_ choice: ReleaseChoice) throws { try stub.choose(choice) }
+        func choose(_ choices: ReleaseChoices) throws { try stub.choose(choices) }
         func authorize(_ request: AuthorizationRequest) async throws -> Release {
             requests.append(request)
             return try await stub.authorize(request)

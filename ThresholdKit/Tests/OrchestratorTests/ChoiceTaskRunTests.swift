@@ -130,7 +130,7 @@ struct ChoiceTaskRunTests {
     /// The person, declining at Face ID: nothing is released.
     final class Declining: Authorizer {
         struct Declined: Error {}
-        var answerable: Set<AutofillField> { SyntheticProfile.fields }
+        var choices: ReleaseChoices? { .synthetic }
         func authorize(_ request: AuthorizationRequest) async throws -> Release { throw Declined() }
     }
 

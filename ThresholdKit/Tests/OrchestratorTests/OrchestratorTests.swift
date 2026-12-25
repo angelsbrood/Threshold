@@ -431,7 +431,7 @@ struct OrchestratorTests {
 /// An authorizer whose approvals are recorded as Face ID's, for the witness's pass-through.
 @MainActor
 private final class FaceIDStandIn: Authorizer {
-    var answerable: Set<AutofillField> { [.name] }
+    var choices: ReleaseChoices? { ReleaseChoices(ReleaseChoice(profile: SyntheticProfile.id, label: SyntheticProfile.label, held: [.name])) }
 
     func authorize(_ request: AuthorizationRequest) async throws -> Release {
         Release(authorization: Authorization(endpoint: request.endpoint, fields: request.fields, profile: SyntheticProfile.id, approvedAt: Date(), method: .faceID),

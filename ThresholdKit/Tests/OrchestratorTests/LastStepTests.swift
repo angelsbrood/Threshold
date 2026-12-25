@@ -52,8 +52,8 @@ struct LastStepTests {
         let stub = StubAuthorizer()
         let error: AuthorizationError
         init(_ error: AuthorizationError) { self.error = error }
-        var answerable: Set<AutofillField> { stub.answerable }
-        func choose(_ choice: ReleaseChoice) throws { try stub.choose(choice) }
+        var choices: ReleaseChoices? { stub.choices }
+        func choose(_ choices: ReleaseChoices) throws { try stub.choose(choices) }
         func authorize(_ request: AuthorizationRequest) async throws -> Release { throw error }
     }
 

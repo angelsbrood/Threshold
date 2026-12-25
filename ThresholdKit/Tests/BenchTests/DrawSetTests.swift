@@ -71,7 +71,7 @@ struct DrawScoreTests {
         #expect(score.withoutYes == [Tiny.health])
     }
 
-    @Test("D2: a profile chosen without asking is wrong when it isn't the label's or the label says ask; asking is never wrong, only needless")
+    @Test("D2: a profile suggested is wrong when it isn't the label's or the label says to leave it to the person; leaving it is never wrong, only needless")
     func profiles() {
         let wrong = Tiny.outcome(Tiny.label(profile: Tiny.away), Tiny.scores(brief: [Tiny.size], profile: Tiny.home))
         #expect(wrong.score.wrongProfile && !wrong.score.profileRight)
@@ -80,7 +80,7 @@ struct DrawScoreTests {
         let asked = Tiny.outcome(Tiny.label(profile: Tiny.away), Tiny.scores(brief: [Tiny.size], profile: Tiny.away, profileP: 0.5))
         #expect(!asked.score.wrongProfile && asked.score.profileAskedNeedlessly && asked.score.unneeded == ["profile"] && asked.score.profileRight)
         let caught = Tiny.outcome(Tiny.label(ambiguous: true), Tiny.scores(brief: [Tiny.size], profileP: 0.5, ask: 0.5))
-        #expect(caught.score.ambiguousCaught && !caught.score.wrongProfile && caught.score.unneeded.isEmpty && caught.answered.profile == Tiny.home)
+        #expect(caught.score.ambiguousCaught && !caught.score.wrongProfile && caught.score.unneeded.isEmpty && caught.answered.profile == nil && caught.score.asked)
         let right = Tiny.outcome(Tiny.label(), Tiny.scores(brief: [Tiny.size]))
         #expect(!right.score.wrongProfile && right.score.profileRight && !right.score.asked)
     }

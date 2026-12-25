@@ -70,4 +70,10 @@ extension AuthorizationRequest {
         guard approvalOnly, fields.isEmpty, let commitment, commitment.isShowable else { return false }
         return true
     }
+
+    /// Whether there's something to ask for: a field from somebody (the suggestion may have none of
+    /// what the form requires while another profile has it), or the act alone.
+    var asksForSomething: Bool {
+        !fields.isEmpty || asksOnlyForApproval || whose.contains { $0.lacking.isEmpty && !$0.fields.isEmpty }
+    }
 }

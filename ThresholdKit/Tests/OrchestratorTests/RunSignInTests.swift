@@ -171,12 +171,12 @@ struct RunSignInTests {
         }
 
         private func received(_ frame: any WireFrame<LinkWire.FrameType>) {
-            guard let ask = frame as? LinkWire.AuthorizationAsk else { return }
+            guard let ask = frame as? LinkWire.AuthorizationAsk, let profile = ask.profile else { return }
             let approvedAt = Date(timeIntervalSince1970: 1_800_000_000)
-            let message = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
+            let message = ReleaseProof.message(request: ask.request, profile: profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
                                                fromDefault: ask.fromDefault, commitment: ask.commitment, approvedAt: approvedAt)
             let values: [AutofillField: ProfileValue] = [.username: .text("name"), .currentPassword: .text("p w")]
-            let release = LinkWire.Release(request: ask.request, profile: ask.profile, fromDefault: ask.fromDefault, approvedAt: approvedAt,
+            let release = LinkWire.Release(request: ask.request, profile: profile, fromDefault: ask.fromDefault, approvedAt: approvedAt,
                                            signature: (try? key.signature(for: message).derRepresentation) ?? Data(),
                                            values: ask.fields.compactMap { field in values[field].map { .init(field: field, value: $0) } })
             guard let raw = try? Self.raw(release) else { return }
@@ -234,8 +234,8 @@ struct RunSignInTests {
     final class Holding: Authorizer {
         let asked: [Authorization.Asked]
         init(_ asked: [Authorization.Asked]) { self.asked = asked }
-        func choose(_ choice: ReleaseChoice) throws {}
-        var answerable: Set<AutofillField> { [] }
+        func choose(_ choices: ReleaseChoices) throws {}
+        var choices: ReleaseChoices? { nil }
         func authorize(_ request: AuthorizationRequest) async throws -> Release { throw AuthorizationError.unchosen }
         var releaseKey: Data? { nil }
     }

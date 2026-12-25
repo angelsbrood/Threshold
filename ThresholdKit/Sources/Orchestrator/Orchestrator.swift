@@ -207,6 +207,9 @@ public enum Orchestrator {
         /// How the scripted stand-ins draw (milestone 5, item 3): the entries sharing a word with
         /// the ask, everything, or nothing. oMLX's Clef ignores it.
         public var draw: ScriptedDrawer.Mode = .words
+        /// What the scripted stand-ins score for an ask they know, in place of `draw`'s rule: a
+        /// test's, as for a draw that isn't sure whose details to use.
+        public var scores: [String: DrawScores] = [:]
         /// With Claude: the run's share of milestone 5's ledger (decision 5), checked before each
         /// step and given each one. A step it stops ends the run, and nothing is retried. Nil: no
         /// ledger, only the check that no step drew on extra usage.
@@ -574,7 +577,7 @@ public enum Orchestrator {
         // The local layer's words: one general register, from the site's own data (A5 part 3).
         let register = family.register
         let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
-                                             wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts, notesFirst: options.notesFirst)
+                                             wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts, notesFirst: options.notesFirst, scores: options.scores)
         defer { layer?.close() }
         if let words = options.words { layer?.wire?.tell(words) }
         // An ask that keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22): the
@@ -618,7 +621,7 @@ public enum Orchestrator {
             do {
                 draw = options.wholeContext ? try await RunDraw.whole(context, ask: options.task, source: source, authorizer: authorizer)
                     : try await RunDraw.run(context, ask: options.task, layer: layer, source: source, authorizer: authorizer, register: register,
-                                            fields: family.fills.sorted(), today: options.today ?? Date(), contradictions: options.contradictions,
+                                            today: options.today ?? Date(), contradictions: options.contradictions,
                                             choices: layer?.fixes.brief.isSuperset(of: [.homeNotes, .askPrivate]) == true && register.commits ? siteSpec(options, family)?.choices : nil)
             } catch { return stopped(error, otherwise: .drawFailed) }
         } else {
@@ -1481,7 +1484,7 @@ public enum Orchestrator {
                         outline?.close()
                         formRead = true
                         alreadySet = try await RunHandoff.readForm(run, room: room, seals: agents.map(\.seal), signal: atSignal, signalledBy: ending.firedBy ?? endpoint.host,
-                                                                   endpoint: endpoint, claudes: claudes, answerable: authorizer.answerable)
+                                                                   endpoint: endpoint, claudes: claudes, answerable: authorizer.choices?.asked ?? [])
                         if !alreadySet.isEmpty, let judgment {
                             judged = if case .stop(let stopped) = await judgment.lookAgain(run, signal: atSignal, with: alreadySet) { stopped } else { nil }
                         }

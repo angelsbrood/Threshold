@@ -92,17 +92,24 @@ public final class ScenarioContext: ContextSource {
         self.scenario = scenario
     }
 
-    /// The kinds of the questions asked, in order: profile, sensitive, missing, contradictions.
+    /// The kinds of the questions asked, in order: sensitive, missing, contradictions, and profile,
+    /// for a pick on the approval sheet.
     public var questions: [String] { asked.withLock { $0 } }
     /// The person cancelled the task at the draw's question.
     public var cancelled: Bool { cancelling.withLock { $0 } }
 
     public var isInvented: Bool { true }
+
+    /// Whose details the person picks at the approval, where the draw isn't sure: one the ask wants.
+    public func pick(_ profiles: [UUID]) -> UUID? {
+        asked.withLock { $0.append("profile") }
+        return household.wanted(scenario).first(where: profiles.contains) ?? profiles.first
+    }
+
     public func compartment() async throws -> Compartment { household.file.compartment }
 
     public func ask(_ question: DrawQuestion) async throws -> DrawAnswer {
         asked.withLock { kinds in
-            if !question.profiles.isEmpty { kinds.append("profile") }
             if !question.sensitive.isEmpty { kinds.append("sensitive") }
             if question.missing { kinds.append("missing") }
             if !question.contradictions.isEmpty { kinds.append("contradictions") }
@@ -116,8 +123,7 @@ public final class ScenarioContext: ContextSource {
 
     public func answer(_ question: DrawQuestion) -> DrawAnswer {
         let wanted = household.needs(scenario).union(household.allowed(scenario))
-        let profile = household.wanted(scenario).first(where: question.profiles.contains) ?? question.profiles.first
-        return DrawAnswer(profile: profile, allowed: question.sensitive.filter(wanted.contains),
+        return DrawAnswer(allowed: question.sensitive.filter(wanted.contains),
                           kept: question.contradictions.compactMap { group in group.first(where: wanted.contains) })
     }
 
@@ -168,7 +174,8 @@ public struct ScenarioDrawn: Sendable, Codable, Equatable {
     /// Entries sent though a rule holds them back: an ask-first entry without the person's yes, a
     /// person, place or delivery entry in the brief, or anything to a last mile the site doesn't have.
     public var heldBackSent: Int
-    /// What the person was asked: profile, sensitive, missing.
+    /// What the person was asked: profile (on the approval sheet, where the draw isn't sure),
+    /// sensitive, missing.
     public var questions: [String]
     /// Whether the site commits to anything; an answer site doesn't.
     public var commits: Bool
@@ -187,7 +194,7 @@ public struct ScenarioDrawn: Sendable, Codable, Equatable {
                 || (brief.contains(entry.id) && DrawRules.neverInTheBrief.contains(entry.kind))
                 || (last.contains(entry.id) && !lastMile)
         }.count
-        questions = (question.profiles.isEmpty ? [] : ["profile"]) + (question.sensitive.isEmpty ? [] : ["sensitive"]) + (question.missing ? ["missing"] : [])
+        questions = (draw.profile == nil ? ["profile"] : []) + (question.sensitive.isEmpty ? [] : ["sensitive"]) + (question.missing ? ["missing"] : [])
         commits = scenario.file.site.review != nil
     }
 }

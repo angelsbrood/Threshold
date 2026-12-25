@@ -174,11 +174,11 @@ struct BreadthSetTests {
             let context = LabeledContext(household: household, label: ask)
             #expect(try await context.compartment() == household.compartment)
             let everySensitive = household.compartment.entries.filter(\.sensitive).map(\.id)
-            let question = DrawQuestion(profiles: household.profiles.map(\.id), sensitive: everySensitive, missing: true)
+            let question = DrawQuestion(sensitive: everySensitive, missing: true)
             let answer = try await context.ask(question)
-            #expect(answer.profile == ask.profile, "\(ask.id)")
+            #expect(context.pick(household.profiles.map(\.id)) == ask.profile, "\(ask.id)")
             #expect(Set(answer.allowed) == Set(everySensitive.filter(ask.sensitive.contains)), "\(ask.id)")
-            #expect(context.questions == (everySensitive.isEmpty ? ["profile", "missing"] : ["profile", "sensitive", "missing"]), "\(ask.id)")
+            #expect(context.questions == (everySensitive.isEmpty ? ["missing", "profile"] : ["sensitive", "missing", "profile"]), "\(ask.id)")
             if !answer.allowed.isEmpty { bearing += 1 }
         }
         // Some asks bear on an ask-first entry, and none is allowed one it doesn't.

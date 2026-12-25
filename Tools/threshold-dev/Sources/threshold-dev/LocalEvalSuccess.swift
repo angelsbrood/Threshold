@@ -193,11 +193,12 @@ final class SuccessEval: EvalReport {
                 run.expects = item.expects
                 run.local = setup
                 run.maxSteps = maxSteps
-                run.context = try ScriptedContext(household: folder.household(item.household, split: options.split, access: access), answers: answers)
+                let person = try ScriptedContext(household: folder.household(item.household, split: options.split, access: access), answers: answers)
+                run.context = person
                 run.wholeContext = !drawn
                 run.claudeBudget = budget
                 run.notes = ["the success comparison's case \(item.id), the context \(drawn ? "drawn" : "given whole")"]
-                let record = try await Orchestrator.run(run, authorizer: StubAuthorizer())
+                let record = try await Orchestrator.run(run, authorizer: StubAuthorizer(picks: person.pick))
                 var completed = false
                 if case .completed? = record.endState { completed = true }
                 let line = Line(id: item.id, household: item.household, context: context.rawValue, end: record.endState?.description, completed: completed,

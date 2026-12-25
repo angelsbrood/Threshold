@@ -111,10 +111,10 @@ struct ContradictionsTests {
     func coding() throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let before = DrawQuestion(profiles: [Self.id(1)], sensitive: [], missing: true)
+        let before = DrawQuestion(sensitive: [Self.id(1)], missing: true)
         #expect(String(decoding: try encoder.encode(before), as: UTF8.self)
-                == #"{"missing":true,"profiles":["5EED0000-0000-4000-8000-100000000001"],"sensitive":[]}"#)
-        #expect(String(decoding: try encoder.encode(DrawAnswer(profile: nil, allowed: [])), as: UTF8.self) == #"{"allowed":[]}"#)
+                == #"{"missing":true,"sensitive":["5EED0000-0000-4000-8000-100000000001"]}"#)
+        #expect(String(decoding: try encoder.encode(DrawAnswer(allowed: [])), as: UTF8.self) == #"{"allowed":[]}"#)
         let old = try JSONDecoder().decode(DrawAnswer.self, from: Data(#"{"allowed":[]}"#.utf8))
         #expect(old == DrawAnswer())
 
@@ -138,10 +138,8 @@ struct ContradictionsTests {
 
     @Test("Siri leaves the question to the app: it would say the notes' words aloud")
     func siri() {
-        let labels = [SyntheticHousehold.home: "Home", SyntheticHousehold.studio: "Studio"]
-        #expect(SiriQuestion(DrawQuestion(profiles: [SyntheticHousehold.home, SyntheticHousehold.studio]), labels: labels) != nil)
-        #expect(SiriQuestion(DrawQuestion(profiles: [SyntheticHousehold.home, SyntheticHousehold.studio], contradictions: [[Self.id(20), Self.id(21)]]),
-                             labels: labels) == nil)
+        #expect(SiriQuestion(DrawQuestion(missingDate: true)) != nil)
+        #expect(SiriQuestion(DrawQuestion(missingDate: true, contradictions: [[Self.id(20), Self.id(21)]])) == nil)
     }
 
     @Test("The phone's test entries disagree, by the rule")

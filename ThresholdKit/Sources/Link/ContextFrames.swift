@@ -53,7 +53,6 @@ extension LinkWire {
         public static let frameType = FrameType.drawQuestion
         public var request: UUID
         public var task: UUID
-        public var profiles: [UUID]
         public var sensitive: [UUID]
         /// The task may need something the vault doesn't hold (item 3). Written only when true.
         public var missing: Bool
@@ -64,58 +63,50 @@ extension LinkWire {
         /// follow-up). Written only when there are some.
         public var contradictions: [[UUID]]
         public var expires: Date
-        /// The autocomplete fields the routed site's record will ask for, for the sheet's words on
-        /// which profile to use (milestone 9, A1; the kind's id before): field names, never a
-        /// value. Written only when the Mac knows them; nil reads as the shop's.
-        public var fields: [AutofillField]?
-        /// The routed site's name. Written only when the Mac knows it.
-        public var site: String?
+        /// An older Mac also asks which profile to use, which the approval sheet asks now
+        /// (milestone 9): this phone answers no by itself, and that Mac stops the task before its
+        /// room. Read, and never written.
+        public private(set) var asksForAProfile = false
 
         public init(request: UUID, task: UUID, question: Household.DrawQuestion, expires: Date) {
             self.request = request
             self.task = task
-            profiles = question.profiles
             sensitive = question.sensitive
             missing = question.missing
             missingDate = question.missingDate
             contradictions = question.contradictions
-            fields = question.fields
-            site = question.site
             self.expires = expires
         }
 
         public var question: Household.DrawQuestion {
-            Household.DrawQuestion(profiles: profiles, sensitive: sensitive, missing: missing, missingDate: missingDate, contradictions: contradictions, fields: fields, site: site)
+            Household.DrawQuestion(sensitive: sensitive, missing: missing, missingDate: missingDate, contradictions: contradictions)
         }
 
-        private enum CodingKeys: String, CodingKey { case request, task, profiles, sensitive, missing, date, contradictions, expires, fields, site }
+        private enum CodingKeys: String, CodingKey { case request, task, profiles, sensitive, missing, date, contradictions, expires }
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             request = try container.decode(UUID.self, forKey: .request)
             task = try container.decode(UUID.self, forKey: .task)
-            profiles = try container.decode([UUID].self, forKey: .profiles)
+            asksForAProfile = try container.decodeIfPresent([UUID].self, forKey: .profiles)?.isEmpty == false
             sensitive = try container.decode([UUID].self, forKey: .sensitive)
             missingDate = try container.decodeIfPresent(Bool.self, forKey: .date) ?? false
             missing = try container.decodeIfPresent(Bool.self, forKey: .missing) ?? missingDate
             contradictions = try container.decodeIfPresent([[UUID]].self, forKey: .contradictions) ?? []
             expires = try container.decode(Date.self, forKey: .expires)
-            fields = try container.decodeIfPresent([AutofillField].self, forKey: .fields)
-            site = try container.decodeIfPresent(String.self, forKey: .site)
         }
 
         public func encode(to encoder: any Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(request, forKey: .request)
             try container.encode(task, forKey: .task)
-            try container.encode(profiles, forKey: .profiles)
+            // An older phone reads this list, so it's written, and empty.
+            try container.encode([UUID](), forKey: .profiles)
             try container.encode(sensitive, forKey: .sensitive)
             if missing { try container.encode(true, forKey: .missing) }
             if missingDate { try container.encode(true, forKey: .date) }
             if !contradictions.isEmpty { try container.encode(contradictions, forKey: .contradictions) }
             try container.encode(expires, forKey: .expires)
-            try container.encodeIfPresent(fields, forKey: .fields)
-            try container.encodeIfPresent(site, forKey: .site)
         }
     }
 
@@ -123,7 +114,6 @@ extension LinkWire {
     public struct DrawAnswer: WireFrame, Equatable {
         public static let frameType = FrameType.drawAnswer
         public var request: UUID
-        public var profile: UUID?
         public var allowed: [UUID]
         /// The entry kept of each group that disagrees (milestone 6 breadth's follow-up).
         /// Written only when there are some.
@@ -131,21 +121,19 @@ extension LinkWire {
 
         public init(request: UUID, answer: Household.DrawAnswer) {
             self.request = request
-            profile = answer.profile
             allowed = answer.allowed
             kept = answer.kept
         }
 
         public var answer: Household.DrawAnswer {
-            Household.DrawAnswer(profile: profile, allowed: allowed, kept: kept)
+            Household.DrawAnswer(allowed: allowed, kept: kept)
         }
 
-        private enum CodingKeys: String, CodingKey { case request, profile, allowed, kept }
+        private enum CodingKeys: String, CodingKey { case request, allowed, kept }
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             request = try container.decode(UUID.self, forKey: .request)
-            profile = try container.decodeIfPresent(UUID.self, forKey: .profile)
             allowed = try container.decode([UUID].self, forKey: .allowed)
             kept = try container.decodeIfPresent([UUID].self, forKey: .kept) ?? []
         }
@@ -153,7 +141,6 @@ extension LinkWire {
         public func encode(to encoder: any Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(request, forKey: .request)
-            try container.encodeIfPresent(profile, forKey: .profile)
             try container.encode(allowed, forKey: .allowed)
             if !kept.isEmpty { try container.encode(kept, forKey: .kept) }
         }

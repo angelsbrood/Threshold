@@ -55,7 +55,7 @@ struct ScenarioRoomTests {
         let context = ScenarioContext(household, scenario: scenario)
         let family = try GroundFamily.kit(scenario.file.site, expect: scenario.ask.expects, on: scenario.file.calendar, variant: scenario.ask.variant)
         var setup = ScenarioSetup(ask: scenario.ask.ask, site: scenario.file.site, family: routed ? nil : family, context: context,
-                                  profiles: Set(read.file.profiles.map(\.id)), today: ScenarioCheck.today(scenario))
+                                  profiles: Set(read.file.profiles.map(\.id)), picks: context.pick, today: ScenarioCheck.today(scenario))
         setup.ground = others.reduce(Ground.standard) { $0.adding($1) }
         setup.expects = scenario.ask.expects
         setup.target = scenario.target
@@ -69,9 +69,10 @@ struct ScenarioRoomTests {
     /// `scenario`'s run in the fake room, in `out` (a fresh folder by default), its ground the
     /// standard one with its site and `others`. On the main actor, as the orchestrator's run is.
     /// With `routing`, the run routes the task itself (milestone 8, B2), and the scenario's
-    /// family is the route's to pick; `opened` is told each room the run opened.
+    /// family is the route's to pick; `opened` is told each room the run opened, and `read` where its
+    /// logs are, before they go.
     static func run(_ scenario: Scenario, others: [GroundFamily] = [], out: URL? = nil, watching: Bool = true, routing: RunRoute.Setup? = nil, facts: FactsLayer? = nil,
-                    outline: OutlineOptions? = nil, opened: ((Int) -> Void)? = nil, with change: ((inout Orchestrator.Options) -> Void)? = nil) async throws -> Ran {
+                    outline: OutlineOptions? = nil, opened: ((Int) -> Void)? = nil, read: ((URL) throws -> Void)? = nil, with change: ((inout Orchestrator.Options) -> Void)? = nil) async throws -> Ran {
         var (setup, household, context) = try Self.setup(scenario, others: others, routed: routing != nil)
         let out = out ?? FileManager.default.temporaryDirectory.appending(path: "threshold-scenario-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: out) }
@@ -91,6 +92,7 @@ struct ScenarioRoomTests {
         let stub = setup.authorizer()
         let record = try await Orchestrator.run(options, authorizer: stub)
         opened?(rooms.map(\.opened.count).reduce(0, +))
+        try read?(out)
         try LastStepTests.agree(in: out, host: scenario.file.site.host, lastStep: scenario.file.site.path(.submit))
         let report = (try? String(contentsOf: out.appending(path: "report.txt"), encoding: .utf8)) ?? record.report.joined(separator: "\n")
         let completed: Bool = if case .completed? = record.endState { true } else { false }

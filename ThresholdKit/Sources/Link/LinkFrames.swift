@@ -170,14 +170,17 @@ extension LinkWire {
     /// An ask without one doesn't decode, and the phone declines one it can't show
     /// (`Commitment.isShowable`, read from its facts since milestone 9), so it never reviews a
     /// commitment it can't show.
-    public struct AuthorizationAsk: WireFrame, Equatable {
+    public struct AuthorizationAsk: WireFrame, ReleaseAsk, Equatable {
         public static let frameType = FrameType.authorizationAsk
         public var request: UUID
         public var task: UUID
         public var endpoint: String
         public var fields: [AutofillField]
-        public var profile: UUID
-        public var label: String
+        /// The profile the draw suggests, and its label. Neither is sent where the draw isn't sure
+        /// (milestone 9): the ask doesn't say which was likeliest, and a phone that can't leave the
+        /// choice to the person doesn't read it.
+        public var profile: UUID?
+        public var label: String?
         public var fromDefault: [AutofillField]
         public var commitment: Commitment
         /// 32 random bytes, which the release's signature covers (item 6).
@@ -207,13 +210,19 @@ extension LinkWire {
         /// C3): the sheet marks each as from their note, and the release's signature covers them.
         /// Nil for none, and then not sent, as `undecided` is.
         public var noted: [Int]?
+        /// Whose details could go, for the sheet's choice (milestone 9): a row for each profile of the
+        /// granted vault, in its order, with what it would release. Nil when there's nothing to choose,
+        /// and then not sent. The release says which was used, and where that isn't the suggestion its
+        /// signature says so too (`ReleaseAsk.terms(from:)`).
+        public var whose: [ReleaseRow]?
 
         /// Whether the phone can show all of it: its commitment, with each mark on a fact it holds.
         public var isShowable: Bool { commitment.isShowable && commitment.canMark(undecided ?? [], noted: noted ?? []) }
 
-        public init(request: UUID, task: UUID, endpoint: String, fields: [AutofillField], profile: UUID, label: String,
+        public init(request: UUID, task: UUID, endpoint: String, fields: [AutofillField], profile: UUID?, label: String?,
                     fromDefault: [AutofillField], commitment: Commitment, notHeld: [DecidedFact] = [], undecided: [Int] = [], noted: [Int] = [],
-                    nonce: Data, expires: Date) {
+                    whose: [ReleaseRow] = [], nonce: Data, expires: Date) {
+            self.whose = whose.isEmpty ? nil : whose
             self.noted = noted.isEmpty ? nil : noted
             self.notHeld = notHeld.isEmpty ? nil : notHeld
             self.undecided = undecided.isEmpty ? nil : undecided
@@ -259,8 +268,8 @@ extension LinkWire {
     public struct Release: WireFrame, Equatable {
         public static let frameType = FrameType.release
         public var request: UUID
-        /// The profile the values came from, and the fields the default filled: the Mac
-        /// refuses a release whose profile or split isn't the ask's.
+        /// The profile the values came from, and the fields the default filled: the Mac refuses a
+        /// release from a profile the ask neither suggested nor had a row for, or split otherwise.
         public var profile: UUID
         public var fromDefault: [AutofillField]
         public var approvedAt: Date

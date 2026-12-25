@@ -456,15 +456,17 @@ private func runTasks(_ options: Run) async throws {
     let local = try options.local.setup()
     let out = options.out.map { URL(filePath: $0) }
         ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-\(options.engine.name)")
+    // The scripted answers, for whose details the stand-in picks at the approval.
+    let person = try options.context()
     if let choose = options.choose {
-        let record = try await ChoiceTask.run(try options.options(out: out, local: local), chooser: ScriptedChooser(pick: choose - 1), authorizer: StubAuthorizer())
+        let record = try await ChoiceTask.run(try options.options(out: out, local: local), chooser: ScriptedChooser(pick: choose - 1), authorizer: StubAuthorizer(picks: person?.pick))
         print("[run] the researcher: \(record.researcher.endState.map { "\($0)" } ?? "no end"); offered \(record.offered.count); picked \(record.pick == nil ? "none" : "option \(choose)"); the buyer: \(record.buyer?.endState.map { "\($0)" } ?? "didn't run")")
         print("[run] reports in \(out.appending(path: "researcher").path) and \(out.appending(path: "buyer").path)")
         if record.passed { return }
         throw ExitCode.failure
     }
     guard options.repeats > 1 else {
-        if try await Orchestrator.run(try options.options(out: out, local: local), authorizer: StubAuthorizer()).passed { return }
+        if try await Orchestrator.run(try options.options(out: out, local: local), authorizer: StubAuthorizer(picks: person?.pick)).passed { return }
         throw ExitCode.failure
     }
 
@@ -478,7 +480,7 @@ private func runTasks(_ options: Run) async throws {
             print("[run] run \(index) didn't start: \(refusal)")
             break
         }
-        let record = try await Orchestrator.run(runOptions, authorizer: StubAuthorizer())
+        let record = try await Orchestrator.run(runOptions, authorizer: StubAuthorizer(picks: person?.pick))
         records.append(record)
         if !record.passed { break }
     }

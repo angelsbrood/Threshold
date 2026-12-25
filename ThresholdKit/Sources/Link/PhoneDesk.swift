@@ -181,7 +181,12 @@ public actor PhoneDesk {
                 if hold(ask.request, .context(ask)) { continuation.yield(.contextAsk(ask)) }
             case .drawQuestion:
                 let question = try raw.decode(LinkWire.DrawQuestion.self)
-                if hold(question.request, .question(question)) { continuation.yield(.question(question)) }
+                guard hold(question.request, .question(question)) else { break }
+                if question.asksForAProfile {
+                    try? decline(question.request, reason: "this iPhone asks whose details on the approval")
+                } else {
+                    continuation.yield(.question(question))
+                }
             case .grantAsk:
                 let ask = try raw.decode(LinkWire.GrantAsk.self)
                 if hold(ask.request, .grant(ask)) { continuation.yield(.grant(ask)) }

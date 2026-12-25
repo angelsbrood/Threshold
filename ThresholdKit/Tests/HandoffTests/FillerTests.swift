@@ -108,7 +108,7 @@ private final class Keeping: Authorizer {
     let stub = StubAuthorizer(now: { FillerTests.clock })
     private(set) var last: Release?
 
-    var answerable: Set<AutofillField> { stub.answerable }
+    var choices: ReleaseChoices? { stub.choices }
 
     func authorize(_ request: AuthorizationRequest) async throws -> Release {
         let release = try await stub.authorize(request)
@@ -123,7 +123,7 @@ private final class Recording: Authorizer {
     let stub = StubAuthorizer(now: { FillerTests.clock })
     private(set) var requests: [AuthorizationRequest] = []
 
-    var answerable: Set<AutofillField> { stub.answerable }
+    var choices: ReleaseChoices? { stub.choices }
 
     func authorize(_ request: AuthorizationRequest) async throws -> Release {
         requests.append(request)
@@ -138,7 +138,7 @@ private final class Refusing: Authorizer {
         var description: String { "declined" }
     }
 
-    var answerable: Set<AutofillField> { SyntheticProfile.fields }
+    var choices: ReleaseChoices? { .synthetic }
     func authorize(_ request: AuthorizationRequest) async throws -> Release { throw Declined() }
 }
 
@@ -653,9 +653,45 @@ struct FillerTests {
         let phone = await FakePhone(answer: .from(UUID()))
         let (filler, log) = try filler(try await phone.authorizer())
         let page = FakePage()
-        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("the release failed its check (it was released from another profile than the one asked)", stop: .releaseCheckFailed)))
+        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("the release failed its check (it was released from another profile than the ones asked)", stop: .releaseCheckFailed)))
         #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed)
         #expect(!log.entries.contains { $0.stage == .authorization })
+    }
+
+    /// Whose details the person picked at the approval (milestone 9): the page is filled from that
+    /// one's own plan, whether the ask had suggested another or nobody, and the log's line keeps the pick.
+    @Test(arguments: [SyntheticProfile.id, nil] as [UUID?])
+    func fillsFromTheProfileThePersonPicked(suggested: UUID?) async throws {
+        let studio = ReleaseChoice(profile: UUID(), label: "Studio", held: [.name, .tel, .streetAddress, .postalCode, .country],
+                                   defaultHeld: SyntheticProfile.fields)
+        let choices = try #require(ReleaseChoices(all: [.synthetic, studio], suggested: suggested, standard: SyntheticProfile.id))
+        let phone = await FakePhone(answer: .picking(studio.profile))
+        let authorizer = PhoneAuthorizer(run: try await phone.run(), releaseKey: phone.releasePub)
+        try authorizer.choose(choices)
+        let (filler, log) = try filler(authorizer)
+        let page = FakePage()
+        #expect(try await filler.run(shop(page)) == .submitted(page.answer))
+        let ask = try #require(phone.sent(LinkWire.AuthorizationAsk.self).first), line = try #require(log.entries.first { $0.stage == .authorization })
+        #expect(ask.profile == suggested && ask.label == (suggested == nil ? nil : SyntheticProfile.label) && ask.whose?.map(\.profile) == [SyntheticProfile.id, studio.profile])
+        #expect(line.profile == studio.profile && line.pick == Authorization.Pick(suggested: suggested) && line.fromDefault == [.ccCSC, .ccExp, .ccName, .ccNumber, .email])
+        #expect(page.values["c-name"] == "Ottoline Quaxby" && page.filled.count == 10)
+    }
+
+    /// An optional box only one of them could fill is filled when that one's picked, and left empty
+    /// when the other is, though the ask was for both.
+    @Test(arguments: [true, false])
+    func theFormIsFilledByThePlanOfWhomThePersonPicked(withAPhone: Bool) async throws {
+        var form = Self.checkout()
+        form.controls[2].required = false
+        let bare = ReleaseChoice(profile: UUID(), label: "Studio", held: SyntheticProfile.fields.subtracting([.tel]))
+        let choices = try #require(ReleaseChoices(all: [.synthetic, bare], suggested: nil, standard: SyntheticProfile.id))
+        let stub = StubAuthorizer(now: { Self.clock }, standingIn: [bare.profile], picks: { $0.first { ($0 == bare.profile) != withAPhone } })
+        try stub.choose(choices)
+        let (filler, log) = try filler(stub)
+        let page = FakePage(forms: [form])
+        #expect(try await filler.run(shop(page)) == .submitted(page.answer))
+        #expect(log.entries.first { $0.stage == .authorization }?.profile == (withAPhone ? SyntheticProfile.id : bare.profile))
+        #expect(page.filled.contains(.tel) == withAPhone && page.filled.count == (withAPhone ? 10 : 9))
     }
 
     @Test func refusesToFillAnythingWhenOneValueCantBeShaped() async throws {
@@ -1103,6 +1139,32 @@ struct AlreadySetTests {
         }
         // The control: the same again.
         #expect(try await Self.run([Self.towels], told: [Self.line], since: [Self.towels]).page.submitted == ["form-1"])
+    }
+
+    /// Whose details is chosen on the approval, and the sheet says once what the page has set. So one whose
+    /// approval would send a menu as the site had it, unsaid, isn't among them.
+    @Test("A profile that would leave a menu as the site set it isn't offered, and the run stops where it's the one suggested")
+    func offersOnlyWhomTheSheetIsTrueOf() throws {
+        var form = FillerTests.checkout()
+        form.controls[5].required = false
+        form.set = [Self.towels, AlreadySet(control: "c-country", type: "select-one", label: "Country", state: .chosen("Canada"))]
+        let bare = ReleaseChoice(profile: UUID(), label: "Studio", held: SyntheticProfile.fields.subtracting([.country]))
+        func offer(_ suggested: UUID?, told: [Fact]?) throws -> Result<FormOffer, Filler.Refusal> {
+            let choices = try #require(ReleaseChoices(all: [.synthetic, bare], suggested: suggested, standard: SyntheticProfile.id))
+            return FormOffer.make(form, choices: choices, address: FillerTests.endpoint + "/order", fulfilment: FieldCheck.fulfilment, alreadySet: told)
+        }
+        let country = Fact("Country", .option("Canada"), origin: .site)
+        #expect(try offer(SyntheticProfile.id, told: [Self.line]).get().plans.keys.map { $0 } == [SyntheticProfile.id])
+        #expect(try offer(nil, told: [Self.line]).get().rows.map(\.profile) == [SyntheticProfile.id])
+        #expect(throws: Filler.Refusal.setChanged(approved: false)) { try offer(bare.profile, told: [Self.line]).get() }
+        #expect(try offer(bare.profile, told: [Self.line, country]).get().plans.keys.map { $0 } == [bare.profile])
+        // A menu the site requires is a detail this one lacks, which its row can say truly: it keeps it.
+        form.controls[5].required = true
+        #expect(try offer(nil, told: [Self.line]).get().rows.map(\.lacking) == [[], [.country]])
+        // The control: with nothing set, both are.
+        form.controls[5].required = false
+        form.set = []
+        #expect(try offer(nil, told: []).get().rows.map(\.profile) == [SyntheticProfile.id, bare.profile])
     }
 
     @Test("What the page is read for beforehand is what the handoff finds: the form's lines, less what would be filled over")

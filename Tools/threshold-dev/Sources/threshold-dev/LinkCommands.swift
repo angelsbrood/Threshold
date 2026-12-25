@@ -94,7 +94,7 @@ struct LinkCommand: AsyncParsableCommand {
         @Option(help: "The UDP port; 0 lets the system pick.") var port: UInt16 = 0
         @Flag(help: "Also run the pairing ceremony, and print its payload on stdout.") var enroll = false
         @Flag(help: "With --enroll: ask the paired phone for a release once, and print how it ended.") var ask = false
-        @Option(help: "With --ask: the sample each phone that pairs is asked for, in turn, comma-separated: order (the default without --ask-sites), booking, message, form, change, signIn or visit; the last again once they run out.")
+        @Option(help: "With --ask: the sample each phone that pairs is asked for, in turn, comma-separated: order (the default without --ask-sites), unsure (the order, with nobody's details suggested), booking, message, form, change, signIn or visit; the last again once they run out.")
         var askSamples: String?
         @Flag(help: "With --ask: once the samples have run out, ask the next phone that pairs for each development site's commitment in turn, as the kit walks the site's first ask to its signal, then the probe's bid (milestone 9, C2).")
         var askSites = false
@@ -444,6 +444,9 @@ enum AskOnce {
         var undecided: [Int] = []
         /// The places marked as from a note of the person's (B2 and C3).
         var noted: [Int] = []
+        /// Whether the ask suggests the default profile's details, or leaves whose to the person
+        /// (milestone 9).
+        var suggests = true
     }
 
     /// A commitment asked for by name: one of `samples`, a development ask's id, or the probe's bid.
@@ -486,7 +489,7 @@ enum AskOnce {
     /// The samples `--ask-samples` names (milestone 8, B3; facts since milestone 9, A5): each is
     /// what one site's signal would hold, for a phone's sheet to show and sign.
     nonisolated static var samples: [Named] {
-        [order, booking, message, form, change, signIn, visit]
+        [order, unsure, booking, message, form, change, signIn, visit]
     }
 
     nonisolated static func sample(_ name: String) -> Named? {
@@ -515,6 +518,15 @@ enum AskOnce {
             Fact("Price each", price, origin: .site, group: 2),
             Fact("Total", .money(Money(minorUnits: 5400, currency: "USD")), origin: .site),
         ]), noted: [1]))
+    }
+
+    /// The order's ask as where the draw isn't sure whose details to use: none is chosen, and the
+    /// person picks.
+    nonisolated static var unsure: Named {
+        var named = order
+        named.name = "unsure"
+        named.sample.suggests = false
+        return named
     }
 
     nonisolated static var booking: Named {
@@ -602,24 +614,22 @@ enum AskOnce {
     static func ask(_ run: LinkDesk.Run, releaseKey: Data, sample: Sample, name: String, tell: @Sendable (String) -> Void) async -> Bool {
         await run.update(.working, provider: "test host")
         let context = PhoneContext(run: run)
-        let choice: ReleaseChoice
+        let choices: ReleaseChoices
         var signIns: [SignInEntry] = []
         do {
             let compartment = try await context.compartment()
             signIns = compartment.signIns ?? []
             let sensitive = compartment.entries.filter(\.sensitive)
             tell("CONTEXT granted: \(compartment.entries.count) entries (\(sensitive.count) ask first), \(compartment.profiles.count) profile(s), \(compartment.heldBack) held back")
-            let question = DrawQuestion(profiles: compartment.profiles.count > 1 ? compartment.profiles.map(\.id) : [],
-                                        sensitive: sensitive.prefix(1).map(\.id))
+            let question = DrawQuestion(sensitive: sensitive.prefix(1).map(\.id))
             var answer = DrawAnswer()
-            if !question.profiles.isEmpty || !question.sensitive.isEmpty {
+            if !question.sensitive.isEmpty {
                 answer = try await context.ask(question)
-                let profile = answer.profile.map { $0 == compartment.defaultProfile ? "the default profile" : "another profile" } ?? "no profile asked"
-                tell("QUESTION answered: \(profile), \(answer.allowed.count) of \(question.sensitive.count) ask-first entr\(question.sensitive.count == 1 ? "y" : "ies") allowed")
+                tell("QUESTION answered: \(answer.allowed.count) of \(question.sensitive.count) ask-first entr\(question.sensitive.count == 1 ? "y" : "ies") allowed")
             }
-            guard let chosen = compartment.choice(answer.profile ?? compartment.defaultProfile) else { throw ContextError.malformed("it has no such profile") }
-            choice = chosen
-            await context.show(DrawLine(drawn: answer.allowed, profile: choice.profile, stayed: compartment.entries.count - answer.allowed.count,
+            guard let offered = compartment.choices(suggesting: sample.suggests ? compartment.defaultProfile : nil) else { throw ContextError.malformed("it has no default profile") }
+            choices = offered
+            await context.show(DrawLine(drawn: answer.allowed, profile: choices.suggested?.profile, stayed: compartment.entries.count - answer.allowed.count,
                                         heldBack: compartment.heldBack))
         } catch {
             await run.update(.failed, detail: "\(error)")
@@ -629,9 +639,12 @@ enum AskOnce {
         }
         let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
         // As the filler asks: a site filled with nothing (a message's) is asked for the approval alone.
-        let request = AuthorizationRequest(endpoint: sample.endpoint, fields: sample.fields, commitment: sample.commitment, approvalOnly: sample.fields.isEmpty, undecided: sample.undecided,
-                                           noted: sample.noted)
-        if AutofillField.isSignIn(sample.fields) {
+        let isSignIn = AutofillField.isSignIn(sample.fields)
+        let whose = isSignIn ? [] : choices.rows(requiring: sample.fields)
+        let fields = whose.isEmpty ? sample.fields : whose.first { $0.profile == choices.suggested?.profile }?.fields ?? whose.flatMap(\.fields)
+        let request = AuthorizationRequest(endpoint: sample.endpoint, fields: fields, commitment: sample.commitment, approvalOnly: sample.fields.isEmpty, undecided: sample.undecided,
+                                           noted: sample.noted, whose: whose)
+        if isSignIn {
             // From the granted compartment's sign-ins entry for the site, checked as any release.
             guard let entry = signIns.first(where: { $0.origin == sample.endpoint }) else {
                 await run.update(.failed, detail: "the phone's grant names no sign-in for the site")
@@ -639,7 +652,7 @@ enum AskOnce {
                 return false
             }
             do {
-                try authorizer.choose(choice)
+                try authorizer.choose(choices)
                 let release = try await authorizer.authorizeSignIn(request, entry: entry.id, site: entry.site, holds: Set(entry.fields))
                 defer { release.clear() }
                 let authorization = release.authorization
@@ -656,19 +669,20 @@ enum AskOnce {
             return false
         }
         do {
-            try authorizer.choose(choice)
+            try authorizer.choose(choices)
             let (line, released) = try await authorizer.withRelease(request) { release in
                 let authorization = release.authorization
                 let proof = authorization.proof.map { _ in "with its proof" } ?? "WITHOUT a proof"
                 // PhoneAuthorizer took it only if its values are exactly these fields, from the
-                // profile and split the ask named.
+                // profile the ask suggested or one it offered, with that one's split.
+                let whose = authorization.pick == nil ? "from whom the ask suggested" : "from whom the person picked"
                 let commitment = sample.commitment
                 let signed = authorization.commitment != commitment ? "for ANOTHER \(name)"
                     : "for the \(name) it asked about (\(commitment.facts.count) facts, \(authorization.undecided?.count ?? 0) of them marked as chosen and \(authorization.noted?.count ?? 0) as from a note)"
                 // The person's own content (C5), by its name, never its words: the proof covers the names.
                 let pieces = request.content.filter { release.content($0).map { !$0.text.isEmpty } ?? false }
                 let content = request.content.isEmpty ? "" : "; \(pieces.count) of \(request.content.count) piece(s) of the person's own (\(pieces.map(\.rawValue).joined(separator: ", "))), the signature over what the commitment makes"
-                return ("ASK released: \(authorization.method), \(authorization.fields.count) field(s), \(authorization.fromDefault.count) from the default, \(proof), verified against the paired release key, \(signed)\(content)",
+                return ("ASK released: \(authorization.method), \(authorization.fields.count) field(s), \(authorization.fromDefault.count) from the default, \(whose), \(proof), verified against the paired release key, \(signed)\(content)",
                         Footprint.Release(authorization))
             }
             await run.update(footprint: Footprint(agents: [], releases: [released], roomErased: true, checksPassed: true))

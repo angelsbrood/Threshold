@@ -23,11 +23,11 @@ struct PhoneAuthorizerTests {
                                                   defaultHeld: [.name, .email, .ccNumber, .streetAddress, .addressLine2])
 
     nonisolated static func ask(_ fields: [AutofillField], request: UUID = UUID(), endpoint: String = endpoint,
-                                profile: UUID = SyntheticProfile.id, label: String = SyntheticProfile.label,
+                                profile: UUID? = SyntheticProfile.id, label: String? = SyntheticProfile.label,
                                 fromDefault: [AutofillField] = [], commitment: Commitment = .shirt,
-                                notHeld: [DecidedFact] = [], undecided: [Int] = [], noted: [Int] = []) -> LinkWire.AuthorizationAsk {
+                                notHeld: [DecidedFact] = [], undecided: [Int] = [], noted: [Int] = [], whose: [ReleaseRow] = []) -> LinkWire.AuthorizationAsk {
         LinkWire.AuthorizationAsk(request: request, task: UUID(), endpoint: endpoint, fields: fields.sorted(), profile: profile, label: label,
-                                  fromDefault: fromDefault.sorted(), commitment: commitment, notHeld: notHeld, undecided: undecided, noted: noted, nonce: Data((0..<32).map { _ in UInt8.random(in: 0...255) }), expires: .distantFuture)
+                                  fromDefault: fromDefault.sorted(), commitment: commitment, notHeld: notHeld, undecided: undecided, noted: noted, whose: whose, nonce: Data((0..<32).map { _ in UInt8.random(in: 0...255) }), expires: .distantFuture)
     }
 
     /// The phone's answer to `ask`: `released`'s values (the ask's fields by default), from
@@ -35,22 +35,24 @@ struct PhoneAuthorizerTests {
     /// profile (`signedProfile`, the answer's by default), the split, the order (`signedOrder`,
     /// the ask's by default; none, over `/2`, if `older`) and `signedAt` (the approval time by
     /// default), with what the page has no place for and what nobody decided unless `unshown` (a phone
-    /// that doesn't show them).
+    /// that doesn't show them). Where the person picked whose details, `profile` is theirs, and the
+    /// phone takes its fields, split and mark from the ask's own row; `unpicked` signs no mark.
     nonisolated static func answer(_ ask: LinkWire.AuthorizationAsk, released: [AutofillField]? = nil, key: P256.Signing.PrivateKey = key,
                                    signedAt: Date = approvedAt, profile: UUID? = nil, fromDefault: [AutofillField]? = nil,
                                    signedProfile: UUID? = nil, signedOrder: Commitment? = nil, older: Bool = false,
-                                   unshown: Bool = false) -> LinkDesk.Answer {
-        let profile = profile ?? ask.profile, fromDefault = fromDefault ?? ask.fromDefault
+                                   unshown: Bool = false, unpicked: Bool = false) -> LinkDesk.Answer {
+        let profile = profile ?? ask.profile ?? UUID(), terms = ask.terms(from: profile)
+        let fromDefault = fromDefault ?? terms?.fromDefault ?? ask.fromDefault, fields = terms?.fields ?? ask.fields
         let message = older
             ? FakePhone.olderMessage(request: ask.request, profile: signedProfile ?? profile, nonce: ask.nonce, endpoint: ask.endpoint,
                                      fields: ask.fields, fromDefault: fromDefault, approvedAt: signedAt)
             : ReleaseProof.message(request: ask.request, profile: signedProfile ?? profile, nonce: ask.nonce, endpoint: ask.endpoint,
-                                   fields: ask.fields, fromDefault: fromDefault, commitment: signedOrder ?? ask.commitment,
+                                   fields: fields, fromDefault: fromDefault, commitment: signedOrder ?? ask.commitment,
                                    notHeld: unshown ? [] : ask.notHeld ?? [], undecided: unshown ? [] : ask.undecided ?? [],
-                                   noted: unshown ? [] : ask.noted ?? [], approvedAt: signedAt)
+                                   noted: unshown ? [] : ask.noted ?? [], pick: unpicked ? nil : terms?.pick, approvedAt: signedAt)
         return LinkDesk.Answer(ask: ask, profile: profile, fromDefault: fromDefault, approvedAt: approvedAt,
                                signature: (try? key.signature(for: message).derRepresentation) ?? Data(),
-                               values: (released ?? ask.fields).compactMap { field in SyntheticProfile.values[field].map { .init(field: field, value: $0) } })
+                               values: (released ?? fields).compactMap { field in SyntheticProfile.values[field].map { .init(field: field, value: $0) } })
     }
 
     nonisolated static func answer(_ fields: [AutofillField], request: UUID = UUID()) -> LinkDesk.Answer {
@@ -59,8 +61,10 @@ struct PhoneAuthorizerTests {
 
     final class Asks: Sendable {
         let count = Mutex(0)
-        /// The choice and split each ask was made with.
-        let made = Mutex<[(ReleaseChoice, [AutofillField])]>([])
+        /// The choice (nil: the person must choose) and split each ask was made with.
+        let made = Mutex<[(ReleaseChoice?, [AutofillField])]>([])
+        /// What each profile could release, as each ask was made with.
+        let whose = Mutex<[[ReleaseRow]]>([])
         /// The order each ask was made with.
         let orders = Mutex<[Commitment]>([])
         /// What the page has no place for, as each ask was made with.
@@ -72,21 +76,22 @@ struct PhoneAuthorizerTests {
         let cleared = Mutex<[(UUID, Duration)]>([])
     }
 
-    /// An authorizer whose ask returns `result`, with Home holding `answerable` chosen, or
-    /// `choice` if given.
-    func authorizer(answerable: [AutofillField] = [.name, .email], choice: ReleaseChoice? = nil, releaseKey: Data = key.publicKey.x963Representation,
+    /// An authorizer whose ask returns `result`, with Home holding `answerable` chosen, `choice` if
+    /// given, or `choices` where the person may choose.
+    func authorizer(answerable: [AutofillField] = [.name, .email], choice: ReleaseChoice? = nil, choices: ReleaseChoices? = nil, releaseKey: Data = key.publicKey.x963Representation,
                     _ result: @escaping @Sendable () throws -> LinkDesk.Answer) -> (PhoneAuthorizer, Asks) {
         let asks = Asks()
-        let authorizer = PhoneAuthorizer(releaseKey: releaseKey, ask: { _, _, choice, fromDefault, order, notHeld, undecided, noted in
+        let authorizer = PhoneAuthorizer(releaseKey: releaseKey, ask: { _, _, choice, fromDefault, order, notHeld, undecided, noted, whose in
             asks.count.withLock { $0 += 1 }
             asks.notHeld.withLock { $0.append(notHeld) }
             asks.undecided.withLock { $0.append(undecided) }
             asks.noted.withLock { $0.append(noted) }
+            asks.whose.withLock { $0.append(whose) }
             asks.made.withLock { $0.append((choice, fromDefault)) }
             asks.orders.withLock { $0.append(order) }
             return try result()
         }, cleared: { request, held in asks.cleared.withLock { $0.append((request, held)) } })
-        try? authorizer.choose(choice ?? ReleaseChoice(profile: SyntheticProfile.id, label: SyntheticProfile.label, held: answerable))
+        try? authorizer.choose(choices ?? ReleaseChoices(choice ?? ReleaseChoice(profile: SyntheticProfile.id, label: SyntheticProfile.label, held: answerable)))
         return (authorizer, asks)
     }
 
@@ -225,7 +230,7 @@ struct PhoneAuthorizerTests {
                                  footprint: Footprint(agents: [], releases: [shown], roomErased: true, checksPassed: true))
         let kept = try #require(try JSONDecoder().decode(LinkWire.Card.self, from: FrameCodec.encode(card).dropFirst(5)).footprint?.releases.first)
         let order = try #require(kept.commitment)
-        let signed = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
+        let signed = ReleaseProof.message(request: ask.request, profile: SyntheticProfile.id, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
                                           fromDefault: ask.fromDefault, commitment: ask.commitment, approvedAt: answer.approvedAt)
         #expect(ReleaseProof.message(request: ask.request, profile: kept.profile, nonce: ask.nonce, endpoint: kept.endpoint, fields: kept.fields,
                                      fromDefault: kept.fromDefault, commitment: order, approvedAt: kept.approvedAt) == signed)
@@ -288,11 +293,11 @@ struct PhoneAuthorizerTests {
 
     @Test func itNeverAsksWithNoProfileChosen() async throws {
         let asks = Asks()
-        let authorizer = PhoneAuthorizer(releaseKey: Self.key.publicKey.x963Representation, ask: { _, _, _, _, _, _, _, _ in
+        let authorizer = PhoneAuthorizer(releaseKey: Self.key.publicKey.x963Representation, ask: { _, _, _, _, _, _, _, _, _ in
             asks.count.withLock { $0 += 1 }
             return Self.answer([.name])
         }, cleared: { _, _ in })
-        #expect(authorizer.answerable.isEmpty)
+        #expect(authorizer.choices == nil)
         await #expect(throws: AuthorizationError.unchosen) { try await authorizer.authorize(Self.request) }
         #expect(asks.count.withLock { $0 } == 0)
     }
@@ -300,7 +305,7 @@ struct PhoneAuthorizerTests {
     @Test func itAnswersTheChosenProfilesFieldsWithTheDefaultFillingTheRest() throws {
         let (authorizer, _) = authorizer(choice: Self.studio) { Self.answer([.name]) }
         // The address comes whole from Studio: Home's second address line doesn't fill it.
-        #expect(authorizer.answerable == [.name, .streetAddress, .postalCode, .email, .ccNumber])
+        #expect(authorizer.choices?.suggested?.answerable == [.name, .streetAddress, .postalCode, .email, .ccNumber])
     }
 
     /// Studio at a checkout: the name and address from Studio, the email and card from Home.
@@ -339,7 +344,7 @@ struct PhoneAuthorizerTests {
         let fields: [AutofillField] = [.ccNumber, .email, .name]
         let ask = Self.ask(fields, profile: Self.studio.profile, label: "Studio", fromDefault: [.ccNumber, .email])
         let (authorizer, _) = authorizer(choice: Self.studio) { Self.answer(ask, profile: profile, fromDefault: fromDefault) }
-        await #expect(throws: AuthorizationError.unverified("it was released from another profile than the one asked")) {
+        await #expect(throws: AuthorizationError.unverified("it was released from another profile than the ones asked")) {
             try await authorizer.authorize(AuthorizationRequest(endpoint: Self.endpoint, fields: fields, commitment: .shirt))
         }
     }
@@ -350,6 +355,87 @@ struct PhoneAuthorizerTests {
         let ask = Self.ask(fields, profile: Self.studio.profile, label: "Studio", fromDefault: [.ccNumber, .email])
         let (authorizer, _) = authorizer(choice: Self.studio) { Self.answer(ask, profile: Self.studio.profile, fromDefault: [.ccNumber, .email]) }
         _ = try await authorizer.authorize(AuthorizationRequest(endpoint: Self.endpoint, fields: fields, commitment: .shirt))
+    }
+
+    // MARK: - Whose details the person picked (milestone 9)
+
+    nonisolated static let home = ReleaseChoice(profile: SyntheticProfile.id, label: "Home", held: [.name, .email, .ccNumber])
+    nonisolated static let whoseFields: [AutofillField] = [.ccNumber, .email, .name]
+
+    /// An authorizer that suggests `suggested`, and the ask as it goes to the phone, with a row for each.
+    func whose(suggesting suggested: UUID?, _ result: @escaping @Sendable (LinkWire.AuthorizationAsk) -> LinkDesk.Answer)
+        throws -> (authorizer: PhoneAuthorizer, asks: Asks, request: AuthorizationRequest) {
+        let choices = try #require(ReleaseChoices(all: [Self.home, Self.studio], suggested: suggested, standard: Self.home.profile))
+        let rows = choices.rows(requiring: Self.whoseFields)
+        let request = AuthorizationRequest(endpoint: Self.endpoint, fields: Self.whoseFields, commitment: .shirt, whose: rows)
+        let ask = Self.ask(Self.whoseFields, profile: suggested, label: choices.suggested?.label, fromDefault: suggested == Self.studio.profile ? [.ccNumber, .email] : [],
+                           whose: rows)
+        let (authorizer, asks) = authorizer(choices: choices) { result(ask) }
+        return (authorizer, asks, request)
+    }
+
+    /// The person changed the suggestion, or picked where there was none: the release is theirs, with
+    /// the fields and split the Mac worked out for that profile, and its record says so.
+    @Test(arguments: [SyntheticProfile.id, nil] as [UUID?])
+    func aProfileThePersonPickedIsReleasedWithItsOwnSplit(suggested: UUID?) async throws {
+        let (authorizer, asks, request) = try whose(suggesting: suggested) { Self.answer($0, profile: Self.studio.profile) }
+        let release = try await authorizer.authorize(request)
+        #expect(release.authorization.profile == Self.studio.profile && release.authorization.fromDefault == [.ccNumber, .email])
+        #expect(release.authorization.pick == Authorization.Pick(suggested: suggested) && release.authorization.fields == Self.whoseFields)
+        // The ask says whom it suggests, or nobody: never who was likeliest.
+        #expect(asks.made.withLock { $0.map(\.0?.profile) } == [suggested] && asks.made.withLock { $0.map(\.1) } == [[]])
+        #expect(asks.whose.withLock { $0.first?.map(\.profile) } == [Self.home.profile, Self.studio.profile])
+        #expect(authorizer.asked.map(\.profile) == [suggested] && authorizer.asked.first?.whose?.count == 2)
+    }
+
+    /// Left as suggested, it's what it was before the choice, and says nothing of a pick.
+    @Test func aSuggestionLeftAsItIsSignsNoPick() async throws {
+        let (authorizer, _, request) = try whose(suggesting: Self.studio.profile) { Self.answer($0) }
+        let release = try await authorizer.authorize(request)
+        #expect(release.authorization.profile == Self.studio.profile && release.authorization.pick == nil)
+    }
+
+    /// Planted: a phone, or a message changed on the way, that names a profile the ask didn't
+    /// offer, or the person's pick unsigned, or the pick's profile with another's split or fields.
+    @Test(arguments: [SyntheticProfile.id, nil] as [UUID?])
+    func aPickNobodySignedOrTheAskNeverOfferedIsRefused(suggested: UUID?) async throws {
+        let strange = UUID()
+        let planted: [(String, @Sendable (LinkWire.AuthorizationAsk) -> LinkDesk.Answer)] = [
+            ("its signature isn't the paired release key's over this ask", { Self.answer($0, profile: Self.studio.profile, unpicked: true) }),
+            ("it was released from another profile than the ones asked", { Self.answer($0, profile: strange) }),
+            ("it was released from another profile than the ones asked", { Self.answer($0, profile: Self.studio.profile, fromDefault: []) }),
+            ("its fields aren't exactly the ones asked for", { Self.answer($0, released: [.name], profile: Self.studio.profile) }),
+            ("its signature isn't the paired release key's over this ask", { Self.answer($0, profile: Self.studio.profile, signedProfile: Self.home.profile) }),
+        ]
+        for (why, answer) in planted {
+            let (authorizer, _, request) = try whose(suggesting: suggested, answer)
+            await #expect(throws: AuthorizationError.unverified(why)) { try await authorizer.authorize(request) }
+        }
+        // An ask changed on the way to offer someone else isn't this request.
+        let (authorizer, _, request) = try whose(suggesting: suggested) { ask in
+            var changed = ask
+            changed.whose?.append(ReleaseRow(profile: strange, fields: Self.whoseFields, fromDefault: []))
+            return Self.answer(changed, profile: strange)
+        }
+        await #expect(throws: AuthorizationError.unverified("the ask it answers isn't this request")) { try await authorizer.authorize(request) }
+    }
+
+    /// A profile that lacks what the form requires is offered so the sheet can say so, and nothing
+    /// is released from it; a row for a profile the vault never granted is never asked.
+    @Test func aProfileThatLacksWhatsRequiredReleasesNothing() async throws {
+        let bare = ReleaseChoice(profile: Self.studio.profile, label: "Studio", held: [.name])
+        let choices = try #require(ReleaseChoices(all: [Self.home, bare], suggested: nil, standard: Self.home.profile))
+        let rows = choices.rows(requiring: Self.whoseFields)
+        #expect(rows[1].lacking == [.ccNumber, .email])
+        let request = AuthorizationRequest(endpoint: Self.endpoint, fields: Self.whoseFields, commitment: .shirt, whose: rows)
+        let ask = Self.ask(Self.whoseFields, profile: nil, label: nil, whose: rows)
+        let (authorizer, _) = authorizer(choices: choices) { Self.answer(ask, profile: bare.profile) }
+        await #expect(throws: AuthorizationError.unverified("it was released from another profile than the ones asked")) { try await authorizer.authorize(request) }
+        let planted = AuthorizationRequest(endpoint: Self.endpoint, fields: Self.whoseFields, commitment: .shirt,
+                                           whose: [rows[0], ReleaseRow(profile: UUID(), fields: Self.whoseFields, fromDefault: [])])
+        let (never, asks) = self.authorizer(choices: choices) { Self.answer(ask) }
+        await #expect(throws: AuthorizationError.self) { try await never.authorize(planted) }
+        #expect(asks.count.withLock { $0 } == 0)
     }
 
     /// The signature covers the profile: a release that names the profile asked, signed over

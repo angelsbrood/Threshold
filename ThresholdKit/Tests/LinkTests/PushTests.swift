@@ -14,10 +14,9 @@ struct PushTests {
                                   expires: Date(timeIntervalSince1970: 1_800_000_300))
     }
 
-    static func question(profiles: Int = 2, sensitive: Int = 1, missing: Bool = false) -> LinkWire.DrawQuestion {
+    static func question(sensitive: Int = 1, missing: Bool = false) -> LinkWire.DrawQuestion {
         LinkWire.DrawQuestion(request: UUID(), task: UUID(),
-                              question: DrawQuestion(profiles: (0..<profiles).map { _ in UUID() }, sensitive: (0..<sensitive).map { _ in UUID() },
-                                                     missing: missing),
+                              question: DrawQuestion(sensitive: (0..<sensitive).map { _ in UUID() }, missing: missing),
                               expires: Date(timeIntervalSince1970: 1_800_000_300))
     }
 
@@ -58,7 +57,7 @@ struct PushTests {
     }
 
     @Test func theQuestionsPushSaysThereIsAQuestionAndNothingOfIt() throws {
-        let question = Self.question(profiles: 2, sensitive: 1, missing: true)
+        let question = Self.question(sensitive: 1, missing: true)
         let (title, body, request, alert) = try Self.decode(PushSummary.payload(for: question), key: "question")
         #expect(title == "Threshold has a question")
         #expect(body == "Open Threshold to answer. The task waits up to 5 minutes.")

@@ -16,7 +16,7 @@ struct ContextDeskTests {
         entries: LinkFramesTests.compartment.entries,
         profiles: LinkFramesTests.compartment.profiles + [Compartment.Profile(id: studio, label: "Studio", fields: [.name, .streetAddress])],
         defaultProfile: home, heldBack: 1)
-    static let question = DrawQuestion(profiles: [home, studio], sensitive: [sensitive])
+    static let question = DrawQuestion(sensitive: [sensitive])
 
     static func submit(_ text: String = "buy the thing") -> LinkWire.TaskSubmit {
         LinkWire.TaskSubmit(id: UUID(), text: text, source: .typed)
@@ -40,7 +40,7 @@ struct ContextDeskTests {
         { run in
             do {
                 let answer = try await run.question(question)
-                outcomes.add("answered \(answer.profile == studio ? "Studio" : "\(String(describing: answer.profile))"), \(answer.allowed.count) allowed")
+                outcomes.add("answered, \(answer.allowed.count) allowed")
                 await run.update(.completed, result: "1000")
             } catch {
                 outcomes.add("\(error)")
@@ -52,8 +52,8 @@ struct ContextDeskTests {
         LinkWire.ContextGrant(request: request, compartment: compartment)
     }
 
-    static func answer(_ request: UUID, profile: UUID? = studio, allowed: [UUID] = []) -> LinkWire.DrawAnswer {
-        LinkWire.DrawAnswer(request: request, answer: DrawAnswer(profile: profile, allowed: allowed))
+    static func answer(_ request: UUID, allowed: [UUID] = []) -> LinkWire.DrawAnswer {
+        LinkWire.DrawAnswer(request: request, answer: DrawAnswer(allowed: allowed))
     }
 
     // MARK: - The Mac's desk: the context
@@ -188,20 +188,17 @@ struct ContextDeskTests {
         #expect(!notices.all.contains(.questioned(question)), "linked: the iPhone shows it itself (item 10)")
 
         #expect(await desk.receive(try raw(Self.answer(question.request, allowed: [Self.sensitive]))) == .handled)
-        #expect(await until { outcomes.all == ["answered Studio, 1 allowed"] })
+        #expect(await until { outcomes.all == ["answered, 1 allowed"] })
         #expect(await until { await desk.card(submit.id)?.state == .completed })
         #expect(wire.of(LinkWire.Card.self).map(\.state) == [.accepted, .waitingForYou, .working, .completed])
     }
 
-    /// An answer the question doesn't admit stops the run: a profile it didn't offer, an
-    /// entry it didn't ask about, an entry twice, or a profile when it offered none.
+    /// An answer the question doesn't admit stops the run: an entry it didn't ask about, an entry
+    /// twice, or one kept that no group holds.
     @Test(arguments: [
-        (DrawQuestion(profiles: [ContextDeskTests.home], sensitive: [ContextDeskTests.sensitive]), DrawAnswer(profile: ContextDeskTests.studio)),
-        (DrawQuestion(profiles: [ContextDeskTests.home], sensitive: [ContextDeskTests.sensitive]), DrawAnswer(profile: ContextDeskTests.home, allowed: [UUID()])),
-        (DrawQuestion(profiles: [ContextDeskTests.home], sensitive: [ContextDeskTests.sensitive]),
-         DrawAnswer(profile: ContextDeskTests.home, allowed: [ContextDeskTests.sensitive, ContextDeskTests.sensitive])),
-        (DrawQuestion(sensitive: [ContextDeskTests.sensitive]), DrawAnswer(profile: ContextDeskTests.home)),
-        (DrawQuestion(profiles: [ContextDeskTests.home]), DrawAnswer()),
+        (DrawQuestion(sensitive: [ContextDeskTests.sensitive]), DrawAnswer(allowed: [UUID()])),
+        (DrawQuestion(sensitive: [ContextDeskTests.sensitive]), DrawAnswer(allowed: [ContextDeskTests.sensitive, ContextDeskTests.sensitive])),
+        (DrawQuestion(sensitive: [ContextDeskTests.sensitive]), DrawAnswer(kept: [ContextDeskTests.sensitive])),
     ])
     func anAnswerTheQuestionDoesntAdmitStopsTheRun(question: DrawQuestion, answer: DrawAnswer) async throws {
         let outcomes = Collected<String>()
@@ -254,7 +251,7 @@ struct ContextDeskTests {
 
         _ = await desk.receive(try raw(Self.grant(ask.request)))
         _ = await desk.receive(try raw(Self.answer(question.request)))
-        #expect(await until { Set(outcomes.all) == ["granted \(Self.compartment)", "answered Studio, 0 allowed"] })
+        #expect(await until { Set(outcomes.all) == ["granted \(Self.compartment)", "answered, 0 allowed"] })
         let third = Wire()
         _ = await desk.attach(third.send, fields: [])
         #expect(third.of(LinkWire.ContextAsk.self).isEmpty && third.of(LinkWire.DrawQuestion.self).isEmpty)
@@ -434,9 +431,9 @@ struct ContextDeskTests {
         #expect(await phone.openQuestions == [answered, withdrawn, expiring])
         #expect(await phone.openAsks.isEmpty)
 
-        try await phone.answer(answered.request, DrawAnswer(profile: Self.studio))
+        try await phone.answer(answered.request, DrawAnswer())
         #expect(wire.of(LinkWire.DrawAnswer.self) == [Self.answer(answered.request)])
-        await #expect(throws: PhoneDesk.DeskError.notOpen) { try await phone.answer(answered.request, DrawAnswer(profile: Self.studio)) }
+        await #expect(throws: PhoneDesk.DeskError.notOpen) { try await phone.answer(answered.request, DrawAnswer()) }
 
         _ = await phone.receive(try raw(LinkWire.AuthorizationWithdrawn(request: withdrawn.request, because: .cancelled)))
         #expect(await events() == .withdrawn(withdrawn.request, .cancelled))
@@ -444,7 +441,7 @@ struct ContextDeskTests {
 
         clock.advance(303)
         #expect(await phone.openQuestions.isEmpty)
-        await #expect(throws: PhoneDesk.DeskError.notOpen) { try await phone.answer(expiring.request, DrawAnswer(profile: Self.studio)) }
+        await #expect(throws: PhoneDesk.DeskError.notOpen) { try await phone.answer(expiring.request, DrawAnswer()) }
         #expect(wire.of(LinkWire.DrawAnswer.self).count == 1)
     }
 
@@ -453,7 +450,7 @@ struct ContextDeskTests {
         let phone = PhoneDesk(now: { clock.now })
         let question = Self.drawQuestion(expires: clock.now.addingTimeInterval(300))
         _ = await phone.receive(try raw(question))
-        await #expect(throws: PhoneDesk.DeskError.notConnected) { try await phone.answer(question.request, DrawAnswer(profile: Self.studio)) }
+        await #expect(throws: PhoneDesk.DeskError.notConnected) { try await phone.answer(question.request, DrawAnswer()) }
         #expect(await phone.openQuestions == [question])
         let wire = Wire()
         _ = await phone.attach(wire.send)

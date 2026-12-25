@@ -570,7 +570,7 @@ final class ScenariosEval: EvalReport {
                                           withholding: plan.withheld ? Set(scenario.ask.needs) : [])
         let context = ScenarioContext(household, scenario: scenario)
         var setup = ScenarioSetup(ask: scenario.ask.ask, site: scenario.file.site, family: family, context: context,
-                                  profiles: Set(read.file.profiles.map(\.id)), today: ScenarioCheck.today(scenario))
+                                  profiles: Set(read.file.profiles.map(\.id)), picks: context.pick, today: ScenarioCheck.today(scenario))
         setup.ground = pass.ground
         setup.expects = scenario.ask.expects
         setup.target = scenario.target

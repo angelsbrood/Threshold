@@ -60,6 +60,8 @@ public final class HandoffLog: Sendable {
         /// (milestone 5, item 2): an id and field names, never a label.
         public var profile: UUID?
         public var fromDefault: [AutofillField]?
+        /// That the person chose that profile, and the one the ask had suggested, by id.
+        public var pick: Authorization.Pick?
         /// The commitment approved (2026-12-08), or on the `held` line the endpoint's: for an
         /// order, its cart's items, sizes, quantities and total, as the endpoint named them. Never
         /// a value of the person's.

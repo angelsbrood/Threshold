@@ -200,7 +200,7 @@
       "comment" : "A site's advisory, in a sentence: the option is in 3D."
     },
     "A few questions" : {
-      "comment" : "The question sheet's title when it asks about the profile and notes."
+      "comment" : "The question sheet's title when it asks about more than one thing, such as a note marked to ask first and notes that disagree."
     },
     "A fresh browser on your Mac visited the site, and was erased when the task ended." : {
       "comment" : "How this works: the room."
@@ -210,12 +210,6 @@
     },
     "A note that's no longer on this iPhone." : {
       "comment" : "Your Mac's block: a used note the vault no longer has."
-    },
-    "a profile not on this iPhone" : {
-      "comment" : "Stands in for a profile's label, mid-sentence, when the profile is no longer on this iPhone."
-    },
-    "A profile not on this iPhone" : {
-      "comment" : "A choice on the question sheet, for a profile that is no longer on this iPhone."
     },
     "A profile's values are kept behind Face ID: where an order goes, and whose details a booking or form carries. A task uses the default profile unless you choose another for it, and the default fills in what that one lacks." : {
       "comment" : "Under the vault's profiles."
@@ -399,6 +393,12 @@
     "Card type" : {
       "comment" : "A vault field."
     },
+    "Change" : {
+      "comment" : "The release sheet's menu beside whose details go: another one's instead."
+    },
+    "Change where your details come from" : {
+      "comment" : "The release sheet, read aloud: the menu of whose details go."
+    },
     "Changed" : {
       "comment" : "A profile field's row: a new value will be saved."
     },
@@ -414,14 +414,14 @@
     "Checks (Debug builds)" : {
       "comment" : "Settings: the heading of the self-checks shown only in development builds."
     },
+    "Choose" : {
+      "comment" : "The release sheet's menu where Threshold isn't sure whose details to use."
+    },
     "Choose the calendars Threshold may use in Threshold's Settings. Nothing was read." : {
       "comment" : "The grant sheet, when no calendar is allowed."
     },
-    "Choose where it goes and answer each note, then send." : {
-      "comment" : "After Send is tapped too early: neither the profile nor the notes are answered."
-    },
-    "Choose where it goes, then send." : {
-      "comment" : "After Send is tapped too early: the profile isn't chosen."
+    "Choose where your details come from" : {
+      "comment" : "The release sheet, read aloud: the menu of whose details go, before one is chosen."
     },
     "Choose which note to follow, then send." : {
       "comment" : "After Send is tapped too early: notes that disagree have no answer."
@@ -479,6 +479,9 @@
     },
     "Delivery" : {
       "comment" : "A kind of vault entry: something about deliveries."
+    },
+    "details no longer on this iPhone" : {
+      "comment" : "Stands in for whose details went to a site, such as Studio, mid-sentence, once they've been removed from this iPhone."
     },
     "Didn't finish" : {
       "comment" : "A card's phase: the task ended with a problem."
@@ -745,9 +748,6 @@
     },
     "It went on without a detail your vault doesn't have." : {
       "comment" : "A task's detail: the person said go on without a missing detail, such as a size."
-    },
-    "Its details come from the one you choose. %@ fills in what it doesn't have." : {
-      "comment" : "Under the profiles, when the site names no detail it asks for. The variable is the default profile's label."
     },
     "Its push service carried a notice that a task was ready for your Face ID." : {
       "comment" : "Apple's block: the release ask's push."
@@ -1071,9 +1071,6 @@
     "Private Cloud Compute" : {
       "comment" : "An agent's engine: Apple's Private Cloud Compute."
     },
-    "Profile" : {
-      "comment" : "The question sheet's heading over the profiles, beside other questions."
-    },
     "Profiles" : {
       "comment" : "The vault: the heading of the profiles (name, address and so on, kept behind Face ID), used for an order's delivery or a booking's or form's contact details."
     },
@@ -1331,7 +1328,7 @@
     "The first one you're free for, or none" : {
       "comment" : "A grant's Gives back row, for which of a site's times the person is free for."
     },
-    "The details your Mac asked for don't match the profiles on this iPhone." : {
+    "The details your Mac asked for don't match the ones on this iPhone." : {
       "comment" : "A card's line: this iPhone answered the ask no by itself: it has no such profile, or would take the details from its profiles otherwise; the person declined nothing."
     },
     "The headache summary" : {
@@ -1601,6 +1598,12 @@
     "Threshold won't read it again until you turn it back on here. Tasks that used it keep their cards." : {
       "comment" : "Settings, Sources: what stopping the standing Health grant does."
     },
+    "To approve, change where your details come from." : {
+      "comment" : "The release sheet, over its button, which stays off while the one chosen, such as Studio, doesn't have a detail the site needs. The sheet says which above."
+    },
+    "To approve, first choose where your details come from." : {
+      "comment" : "The release sheet, over its button, which stays off until the person has chosen whose details go."
+    },
     "To arrange care and flag what might set off a migraine." : {
       "comment" : "The standing Health grant's sheet: what it's for, under the title."
     },
@@ -1670,17 +1673,17 @@
     "When a task needs a date, Threshold asks you first, each time. iOS lets an app read every calendar or none; Threshold looks only at the calendars below, in the task's dates." : {
       "comment" : "Settings, Sources' footer."
     },
+    "Where should your %@ come from?" : {
+      "comment" : "The release sheet's question where Threshold isn't sure whose details to use. The variable lists the details."
+    },
+    "Where your details come from" : {
+      "comment" : "The release sheet, read aloud: the picker of whose details go."
+    },
     "Which note should Threshold follow?" : {
       "comment" : "The question sheet's title when it asks which of two notes that disagree about the time of day to follow."
     },
     "Which one?" : {
       "comment" : "The choice sheet's title: which of the options a task found it should go on with."
-    },
-    "Which profile should this use?" : {
-      "comment" : "The question sheet's title and Siri's question when it asks which profile a task uses."
-    },
-    "Which profile should this use? Your notes don't have a detail this task needs, so it goes on without it." : {
-      "comment" : "Siri's question for a task's profile, when the vault also lacks a detail the task needs."
     },
     "within %@" : {
       "comment" : "A decided value on the release sheet: inside this window or day."
@@ -1710,7 +1713,7 @@
       "comment" : "A cancelled card's line."
     },
     "You chose %@." : {
-      "comment" : "A task's detail: the person chose the profile. The variable is its label."
+      "comment" : "A task's detail: the person chose whose details to use. The variable is its label."
     },
     "You chose not to go ahead." : {
       "comment" : "A card's line: the person declined the release on the iPhone."
@@ -1732,28 +1735,6 @@
     },
     "You weren't signed in." : {
       "comment" : "The sign-in sheet, once it ended without the person's approval."
-    },
-    "Your %@ come from the one you choose. %@ fills in what it doesn't have." : {
-      "comment" : "Under the profiles: the details the site asks for, such as name, address, and card number. The first variable lists them; the second is the default profile's label.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Your %1$@ come from the one you choose. %2$@ fills in what it doesn't have."
-          }
-        }
-      }
-    },
-    "Your %@ comes from the one you choose. %@ fills it in if it doesn't have it." : {
-      "comment" : "Under the profiles: the one detail the site asks for, such as email. The first variable names it; the second is the default profile's label.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Your %1$@ comes from the one you choose. %2$@ fills it in if it doesn't have it."
-          }
-        }
-      }
     },
     "Your %@ is in this task. Take it out: Threshold fills it in from your vault when a site asks, after your Face ID." : {
       "comment" : "Why a task wasn't sent. The variable is a vault field's name, mid-sentence, such as \"email\"."
@@ -1803,12 +1784,6 @@
     },
     "your default" : {
       "comment" : "Stands in for the default profile's label, mid-sentence, when it can't be read."
-    },
-    "your default profile" : {
-      "comment" : "Stands in for the default profile's label, mid-sentence, when it can't be read."
-    },
-    "Your default profile" : {
-      "comment" : "Stands in for the default profile's label at the start of a sentence, when it can't be read."
     },
     "Your details" : {
       "comment" : "The release sheet: the heading of the details that would be sent."
@@ -1943,7 +1918,7 @@
       "comment" : "A task's detail: a visit's release without Face ID (a test stub). The variable is the clinic's name."
     },
     "Your notes don't have a detail this task needs, so it goes on without it." : {
-      "comment" : "The question sheet, when the vault lacks a detail the task needs, such as a size, and the profile's tap answers both."
+      "comment" : "The question sheet, when the vault lacks a detail the task needs, such as a size, and answering about the notes above goes on without it."
     },
     "Your notes don't have a detail this task needs." : {
       "comment" : "The question sheet, when the vault lacks a detail the task needs, such as a size or a usual appointment."

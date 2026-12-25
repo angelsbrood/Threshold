@@ -42,8 +42,8 @@ enum GrantSim {
         var granted: GrantPrompt?
         for _ in 0..<(240 * 4) {
             if let question = link.questions.first(where: { !$0.missingDate }) {
-                try? await link.answer(question, DrawAnswer(profile: question.profiles.first))
-                say("answered the draw's question: the first profile offered, nothing marked to ask first")
+                try? await link.answer(question, DrawAnswer())
+                say("answered the draw's question: nothing marked to ask first")
                 try? await Task.sleep(for: .milliseconds(250))
                 continue
             }
@@ -114,8 +114,8 @@ enum GrantSim {
         let earlierUses = Set(link.grantRecords.map(\.grant.task))
         for _ in 0..<(900 * 4) {
             if let question = link.questions.first(where: { !$0.missingDate && !earlierTasks.contains($0.task) }) {
-                try? await link.answer(question, DrawAnswer(profile: question.profiles.first))
-                say("answered the draw's question: the first profile offered, nothing marked to ask first")
+                try? await link.answer(question, DrawAnswer())
+                say("answered the draw's question: nothing marked to ask first")
             }
             if case .grant? = link.prompt { sheet = true }
             let used = link.grantRecords.first { $0.grant.source == .health && !earlierUses.contains($0.grant.task) }?.grant.task

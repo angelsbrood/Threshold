@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 
 // Milestone 5's row 15 (work item 3): the draw on the person's context. Like the rest, a pure
@@ -29,8 +30,37 @@ public struct DrawRecord: Sendable, Equatable {
         }
     }
 
+    /// An ask for a release: the profile it suggested, nil where it left that to the person, and
+    /// whether it takes anything of theirs (an approval of the act alone doesn't).
+    public struct Ask: Sendable, Equatable {
+        public var suggested: UUID?
+        public var takes: Bool
+
+        public init(suggested: UUID?, takes: Bool = true) {
+            self.suggested = suggested
+            self.takes = takes
+        }
+    }
+
+    /// An approval: the profile its release read, and that the person picked it.
+    public struct Approval: Sendable, Equatable {
+        public var profile: UUID
+        public var pick: Authorization.Pick?
+        public var takes: Bool
+
+        public init(profile: UUID, pick: Authorization.Pick? = nil, takes: Bool = true) {
+            self.profile = profile
+            self.pick = pick
+            self.takes = takes
+        }
+
+        public init(_ approval: Authorization) {
+            self.init(profile: approval.profile, pick: approval.pick, takes: !approval.fields.isEmpty)
+        }
+    }
+
     public var entries: [Entry]
-    /// The profile the draw chose. Nil if it chose none.
+    /// The profile the draw was sure of. Nil where it left that to the person.
     public var profile: UUID?
     public var endedAt: Date
     /// The draw's requests to the local models, by shape: none for the stand-ins.
@@ -77,6 +107,17 @@ public struct DrawRecord: Sendable, Equatable {
         if foreign > 0 { violations.append("the writer's notes held the text of \(Checks.counted(foreign, "entry", plural: "entries")) it may not get") }
         return violations
     }
+
+    /// The asks that didn't carry the draw's own suggestion (or that it had none), and the
+    /// approvals from another profile the person didn't pick from it. One that takes nothing of
+    /// anybody's names the default where the draw suggests nobody.
+    func strays(_ approvals: [Approval], _ asked: [Ask]) -> Int {
+        asked.count { $0.suggested != profile && ($0.takes || profile != nil) }
+            + approvals.count { approval in
+                if let pick = approval.pick { return pick.suggested != profile || approval.profile == profile }
+                return approval.profile != profile && (approval.takes || profile != nil)
+            }
+    }
 }
 
 extension Checks {
@@ -84,12 +125,14 @@ extension Checks {
 
     /// The draw ended before the room's first frame and the provider's first request, its
     /// requests to the local models carried no frame, nothing that stayed or wasn't allowed
-    /// reached the writer, every approval and ask read the draw's profile, and the screen held
-    /// the draw's names and stopped nothing. Its control: the same check of a draw of
-    /// everything, with no yes, fails whenever the context holds an entry it could catch. The
+    /// reached the writer, every ask suggested the draw's profile, or nobody where it wasn't sure,
+    /// every approval read that one or one the person picked, and the screen held
+    /// the draw's names and stopped nothing. Its controls: the same check of a draw of
+    /// everything, with no yes, fails whenever the context holds an entry it could catch, and an
+    /// approval from a profile nobody suggested or picked fails it. The
     /// success comparison's whole-context arm gives the provider every entry by design: the
     /// verdict says so in place of the entries' rules, and the rest is checked as ever.
-    public static func drawFromTheAskAndContext(_ draw: DrawRecord, firstFrame: Date?, firstRequest: Date?, approvals: [UUID], asked: [UUID],
+    public static func drawFromTheAskAndContext(_ draw: DrawRecord, firstFrame: Date?, firstRequest: Date?, approvals: [DrawRecord.Approval], asked: [DrawRecord.Ask],
                                                 screenTrips: Int) -> Verdict {
         var violations: [String] = []
         if let firstFrame, !(draw.endedAt < firstFrame) { violations.append("the draw ended \(milliseconds(from: firstFrame, to: draw.endedAt)) after the room's first frame") }
@@ -101,12 +144,9 @@ extension Checks {
         let late = draw.requests.filter { after($0.time, draw.endedAt) }.count
         if late > 0 { violations.append("\(counted(late, "request")) of the draw's came after it ended") }
         if !draw.wholeContext { violations += draw.entryViolations }
-        if let profile = draw.profile {
-            let others = approvals.filter { $0 != profile }.count + asked.filter { $0 != profile }.count
-            if others > 0 { violations.append("\(counted(others, "approval or ask", plural: "approvals or asks")) named a profile the draw didn't choose") }
-        } else {
-            violations.append("the draw chose no profile")
-        }
+        let others = draw.strays(approvals, asked)
+        if others > 0 { violations.append("\(counted(others, "approval or ask", plural: "approvals or asks")) named a profile that neither the draw nor the person chose") }
+        if draw.strays([DrawRecord.Approval(profile: UUID())], []) != 1 { violations.append("the control failed: an approval from a profile nobody chose passed") }
         if draw.namesHeld != draw.names { violations.append("the request log's screen held \(draw.namesHeld) of the draw's \(counted(draw.names, "name"))") }
         if screenTrips > 0 { violations.append("the screen stopped \(counted(screenTrips, "request"))") }
 
@@ -123,9 +163,13 @@ extension Checks {
         let entriesClause = draw.wholeContext
             ? "whole context (the comparison's arm): all \(counted(draw.entries.count, "entry", plural: "entries")) went to the provider in its task, ask-first ones with no yes, so the run doesn't count; "
             : "\(drawn) of \(counted(draw.entries.count, "entry", plural: "entries")) drawn, \(noted) to the writer, each one the rules allow; "
+        let picked = approvals.count { $0.pick != nil }
+        let read = "\(counted(approvals.count, "approval")) and \(counted(asked.count, "ask")) read "
+            + (draw.profile == nil ? "whom the person chose, the draw suggesting nobody" : "the draw's profile")
+            + (draw.profile != nil && picked > 0 ? ", \(picked) changed by the person" : "") + "; "
         let checked = "the draw ended before the room, its \(counted(draw.requests.count, "request")) to the local models with no frame; "
             + entriesClause
-            + "\(counted(approvals.count, "approval")) and \(counted(asked.count, "ask")) read the draw's profile; "
+            + read
             + "the screen held its \(counted(draw.names, "name")) and stopped nothing; " + control
         return Verdict(.drawFromTheAskAndContext, checked, violations)
     }

@@ -229,7 +229,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     print -u2 "[pair-sim] all checks passed"
     ;;
   auth-sim)
-    # Five rounds against threshold-dev link serve --test --enroll --ask, each pairing anew,
+    # Six rounds against threshold-dev link serve --test --enroll --ask, each pairing anew,
     # the household seeded: the app grants the context, answers the draw's question (Studio,
     # Don't for the entry), and answers the server's ask through the release sheet's review:
     # approve (Show Details, then Send inside the 30 s), send (one tap, one Face ID), late (Send
@@ -241,7 +241,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # server prints how each ask ended as an "ASK" line. The Simulator enforces no access
     # control, so this checks the flow; the gating is checked on the iPhone (probe 3). A fresh
     # Simulator asks once to allow Face ID for the app; tap Allow, and the grant stays.
-    # Milestone 9, C2: after the order's five rounds, the every-site round (send:sites): on one
+    # Milestone 9, C2: after the order's six rounds, the every-site round (send:sites): on one
     # pairing, the server asks for each development site's commitment in turn (--ask-sites:
     # each site's first ask the kit walks to its signal), then the probe's bid, and the app
     # sends each with one Face ID, its sheet's words checked by C1's rule and read off the
@@ -268,7 +268,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # or "send:visit" (C5: the clinic's visit, with the note and summary from the seeded journal),
     # or "pick:showtimes" alone (C6: the cinema's showtimes as a choice, the journal's marks
     # checked on the phone against the scenario's labels, the pick back alone; no Face ID).
-    rounds=(${=AUTH_SIM_ROUNDS:-approve:order send:order late:order decline:order nomatch:order send:sites})
+    rounds=(${=AUTH_SIM_ROUNDS:-approve:order send:order send:unsure late:order decline:order nomatch:order send:sites})
     kinds=${(j:,:)${${rounds[@]#*:}:#sites}}
     serving=(--ask)
     [[ -n $kinds ]] && serving+=(--ask-samples "$kinds")
@@ -387,15 +387,19 @@ print(paired, spent, peers)' "$material/link.jsonl")
       ask=$(grep '^\[link\] ASK ' "$material/server.txt" | tail -n +$((asks_before + 1)) | head -1)
       print -u2 -r -- "[auth-sim] the server: ${ask:-no ASK line}"
       case $mode:$kind in
-        approve:order|send:order|late:order) wanted="ASK released: faceID, 10 field(s), 5 from the default, with its proof, verified against the paired release key, for the order it asked about (" ;;
+        # Whose details (milestone 9): the default's suggested and Studio picked, nobody's suggested and
+        # Studio picked, and, in the late round, the default's as suggested.
+        approve:order|send:order) wanted="ASK released: faceID, 10 field(s), 5 from the default, from whom the person picked, with its proof, verified against the paired release key, for the order it asked about (" ;;
+        send:unsure) wanted="ASK released: faceID, 10 field(s), 5 from the default, from whom the person picked, with its proof, verified against the paired release key, for the unsure it asked about (" ;;
+        late:order) wanted="ASK released: faceID, 10 field(s), 0 from the default, from whom the ask suggested, with its proof, verified against the paired release key, for the order it asked about (" ;;
         send:visit) wanted="2 of 2 piece(s) of the person's own (note, summary), the signature over what the commitment makes" ;;
         send:*) wanted="with its proof, verified against the paired release key, for the $kind it asked about (" ;;
         *)       wanted="ASK no release: declined on the iPhone (the person tapped Don't Approve)" ;;
       esac
       [[ $ask == *"$wanted"* && ( $mode != send || $ask == "[link] ASK released: faceID, "* ) ]] ||
         { print -u2 "[auth-sim] FAIL $mode, $kind: the server's ASK line isn't \"$wanted\""; failures=$((failures + 1)); }
-      # Before it, the context and the question (milestone 5, item 2): Studio, Don't for the entry.
-      [[ $(grep '^\[link\] QUESTION ' "$material/server.txt" | tail -n +$((asks_before + 1)) | head -1) == *"QUESTION answered: another profile, 0 of 1 ask-first entry allowed"* ]] ||
+      # Before it, the context and the question (milestone 5, item 2): Don't for the entry.
+      [[ $(grep '^\[link\] QUESTION ' "$material/server.txt" | tail -n +$((asks_before + 1)) | head -1) == *"QUESTION answered: 0 of 1 ask-first entry allowed"* ]] ||
         { print -u2 "[auth-sim] FAIL $mode, $kind: the server's QUESTION line isn't the answer given"; failures=$((failures + 1)); }
     done
     if (( failures > 0 )); then

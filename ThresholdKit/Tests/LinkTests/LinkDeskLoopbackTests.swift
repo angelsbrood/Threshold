@@ -109,8 +109,8 @@ final class FakeMac: Sendable {
     }
 
     /// Milestone 5, item 2: a task's whole exchange over the link. The phone grants the
-    /// context; the person answers a question (Studio, no ask-first entry); the card shows the
-    /// draw; and the ask names Studio with the email and card from the default, which the
+    /// context; the person answers a question (no ask-first entry); the card shows the
+    /// draw; and the ask suggests Studio with the email and card from the default, which the
     /// phone releases from both, signed over the profile and the split.
     @Test func theContextAQuestionAndAProfilesReleaseRunEndToEndOverTheLink() async throws {
         let key = P256.Signing.PrivateKey()
@@ -121,10 +121,10 @@ final class FakeMac: Sendable {
         let desk = LinkDesk { run in
             do {
                 let compartment = try await run.context()
-                let answer = try await run.question(DrawQuestion(profiles: compartment.profiles.map(\.id), sensitive: sensitive))
-                await run.update(draw: DrawLine(drawn: answer.allowed, profile: answer.profile, stayed: compartment.entries.count - answer.allowed.count,
+                let answer = try await run.question(DrawQuestion(sensitive: sensitive))
+                await run.update(draw: DrawLine(drawn: answer.allowed, profile: studio, stayed: compartment.entries.count - answer.allowed.count,
                                                 heldBack: compartment.heldBack))
-                guard let choice = answer.profile.flatMap(compartment.choice), let fromDefault = choice.split(PushTests.DemoFields.asked) else {
+                guard let choice = compartment.choice(studio), let fromDefault = choice.split(PushTests.DemoFields.asked) else {
                     outcomes.add("no choice")
                     return
                 }
@@ -154,8 +154,8 @@ final class FakeMac: Sendable {
         #expect(contextAsk.task == id)
         #expect(try await phone.grant(contextAsk.request, compartment: household) == nil)
         let question = try #require(await events.first(5) { if case .question(let question) = $0 { question } else { nil } })
-        #expect(question.task == id && question.profiles == household.profiles.map(\.id) && question.sensitive == sensitive)
-        try await phone.answer(question.request, DrawAnswer(profile: studio))
+        #expect(question.task == id && question.sensitive == sensitive)
+        try await phone.answer(question.request, DrawAnswer())
 
         let ask = try #require(await events.first(5, Self.asks))
         #expect(ask.profile == studio && ask.label == "Studio")
@@ -164,13 +164,13 @@ final class FakeMac: Sendable {
         #expect(ask.undecided == [1] && ask.noted == [0], "and what the sheet marks: what nobody decided, and who a note names")
         #expect(try #require(household.choice(studio)).admits(ask.fields, fromDefault: ask.fromDefault), "the phone's check of the split")
         let approvedAt = Date(timeIntervalSince1970: 1_800_000_000)
-        let message = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
+        let message = ReleaseProof.message(request: ask.request, profile: studio, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
                                            fromDefault: ask.fromDefault, commitment: ask.commitment,
                                            undecided: ask.undecided ?? [], noted: ask.noted ?? [], approvedAt: approvedAt)
         let values = ask.fields.compactMap { field in
             (ask.fromDefault.contains(field) ? SyntheticProfile.values : SyntheticHousehold.studioValues)[field].map { LinkWire.ReleasedValue(field: field, value: $0) }
         }
-        try await phone.release(ask.request, profile: ask.profile, fromDefault: ask.fromDefault, approvedAt: approvedAt,
+        try await phone.release(ask.request, profile: studio, fromDefault: ask.fromDefault, approvedAt: approvedAt,
                                 signature: try key.signature(for: message).derRepresentation, values: values)
 
         #expect(await until { outcomes.all == ["released 10 from Studio, 5 from the default, verified: true, over another commitment: false"] })

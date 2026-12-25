@@ -18,6 +18,9 @@ final class FakePhone: Sendable {
         /// A release from `profile`, whatever the ask named, signed over what it says: the
         /// wrong-profile control.
         case from(UUID)
+        /// A release from the profile the person picked, where the ask has a row for it, or changed
+        /// to: that row's own fields, with the pick signed.
+        case picking(UUID)
         /// A release signed over `order`, whatever the ask named: a phone that showed another order.
         case over(Commitment)
         /// An older phone build's release: it doesn't read the ask's order and signs `/2`.
@@ -77,6 +80,8 @@ final class FakePhone: Sendable {
             Self.release(for: ask, signedBy: P256.Signing.PrivateKey())
         case .from(let profile):
             Self.release(for: ask, signedBy: releaseKey, profile: profile)
+        case .picking(let profile):
+            Self.release(for: ask, signedBy: releaseKey, terms: ask.terms(from: profile))
         case .over(let order):
             Self.release(for: ask, signedBy: releaseKey, commitment: order)
         case .older:
@@ -91,19 +96,20 @@ final class FakePhone: Sendable {
     /// A release answering `ask` with the profile's values, signed by `key` as the phone signs,
     /// naming the ask's profile, split and commitment unless `profile`, `fromDefault` or `commitment` says
     /// otherwise (a phone that released from another profile, the wrong-profile control), and
-    /// over `/2` if `older`.
-    static func release(for ask: LinkWire.AuthorizationAsk, signedBy key: P256.Signing.PrivateKey,
+    /// over `/2` if `older`. `terms` are the person's pick's, as the phone takes them from the ask.
+    static func release(for ask: LinkWire.AuthorizationAsk, signedBy key: P256.Signing.PrivateKey, terms: ReleaseTerms? = nil,
                         profile: UUID? = nil, fromDefault: [AutofillField]? = nil, commitment: Commitment? = nil, older: Bool = false,
                         approvedAt: Date = Date(timeIntervalSince1970: 1_800_000_000)) -> LinkWire.Release {
-        let profile = profile ?? ask.profile, fromDefault = fromDefault ?? ask.fromDefault
+        let profile = terms?.profile ?? profile ?? ask.profile ?? UUID(), fromDefault = terms?.fromDefault ?? fromDefault ?? ask.fromDefault
+        let fields = terms?.fields ?? ask.fields
         let message = older
             ? olderMessage(request: ask.request, profile: profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
                            fromDefault: fromDefault, approvedAt: approvedAt)
-            : ReleaseProof.message(request: ask.request, profile: profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
-                                   fromDefault: fromDefault, commitment: commitment ?? ask.commitment, approvedAt: approvedAt)
+            : ReleaseProof.message(request: ask.request, profile: profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: fields,
+                                   fromDefault: fromDefault, commitment: commitment ?? ask.commitment, pick: terms?.pick, approvedAt: approvedAt)
         return LinkWire.Release(request: ask.request, profile: profile, fromDefault: fromDefault, approvedAt: approvedAt,
                                 signature: (try? key.signature(for: message).derRepresentation) ?? Data(),
-                                values: ask.fields.compactMap { field in SyntheticProfile.values[field].map { .init(field: field, value: $0) } })
+                                values: fields.compactMap { field in SyntheticProfile.values[field].map { .init(field: field, value: $0) } })
     }
 
     /// The `/2` message an older phone build signs: the current bytes without the commitment (an

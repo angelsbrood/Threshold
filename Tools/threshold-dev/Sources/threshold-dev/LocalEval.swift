@@ -1367,7 +1367,7 @@ final class DrawsEval: EvalReport {
         var scores: RecordedScores?
         var question: DrawQuestion?
         var answer: DrawAnswer?
-        /// The profile the release would read, after the answer.
+        /// The profile the approval would suggest; nil where the person picks (milestone 9).
         var profile: UUID?
         var score: DrawScore?
         /// What would stop a run before the room (`Draw.breach`).
@@ -1489,7 +1489,7 @@ final class DrawsEval: EvalReport {
                 var line = Line(id: ask.id, household: ask.household, kind: ask.kind, template: ask.template, scores: RecordedScores(scores),
                                 question: outcome.decided.question.isEmpty ? nil : outcome.decided.question, answer: outcome.answer,
                                 profile: outcome.answered.profile, score: score, breach: breach, seconds: seconds, family: ask.family)
-                line.traits = DrawTraits(kind: ask.commitment.rawValue, task: ask.ask, scores: scores, asked: outcome.decided.question, answered: outcome.answered, compartment: compartment)
+                line.traits = DrawTraits(kind: ask.commitment.rawValue, task: ask.ask, scores: scores, decided: outcome.decided, answered: outcome.answered, compartment: compartment)
                 let conditions = compartment.entries.filter { Condition.kinds.contains($0.kind) && outcome.answered.destination($0.id) == .brief }
                 line.conditions = conditions.count
                 line.conditionsUnneeded = conditions.filter { !ask.needs.contains($0.id) }.count

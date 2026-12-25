@@ -48,14 +48,23 @@ public enum AuthorizationError: Error, Sendable, Equatable, CustomStringConverti
     }
 }
 
+extension ReleaseChoices {
+    /// The fields of `request` the suggestion can't answer, for the refusal that says so.
+    func missing(from request: AuthorizationRequest) -> [AutofillField] {
+        guard let named = suggested ?? (request.approvalOnly ? standard : nil) else { return [] }
+        return request.fields.filter { !named.answerable.contains($0) }
+    }
+}
+
 /// The seam where a release is approved: a stub at milestone 2, the person's iPhone at 3.
 @MainActor
 public protocol Authorizer: AnyObject {
-    /// Chooses the delivery profile releases read (milestone 5, item 2), before any plan is
-    /// made. Throws `.profileRefused` if this authorizer can't release from it.
-    func choose(_ choice: ReleaseChoice) throws
-    /// The fields a release could hold, so a plan can be made before asking.
-    var answerable: Set<AutofillField> { get }
+    /// Takes the delivery profiles a release may come from and the one the draw suggests (milestone
+    /// 5, item 2; the person's choice on the approval sheet since milestone 9), before any plan is
+    /// made. Throws `.profileRefused` if this authorizer can't release from them.
+    func choose(_ choices: ReleaseChoices) throws
+    /// Those profiles, so a plan can be made for each before asking; nil until they're chosen.
+    var choices: ReleaseChoices? { get }
     /// Approves a request, or throws, and returns the released values.
     func authorize(_ request: AuthorizationRequest) async throws -> Release
     /// The asks sent to the phone, as sent: what each Face ID approval's proof answers.
@@ -72,8 +81,13 @@ extension Authorizer {
     /// An authorizer that releases from the synthetic profile only, as every one did before
     /// profiles, takes that profile alone and refuses any other. A wrapper (`RunHandoff`'s
     /// witness) that doesn't pass `choose` on gets this too: choose on the authorizer itself.
+    public func choose(_ choices: ReleaseChoices) throws {
+        guard let choice = choices.suggested, choice.profile == SyntheticProfile.id, choice.defaultHeld.isEmpty else { throw AuthorizationError.profileRefused }
+    }
+
+    /// Chooses one profile, with no other to change to.
     public func choose(_ choice: ReleaseChoice) throws {
-        guard choice.profile == SyntheticProfile.id, choice.defaultHeld.isEmpty else { throw AuthorizationError.profileRefused }
+        try choose(ReleaseChoices(choice))
     }
 }
 
@@ -173,6 +187,10 @@ public final class Release {
 /// item 6), and releases the synthetic profile's values in their place, under the profile
 /// chosen. It answers what that profile answers and no more, as the phone does (milestone 9, B2):
 /// a form asking a field the profile lacks is refused in the bench as it is on the phone.
+///
+/// Where the ask suggests nobody, `picks` chooses, as the person does on the sheet; with none, or a
+/// pick the ask can't be answered from, nothing is released. It never changes a suggestion: a wrong
+/// one is the draw's, and the bench counts it as that.
 @MainActor
 public final class StubAuthorizer: Authorizer {
     public private(set) var approvals: [Authorization] = []
@@ -180,35 +198,51 @@ public final class StubAuthorizer: Authorizer {
     /// the scripted Health channel's note and summary, made by the code the phone runs.
     public var content: [ReleasedContent] = []
     private let now: () -> Date
+    /// Whose details the person's stand-in picks, of the profiles that can answer, in the ask's order.
+    private let picks: (([UUID]) -> UUID?)?
     private let standIns: Set<UUID>
-    private var choice = ReleaseChoice.synthetic
+    public private(set) var choices: ReleaseChoices? = .synthetic
 
-    public init(now: @escaping () -> Date = Date.init, standingIn standIns: Set<UUID> = []) {
+    public init(now: @escaping () -> Date = Date.init, standingIn standIns: Set<UUID> = [], picks: (([UUID]) -> UUID?)? = nil) {
         self.now = now
         self.standIns = standIns
+        self.picks = picks
     }
 
-    public func choose(_ choice: ReleaseChoice) throws {
-        guard choice.profile == SyntheticProfile.id && choice.defaultHeld.isEmpty || standIns.contains(choice.profile) else {
+    /// It takes the profiles it can stand in for, and leaves the others out of the choice; a
+    /// suggestion it can't stand in for is refused. Each answers only fields it has a value for.
+    public func choose(_ choices: ReleaseChoices) throws {
+        func takes(_ choice: ReleaseChoice) -> Bool {
+            choice.profile == SyntheticProfile.id && choice.defaultHeld.isEmpty || standIns.contains(choice.profile)
+        }
+        func held(_ choice: ReleaseChoice) -> ReleaseChoice {
+            ReleaseChoice(profile: choice.profile, label: choice.label, held: choice.held.intersection(SyntheticProfile.fields),
+                          defaultHeld: choice.defaultHeld.intersection(SyntheticProfile.fields))
+        }
+        if let suggested = choices.suggested, !takes(suggested) { throw AuthorizationError.profileRefused }
+        let taken = choices.all.filter(takes).map(held)
+        let standard = takes(choices.standard) ? choices.standard : taken.first
+        guard let standard, let kept = ReleaseChoices(all: taken, suggested: choices.suggested?.profile, standard: standard.profile) else {
             throw AuthorizationError.profileRefused
         }
-        self.choice = choice
+        self.choices = kept
     }
 
-    public var answerable: Set<AutofillField> { choice.answerable.intersection(SyntheticProfile.fields) }
-
     public func authorize(_ request: AuthorizationRequest) async throws -> Release {
-        guard !request.fields.isEmpty || request.asksOnlyForApproval else { throw AuthorizationError.emptyRequest }
-        let missing = request.fields.filter { !answerable.contains($0) }
-        guard missing.isEmpty else { throw AuthorizationError.unanswerable(missing) }
+        guard request.asksForSomething else { throw AuthorizationError.emptyRequest }
+        guard let choices else { throw AuthorizationError.unchosen }
+        guard let offer = choices.offer(for: request) else { throw AuthorizationError.unanswerable(choices.missing(from: request)) }
+        guard let profile = offer.profile ?? picks?(request.whose.filter(\.lacking.isEmpty).map(\.profile)), let terms = offer.terms(from: profile) else {
+            throw AuthorizationError.declined("nobody said whose details")
+        }
         let made = request.content.compactMap { kind in content.first { $0.kind == kind } }
         guard made.count == request.content.count else {
             throw AuthorizationError.declined("the stand-in's Health channel made no \(request.content.map(\.rawValue).joined(separator: " or "))")
         }
-        let authorization = Authorization(endpoint: request.endpoint, fields: request.fields, profile: choice.profile, commitment: request.commitment,
-                                          approvedAt: now(), method: .stub, content: request.content)
+        let authorization = Authorization(endpoint: request.endpoint, fields: terms.fields, profile: terms.profile, commitment: request.commitment,
+                                          approvedAt: now(), method: .stub, content: request.content, pick: terms.pick)
         approvals.append(authorization)
-        return Release(authorization: authorization, values: SyntheticProfile.values.filter { request.fields.contains($0.key) }, content: made)
+        return Release(authorization: authorization, values: SyntheticProfile.values.filter { terms.fields.contains($0.key) }, content: made)
     }
 
     /// A sign-in's stand-in (milestone 8, C3): releases `values`, a kit account's made-up

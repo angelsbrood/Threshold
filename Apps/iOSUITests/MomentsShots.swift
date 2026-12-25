@@ -51,6 +51,7 @@ final class MomentsShots: XCTestCase {
         "60-grant-find", "61-grant-free", "61-grant-free-length", "61-grant-free-none", "61-grant-free-declined", "62-grant-first-time", "63-grant-asking-ios", "64-grant-answered", "65-grant-not-found",
         "66-grant-no-model", "67-grant-not-permitted", "68-grant-declined", "69-sources", "70-card-calendar", "71-grant-choose",
         "23-release-booking", "24-release-message", "25-release-form", "26-release-change", "27-release-bid", "27-release-bid-plain", "27-release-repair",
+        "27-whose-sure", "27-whose-changed", "27-whose-not-sure", "27-whose-chosen", "27-whose-lacking",
         "34-card-answer", "35-card-answer-detail",
         "28-release-sign-in", "29-release-visit",
         "82-choice-picked", "83-choice-put-off", "86-choice-card", "88-message-replied", "89-reply-composer",
@@ -61,7 +62,7 @@ final class MomentsShots: XCTestCase {
     /// The screens gated only at the largest text size: the one-part question sheets, full
     /// height there and medium at the other sizes.
     static let gatedLargest: Set<String> = [
-        "10-question-profile", "12-question-missing", "15-question-expired", "16-question-withdrawn", "17-question-date",
+        "12-question-missing", "15-question-expired", "16-question-withdrawn", "17-question-date",
         "78-choice-note", "79-choice-notes-disagree", "80-choice-open", "81-choice-held", "84-choice-expired", "85-choice-withdrawn",
         // Scrolled to the mark at the other sizes, by as much as the day's name makes the rows wrap:
         // on a Wednesday the audit reported what it does on 31 and 35, with no element.
@@ -149,16 +150,9 @@ final class MomentsShots: XCTestCase {
 
     // MARK: - The draw's question, and ask-first
 
-    func test10QuestionProfile() {
-        let app = launch(.linked, extra: household)
-        send("Buy a lamp, with a question", in: app)
-        XCTAssert(question(in: app))
-        shoot("10-question-profile", app)
-    }
-
     func test11QuestionEntry() {
-        let app = launch(.linked, extra: household)
-        send("Buy a scarf, question the entry", in: app)
+        let app = launch(.linked, extra: household + ["-ThresholdSeedTimes"])
+        send("Buy a scarf, ask about the note, times disagree", in: app)
         XCTAssert(question(in: app))
         shoot("11-question-entry", app)
     }
@@ -189,7 +183,7 @@ final class MomentsShots: XCTestCase {
     /// Not Now: the card says the task needs an answer.
     func test14QuestionPutOff() {
         let app = launch(.linked, extra: household)
-        send("Buy a lamp, with a question", in: app)
+        send("Buy a lamp, missing", in: app)
         XCTAssert(question(in: app))
         let notNow = app.buttons["question.notNow"]
         XCTAssert(reveal(notNow, in: app))
@@ -350,7 +344,7 @@ final class MomentsShots: XCTestCase {
     /// "label: value" lines.
     func test27ReleaseBid() {
         let app = launch(.linked, extra: household)
-        toRelease("Place a bid on the walnut desk for the studio, question, checkout", in: app)
+        toRelease("Place a bid on the walnut desk for the studio, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         shoot("27-release-bid", app)
     }
@@ -358,7 +352,7 @@ final class MomentsShots: XCTestCase {
     /// The bid in its facts' own lines, as an iPhone without Apple's model shows it (milestone 9).
     func test27ReleaseBidPlain() {
         let app = launch(.linked, extra: household + ["-ThresholdWordingFallback"])
-        toRelease("Place a bid on the walnut desk for the studio, question, checkout", in: app)
+        toRelease("Place a bid on the walnut desk for the studio, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         shoot("27-release-bid-plain", app)
     }
@@ -369,7 +363,7 @@ final class MomentsShots: XCTestCase {
     /// and the form's rows there don't exist until scrolled to, so it's shot again scrolled to it.
     func test27ReleaseRepair() {
         let app = launch(.linked, extra: household)
-        toRelease("Book a screen repair for the studio, question, checkout", in: app)
+        toRelease("Book a screen repair for the studio, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         shoot("27-release-repair", app)
         let row = app.descendants(matching: .any).matching(identifier: "release.notHeld.0").firstMatch
@@ -386,7 +380,7 @@ final class MomentsShots: XCTestCase {
     /// left open. The written lines leave it out, and it has a row of its own with the mark.
     func test27ReleaseUndecided() {
         let app = launch(.linked, extra: household)
-        toRelease("Make a booking next week, you decide when, question, checkout", in: app)
+        toRelease("Make a booking next week, you decide when, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         shoot("27-release-undecided", app)
         let row = app.descendants(matching: .any).matching(identifier: "release.undecided.0").firstMatch
@@ -402,7 +396,7 @@ final class MomentsShots: XCTestCase {
     /// its own with the mark. A mark the phone refuses would show no sheet at all.
     func test27ReleaseByRole() {
         let app = launch(.linked, extra: household)
-        toRelease("Make a booking with my dentist, question, checkout", in: app)
+        toRelease("Make a booking with my dentist, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         let row = app.descendants(matching: .any).matching(identifier: "release.undecided.0").firstMatch
         XCTAssert(reveal(row, in: app, seconds: 30), "the row of who it's with")
@@ -415,7 +409,7 @@ final class MomentsShots: XCTestCase {
     /// nobody decided, in the site's order.
     func test27ReleaseNoted() {
         let app = launch(.linked, extra: household)
-        toRelease("Make a booking with my usual dentist, you decide when, question, checkout", in: app)
+        toRelease("Make a booking with my usual dentist, you decide when, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         for (id, label, mark) in [("release.undecided.0", "When", "chosen for you"), ("release.noted.0", "Where", "Your note")] {
             let row = app.descendants(matching: .any).matching(identifier: id).firstMatch
@@ -430,7 +424,7 @@ final class MomentsShots: XCTestCase {
     /// name, with the mark that says so, and nothing marked as nobody's.
     func test27ReleaseNotedSize() {
         let app = launch(.linked, extra: household)
-        toRelease("Order the shirt and the bag in my usual size, question, checkout", in: app)
+        toRelease("Order the shirt and the bag in my usual size, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         let row = app.descendants(matching: .any).matching(identifier: "release.noted.0").firstMatch
         XCTAssert(reveal(row, in: app, seconds: 30), "the size's row")
@@ -442,13 +436,137 @@ final class MomentsShots: XCTestCase {
     /// The same in a basket of two lines: each marked fact under its own item's name.
     func test27ReleaseUndecidedLines() {
         let app = launch(.linked, extra: household)
-        toRelease("Order the shirt and the bag, you decide the rest, question, checkout", in: app)
+        toRelease("Order the shirt and the bag, you decide the rest, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         for (place, words) in ["Plain white t-shirt: Size", "Canvas tote bag: Quantity"].enumerated() {
             let row = app.descendants(matching: .any).matching(identifier: "release.undecided.\(place)").firstMatch
             XCTAssert(reveal(row, in: app, seconds: 30) && row.label.hasPrefix(words) && row.label.contains("chosen for you"), "its item, its label and the mark")
         }
         shoot("27-release-undecided-lines", app)
+    }
+
+    // MARK: - Whose details, chosen on the approval sheet (milestone 9; the person, 2026-12-24)
+
+    private static let auction = #"{"url":"http://auction.threshold.test","fields":["name","email"],"commitment":{"site":"Quillmoor Auctions","action":"Place bid","facts":[{"label":"Lot","origin":"chosen","text":"Walnut writing desk"},{"label":"Maximum bid","origin":"chosen","money":{"minorUnits":6000,"currency":"USD"}}]}}"#
+    private static let heating = #"{"url":"http://heating.threshold.test","fields":["name","street-address","postal-code","tel"],"commitment":{"site":"Marrow Lane Heating","action":"Book visit","facts":[{"label":"Service","origin":"chosen","text":"Boiler check"},{"label":"Visit","origin":"chosen","option":"Friday, 9 to 11 AM"},{"label":"Price","origin":"site","money":{"minorUnits":8500,"currency":"USD"}}]}}"#
+
+    /// The release sheet for a made-up task.
+    private func whose(_ task: String, checkout: String, extra: [String] = []) -> XCUIApplication {
+        continueAfterFailure = true
+        let app = launch(.linked, extra: household + extra, environment: ["THRESHOLD_FIXTURE_CHECKOUT": checkout])
+        toRelease(task, in: app)
+        return app
+    }
+
+    private func approve(in app: XCUIApplication) -> XCUIElement { app.buttons["release.send"] }
+    private func change(in app: XCUIApplication) -> XCUIElement { app.buttons["Change where your details come from"] }
+    private var largest: Bool { ProcessInfo.processInfo.environment["MOMENTS_PASS"] == "ax" }
+
+    /// Nothing on the sheet, read aloud, says "profile" or holds a value of the household's: whose
+    /// they are is a label alone before Face ID.
+    private func labelsAlone(_ app: XCUIApplication, line: UInt = #line) {
+        for kept in ["profile", "Quaxby", "Brassmoor", "Thistledown", "Fenmarrow", "Mossbury", "Cinderbeck", "555 01", "@"] {
+            let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", kept))
+            XCTAssertEqual(found.count, 0, "the sheet says “\(kept)”", line: line)
+        }
+    }
+
+    /// Where the draw is sure: whose details go, by the label, and Change beside them, which leaves
+    /// Approve on for another who has them all.
+    func test27WhoseSure() {
+        let app = whose("Place a bid on the walnut desk, checkout", checkout: Self.auction)
+        shoot("27-whose-sure", app)
+        let change = change(in: app)
+        XCTAssert(reveal(change, in: app))
+        if largest { shoot("27-whose-sure-scrolled", app) }
+        XCTAssertEqual(change.value as? String, "Home")
+        XCTAssert(app.staticTexts["Your name and email, from Home."].exists)
+        labelsAlone(app)
+
+        change.tap()
+        let studio = app.buttons["Studio"].firstMatch
+        XCTAssert(studio.waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Home"].firstMatch.isSelected, "the suggestion has the mark")
+        XCTAssert(!studio.isSelected && app.buttons["Gran's"].firstMatch.exists)
+        shoot("27-whose-sure-menu", app)
+        studio.tap()
+        XCTAssert(studio.waitForNonExistence(timeout: 5))
+        XCTAssert(reveal(change, in: app))
+        XCTAssert(app.staticTexts["Your name, from Studio."].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["And your email, from Home, your default."].exists)
+        XCTAssert(wait(until: change.value as? String == "Studio"))
+        // At the largest size the sheet is scrolled here: shown, not gated.
+        shoot(largest ? "27-whose-changed-scrolled" : "27-whose-changed", app)
+        XCTAssert(!app.staticTexts["release.whose.first"].exists)
+        let approve = approve(in: app)
+        XCTAssert(reveal(approve, in: app) && approve.isEnabled, "Approve stays on")
+    }
+
+    /// Where it isn't sure: nobody's chosen, nothing says who was likeliest, and Approve waits for
+    /// the person.
+    func test27WhoseNotSure() {
+        let task = "Book the boiler check for whoever's in on Friday morning, checkout"
+        var app = whose(task, checkout: Self.heating)
+        shoot("27-whose-not-sure", app)
+        var choose = app.buttons["Choose where your details come from"]
+        XCTAssert(reveal(choose, in: app))
+        XCTAssert(app.staticTexts["Where should your name, street address, postal code, and phone number come from?"].exists)
+        if largest { shoot("27-whose-not-sure-scrolled", app) }
+        XCTAssert(!app.buttons["release.show"].exists, "nothing to show yet")
+        labelsAlone(app)
+        XCTAssert(reveal(approve(in: app), in: app))
+        XCTAssert(!approve(in: app).isEnabled, "Approve with Face ID stays off")
+        XCTAssertEqual(app.staticTexts["release.whose.first"].label, "To approve, first choose where your details come from.")
+        if largest { shoot("27-whose-not-sure-end", app) }
+
+        // Again from the top, where at the largest size the menu is a swipe or two down.
+        app.terminate()
+        app = whose(task, checkout: Self.heating)
+        choose = app.buttons["Choose where your details come from"]
+        XCTAssert(reveal(choose, in: app))
+        choose.tap()
+        let rows = ["Home", "Studio", "Gran's"].map { app.buttons[$0].firstMatch }
+        XCTAssert(rows[2].waitForExistence(timeout: 5))
+        for row in rows { XCTAssert(row.exists && !row.isSelected, "each by its label alone, none chosen") }
+        shoot("27-whose-not-sure-menu", app)
+        rows[2].tap()
+        XCTAssert(rows[2].waitForNonExistence(timeout: 5))
+        XCTAssert(reveal(change(in: app), in: app))
+        XCTAssert(wait(until: change(in: app).value as? String == "Gran's"))
+        // At the largest size the sheet is scrolled here: shown, not gated. The audit said "text clipped"
+        // and named no element. Looked at, 2026-12-24: every line is whole but the commitment's row
+        // that the sheet's top edge cuts.
+        shoot(largest ? "27-whose-chosen-scrolled" : "27-whose-chosen", app)
+        XCTAssert(!app.staticTexts["release.whose.first"].exists)
+        XCTAssert(reveal(approve(in: app), in: app) && approve(in: app).isEnabled, "chosen, Approve is on")
+        if largest { shoot("27-whose-chosen-end", app) }
+        labelsAlone(app)
+    }
+
+    /// Where the draw's own suggestion lacks a detail the site needs: the sheet opens on it and says
+    /// which, in the card's words, with Approve off, and never moves to another by itself.
+    func test27WhoseLacking() {
+        let app = whose("Book the boiler check for the allotment, checkout", checkout: Self.heating, extra: ["-ThresholdSeedPartial"])
+        shoot("27-whose-lacking", app)
+        let change = change(in: app)
+        XCTAssert(reveal(change, in: app))
+        XCTAssertEqual(change.value as? String, "Allotment", "still the draw's own")
+        XCTAssert(app.staticTexts["Your name and street address, from Allotment."].exists)
+        XCTAssert(app.staticTexts["The site needs your postal code, and Allotment doesn't have it."].exists)
+        if largest { shoot("27-whose-lacking-scrolled", app) }
+        XCTAssert(!app.buttons["release.show"].exists, "nothing to read, with nothing to approve")
+        labelsAlone(app)
+        XCTAssert(reveal(approve(in: app), in: app))
+        XCTAssert(!approve(in: app).isEnabled, "Approve with Face ID stays off")
+        XCTAssertEqual(app.staticTexts["release.whose.first"].label, "To approve, change where your details come from.")
+        if largest { return }
+        change.tap()
+        let studio = app.buttons["Studio"].firstMatch
+        XCTAssert(studio.waitForExistence(timeout: 5))
+        studio.tap()
+        XCTAssert(studio.waitForNonExistence(timeout: 5))
+        XCTAssert(wait(until: approve(in: app).isEnabled), "one who has it: Approve is on")
+        XCTAssert(!app.staticTexts["release.whose.first"].exists)
     }
 
     /// An answer's card (milestone 7, B4): what it found, the site's own rows, and nothing
@@ -472,7 +590,7 @@ final class MomentsShots: XCTestCase {
 
     func test15QuestionExpired() {
         let app = launch(.linked, extra: household + ["-ThresholdFixtureWindow", "6"])
-        send("Buy a lamp, with a question", in: app)
+        send("Buy a lamp, missing", in: app)
         XCTAssert(question(in: app))
         XCTAssert(app.buttons["question.done"].waitForExistence(timeout: 12), "the question timed out, and the sheet says so")
         shoot("15-question-expired", app)
@@ -483,7 +601,7 @@ final class MomentsShots: XCTestCase {
 
     func test16QuestionWithdrawn() {
         let app = launch(.linked, extra: household)
-        send("Buy a lamp, with a question, withdraw", in: app)
+        send("Buy a lamp, missing, withdraw", in: app)
         XCTAssert(question(in: app))
         XCTAssert(app.buttons["question.done"].waitForExistence(timeout: 8), "the Mac withdrew it, and the sheet says so")
         shoot("16-question-withdrawn", app)
@@ -509,7 +627,7 @@ final class MomentsShots: XCTestCase {
 
     func test20ReleaseArrived() {
         let app = launch(.linked, extra: household)
-        toRelease("Order a t-shirt and two totes for the studio, question, checkout", in: app)
+        toRelease("Order a t-shirt and two totes for the studio, checkout", in: app)
         shoot("20-release-arrived", app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
     }
@@ -537,7 +655,7 @@ final class MomentsShots: XCTestCase {
     /// form's own question.
     func test25ReleaseForm() {
         let app = launch(.linked, extra: household)
-        toRelease("Send the payment break form for the studio, question, checkout", in: app)
+        toRelease("Send the payment break form for the studio, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         shoot("25-release-form", app)
     }
@@ -546,7 +664,7 @@ final class MomentsShots: XCTestCase {
     /// the new time.
     func test26ReleaseChange() {
         let app = launch(.linked, extra: household)
-        toRelease("Move the studio's train FR-4821, question, checkout", in: app)
+        toRelease("Move the studio's train FR-4821, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         shoot("26-release-change", app)
     }
@@ -554,7 +672,7 @@ final class MomentsShots: XCTestCase {
     /// A booking's ask (milestone 6 breadth): the service, the time, the place and the price.
     func test23ReleaseBooking() {
         let app = launch(.linked, extra: household)
-        toRelease("Make a haircut booking for the studio, question, checkout", in: app)
+        toRelease("Make a haircut booking for the studio, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         shoot("23-release-booking", app)
     }
@@ -1489,7 +1607,7 @@ final class MomentsShots: XCTestCase {
     /// line, which the expanded view's corners once cut (the iPhone, 2026-12-09).
     func test53ActivityFaceID() {
         let app = launch(.linked, extra: household)
-        toRelease("Order a t-shirt and two totes for the studio, question, checkout", in: app)
+        toRelease("Order a t-shirt and two totes for the studio, checkout", in: app)
         XCUIDevice.shared.press(.home)
         XCTAssert(springboard.wait(for: .runningForeground, timeout: 5))
         XCTAssert(onSpringboard("Needs you"), "the Dynamic Island shows the task needs you")
@@ -1925,13 +2043,9 @@ final class MomentsShots: XCTestCase {
         XCTAssert(wait(until: !app.keyboards.firstMatch.exists), "the keyboard goes")
     }
 
-    /// Sends `task`, which asks the draw's question and then for the release, answers Studio,
-    /// and waits for the release sheet.
+    /// Sends `task`, which asks for the release, and waits for its sheet.
     private func toRelease(_ task: String, in app: XCUIApplication) {
         send(task, in: app)
-        let studio = profileButton("Studio", in: app)
-        XCTAssert(reveal(studio, in: app), "the question came")
-        studio.tap()
         XCTAssert(app.descendants(matching: .any)["release.title"].firstMatch.waitForExistence(timeout: 8), "the release sheet came")
     }
 
@@ -1981,10 +2095,6 @@ final class MomentsShots: XCTestCase {
     private func card(_ containing: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: "card")
             .matching(NSPredicate(format: "label CONTAINS %@", containing)).firstMatch
-    }
-
-    private func profileButton(_ label: String, in app: XCUIApplication) -> XCUIElement {
-        app.buttons.matching(identifier: "question.profile").matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
     }
 
     private func wait(seconds: Double = 8, until condition: @autoclosure () -> Bool) -> Bool {

@@ -66,20 +66,21 @@ struct ScenarioRunTests {
         let context = ScenarioContext(household, scenario: linden)
         let back = household.ids["back"]!, other = household.file.entries.first { $0.sensitive && $0.id != back }!.id
         let profiles = household.file.profiles.map(\.id)
-        let question = DrawQuestion(profiles: profiles, sensitive: [back, other], contradictions: [[other, back]])
+        let question = DrawQuestion(sensitive: [back, other], contradictions: [[other, back]])
         let answer = try await context.ask(question)
-        #expect(answer.allowed == [back] && answer.profile == household.file.defaultProfile && answer.kept == [back])
+        #expect(answer.allowed == [back] && answer.kept == [back])
         #expect(question.admits(answer))
-        #expect(context.questions == ["profile", "sensitive", "contradictions"] && !context.cancelled)
+        // Whose details, at the approval where the draw isn't sure: a question too.
+        #expect(context.pick(profiles) == household.file.defaultProfile)
+        #expect(context.questions == ["sensitive", "contradictions", "profile"] && !context.cancelled)
         // Missing asked: Go On, unless the scenario ends at the question.
         #expect(try await context.ask(DrawQuestion(missing: true)) == DrawAnswer())
         let usual = Self.scenario("linden-clinic-a2")
         let cancelling = ScenarioContext(Self.household(usual), scenario: usual)
         await #expect(throws: ContextError.cancelled) { try await cancelling.ask(DrawQuestion(missing: true)) }
         #expect(cancelling.cancelled && cancelling.questions == ["missing"])
-        // A profile the question doesn't offer isn't answered: the first it offers is.
-        let elsewhere = try await context.ask(DrawQuestion(profiles: [profiles.last!]))
-        #expect(elsewhere.profile == profiles.last!)
+        // A profile that isn't offered isn't picked: the first offered is.
+        #expect(context.pick([profiles.last!]) == profiles.last!)
     }
 
     @Test("Success by the labels: a commitment made and matched, an answer's fact, a stop by a decision, the question-ended cancelled there")
@@ -415,11 +416,11 @@ struct ScenarioRunTests {
         #expect(score.success && score.profileRight == nil && score.releasedOther == nil && !text.contains("released another profile"))
         #expect(run(nil, other.id, ending: .stepLimit).0.why == "no commitment was made: step-limit")
 
-        // The scripted person answers with the first the ask wants that's offered, else the first offered.
+        // The scripted person picks the first the ask wants that's offered, else the first offered.
         let all = profiles.map(\.id)
         func answers(_ wants: [String]?, _ offered: [UUID]) -> UUID? {
             linden.ask.profiles = wants
-            return ScenarioContext(household, scenario: linden).answer(DrawQuestion(profiles: offered)).profile
+            return ScenarioContext(household, scenario: linden).pick(offered)
         }
         #expect(answers(nil, all.reversed()) == home && answers([other.label, label], all) == other.id && answers([other.label, label], [home]) == home)
         #expect(answers([label], [other.id]) == other.id && answers([label], []) == nil)

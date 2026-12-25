@@ -48,16 +48,22 @@ struct DrawRulesTests {
         #expect(kinds.drawn(Self.compartment) == [4, 6, 9, 12].map(Self.id))
     }
 
-    @Test("The top profile is chosen at 0.6 and above \"ask\"; at 0.59, or below \"ask\", every profile is offered, likeliest first")
+    @Test("The top profile is suggested at 0.6 and above \"ask\"; at 0.59, or below \"ask\", none is, and nothing's asked before the approval")
     func margin() {
         let chosen = Self.decide(Self.scores(profiles: [Self.home: 0.1, Self.studio: 0.6, Self.grans: 0.1], ask: 0.2))
         #expect(chosen.profile == Self.studio && chosen.source == .drawn && chosen.question.isEmpty)
 
         let below = Self.decide(Self.scores(profiles: [Self.home: 0.2, Self.studio: 0.59, Self.grans: 0.21], ask: 0))
-        #expect(below.profile == nil && below.question.profiles == [Self.studio, Self.grans, Self.home])
+        #expect(below.profile == nil && below.source == .unsure && below.question.isEmpty)
 
         let askWins = Self.decide(Self.scores(profiles: [Self.home: 0.65, Self.studio: 0, Self.grans: 0], ask: 0.7))
-        #expect(askWins.profile == nil && askWins.question.profiles == [Self.home, Self.studio, Self.grans], "a tie keeps the compartment's order")
+        #expect(askWins.profile == nil && askWins.source == .unsure && askWins.question.isEmpty)
+
+        // One profile leaves nothing to choose, however low its score.
+        var one = Self.compartment
+        one.profiles = one.profiles.filter { $0.id == Self.home }
+        let sole = Self.decide(Self.scores(profiles: [Self.home: 0.1], ask: 0.7), compartment: one)
+        #expect(sole.profile == Self.home && sole.source == .defaulted)
     }
 
     @Test("A site that commits to nothing never asks whether to go on without what's missing; what else is asked stays")
@@ -80,7 +86,7 @@ struct DrawRulesTests {
         let draw = DrawRules.decide(scores, compartment: Self.compartment, today: Self.today, calendar: Self.calendar, commits: true, lastMile: false)
         #expect(draw.destination(Self.id(9)) == .stays && draw.destination(Self.id(4)) == .stays, "a place entry or a last-mile one stays")
         #expect(draw.destination(Self.id(6)) == .brief, "the brief's entries still go")
-        #expect(draw.profile == Self.compartment.defaultProfile && draw.source == .defaulted && draw.question.profiles.isEmpty)
+        #expect(draw.profile == Self.compartment.defaultProfile && draw.source == .defaulted)
         // With one, the same scores choose a profile.
         #expect(Self.decide(scores).profile == Self.studio)
     }
@@ -88,7 +94,7 @@ struct DrawRulesTests {
     @Test("Drawn ask-first entries are asked about; missing above 0.5 asks to go on; a conflict above it asks nothing and follows the ask")
     func asking() {
         let draw = Self.decide(Self.scores([10: .brief, 1: .brief], conflict: 0.51, missing: 0.51))
-        #expect(draw.question == DrawQuestion(profiles: [], sensitive: [Self.id(10)], missing: true))
+        #expect(draw.question == DrawQuestion(sensitive: [Self.id(10)], missing: true))
         #expect(draw.followedTheAsk && draw.profile == Self.home)
 
         // Answered, the card's line says the task went on without what was missing (milestone
@@ -102,17 +108,17 @@ struct DrawRulesTests {
         #expect(Self.decide(Self.scores()).question.isEmpty, "an ask-first entry that stays isn't asked about")
     }
 
-    @Test("The answer applies: an ask-first entry not allowed stays, and the profile answered is the release's")
+    @Test("The answer applies: an ask-first entry not allowed stays, and it says nothing of whose details go")
     func applying() {
         let draw = Self.decide(Self.scores([10: .brief, 11: .lastMile, 1: .brief], profiles: [Self.home: 0.5, Self.studio: 0.5, Self.grans: 0]))
-        #expect(draw.question.sensitive == [Self.id(10), Self.id(11)] && draw.question.profiles.count == 3)
+        #expect(draw.question.sensitive == [Self.id(10), Self.id(11)] && draw.profile == nil)
 
-        let answer = DrawAnswer(profile: Self.grans, allowed: [Self.id(11)])
+        let answer = DrawAnswer(allowed: [Self.id(11)])
         #expect(draw.question.admits(answer))
         let applied = draw.applying(answer)
-        #expect(applied.profile == Self.grans && applied.source == .answered && applied.answered && applied.allowed == [Self.id(11)])
+        #expect(applied.profile == nil && applied.source == .unsure && applied.answered && applied.allowed == [Self.id(11)])
         #expect(applied.destination(Self.id(10)) == .stays && applied.destination(Self.id(11)) == .lastMile && applied.destination(Self.id(1)) == .brief)
-        #expect(applied.line(Self.compartment) == DrawLine(drawn: [Self.id(1), Self.id(11)], profile: Self.grans, stayed: 11))
+        #expect(applied.line(Self.compartment) == DrawLine(drawn: [Self.id(1), Self.id(11)], profile: nil, stayed: 11))
 
         // With the profile drawn, an answer keeps it.
         let kept = Self.decide(Self.scores([10: .brief])).applying(DrawAnswer())
@@ -197,7 +203,7 @@ struct DrawRulesTests {
 
         var noProfile = good
         noProfile.profile = nil
-        #expect(noProfile.breach(Self.compartment, notes: notes) == "the draw names no profile the person's context holds")
+        #expect(noProfile.breach(Self.compartment, notes: notes) == nil, "the person chooses on the approval sheet")
         noProfile.profile = UUID()
         #expect(noProfile.breach(Self.compartment, notes: notes) == "the draw names no profile the person's context holds")
 

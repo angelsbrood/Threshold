@@ -37,14 +37,14 @@ struct RunContradictionsTests {
         let scripted = try ScriptedContext(household: Self.household, answers: answers.compactMap(ScriptedContext.Answer.init))
         let source = Recorded(scripted)
         let draw = try await RunDraw.run(try await RunContext.read(source), ask: Self.ask, layer: Self.layer, source: source, authorizer: Choosing(),
-                                         register: .general(asked: fields, commits: true), fields: fields, today: Self.today, contradictions: contradictions)
+                                         register: .general(asked: fields, commits: true), today: Self.today, contradictions: contradictions)
         return (draw, source.asked)
     }
 
     @Test("On, the draw asks which to keep: the first kept goes to the writer, the other stays, and the card's footprint says so")
     func keepsOne() async throws {
         let (draw, asked) = try await draw(contradictions: true, answers: ["contradictions:first"])
-        #expect(asked == [DrawQuestion(contradictions: [[Self.id(20), Self.id(21)]], fields: AutofillField.contact.sorted())])
+        #expect(asked == [DrawQuestion(contradictions: [[Self.id(20), Self.id(21)]])])
         #expect(draw.notes == ["[size] My shirt and jumper size is M in most brands.", "[preference] I only book appointments in the morning."])
         #expect(draw.footprint.brief == [Self.id(1), Self.id(20)])
     }
@@ -71,11 +71,11 @@ struct RunContradictionsTests {
         }
     }
 
-    @Test("On, any site's draw asks, naming the fields that site fills: no kind decides it now (milestone 9, A5 part 3)")
+    @Test("On, any site's draw asks: no kind decides it now (milestone 9, A5 part 3)")
     func anySite() async throws {
         let fields: [AutofillField] = [.name, .postalCode, .streetAddress]
         let (_, asked) = try await draw(fields: fields, contradictions: true, answers: ["contradictions:first"])
-        #expect(asked == [DrawQuestion(contradictions: [[Self.id(20), Self.id(21)]], fields: fields)])
+        #expect(asked == [DrawQuestion(contradictions: [[Self.id(20), Self.id(21)]])])
     }
 }
 

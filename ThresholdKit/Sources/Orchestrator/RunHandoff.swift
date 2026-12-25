@@ -390,7 +390,11 @@ struct RunHandoff {
                   "the \(family.name) endpoint's confirmation is the commitment approved: \(said(approved) ?? "none")" + (mismatch.map { "; \($0)" } ?? ""))
         // Each approval's method is the authorizer's own: the stub's until Face ID's (item 6).
         let methods = Set(approvals.map(\.method.rawValue)).sorted().joined(separator: " and ")
-        run.check(approvals.count == 1 && approvals.allSatisfy { $0.fields == family.asked && $0.endpoint == endpoint.origin },
+        // Another profile the person picked may hold fewer of them: its own row's, which row 8 checks.
+        run.check(approvals.count == 1 && approvals.allSatisfy { approval in
+                      let its = approval.pick == nil ? approval.fields == family.asked : Set(approval.fields).isSubset(of: family.asked)
+                      return its && approval.endpoint == endpoint.origin
+                  },
                   "\(approvals.count) \(methods.isEmpty ? "" : methods + " ")approval\(approvals.count == 1 ? "" : "s"), "
                     + (family.asked.isEmpty ? "for no field, the act alone," : "for exactly the \(family.asked.count) fields") + " at \(endpoint.origin)")
         // Held right after the approval, before the fill: the commitment that was then made.
@@ -570,7 +574,7 @@ final class Witness: Authorizer {
         self.authorizer = authorizer
     }
 
-    var answerable: Set<AutofillField> { authorizer.answerable }
+    var choices: ReleaseChoices? { authorizer.choices }
     var asked: [Authorization.Asked] { authorizer.asked }
     var releaseKey: Data? { authorizer.releaseKey }
 

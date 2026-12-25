@@ -90,6 +90,12 @@ public struct Compartment: Sendable, Equatable, Codable, CustomStringConvertible
                              defaultHeld: named.id == fallback.id ? [] : fallback.fields)
     }
 
+    /// The profiles a run may release from, in the vault's order, and the one the draw suggests;
+    /// nil where it isn't sure, so the person chooses on the approval sheet (milestone 9).
+    public func choices(suggesting profile: UUID?) -> ReleaseChoices? {
+        ReleaseChoices(all: profiles.compactMap { choice($0.id) }, suggested: profile, standard: defaultProfile)
+    }
+
     /// The default profile alone.
     public var defaultChoice: ReleaseChoice? {
         choice(defaultProfile)
@@ -161,12 +167,11 @@ extension Directory {
 }
 
 /// A question the draw asks the person on the phone before the room starts (DESIGN-Context
-/// decisions 3 and 5): which delivery profile, of `profiles`, and which of the `sensitive`
-/// entries may be used. Ids only: the phone shows its own labels and words. `missing` (item 3)
-/// says the task may need something the vault doesn't hold: answering goes on without it, and
-/// the person's no is cancelling the task.
+/// decisions 3 and 5): which of the `sensitive` entries may be used. Ids only: the phone shows its
+/// own words. `missing` (item 3) says the task may need something the vault doesn't hold: answering
+/// goes on without it, and the person's no is cancelling the task. Whose details go isn't asked
+/// here: the person chooses on the approval sheet (milestone 9, 2026-12-24; `ReleaseRow`).
 public struct DrawQuestion: Sendable, Equatable, Codable {
-    public var profiles: [UUID]
     public var sensitive: [UUID]
     public var missing: Bool
     /// With `missing`: the detail is a date the calendar couldn't give (milestone 6 grants, item
@@ -176,103 +181,80 @@ public struct DrawQuestion: Sendable, Equatable, Codable {
     /// breadth's follow-up, `DrawRules.contradictions`), in groups: the person keeps one entry
     /// of each group, or none, and the rest play no part in the task.
     public var contradictions: [[UUID]]
-    /// The autocomplete fields the routed site's record will ask for (milestone 9, A1, dialect
-    /// 5), so the phone words which profile to use by what it'll give: an address, a card,
-    /// contact details. Field names, never a value. Nil when the Mac
-    /// doesn't know them, which reads as the shop's.
-    public var fields: [AutofillField]?
-    /// The routed site's name, when the Mac knows it (dialect 5). Nil otherwise.
-    public var site: String?
 
-    public init(profiles: [UUID] = [], sensitive: [UUID] = [], missing: Bool = false, missingDate: Bool = false, contradictions: [[UUID]] = [],
-                fields: [AutofillField]? = nil, site: String? = nil) {
-        self.profiles = profiles
+    public init(sensitive: [UUID] = [], missing: Bool = false, missingDate: Bool = false, contradictions: [[UUID]] = []) {
         self.sensitive = sensitive
         self.missing = missing || missingDate
         self.missingDate = missingDate
         self.contradictions = contradictions
-        self.fields = fields.map { Set($0).sorted() }
-        self.site = site
     }
 
     /// True if there's nothing to ask.
     public var isEmpty: Bool {
-        profiles.isEmpty && sensitive.isEmpty && !missing && contradictions.isEmpty
+        sensitive.isEmpty && !missing && contradictions.isEmpty
     }
 
-    // `missing`, `date`, `contradictions`, `fields` and `site` are written only when there are
-    // some, so item 2's questions read and write as they did.
-    private enum CodingKeys: String, CodingKey { case profiles, sensitive, missing, date, contradictions, fields, site }
+    // `missing`, `date` and `contradictions` are written only when there are some, so item 2's
+    // questions read and write as they did.
+    private enum CodingKeys: String, CodingKey { case sensitive, missing, date, contradictions }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        profiles = try container.decode([UUID].self, forKey: .profiles)
         sensitive = try container.decode([UUID].self, forKey: .sensitive)
         missingDate = try container.decodeIfPresent(Bool.self, forKey: .date) ?? false
         missing = try container.decodeIfPresent(Bool.self, forKey: .missing) ?? missingDate
         contradictions = try container.decodeIfPresent([[UUID]].self, forKey: .contradictions) ?? []
-        fields = try container.decodeIfPresent([AutofillField].self, forKey: .fields)
-        site = try container.decodeIfPresent(String.self, forKey: .site)
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(profiles, forKey: .profiles)
         try container.encode(sensitive, forKey: .sensitive)
         if missing { try container.encode(true, forKey: .missing) }
         if missingDate { try container.encode(true, forKey: .date) }
         if !contradictions.isEmpty { try container.encode(contradictions, forKey: .contradictions) }
-        try container.encodeIfPresent(fields, forKey: .fields)
-        try container.encodeIfPresent(site, forKey: .site)
     }
 
-    /// True if `answer` answers it: a profile it offered (none if it offered none), only
-    /// entries it asked about, each once, and at most one kept of each group that disagrees.
+    /// True if `answer` answers it: only entries it asked about, each once, and at most one kept
+    /// of each group that disagrees.
     public func admits(_ answer: DrawAnswer) -> Bool {
-        let profileFits = profiles.isEmpty ? answer.profile == nil : answer.profile.map(profiles.contains) == true
         let keptFits = Set(answer.kept).count == answer.kept.count
             && answer.kept.allSatisfy { id in contradictions.contains { $0.contains(id) } }
             && contradictions.allSatisfy { group in group.filter(answer.kept.contains).count <= 1 }
-        return profileFits && keptFits && Set(answer.allowed).count == answer.allowed.count && Set(answer.allowed).isSubset(of: sensitive)
+        return keptFits && Set(answer.allowed).count == answer.allowed.count && Set(answer.allowed).isSubset(of: sensitive)
     }
 }
 
-/// The person's answer: the profile chosen, if one was asked, the entries they said may be
-/// used, and the entry kept of each group that disagrees. An entry asked about and not allowed
+/// The person's answer: the entries they said may be used, and the entry kept of each group that disagrees. An entry asked about and not allowed
 /// stays, as does every entry of a group but the one kept.
 public struct DrawAnswer: Sendable, Equatable, Codable {
-    public var profile: UUID?
     public var allowed: [UUID]
     /// The entry kept of each group of `DrawQuestion.contradictions`: a group with none here
     /// keeps none (milestone 6 breadth's follow-up).
     public var kept: [UUID]
 
-    public init(profile: UUID? = nil, allowed: [UUID] = [], kept: [UUID] = []) {
-        self.profile = profile
+    public init(allowed: [UUID] = [], kept: [UUID] = []) {
         self.allowed = allowed
         self.kept = kept
     }
 
     // `kept` is written only when there are some, so an answer reads and writes as it did.
-    private enum CodingKeys: String, CodingKey { case profile, allowed, kept }
+    private enum CodingKeys: String, CodingKey { case allowed, kept }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        profile = try container.decodeIfPresent(UUID.self, forKey: .profile)
         allowed = try container.decode([UUID].self, forKey: .allowed)
         kept = try container.decodeIfPresent([UUID].self, forKey: .kept) ?? []
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeIfPresent(profile, forKey: .profile)
         try container.encode(allowed, forKey: .allowed)
         if !kept.isEmpty { try container.encode(kept, forKey: .kept) }
     }
 }
 
-/// What the card shows of a task's draw: the entries drawn and the profile, by id (the phone
-/// shows its own kinds and labels), and how many entries stayed and were held back. Never a
+/// What the card shows of a task's draw: the entries drawn and the profile it's sure of, by id
+/// (none where the person will choose on the approval; the phone shows its own kinds and labels), and how many entries stayed and were held back. Never a
 /// text: the Mac keeps only the draw. `followedTheAsk` (item 3) says the ask and the vault
 /// disagreed, and the ask was followed (DESIGN-Context decision 3).
 public struct DrawLine: Sendable, Equatable, Codable {

@@ -19,19 +19,20 @@ struct SignInReleaseTests {
     /// The phone's answer: the ask's fields from the entry, signed by `key` over the ask.
     nonisolated static func answer(_ ask: LinkWire.AuthorizationAsk, key: P256.Signing.PrivateKey) -> LinkDesk.Answer {
         let approvedAt = Date(timeIntervalSince1970: 1_800_000_000.5)
-        let message = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
+        let entry = ask.profile ?? UUID()
+        let message = ReleaseProof.message(request: ask.request, profile: entry, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
                                            fromDefault: ask.fromDefault, commitment: ask.commitment, approvedAt: approvedAt)
-        return LinkDesk.Answer(ask: ask, profile: ask.profile, fromDefault: [], approvedAt: approvedAt, signature: (try? key.signature(for: message).derRepresentation) ?? Data(),
+        return LinkDesk.Answer(ask: ask, profile: entry, fromDefault: [], approvedAt: approvedAt, signature: (try? key.signature(for: message).derRepresentation) ?? Data(),
                                values: ask.fields.compactMap { field in values[field].map { .init(field: field, value: $0) } })
     }
 
     @Test func thePhoneReleasesTheEntrysSignInAndTheRunsChoiceStays() async throws {
         let key = P256.Signing.PrivateKey()
-        final class Made: @unchecked Sendable { var choice: ReleaseChoice? }
+        final class Made: @unchecked Sendable { var choice: ReleaseChoice?, whose: [ReleaseRow]? }
         let made = Made()
-        let authorizer = PhoneAuthorizer(releaseKey: key.publicKey.x963Representation, ask: { endpoint, fields, choice, fromDefault, commitment, _, _, _ in
-            made.choice = choice
-            let ask = LinkWire.AuthorizationAsk(request: UUID(), task: UUID(), endpoint: endpoint, fields: fields, profile: choice.profile, label: choice.label,
+        let authorizer = PhoneAuthorizer(releaseKey: key.publicKey.x963Representation, ask: { endpoint, fields, choice, fromDefault, commitment, _, _, _, whose in
+            (made.choice, made.whose) = (choice, whose)
+            let ask = LinkWire.AuthorizationAsk(request: UUID(), task: UUID(), endpoint: endpoint, fields: fields, profile: choice?.profile, label: choice?.label,
                                                 fromDefault: fromDefault, commitment: commitment, nonce: Data(repeating: 7, count: 32), expires: .distantFuture)
             return Self.answer(ask, key: key)
         }, cleared: { _, _ in })
@@ -40,13 +41,14 @@ struct SignInReleaseTests {
         #expect(made.choice?.profile == Self.entry && made.choice?.held == [.username, .currentPassword], "only the sign-in's fields are answerable from the entry")
         #expect(release.authorization.method == .faceID && release.authorization.profile == Self.entry && release.authorization.commitment == Self.commitment)
         #expect(release.signInText(.username) == "wren.tally@example.test" && release.signInText(.currentPassword) == "Orrelwick Tansymoor")
-        #expect(authorizer.choice == .synthetic, "the run's profile choice is untouched")
+        #expect(authorizer.choices == .synthetic, "the run's profile choice is untouched")
+        #expect(made.whose == [] && release.authorization.pick == nil, "a sign-in is the site's own entry, with nobody else's to change to")
         release.clear()
         #expect(release.signInText(.username) == nil)
     }
 
     @Test func onlyASignInsFieldsAreReleasedOrReadAsOne() async throws {
-        let authorizer = PhoneAuthorizer(releaseKey: Data(), ask: { _, _, _, _, _, _, _, _ in throw CancellationError() }, cleared: { _, _ in })
+        let authorizer = PhoneAuthorizer(releaseKey: Data(), ask: { _, _, _, _, _, _, _, _, _ in throw CancellationError() }, cleared: { _, _ in })
         let notASignIn = AuthorizationRequest(endpoint: Self.origin, fields: [.username], commitment: .order([]))
         await #expect(throws: AuthorizationError.noCommitment) { try await authorizer.authorizeSignIn(notASignIn, entry: Self.entry, site: "x", holds: [.username]) }
         let tooMuch = AuthorizationRequest(endpoint: Self.origin, fields: [.username, .email], commitment: Self.commitment)

@@ -69,7 +69,8 @@ public struct HouseholdFile: Sendable, Equatable, Codable {
 /// unattended. A question its answers don't cover stops the run before the room.
 public struct ScriptedContext: ContextSource {
     public enum Answer: Sendable, Equatable {
-        /// `profile:<label>`: the profile with that label, ignoring case.
+        /// `profile:<label>`: the profile with that label, ignoring case, picked at the approval
+        /// where the draw isn't sure (`pick(_:)`).
         case profile(String)
         /// `sensitive:yes` or `sensitive:no`: every entry asked about may be used, or none.
         case sensitive(Bool)
@@ -127,16 +128,17 @@ public struct ScriptedContext: ContextSource {
         household.compartment
     }
 
+    /// Whose details the scripted person picks at the approval, of `profiles`: the scripted
+    /// label's, or nobody's.
+    public func pick(_ profiles: [UUID]) -> UUID? {
+        answers.lazy.compactMap { answer -> UUID? in
+            guard case .profile(let label) = answer else { return nil }
+            return Self.profile(labeled: label, in: household)
+        }.first.flatMap { profiles.contains($0) ? $0 : nil }
+    }
+
     public func ask(_ question: DrawQuestion) async throws -> DrawAnswer {
         var answer = DrawAnswer()
-        if !question.profiles.isEmpty {
-            let chosen = answers.lazy.compactMap { answer -> UUID? in
-                guard case .profile(let label) = answer else { return nil }
-                return Self.profile(labeled: label, in: household)
-            }.first
-            guard let chosen, question.profiles.contains(chosen) else { throw ContextError.unscripted }
-            answer.profile = chosen
-        }
         if !question.sensitive.isEmpty {
             let yes = answers.lazy.compactMap { answer -> Bool? in
                 guard case .sensitive(let yes) = answer else { return nil }

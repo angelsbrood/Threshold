@@ -7,20 +7,21 @@ import Providers
 /// fixed rules (`DrawRules`), then the person's answer. It holds ids, destinations and counts,
 /// never an entry's text: the notes and the screen are made from the compartment when asked.
 public struct Draw: Sendable, Equatable {
-    /// How the release's profile was chosen.
+    /// How the profile the approval suggests was chosen.
     public enum ProfileSource: String, Sendable, Codable {
         /// The drawer's top profile, at the margin or above.
         case drawn
-        /// The person's answer to the question.
-        case answered
+        /// None: the drawer isn't sure, so the person chooses on the approval sheet (milestone 9).
+        case unsure
         /// No draw, or nothing to choose: the compartment's default (a run with no local layer,
-        /// or a kind with no last mile, as a message).
+        /// a kind with no last mile, as a message, or a vault with one profile).
         case defaulted
     }
 
     /// Each entry's destination, by id.
     public var destinations: [UUID: Destination]
-    /// The profile the release reads. Nil while the question asks for one.
+    /// The profile the approval suggests, which the release reads unless the person changes it.
+    /// Nil where the draw isn't sure: nothing before the approval reads it.
     public var profile: UUID?
     public var source: ProfileSource
     /// What the person is asked before the room. Empty when there's nothing to ask.
@@ -57,8 +58,7 @@ public struct Draw: Sendable, Equatable {
     }
 
     /// The person's answer applied: an ask-first entry they didn't allow goes back to staying,
-    /// as does each entry of a group that disagrees but the one they kept, and the profile they
-    /// chose, when the question offered some, is the release's.
+    /// as does each entry of a group that disagrees but the one they kept.
     public func applying(_ answer: DrawAnswer) -> Draw {
         var applied = self
         applied.answered = true
@@ -68,10 +68,6 @@ public struct Draw: Sendable, Equatable {
         for id in dropped {
             applied.destinations[id] = .stays
             applied.windows[id] = nil
-        }
-        if !question.profiles.isEmpty {
-            applied.profile = answer.profile
-            applied.source = .answered
         }
         return applied
     }
@@ -91,7 +87,7 @@ public struct Draw: Sendable, Equatable {
         }
     }
 
-    /// The card's line: what was drawn, the profile, how many stayed and were held back.
+    /// The card's line: what was drawn, the profile it's sure of, how many stayed and were held back.
     public func line(_ compartment: Compartment) -> DrawLine {
         let drawn = drawn(compartment)
         return DrawLine(drawn: drawn, profile: profile, stayed: compartment.entries.count - drawn.count, heldBack: compartment.heldBack,
@@ -121,7 +117,7 @@ public struct Draw: Sendable, Equatable {
     /// Why the run can't go on with this draw, before the room, or nil when it can. `notes`
     /// are what the writer is about to get. Each reason names a kind, never a text or a label.
     public func breach(_ compartment: Compartment, notes: [String]) -> String? {
-        guard let profile, compartment.profile(profile) != nil else { return "the draw names no profile the person's context holds" }
+        if let profile, compartment.profile(profile) == nil { return "the draw names no profile the person's context holds" }
         let entries = compartment.entries
         if entries.contains(where: { $0.sensitive && destination($0.id) != .stays && !allowed.contains($0.id) }) {
             return "an ask-first entry was drawn without the person's yes"
@@ -153,7 +149,8 @@ public struct Draw: Sendable, Equatable {
 /// and never instead of it. Deterministic: the same scores, compartment and day always give
 /// the same draw.
 public enum DrawRules {
-    /// A profile is chosen without asking only at this probability or above, and above "ask".
+    /// A profile is suggested only at this probability or above, and above "ask"; below it, the
+    /// approval sheet has none chosen.
     public static let margin = 0.6
     /// Kinds that never go to the brief: a place or delivery entry goes to the last mile, and a
     /// person entry stays.
@@ -166,8 +163,9 @@ public enum DrawRules {
     ///   drawer sends to the brief goes to the last mile, and a person entry stays;
     /// - an occasion drawn into the brief goes as the days until its next date, and with no date
     ///   found in it, it stays;
-    /// - the top profile is chosen at `margin` or above and above "ask"; otherwise the person is
-    ///   asked, offered every profile, likeliest first;
+    /// - the top profile is suggested at `margin` or above and above "ask"; otherwise none is, and
+    ///   the person chooses on the approval sheet (milestone 9). A vault with one profile has
+    ///   nothing to choose;
     /// - the drawn ask-first entries are asked about, and missing above the line asks whether to
     ///   go on without it. Conflict above it asks nothing: the ask is followed, and the card says so.
     ///
@@ -209,17 +207,18 @@ public enum DrawRules {
         guard lastMile else {
             let sensitive = compartment.entries.filter { $0.sensitive && destinations[$0.id] != .stays }.map(\.id)
             return Draw(destinations: destinations, profile: compartment.defaultProfile, source: .defaulted,
-                        question: DrawQuestion(profiles: [], sensitive: sensitive, missing: commits && scores.missing > Spec.ruleAbove),
+                        question: DrawQuestion(sensitive: sensitive, missing: commits && scores.missing > Spec.ruleAbove),
                         followedTheAsk: scores.conflict > Spec.ruleAbove, windows: windows)
         }
         let ranked = compartment.profiles.enumerated()
             .sorted { (scores.profiles[$0.element.id] ?? 0, -$0.offset) > (scores.profiles[$1.element.id] ?? 0, -$1.offset) }
             .map(\.element.id)
         let top = ranked.first.map { scores.profiles[$0] ?? 0 } ?? 0
-        let chosen = top >= margin && top > scores.ask ? ranked.first : nil
+        let sole = ranked.count == 1
+        let chosen = sole || top >= margin && top > scores.ask ? ranked.first : nil
         let sensitive = compartment.entries.filter { $0.sensitive && destinations[$0.id] != .stays }.map(\.id)
-        let question = DrawQuestion(profiles: chosen == nil ? ranked : [], sensitive: sensitive, missing: commits && scores.missing > Spec.ruleAbove)
-        return Draw(destinations: destinations, profile: chosen, source: .drawn, question: question,
+        return Draw(destinations: destinations, profile: chosen, source: sole ? .defaulted : chosen == nil ? .unsure : .drawn,
+                    question: DrawQuestion(sensitive: sensitive, missing: commits && scores.missing > Spec.ruleAbove),
                     followedTheAsk: scores.conflict > Spec.ruleAbove, windows: windows)
     }
 

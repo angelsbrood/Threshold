@@ -33,48 +33,52 @@ private final class DeskPipe: Sendable {
 
 /// The whole exchange of milestone 5's item 2, as the Mac app runs it: the context through
 /// `PhoneContext`, the question, the draw line, and the release through `PhoneAuthorizer`,
-/// whose check passes a release from the profile and split asked, and refuses any other.
+/// whose check passes a release from the profile the ask suggests, or one the person picked among
+/// those it offers (milestone 9), and refuses any other.
 @MainActor
 struct ContextExchangeTests {
     static let endpoint = "http://shop.threshold.test"
     /// The mock shop's checkout asks for these ten.
     static let checkout: [AutofillField] = [.ccCSC, .ccExp, .ccName, .ccNumber, .country, .email, .name, .postalCode, .streetAddress, .tel]
     static let household = HouseholdFile.synthetic.compartment
-    static let studio = SyntheticHousehold.studio
+    nonisolated static let home = SyntheticHousehold.home, studio = SyntheticHousehold.studio, grans = SyntheticHousehold.grans
 
-    /// The Mac's run: reads the context, asks which profile, shows the draw, and asks for the
-    /// checkout's fields from the profile answered. Returns what happened, in words.
-    static func run(_ run: LinkDesk.Run, releaseKey: Data) async -> String {
+    /// The Mac's run: reads the context, asks about the ask-first entries, shows the draw, and asks
+    /// for the checkout's fields, suggesting `profile` (nil: the draw isn't sure) and offering every
+    /// profile. Returns what happened, in words.
+    static func run(_ run: LinkDesk.Run, releaseKey: Data, suggesting profile: UUID?) async -> String {
         do {
             let context = PhoneContext(run: run)
             let compartment = try await context.compartment()
-            let question = DrawQuestion(profiles: compartment.profiles.map(\.id), sensitive: compartment.entries.filter(\.sensitive).map(\.id))
-            let answer = try await context.ask(question)
-            await context.show(DrawLine(drawn: answer.allowed, profile: answer.profile, stayed: compartment.entries.count - answer.allowed.count,
+            let answer = try await context.ask(DrawQuestion(sensitive: compartment.entries.filter(\.sensitive).map(\.id)))
+            await context.show(DrawLine(drawn: answer.allowed, profile: profile, stayed: compartment.entries.count - answer.allowed.count,
                                         heldBack: compartment.heldBack))
-            guard let choice = answer.profile.flatMap(compartment.choice) else { return "no choice" }
+            guard let choices = compartment.choices(suggesting: profile) else { return "no choice" }
             let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
-            try authorizer.choose(choice)
-            let release = try await authorizer.authorize(AuthorizationRequest(endpoint: endpoint, fields: checkout, commitment: .shirt))
+            try authorizer.choose(choices)
+            let release = try await authorizer.authorize(AuthorizationRequest(endpoint: endpoint, fields: checkout, commitment: .shirt, whose: choices.rows(requiring: checkout)))
             defer { release.clear() }
             let authorization = release.authorization
             await run.update(.completed, result: "1000")
-            return "released \(authorization.fields.count) from \(authorization.profile == studio ? "Studio" : "another"), "
-                + "\(authorization.fromDefault.count) from the default; Studio's address \(release.value(for: .streetAddress) == SyntheticHousehold.studioValues[.streetAddress]), "
+            let labels = [home: "Home", studio: "Studio", grans: "Gran's"]
+            let picked = authorization.pick.map { pick in "picked, " + (pick.suggested.map { "\(labels[$0] ?? "another") suggested" } ?? "none suggested") }
+            return "released \(authorization.fields.count) from \(labels[authorization.profile] ?? "another"), "
+                + "\(authorization.fromDefault.count) from the default, \(picked ?? "as suggested"); Studio's address \(release.value(for: .streetAddress) == SyntheticHousehold.studioValues[.streetAddress]), "
                 + "Home's email \(release.value(for: .email) == SyntheticProfile.values[.email])"
         } catch {
             return "\(error)"
         }
     }
 
-    /// Runs a task to its release, the phone answering Studio and releasing as `signs` says:
-    /// the profile and split it names and signs, given the ask.
-    static func exchange(signs: @escaping @Sendable (LinkWire.AuthorizationAsk) -> (UUID, [AutofillField]) = { ($0.profile, $0.fromDefault) })
+    /// Runs a task to its release, the Mac suggesting `profile` and the phone releasing as `signs`
+    /// says: the profile, the split and the pick it names and signs, given the ask.
+    static func exchange(suggesting profile: UUID? = studio,
+                         signs: @escaping @Sendable (LinkWire.AuthorizationAsk) -> (UUID, [AutofillField], Authorization.Pick?) = { ($0.profile ?? UUID(), $0.fromDefault, nil) })
         async throws -> (outcome: String?, card: LinkWire.Card?) {
         let key = P256.Signing.PrivateKey()
         let outcomes = Collected<String>()
         let pipe = await DeskPipe { run in
-            outcomes.add(await Self.run(run, releaseKey: key.publicKey.x963Representation))
+            outcomes.add(await Self.run(run, releaseKey: key.publicKey.x963Representation, suggesting: profile))
         }
         let phone = pipe.phone
         let events = Events(phone.events)
@@ -82,18 +86,22 @@ struct ContextExchangeTests {
         guard case .contextAsk(let contextAsk)? = await events.next({ if case .contextAsk = $0 { true } else { false } }) else { return (nil, nil) }
         #expect(try await phone.grant(contextAsk.request, compartment: household) == nil)
         guard case .question(let question)? = await events.next({ if case .question = $0 { true } else { false } }) else { return (nil, nil) }
-        try await phone.answer(question.request, DrawAnswer(profile: studio))
+        try await phone.answer(question.request, DrawAnswer())
         guard case .ask(let ask)? = await events.next({ if case .ask = $0 { true } else { false } }) else { return (nil, nil) }
-        #expect(ask.profile == studio && ask.label == "Studio" && ask.fromDefault == [.ccCSC, .ccExp, .ccName, .ccNumber, .email])
-        let (profile, fromDefault) = signs(ask)
+        // Each profile's own row, and the suggestion's fields as the ask's own; with none, no label
+        // and no split say which was likeliest.
+        #expect(ask.profile == profile && ask.label == (profile == studio ? "Studio" : profile == home ? "Home" : nil))
+        #expect(ask.fromDefault == (profile == studio ? [.ccCSC, .ccExp, .ccName, .ccNumber, .email] : []))
+        #expect(ask.whose?.map(\.profile) == [home, studio, grans])
+        let (released, fromDefault, pick) = signs(ask)
         let approvedAt = Date(timeIntervalSince1970: 1_800_000_000)
-        let message = ReleaseProof.message(request: ask.request, profile: profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
-                                           fromDefault: fromDefault, commitment: ask.commitment, approvedAt: approvedAt)
+        let message = ReleaseProof.message(request: ask.request, profile: released, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
+                                           fromDefault: fromDefault, commitment: ask.commitment, pick: pick, approvedAt: approvedAt)
         let values = ask.fields.compactMap { field in
-            (fromDefault.contains(field) || profile != studio ? SyntheticProfile.values : SyntheticHousehold.studioValues)[field]
+            (fromDefault.contains(field) || released != studio ? SyntheticProfile.values : SyntheticHousehold.studioValues)[field]
                 .map { LinkWire.ReleasedValue(field: field, value: $0) }
         }
-        try await phone.release(ask.request, profile: profile, fromDefault: fromDefault, approvedAt: approvedAt,
+        try await phone.release(ask.request, profile: released, fromDefault: fromDefault, approvedAt: approvedAt,
                                 signature: try key.signature(for: message).derRepresentation, values: values)
         let deadline = ContinuousClock.now + .seconds(5)
         while outcomes.all.isEmpty, ContinuousClock.now < deadline {
@@ -103,23 +111,39 @@ struct ContextExchangeTests {
         return (outcomes.all.first, await phone.heldCards.first)
     }
 
-    @Test func aReleaseFromTheProfileAnsweredWithTheDefaultFillingTheRestPasses() async throws {
+    @Test func aReleaseFromTheProfileSuggestedWithTheDefaultFillingTheRestPasses() async throws {
         let (outcome, card) = try await Self.exchange()
-        #expect(outcome == "released 10 from Studio, 5 from the default; Studio's address true, Home's email true")
+        #expect(outcome == "released 10 from Studio, 5 from the default, as suggested; Studio's address true, Home's email true")
         #expect(card?.draw == DrawLine(drawn: [], profile: Self.studio, stayed: 13))
         #expect(card?.state == .completed)
     }
 
-    /// The wrong-profile control: a phone that signs Home when Studio was asked, or another
-    /// split, is refused by the Mac's check, though its signature is good over what it says.
+    /// The person's own choice: a change from what the draw suggested, or a pick where it wasn't
+    /// sure, passes with the fields and split the ask gives that profile, and its mark signed.
+    @Test(arguments: [(SyntheticHousehold.home, "Home suggested"), (nil, "none suggested")] as [(UUID?, String)])
+    func aReleaseFromTheProfileThePersonPickedPasses(suggested: UUID?, said: String) async throws {
+        let (outcome, card) = try await Self.exchange(suggesting: suggested) { ask in
+            let terms = ask.terms(from: Self.studio)
+            return (Self.studio, terms?.fromDefault ?? [], terms?.pick)
+        }
+        #expect(outcome == "released 10 from Studio, 5 from the default, picked, \(said); Studio's address true, Home's email true")
+        #expect(card?.draw?.profile == suggested, "the card named nobody the draw wasn't sure of")
+    }
+
+    /// The wrong-profile controls, each good over what it says: a split that isn't the profile's, a
+    /// profile the ask didn't offer, and a profile the phone changed to without saying the person did,
+    /// or said was picked when it's what was suggested.
     @Test(arguments: [
-        (SyntheticProfile.id, [AutofillField]()),
-        (SyntheticHousehold.studio, [AutofillField.email]),
-        (SyntheticHousehold.grans, [AutofillField.ccCSC, .ccExp, .ccName, .ccNumber, .email]),
-    ])
-    func aReleaseFromAnotherProfileOrSplitIsRefused(profile: UUID, fromDefault: [AutofillField]) async throws {
-        let (outcome, _) = try await Self.exchange { _ in (profile, fromDefault) }
-        #expect(outcome == "\(AuthorizationError.unverified("it was released from another profile than the one asked"))")
+        (SyntheticHousehold.studio, [AutofillField.email], nil, "it was released from another profile than the ones asked"),
+        (UUID(), [], Authorization.Pick(suggested: SyntheticHousehold.studio), "it was released from another profile than the ones asked"),
+        (SyntheticHousehold.home, [], nil, "its signature isn't the paired release key's over this ask"),
+        (SyntheticHousehold.home, [], Authorization.Pick(suggested: nil), "its signature isn't the paired release key's over this ask"),
+        (SyntheticHousehold.studio, [.ccCSC, .ccExp, .ccName, .ccNumber, .email], Authorization.Pick(suggested: SyntheticHousehold.studio),
+         "its signature isn't the paired release key's over this ask"),
+    ] as [(UUID, [AutofillField], Authorization.Pick?, String)])
+    func aReleaseFromAnotherProfileOrSplitIsRefused(profile: UUID, fromDefault: [AutofillField], pick: Authorization.Pick?, why: String) async throws {
+        let (outcome, _) = try await Self.exchange { _ in (profile, fromDefault, pick) }
+        #expect(outcome == "\(AuthorizationError.unverified(why))")
     }
 }
 

@@ -77,7 +77,7 @@ struct ReleaseTests {
         #expect(release.value(for: .email) == SyntheticProfile.values[.email])
         // What that profile doesn't hold, and the default may not fill, it can't answer, as the phone
         // can't: not a phone number, and no part of an address beside its own (milestone 9, B2).
-        #expect(stub.answerable == [.name, .addressLine1, .email])
+        #expect(stub.choices?.suggested?.answerable == [.name, .addressLine1, .email])
         for field in [AutofillField.tel, .postalCode] {
             await #expect(throws: AuthorizationError.unanswerable([field])) { try await stub.authorize(AuthorizationRequest(endpoint: endpoint, fields: [.name, field])) }
         }
@@ -97,7 +97,7 @@ struct ReleaseTests {
             _ = try await stub.authorize(AuthorizationRequest(endpoint: endpoint, fields: []))
         }
         #expect(stub.approvals.isEmpty)
-        #expect(stub.answerable == SyntheticProfile.fields)
+        #expect(stub.choices == .synthetic)
     }
 
     @Test func nothingKeepsAReleaseAfterItsHandoff() async throws {

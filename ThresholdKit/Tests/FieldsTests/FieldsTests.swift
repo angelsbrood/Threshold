@@ -14,9 +14,11 @@ struct FieldsTests {
         // it for the approval alone (milestone 9, A5), a flag and no value, and what the person
         // decided that the page has no place for (the person's review, 2026-12-18), the brief's,
         // from the ask and the drawn notes, never the vault's; and the places of the chosen facts
-        // nobody decided (C3) and of who a note of the person's names (B2), numbers alone.
-        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields", "commitment", "approvalOnly", "notHeld", "undecided", "noted"])
-        #expect(request.commitment == nil && request.content.isEmpty && !request.approvalOnly && request.notHeld.isEmpty && request.undecided.isEmpty && request.noted.isEmpty)
+        // nobody decided (C3) and of who a note of the person's names (B2), numbers alone; and a row
+        // for each profile the person may choose: its id and names of fields, never a value or its label.
+        #expect(Mirror(reflecting: ReleaseRow(profile: UUID(), fields: [.name], fromDefault: [])).children.map(\.label) == ["profile", "fields", "fromDefault", "lacking"])
+        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields", "commitment", "approvalOnly", "notHeld", "undecided", "noted", "whose"])
+        #expect(request.commitment == nil && request.content.isEmpty && !request.approvalOnly && request.notHeld.isEmpty && request.undecided.isEmpty && request.noted.isEmpty && request.whose.isEmpty)
     }
 
     @Test func theProfilesCanaries() {

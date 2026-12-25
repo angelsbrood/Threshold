@@ -30,10 +30,10 @@ struct DroppedFactRunTests {
         /// The facts each request marks as chosen with nothing deciding them, by label, and those
         /// it marks as decided by a note.
         var undecided: [[String]] = [], noted: [[String]] = []
-        var answerable: Set<AutofillField> { stub.answerable }
+        var choices: ReleaseChoices? { stub.choices }
         var asked: [Authorization.Asked] { stub.asked }
         var releaseKey: Data? { stub.releaseKey }
-        func choose(_ choice: ReleaseChoice) throws { try stub.choose(choice) }
+        func choose(_ choices: ReleaseChoices) throws { try stub.choose(choices) }
         func authorize(_ request: AuthorizationRequest) async throws -> Release {
             notHeld.append(request.notHeld)
             undecided.append(request.undecided.compactMap { request.commitment?.facts[$0].label })

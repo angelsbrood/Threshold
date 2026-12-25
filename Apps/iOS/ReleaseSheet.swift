@@ -1,4 +1,5 @@
 import Fields
+import Household
 import LocalAuthentication
 import Link
 import os
@@ -11,7 +12,8 @@ import Wording
 /// person, 2026-12-09, after the first sitting). "Show Details with Face ID" shows the values
 /// first; "Approve" then signs them with that same `LAContext` within `ReleaseWindow.reuse` of
 /// it, and later, or if the context no longer signs, Face ID asks once more, for the sending
-/// alone. "Don't Approve" answers no, and reads and signs nothing.
+/// alone. "Don't Approve" answers no, and reads and signs nothing. Whose details go is chosen here
+/// too, before any Face ID (`whose`; the person, 2026-12-24).
 ///
 /// The review outlives its ask: when the ask goes (sent, not sent, withdrawn by the Mac, or
 /// past its expiry), the sheet says how it ended until it's closed (`PhoneLink.close`).
@@ -79,6 +81,7 @@ final class ReleaseReview: Identifiable {
         id = ask.request
         self.ask = ask
         self.link = link
+        whose = ask.profile
         // The sheet's words are started as the review opens, so they're usually written by the
         // time the sheet shows; until then it shows the fallback's lines (C1).
         let wording = link.wording, key = wordingKey, request = wordingRequest
@@ -133,9 +136,48 @@ final class ReleaseReview: Identifiable {
         link.contents[ask.request]
     }
 
-    /// Whether the release can go: the sheet shows its words, and what it carries is made.
+    /// Whether the release can go: the sheet shows its words, what it carries is made, and someone's
+    /// details are chosen, who has every one the site requires.
     var ready: Bool {
-        words != nil && (!carriesContent || content != nil)
+        words != nil && (!carriesContent || content != nil) && terms != nil
+    }
+
+    // MARK: Whose details (milestone 9; the person, 2026-12-24)
+
+    /// Whose details go, by the vault's id, or the sign-in's: the one the ask suggests until the
+    /// person changes it, and nil until they choose where it suggests none.
+    private(set) var whose: UUID?
+
+    /// The profiles the person may choose among, each with what it would release; none where the ask
+    /// leaves nothing to choose.
+    var rows: [ReleaseRow] { link.rows(of: ask) }
+
+    /// What would go as chosen now; nil until someone's chosen.
+    var chosen: ReleaseRow? {
+        guard let whose else { return nil }
+        guard ask.whose != nil else { return ReleaseRow(profile: whose, fields: ask.fields, fromDefault: ask.fromDefault) }
+        return rows.first { $0.profile == whose }
+    }
+
+    /// What Face ID reads and signs, by the rule the Mac checks it by (`ReleaseAsk.terms(from:)`);
+    /// nil while nobody's chosen, or the one chosen lacks a detail the site requires.
+    var terms: ReleaseTerms? { chosen.flatMap { ask.terms(from: $0.profile) } }
+
+    /// Whether whose details go can still be chosen: not under Face ID, nor once they're on their way.
+    var canChoose: Bool {
+        switch stage {
+        case .waiting, .failed, .reviewing: true
+        case .checking, .sending, .ended: false
+        }
+    }
+
+    /// The person chose whose details go. Any shown were another's, so they go, with the Face ID that
+    /// read them: the next are read, and signed, under a Face ID of their own.
+    func choose(_ profile: UUID) {
+        guard canChoose, profile != whose, rows.contains(where: { $0.profile == profile }) else { return }
+        whose = profile
+        finish()
+        stage = .waiting
     }
 
     /// The site as the commitment names it (dialect 5), the host otherwise.
@@ -168,11 +210,12 @@ final class ReleaseReview: Identifiable {
         case .waiting, .failed: break
         default: return
         }
+        guard let terms else { return }
         stage = .checking
         do {
             let context = try await faceID(String(localized: "Show the details \(host) asks for",
                                                   comment: "Face ID's reason, before the details are shown. The variable is the site's address."))
-            let values = try link.values(for: ask, context: context)
+            let values = try link.values(for: ask, terms, context: context)
             cover(context)
             stage = .reviewing(values)
         } catch {
@@ -183,23 +226,24 @@ final class ReleaseReview: Identifiable {
     /// Sends the details. Before they're shown, it's one Face ID, which reads them in memory and
     /// signs them; once shown, it signs them with the context that read them.
     func release() async {
+        guard let terms else { return }
         switch stage {
-        case .waiting, .failed: await sendUnseen()
-        case .reviewing(let values): await send(shown: values)
+        case .waiting, .failed: await sendUnseen(terms)
+        case .reviewing(let values): await send(shown: values, terms)
         default: return
         }
     }
 
     /// One tap: Face ID, then the values, read and signed with that context, never shown.
-    private func sendUnseen() async {
+    private func sendUnseen(_ terms: ReleaseTerms) async {
         stage = .checking
         do {
             let context = try await faceID(Self.approving(host))
             cover(context)
             stage = .sending
-            let values = try link.values(for: ask, context: context)
+            let values = try link.values(for: ask, terms, context: context)
             if isSignIn, case .text(let username)? = values.first(where: { $0.field == .username })?.value { signedInAs = username }
-            try await link.release(ask, values: values, context: context)
+            try await link.release(ask, terms, values: values, context: context)
             finish()
             stage = .ended(.sent)
         } catch {
@@ -210,10 +254,10 @@ final class ReleaseReview: Identifiable {
     }
 
     /// Signs and sends the values shown, with the context that read them.
-    private func send(shown values: [LinkWire.ReleasedValue]) async {
+    private func send(shown values: [LinkWire.ReleasedValue], _ terms: ReleaseTerms) async {
         stage = .sending
         do {
-            try await sign(values)
+            try await sign(values, terms)
             finish()
             stage = .ended(.sent)
         } catch {
@@ -227,13 +271,13 @@ final class ReleaseReview: Identifiable {
         }
     }
 
-    private func sign(_ values: [LinkWire.ReleasedValue]) async throws {
+    private func sign(_ values: [LinkWire.ReleasedValue], _ terms: ReleaseTerms) async throws {
         if let context, let evaluatedAt {
             if ReleaseWindow.needsFreshFaceID(evaluatedAt: evaluatedAt, now: Date()) {
                 log.notice("release: the review's Face ID is past its \(Int(ReleaseWindow.reuse)) seconds; asking again")
             } else {
                 do {
-                    try await link.release(ask, values: values, context: context)
+                    try await link.release(ask, terms, values: values, context: context)
                     return
                 } catch PhoneKeychainError.needsFaceID {
                     log.notice("release: the review's Face ID no longer signs; asking again")
@@ -243,7 +287,7 @@ final class ReleaseReview: Identifiable {
         }
         let again = try await faceID(Self.approving(host))
         cover(again)
-        try await link.release(ask, values: values, context: again)
+        try await link.release(ask, terms, values: values, context: again)
     }
 
     /// Face ID's reason when approving, in fixed words that name no kind of task (milestone 9, C2),
@@ -373,9 +417,11 @@ struct ReleaseSheet: View {
                 if review.carriesContent, !review.isEnded {
                     SentWithIt(review: review, agent: agent)
                 }
-                if !review.isSignIn, !review.isEnded, !review.ask.fields.isEmpty {
-                    AskedFields(ask: review.ask, stage: review.stage, sources: sources, agent: agent,
-                                show: reachable ? { Task { await review.review() } } : nil)
+                // An ask that suggests someone with none of the details has no fields, and rows: it isn't
+                // the act's approval alone.
+                if !review.isSignIn, !review.isEnded, !review.ask.fields.isEmpty || review.ask.whose != nil {
+                    AskedFields(host: review.host, asked: review.ask.fields, row: review.chosen, stage: review.stage, sources: sources, agent: agent,
+                                show: reachable ? { Task { await review.review() } } : nil, whose: whose)
                 }
                 if size.isAccessibilitySize, !review.closesItself {
                     Section { actions }
@@ -421,12 +467,20 @@ struct ReleaseSheet: View {
         link.agent(for: review.ask.task)
     }
 
-    /// The profiles' labels as this iPhone names them: the one the ask names, and the default.
+    /// The labels this iPhone gives the one chosen and the default. An ask that names one it doesn't
+    /// hold is answered no before it's shown (`PhoneLink.refusal(of:)`), so each is here.
     private var sources: AskedFields.Sources {
         let labels = link.vault.labels
         let fallback = link.vault.state.flatMap { labels[$0.directory.defaultProfile] }
-        return AskedFields.Sources(named: labels[review.ask.profile] ?? String(localized: "a profile not on this iPhone"),
-                                   fallback: fallback ?? String(localized: "your default profile"))
+        return AskedFields.Sources(named: review.whose.flatMap { labels[$0] } ?? "", fallback: fallback ?? "")
+    }
+
+    /// Whose details may go, by this iPhone's labels, in the vault's order; nil with nothing to choose.
+    private var whose: AskedFields.Whose? {
+        let labels = link.vault.labels
+        let options = review.rows.map { AskedFields.Whose.Option(id: $0.profile, label: labels[$0.profile] ?? "") }
+        guard review.whose == nil || options.count > 1 else { return nil }
+        return AskedFields.Whose(options: options, chosen: Binding { review.whose } set: { if let id = $0 { review.choose(id) } }, enabled: review.canChoose)
     }
 }
 
@@ -520,6 +574,18 @@ private struct SiteAddress: View {
 }
 
 extension ReleaseReview {
+    /// Over an Approve that's off: what to do about whose details go. Nil where that's settled, and
+    /// where there's nobody else's to change to.
+    var toApprove: LocalizedStringResource? {
+        guard terms == nil else { return nil }
+        guard whose != nil else {
+            return LocalizedStringResource("To approve, first choose where your details come from.",
+                                           comment: "The release sheet, over its button, which stays off until the person has chosen whose details go.")
+        }
+        return LocalizedStringResource("To approve, change where your details come from.",
+                                       comment: "The release sheet, over its button, which stays off while the one chosen, such as Studio, doesn't have a detail the site needs. The sheet says which above.")
+    }
+
     /// What wasn't done, once the ask ended with no approval. This iPhone signed nothing for it, and
     /// the Mac can neither press the site's last button nor sign in without that.
     var notDone: LocalizedStringResource {
@@ -557,6 +623,11 @@ private struct ReleaseActions: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("release.failure")
+            } else if !review.isEnded, let first = review.toApprove {
+                Text(first)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("release.whose.first")
             }
             primary
                 .buttonStyle(.borderedProminent)
@@ -580,14 +651,24 @@ private struct ReleaseActions: View {
         .padding(.bottom, 8)
     }
 
+    /// The main button's words and symbol, in the button's own colours. A `Label` takes a Form row's
+    /// instead, where the largest sizes put it, and one that can't be pressed looked as if it could.
+    private func act(_ words: Text, symbol: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).accessibilityHidden(true)
+            // Whole at any size: a Form row cut its last word short.
+            words.fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     @ViewBuilder private var primary: some View {
         switch review.stage {
         case .waiting, .failed:
             Button {
                 Task { await review.release() }
             } label: {
-                Label { Text("Approve with Face ID", comment: "The release sheet's button: Face ID, then what the sheet shows goes to the site.") } icon: { Image(systemName: "faceid") }
-                    .frame(maxWidth: .infinity)
+                act(Text("Approve with Face ID", comment: "The release sheet's button: Face ID, then what the sheet shows goes to the site."), symbol: "faceid")
             }
             .disabled(!reachable || !review.ready)
             .accessibilityIdentifier("release.send")
@@ -598,11 +679,9 @@ private struct ReleaseActions: View {
                 Task { await review.release() }
             } label: {
                 if review.sendAsksFaceID {
-                    Label { Text("Approve with Face ID", comment: "The release sheet's button: Face ID, then what the sheet shows goes to the site.") } icon: { Image(systemName: "faceid") }
-                        .frame(maxWidth: .infinity)
+                    act(Text("Approve with Face ID", comment: "The release sheet's button: Face ID, then what the sheet shows goes to the site."), symbol: "faceid")
                 } else {
-                    Label { Text("Approve", comment: "The release sheet's button once the details are shown under a Face ID that still covers sending them.") } icon: { Image(systemName: "checkmark") }
-                        .frame(maxWidth: .infinity)
+                    act(Text("Approve", comment: "The release sheet's button once the details are shown under a Face ID that still covers sending them."), symbol: "checkmark")
                 }
             }
             .disabled(!reachable || !review.ready)
@@ -860,10 +939,12 @@ struct NotHeldRows: View {
     }
 }
 
-/// The details asked for, by the profile each comes from: the one the ask names, and the
+/// The details asked for, by the profile each comes from: the one chosen, and the
 /// default for what that one lacks (milestone 5, item 2). Before Face ID, a sentence that names
 /// them; after it, a row each with its value, the card's last four only. While Threshold isn't
-/// in front, the values are hidden (work item 8). Under them, who sees them.
+/// in front, the values are hidden (work item 8). Under them, who sees them. Beside them, Change,
+/// where there's another's to use; and where Threshold isn't sure whose, the question alone, with
+/// nobody chosen (the person, 2026-12-24).
 struct AskedFields: View {
     /// The labels the sections name.
     struct Sources {
@@ -871,55 +952,88 @@ struct AskedFields: View {
         var fallback: String
     }
 
+    /// Whose details may go, by label alone, and whose do.
+    struct Whose {
+        struct Option: Identifiable {
+            let id: UUID
+            let label: String
+        }
+
+        let options: [Option]
+        let chosen: Binding<UUID?>
+        let enabled: Bool
+
+        /// The system's own menu and picker, so no choice can be below the fold: as rows of the form
+        /// the third was under the buttons (seen 2026-12-24).
+        @MainActor func menu(_ title: Text) -> some View {
+            Menu {
+                Picker(selection: chosen) {
+                    ForEach(options) { Text(verbatim: $0.label).tag(UUID?.some($0.id)) }
+                } label: {
+                    Text("Where your details come from", comment: "The release sheet, read aloud: the picker of whose details go.")
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: {
+                HStack(spacing: 4) {
+                    title
+                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                }
+            }
+            .disabled(!enabled)
+        }
+
+        /// Change, read aloud with whose go now.
+        @MainActor var change: some View {
+            menu(Text("Change", comment: "The release sheet's menu beside whose details go: another one's instead."))
+                .buttonStyle(.borderless)
+                .accessibilityLabel(Text("Change where your details come from", comment: "The release sheet, read aloud: the menu of whose details go."))
+                .accessibilityValue(Text(verbatim: options.first { $0.id == chosen.wrappedValue }?.label ?? ""))
+                .accessibilityIdentifier("release.whose.change")
+        }
+    }
+
     @Environment(\.scenePhase) private var phase
-    let ask: LinkWire.AuthorizationAsk
+    @Environment(\.dynamicTypeSize) private var size
+    /// The site's address.
+    let host: String
+    /// Every detail the ask names, for the question while nobody's chosen.
+    let asked: [AutofillField]
+    /// What the one chosen would release; nil while nobody is.
+    let row: ReleaseRow?
     let stage: ReleaseReview.Stage
     let sources: Sources
     var agent: LocalizedStringResource = "The agent"
     /// Shows the values with Face ID; nil while the Mac isn't reachable.
     var show: (() -> Void)?
+    /// Nil where there's nobody else's to choose.
+    var whose: Whose?
 
     var body: some View {
-        let fromDefault = Set(ask.fromDefault)
-        let named = ask.fields.filter { !fromDefault.contains($0) }
+        let fromDefault = row?.fromDefault ?? []
+        let named = row?.fields.filter { !fromDefault.contains($0) } ?? []
         if case .reviewing(let values) = stage {
             if !named.isEmpty {
-                rows(String(localized: "From \(sources.named)", comment: "A section of details, by the profile they come from."), values, named)
+                rows(String(localized: "From \(sources.named)", comment: "A section of details, by the profile they come from."), values, named, changes: true)
             }
             if !fromDefault.isEmpty {
-                rows(String(localized: "From \(sources.fallback), your default", comment: "A section of details from the default profile."), values, ask.fromDefault)
+                rows(String(localized: "From \(sources.fallback), your default", comment: "A section of details from the default profile."), values, fromDefault, changes: named.isEmpty)
             }
             Section {} footer: { whoSees }
         } else {
             Section {
-                // One row: the sentences naming the details, and the way to see them. A button
-                // alone in a form row becomes the row (2026-12-09).
-                VStack(alignment: .leading, spacing: 10) {
-                    if !named.isEmpty {
-                        Text("Your \(AutofillField.listed(named)), from \(sources.named).",
-                             comment: "The details asked for, before Face ID. The first variable lists them, the second is a profile's label.")
-                    }
-                    if !fromDefault.isEmpty, named.isEmpty {
-                        Text("Your \(AutofillField.listed(ask.fromDefault)), from \(sources.fallback), your default.",
-                             comment: "The details asked for, all from the default profile, before Face ID. The first variable lists them, the second is the default profile's label.")
-                    } else if !fromDefault.isEmpty {
-                        Text("And your \(AutofillField.listed(ask.fromDefault)), from \(sources.fallback), your default.",
-                             comment: "The details the default profile fills in, after those from another profile, before Face ID. The first variable lists them, the second is the default profile's label.")
-                    }
-                    if stage == .waiting || isFailed {
-                        Button {
-                            show?()
-                        } label: {
-                            // The standard style, its icon at the text's scale like Approve with Face ID's:
-                            // the list's own style draws it large, as tall as the line, and the audit
-                            // read the label as clipped (25 and 27, milestone 8, B4), with or without
-                            // padding, and drawn by hand at that size too; at the text's scale it's clean.
-                            Label("Show Details with Face ID", systemImage: "faceid")
-                                .labelStyle(.titleAndIcon)
-                        }
-                        .buttonStyle(.borderless)
-                        .disabled(show == nil)
-                        .accessibilityIdentifier("release.show")
+                if let row {
+                    details(row, named)
+                } else if let whose {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Where should your \(AutofillField.listed(asked)) come from?",
+                             comment: "The release sheet's question where Threshold isn't sure whose details to use. The variable lists the details.")
+                            .fixedSize(horizontal: false, vertical: true)
+                        whose.menu(Text("Choose", comment: "The release sheet's menu where Threshold isn't sure whose details to use."))
+                            // The sheet's one prominent button while Approve is off.
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityLabel(Text("Choose where your details come from", comment: "The release sheet, read aloud: the menu of whose details go, before one is chosen."))
+                            .accessibilityIdentifier("release.whose.choose")
                     }
                 }
             } header: {
@@ -932,19 +1046,67 @@ struct AskedFields: View {
         }
     }
 
+    /// One row: the sentences naming the details and whose they are, Change, and the way to see them.
+    /// A button alone in a form row becomes the row (2026-12-09).
+    private func details(_ row: ReleaseRow, _ named: [AutofillField]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // Change beside the sentences, or under them at the accessibility sizes.
+            let beside = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+            beside {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !named.isEmpty {
+                        Text("Your \(AutofillField.listed(named)), from \(sources.named).",
+                             comment: "The details asked for, before Face ID. The first variable lists them, the second is a profile's label.")
+                    }
+                    if !row.fromDefault.isEmpty, named.isEmpty {
+                        Text("Your \(AutofillField.listed(row.fromDefault)), from \(sources.fallback), your default.",
+                             comment: "The details asked for, all from the default profile, before Face ID. The first variable lists them, the second is the default profile's label.")
+                    } else if !row.fromDefault.isEmpty {
+                        Text("And your \(AutofillField.listed(row.fromDefault)), from \(sources.fallback), your default.",
+                             comment: "The details the default profile fills in, after those from another profile, before Face ID. The first variable lists them, the second is the default profile's label.")
+                    }
+                    if !row.lacking.isEmpty {
+                        // The card's own words for it, before Face ID.
+                        Text(AutofillField.lacking(row.lacking, from: sources.named).why)
+                            .accessibilityIdentifier("release.whose.lacking")
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let whose { whose.change }
+            }
+            // With a detail missing there's nothing to approve, so nothing to read either.
+            if stage == .waiting || isFailed, row.lacking.isEmpty {
+                Button {
+                    show?()
+                } label: {
+                    // The standard style, its icon at the text's scale like Approve with Face ID's:
+                    // the list's own style draws it large, as tall as the line, and the audit
+                    // read the label as clipped (25 and 27, milestone 8, B4), with or without
+                    // padding, and drawn by hand at that size too; at the text's scale it's clean.
+                    Label("Show Details with Face ID", systemImage: "faceid")
+                        .labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(.borderless)
+                .disabled(show == nil)
+                .accessibilityIdentifier("release.show")
+            }
+        }
+    }
+
     private var isFailed: Bool {
         if case .failed = stage { true } else { false }
     }
 
     private var whoSees: some View {
-        let host = URL(string: ask.endpoint)?.host() ?? ask.endpoint
-        return AddressText(LocalizedStringResource("\(agent) never sees these. They go straight to \(host) from a fresh browser on your Mac.",
-                                                   comment: "Who sees the details. The first variable names the agent, such as Claude; the second is the site's address."),
-                           addresses: [host])
+        AddressText(LocalizedStringResource("\(agent) never sees these. They go straight to \(host) from a fresh browser on your Mac.",
+                                            comment: "Who sees the details. The first variable names the agent, such as Claude; the second is the site's address."),
+                    addresses: [host])
     }
 
-    private func rows(_ title: String, _ values: [LinkWire.ReleasedValue], _ fields: [AutofillField]) -> some View {
-        Section(title) {
+    /// A section of values. `changes`: Change goes in its header, on the first section alone.
+    private func rows(_ title: String, _ values: [LinkWire.ReleasedValue], _ fields: [AutofillField], changes: Bool) -> some View {
+        Section {
             ForEach(values.filter { fields.contains($0.field) }, id: \.field) { released in
                 LabeledContent {
                     if phase == .active {
@@ -954,6 +1116,14 @@ struct AskedFields: View {
                     }
                 } label: {
                     Text(released.field.name)
+                }
+            }
+        } header: {
+            HStack(alignment: .firstTextBaseline) {
+                Text(verbatim: title)
+                if changes, let whose {
+                    Spacer()
+                    whose.change
                 }
             }
         }

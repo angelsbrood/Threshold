@@ -55,6 +55,39 @@ struct ReleaseProofTests {
         #expect(SHA256.hash(data: message).map { String(format: "%02x", $0) }.joined() == "c05f2fea87fa610725e91397e689dafc6f3c9d6675cd857c88cf8ecdad3324f3")
     }
 
+    /// That the person picked whose details go (milestone 9) is a 4, then what the ask had
+    /// suggested: a 1 and its id, or a 0 for nobody. Left as suggested, the bytes are as they were.
+    @Test func thePersonsPickIsSignedOnlyWhereTheyMadeOne() throws {
+        func message(_ pick: Authorization.Pick?, noted: [Int] = []) -> Data {
+            ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "http://a.test", fields: [.name],
+                                 fromDefault: [], commitment: Self.order, noted: noted, pick: pick, approvedAt: Self.approvedAt)
+        }
+        /// `message` with `mark` before the time it ends in.
+        func marked(_ message: Data, _ mark: [UInt8]) -> Data {
+            var bytes = Data(message.dropLast(8))
+            bytes.append(contentsOf: mark)
+            bytes.append(message.suffix(8))
+            return bytes
+        }
+        let home = SyntheticProfile.id
+        let id: [UInt8] = withUnsafeBytes(of: home.uuid) { Array($0) }
+        let nobody = Authorization.Pick(suggested: nil)
+        #expect(message(nobody) == marked(message(nil), [4, 0]))
+        #expect(message(Authorization.Pick(suggested: home)) == marked(message(nil), [4, 1] + id))
+        #expect(message(nobody, noted: [1]) == marked(message(nil, noted: [1]), [4, 0]), "after what a note decided")
+
+        let key = P256.Signing.PrivateKey()
+        func verifies(_ signed: Authorization.Pick?, as pick: Authorization.Pick?) throws -> Bool {
+            ReleaseProof.verify(signature: try key.signature(for: message(signed)).derRepresentation, releaseKey: key.publicKey.x963Representation,
+                                request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "http://a.test", fields: [.name], fromDefault: [],
+                                commitment: Self.order, pick: pick, approvedAt: Self.approvedAt)
+        }
+        let picks = [nil, Authorization.Pick(suggested: nil), Authorization.Pick(suggested: home), Authorization.Pick(suggested: Self.profile)]
+        for (i, signed) in picks.enumerated() {
+            for (j, read) in picks.enumerated() { #expect(try verifies(signed, as: read) == (i == j), "\(i) read as \(j)") }
+        }
+    }
+
     @Test func theFieldsOrderDoesntMatter() {
         let one = ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name, .email],
                                        fromDefault: [.email, .tel], commitment: Self.order, approvedAt: Self.approvedAt)

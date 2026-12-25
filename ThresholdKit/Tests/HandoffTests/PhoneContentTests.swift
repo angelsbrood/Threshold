@@ -25,9 +25,10 @@ struct PhoneContentTests {
     nonisolated static func answer(_ ask: LinkWire.AuthorizationAsk, sent: [ReleasedContent], signed: [ReleaseContentKind]? = nil) -> LinkDesk.Answer {
         var commitment = ask.commitment
         if let signed { commitment.made.removeAll { !signed.contains($0.made) } }
-        let message = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
+        let profile = ask.profile ?? UUID()
+        let message = ReleaseProof.message(request: ask.request, profile: profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
                                            fromDefault: ask.fromDefault, commitment: commitment, approvedAt: approvedAt)
-        return LinkDesk.Answer(ask: ask, profile: ask.profile, fromDefault: ask.fromDefault, approvedAt: approvedAt,
+        return LinkDesk.Answer(ask: ask, profile: profile, fromDefault: ask.fromDefault, approvedAt: approvedAt,
                                signature: (try? key.signature(for: message).derRepresentation) ?? Data(),
                                values: ask.fields.compactMap { field in SyntheticProfile.values[field].map { .init(field: field, value: $0) } }, content: sent)
     }
@@ -40,9 +41,9 @@ struct PhoneContentTests {
     /// An authorizer whose phone answers each ask with `reply`, given the ask it was sent.
     func authorizer(_ reply: @escaping @Sendable (LinkWire.AuthorizationAsk) -> LinkDesk.Answer) -> (PhoneAuthorizer, Asked) {
         let asked = Asked()
-        let authorizer = PhoneAuthorizer(releaseKey: Self.key.publicKey.x963Representation, ask: { endpoint, fields, choice, fromDefault, commitment, _, _, _ in
+        let authorizer = PhoneAuthorizer(releaseKey: Self.key.publicKey.x963Representation, ask: { endpoint, fields, choice, fromDefault, commitment, _, _, _, _ in
             asked.kinds.withLock { $0.append(commitment.made.map(\.made)) }
-            let ask = LinkWire.AuthorizationAsk(request: UUID(), task: UUID(), endpoint: endpoint, fields: fields.sorted(), profile: choice.profile, label: choice.label,
+            let ask = LinkWire.AuthorizationAsk(request: UUID(), task: UUID(), endpoint: endpoint, fields: fields.sorted(), profile: choice?.profile, label: choice?.label,
                                                 fromDefault: fromDefault.sorted(), commitment: commitment, nonce: Data(repeating: 7, count: 32), expires: .distantFuture)
             return reply(ask)
         }, cleared: { _, _ in })

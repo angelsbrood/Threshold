@@ -20,8 +20,8 @@ public struct DrawTraits: Codable, Sendable, Equatable {
     public var conflict: Double
     public var missing: Double
     public var ask: Double
-    /// The question's parts as the rules asked it, before the answer: profile, ask-first,
-    /// missing, contradiction. Empty when nothing was asked.
+    /// What the person's asked, as the rules decided it: profile (on the approval sheet since
+    /// milestone 9), ask-first, missing, contradiction. Empty when nothing is.
     public var parts: [String]
 
     public var twoPeople: Bool { people >= 2 }
@@ -36,11 +36,11 @@ public struct DrawTraits: Codable, Sendable, Equatable {
         self.parts = parts
     }
 
-    /// The traits of `task`'s draw, decided by the rules from `scores` as `asked`, and
+    /// The traits of `task`'s draw, `decided` by the rules from `scores`, and
     /// `answered` after the person's answer: what the writer gets is the answered draw's.
-    public init(kind: String, task: String, scores: DrawScores, asked: DrawQuestion, answered: Draw, compartment: Compartment) {
+    public init(kind: String, task: String, scores: DrawScores, decided: Draw, answered: Draw, compartment: Compartment) {
         self.init(kind: kind, notes: answered.notes(compartment).count, people: Self.people(in: task),
-                  conflict: scores.conflict, missing: scores.missing, ask: scores.ask, parts: Self.parts(asked))
+                  conflict: scores.conflict, missing: scores.missing, ask: scores.ask, parts: Self.parts(decided))
     }
 
     /// The words that speak in the first person, the person's household included.
@@ -64,9 +64,10 @@ public struct DrawTraits: Codable, Sendable, Equatable {
         return names.count + (words.contains(where: firstPerson.contains) ? 1 : 0)
     }
 
-    static func parts(_ question: DrawQuestion) -> [String] {
+    static func parts(_ draw: Draw) -> [String] {
+        let question = draw.question
         var parts: [String] = []
-        if !question.profiles.isEmpty { parts.append("profile") }
+        if draw.profile == nil { parts.append("profile") }
         if !question.sensitive.isEmpty { parts.append("ask-first") }
         if question.missing { parts.append("missing") }
         if !question.contradictions.isEmpty { parts.append("contradiction") }
