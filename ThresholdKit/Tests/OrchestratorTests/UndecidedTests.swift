@@ -315,6 +315,29 @@ struct UndecidedTests {
         #expect(times > 100, "\(times)")
     }
 
+    @Test("With a reader, a time nobody gave is marked though the site has no other: one open time alone, or the only one left by what was ruled out; not one given, picked or decided, and without a reader as before")
+    func theOnlyTime() throws {
+        let (held, site, day) = try Self.appointment("cobbleford-menders", at: "12:00"), when = try #require(held.firstIndex { $0.label == "When" })
+        func marked(_ decided: [DecidedFact] = [], given: Set<Int>? = [], picked: Set<Int> = [], on spec: KitSpec) -> [String] {
+            let pairs = decided.indices.map { RuleCheck.Pair(decided: $0, held: when, outcome: Rule.check(decided[$0], against: held[when].value), needed: true, excludes: decided[$0].relation == .noneOf) }
+            return Undecided.places(in: held, pairs: pairs, decided: decided, picked: picked, timesGiven: given, spec: spec, calendar: site.calendar).map { held[$0].label }
+        }
+        // Open on that one day, and for one start.
+        var alone = site.spec
+        let weekday = site.calendar.calendar.component(.weekday, from: site.calendar.day(day))
+        for place in alone.items.indices where alone.items[place].hours != nil { alone.items[place].hours = KitHours(days: [weekday], opens: "12:00", closes: "12:01", span: 7, takenOneIn: 0) }
+        #expect(marked(given: nil, on: alone) == [] && marked(on: alone) == ["When"])
+        #expect(marked(given: [when], on: alone) == [] && marked(picked: [when], on: alone) == [])
+        #expect(marked([Self.ask("When", .equal, Self.day(site, day))], on: alone) == [] && marked([Self.ask("When", .noneOf, Self.day(site, day + 1))], on: alone) == ["When"])
+        #expect(marked([DecidedFact("When", .equal, values: [Self.day(site, day)], source: .act)], on: alone) == ["When"])
+        // Every other day and hour ruled out: what's left is still nobody's word.
+        let others = site.spec.items.compactMap(\.hours).flatMap { site.calendar.times($0, minutes: 1) }.filter { $0.dayOffset != day || $0.time != "12:00" }
+        let ruledOut = [DecidedFact("When", .noneOf, values: Set(others.map { site.calendar.start($0) }).sorted().map { .held(.time($0, zone: site.calendar.timeZone.identifier)) }, source: .ask)]
+        #expect(marked(ruledOut, given: nil, on: site.spec) == [] && marked(ruledOut, on: site.spec) == ["When"])
+        // Where there are others, the same with a reader as without.
+        #expect(marked(given: nil, on: site.spec) == ["When"] && marked(on: site.spec) == ["When"])
+    }
+
     /// The facts whose mark says a note names them, by label, with `decided` each paired with the
     /// fact of its label. As a run reads an ask that names someone by a role, unless told otherwise.
     static func noted(_ held: [Fact], _ decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = true, same: Double = 0.9,

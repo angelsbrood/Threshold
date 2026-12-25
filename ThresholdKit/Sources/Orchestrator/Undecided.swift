@@ -11,8 +11,8 @@ public enum Undecided {
     /// The sheet's marks: the places nobody decided, and those a note of the person's did. A fact has
     /// one mark: one a note leaves open is still nobody's.
     public static func marks(in held: [Fact], pairs: [RuleCheck.Pair], act: RuleCheck.Act? = nil, decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = false,
-                             spec: KitSpec, calendar: KitCalendar) -> (undecided: [Int], noted: [Int]) {
-        let undecided = places(in: held, pairs: pairs, act: act, decided: decided, picked: picked, byRole: byRole, spec: spec, calendar: calendar)
+                             timesGiven: Set<Int>? = nil, spec: KitSpec, calendar: KitCalendar) -> (undecided: [Int], noted: [Int]) {
+        let undecided = places(in: held, pairs: pairs, act: act, decided: decided, picked: picked, byRole: byRole, timesGiven: timesGiven, spec: spec, calendar: calendar)
         let noted = noted(in: held, pairs: pairs, decided: decided, picked: picked, byRole: byRole, spec: spec)
         return (undecided, noted.filter { !undecided.contains($0) })
     }
@@ -40,8 +40,13 @@ public enum Undecided {
     /// too, so whoever the record names is marked, whether the agent picked them or the site is
     /// theirs alone, unless the person picked them or their own words or a note (`noted`) name them,
     /// equal by code.
+    ///
+    /// `timesGiven`, with a reader of the last page (the switch `understand`; the planner, 2026-12-25): the
+    /// days and times the person picked or their calendar gave. Any other that nothing decided stands on is
+    /// marked too, though the site left the agent no second one: the person never gave it either. Nil, as
+    /// without the switch: one with no other left isn't marked.
     public static func places(in held: [Fact], pairs: [RuleCheck.Pair], act: RuleCheck.Act? = nil, decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = false,
-                              spec: KitSpec, calendar: KitCalendar) -> [Int] {
+                              timesGiven: Set<Int>? = nil, spec: KitSpec, calendar: KitCalendar) -> [Int] {
         let pairs = pairs.filter { $0.held != nil && $0.stands && decided.indices.contains($0.decided) && decided[$0.decided].source != .act }
         let record = SiteAnswers(spec: spec, calendar: calendar)
         // What the record takes from the item, the site or the action, which are no answer of a form.
@@ -70,6 +75,7 @@ public enum Undecided {
             if unnamed.contains(place) { return true }
             if place == action { return fact.origin != .site && !picked.contains(place) && !(act?.held == place && act?.isHeld == true) && !pairs.contains { $0.held == place && !$0.excludes } }
             guard fact.origin == .chosen || fact.origin == .entered, !given.contains(fact.label), !picked.contains(place), fact.value != .count(1) else { return false }
+            if let timesGiven, isWhen(fact), !timesGiven.contains(place), !pairs.contains(where: { $0.held == place && !$0.excludes }) { return true }
             let beside = record.beside(place, in: held)
             guard let answers = record.choices(for: beside.map { held[$0] }).first(where: { $0.contains { $0.contains { $0.label == fact.label } } }) else {
                 return !pairs.contains { $0.held == place && !$0.excludes }
@@ -89,7 +95,7 @@ public enum Undecided {
         let given = given(spec)
         return held.indices.filter { place in
             let fact = held[place]
-            guard [.date, .time, .window].contains(fact.value.type), fact.origin == .chosen || fact.origin == .entered, !theirs.contains(place), !marks.contains(place), !given.contains(fact.label) else { return false }
+            guard isWhen(fact), fact.origin == .chosen || fact.origin == .entered, !theirs.contains(place), !marks.contains(place), !given.contains(fact.label) else { return false }
             return !pairs.contains { $0.held == place && $0.stands && !$0.excludes && decided.indices.contains($0.decided) && decided[$0.decided].source != .act }
         }
     }
@@ -117,6 +123,9 @@ public enum Undecided {
             return sources.contains(where: \.isNote) && !sources.contains { $0 == .ask || $0 == .act || $0 == .person }
         }
     }
+
+    /// Whether it's a day or a time, an appointment's window among them.
+    private static func isWhen(_ fact: Fact) -> Bool { [.date, .time, .window].contains(fact.value.type) }
 
     /// The labels of what the record takes from the item, the site or the action.
     private static func given(_ spec: KitSpec) -> Set<String> {

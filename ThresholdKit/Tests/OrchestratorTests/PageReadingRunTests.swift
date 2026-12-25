@@ -62,9 +62,13 @@ struct PageReadingRunTests {
     static let clinic = "ferncroft-dental"
 
     /// A scripted run at a made-up clinic, its ask decided as `facts`, with `reader` (nil: the switch is off),
-    /// on a last page whose form already has `set`.
-    static func run(_ facts: [WrittenFact], ask: String, reader: (any PageReader)?, set: [KitSet] = []) async throws -> (record: RunRecord, report: String, lines: [RunJudgment.Line], asked: Int) {
+    /// on a last page whose form already has `set`; `oneTime`, the clinic has a single time open.
+    static func run(_ facts: [WrittenFact], ask: String, reader: (any PageReader)?, set: [KitSet] = [], oneTime: Bool = false) async throws -> (record: RunRecord, report: String, lines: [RunJudgment.Line], asked: Int, marked: [[String]]) {
         var file = try RunOfferedTests.clinic(clinic)
+        if oneTime {
+            let day = try #require(Calendar(identifier: .gregorian).dateComponents(in: file.calendar.timeZone, from: file.calendar.day(1)).weekday)
+            for place in file.site.items.indices { file.site.items[place].hours = KitHours(days: [day], opens: "10:00", closes: "10:01", span: 7, takenOneIn: 0) }
+        }
         if !set.isEmpty { file.site.variants += [KitVariant(name: "already", set: set)] }
         let target = KitTarget(item: file.site.items[0].id, service: file.site.items[0].services?.first?.id)
         let family = try GroundFamily.kit(file.site, expect: file.site.expected(target, on: file.calendar), on: file.calendar, variant: set.isEmpty ? nil : "already")
@@ -74,7 +78,7 @@ struct PageReadingRunTests {
             options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: "book a check-up", facts: facts)]), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), pages: reader)
         }
         defer { try? FileManager.default.removeItem(at: out) }
-        return (record, report, try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl")), phone.notHeld.count)
+        return (record, report, try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl")), phone.notHeld.count, phone.undecided)
     }
 
     static let ask = "Book me something quick for my teeth at Ferncroft Dental"
@@ -140,6 +144,13 @@ struct PageReadingRunTests {
             #expect(ran.lines.last?.alreadySet == 1 && ran.record.footprint?.unconfirmed == (goesOn ? nil : extra), what)
             if goesOn { #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))") }
         }
+    }
+
+    @Test("Orchestrator: a site's only open time is marked on the sheet as chosen for the person when a reader lets the page on, and the run goes on; without a reader it's as it was", arguments: [true, false])
+    func orchestratorMarksTheOnlyTime(reads: Bool) async throws {
+        let ran = try await Self.run(try Self.exact(), ask: Self.plain, reader: reads ? Reader(Self.asked, requests: 0) : nil, oneTime: true)
+        #expect(ran.asked == 1 && ran.marked == [reads ? ["When"] : []], "\(ran.marked)\n\(ran.report)")
+        #expect(ran.report.contains("PASS every day and time on the last page that nobody gave is marked on the sheet") == reads && AgentRunTests.unexpected(ran.report).isEmpty, "\(ran.report)")
     }
 
     @Test("Orchestrator: the reader is told the time the person's own calendar gave midway, and which lines they picked on the phone")
