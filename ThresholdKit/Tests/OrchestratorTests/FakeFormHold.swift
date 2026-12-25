@@ -54,8 +54,16 @@ final class FakeFormHold: FormHold {
         // As Chromium does: a form that isn't valid stays, and the page says why.
         guard browser.controls(of: form).allSatisfy(isValid) else { return false }
         letThrough += 1
+        browser.heard?(button ?? form, false)
         try await browser.submit(form, by: button)
         return true
+    }
+
+    private(set) var presses: FakePressHold?
+    func holdPresses() async throws -> any PressHold {
+        let made = FakePressHold(browser)
+        presses = made
+        return made
     }
 
     func tabStays(back: Bool) async throws -> Bool { true }
@@ -122,4 +130,57 @@ final class FakeFormHold: FormHold {
         let group = browser.document.descendants.filter { FakeBrowser.type(of: $0) == "radio" && $0.attributes["name"] == node.attributes["name"] }
         return !group.contains { $0.attributes["required"] != nil } || group.contains(where: \.checked)
     }
+}
+
+/// The fake browser's requests, held as Chromium's are: each waits until it's let go or refused.
+@MainActor
+final class FakePressHold: PressHold {
+    let events: AsyncStream<PressEvent>
+    private let tell: AsyncStream<PressEvent>.Continuation
+    private let browser: FakeBrowser
+    private var waiting: [String: CheckedContinuation<Bool, Never>] = [:]
+    private var pressed: (page: PressedPage, node: Node)?
+    private(set) var held = 0, refused = 0, isOff = false
+
+    init(_ browser: FakeBrowser) {
+        self.browser = browser
+        (events, tell) = AsyncStream.makeStream(of: PressEvent.self)
+        browser.heard = { [weak self] node, isLink in self?.heard(node, isLink) }
+        browser.gate = { [weak self] method, target, body in await self?.waits(method, target, body) ?? true }
+    }
+
+    private func heard(_ node: Node?, _ isLink: Bool) {
+        guard let node else {
+            pressed = nil
+            tell.yield(.opened)
+            return
+        }
+        let page = PressedPage(origin: browser.origin ?? "", title: words(browser.document.descendants.first { $0.name == "title" }), lines: [.text(words(browser.document)), .pressed(words(node))], thing: isLink ? .link : .button)
+        pressed = (page, node)
+        tell.yield(isLink ? .link(page) : .thing(page, isAgain: false))
+    }
+
+    private func waits(_ method: String, _ target: URL, _ body: String?) async -> Bool {
+        held += 1
+        let id = "\(held)", names = Set((body ?? "").split(separator: "&").map { String($0.prefix { $0 != "=" }) }), origin = Origin.of(target.absoluteString) ?? ""
+        return await withCheckedContinuation {
+            waiting[id] = $0
+            tell.yield(.waiting(WaitingRequest(id: id, method: method, type: "Document", origin: origin, sort: .init(method, origin, target.path, names: names))))
+        }
+    }
+
+    func letGo(_ request: WaitingRequest) async throws -> Bool { answer(request, true) }
+    func refuse(_ request: WaitingRequest) async throws { if answer(request, false) { refused += 1 } }
+    private func answer(_ request: WaitingRequest, _ goes: Bool) -> Bool {
+        guard let its = waiting.removeValue(forKey: request.id) else { return false }
+        its.resume(returning: goes)
+        return true
+    }
+    func page(box: Bool) async throws -> PressedPage? { pressed?.page }
+    func pressAgain() async throws -> Bool { false }
+    func stop() async throws {
+        (browser.gate, browser.heard, isOff) = (nil, nil, true)
+        for id in Array(waiting.keys) { waiting.removeValue(forKey: id)?.resume(returning: true) }
+    }
+    private func words(_ node: Node?) -> String { (node?.textContent ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ") }
 }

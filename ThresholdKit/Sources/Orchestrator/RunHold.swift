@@ -144,6 +144,8 @@ final class RunHold: Screen {
 
     private let screen: any Screen
     private let page: any FormHold
+    /// Holds what a press sets off as well, where the run does.
+    private let presses: RunPress?
     /// The site the run is for, alone.
     private let origin: String
     private let home: Home
@@ -163,9 +165,10 @@ final class RunHold: Screen {
     private var entered: [Question: (value: BoxValue, by: String)] = [:]
     private var isStopped = false
 
-    init(_ screen: any Screen, page: any FormHold, origin: String, home: Home, log: URL? = nil, patience: Duration = .milliseconds(300)) {
+    init(_ screen: any Screen, page: any FormHold, presses: RunPress? = nil, origin: String, home: Home, log: URL? = nil, patience: Duration = .milliseconds(300)) {
         self.screen = screen
         self.page = page
+        self.presses = presses
         self.origin = origin
         self.home = home
         self.log = log
@@ -180,10 +183,12 @@ final class RunHold: Screen {
     func act(_ action: Door.Action) async throws -> Door.ActResult {
         told = nil
         if let back = Self.tabs(action), try await !page.tabStays(back: back) { throw Door.ActionError("there's nothing further on the page that way: click what you want instead") }
+        try await presses?.begins(action)
         guard Self.canSend(action) else { return try await screen.act(action) }
         try await page.ready()
         let result = try await screen.act(action)
         if let form = try await page.held(within: patience), try await look(form) { told = Self.afterEach }
+        try await presses?.settled()
         return result
     }
 
@@ -220,7 +225,10 @@ final class RunHold: Screen {
             try await require(form, &acts, &by)
         }
         let ours = entered.isEmpty || passed != nil ? [] : try await handed(form)
+        // What the press set off before its form was sent is another matter.
+        try await presses?.settled()
         let at = Date(), went = try await page.letGo()
+        if went { try await presses?.settled(within: patience) }
         for var one in ours where went { one.at = at; entries.append(one) }
         let boxes = form.boxes.map { Line.Box(kind: isDetail($0, on: form.page) ? "detail" : $0.asks?.kind.rawValue ?? "other", required: $0.asks?.isRequired ?? false, act: Self.name(acts[$0.place]), by: by[$0.place]) }
         lines.append(Line(form: lines.count + 1, boxes: passed == nil ? boxes : [], passed: passed, went: went, seconds: started.duration(to: .now) / .seconds(1)))
@@ -361,6 +369,7 @@ final class RunHold: Screen {
         let kinds = Dictionary(grouping: boxes, by: { $0.act + ($0.by.map { ", by " + $0 } ?? "") }).map { "\($0.value.count) \($0.key)" }.sorted().joined(separator: "; ")
         run.note("     forms held: \(lines.count), \(looked.count) looked at with \(boxes.count) box\(boxes.count == 1 ? "" : "es")" + (kinds.isEmpty ? "" : ": " + kinds)
                  + (unread > 0 ? "; \(unread) went as the agent left \(unread == 1 ? "it" : "them"), the picker having failed" : ""))
+        presses?.report(run)
         run.check(page.unheld == 0, "every form the agent's page sent was held first" + (page.unheld == 0 ? "" : ": \(page.unheld) weren't"))
     }
 }
@@ -372,10 +381,13 @@ final class HeldForms {
     private let origin: String
     private let log: URL
     private var home: RunHold.Home
+    /// Whether what a press sets off is held too, and home's side of that.
+    private let presses: RunPress.Home?
     private var holds: [RunHold] = []
     private var reported = 0
 
-    init(room: any RunRoom, origin: String, home: RunHold.Home, log: URL) {
+    init(room: any RunRoom, origin: String, home: RunHold.Home, presses: RunPress.Home? = nil, log: URL) {
+        self.presses = presses
         self.room = room
         self.origin = origin
         self.home = home
@@ -386,11 +398,22 @@ final class HeldForms {
     func screen(told: String) async throws -> any Screen {
         _ = try await room.liftLockdown(timeout: .seconds(10))
         home.told = told
-        let hold = RunHold(room, page: try await room.openFormHold(), origin: origin, home: home, log: log)
-        holds.append(hold)
-        return PageOnly(hold)
+        let page = try await room.openFormHold(), room = room
+        do {
+            let presses: RunPress? = if let home = presses {
+                RunPress(try await page.holdPresses(), home: home, log: log.deletingLastPathComponent().appending(path: "held-presses.jsonl")) { room.narrowEgress(to: Self.nobody) }
+            } else { nil }
+            let hold = RunHold(room, page: page, presses: presses, origin: origin, home: home, log: log)
+            holds.append(hold)
+            return PageOnly(hold)
+        } catch {
+            page.close()
+            throw error
+        }
     }
 
+    /// A name nothing answers to (RFC 6761): a room narrowed to it reaches nothing.
+    private static let nobody = "nobody.invalid"
     /// Whether the page in front asks something in a form of its own; false where it can't be read.
     func asksSomething() async -> Bool { await holds.last?.asksSomething() ?? false }
 
@@ -418,10 +441,15 @@ extension RunHold {
     func asksSomething() async -> Bool { (try? await page.asksSomething()) ?? false }
     func stop() async throws {
         guard !isStopped else { return }
+        // What's pressed first: its last question may still need the page, whose forms stay held until it's answered.
+        try await presses?.stop()
         try await page.stop()
         isStopped = true
     }
-    func close() { page.close() }
+    func close() {
+        presses?.close()
+        page.close()
+    }
 
     /// Why a run that holds its forms may not start on `hosts`, or nil: the browser's tools are open while the agent is on
     /// the page, which is for made-up sites alone. Each must end in `.test`, a name nobody can own (RFC 6761), and once

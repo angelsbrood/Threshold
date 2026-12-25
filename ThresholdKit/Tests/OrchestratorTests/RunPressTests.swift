@@ -1,0 +1,589 @@
+import Envelope
+import Fields
+import Foundation
+import Handoff
+import Local
+import Loop
+import MockKit
+@testable import Orchestrator
+import Outlined
+import Providers
+import Testing
+
+/// What the web agent presses is held until home knows whether it can be taken back (milestone 9, m9-press.md; the planner,
+/// 2026-12-25). The browser here is a test's: it says what's pressed and what waits, and keeps what left and what was refused.
+@Suite("A run's held presses", .serialized)
+@MainActor
+struct RunPressTests {
+    nonisolated static let site = "http://loom.threshold.test"
+
+    static func page(_ pressed: String, _ more: String = "Loom hall", thing: PressedPage.Thing = .button, isCut: Bool = false, pays: Bool = false, opensAccount: Bool = false) -> PressedPage {
+        PressedPage(origin: site, title: "Loom hall", lines: [.text(more), .pressed(pressed)], isCut: isCut, thing: thing, pays: pays, opensAccount: opensAccount)
+    }
+    static func request(_ id: String, _ method: String = "POST", _ path: String = "/order", names: Set<String>? = ["people"], type: String = "Fetch", origin: String = site) -> WaitingRequest {
+        WaitingRequest(id: id, method: method, type: type, origin: origin, sort: names.map { .init(method, origin, path, names: $0) })
+    }
+
+    final class Browser: PressHold {
+        let events: AsyncStream<PressEvent>
+        let tell: AsyncStream<PressEvent>.Continuation
+        /// What happened, in order: what left, what was refused, the end.
+        private(set) var done: [String] = []
+        /// What the page has given up on.
+        var gone: Set<String> = []
+        /// The page as it is now, and what a press once more sets off.
+        var now: PressedPage?, again: [WaitingRequest] = []
+        var isStuck = false
+        init() { (events, tell) = AsyncStream.makeStream(of: PressEvent.self) }
+
+        func letGo(_ request: WaitingRequest) async throws -> Bool {
+            guard !gone.contains(request.id) else { return false }
+            done.append("left \(request.id)")
+            return true
+        }
+        func refuse(_ request: WaitingRequest) async throws {
+            if isStuck { throw ToolCallError("no answer") }
+            done.append("refused \(request.id)")
+        }
+        func page(box: Bool) async throws -> PressedPage? { now }
+        func pressAgain() async throws -> Bool {
+            done.append("pressed again")
+            for request in again { tell.yield(.waiting(request)) }
+            return true
+        }
+        func stop() async throws { done.append("off") }
+        /// A press, and what it sets off.
+        func press(_ page: PressedPage, _ requests: WaitingRequest...) {
+            now = page
+            tell.yield(page.thing == .link ? .link(page) : .thing(page, isAgain: false))
+            for request in requests { tell.yield(.waiting(request)) }
+        }
+    }
+
+    /// Says of each press what the test does, by its words; one the test doesn't name can't be taken back.
+    final class Reader: PressReader, @unchecked Sendable {
+        let name = "scripted", requests = 1
+        private let answers: [String: PressAnswer]
+        private(set) var read: [FormPress] = []
+        /// What happens on the page while it's read.
+        var meanwhile: (@Sendable () async -> Void)?
+        init(_ answers: [String: PressAnswer]) { self.answers = answers }
+        func read(_ press: FormPress) async throws -> PressAnswer {
+            read.append(press)
+            await meanwhile?()
+            return answers[press.words ?? ""] ?? .done
+        }
+    }
+
+    /// The person: what they were shown, and what they say.
+    @MainActor final class Person {
+        private(set) var shown: [(words: String?, isAgain: Bool)] = []
+        var says = true
+        var meanwhile: (() -> Void)?
+        func ask(_ press: FormPress, _ isAgain: Bool) async throws -> Bool {
+            shown.append((press.words, isAgain))
+            meanwhile?()
+            try await Task.sleep(for: .milliseconds(50))
+            return says
+        }
+    }
+
+    @MainActor final class Way { var isShut = false; var slept = Duration.zero }
+
+    static func run(_ browser: Browser, _ reader: Reader, _ person: Person? = nil, _ way: Way = Way(), log: URL? = nil) -> RunPress {
+        var home = RunPress.Home(readers: [reader])
+        if let person { home.asks = { try await person.ask($0, $1) } }
+        return RunPress(browser, home: home, log: log, slept: { way.slept }) { way.isShut = true }
+    }
+
+    static let click = Door.Action.click(x: 200, y: 300, button: .left, count: 1)
+
+    /// Waits for `isSo`, for two seconds at most.
+    static func until(_ isSo: () -> Bool) async throws {
+        for _ in 0..<200 where !isSo() { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(isSo())
+    }
+
+    // MARK: What code lets go by itself
+
+    @Test("What a page sends before anything's pressed on it goes, and so does what it's drawn with, whenever it comes")
+    func ownDoing() {
+        var gate = PressGate()
+        #expect(gate.way(Self.request("a")) == .go)
+        gate.heard(.thing(Self.page("Order"), isAgain: false))
+        for type in ["Image", "Stylesheet", "Font", "Script", "Media"] { #expect(gate.way(Self.request("b", "GET", type: type)) == .go) }
+        // By its method alone: a picture's kind on something that's sent doesn't let it go, nor does one the browser doesn't name.
+        #expect(gate.way(Self.request("c", "POST", type: "Image")) == .wait)
+        #expect(gate.way(Self.request("d", "GET", type: "")) == .wait)
+        gate.heard(.opened)
+        #expect(gate.way(Self.request("e")) == .go)
+    }
+
+    @Test("After a plain link or in a box a plain read goes; after anything else nothing does", arguments: [("GET", "Document", true), ("HEAD", "Fetch", true), ("POST", "Fetch", false), ("POST", "Ping", false), ("DELETE", "XHR", false), ("", "Fetch", false)])
+    func whatCounts(_ method: String, _ type: String, _ isRead: Bool) {
+        let request = Self.request("a", method, type: type)
+        for event in [PressEvent.link(Self.page("Looms", thing: .link)), .box] {
+            var gate = PressGate()
+            gate.heard(event)
+            #expect(gate.way(request) == (isRead ? .go : .wait))
+        }
+        var gate = PressGate()
+        gate.heard(.thing(Self.page("Order"), isAgain: false))
+        #expect(gate.way(request) == .wait)
+        // The browser hasn't told what was pressed.
+        gate = PressGate()
+        gate.begins(canPress: true)
+        #expect(gate.way(request) == .wait)
+    }
+
+    @Test("A box's answer holds for the kinds it was asked about, while one writes in it, and for no other")
+    func boxes() {
+        var gate = PressGate()
+        gate.begins(canPress: false)
+        let saves = Self.request("a", "POST", "/draft", names: ["code"]), sends = Self.request("b", "POST", "/confirm", names: ["code"]), more = Self.request("c", "POST", "/draft", names: ["code", "final"])
+        #expect(gate.way(saves) == .wait)
+        gate.canBeTakenBack([saves])
+        gate.begins(canPress: false)
+        #expect(gate.way(saves) == .go)
+        #expect(gate.way(sends) == .wait)
+        #expect(gate.way(more) == .wait)
+        #expect(gate.way(Self.request("d", names: nil)) == .wait)
+        gate.begins(canPress: true)
+        gate.begins(canPress: false)
+        #expect(gate.way(saves) == .wait)
+    }
+
+    @Test("One whose names can't be read is like no other, so its answer is never used for the next")
+    func nameless() {
+        var gate = PressGate()
+        gate.begins(canPress: false)
+        gate.canBeTakenBack([Self.request("a", names: nil)])
+        #expect(gate.way(Self.request("b", names: nil)) == .wait)
+        #expect(PressGate.last(of: [Self.request("a", names: nil), Self.request("b", names: nil)]).goes.count == 2)
+    }
+
+    @Test("What the person said yes to goes once; what the page always sent goes on")
+    func once() {
+        var gate = PressGate()
+        let counter = Self.request("n", "POST", "/count", names: ["at"]), order = Self.request("a")
+        #expect(gate.way(counter) == .go)
+        gate.heard(.thing(Self.page("Order"), isAgain: false))
+        gate.approve([order])
+        #expect(gate.way(counter) == .go)
+        #expect(gate.way(Self.request("b")) == .wait)
+        #expect(gate.way(Self.request("c", "GET")) == .go)
+        #expect(gate.way(Self.request("d", "POST", "/receipt")) == .go)
+        #expect(gate.way(Self.request("e", "POST", "/receipt")) == .wait)
+        // What the page gave up on never left: once more is the first time.
+        gate.gaveUp([order])
+        #expect(gate.way(Self.request("f")) == .go)
+    }
+
+    // MARK: Home's question
+
+    @Test("What can be taken back goes, with all that follows, until something else is pressed; and home was shown the page")
+    func harmless() async throws {
+        let browser = Browser(), reader = Reader(["Search": .looks]), run = Self.run(browser, reader)
+        try await run.begins(Self.click)
+        browser.press(Self.page("Search", "Which loom?"), Self.request("a", "GET", "/looms", type: "Document"))
+        try await Self.until { run.lines.count == 1 }
+        try await run.settled()
+        #expect(browser.done == ["left a"])
+        browser.tell.yield(.waiting(Self.request("b", "POST", "/seen")))
+        try await Self.until { browser.done.count == 2 }
+        #expect(reader.read.map(\.text) == [FormPress(site: "loom.threshold.test", title: "Loom hall", lines: [.text("Which loom?"), .pressed("Search")]).text])
+        #expect(run.lines == [RunPress.Line(press: 1, what: "thing", waited: 1, by: "home", seconds: run.lines[0].seconds)])
+        try await run.begins(Self.click)
+        browser.press(Self.page("Search again"), Self.request("c", "GET"))
+        try await Self.until { run.end != nil }
+        #expect(browser.done.filter { $0.hasPrefix("left") } == ["left a", "left b"])
+    }
+
+    @Test("What can't be, or can't be told, ends the run where there's nobody to ask, and nothing more leaves", arguments: [PressAnswer.done, .unsaid])
+    func nobody(_ answer: PressAnswer) async throws {
+        let browser = Browser(), run = Self.run(browser, Reader(["Order": answer]))
+        try await run.begins(Self.click)
+        browser.press(Self.page("Order"), Self.request("a"), Self.request("b", "POST", "/count"))
+        try await Self.until { browser.done.count == 2 }
+        #expect(Set(browser.done) == ["refused a", "refused b"])
+        await #expect(throws: RunPress.End.nobody.stop) { try await run.settled() }
+        await #expect(throws: RunPress.End.nobody.stop) { try await run.begins(.wait(milliseconds: 1)) }
+        browser.tell.yield(.waiting(Self.request("c", "GET")))
+        browser.tell.yield(.waiting(Self.request("d", "GET", type: "Image")))
+        try await Self.until { browser.done.count == 4 }
+        #expect(browser.done.suffix(2).sorted() == ["left d", "refused c"])
+    }
+
+    @Test("The person's yes lets it go, their no doesn't")
+    func thePerson() async throws {
+        for says in [true, false] {
+            let browser = Browser(), person = Person(), run = Self.run(browser, Reader([:]), person)
+            person.says = says
+            try await run.begins(Self.click)
+            browser.press(Self.page("Order"), Self.request("a"))
+            try await Self.until { browser.done.count == 1 }
+            #expect(browser.done == [says ? "left a" : "refused a"])
+            #expect(person.shown.map(\.words) == ["Order"])
+            if says { try await run.settled() } else { await #expect(throws: RunPress.End.declined.stop) { try await run.settled() } }
+        }
+    }
+
+    @Test("The same once more, after the person's yes, asks again and says so")
+    func twice() async throws {
+        let browser = Browser(), person = Person(), run = Self.run(browser, Reader([:]), person)
+        try await run.begins(Self.click)
+        browser.press(Self.page("Order"), Self.request("a"))
+        try await Self.until { run.lines.count == 1 }
+        browser.tell.yield(.waiting(Self.request("b")))
+        try await Self.until { run.lines.count == 2 }
+        #expect(person.shown.map(\.isAgain) == [false, true])
+    }
+
+    @Test("Of two of one kind that wait, the page having tried again, only the last goes")
+    func theLast() async throws {
+        let browser = Browser(), run = Self.run(browser, Reader([:]), Person())
+        try await run.begins(Self.click)
+        browser.press(Self.page("Order"), Self.request("a"))
+        browser.tell.yield(.waiting(Self.request("b")))
+        try await Self.until { browser.done.count == 2 }
+        #expect(Set(browser.done) == ["refused a", "left b"])
+    }
+
+    // MARK: A page that gives up
+
+    @Test("Given up by a page that's still the one they saw: pressed once more, and it goes once")
+    func again() async throws {
+        let browser = Browser(), person = Person(), run = Self.run(browser, Reader([:]), person)
+        browser.gone = ["a"]
+        browser.again = [Self.request("b")]
+        try await run.begins(Self.click)
+        browser.press(Self.page("Order"), Self.request("a"))
+        try await Self.until { browser.done.contains("left b") }
+        try await run.settled()
+        #expect(browser.done == ["pressed again", "left b"])
+        #expect(person.shown.count == 1)
+        #expect(run.lines.map(\.gaveUp) == [1])
+    }
+
+    @Test("Given up by a page that says something else by then: they're shown that, and only then is it pressed")
+    func changed() async throws {
+        let browser = Browser(), person = Person(), run = Self.run(browser, Reader([:]), person)
+        browser.gone = ["a"]
+        browser.again = [Self.request("b")]
+        let late = Self.page("Order", "Something went wrong. Try again?")
+        person.meanwhile = { browser.now = late; person.meanwhile = { browser.gone = [] } }
+        try await run.begins(Self.click)
+        browser.press(Self.page("Order"), Self.request("a"))
+        try await Self.until { run.end != nil || browser.done.contains("left b") }
+        #expect(person.shown.count == 2)
+        #expect(browser.done == ["pressed again", "left b"])
+    }
+
+    @Test("Where a part had left and the page gave up on the rest, nothing's pressed again")
+    func parted() async throws {
+        let browser = Browser(), run = Self.run(browser, Reader([:]), Person())
+        browser.gone = ["b"]
+        try await run.begins(Self.click)
+        browser.press(Self.page("Order"), Self.request("a"), Self.request("b", "POST", "/pay"))
+        try await Self.until { run.end == .parted }
+        #expect(browser.done == ["left a"])
+    }
+
+    // MARK: What a page can do meanwhile
+
+    @Test("A yes given while the Mac slept counts for nothing: what waited is refused")
+    func slept() async throws {
+        let browser = Browser(), person = Person(), way = Way(), run = Self.run(browser, Reader([:]), person, way)
+        person.meanwhile = { way.slept = .seconds(600) }
+        try await run.begins(Self.click)
+        browser.press(Self.page("Order"), Self.request("a"))
+        try await Self.until { browser.done.count == 1 }
+        #expect(browser.done == ["refused a"])
+        #expect(run.end == .slept)
+    }
+
+    @Test("Nor does home's own answer, once the Mac slept while it read")
+    func sleptWhileReading() async throws {
+        let browser = Browser(), way = Way(), reader = Reader(["Search": .looks]), run = Self.run(browser, reader, Person(), way)
+        reader.meanwhile = { await MainActor.run { way.slept = .seconds(600) } }
+        try await run.begins(Self.click)
+        browser.press(Self.page("Search"), Self.request("a"))
+        try await Self.until { browser.done.count == 1 }
+        #expect(browser.done == ["refused a"])
+        #expect(run.end == .slept)
+    }
+
+    @Test("A page that says something else between the press and its click is read both ways")
+    func bothWays() async throws {
+        let browser = Browser(), reader = Reader(["Go on": .looks]), run = Self.run(browser, reader)
+        try await run.begins(Self.click)
+        browser.press(Self.page("Go on"))
+        browser.tell.yield(.thing(Self.page("Order now"), isAgain: true))
+        browser.tell.yield(.waiting(Self.request("a")))
+        try await Self.until { browser.done.count == 1 }
+        #expect(reader.read.map(\.words) == ["Go on", "Order now"])
+        #expect(browser.done == ["refused a"])
+    }
+
+    @Test("The same where the page says so only while home reads the first")
+    func whileReading() async throws {
+        let browser = Browser(), reader = Reader(["Go on": .looks]), run = Self.run(browser, reader), tell = browser.tell, other = Self.page("Order now")
+        reader.meanwhile = { tell.yield(.thing(other, isAgain: true)); try? await Task.sleep(for: .milliseconds(50)) }
+        try await run.begins(Self.click)
+        browser.press(Self.page("Go on"), Self.request("a"))
+        try await Self.until { browser.done.count == 1 }
+        #expect(browser.done == ["refused a"])
+    }
+
+    @Test("What a page puts off until something harmless is pressed is asked about by both presses")
+    func putOff() async throws {
+        let browser = Browser(), reader = Reader(["About us": .looks]), run = Self.run(browser, reader)
+        try await run.begins(Self.click)
+        browser.press(Self.page("Order"))
+        try await run.begins(Self.click)
+        browser.press(Self.page("About us", thing: .link), Self.request("a"))
+        try await Self.until { browser.done.count == 1 }
+        #expect(browser.done == ["refused a"])
+        #expect(reader.read.map(\.words) == ["Order"])
+    }
+
+    @Test("What waited when another page opened isn't let go as that page's own")
+    func opened() async throws {
+        let browser = Browser(), reader = Reader([:]), run = Self.run(browser, reader), tell = browser.tell
+        reader.meanwhile = { tell.yield(.opened); try? await Task.sleep(for: .milliseconds(50)) }
+        try await run.begins(Self.click)
+        browser.press(Self.page("Looms", thing: .link), Self.request("a", type: "Ping"))
+        try await Self.until { browser.done.count == 1 }
+        #expect(browser.done == ["refused a"])
+    }
+
+    @Test("What was pressed may be told a moment after its request; never told, it can't be taken back")
+    func told() async throws {
+        let browser = Browser(), reader = Reader(["Search": .looks]), run = Self.run(browser, reader)
+        try await run.begins(Self.click)
+        browser.tell.yield(.waiting(Self.request("a")))
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(browser.done.isEmpty)
+        browser.press(Self.page("Search"))
+        try await Self.until { browser.done == ["left a"] }
+        // A link told late lets its plain read go with nothing read.
+        try await run.begins(Self.click)
+        browser.tell.yield(.waiting(Self.request("b", "GET")))
+        try await Task.sleep(for: .milliseconds(100))
+        browser.press(Self.page("Looms", thing: .link))
+        try await Self.until { browser.done == ["left a", "left b"] }
+        #expect(reader.read.count == 1)
+        try await run.begins(Self.click)
+        browser.tell.yield(.waiting(Self.request("c", "GET")))
+        try await Self.until { run.end != nil && browser.done.count == 3 }
+        #expect(browser.done.last == "refused c")
+        #expect(reader.read.count == 1)
+    }
+
+    @Test("Code alone says no to a page that's too long, has a card's box, opens an account or posts a page elsewhere: nobody reads it",
+          arguments: ["long", "pays", "account", "elsewhere"])
+    func byCode(_ what: String) async throws {
+        let page = Self.page("Go on", isCut: what == "long", pays: what == "pays", opensAccount: what == "account")
+        let browser = Browser(), reader = Reader(["Go on": .looks]), run = Self.run(browser, reader)
+        try await run.begins(Self.click)
+        browser.press(page, Self.request("a", type: "Document", origin: what == "elsewhere" ? "http://elsewhere.threshold.test" : Self.site))
+        try await Self.until { browser.done.count == 1 }
+        #expect(browser.done == ["refused a"])
+        #expect(reader.read.isEmpty)
+    }
+
+    @Test("Writing in a box: what's read is the page as it is once something waits, and one answer does for its kind")
+    func writing() async throws {
+        let browser = Browser(), reader = Reader(["Your message": .kept]), run = Self.run(browser, reader)
+        try await run.begins(.type(text: "Hel"))
+        browser.now = Self.page("Your message", "Half written", thing: .other)
+        browser.tell.yield(.waiting(Self.request("a", "GET", "/places")))
+        browser.tell.yield(.waiting(Self.request("b", "POST", "/draft")))
+        try await Self.until { browser.done.count == 2 }
+        try await run.begins(.type(text: "lo"))
+        browser.tell.yield(.waiting(Self.request("c", "POST", "/draft")))
+        try await Self.until { browser.done.count == 3 }
+        #expect(browser.done == ["left a", "left b", "left c"])
+        #expect(reader.read.count == 1)
+    }
+
+    @Test("An address, and the browser's own way back, are no press on the page: what they open is only read")
+    func addresses() async throws {
+        let browser = Browser(), reader = Reader([:]), run = Self.run(browser, reader)
+        try await run.begins(.key(combination: "ctrl+l"))
+        try await run.begins(.type(text: "loom.threshold.test\n"))
+        browser.tell.yield(.waiting(Self.request("a", "GET", type: "Document")))
+        try await Self.until { browser.done == ["left a"] }
+        browser.tell.yield(.opened)
+        try await run.begins(.key(combination: "alt+Left"))
+        browser.tell.yield(.waiting(Self.request("b", "GET", type: "Document")))
+        try await Self.until { browser.done == ["left a", "left b"] }
+        #expect(reader.read.isEmpty)
+        // The address is written: what comes next is the page's again.
+        try await run.begins(.key(combination: "Return"))
+        browser.tell.yield(.waiting(Self.request("c", "GET")))
+        try await Self.until { browser.done.count == 3 }
+        #expect(browser.done.last == "refused c")
+    }
+
+    @Test("An answer picked in a list's own window is writing in a box; after a button's press the same word changes nothing")
+    func chosen() {
+        var gate = PressGate()
+        gate.begins(canPress: true)
+        gate.heard(.chosen)
+        #expect(gate.pressed == .box)
+        gate.begins(canPress: true)
+        gate.heard(.thing(Self.page("Order"), isAgain: false))
+        gate.heard(.chosen)
+        #expect(gate.pressed == .thing && gate.pages == [Self.page("Order")])
+    }
+
+    // MARK: The end
+
+    @Test("At the end what still comes is settled as before, and only once the page is quiet is the stop switched off")
+    func orderly() async throws {
+        let browser = Browser(), run = Self.run(browser, Reader(["Search": .looks]))
+        try await run.begins(Self.click)
+        browser.press(Self.page("Search"), Self.request("a"))
+        try await Self.until { run.lines.count == 1 }
+        let ended = Task { try await run.stop() }
+        try await Task.sleep(for: .milliseconds(50))
+        browser.tell.yield(.waiting(Self.request("b")))
+        try await ended.value
+        #expect(browser.done == ["left a", "left b", "off"])
+    }
+
+    @Test("What was pressed and has set nothing off yet is read before the stop is switched off; one that can't be taken back ends the run, and what comes of it then is refused")
+    func putOffToTheEnd() async throws {
+        for (words, isLate) in [("Search", false), ("Order", true)] {
+            let browser = Browser(), reader = Reader(["Search": .looks]), run = Self.run(browser, reader)
+            try await run.begins(Self.click)
+            browser.tell.yield(.thing(Self.page(words), isAgain: false))
+            // Another press after it, on the same page.
+            try await Task.sleep(for: .milliseconds(20))
+            try await run.begins(Self.click)
+            browser.tell.yield(.thing(Self.page("Search"), isAgain: false))
+            try await Task.sleep(for: .milliseconds(20))
+            if isLate { await #expect(throws: RunPress.End.late.stop) { try await run.stop() } } else { try await run.stop() }
+            #expect(browser.done.contains("off") == !isLate, "\(words)")
+            #expect(reader.read.contains { $0.words == words })
+            guard isLate else { continue }
+            browser.tell.yield(.waiting(Self.request("a")))
+            try await Self.until { browser.done == ["refused a"] }
+        }
+        // One the page never told of is no better known.
+        let browser = Browser(), run = Self.run(browser, Reader(["Search": .looks]))
+        try await run.begins(Self.click)
+        await #expect(throws: RunPress.End.late.stop) { try await run.stop() }
+        // On another page, nothing of it can come any more.
+        let other = Browser(), gone = Self.run(other, Reader([:]))
+        try await gone.begins(Self.click)
+        other.tell.yield(.thing(Self.page("Order"), isAgain: false))
+        other.tell.yield(.opened)
+        try await Task.sleep(for: .milliseconds(20))
+        try await gone.stop()
+        #expect(other.done == ["off"])
+    }
+
+    @Test("If one can't be refused the way out is shut, and the stop is never switched off")
+    func stuck() async throws {
+        let browser = Browser(), way = Way(), run = Self.run(browser, Reader([:]), nil, way)
+        browser.isStuck = true
+        try await run.begins(Self.click)
+        browser.press(Self.page("Order"), Self.request("a"))
+        try await Self.until { way.isShut }
+        await #expect(throws: (any Error).self) { try await run.stop() }
+        #expect(!browser.done.contains("off"))
+    }
+
+    @Test("When the way to the browser breaks, the room's way out is shut")
+    func broken() async throws {
+        let browser = Browser(), way = Way(), run = Self.run(browser, Reader([:]), nil, way)
+        browser.tell.finish()
+        try await Self.until { way.isShut }
+        await #expect(throws: RunPress.End.broken.stop) { try await run.begins(Self.click) }
+        // Not when it's the run that ended.
+        let other = Browser(), still = Way(), closed = Self.run(other, Reader([:]), nil, still)
+        closed.close()
+        other.tell.finish()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(!still.isShut)
+    }
+
+    @Test("A page with a line that can't be held goes on, but not to the last step")
+    func line() async throws {
+        let browser = Browser(), way = Way(), run = Self.run(browser, Reader([:]), nil, way)
+        browser.tell.yield(.line)
+        try await Self.until { run.openLines == 1 }
+        try await run.begins(Self.click)
+        await #expect(throws: RunPress.End.line.stop) { try await run.stop() }
+        #expect(way.isShut)
+        #expect(!browser.done.contains("off"))
+    }
+
+    @Test("The log keeps counts and kinds, never a word of the page or a request's address")
+    func log() async throws {
+        let log = FileManager.default.temporaryDirectory.appending(path: "held-presses-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: log) }
+        let browser = Browser(), run = Self.run(browser, Reader([:]), Person(), log: log)
+        try await run.begins(Self.click)
+        browser.press(Self.page("Order the walnut one"), Self.request("a", "POST", "/walnut", names: ["walnut"]))
+        try await Self.until { run.lines.count == 1 }
+        let written = try String(contentsOf: log, encoding: .utf8)
+        #expect(written.contains("\"by\":\"the person\""))
+        #expect(!written.localizedCaseInsensitiveContains("walnut"))
+        #expect(!written.contains("threshold.test"))
+    }
+
+    // MARK: Whole runs
+
+    static func hire(holds: Bool = true, readers: [any PressReader], asks: (@MainActor @Sendable (FormPress, Bool) async throws -> Bool)? = nil) async throws -> (record: RunRecord, report: String, room: FakeRoom?) {
+        let family = try GroundFamily.kit(GroundKitTests.form, expect: GroundKitTests.expect(GroundKitTests.form, KitTarget(item: "room-hire", answers: ["people": "4"])))
+        return try await GeneralityTests.run(family, task: RunHoldTests.hire, ground: Ground.standard.adding(family)) {
+            $0.holdsForms = true
+            $0.holdsPresses = holds
+            $0.pressReaders = readers
+            $0.asksForPresses = asks
+        }
+    }
+
+    /// Says the same of every press.
+    struct Every: PressReader {
+        let name = "every", requests = 1
+        var answer: PressAnswer
+        func read(_ press: FormPress) async throws -> PressAnswer { answer }
+    }
+
+    @Test("Orchestrator: with what's pressed held too, a run ends as it does without, and every page came through the hold")
+    func wholeRun() async throws {
+        let on = try await Self.hire(readers: [Every(answer: .looks)]), off = try await Self.hire(holds: false, readers: [])
+        #expect(String(describing: on.record.endState) == String(describing: off.record.endState), "\(on.report)")
+        #expect(on.room?.browser.visits == off.room?.browser.visits)
+        #expect(GeneralityTests.failures(on.report) == GeneralityTests.failures(off.report), "\(on.report)")
+        let hold = try #require(on.room?.holds.first?.presses)
+        #expect(hold.held > 0 && hold.refused == 0 && hold.isOff)
+        #expect(on.report.contains("presses held: ") && !on.report.contains("presses held: 0 of") && !off.report.contains("presses held"), "\(on.report)")
+    }
+
+    @Test("Orchestrator: a press that can't be taken back ends the run with nothing sent, and on the person's yes it goes on")
+    func cantBeTakenBack() async throws {
+        let ended = try await Self.hire(readers: [Every(answer: .done)])
+        #expect(ended.room?.browser.visits.contains { $0.hasPrefix("POST") } == false)
+        #expect(ended.report.contains(RunPress.End.nobody.rawValue), "\(ended.report)")
+        #expect(ended.record.stop == .pageStopped)
+        let asked = try await Self.hire(readers: [Every(answer: .done)]) { _, _ in true }, plain = try await Self.hire(holds: false, readers: [])
+        #expect(asked.room?.browser.visits == plain.room?.browser.visits, "\(asked.report)")
+    }
+
+    @Test("Orchestrator: holding what's pressed needs the forms held and a reader; without either the run doesn't start")
+    func refuses() async throws {
+        await #expect(throws: Refusal.self) { _ = try await Self.hire(readers: []) }
+        let family = try GroundFamily.kit(GroundKitTests.form, expect: GroundKitTests.expect(GroundKitTests.form, KitTarget(item: "room-hire", answers: ["people": "4"])))
+        await #expect(throws: Refusal.self) {
+            _ = try await GeneralityTests.run(family, task: RunHoldTests.hire, ground: Ground.standard.adding(family)) {
+                $0.holdsPresses = true
+                $0.pressReaders = [Every(answer: .looks)]
+            }
+        }
+    }
+}

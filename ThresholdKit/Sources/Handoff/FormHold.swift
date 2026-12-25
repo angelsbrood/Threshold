@@ -89,10 +89,17 @@ public protocol FormHold: AnyObject {
     func asksSomething() async throws -> Bool
     /// The forms the page sent that weren't held: by its own script, or from a frame.
     var unheld: Int { get }
+    /// Holds every request the browser is about to send as well, over the same way to the page. Before the site opens: a page
+    /// that's open already sends as before.
+    func holdPresses() async throws -> any PressHold
     /// Holds nothing from here on: what's pressed next, Threshold's own press of the last button among it, goes at once.
     func stop() async throws
     /// Closes the way to the page. What the page was told to hold it goes on holding, with nobody to let it go: `stop` comes first.
     func close()
+}
+
+extension FormHold {
+    public func holdPresses() async throws -> any PressHold { throw FillerPageError(description: "this page's requests can't be held") }
 }
 
 /// The page's side, in a world of its own that the page's scripts can't see or change.
@@ -185,7 +192,9 @@ enum FormHoldScript {
           const press = (e, on) => { if (e.checked !== on) e.click(); if (e.checked !== on) { e.checked = on; changed(e); } };
           const option = (e, o) => { e.selectedIndex = o ? [...e.options].indexOf(o) : -1; changed(e); };
 
+        \(PressScript.part)
           globalThis.hold = {
+        \(PressScript.calls)
             start() { off = false; },
             stop() { off = true; held = null; boxes = []; return true; },
             read() {
@@ -217,6 +226,8 @@ enum FormHoldScript {
               if (!held) return {went: false, browser: false};
               const {form, button} = held;
               held = null; boxes = []; letting = true; going = null;
+              // What goes is the form as home leaves it: that's the page to read, and not the one that was pressed.
+              announce(button ?? pressed ?? form);
               try { button ? button.click() : form.requestSubmit(); } finally { letting = false; }
               // A page's own script may keep the browser from sending it, and send it itself.
               return {went: !!going, browser: !!going && !going.defaultPrevented};
@@ -351,6 +362,10 @@ public final class DevToolsFormHold: FormHold {
         let gone = try await evaluate("hold.letGo()")
         if gone["browser"]?.bool == true { letThrough += 1 }
         return gone["went"]?.bool ?? false
+    }
+
+    public func holdPresses() async throws -> any PressHold {
+        try await DevToolsPressHold.open(session, target: target) { [weak self] call in try await self?.evaluate(call, within: .seconds(1)) ?? .null }
     }
 
     public func tabStays(back: Bool) async throws -> Bool { try await evaluate("globalThis.hold?.tabStays(\(back)) ?? false", within: .seconds(1)).bool ?? false }

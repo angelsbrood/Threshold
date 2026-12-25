@@ -159,6 +159,14 @@ public enum Orchestrator {
         /// planner, 2026-12-25). The browser's tools are open while the agent is on the page, so it's for made-up sites
         /// alone: a run on a real address refuses to start. On an outline nothing else changes with it yet.
         public var holdsForms = false
+        /// What the web agent presses is held in the browser until home knows whether it can be taken back (`RunPress`;
+        /// milestone 9, the planner, 2026-12-25). Only with `holdsForms`, whose way to the page it goes by.
+        public var holdsPresses = false
+        /// Who reads whether it can: each has to say so. With none, a run that holds presses refuses to start.
+        public var pressReaders: [any PressReader] = []
+        /// The person's yes to what can't be taken back. Nothing but a test sets it until the phone's sheet is built, and
+        /// without it such a press ends the run with nothing sent.
+        var asksForPresses: (@MainActor @Sendable (_ press: FormPress, _ isAgain: Bool) async throws -> Bool)?
         /// Keeps the page from the web agent once home has entered what it wasn't told (`RunHold.Home.handsBack`). Nothing
         /// but a test sets it until that's built, and without it nothing like that is entered.
         var handsBack: (@MainActor @Sendable () async throws -> Void)?
@@ -621,6 +629,9 @@ public enum Orchestrator {
         let siteStart = if case .buyer(let pick, _)? = options.part { pick.url } else { family.startURL }
         let sites = [family.host, URLComponents(string: siteStart)?.host ?? ""]
         if options.holdsForms, let why = RunHold.refusal(sites) { throw Refusal(description: why) }
+        if options.holdsPresses, !options.holdsForms || options.pressReaders.isEmpty {
+            throw Refusal(description: "holding what's pressed goes with holding forms, and needs a reader of whether it can be taken back")
+        }
         // A site behind a sign-in (C5: the clinic's portal) is never run unoutlined: every page of it
         // holds private data. Where the site lists advisories (C6), its items are the person's to
         // pick on the phone: the agent sees none of them. The site's own facts, so a run that starts
@@ -1391,6 +1402,7 @@ public enum Orchestrator {
                         let asked = FormAsk(site: family.site?.name ?? family.host, line: family.site?.tagline ?? "", ask: options.task, notes: notes, entries: entries,
                                             today: options.today ?? Date(), calendar: Grounding.calendar(in: .current))
                         let made = HeldForms(room: room, origin: family.origin, home: RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), told: settings.brief, picker: boxes, handsBack: options.handsBack),
+                                             presses: options.holdsPresses ? RunPress.Home(readers: options.pressReaders, asks: options.asksForPresses) : nil,
                                              log: out.appending(path: "held-forms.jsonl"))
                         loopScreen = try await made.screen(told: settings.brief)
                         settings.instructions = TaskLoop.standardInstructions(width: loopScreen.width, height: loopScreen.height) + " " + RunHold.fromTheStart

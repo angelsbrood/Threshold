@@ -495,11 +495,13 @@ final class FakeBrowser {
         }
         if let link = target.ancestor("a"), let href = link.attributes["href"], let destination = resolve(href) {
             focused = nil
+            heard?(link, true)
             try await load(destination, method: "GET", body: nil)
             return
         }
         if let button = target.ancestor("button") {
             focused = nil
+            heard?(button, false)
             if (button.attributes["type"] ?? "submit").lowercased() == "submit", let form = form(of: button) {
                 try await press(form, by: button)
             }
@@ -585,10 +587,16 @@ final class FakeBrowser {
         return true
     }
 
+    /// Whether a request may leave, asked before each (`FakePressHold`). One that may not leaves the page as it is.
+    var gate: (@MainActor (_ method: String, _ target: URL, _ body: String?) async -> Bool)?
+    /// Hears what's pressed on the page, and that another page stands in the tab.
+    var heard: ((_ pressed: Node?, _ isLink: Bool) -> Void)?
+
     /// Takes a press that would submit a form, in place of the submitting (`FakeFormHold`).
     var holder: ((_ form: Node, _ button: Node?) -> Void)?
 
     private func press(_ form: Node, by button: Node?) async throws {
+        heard?(button ?? form, false)
         if let holder { holder(form, button) } else { try await submit(form, by: button) }
     }
 
@@ -637,6 +645,7 @@ final class FakeBrowser {
     func load(_ target: URL, method: String, body: String?) async throws {
         var target = target, method = method, body = body
         for _ in 0..<6 {
+            if let gate, await !gate(method, target, body) { return }
             let response = try await fetch(target, method: method, body: body)
             if [301, 302, 303, 307, 308].contains(response.status), let location = response.header("location"),
                let next = URL(string: location, relativeTo: target)?.absoluteURL {
@@ -673,6 +682,7 @@ final class FakeBrowser {
             }
         }
         layOut()
+        heard?(nil, false)
         // Check mode: the page's script reports where its elements are, as Chromium runs it.
         if document.descendants.contains(where: { $0.name == "script" && $0.text.contains("/__layout?") }) {
             try await reportLayout()
@@ -717,6 +727,7 @@ final class FakeBrowser {
         }
         let query = items.map { "\(Self.formEncoded($0.0))=\(Self.formEncoded($0.1))" }.joined(separator: "&")
         guard let report = URL(string: "/__layout?" + query, relativeTo: url)?.absoluteURL else { return }
+        if let gate, await !gate("GET", report, nil) { return }
         _ = try await fetch(report, method: "GET", body: nil)
     }
 
