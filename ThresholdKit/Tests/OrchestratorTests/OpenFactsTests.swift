@@ -188,7 +188,7 @@ struct OpenFactsRunTests {
 
     /// A model's run of `ask` on `spec`, behind the outline, on `paths` in turn, with what was decided
     /// given; what the phone was asked, and the report.
-    static func run(_ ask: String, _ spec: KitSpec, picks: String, on paths: [String], facts: [WrittenFact], family: GroundFamily) async throws -> (asked: Int, report: [String]) {
+    static func run(_ ask: String, _ spec: KitSpec, picks: String, on paths: [String], facts: [WrittenFact], family: GroundFamily, namesApart: Bool = false) async throws -> (asked: Int, report: [String]) {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-open-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: out) }
@@ -196,7 +196,7 @@ struct OpenFactsRunTests {
         (options.ground, options.family) = (Ground.standard.adding(family), family.name)
         (options.local, options.outline, options.today, options.maxSteps) = (.scripted, OutlineOptions(list: .run), KeepsThePickTests.today, paths.count + 1)
         let phone = ScriptedPhoneChooser(pick: picks, now: Date()), agent = OpensPages(paths.map { "http://\(spec.host)\($0)" })
-        options.chooser = phone
+        (options.chooser, options.namesApart) = (phone, namesApart)
         options.executors = { _ in agent }
         options.rooms = { settings in
             let made = FakeRooms(settings: settings)

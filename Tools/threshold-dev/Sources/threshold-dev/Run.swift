@@ -130,6 +130,9 @@ struct Run: AsyncParsableCommand {
     @Flag(help: "Hear the web agent (milestone 9): its words when it ends its turn stay in its history, an answer is replied to as an answer and its page put to the page's own reader, and a run that goes round what it has done ends.")
     var hearsAgent = false
 
+    @Flag(help: "Tell an item's name from an answer's (milestone 9), with --outline and the decided facts: where the site calls one of its items and an answer on its form by one name, that name marks neither by itself.")
+    var namesApart = false
+
     @Flag(help: "Debug: write the frames taken after the fill to the run's local-frames folder. Such a run doesn't count toward the definition of done.")
     var keepLocalFrames = false
 
@@ -301,6 +304,7 @@ struct Run: AsyncParsableCommand {
         options.maxSteps = maxSteps
         options.stopAtCheckout = stopAtCheckout
         options.hearsAgent = hearsAgent
+        options.namesApart = namesApart
         options.keepLocalFrames = keepLocalFrames
         options.interruptBeforeSubmit = interruptBeforeSubmit
         options.changeCart = changeCart?.change

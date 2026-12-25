@@ -155,6 +155,10 @@ public enum Orchestrator {
         /// says when it ends its turn stays in its history with Threshold's reply, an answer is replied to
         /// as one and has its page read for it, and an agent going round is told so, then ends. Off: as before.
         public var hearsAgent = false
+        /// Whether a name that's both one of the site's items and an answer on its form proves neither by itself
+        /// (`OfferedCheck`; milestone 9, the planner, 2026-12-25): the item is then marked only with nothing decided
+        /// left open, and the answer never where it names the item open. Off: as before.
+        public var namesApart = false
         /// Whether a reader of the ask itself, apart from the decided facts the rule holds the page to,
         /// says the page a run went back for is what was asked. With none, such a run stops there. Not asked
         /// where the local layer has its own (`BriefFix.understand`), whose word it then is.
@@ -918,7 +922,8 @@ public enum Orchestrator {
                 var read = (decided: brief.decidedForPages, quiet: brief.quiet(under: layer?.fixes), told: brief.toldForPages)
                 if freeNeed != nil { read = RunFreeTime.forPages(read.decided, quiet: read.quiet, told: read.told) }
                 offered = OfferedCheck(decided: read.decided, quiet: read.quiet, told: read.told,
-                                       pairer: facts.pairer, spec: site.spec, calendar: site.calendar, lost: !brief.droppedFacts.isEmpty)
+                                       pairer: facts.pairer, spec: site.spec, calendar: site.calendar, lost: !brief.droppedFacts.isEmpty,
+                                       namesApart: options.namesApart)
             }
             // A model's run on an outline (C3): a time by code, outside the hours to avoid, and a choice the
             // agent can't read by the local layer's chooser from the ask, when it clearly fits;
@@ -1287,7 +1292,7 @@ public enum Orchestrator {
                     if let outlined = options.outline {
                         let opened = try await RunOutline.start(outlined, brief: planFrom, keepingOff: brief?.offTheOutline ?? [], room: room, host: family.host, start: siteStart, policy: roomSettings.egress,
                                                                 canaries: outlineCanaries, deciders: outlineDeciders, signInOrigin: signIn?.origin,
-                                                                onRead: pageFacts?.read)
+                                                                onRead: OfferedCheck.onRead(pageFacts, offered))
                         outline = opened
                         outlinedWalk?.bind(opened)
                     }

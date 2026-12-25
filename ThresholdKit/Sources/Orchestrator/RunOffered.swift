@@ -56,6 +56,7 @@ final class OfferedCheck {
             + (checked > 0 ? "; outcomes \(outcomes.holds) hold, \(outcomes.fails) fail by code, \(outcomes.notSame) not the same, \(outcomes.incomparable) not comparable" : "")
             + (paired.isEmpty ? "" : "; paired " + paired.joined(separator: ", "))
             + (leftOpen > 0 ? "; \(leftOpen) of the site's items left open: something decided its record doesn't hold" : "")
+            + (leftApart.isEmpty ? "" : "; \(leftApart.count) answer\(leftApart.count == 1 ? "" : "s") left unmarked: the item open has that name")
     }
 
     /// Each decided fact's pairing with a group's label, by labels alone, each once in the order
@@ -73,10 +74,19 @@ final class OfferedCheck {
     private(set) var leftOpen = 0
     /// The site's items picked so far, the person's pick or the local layer's, by id.
     private var picked: Set<String> = []
+    /// Whether a name that's both one of the site's items and an answer on its form proves neither by itself
+    /// (`Orchestrator.Options.namesApart`; milestone 9, the planner, 2026-12-25): the shift a person gives is
+    /// not the one they take, though the site calls both by one name.
+    private let namesApart: Bool
+    /// The item open, as the pages' own addresses say; kept over a page that names none, as a form's second.
+    private(set) var opened: KitItem?
+    /// The questions one of whose answers was left unmarked for naming the item open.
+    private var leftApart: Set<String> = []
 
-    init(decided: [DecidedFact], quiet: Set<Int> = [], told: Set<Int> = [], pairer: any Pairer, spec: KitSpec, calendar: KitCalendar, lost: Bool = false) {
+    init(decided: [DecidedFact], quiet: Set<Int> = [], told: Set<Int> = [], pairer: any Pairer, spec: KitSpec, calendar: KitCalendar, lost: Bool = false, namesApart: Bool = false) {
         self.decided = decided
         self.lost = lost
+        self.namesApart = namesApart
         self.quiet = quiet
         self.told = told
         self.pairer = CountedPairer(pairer)
@@ -148,6 +158,7 @@ final class OfferedCheck {
             verdict = spoken.isEmpty ? .narrowed(Array(facts.indices)) : read(spoken)
         }
         if case .one(let place) = verdict, let item = item(choice, at: place), try await !proves(item) { verdict = read(spoken, proves: false) }
+        if case .one(let place) = verdict, answersWithTheOneOpen(choice, at: place) { verdict = .narrowed(Array(facts.indices)) }
         // No code picks among several it had to say nothing about.
         if spoken.count < pairs.count, case .several(let open) = verdict { verdict = .narrowed(open) }
         if case .narrowed(let open, _) = verdict { narrowed.append((open.count, facts.count)) }
@@ -157,12 +168,39 @@ final class OfferedCheck {
     /// Whether something that stays quiet is about `choice`, or the group it's part of.
     func isQuiet(_ choice: OutlineHandlers.Choice) -> Bool { quieted.contains { $0.heading == choice.heading && $0.options.isSuperset(of: choice.options) } }
 
+    /// Who's told of each page a run reads: the boxes' facts, and a check that tells names apart, to know the item open.
+    static func onRead(_ facts: PageFacts?, _ check: OfferedCheck?) -> (@MainActor (PageRead) -> Void)? {
+        guard let check, check.namesApart else { return facts?.read }
+        return { page in
+            facts?.read(page)
+            check.read(page)
+        }
+    }
+
+    /// A page the run has read: the item it's of is the one open.
+    func read(_ page: PageRead) {
+        switch spec.named(at: page.path, calendar: calendar) {
+        case .item(let item), .service(let item, _): opened = item
+        default: break
+        }
+    }
+
+    /// Whether the option at `place` answers a question of the site's form with the name of the item that form
+    /// is open for, and `namesApart` holds: the name was decided of one of the two, and nothing says which.
+    private func answersWithTheOneOpen(_ choice: OutlineHandlers.Choice, at place: Int) -> Bool {
+        guard namesApart, let opened, item(choice, at: place) == nil, Self.question(choice, spec: spec) != nil,
+              Rule.folded(choice.options[place]) == Rule.folded(opened.name) else { return false }
+        leftApart.insert(choice.heading)
+        return true
+    }
+
     /// The local layer's pick, unless it's of one of the site's items while something decided is open:
     /// then it's as if it had picked none, and the person is asked, but for an item they named (milestone
-    /// 9; the planner, 2026-12-24). The words of a message aren't open to it: they're what's sent to the
-    /// one picked, not about them, and it read them with the ask. Every other choice is its own to make.
+    /// 9; the planner, 2026-12-24). So is an answer that names the item open (`namesApart`). The words of a
+    /// message aren't open to it: they're what's sent to the one picked, not about them, and it read them
+    /// with the ask. Every other choice is its own to make.
     func stands(_ pick: OutlineHandlers.Pick, of choice: OutlineHandlers.Choice) async throws -> Bool {
-        guard let item = item(choice, at: pick.index) else { return true }
+        guard let item = item(choice, at: pick.index) else { return !answersWithTheOneOpen(choice, at: pick.index) }
         // An order of several lines names several.
         if spec.holdsLines ? named.contains(item.id) : named == [item.id] { return true }
         return try await !leavesOpen(but: .itsMessage)
@@ -262,10 +300,12 @@ final class OfferedCheck {
 
     /// The site's items the decided facts name, by the rule's own comparison. Code proves a
     /// basket's item only when they name it and no other (the planner, 2026-12-22): an ask for two
-    /// lines has no one item for its answer, and a price rules items out but never says which.
+    /// lines has no one item for its answer, and a price rules items out but never says which. With
+    /// `namesApart`, a name the site's form offers as an answer too names no item by itself.
     private var named: Set<String> {
-        Set(spec.items.filter { item in
-            decided.contains { ($0.relation == .equal || $0.relation == .oneOf) && Rule.check($0, against: .text(item.name)) == .holds }
+        let answers = namesApart ? Set(spec.questions.filter { $0.style == .choice }.flatMap { $0.choices ?? [] }.map(Rule.folded)) : []
+        return Set(spec.items.filter { item in
+            !answers.contains(Rule.folded(item.name)) && decided.contains { ($0.relation == .equal || $0.relation == .oneOf) && Rule.check($0, against: .text(item.name)) == .holds }
         }.map(\.id))
     }
 

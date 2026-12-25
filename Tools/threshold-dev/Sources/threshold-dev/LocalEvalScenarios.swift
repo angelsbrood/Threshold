@@ -102,6 +102,8 @@ extension LocalCommand.Eval {
 
         @Flag(help: "Where the last page isn't what was asked for, go back once and put it right instead of stopping (milestone 9, Orchestrator.Options.putsRight): a page a run went back for goes on only with a reader of the last page, --fixes understand. Off in every earlier configuration, and never on an outline.")
         var putsRight = false
+        @Flag(help: "Tell an item's name from an answer's (milestone 9): see run --names-apart. A pass with it is a configuration of its own.")
+        var namesApart = false
 
         @Flag(help: "Only the asks that need the calendar, each with a scripted one whose answer agrees with what its labels expect (milestone 9, B2). Read beside a pass, whose calendar is off, and never in a sealed one.")
         var calendar = false
@@ -187,11 +189,11 @@ extension LocalCommand.Eval {
             let households = try unseen.map(ScenariosEval.unseenHouseholds) ?? householdPaths.map { URL(filePath: $0) }
             let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on, account: account, keepJudged: keepJudged.map { URL(filePath: $0) }) }
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
-            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links, drawn: drawn), keepWords = keepWords, hearsAgent = hearsAgent, putsRight = putsRight
+            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links, drawn: drawn), keepWords = keepWords, hearsAgent = hearsAgent, putsRight = putsRight, namesApart = namesApart
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
                                         plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets,
-                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar, shapes: shapes, keepWords: keepWords, hearsAgent: hearsAgent, putsRight: putsRight).run()
+                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar, shapes: shapes, keepWords: keepWords, hearsAgent: hearsAgent, putsRight: putsRight, namesApart: namesApart).run()
             }
         }
 
@@ -254,6 +256,8 @@ final class ScenariosEval: EvalReport {
     let hearsAgent: Bool
     /// The runs go back once to put a last page right (`Orchestrator.Options.putsRight`).
     let putsRight: Bool
+    /// The runs tell an item's name from an answer's (`Orchestrator.Options.namesApart`).
+    let namesApart: Bool
     /// The judge's candidates the runs judge with (A3); none, a run's judge.
     let knobs: JudgeKnobs
     /// Stage 1's sample: each cell's least and about how many in all; nil for every scenario.
@@ -268,8 +272,9 @@ final class ScenariosEval: EvalReport {
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
          parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil,
          screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil, households: [URL] = [], unseen: URL? = nil,
-         calendar: Bool = false, shapes: SiteShapes = SiteShapes(), keepWords: Bool = false, hearsAgent: Bool = false, putsRight: Bool = false) {
+         calendar: Bool = false, shapes: SiteShapes = SiteShapes(), keepWords: Bool = false, hearsAgent: Bool = false, putsRight: Bool = false, namesApart: Bool = false) {
         self.hearsAgent = hearsAgent
+        self.namesApart = namesApart
         self.calendar = calendar
         self.keepWords = keepWords
         self.putsRight = putsRight
@@ -353,6 +358,7 @@ final class ScenariosEval: EvalReport {
         if screenCatalog { settings["screenCatalog"] = "on" }
         if hearsAgent { settings["hearsAgent"] = "on" }
         if putsRight { settings["putsRight"] = "on" }
+        if namesApart { settings["namesApart"] = "on" }
         if picksFromData { settings["keepsThePick"] = "the scenario's data" }
         if calendar { settings["calendar"] = "scripted, as the labels expect; only the asks that need it" }
         if let outline { settings["outline"] = "list \(outline.list.rawValue), kind chips \(outline.kindChips ? "on" : "off")" + (outline.account ? ", behind the household's account" : "") }
@@ -410,7 +416,7 @@ final class ScenariosEval: EvalReport {
         let siteBook = local == .omlx && layerModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet).complete() : nil
         let seats = RunSeats(local: setup, arrangement: arrangement ?? Arrangement(orchestration: setup.engine, execution: provider.engine), maxSteps: maxSteps,
                              executorEffort: executorEffort, executorScreens: executorScreens, plannerEffort: plannerEffort, overseeEvery: overseeEvery, claudeBudget: budget)
-        let pass = Pass(out: out, seats: seats, room: room, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook, picksFromData: picksFromData, calendar: calendar, keepWords: keepWords, hearsAgent: hearsAgent, putsRight: putsRight)
+        let pass = Pass(out: out, seats: seats, room: room, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook, picksFromData: picksFromData, calendar: calendar, keepWords: keepWords, hearsAgent: hearsAgent, putsRight: putsRight, namesApart: namesApart)
         if let first = left.first, let read = households[first.scenario.file.household] {
             let apart = try await Self.apartFromTheApp(first, family: families[first.folder]!, household: read, pass: pass)
             note(apart.isEmpty ? "set as the app sets its own runs, but for the phone's stand-ins and the scenario's labels" : "set apart from the app's own runs: \(apart.joined(separator: ", "))")
@@ -569,6 +575,8 @@ final class ScenariosEval: EvalReport {
         var hearsAgent = false
         /// A last page that isn't what was asked for is put right once, instead of a stop.
         var putsRight = false
+        /// Each run tells an item's name from an answer's.
+        var namesApart = false
     }
 
     /// A plan's run: its options, its stand-in for Face ID, and its household and the scripted answers
@@ -606,6 +614,7 @@ final class ScenariosEval: EvalReport {
         run.putsRight = pass.putsRight
         if let outline = pass.outline { run.outline = outline }
         run.hearsAgent = pass.hearsAgent
+        run.namesApart = pass.namesApart
         // Whether the ask keeps the pick for the person (milestone 9, C3): the scenario's data in the
         // place of the local layer's reading, which the run makes itself as the app's does.
         if pass.picksFromData {
