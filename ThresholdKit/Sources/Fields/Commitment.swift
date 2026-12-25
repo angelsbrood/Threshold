@@ -117,6 +117,14 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
             && [places, noted].allSatisfy { zip($0, $0.dropFirst()).allSatisfy(<) } && Set(places).isDisjoint(with: noted)
     }
 
+    /// The commitment with `lines` after its own facts: what the last page's form already has set
+    /// (milestone 9, m9-already-set.md), so the places of its own stay as they were.
+    public func adding(_ lines: [Fact]) -> Commitment {
+        var whole = self
+        whole.facts += lines
+        return whole
+    }
+
     // MARK: - Read from its facts
 
     /// How many it commits to, for the judgment's line at the signal: the counts its lines hold,

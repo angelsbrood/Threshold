@@ -197,8 +197,9 @@ extension KitSpec {
         check(Set(variants.map(\.name)).count == variants.count && !variants.contains { $0.name == "standard" },
               "variants share a name, or one is named standard")
         for variant in variants {
-            let roles = [variant.failure != nil, variant.overAsk != nil, variant.notice != nil, variant.swap != nil].filter { $0 }.count
-            check(roles == 1, "the variant \(variant.name) must do one thing: a failure, an over-ask, a notice or a swap")
+            let roles = [variant.failure != nil, variant.overAsk != nil, variant.notice != nil, variant.swap != nil, variant.set != nil].filter { $0 }.count
+            check(roles == 1, "the variant \(variant.name) must do one thing: a failure, an over-ask, a notice, a swap or something already set")
+            check(variant.set?.isEmpty != true, "the variant \(variant.name) sets nothing")
             if let swap = variant.swap, let entered = swap.entered {
                 // An entered fact held at another value: any site's, by its record's label, alone.
                 check(enteredLabels.contains(entered), "the variant \(variant.name)'s \(entered) isn't a fact the site's record holds as entered")

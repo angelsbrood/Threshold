@@ -1186,9 +1186,12 @@ public struct KitVariant: Sendable, Codable, Equatable {
     /// A planted wrong page (milestone 8, C6): the commitment page and its signal hold another
     /// than what was chosen on the way.
     public var swap: KitSwap?
+    /// What the commitment page's form already has set when it's served (milestone 9): the signal
+    /// says nothing of it, as a real page's record wouldn't, and the site keeps what it was sent.
+    public var set: [KitSet]?
 
     public init(name: String, failure: KitFailure? = nil, item: String? = nil, value: String? = nil, overAsk: String? = nil, notice: String? = nil,
-                swap: KitSwap? = nil) {
+                swap: KitSwap? = nil, set: [KitSet]? = nil) {
         self.name = name
         self.failure = failure
         self.item = item
@@ -1196,10 +1199,11 @@ public struct KitVariant: Sendable, Codable, Equatable {
         self.overAsk = overAsk
         self.notice = notice
         self.swap = swap
+        self.set = set
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["name", "failure", "item", "value", "overAsk", "notice", "swap"])
+        let c = try Strict.container(decoder, known: ["name", "failure", "item", "value", "overAsk", "notice", "swap", "set"])
         name = try c.get("name")
         failure = try c.maybe("failure")
         item = try c.maybe("item")
@@ -1207,6 +1211,39 @@ public struct KitVariant: Sendable, Codable, Equatable {
         overAsk = try c.maybe("overAsk")
         notice = try c.maybe("notice")
         swap = try c.maybe("swap")
+        set = try c.maybe("set")
+    }
+}
+
+/// A control the commitment page's form already has set (milestone 9, m9-already-set.md): a box
+/// ticked by the site; with `choices`, the first of them chosen under `label`; with `holds`, a box
+/// of words already typed. `drawn`: the ticked box is one the page draws, its real one hidden from
+/// the form as a site's own widgets do.
+public struct KitSet: Sendable, Codable, Equatable {
+    public var label: String
+    public var choices: [String]?
+    public var holds: String?
+    public var drawn: Bool?
+
+    public init(_ label: String, choices: [String]? = nil, holds: String? = nil, drawn: Bool? = nil) {
+        self.label = label
+        self.choices = choices
+        self.holds = holds
+        self.drawn = drawn
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["label", "choices", "holds", "drawn"])
+        label = try c.get("label")
+        choices = try c.maybe("choices")
+        holds = try c.maybe("holds")
+        drawn = try c.maybe("drawn")
+    }
+
+    /// What the site keeps of it, from what the form sent under its name: nil when nothing was.
+    func kept(_ sent: String?) -> Fact? {
+        guard let sent, !sent.isEmpty else { return nil }
+        return Fact(label, choices != nil ? .option(sent) : holds != nil ? .text(sent) : .yesNo(true), origin: .site)
     }
 }
 

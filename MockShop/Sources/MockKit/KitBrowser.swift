@@ -242,6 +242,9 @@ public final class KitBrowser {
                 } else if control.attributes["required"] != nil {
                     throw Failure(description: "the form on \(page.path) needs \(name) chosen")
                 }
+            case "checkbox":
+                // As the page ticked it: nothing here unticks one.
+                if control.attributes["checked"] != nil { pairs.append((name, control.attributes["value"] ?? "on")) }
             case "hidden":
                 pairs.append((name, control.attributes["value"] ?? ""))
             case "file":

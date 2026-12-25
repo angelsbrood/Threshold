@@ -47,6 +47,8 @@ private final class StandInChromium: @unchecked Sendable {
         class HTMLElement {
           constructor(name, attributes) { this.tagName = name.toUpperCase(); this.attributes = attributes; this.id = attributes.id; }
           getAttribute(name) { return this.attributes[name] ?? null; }
+          matches() { return this.hasAttribute('disabled'); }
+          querySelectorAll() { return []; }
           hasAttribute(name) { return name in this.attributes; }
           getBoundingClientRect() { return {left: 10, top: 10, right: 150, bottom: 30, width: 140, height: 20}; }
           checkVisibility() { return true; }
@@ -69,12 +71,14 @@ private final class StandInChromium: @unchecked Sendable {
         }
         class HTMLInputElement extends HTMLButtonElement {
           get type() { return this.getAttribute('type') ?? 'text'; }
+          get checked() { return this.hasAttribute('checked'); }
+          get labels() { return []; }
         }
         class HTMLSelectElement extends HTMLElement {}
         class HTMLTextAreaElement extends HTMLElement {}
 
         const forms = [], controls = [], sent = [], held = [];
-        const document = {forms, documentElement: {scrollWidth: 1280, scrollHeight: 800}, querySelectorAll: () => controls};
+        const document = {forms, documentElement: {scrollWidth: 1280, scrollHeight: 800}, querySelectorAll: () => controls, getElementById: () => null};
         const window = {scrollX: 0, scrollY: 0};
         const location = {origin: 'http://shop.threshold.test', pathname: '/order'};
         const performance = {getEntriesByType: () => [{responseStatus: 200}]};
@@ -171,6 +175,11 @@ struct DevToolsFormTests {
             let now = try await page.again(order)
             #expect(now.address == "http://shop.threshold.test" + address && now.buttons.map(\.method) == [method] && now.buttons.map(\.address) == [now.address], "\(change)")
         }
+        // And what it has set: nothing at first, then what the page puts there, on the control it is.
+        #expect(order.set.isEmpty && same.set.isEmpty)
+        let change = "controls.find(c => c.form === forms[3]).attributes = {title: 'Code', value: 'SAVE10'}"
+        _ = try await chromium.session.send("Runtime.evaluate", ["expression": .string(change), "returnByValue": true])
+        #expect(try await page.again(order).set == [AlreadySet(control: order.controls[0].id, type: "text", label: "Code", state: .holds("SAVE10"))])
     }
 
     @Test("What each button sends, as a real browser engine has it: its name and value, its own address or the form's, and an image's place", .timeLimit(.minutes(1)))
@@ -196,6 +205,47 @@ struct DevToolsFormTests {
         // The form's own address, though a box named "action" hides it.
         let own = "return (\(DevToolsFormPage.addressOfForm)).call(document.forms[0]);"
         #expect(try await view.callAsyncJavaScript(own, arguments: [:], in: nil, contentWorld: .page) as? String == "http://shop.threshold.test/book")
+    }
+
+    @Test("What a form has set, as a real browser engine has it: ticks, choices, menus and words, shown or not, a drawn box that states it's on; never what's off, disabled or hidden, nor a detail's words", .timeLimit(.minutes(1)))
+    func whatIsSet() async throws {
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600)), loading = Loading()
+        view.navigationDelegate = loading
+        await withCheckedContinuation { waiting in
+            loading.waiting = waiting
+            view.loadHTMLString("""
+                <!doctype html><form method=post action="/book"><input type=hidden name=token value=k3>
+                <label><input type=checkbox name=towels checked> Add towel hire,
+                  <b>$6 a month</b></label><label><input type=checkbox name=news> Email me</label>
+                <input id=cover type=checkbox name=cover checked style="display:none"><label for=cover>Add cover, $9</label>
+                <label><input type=checkbox checked disabled> Card fee</label>
+                <fieldset><legend>Delivery</legend><label><input type=radio name=how value=1 checked> Courier, $14</label><label><input type=radio name=how value=2> Post, $3</label></fieldset>
+                <label><input type=radio name=lone checked> Pay monthly</label>
+                <label>Plan <select name=plan><option value="">Choose…</option><option value=y selected>Yearly</option></select></label>
+                <label>Size <select name=size><option value="">Choose…</option><option value=m>M</option></select></label>
+                <label for=tip>Tip</label><input id=tip type=range name=tip min=0 max=30 value=15>
+                <input name=code aria-label="Code" value=" SAVE10 "><input name=empty placeholder=Notes>
+                <label>Work phone<input type=tel value="555 0100"></label><input name=who autocomplete="section-a name" title=Name value="Wren Tally">
+                <div role=switch aria-checked=true>Gift wrap, $4</div><div role=switch aria-checked=false>Ribbon</div>
+                <div role=radiogroup aria-label=Seat><span role=radio aria-checked=true>Window, $8</span><span role=radio aria-checked=false>Aisle</span></div>
+                <input type=checkbox name=bare checked><button name=act value=yes>Book</button></form>
+                <label><input type=checkbox checked> In no form</label>
+                """, baseURL: URL(string: "http://shop.threshold.test/review"))
+        }
+        let script = "const form = document.forms[0]; return JSON.stringify({set: (\(SetControls.ofForm)).call(form), count: (\(DevToolsFormPage.controlsOfForm)).call(form).length});"
+        let text = try #require(try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) as? String)
+        #expect(!text.contains("555 0100") && !text.contains("Wren") && !text.contains("k3"))
+        let read = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+        let controls = (0..<(read["count"]?.int ?? 0)).map { FormControl(id: "c\($0)", type: "text", autocomplete: nil) }
+        let set = try #require(read["set"]?.array).map { try SetControls.read($0, controls: controls) }
+        #expect(set == [
+            AlreadySet(control: "c1", type: "checkbox", label: "Add towel hire, $6 a month", state: .on), AlreadySet(control: "c3", type: "checkbox", label: "Add cover, $9", state: .on),
+            AlreadySet(control: "c5", type: "radio", label: "Delivery", state: .chosen("Courier, $14")), AlreadySet(control: "c7", type: "radio", label: "", state: .chosen("Pay monthly")),
+            AlreadySet(control: "c8", type: "select-one", label: "Plan", state: .chosen("Yearly")), AlreadySet(control: "c10", type: "range", label: "Tip", state: .holds("15")),
+            AlreadySet(control: "c11", type: "text", label: "Code", state: .holds("SAVE10")), AlreadySet(control: "c13", type: "tel", label: "Work phone", state: .detail),
+            AlreadySet(control: "c14", type: "text", label: "Name", state: .detail), AlreadySet(control: "c15", type: "checkbox", label: "", state: .on),
+            AlreadySet(type: "switch", label: "Gift wrap, $4", state: .on), AlreadySet(type: "radio", label: "Seat", state: .chosen("Window, $8")),
+        ])
     }
 
     final class Loading: NSObject, WKNavigationDelegate {

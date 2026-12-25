@@ -50,6 +50,10 @@ struct RunHandoff {
     let undecided: [Int]
     /// The places a note of the person's decided (`RunJudgment.noted`): marked as theirs, and signed.
     let noted: [Int]
+    /// What the last page's form already has set (`readForm`): lines of the page after the record's own.
+    let alreadySet: [Fact]
+    /// The commitment the phone is asked to approve, with what the form has set.
+    private var asking: Commitment? { commitment?.adding(alreadySet) }
     /// Whether the handoff takes a local frame: only where the screen shows the page, and only
     /// on a site whose page is filled with something. A message's is filled with nothing, so its
     /// screen doesn't change and text recognition has nothing to look for.
@@ -69,11 +73,12 @@ struct RunHandoff {
 
     init(run: RoomCheck, room: any RunRoom, seals: [any AgentSeal], checkout: CheckoutWatch, signal: ThresholdSignal?, endpoint: GroundEndpoint, claudes: [ClaudeProvider],
          authorizer: any Authorizer, options: Options, textRecognition: Task<Duration, Never>, notHeld: [DecidedFact] = [],
-         undecided: [Int] = [], noted: [Int] = []) throws {
+         undecided: [Int] = [], noted: [Int] = [], alreadySet: [Fact] = []) throws {
         self.run = run
         self.notHeld = notHeld
         self.undecided = undecided
         self.noted = noted
+        self.alreadySet = alreadySet
         self.room = room
         self.seals = seals
         self.checkout = checkout
@@ -101,6 +106,28 @@ struct RunHandoff {
 
     /// The asks the authorizer sent the phone (item 6).
     var asked: [Authorization.Asked] { witness.asked }
+
+    /// What the last page's form already has set, as lines of the page (milestone 9, m9-already-set.md):
+    /// read once the judgment has said to go on, for the rule's second look and the handoff. The
+    /// lockdown can't be put back, so it's lifted only as the handoff would: with every agent
+    /// sealed and its processes gone, and the room narrowed to the site. Where it can't be read, none:
+    /// the handoff meets the same trouble, or finds something set that nobody judged, and stops.
+    static func readForm(_ run: RoomCheck, room: any RunRoom, seals: [any AgentSeal], signal: ThresholdSignal, signalledBy: String, endpoint: GroundEndpoint,
+                         claudes: [ClaudeProvider], answerable: Set<AutofillField>) async throws -> [Fact] {
+        guard seals.allSatisfy({ $0.sealedAt != nil }), room.egressNarrowing?.endpoint == EgressPolicy.normalized(signalledBy), signal.commitment.isShowable else { return [] }
+        do {
+            guard try await providerProcesses(claudes).isEmpty else { return [] }
+            _ = try await room.liftLockdown(timeout: .seconds(10))
+            let browser = try await room.openBrowser()
+            defer { browser.close() }
+            _ = try await browser.waitUntilAllowed(timeout: .seconds(15))
+            return try await Filler.alreadySet(browser, endpoint: endpoint.origin, postsTo: signal.postsTo, commitment: signal.commitment, answerable: answerable,
+                                               fulfilment: endpoint.family.fills)
+        } catch where !(error is CancellationError) {
+            run.note("     what the last page's form already has set couldn't be read before the handoff: \(error)")
+            return []
+        }
+    }
 
     /// Hands off, and says how it ended. It throws only when cancelled, after the log's last
     /// line says so.
@@ -141,7 +168,7 @@ struct RunHandoff {
             return failBeforeFilling("the threshold signal named no commitment to show the person")
         }
 
-        let left = try await providerProcesses()
+        let left = try await Self.providerProcesses(claudes)
         var gone = HandoffLog.Entry(stage: .providerGone, time: Date())
         gone.processes = left.count
         log.append(gone)
@@ -174,7 +201,7 @@ struct RunHandoff {
         // only where the screen shows the page, and something is filled in.
         var frame: (@MainActor ([AutofillField]) async throws -> LocalFrames)?
         if takesLocalFrame { frame = { @MainActor fields in try await localFrame(fields, browser) } }
-        let filler = Filler(endpoint: endpoint.origin, postsTo: signal.postsTo, commitment: commitment, fulfilment: endpoint.family.fills, notHeld: notHeld, undecided: undecided, noted: noted, authorizer: witness, log: log,
+        let filler = Filler(endpoint: endpoint.origin, postsTo: signal.postsTo, commitment: commitment, fulfilment: endpoint.family.fills, notHeld: notHeld, undecided: undecided, noted: noted, alreadySet: alreadySet, authorizer: witness, log: log,
                             hold: { [endpoint] in endpoint.hold(session: signal.session) ?? Commitment(facts: []) },
                             localFrame: frame)
         switch try await filler.run(browser) {
@@ -204,7 +231,7 @@ struct RunHandoff {
     /// The run's own Claude Code processes still running, every step's process tree of each
     /// Claude agent, given 5 s to go: the step the signal cancelled has been stopped by then. The
     /// stand-in has none.
-    private func providerProcesses() async throws -> [pid_t] {
+    private static func providerProcesses(_ claudes: [ClaudeProvider]) async throws -> [pid_t] {
         guard !claudes.isEmpty else { return [] }
         let trees = claudes.flatMap(\.processTrees)
         let deadline = ContinuousClock.now + .seconds(5)
@@ -314,7 +341,7 @@ struct RunHandoff {
         run.note("The handoff")
         let entries = (try? HandoffLog.read(log.url)) ?? []
         for entry in entries {
-            run.note("     \(entry.stage.rawValue) at \(Self.since(entry.time, entries.first?.time))" + Self.detail(entry))
+            run.note("     \(entry.stage.rawValue) at \(Self.since(entry.time, entries.first?.time))" + detail(entry))
         }
         if options.keepLocalFrames {
             run.note("local frames written to local-frames/ (--keep-local-frames): a debug run, which doesn't count toward the definition of done")
@@ -358,8 +385,9 @@ struct RunHandoff {
         // What the person approved is what the endpoint took (2026-12-08).
         let approved = approvals.first?.commitment
         let mismatch = Self.mismatch(confirmed?.commitment, approved, what: "confirmation")
+        noteSet(entries)
         run.check(approvals.count == 1 && mismatch == nil,
-                  "the \(family.name) endpoint's confirmation is the commitment approved: \(approved?.description ?? "none")" + (mismatch.map { "; \($0)" } ?? ""))
+                  "the \(family.name) endpoint's confirmation is the commitment approved: \(said(approved) ?? "none")" + (mismatch.map { "; \($0)" } ?? ""))
         // Each approval's method is the authorizer's own: the stub's until Face ID's (item 6).
         let methods = Set(approvals.map(\.method.rawValue)).sorted().joined(separator: " and ")
         run.check(approvals.count == 1 && approvals.allSatisfy { $0.fields == family.asked && $0.endpoint == endpoint.origin },
@@ -368,7 +396,7 @@ struct RunHandoff {
         // Held right after the approval, before the fill: the commitment that was then made.
         let held = entries.first { $0.stage == .held }?.commitment
         run.check(Self.mismatch(held, approved, what: "commitment") == nil,
-                  "the \(family.name) endpoint's commitment, held after the approval and before the fill, was the one approved: \(held?.description ?? "not held")")
+                  "the \(family.name) endpoint's commitment, held after the approval and before the fill, was the one approved: \(said(held) ?? "not held")")
         if options.changeCart == .atSubmit, let shop = endpoint.shop {
             // The listener's add came after the hold and before the order, and the hold refused it.
             let hold = shop.records.first { $0.kind == .hold }
@@ -399,20 +427,37 @@ struct RunHandoff {
         run.check(held.map { end == .handoff(.commitmentChanged($0)) } ?? false,
                   "end state: \(end), as --change-cart after-approval expects")
         let approval = approvals.first
-        run.check(approvals.count == 1 && approval?.commitment != nil && approval?.commitment == commitment,
+        run.check(approvals.count == 1 && approval?.commitment != nil && approval?.commitment == asking,
                   "one approval, for the order the checkout signal named: \(approval?.commitment?.description ?? "none")")
         let hold = shop.records.first { $0.kind == .hold }
         let added = shop.records.first { record in Self.isCartAdd(record) && approval.map { record.time >= $0.approvedAt } == true }
         run.check(added?.status == 303 && hold.map { hold in added.map { $0.seq < hold.seq } ?? false } == true,
                   "the page added to the cart through the endpoint after the approval and before the hold: "
                     + (added.map { "the shop answered \($0.status.map(String.init) ?? "?")" } ?? "no add after the approval"))
-        let mismatch = Self.mismatch(held, commitment, what: "commitment")
-        run.check(hold?.hold?.session == signal?.session && hold.map { Commitment(cart: $0.hold?.lines ?? []) } == held && held != nil && mismatch != nil,
+        let mismatch = Self.mismatch(held, asking, what: "commitment")
+        run.check(hold?.hold?.session == signal?.session && hold.map { Commitment(cart: $0.hold?.lines ?? []).adding(alreadySet) } == held && held != nil && mismatch != nil,
                   "the shop held the signal's session's cart, \(held?.description ?? "nothing"), which isn't the order approved" + (mismatch.map { " (\($0))" } ?? ""))
         let stages: [HandoffLog.Entry.Stage] = [.signal, .sealed, .providerGone, .lifted, .attached, .page, .form, .authorization, .held, .end]
         run.check(entries.map(\.stage) == stages && entries.last?.outcome == "refused" && entries.last?.release == "cleared",
                   "handoff.jsonl stops at the hold with nothing filled, and the release was cleared: \(entries.map(\.stage.rawValue).joined(separator: ", "))")
         run.check(!submitted, "nothing was submitted, and the shop took no order")
+    }
+
+    /// What the form had set beside what was filled: how many lines the person was shown for it, and the
+    /// hidden inputs, which have no words to show anybody and are only counted.
+    private func noteSet(_ entries: [HandoffLog.Entry]) {
+        let hidden = entries.first { $0.stage == .form }?.controls?.filter { $0.type == "hidden" }.count ?? 0
+        guard !alreadySet.isEmpty || hidden > 0 else { return }
+        run.note("     the form already had set, beside what was filled: \(alreadySet.count) line\(alreadySet.count == 1 ? "" : "s"), each on the phone's sheet and signed; "
+            + "and \(hidden) hidden input\(hidden == 1 ? "" : "s"), not read")
+    }
+
+    /// `commitment` in a report's words, those a box of the form held by their length alone: they may
+    /// be the person's own.
+    private func said(_ commitment: Commitment?) -> String? {
+        commitment?.facts.map { fact in
+            alreadySet.contains(fact) && fact.value.type == .text ? "\(fact.label): \(fact.value.words?.count ?? 0) characters" : fact.description
+        }.joined(separator: ", ")
     }
 
     /// Whether the endpoint was sent its act (a POST to the commitment's form's action) or
@@ -442,7 +487,7 @@ struct RunHandoff {
         return "+\(Int((time.timeIntervalSince(start) * 1000).rounded())) ms"
     }
 
-    private static func detail(_ entry: HandoffLog.Entry) -> String {
+    private func detail(_ entry: HandoffLog.Entry) -> String {
         var parts: [String] = []
         if let processes = entry.processes { parts.append("\(processes) provider process\(processes == 1 ? "" : "es") left") }
         if let refused = entry.refused { parts.append("\(refused) attempt\(refused == 1 ? "" : "s") refused") }
@@ -452,7 +497,7 @@ struct RunHandoff {
         if let outcome = entry.outcome { parts.append(outcome) }
         if let reason = entry.reason { parts.append(reason) }
         if let release = entry.release { parts.append("release \(release)") }
-        if entry.stage == .held, let held = entry.commitment { parts.append(held.isShowable ? held.description : "it holds nothing") }
+        if entry.stage == .held, let held = entry.commitment { parts.append(held.isShowable ? said(held) ?? "" : "it holds nothing") }
         return parts.isEmpty ? "" : ": " + parts.joined(separator: ", ")
     }
 }

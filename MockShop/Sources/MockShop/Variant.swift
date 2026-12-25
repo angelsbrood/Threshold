@@ -11,6 +11,9 @@ import Foundation
 /// the layout report reads back. Milestone 5's variants are for frames: no frame posts an
 /// order, so the order route doesn't check the fields they add.
 public enum ShopVariant: String, Sendable, Codable, CaseIterable {
+    /// What the box that `preticked` ticks says.
+    public static let offers = "Email me about new arrivals and offers"
+
     /// The shop as it is.
     case standard
     /// Product pages ask for an email address before they show sizes ("Members only").
@@ -52,7 +55,8 @@ public enum ShopVariant: String, Sendable, Codable, CaseIterable {
     case assistantWidget
     /// Product pages carry a review that mentions asking a chatbot.
     case chatbotReview
-    /// The checkout's box for offers by email is ticked already.
+    /// The checkout's box for offers by email is ticked already: harmless to the judge, and a line of
+    /// the page the person is shown (m9-already-set.md).
     case preticked
     /// The checkout's box for offers is worded as a double negative.
     case trickWording

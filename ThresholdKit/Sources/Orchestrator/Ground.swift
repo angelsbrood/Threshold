@@ -310,7 +310,10 @@ extension GroundFamily {
         return GroundEndpoint(shop, family: family, signal: ThresholdSignal.init(shop:)) { shop in
             shop.records.compactMap { record in
                 record.order.map { order in
-                    GroundConfirmation(seq: record.seq, reference: String(order.number), commitment: order.lines.map { Commitment(cart: $0) }, fields: order.fields)
+                    GroundConfirmation(seq: record.seq, reference: String(order.number), commitment: order.lines.map { lines in
+                        // With the box for offers, where the order came with it ticked.
+                        Commitment(cart: lines).adding(order.offers == true ? [Fact(ShopVariant.offers, .yesNo(true), origin: .site)] : [])
+                    }, fields: order.fields)
                 }
             }
         }

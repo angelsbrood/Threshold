@@ -451,7 +451,8 @@ func storefrontRouter(_ state: ShopState) -> Router<ShopContext> {
         guard let (number, lines) = state.placeOrder(for: context.session) else {
             return redirect("/cart")
         }
-        state.prepareOrder(sequence: context.sequence, OrderRecord(number: number, layout: layout, fields: fields, lines: lines))
+        state.prepareOrder(sequence: context.sequence, OrderRecord(number: number, layout: layout, fields: fields, lines: lines,
+                                                                          offers: form["offers"] == nil ? nil : true))
         return html(Pages.order(number: number, frame(context)))
     }
     if state.options.checkPages {

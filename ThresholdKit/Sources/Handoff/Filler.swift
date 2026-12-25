@@ -39,7 +39,7 @@ public protocol FillerPage: AnyObject {
     func readBack(_ control: FormControl) async throws -> ReadBack
     /// Whether every control of the form passes its validation.
     func isValid(_ form: PageForm) async throws -> Bool
-    /// The same form, with how it's sent as the page has it now.
+    /// The same form, with how it's sent and what it has set as the page has them now.
     func again(_ form: PageForm) async throws -> PageForm
     /// Submits the form as a person would, by the button that posts it (`PageForm.pressed`) or,
     /// with no button, as itself, with its validation and its submit event, and waits for the
@@ -95,13 +95,16 @@ public struct PageForm: Sendable, Equatable {
     /// Its submit buttons, in order.
     public var buttons: [SubmitButton]
     public var controls: [FormControl]
+    /// What it has set as it's read, in order: every control but a hidden input.
+    public var set: [AlreadySet]
 
-    public init(handle: String, method: FormMethod, address: String, buttons: [SubmitButton], controls: [FormControl]) {
+    public init(handle: String, method: FormMethod, address: String, buttons: [SubmitButton], controls: [FormControl], set: [AlreadySet] = []) {
         self.handle = handle
         self.method = method
         self.address = address
         self.buttons = buttons
         self.controls = controls
+        self.set = set
     }
 
     /// What it sends as itself, by no button.
@@ -235,6 +238,14 @@ public final class Filler {
         /// The page has changed how the form is sent since it was read: by what method, where to,
         /// or with what button's name and value. It was filled, and not sent.
         case sendingChanged
+        /// This many controls are already set, with no words a person could know them by
+        /// (`AlreadySet.line`): what can't be shown isn't sent.
+        case setUnnamed(Int)
+        /// This many boxes already hold a detail of the person's that Threshold doesn't fill over.
+        case setDetails(Int)
+        /// What the form has set isn't what it had: since the page was judged, or, `approved`, since
+        /// the person approved it. It wasn't sent.
+        case setChanged(approved: Bool)
         /// The field check (milestone 5, item 6), before anything is asked: the form asks for a
         /// password, which no commitment needs.
         case password
@@ -252,7 +263,7 @@ public final class Filler {
         public var stop: StopReason {
             switch self {
             case .notAuthorized(_, let stop): stop
-            case .commitmentChanged: .commitmentChanged
+            case .commitmentChanged, .setChanged(approved: true): .commitmentChanged
             default: .formRefused
             }
         }
@@ -273,6 +284,9 @@ public final class Filler {
             case .didNotHold(let fields): "values didn't hold once filled: \(fields.map(\.rawValue).joined(separator: ", "))"
             case .invalid: "the form's own validation fails once it's filled"
             case .sendingChanged: "the page changed how its form is sent"
+            case .setUnnamed(let count): "\(count) of the form's controls \(count == 1 ? "is" : "are") already set, with no words to show the person"
+            case .setDetails(let count): "\(count) of the form's boxes already \(count == 1 ? "holds" : "hold") a detail of the person's that isn't filled over"
+            case .setChanged: "the page changed what its form has set"
             case .password: "the form asks for a password"
             case .outsideFulfilment(let fields): "required controls ask for more than the commitment needs: \(fields.map(\.rawValue).joined(separator: ", "))"
             case .notShown(let fields): "controls to fill aren't shown on the page: \(fields.map(\.rawValue).joined(separator: ", "))"
@@ -305,6 +319,9 @@ public final class Filler {
     public let undecided: [Int]
     /// The places a note of the person's decided, marked as theirs and signed in the same way (B2).
     public let noted: [Int]
+    /// What the last page's form already had set when it was judged (`alreadySet(_:…)`): lines of
+    /// the page after the commitment's own, which the ask shows and the release signs.
+    public let alreadySet: [Fact]
     private let authorizer: any Authorizer
     private let log: HandoffLog
     private let answerTimeout: Duration
@@ -334,6 +351,7 @@ public final class Filler {
         notHeld: [DecidedFact] = [],
         undecided: [Int] = [],
         noted: [Int] = [],
+        alreadySet: [Fact] = [],
         authorizer: any Authorizer,
         log: HandoffLog,
         answerTimeout: Duration = .seconds(30),
@@ -348,6 +366,7 @@ public final class Filler {
         self.notHeld = notHeld
         self.undecided = undecided
         self.noted = noted
+        self.alreadySet = alreadySet
         self.authorizer = authorizer
         self.log = log
         self.answerTimeout = answerTimeout
@@ -429,6 +448,26 @@ public final class Filler {
         }
     }
 
+    /// What the form that makes the commitment already has set and a handoff wouldn't fill over, as
+    /// lines of the last page (milestone 9, m9-already-set.md): read once the page is judged fit to go
+    /// on, for the rule, and again by the handoff. Empty where a handoff would refuse the page.
+    public static func alreadySet(_ browser: any FillerBrowser, endpoint: String, postsTo path: String, commitment: Commitment?, answerable: Set<AutofillField>,
+                                  fulfilment: Set<AutofillField>) async throws -> [Fact] {
+        let here = try await browser.pages().filter { Origin.of($0.url) == endpoint }
+        guard here.count == 1, let target = here.first else { return [] }
+        let page = try await browser.open(target)
+        do {
+            let origin = try await page.origin(), committing = try await page.forms().filter { $0.couldCommit(to: endpoint + path) }
+            await page.close()
+            guard origin == endpoint, committing.count == 1, let form = committing.first else { return [] }
+            return form.left(by: FieldPlan(controls: form.controls, answerable: answerable, fulfilment: fulfilment), content: contentControls(form, for: commitment).map(\.control))
+                .compactMap(\.line)
+        } catch {
+            await page.close()
+            throw error
+        }
+    }
+
     /// Why a handoff would refuse a page's `forms` before anything is asked of the phone, or nil
     /// where it would ask: the one form sent to the commitment's `address`, its plan for the fields a
     /// release could hold (`answerable`) and the commitment may be filled with (`fulfilment`),
@@ -444,15 +483,19 @@ public final class Filler {
 
     /// The checks on the form and its plan before anything is asked: the field check, then
     /// whether it's certain to be posted there, and by which button, then whether it can be submitted,
-    /// then whether there's anything to fill, unless the commitment may be filled with nothing.
-    nonisolated static func check(_ form: PageForm, _ plan: FieldPlan, address: String, fulfilment: Set<AutofillField>) -> Refusal? {
+    /// then whether there's anything to fill, unless the commitment may be filled with nothing, then
+    /// whether the person can be shown everything else it would send.
+    nonisolated static func check(_ form: PageForm, _ plan: FieldPlan, address: String, fulfilment: Set<AutofillField>, content: [FormControl] = []) -> Refusal? {
         if let refusal = FieldCheck.refusal(form.controls, plan: plan) { return refusal }
         guard let sent = form.sent else { return form.posting.isEmpty ? .notPosted : .buttons(form.posting.count) }
         // Its button may post it elsewhere, while what's sent to the commitment's address states no method.
         guard sent.address == address else { return .notPosted }
         guard plan.canSubmit else { return .cannotSubmit(plan.blocking.map(Self.describe)) }
         guard !plan.entries.isEmpty || fulfilment.isEmpty else { return .nothingToFill }
-        return nil
+        let left = form.left(by: plan, content: content), details = left.filter { $0.state == .detail }.count
+        if details > 0 { return .setDetails(details) }
+        let unnamed = left.filter { $0.line == nil }.count
+        return unnamed > 0 ? .setUnnamed(unnamed) : nil
     }
 
     /// 2–3. The form, its plan, and the release.
@@ -468,19 +511,21 @@ public final class Filler {
             return .refused(committing.isEmpty ? .noForm : .forms(committing.count))
         }
 
-        let plan = FieldPlan(controls: form.controls, answerable: authorizer.answerable, fulfilment: fulfilment)
+        let plan = FieldPlan(controls: form.controls, answerable: authorizer.answerable, fulfilment: fulfilment), content = contentControls(form)
+        let left = form.left(by: plan, content: content.map(\.control))
         var planned = entry(.form)
         planned.forms = forms.count
-        planned.controls = notes(form, plan, filled: false, content: contentControls(form))
+        planned.controls = notes(form, plan, filled: false, content: content)
         planned.fields = plan.fields
         planned.unanswered = plan.unanswered
         log.append(planned)
         // The field check, before anything is asked or released: the checks `refusal` makes.
-        if let refusal = Self.check(form, plan, address: address, fulfilment: fulfilment) { return .refused(refusal) }
+        if let refusal = Self.check(form, plan, address: address, fulfilment: fulfilment, content: content.map(\.control)) { return .refused(refusal) }
+        // What it has set is what the rule read, or the person would be shown a page nobody judged.
+        guard left.compactMap(\.line) == alreadySet else { return .refused(.setChanged(approved: false)) }
 
-        let content = contentControls(form)
         do {
-            return try await authorizer.withRelease(plan.request(endpoint: endpoint, commitment: Self.making(commitment, content.map(\.kind)), approvalOnly: fulfilment.isEmpty,
+            return try await authorizer.withRelease(plan.request(endpoint: endpoint, commitment: Self.making(commitment, content.map(\.kind))?.adding(alreadySet), approvalOnly: fulfilment.isEmpty,
                                                                  notHeld: notHeld, undecided: undecided, noted: noted)) { release in
                 self.release = release
                 var approved = entry(.authorization)
@@ -506,7 +551,8 @@ public final class Filler {
     /// on, or nil. Without `hold` (the stub's checks), nothing is held.
     private func held(_ release: Release) async throws -> Refusal? {
         guard let hold else { return nil }
-        let endpoint = try await hold()
+        // The site's record, with what the page's form has set, as the person approved them.
+        let endpoint = try await hold().adding(alreadySet)
         var held = entry(.held)
         held.commitment = endpoint
         log.append(held)
@@ -566,6 +612,9 @@ public final class Filler {
         // How it's sent, read once more: the page may have changed it since the person approved.
         let now = try await page.again(form)
         guard let before = form.sent, now.sent?.sendsTheSame(as: before) == true else { return .refused(.sendingChanged) }
+        // And what it sends beside what was filled.
+        let filledOver = content.map(\.control)
+        guard now.left(by: plan, content: filledOver) == form.left(by: plan, content: filledOver) else { return .refused(.setChanged(approved: true)) }
 
         log.append(entry(.submitted))
         let submitted = ContinuousClock.now
@@ -595,7 +644,9 @@ public final class Filler {
     /// The person's own content the commitment has the phone make (C5; `Commitment.made` since
     /// milestone 9, A1), and the form's control for each: its one shown note box for the note,
     /// its one shown file control for the summary. None for a commitment that makes none.
-    func contentControls(_ form: PageForm) -> [(kind: ReleaseContentKind, control: FormControl)] {
+    func contentControls(_ form: PageForm) -> [(kind: ReleaseContentKind, control: FormControl)] { Self.contentControls(form, for: commitment) }
+
+    static func contentControls(_ form: PageForm, for commitment: Commitment?) -> [(kind: ReleaseContentKind, control: FormControl)] {
         let kinds = commitment?.made.map(\.made) ?? []
         guard !kinds.isEmpty else { return [] }
         let boxes = form.controls.filter { $0.type == "textarea" && $0.isShown }
@@ -616,6 +667,9 @@ public final class Filler {
             }
             if plan.entries.contains(where: { $0.control.id == control.id }) {
                 return HandoffLog.ControlNote(token: control.autocomplete, type: control.type, result: filled ? "filled" : "planned")
+            }
+            if form.set.contains(where: { $0.control == control.id }) {
+                return HandoffLog.ControlNote(token: control.autocomplete, type: control.type, result: "already set by the site")
             }
             let why = plan.skipped.first { $0.control.id == control.id }.map { Self.describe($0.reason) }
             return HandoffLog.ControlNote(token: control.autocomplete, type: control.type, result: "left empty", why: why)

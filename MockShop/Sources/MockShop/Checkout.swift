@@ -160,4 +160,6 @@ public struct OrderRecord: Sendable, Codable, Equatable {
     /// The cart the order was placed for: what the shop will fulfil. Nil in logs written
     /// before 2026-12-08.
     public var lines: [CartLine]? = nil
+    /// Whether the box for offers by email came ticked with the order; nil when it didn't.
+    public var offers: Bool? = nil
 }

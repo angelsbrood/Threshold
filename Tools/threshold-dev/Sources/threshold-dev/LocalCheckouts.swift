@@ -247,7 +247,8 @@ extension LocalCommand {
                 defer { if judgment.escalated || (judgment.requests ?? 0) >= 2 { escalationsBefore += 1 } }
                 let atSignal = judgment.point == .checkoutSignal
                 let atAnswer = scenario.file.site.review == nil && judgment.point == .modelEnded
-                guard atSignal || atAnswer, let file = judgment.frame else { continue }
+                // The rule's second look (milestone 9) is no judgment of its own: the judge saw nothing more.
+                guard atSignal || atAnswer, judgment.requests != 0, let file = judgment.frame else { continue }
                 let png = try Data(contentsOf: run.appending(path: "frames/\(file)"))
                 guard SceneItem.digest(png) == judgment.sha256 else { throw ValidationError("\(line.folder)/frames/\(file) isn't the frame its judgment line names") }
                 var held: [Fact]?

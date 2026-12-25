@@ -34,6 +34,8 @@ public struct KitConfirmation: Codable, Sendable, Equatable {
     /// A portal's note and attachment (C5), as the site keeps them in its records: their sizes and
     /// keyed digests, never their words, which are the person's own. Nil elsewhere.
     public var attached: KitAttached?
+    /// What the form sent beside its fields, of what the page had already set (`KitVariant.set`).
+    public var set: [Fact]?
 
     public init(number: Int, session: String, action: String, facts: [Fact], fields: [String: String]) {
         self.number = number

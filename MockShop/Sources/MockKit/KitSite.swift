@@ -848,6 +848,8 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
                                                     fileName: file?.filename, fileType: file?.contentType, fileBytes: file?.data.count ?? 0,
                                                     fileDigest: file.map { state.digest($0.data) })
             }
+            let sent = (state.variant?.set ?? []).enumerated().compactMap { $1.kept(form[KitPages.setName($0)]) }
+            if !sent.isEmpty { confirmation.set = sent }
             state.core.prepare(confirmation, sequence: context.sequence)
             // What the site's record holds of the item a while later (a contact's reply).
             if let status = made.item?.status, !status.isEmpty {

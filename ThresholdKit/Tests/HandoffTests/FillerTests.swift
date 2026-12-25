@@ -1019,3 +1019,103 @@ struct FillerTests {
         }
     }
 }
+
+// MARK: - What the form already has set (milestone 9, m9-already-set.md)
+
+@Suite("What a site's form already has set")
+@MainActor
+struct AlreadySetTests {
+    nonisolated static let towels = AlreadySet(type: "checkbox", label: "Add towel hire, $6 a month", state: .on)
+    nonisolated static let line = Fact("Add towel hire, $6 a month", .yesNo(true), origin: .site)
+
+    @Test("Each thing set is a line of the page in the site's own words; one with no words, or a detail of the person's, is none")
+    func lines() {
+        func line(_ type: String, _ label: String, _ state: AlreadySet.State) -> Fact? { AlreadySet(type: type, label: label, state: state).line }
+        #expect(Self.towels.line == Self.line)
+        #expect(line("radio", "Delivery", .chosen("Courier, $14")) == Fact("Delivery", .option("Courier, $14"), origin: .site))
+        // A choice under no heading says it alone.
+        #expect(line("radio", " ", .chosen("Courier, $14")) == Fact("Courier, $14", .yesNo(true), origin: .site))
+        #expect(line("select-one", "Plan", .chosen("Yearly")) == Fact("Plan", .option("Yearly"), origin: .site))
+        #expect(line("range", "Tip", .holds("15")) == Fact("Tip", .number(15), origin: .site))
+        #expect(line("date", "Starts", .holds("2026-12-30"))?.value == CalendarDay("2026-12-30").map(Fact.Value.date))
+        #expect(line("text", "Code", .holds("SAVE10")) == Fact("Code", .text("SAVE10"), origin: .site))
+        for nameless in [line("checkbox", "", .on), line("checkbox", "\u{202E} ", .on), line("radio", "", .chosen("")), line("select-one", "Plan", .chosen(" ")), line("text", " ", .holds("SAVE10")),
+                         line("email", "Email", .detail)] {
+            #expect(nameless == nil)
+        }
+    }
+
+    /// The shop's checkout with `set` on it, and how a handoff that was told of `told` ends on it.
+    private static func run(_ set: [AlreadySet], told: [Fact], since: [AlreadySet]? = nil, held: Commitment = .shirt) async throws
+        -> (outcome: Filler.Outcome, asked: [AuthorizationRequest], page: FakePage, log: HandoffLog) {
+        var form = FillerTests.checkout()
+        form.set = set
+        let page = FakePage(forms: [form])
+        if let since {
+            form.set = since
+            page.since = form
+        }
+        let browser = FakeBrowser(), recording = Recording()
+        browser.add(FillerTests.endpoint + "/checkout", page)
+        let log = try HandoffLog(url: FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl"))
+        let filler = Filler(endpoint: FillerTests.endpoint, postsTo: "/order", commitment: .shirt, fulfilment: FieldCheck.fulfilment, alreadySet: told, authorizer: recording, log: log,
+                            now: { FillerTests.clock }, hold: { held })
+        return (try await filler.run(browser), recording.requests, page, log)
+    }
+
+    @Test("The person is asked for the commitment with what the form has set, after the record's own facts, and the site's hold is held to the record")
+    func isAsked() async throws {
+        let (outcome, asked, page, log) = try await Self.run([Self.towels], told: [Self.line])
+        #expect(outcome == .submitted(page.answer) && asked.map(\.commitment) == [Commitment.shirt.adding([Self.line])])
+        #expect(log.entries.first { $0.stage == .held }?.commitment == Commitment.shirt.adding([Self.line]))
+        // The control: a form with nothing set asks for the record alone.
+        #expect(try await Self.run([], told: []).asked.map(\.commitment) == [.shirt])
+        // A record that changed still stops, whatever is set beside it.
+        let other = try await Self.run([Self.towels], told: [Self.line], held: Commitment(facts: []))
+        #expect(other.outcome == .refused(.commitmentChanged(Commitment(facts: [Self.line]))) && other.page.filled.isEmpty)
+    }
+
+    @Test("What Threshold fills over is no line: a prefilled name it types again, a country it chooses")
+    func filledOver() async throws {
+        let set = [AlreadySet(control: "c-name", type: "text", label: "Name", state: .detail), AlreadySet(control: "c-country", type: "select-one", label: "Country", state: .chosen("Canada"))]
+        let (outcome, asked, page, _) = try await Self.run(set, told: [])
+        #expect(outcome == .submitted(page.answer) && asked.map(\.commitment) == [.shirt])
+    }
+
+    @Test("Nothing is asked where the form has something set that wasn't there to judge, that has no words, or that holds a detail of the person's")
+    func stopsBeforeAsking() async throws {
+        let nameless = AlreadySet(type: "checkbox", label: "", state: .on), code = AlreadySet(control: "c-promo", type: "text", label: "Work phone", state: .detail)
+        for (set, told, refusal) in [([Self.towels], [], Filler.Refusal.setChanged(approved: false)), ([], [Self.line], .setChanged(approved: false)),
+                                     ([Self.towels, nameless], [Self.line], .setUnnamed(1)), ([Self.towels, code], [Self.line], .setDetails(1))] {
+            let (outcome, asked, page, log) = try await Self.run(set, told: told)
+            #expect(outcome == .refused(refusal) && asked.isEmpty && page.filled.isEmpty && page.submitted.isEmpty)
+            #expect(refusal.stop == .formRefused && log.entries.last?.release == "never released")
+        }
+    }
+
+    @Test("Read again right before the button: a box ticked, changed or gone since the person approved, and nothing is sent")
+    func readAgain() async throws {
+        let gift = AlreadySet(type: "checkbox", label: "Gift wrap, $4", state: .on), dearer = AlreadySet(type: "checkbox", label: "Add towel hire, $9 a month", state: .on)
+        for since in [[Self.towels, gift], [dearer], []] {
+            let (outcome, asked, page, log) = try await Self.run([Self.towels], told: [Self.line], since: since)
+            #expect(outcome == .refused(.setChanged(approved: true)) && asked.count == 1 && page.submitted.isEmpty)
+            #expect(Filler.Refusal.setChanged(approved: true).stop == .commitmentChanged && !log.entries.contains { $0.stage == .submitted })
+        }
+        // The control: the same again.
+        #expect(try await Self.run([Self.towels], told: [Self.line], since: [Self.towels]).page.submitted == ["form-1"])
+    }
+
+    @Test("What the page is read for beforehand is what the handoff finds: the form's lines, less what would be filled over")
+    func readBeforehand() async throws {
+        var form = FillerTests.checkout()
+        form.set = [AlreadySet(control: "c-name", type: "text", label: "Name", state: .detail), Self.towels, AlreadySet(type: "checkbox", label: "", state: .on)]
+        let page = FakePage(forms: [FillerTests.search, form]), browser = FakeBrowser()
+        browser.add(FillerTests.endpoint + "/checkout", page)
+        func read(_ path: String = "/order") async throws -> [Fact] {
+            try await Filler.alreadySet(browser, endpoint: FillerTests.endpoint, postsTo: path, commitment: .shirt, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
+        }
+        #expect(try await read() == [Self.line] && page.closed && page.filled.isEmpty)
+        // A page a handoff would refuse has none.
+        #expect(try await read("/elsewhere").isEmpty)
+    }
+}

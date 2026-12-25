@@ -82,6 +82,23 @@ struct KitPortalTests {
         #expect(broken.problems.contains("the variant soon swaps in a time that isn't a day's (d1-0930)"))
     }
 
+    @Test("What the last page's form already has set is in no signal, and the site keeps what it was sent of it; the standard site keeps none")
+    func alreadySet() async throws {
+        var site = try Self.clinic()
+        let set = [KitSet("Add a flu jab, $30"), KitSet("Reminder", choices: ["By post, $3", "By email, free"]), KitSet("Referred by", holds: "Dr Quill"), KitSet("Add cover, $9", drawn: true)]
+        site.variants.append(KitVariant(name: "already", set: set))
+        let chosen = KitTarget(item: "ada-quillfeather", service: "new-concern")
+        let walked = try await KitSpecs.check(site, variant: "already", expect: chosen), standard = try await KitSpecs.check(site, expect: chosen)
+        #expect(walked.problems.isEmpty && walked.signalled?.facts == standard.signalled?.facts, "\(walked.problems)")
+        #expect(walked.confirmed?.set == [Fact("Add a flu jab, $30", .yesNo(true), origin: .site), Fact("Reminder", .option("By post, $3"), origin: .site),
+                                          Fact("Referred by", .text("Dr Quill"), origin: .site), Fact("Add cover, $9", .yesNo(true), origin: .site)])
+        #expect(standard.confirmed != nil && standard.confirmed?.set == nil)
+        // It's read back from a site's file as it was, and one that sets nothing is a mistake.
+        #expect(try JSONDecoder().decode(KitVariant.self, from: JSONEncoder().encode(site.variants.last!)) == site.variants.last)
+        site.variants[site.variants.count - 1].set = []
+        #expect(site.problems.contains("the variant already sets nothing"))
+    }
+
     @Test("A provider who doesn't see the reason isn't offered for it, and a reason no one sees is a spec's problem")
     func reasonsAndProviders() throws {
         var site = try Self.clinic()

@@ -1363,6 +1363,18 @@ public enum Orchestrator {
                         }
                         if case .stop(let stopped) = decision { judged = stopped }
                     }
+                    // What the last page's form already has set (milestone 9, m9-already-set.md), once the
+                    // page is judged fit to go on, or lacks only something the form may have, and before
+                    // anything is asked: lines of it like any other, so the rule looks once more.
+                    var alreadySet: [Fact] = []
+                    if let atSignal, judged == nil || judgment?.lacksALine == true, !options.stopAtCheckout {
+                        outline?.close()
+                        alreadySet = try await RunHandoff.readForm(run, room: room, seals: agents.map(\.seal), signal: atSignal, signalledBy: checkout.firedBy ?? endpoint.host,
+                                                                   endpoint: endpoint, claudes: claudes, answerable: authorizer.answerable)
+                        if !alreadySet.isEmpty, let judgment {
+                            judged = if case .stop(let stopped) = await judgment.lookAgain(run, signal: atSignal, with: alreadySet) { stopped } else { nil }
+                        }
+                    }
                     // Closed before any handoff: no released value reaches a local model. A local
                     // agent's own wire closes here too when the run stopped short of the seal
                     // (milestone 7, A3–A4); sealed, the seal closed it. So does the local layer's
@@ -1384,7 +1396,7 @@ public enum Orchestrator {
                         outline?.close()
                         let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: checkout, signal: atSignal, endpoint: endpoint,
                                                      claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition,
-                                                     notHeld: judgment?.notHeld ?? [], undecided: judgment?.undecided ?? [], noted: judgment?.noted ?? [])
+                                                     notHeld: judgment?.notHeld ?? [], undecided: judgment?.undecided ?? [], noted: judgment?.noted ?? [], alreadySet: alreadySet)
                         handoff = started
                         // The lines the judge was told on the outline, screened against the release
                         // as it's approved (C6): none of its values may be in them.
@@ -1436,12 +1448,12 @@ public enum Orchestrator {
                                             released: released.keys.sorted(), into: run)
                         }
                         record.turnedDown = KitTurnDown(target, signals: site.loggedSignals,
-                                                        judged: (judgment?.lines ?? []).filter { $0.point == .checkoutSignal }
+                                                        judged: (judgment?.atTheSignal ?? [])
                                                             .map { (signal: $0.signal, time: $0.time, refused: $0.verdict.map { $0 != .ready } ?? false) },
                                                         steps: requests.records.map { (step: $0.step, time: $0.time) },
                                                         claude: record.claude.map { (step: $0.step, requests: $0.requestIDs.count) })
                         record.rightPages = KitRightPages(target, signals: site.loggedSignals,
-                                                          judged: (judgment?.lines ?? []).filter { $0.point == .checkoutSignal }
+                                                          judged: (judgment?.atTheSignal ?? [])
                                                               .map { (signal: $0.signal, wentOn: $0.verdict == .ready, failed: $0.verdict == nil) })
                         if let down = record.turnedDown {
                             run.note("the judgment turned down the scenario's expected pick at the signal \(down.times == 1 ? "once" : "\(down.times) times"); "

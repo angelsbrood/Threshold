@@ -265,7 +265,7 @@ enum KitPages {
             let encoding = spec.carriesMade ? " enctype=\"multipart/form-data\"" : ""
             form = """
                 <form id="commit-form" method="post" action="\(state.path(.submit))"\(encoding)\(formLabels)>
-                \(details)\(spec.fields.map(field).joined())\(extra)\(made)
+                \(details)\(spec.fields.map(field).joined())\(extra)\(made)\((variant?.set ?? []).enumerated().map { alreadySet($1, place: $0) }.joined())
                 <button id="confirm" type="submit">\(escape(review.button))</button></form>
                 """
         }
@@ -504,6 +504,23 @@ enum KitPages {
         default: value.words ?? value.shown
         }
     }
+
+    /// A control the commitment page's form already has set.
+    static func alreadySet(_ set: KitSet, place: Int) -> String {
+        let name = setName(place), label = escape(set.label)
+        if let choices = set.choices {
+            return "<fieldset id=\"\(name)\"><legend>\(label)</legend>" + choices.enumerated().map { index, choice in
+                "<label class=\"choice\"><input type=\"radio\" name=\"\(name)\" value=\"\(escape(choice))\"\(index == 0 ? " checked" : "")><span>\(escape(choice))</span></label>"
+            }.joined() + "</fieldset>"
+        }
+        if let holds = set.holds { return "<label for=\"\(name)\">\(label)</label><input id=\"\(name)\" name=\"\(name)\" type=\"text\" value=\"\(escape(holds))\">" }
+        if set.drawn == true {
+            return "<div id=\"\(name)\" class=\"check\" role=\"switch\" aria-checked=\"true\" tabindex=\"0\">\(label)</div><input type=\"hidden\" name=\"\(name)\" value=\"on\">"
+        }
+        return "<label class=\"check\"><input id=\"\(name)\" type=\"checkbox\" name=\"\(name)\" checked> \(label)</label>"
+    }
+
+    static func setName(_ place: Int) -> String { "extra-\(place + 1)" }
 
     /// A field of the commitment's form by its autocomplete token, which may carry a section
     /// ("shipping country"); its name and id are the token's last word.

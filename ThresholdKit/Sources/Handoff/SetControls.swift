@@ -1,0 +1,63 @@
+import CleanRoom
+
+/// Reads what a form has set, in the page (`AlreadySet`).
+enum SetControls {
+    /// Everything the form has set but its hidden inputs, in order: its own controls, wherever on the
+    /// page they are and whether or not they're shown, since a site often hides the real box and draws
+    /// its own; then the boxes it draws that state they're on (`aria-checked`) and hold no real one. A
+    /// disabled control isn't sent. The words are the page's: a control's label, else what the page
+    /// tells a screen reader, less those of any control inside it. A box for a detail of the person's,
+    /// by its type or its token, says only that it holds one.
+    static let ofForm = """
+        function() {
+          const words = text => (text ?? '').replace(/\\s+/g, ' ').trim();
+          const own = node => {
+            const copy = node.cloneNode(true);
+            copy.querySelectorAll('input, select, textarea, button, script, style, template').forEach(e => e.remove());
+            return words(copy.textContent);
+          };
+          const named = ids => words(words(ids).split(' ').map(id => document.getElementById(id)).filter(e => e).map(own).join(' '));
+          const said = e => named(e.getAttribute('aria-labelledby')) || words(e.getAttribute('aria-label'));
+          const label = e => words([...(e.labels ?? [])].map(own).join(' ')) || said(e) || words(e.getAttribute('title')) || words(e.getAttribute('placeholder'));
+          const heading = e => {
+            const group = e.parentElement?.closest('[role=radiogroup], [role=group], fieldset');
+            const legend = group?.querySelector(':scope > legend');
+            return group ? (legend ? own(legend) : '') || said(group) : '';
+          };
+          const isOn = (e, place, type, group, name) => group ? {place, type, state: 'chosen', label: heading(e), words: name} : {place, type, state: 'on', label: name};
+          const set = (\(DevToolsFormPage.controlsOfForm)).call(this).flatMap((e, place) => {
+            const type = e.type;
+            if (e.matches(':disabled') || ['hidden', 'submit', 'button', 'reset', 'image', 'file'].includes(type)) return [];
+            if (type === 'checkbox' || type === 'radio') return e.checked ? [isOn(e, place, type, type === 'radio', label(e))] : [];
+            if (e instanceof HTMLSelectElement) {
+              return [...e.selectedOptions].filter(o => o.value !== '' && !o.disabled).map(o => ({place, type, state: 'chosen', label: label(e), words: words(o.text)}));
+            }
+            if (words(e.value) === '') return [];
+            const token = words(e.getAttribute('autocomplete')).toLowerCase();
+            const isDetail = ['email', 'tel', 'password'].includes(type) || !['', 'on', 'off'].includes(token);
+            return [isDetail ? {place, type, state: 'detail', label: label(e)} : {place, type, state: 'holds', label: label(e), words: e.value.trim()}];
+          });
+          const drawn = [...this.querySelectorAll('[aria-checked=true]:not(input):not([aria-disabled=true])')].filter(e => !e.querySelector('input'));
+          return set.concat(drawn.map(e => {
+            const role = words(e.getAttribute('role'));
+            return isOn(e, null, role, role === 'radio' || role === 'menuitemradio', said(e) || own(e));
+          }));
+        }
+        """
+
+    /// One of them, as the page gave it, with the handle of the control among `controls` it is.
+    static func read(_ described: JSONValue, controls: [FormControl]) throws -> AlreadySet {
+        let words = described["words"]?.string ?? ""
+        let state: AlreadySet.State
+        switch described["state"]?.string {
+        case "on": state = .on
+        case "chosen": state = .chosen(words)
+        case "holds": state = .holds(words)
+        case "detail": state = .detail
+        default: throw FillerPageError(description: "a control's state couldn't be read")
+        }
+        // One the page has added since the form was read has no handle yet, and is nobody's to fill.
+        let control = described["place"]?.int.flatMap { controls.indices.contains($0) ? controls[$0].id : nil }
+        return AlreadySet(control: control, type: described["type"]?.string ?? "", label: described["label"]?.string ?? "", state: state)
+    }
+}

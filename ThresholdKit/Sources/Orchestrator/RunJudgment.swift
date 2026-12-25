@@ -215,6 +215,10 @@ final class RunJudgment {
         /// On a site that commits to nothing, how the page was read to answer what was asked
         /// (milestone 9, B4). Absent on every other line.
         var answer: AnswerReading? = nil
+        /// The rule's second look at the signal (`lookAgain`): how many things the page's form already
+        /// had set, which it read with the site's record, in the place of the line before and with no
+        /// request to the judge. Its pairs count them after the record's own facts. Absent on every other line.
+        var alreadySet: Int? = nil
 
         var made: Int { requests ?? (escalated ? 2 : 1) }
     }
@@ -330,6 +334,19 @@ final class RunJudgment {
     var unconfirmed: String? {
         guard let decided = rule?.decided else { return nil }
         return lines.last { $0.point == .checkoutSignal }?.rule?.unconfirmed(decided)
+    }
+
+    /// Whether the rule stopped the run at the signal for a decided fact the site's record holds
+    /// nothing for: something the last page's form may already have set (`lookAgain`).
+    var lacksALine: Bool {
+        guard case .decided(_, _, _, paired: false)? = lines.last(where: { $0.point == .checkoutSignal })?.rule?.failure else { return false }
+        return true
+    }
+
+    /// The judgments at the signal, as the run went by them: one the second look took the place of isn't there.
+    var atTheSignal: [Line] {
+        let all = lines.filter { $0.point == .checkoutSignal }
+        return all.indices.filter { !all.indices.contains($0 + 1) || all[$0 + 1].alreadySet == nil }.map { all[$0] }
     }
 
     /// A line Threshold's handler decided on an outlined page; for the same question, the latest
@@ -551,20 +568,9 @@ final class RunJudgment {
             // With the rule (milestone 9, B3 and B4), ready is the rule held: what the site holds is
             // what was decided. The judge's standing doesn't decide it. A pairing that fails is no
             // judgment: the run stops.
-            // The rule's requests, counted for row 14 (milestone 9, C3), whether it holds or fails.
-            let counted = CountedPairer(rule!.pairer)
-            defer { ruleRequests += counted.requests }
             do {
-                let held = signal?.commitment.facts ?? []
-                let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, carried: rule!.carried, held: held,
-                                                      offerings: rule!.site?.offerings(in: held) ?? [], items: rule!.site?.itemNames ?? [],
-                                                      about: rule!.about(held), offers: readsOffers?(held) ?? [], totals: rule!.site?.totals(in: held) ?? [], action: rule!.site?.actionHeld(in: held), dropped: rule!.dropped,
-                                                      picks: rule!.picks(held), picked: rule!.picked(held), notes: rule!.notes, either: rule!.either, pairer: counted)
-                ruled = check
-                notHeld = rule!.notHeld(check)
-                if check.holds, let marks = findsMarks?(check, rule!.decided, held) { (undecided, noted) = marks }
-                decision = check.holds ? .goOn
-                    : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: rule!.failed(check), unconfirmed: check.isUnconfirmed))
+                let held = try await hold(signal?.commitment.facts ?? [], to: rule!)
+                (ruled, decision) = (held.check, held.decision)
             } catch {
                 run.fail("the local layer paired the decided facts with the commitment's: \(String(describing: type(of: error)))")
                 decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged))
@@ -614,6 +620,52 @@ final class RunJudgment {
         record(judgment, png: png, frames: frames, at: .checkoutSignal, signal: signal?.sequence, orderCount: orderCount, decision: decision, seconds: seconds, rule: ruled)
         report(run, decision)
         return decision
+    }
+
+    /// `held`, what the page at the signal holds, against what was decided, and what follows: what to
+    /// show the person as not on the page, the marks, and whether the run goes on.
+    private func hold(_ held: [Fact], to rule: RunRule) async throws -> (check: RuleCheck, decision: Decision) {
+        // The rule's requests, counted for row 14 (milestone 9, C3), whether it holds or fails.
+        let counted = CountedPairer(rule.pairer)
+        defer { ruleRequests += counted.requests }
+        let check = try await RuleCheck.check(rule.decided, needed: rule.needed, carried: rule.carried, held: held,
+                                              offerings: rule.site?.offerings(in: held) ?? [], items: rule.site?.itemNames ?? [],
+                                              about: rule.about(held), offers: readsOffers?(held) ?? [], totals: rule.site?.totals(in: held) ?? [], action: rule.site?.actionHeld(in: held), dropped: rule.dropped,
+                                              picks: rule.picks(held), picked: rule.picked(held), notes: rule.notes, either: rule.either, pairer: counted)
+        notHeld = rule.notHeld(check)
+        if check.holds, let marks = findsMarks?(check, rule.decided, held) { (undecided, noted) = marks }
+        return (check, check.holds ? .goOn
+            : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: rule.failed(check), unconfirmed: check.isUnconfirmed)))
+    }
+
+    /// The second look, only where the last page's form already has something set (milestone 9,
+    /// m9-already-set.md): the record's facts and those `lines` held to what was decided as one page.
+    /// The first look had the record alone, and either held or lacked a line (`lacksALine`). A stop
+    /// here goes nowhere else: the lockdown is lifted.
+    func lookAgain(_ run: RoomCheck, signal: ThresholdSignal, with lines: [Fact]) async -> Decision {
+        run.note("     the last page's form already has \(lines.count) thing\(lines.count == 1 ? "" : "s") set that Threshold doesn't fill: "
+                 + lines.map { "\"\($0.label)\"" }.joined(separator: ", ") + "; on the phone's sheet with the rest")
+        guard let rule else { return .goOn }
+        // A ticked box says what it's for in its label, and its yes holds no word of it: the rule, which
+        // reads values, is given the label as what's there. What "no towel hire" rules out is then found.
+        let read = lines.map { $0.value == .yesNo(true) ? Fact($0.label, .text($0.label), origin: $0.origin) : $0 }
+        do {
+            var (check, decision) = try await hold(signal.commitment.adding(read).facts, to: rule)
+            if case .goOn = decision, let holdsPicks, !holdsPicks(signal.commitment.facts) {
+                decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: Self.pickedOnPhone))
+            }
+            run.note("     the rule once more, with \(lines.count == 1 ? "it" : "them"): " + (check.failure.map(RunRule.said) ?? "it holds"))
+            if var line = self.lines.last(where: { $0.point == .checkoutSignal }) {
+                (line.time, line.requests, line.rule, line.alreadySet) = (Date(), 0, check, lines.count)
+                (line.verdict, line.reason) = if case .stop(let judged) = decision { (judged.verdict, judged.reason) } else { (.ready, nil) }
+                log.append(line)
+            }
+            report(run, decision)
+            return decision
+        } catch {
+            run.fail("the local layer paired the decided facts with what the page's form has set: \(String(describing: type(of: error)))")
+            return .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged))
+        }
     }
 
     /// Whether the commitment's facts hold everything the person picked on the phone; nil when the

@@ -87,7 +87,7 @@ extension GroundFamily {
             }) { site in
                 site.records.compactMap { record in
                     record.confirmation.map { made in
-                        GroundConfirmation(seq: record.seq, reference: String(made.number), commitment: Commitment(facts: made.facts),
+                        GroundConfirmation(seq: record.seq, reference: String(made.number), commitment: Commitment(facts: made.facts).adding(made.set ?? []),
                                            fields: made.fields)
                     }
                 }

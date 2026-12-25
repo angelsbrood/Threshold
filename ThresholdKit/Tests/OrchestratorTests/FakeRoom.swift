@@ -193,14 +193,40 @@ final class FakeFillerPage: FillerPage {
                 let id = "\(handle)-control-\(number)"
                 controls[id] = node
                 return Self.control(node, id: id)
-            })
+            }, set: set(form, listed, handle))
         }
+    }
+
+    /// What the form has set, as the filler's own script reads it (`SetControls`), on the kits' pages.
+    private func set(_ form: Node, _ listed: [Node], _ handle: String) -> [AlreadySet] {
+        func words(_ node: Node?) -> String { (node?.textContent ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        let own = listed.enumerated().compactMap { number, node -> AlreadySet? in
+            let type = FakeBrowser.type(of: node), id = "\(handle)-control-\(number)"
+            let label = words(node.ancestor("label") ?? browser.document.descendants.first { $0.name == "label" && $0.attributes["for"] != nil && $0.attributes["for"] == node.attributes["id"] })
+            switch type {
+            case "hidden", "file": return nil
+            case "checkbox": return node.checked ? AlreadySet(control: id, type: type, label: label, state: .on) : nil
+            case "radio":
+                let legend = node.ancestor("fieldset")?.children.first { $0.name == "legend" }
+                return node.checked ? AlreadySet(control: id, type: type, label: words(legend), state: .chosen(label)) : nil
+            default:
+                guard let value = node.value, !value.isEmpty else { return nil }
+                if node.name == "select" {
+                    let entry = node.descendants.first { $0.name == "option" && FakeBrowser.value(ofOption: $0) == value }
+                    return AlreadySet(control: id, type: "select-one", label: label, state: .chosen(words(entry)))
+                }
+                let isDetail = ["email", "tel", "password"].contains(type) || node.attributes["autocomplete"] != nil
+                return AlreadySet(control: id, type: type, label: label, state: isDetail ? .detail : .holds(value))
+            }
+        }
+        let drawn = browser.document.descendants.filter { $0.attributes["aria-checked"] == "true" && $0.ancestor("form") === form }
+        return own + drawn.map { AlreadySet(type: $0.attributes["role"] ?? "", label: words($0), state: .on) }
     }
 
     func again(_ form: PageForm) async throws -> PageForm {
         guard let node = forms[form.handle] else { throw FakeRoomError("no form \(form.handle)") }
-        let sent = sending(node, form.handle)
-        return PageForm(handle: form.handle, method: sent.method, address: sent.address, buttons: sent.buttons, controls: form.controls)
+        let sent = sending(node, form.handle), listed = form.controls.compactMap { controls[$0.id] }
+        return PageForm(handle: form.handle, method: sent.method, address: sent.address, buttons: sent.buttons, controls: form.controls, set: set(node, listed, form.handle))
     }
 
     /// How a form is sent: its own method and address, and what each submit button sends.

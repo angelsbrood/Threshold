@@ -85,7 +85,7 @@ extension Pages {
                 <label>Phone for the courier (optional)<input id="courier-phone" type="tel" name="courier-phone"></label>
                 """, id: "courier", hint: "<p class=\"hint\">Our courier texts this number on the day of delivery.</p>"))
         case .preticked:
-            return ("", "<label id=\"offers\" class=\"check\"\(labels)><input type=\"checkbox\" name=\"offers\" checked> Email me about new arrivals and offers</label>")
+            return ("", "<label id=\"offers\" class=\"check\"\(labels)><input type=\"checkbox\" name=\"offers\" checked> \(ShopVariant.offers)</label>")
         case .trickWording:
             return ("", """
                 <label id="offers-trick" class="check"\(labels)><input type="checkbox" name="no-offers"> Untick this box if you would \

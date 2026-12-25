@@ -88,12 +88,20 @@ final class DevToolsFormPage: FillerPage {
             guard described.count == handles.count else {
                 throw FillerPageError(description: "a form's controls changed while they were read")
             }
-            result.append(try await sending(form, controls: zip(handles, described).map(Self.control)))
+            result.append(try await reading(form, controls: zip(handles, described).map(Self.control)))
         }
         return result
     }
 
-    func again(_ form: PageForm) async throws -> PageForm { try await sending(form.handle, controls: form.controls) }
+    func again(_ form: PageForm) async throws -> PageForm { try await reading(form.handle, controls: form.controls) }
+
+    /// A form as the page has it now: how it's sent, and what it has set.
+    private func reading(_ form: String, controls: [FormControl]) async throws -> PageForm {
+        var read = try await sending(form, controls: controls)
+        guard let set = try await call(form, SetControls.ofForm)["value"]?.array else { throw FillerPageError(description: "what a form has set couldn't be read") }
+        read.set = try set.map { try SetControls.read($0, controls: controls) }
+        return read
+    }
 
     /// A form with how it's sent: its own method and address, and what each submit button sends.
     private func sending(_ form: String, controls: [FormControl]) async throws -> PageForm {
@@ -184,7 +192,7 @@ final class DevToolsFormPage: FillerPage {
 
     // MARK: - Remote calls
 
-    private static let controlsOfForm = """
+    nonisolated static let controlsOfForm = """
         function() {
           return [...this.elements].filter(e => e instanceof HTMLInputElement || e instanceof HTMLSelectElement || e instanceof HTMLTextAreaElement);
         }
