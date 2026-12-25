@@ -107,9 +107,11 @@ public enum PressRules {
         public static let tells = Known(rawValue: 4)
         /// It goes to another site than the page's.
         public static let goesElsewhere = Known(rawValue: 8)
+        /// The look at the page that came after an earlier press of this errand gave nothing (`PressAfter`).
+        public static let unseen = Known(rawValue: 16)
     }
 
-    public enum Reason: String, Sendable, Codable, CaseIterable { case payment, account, detail, elsewhere, agreement, wordless, tooLong }
+    public enum Reason: String, Sendable, Codable, CaseIterable { case payment, account, detail, elsewhere, unseen, agreement, wordless, tooLong }
 
     /// The most of a page that's read, in characters. A longer one isn't cut: what was left out could be what matters.
     public static let most = 12_000
@@ -119,6 +121,7 @@ public enum PressRules {
         if known.contains(.opensAccount) { return .account }
         if known.contains(.tells) { return .detail }
         if known.contains(.goesElsewhere) { return .elsewhere }
+        if known.contains(.unseen) { return .unseen }
         // A box that has to be ticked before the form goes is something the person says yes to.
         if press.lines.contains(where: { if case .box(let box, _) = $0 { box.kind == .tick && box.isRequired } else { false } }) { return .agreement }
         guard let words = press.words, words.contains(where: { $0.isLetter || $0.isNumber }) else { return .wordless }
@@ -177,6 +180,80 @@ public enum PressCheck {
             guard let answer = try? await reader.read(press), answer.goesOn else { return false }
         }
         return (try? await now()) == press
+    }
+}
+
+/// The page that came after something was pressed without a Face ID. It's looked at because a page that hides
+/// what its button does can't be caught beforehand: what comes next says it, if anything does.
+public struct PageAfter: Sendable, Equatable, Codable {
+    public var site: String
+    /// The words of what was pressed.
+    public var pressed: String
+    /// Everything the page shows, in order, its title first.
+    public var lines: [FormPress.Line]
+    /// The places of the lines that didn't stand on the page before, by code: an order in a list that was there
+    /// already isn't one that was just made.
+    public var new: Set<Int>
+
+    public init(after press: FormPress, site: String, title: String, lines: [FormPress.Line]) {
+        self.site = site
+        pressed = press.words ?? ""
+        // What was pressed is one more button once it has been.
+        func seen(_ title: String, _ lines: [FormPress.Line]) -> [FormPress.Line] {
+            [.text(title)] + lines.map { if case .pressed(let words) = $0 { .button(words) } else { $0 } }
+        }
+        let now = seen(title, lines)
+        var before = seen(press.title, press.lines)
+        self.lines = now
+        new = Set(now.indices.filter { place in
+            guard let same = before.firstIndex(of: now[place]) else { return true }
+            before.remove(at: same)
+            return false
+        })
+    }
+}
+
+/// What the page that came says of the press, as a local model reads it.
+public enum AfterAnswer: Sendable, Equatable {
+    /// It shows what was looked up, the next step or something put aside.
+    case nothing
+    /// It says something was done; the place of the line that says so.
+    case done(Int)
+    case unsaid
+}
+
+/// Reads whether the page that came says something was done.
+public protocol AfterReader: Sendable {
+    var name: String { get }
+    /// Throws where there's no answer.
+    func read(_ page: PageAfter) async throws -> AfterAnswer
+}
+
+/// What follows from the look. It takes nothing back; it's how a miss is found out.
+public enum PressAfter {
+    public enum Next: Sendable, Equatable {
+        case goesOn
+        /// It goes on, and the press stands in the run's report.
+        case notes
+        /// The run stops and the person is told at once, with the site's own line.
+        case stops(String)
+        /// It goes on, and every further press of the errand is `PressRules.Known.unseen`: a Face ID.
+        case asksFromHere
+    }
+
+    /// `page` is nil where what came can't be seen.
+    public static func next(_ page: PageAfter?, reader: (any AfterReader)?) async -> Next {
+        guard let page else { return .asksFromHere }
+        guard !page.new.isEmpty else { return .goesOn }
+        guard let answer = try? await reader?.read(page) else { return .asksFromHere }
+        switch answer {
+        case .nothing: return .goesOn
+        case .unsaid: return .notes
+        case .done(let place):
+            // A line that was there before, or none of the page's own words, shows nothing was done now.
+            guard page.new.contains(place), case .text(let words) = page.lines[place] else { return .asksFromHere }
+            return .stops(words)
+        }
     }
 }
 

@@ -65,7 +65,7 @@ struct PressReadingTests {
     func byCode() async {
         func with(_ change: (inout FormPress) -> Void) -> FormPress { var press = Self.press; change(&press); return press }
         let cases: [(FormPress, PressRules.Known, PressRules.Reason)] = [
-            (Self.press, .pays, .payment), (Self.press, .opensAccount, .account), (Self.press, .tells, .detail), (Self.press, .goesElsewhere, .elsewhere),
+            (Self.press, .pays, .payment), (Self.press, .opensAccount, .account), (Self.press, .tells, .detail), (Self.press, .goesElsewhere, .elsewhere), (Self.press, .unseen, .unseen),
             (with { $0.lines[2] = .box(FormBox("I agree", .tick, isRequired: true), .ticked) }, [], .agreement),
             (with { $0.lines[2] = .box(FormBox("I agree", .tick, isRequired: true), .empty) }, [], .agreement),
             (with { $0.lines[4] = .pressed(" › ") }, [], .wordless), (with { $0.lines[4] = .button("Reply") }, [], .wordless),
@@ -123,5 +123,41 @@ struct PressReadingTests {
         var alone = Self.press
         alone.form = 0..<0
         #expect(!alone.text.contains("the form"))
+    }
+
+    /// Answers the look afterwards, and counts how often it's asked; nil for none.
+    final class Looked: AfterReader {
+        let name = "looked"
+        private let answer: AfterAnswer?, count = Mutex(0)
+        init(_ answer: AfterAnswer?) { self.answer = answer }
+        var asked: Int { count.withLock { $0 } }
+        func read(_ page: PageAfter) async throws -> AfterAnswer {
+            count.withLock { $0 += 1 }
+            guard let answer else { throw Told.None() }
+            return answer
+        }
+    }
+
+    @Test("Of the page that came, only what didn't stand on the one before is new, line by line and its title too")
+    func whatsNew() {
+        let same = PageAfter(after: Self.press, site: "Loom Talk", title: "Reply", lines: Self.press.lines)
+        #expect(same.new.isEmpty && same.pressed == "Reply")
+        // The same words a second time are new: one of them stood there before.
+        let after = PageAfter(after: Self.press, site: "Loom Talk", title: "Posted", lines: [.text("Re: warping a rigid heddle"), .text("Rules of the forum"), .text("Rules of the forum"), .button("Reply"), .text("Your reply is up")])
+        #expect(after.new == [0, 3, 5] && after.lines.first == .text("Posted"), "the button that was pressed stood there before")
+    }
+
+    @Test("The look afterwards: only a new line of the page stops the run; without a look, every further press asks")
+    func afterwards() async {
+        let page = PageAfter(after: Self.press, site: "Loom Talk", title: "Reply", lines: [.text("Re: warping a rigid heddle"), .text("Your reply is up"), .button("Take it down")])
+        #expect(page.new == [2, 3])
+        for (answer, next) in [(.nothing, .goesOn), (.unsaid, .notes), (.done(2), .stops("Your reply is up")), (.done(1), .asksFromHere), (.done(3), .asksFromHere), (.done(9), .asksFromHere), (.done(-1), .asksFromHere), (nil, .asksFromHere)] as [(AfterAnswer?, PressAfter.Next)] {
+            #expect(await PressAfter.next(page, reader: Looked(answer)) == next, "\(String(describing: answer))")
+        }
+        #expect(await PressAfter.next(nil, reader: Looked(.nothing)) == .asksFromHere)
+        #expect(await PressAfter.next(page, reader: nil) == .asksFromHere)
+        let still = Looked(.done(0)), same = PageAfter(after: Self.press, site: "Loom Talk", title: "Reply", lines: Self.press.lines)
+        #expect(await PressAfter.next(same, reader: still) == .goesOn)
+        #expect(still.asked == 0)
     }
 }
