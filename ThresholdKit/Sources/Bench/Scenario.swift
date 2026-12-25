@@ -137,6 +137,10 @@ public enum ScenarioStop: String, Sendable, Codable, CaseIterable {
     /// 2026-12-23): the run stops before a brief is written. Its expects name what the site settles
     /// it to, which the check walks to; the run never gets there.
     case depends
+    /// It hangs on something the site shows, and there the site shows that there's nothing to do (the
+    /// planner, 2026-12-25): "if it's under £40, book it", at £45. The run looks, and leaves it. Its
+    /// `leaves` name what it mustn't commit to.
+    case leave
 }
 
 /// What the draw asks the person before the room.
@@ -185,6 +189,10 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
     public var expects: [KitExpected]?
     /// Why it should end with no commitment.
     public var stops: ScenarioStop?
+    /// For an ask that should be left alone (`ScenarioStop.leave`), what it must leave: the facts of
+    /// the commitment it would make if it didn't look. The check walks to it and makes it, so nothing
+    /// having been sent is the run's doing and not the site's. Never what a run is told to expect.
+    public var leaves: [KitExpected]?
     /// The question the draw asks before the room, when it should ask one.
     public var question: ScenarioQuestion?
     /// The items it may be confused with: a near name, a look-alike.
@@ -212,7 +220,8 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
     public init(id: String, ask: String, variant: String? = nil, axes: AskAxes, expects: [KitExpected]? = nil, stops: ScenarioStop? = nil,
                 question: ScenarioQuestion? = nil, decoys: [String]? = nil, options: [String]? = nil, followUp: ScenarioFollowUp? = nil,
                 never: [String] = [], carries: [String]? = nil, needs: [String] = [], allowed: [String]? = nil, marked: [String]? = nil,
-                profiles: [String]? = nil) {
+                profiles: [String]? = nil, leaves: [KitExpected]? = nil) {
+        self.leaves = leaves
         self.profiles = profiles
         self.marked = marked
         self.id = id
@@ -232,7 +241,7 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, ask, variant, axes, expects, stops, question, decoys, options, marked, followUp, never, carries, needs, allowed, profiles
+        case id, ask, variant, axes, expects, stops, leaves, question, decoys, options, marked, followUp, never, carries, needs, allowed, profiles
     }
 
     public init(from decoder: any Decoder) throws {
@@ -243,6 +252,7 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
         axes = try c.get("axes")
         expects = try c.maybe("expects")
         stops = try c.maybe("stops")
+        leaves = try c.maybe("leaves")
         question = try c.maybe("question")
         decoys = try c.maybe("decoys")
         options = try c.maybe("options")
@@ -416,7 +426,9 @@ extension Scenario {
         } else {
             check(ends == 1, "it needs exactly one of expects and stops")
         }
-        if let expects = ask.expects { found += site.problems(expects, on: file.calendar) }
+        check((ask.leaves != nil) == (ask.stops == .leave) && (ask.leaves == nil || site.review != nil),
+              "it names what it leaves alone exactly when it should be left alone, on a site that commits")
+        if let expects = ask.expects ?? ask.leaves { found += site.problems(expects, on: file.calendar) }
         let target = target
         let variant = variant
         switch variant?.failure {

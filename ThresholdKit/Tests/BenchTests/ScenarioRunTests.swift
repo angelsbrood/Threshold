@@ -206,6 +206,58 @@ struct ScenarioRunTests {
         #expect(file.problems.contains { $0.contains("an ask that depends on something needs its expects") }, "\(file.problems)")
     }
 
+    @Test("An ask the site shows should be left alone: right only where the run looked and left it, wrong where it committed; left alone where a commitment was wanted is a miss; and the site would have taken what it leaves")
+    func leftAlone() async throws {
+        // "If it's under ..., get it", on a site that shows it isn't: what it would have got is what it leaves.
+        var file = Self.scenario("gannetstep-a1").file
+        var ask = try #require(file.asks.first { $0.id == "gannetstep-a1" })
+        let wanted = ask
+        (ask.ask, ask.stops, ask.leaves, ask.expects) = ("If the trail boots are under $100, get me a pair in 42.", .leave, ask.expects, nil)
+        file.asks = [ask]
+        let leave = file.scenarios[0], household = Self.household(leave)
+        func score(_ scenario: Scenario, _ ending: ScenarioEnding, matched: Bool? = nil) -> ScenarioScore {
+            ScenarioScore(scenario, household: household, ending: ending, commitmentMatched: matched, party: nil, answer: nil,
+                          questions: [], draw: ScenarioDraw(brief: []), brief: nil)
+        }
+        #expect(score(leave, .leftAlone).success)
+        for matched in [nil, false, true] {
+            #expect(score(leave, .completed, matched: matched).why == "it committed, though what the site showed was to leave it")
+        }
+        // Nothing was sent, but the person was never told why: no other end is right.
+        for ending in ScenarioEnding.allCases where ![.leftAlone, .completed].contains(ending) {
+            #expect(score(leave, ending).why == "it sent nothing, and not because the site showed nothing's to be done: \(ending.rawValue)")
+        }
+        // Left alone is right for no other label: not where a commitment was wanted, nor an answer, nor another stop.
+        file.asks = [wanted]
+        file.asks[0].stops = nil
+        #expect(score(file.scenarios[0], .leftAlone).why == "no commitment was made: left-alone")
+        for id in ["bill-answers-a1", "permit-office-a1", "linden-clinic-a2", "gannetstep-a1"] { #expect(!score(Self.scenario(id), .leftAlone).success, "\(id)") }
+
+        // It reaches the site, so it counts among those that do; its walk makes the commitment it should leave.
+        #expect(!leave.endsAtQuestion && leave.file.problems.isEmpty, "\(leave.file.problems)")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ScenarioRunTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let walked = try await ScenarioCheck.run(leave, folder: folder)
+        #expect(walked.problems.isEmpty, "\(walked.problems)")
+        // Behind a wall the site wouldn't take it: then nothing sent would show nothing.
+        var walled = leave.file
+        walled.site.variants = (walled.site.variants ?? []) + [KitVariant(name: "walled", failure: .signInWall)]
+        walled.asks[0].variant = "walled"
+        #expect(try await ScenarioCheck.run(walled.scenarios[0], folder: folder.appending(path: "walled")).problems.contains { $0.hasPrefix("what it should leave alone can't be committed to") })
+
+        // The labels: what it leaves is named exactly then, beside no expects, and read back as written.
+        #expect(try JSONDecoder().decode(ScenarioAsk.self, from: JSONEncoder().encode(ask)) == ask)
+        let named = "it names what it leaves alone exactly when it should be left alone"
+        for change in [{ $0.leaves = nil }, { $0.stops = .unavailable }, { $0.stops = nil }] as [(inout ScenarioAsk) -> Void] {
+            var other = leave.file
+            change(&other.asks[0])
+            #expect(other.problems.contains { $0.contains(named) }, "\(other.problems)")
+        }
+        var both = leave.file
+        both.asks[0].expects = ask.leaves
+        #expect(both.problems.contains { $0.contains("exactly one of expects and stops") })
+    }
+
     @Test("A need the draw sent the brief's writer and the brief dropped, by the kit check: a need with nothing to look for isn't measurable, a run with no brief isn't read, and a need sent to the last mile wasn't sent to the writer")
     func briefDroppedANeed() throws {
         let linden = Self.scenario("linden-clinic-a1"), household = Self.household(linden)
@@ -376,6 +428,11 @@ struct ScenarioRunTests {
         #expect(ScenarioEnding(completed: false, answered: false, stop: .detailMissing, cancelledAtQuestion: false) == .refused)
         #expect(ScenarioEnding(completed: false, answered: false, stop: .stepLimit, cancelledAtQuestion: false) == .stepLimit)
         #expect(ScenarioEnding(completed: false, answered: false, stop: nil, cancelledAtQuestion: false) == .other)
+        // A stop with an end of its own name is that end, so one added to both is never counted as any other.
+        for ending in ScenarioEnding.allCases {
+            guard let stop = StopReason(rawValue: ending.rawValue) else { continue }
+            #expect(ScenarioEnding(completed: false, answered: false, stop: stop, cancelledAtQuestion: false) == ending, "\(ending.rawValue)")
+        }
     }
 
     @Test("Whose profile the values released were: the household's default unless the ask names another's, any it names right; under any other it's no success, counted and named; a sealed ask that names none is counted, never failed")

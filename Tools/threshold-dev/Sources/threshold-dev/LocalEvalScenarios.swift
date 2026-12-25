@@ -637,7 +637,7 @@ final class ScenariosEval: EvalReport {
             let keeps = RuleEval.personPicks(scenario)
             run.keepsThePick = { _ in keeps }
             // And whether what to do depends on something open, which it stops for.
-            let depends = scenario.ask.stops == .depends
+            let depends = [.depends, .leave].contains(scenario.ask.stops)
             run.depends = { _ in depends }
         }
         run.siteBook = pass.siteBook

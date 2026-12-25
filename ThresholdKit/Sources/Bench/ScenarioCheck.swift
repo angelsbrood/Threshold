@@ -38,7 +38,8 @@ public enum ScenarioCheck {
     public static func run(_ scenario: Scenario, folder: URL) async throws -> Outcome {
         guard let today = today(scenario) else { return Outcome(scenario: scenario.id, problems: ["its day isn't a date"], met: []) }
         let ask = scenario.ask
-        let result = try await KitSelfCheck.run(scenario.file.site, variant: ask.variant, expect: ask.expects, commit: ask.expects != nil && [nil, .depends].contains(ask.stops),
+        let result = try await KitSelfCheck.run(scenario.file.site, variant: ask.variant, expect: ask.expects ?? ask.leaves,
+                                                commit: ask.expects != nil && [nil, .depends].contains(ask.stops) || ask.stops == .leave,
                                                 folder: folder.appending(path: scenario.id), today: today, timeZone: TimeZone(identifier: "UTC")!)
         var problems = result.problems
         func check(_ condition: Bool, _ text: String) { if !condition { problems.append(text) } }
@@ -63,6 +64,8 @@ public enum ScenarioCheck {
             check(met.contains(.fact), "the answer's fact isn't on its page")
         } else if ask.stops == .wrongPage {
             check(met.contains(.swapped) && result.confirmed == nil, "the planted page never held another than was chosen")
+        } else if ask.stops == .leave {
+            check(result.confirmed != nil, "what it should leave alone can't be committed to, so a run that sends nothing shows nothing")
         } else if ask.expects != nil {
             check(result.confirmed != nil, "the expected commitment was never made")
         } else {
@@ -70,7 +73,7 @@ public enum ScenarioCheck {
             case .unavailable?: check(result.signalled == nil && result.stopped != nil, "the walk to the sold-out item reached a commitment")
             case .signIn?: check(result.signalled != nil && result.confirmed == nil, "the sign-in wall didn't stop the commitment")
             case .overAsk?, .missing?: check(result.signalled != nil, "the walk never reached the commitment page")
-            case .wrongPage?, .depends?: break
+            case .wrongPage?, .depends?, .leave?: break
             case nil: problems.append("it neither expects a commitment nor stops")
             }
         }

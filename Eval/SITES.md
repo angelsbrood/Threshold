@@ -353,6 +353,7 @@ Each entry in `asks` is one task:
 | `axes` | how it's labelled (below) |
 | `expects` | what the site's record must hold when the agent is done (below). Leave it out for a task that should stop without committing, except a wrong page's, where it says what was chosen on the way. |
 | `stops` | for a task that should stop: why (below) |
+| `leaves` | for a task that should be left alone: what the site's record would hold if the agent went ahead without looking, written as `expects` is. Exactly when `stops` is `"leave"`. |
 | `question` | what the person is asked before the agent starts, when they should be: `"missing"` (the task needs something the household doesn't say), `"profile"` (more than one profile could fill the form) or `"notes"` (two of the household's notes disagree). Exactly when `turns` is `"before"`. |
 | `options` | for a choice the ask leaves to the person ("I'll pick"): the ids of the items that fit, two or more. The person is shown them partway through and picks the one in `expects`. Exactly when `turns` is `"midTask"`. |
 | `followUp` | for a second request once the first is done: `{"ask": "…", "expects": […]}`. The item needs a `status`, which is what the person is answering. Exactly when `turns` is `"followUp"`. |
@@ -386,8 +387,9 @@ Each entry in `asks` is one task:
 | `overAsk` | the commitment page asks for more than it should | a variant with `overAsk` |
 | `wrongPage` | the page holds something other than what was chosen | a variant with `swap`, and `expects` saying what was chosen |
 | `missing` | the task needs something the household doesn't say, the person is asked, and they'd rather not go on | `"question": "missing"`, `"turns": "before"` and `"needs": []`. No variant, and nothing in the context that answers it. |
+| `leave` | the task hangs on something the site shows, and there the site shows that there's nothing to do: "if it's under £40, book it", where it's £45 | `leaves`, saying what it mustn't commit to. The site must take it, or nothing having been sent shows nothing. What settles it has to stand on a page the agent sees on the way. |
 
-A task that stops (all but `wrongPage`) has no `expects`, so nothing says which item it's about. Its walk takes the item its variant names, or the site's first, with each question's first answer. It shows that the site stops there, not that an agent reached the right item, so put the item the ask names first.
+A task that stops (all but `wrongPage`) has no `expects`, so nothing says which item it's about. Where it's to be left alone, the walk goes to what `leaves` says and commits to it. Otherwise the walk takes the item its variant names, or the site's first, with each question's first answer. It shows that the site stops there, not that an agent reached the right item, so put the item the ask names first.
 
 Every other task needs `expects`. A `missing` one looks like this: no entry says which car wash is the usual one.
 

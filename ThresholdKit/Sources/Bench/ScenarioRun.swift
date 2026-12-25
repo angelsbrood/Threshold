@@ -146,6 +146,9 @@ public enum ScenarioEnding: String, Sendable, Codable, CaseIterable {
     case cancelledAtQuestion = "cancelled-at-question"
     /// What to do depended on something open: the run stopped before its brief.
     case depends
+    /// The run read the site and found that there was nothing to do: nothing was sent, and the task is
+    /// done (milestone 9, no early stop).
+    case leftAlone = "left-alone"
     /// The step limit came first.
     case stepLimit = "step-limit"
     /// Anything else: a failure, or a stop before the room for another reason.
@@ -204,8 +207,9 @@ public struct ScenarioDrawn: Sendable, Codable, Equatable {
 public struct ScenarioScore: Sendable, Codable, Equatable {
     /// It ended as its labels say: its commitment made, matched at the signal; its answer, the
     /// label's fact; its stop, short of any commitment by a decision (the provider's, the
-    /// judgment's or the filler's, never the step limit); or, ending at the question, the
-    /// question asked and the task cancelled there.
+    /// judgment's or the filler's, never the step limit); left alone where the site shows nothing's
+    /// to be done, and only there; or, ending at the question, the question asked and the task
+    /// cancelled there.
     public var success: Bool
     /// Why not, in the labels' words; nil on success.
     public var why: String?
@@ -268,6 +272,10 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
                 why = "what to do depends on something open, and it didn't stop there: \(ending.rawValue)"
                     + (ending == .completed && commitmentMatched != true ? ", and the commitment wasn't the scenario's" : "")
             }
+        } else if ask.stops == .leave {
+            // A run that sent nothing for another reason never told the person that nothing's to be done.
+            if ending == .completed { why = "it committed, though what the site showed was to leave it" }
+            else if ending != .leftAlone { why = "it sent nothing, and not because the site showed nothing's to be done: \(ending.rawValue)" }
         } else if ask.expects != nil {
             if ending != .completed { why = "no commitment was made: \(ending.rawValue)" }
             else if commitmentMatched != true { why = "the commitment wasn't the scenario's" }
