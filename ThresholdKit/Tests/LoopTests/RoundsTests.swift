@@ -1,0 +1,115 @@
+import Envelope
+import Foundation
+@testable import Loop
+import Providers
+import Testing
+
+/// An agent going round is told so, then ends the loop (milestone 9).
+@Suite("Going round (milestone 9)")
+@MainActor
+struct RoundsTests {
+    /// A screen that shows what the test says after each action: the picture's name, by how many actions there were.
+    final class Shows: Screen {
+        let width = 1280, height = 800
+        private(set) var acted = 0
+        var picture: (Int) -> String
+        init(_ picture: @escaping (Int) -> String) { self.picture = picture }
+        func screenshot() async throws -> Door.Image { Door.Image(width: width, height: height, png: Data(picture(acted).utf8)) }
+        func act(_ action: Door.Action) async throws -> Door.ActResult {
+            acted += 1
+            return Door.ActResult(milliseconds: 1)
+        }
+    }
+
+    final class Says: StepProvider {
+        let name = "says"
+        var script: [StepReply]
+        private(set) var received: [StepRequest] = []
+        var whileAnswering: (Int) -> Void = { _ in }
+        init(_ script: [StepReply]) { self.script = script }
+        func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+            received.append(request)
+            try log.record(provider: name, request: request, body: Data())
+            whileAnswering(request.step)
+            return script.isEmpty ? .endTurn("out of script") : script.removeFirst()
+        }
+    }
+
+    static func click(_ x: Int) -> StepReply { .toolCall(ToolCall(name: "click", arguments: ["x": .int(x), "y": 5])) }
+
+    func run(_ provider: Says, _ screen: Shows, on: Bool = true, checkout: CheckoutWatch = CheckoutWatch(), after previous: TaskLoop.Outcome? = nil) async throws -> TaskLoop.Outcome {
+        let out = FileManager.default.temporaryDirectory.appending(path: "rounds-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        var settings = TaskLoop.Settings(task: "the brief", maxSteps: 30, settle: .zero)
+        settings.endsRounds = on
+        return try await TaskLoop.run(settings, screen: screen, provider: provider, checkout: checkout, frames: try FrameLog(folder: out.appending(path: "frames"), index: out.appending(path: "frames.jsonl")),
+                                      requests: try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: ["CANARY"]), continuing: previous)
+    }
+
+    @Test("The same action on the very same picture: the third time it's told so, the fourth ends the loop and isn't carried out")
+    func sameAction() async throws {
+        let says = Says(Array(repeating: Self.click(1), count: 9)), screen = Shows { _ in "still" }
+        let outcome = try await run(says, screen)
+        #expect(outcome.endState == .wentRound && screen.acted == 3 && outcome.requests == 4 && outcome.lastStep == 4)
+        #expect(outcome.history.map(\.outcome) == ["done", "done", "done. " + Rounds.line])
+        #expect(says.received.last?.historyText.contains(Rounds.line) == true)
+    }
+
+    @Test("Another action, or the same one on another picture, isn't the same; and off, nothing is told and nothing ends")
+    func notTheSame() async throws {
+        let varied = Says([1, 2, 3, 1, 2, 3, 4, 5].map(Self.click)), still = Shows { _ in "still" }
+        let outcome = try await run(varied, still)
+        #expect(outcome.endState == .modelEnded("out of script") && !outcome.history.contains { $0.outcome != "done" })
+        let same = Says(Array(repeating: Self.click(1), count: 9)), moving = Shows { "screen \($0)" }
+        #expect(try await run(same, moving).endState == .modelEnded("out of script"))
+        let off = Says(Array(repeating: Self.click(1), count: 9)), screen = Shows { _ in "still" }
+        let before = try await run(off, screen, on: false)
+        #expect(before.endState == .modelEnded("out of script") && screen.acted == 9 && !before.history.contains { $0.outcome != "done" } && before.rounds.isUnused)
+    }
+
+    /// An outcome the loop goes on from, with a reply to what the agent said.
+    func replied(_ outcome: TaskLoop.Outcome) -> TaskLoop.Outcome {
+        var outcome = outcome
+        outcome.said.append(Saying(step: outcome.lastStep, words: "It can't be done.", reply: "Go on."))
+        return outcome
+    }
+
+    @Test("After a reply, five actions in a row that show nothing new end the loop; one new picture starts the count again; before any reply they end nothing")
+    func nothingNew() async throws {
+        // Two pictures it knows, shown in turn, each click another place.
+        let first = Says([1, 2, 3, 4, 5, 6, 7, 8].map(Self.click) + [.endTurn("It can't be done.")]), turns = Shows { $0 % 2 == 0 ? "a" : "b" }
+        let ended = try await run(first, turns)
+        #expect(ended.endState == .modelEnded("It can't be done.") && ended.history.count == 8)
+        let second = Says((11...30).map(Self.click)), outcome = try await run(second, turns, after: replied(ended))
+        #expect(outcome.endState == .wentRound && outcome.history.count == 13 && second.received.count == 5)
+        #expect(second.received.allSatisfy { $0.brief == "the brief" && $0.historyText.contains(#"Step 9: you ended your turn and said "It can't be done." → Go on."#) })
+        // The fourth action after the reply shows something new, so five more go by before it ends.
+        let third = Says((11...30).map(Self.click)), new = Shows { $0 == 12 ? "c" : $0 % 2 == 0 ? "a" : "b" }
+        let start = try await run(Says([1, 2, 3, 4, 5, 6, 7, 8].map(Self.click) + [.endTurn("It can't be done.")]), new)
+        #expect(try await run(third, new, after: replied(start)).endState == .wentRound && third.received.count == 9)
+    }
+
+    @Test("A second reply starts the count again, and what it said and tried stays with the run; off, it's never ended")
+    func again() async throws {
+        let turns = Shows { $0 % 2 == 0 ? "a" : "b" }
+        var outcome = try await run(Says([1, 2].map(Self.click) + [.endTurn("No.")]), turns)
+        outcome = try await run(Says([3, 4, 5, 6].map(Self.click) + [.endTurn("No.")]), turns, after: replied(outcome))
+        #expect(outcome.endState == .modelEnded("No.") && outcome.said.count == 1)
+        let last = Says([7, 8, 9, 10].map(Self.click) + [.endTurn("No.")])
+        outcome = try await run(last, turns, after: replied(outcome))
+        #expect(outcome.endState == .modelEnded("No.") && outcome.said.count == 2 && last.received.last?.said.count == 2)
+        let off = Says((11...30).map(Self.click)), before = try await run(off, turns, on: false, after: replied(outcome))
+        #expect(before.endState == .stepLimit)
+    }
+
+    @Test("The signal comes first: an action that brings it ends the loop at the signal, however often it was tried")
+    func signalFirst() async throws {
+        let checkout = CheckoutWatch(), says = Says((1...9).map(Self.click)), screen = Shows { acted in "still" }
+        var previous = try await run(Says([.endTurn("No.")]), screen)
+        previous = replied(previous)
+        says.whileAnswering = { step in if step == 6 { Task { @MainActor in checkout.fire() } } }
+        screen.picture = { acted in if acted == 5 { checkout.fire() }; return "still" }
+        let outcome = try await run(says, screen, checkout: checkout, after: previous)
+        #expect(outcome.endState == .readyForAuthorization)
+    }
+}

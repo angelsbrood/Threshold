@@ -196,7 +196,17 @@ public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
     nonisolated static func messages(_ request: StepRequest, turns: [Int: [String: String]], screens: Int) -> [[String: Any]] {
         var messages: [[String: Any]] = [["role": "system", "content": request.instructions], ["role": "user", "content": request.brief]]
         let withScreens = Set(request.history.dropLast().suffix(max(0, screens - 1)).map(\.step))
-        for entry in request.history {
+        for turn in request.turns {
+            let entry: HistoryEntry
+            switch turn {
+            case .acted(let acted): entry = acted
+            case .said(let step, let words, let reply):
+                // The reasoning it said them with goes back beside them, as a call's does.
+                var assistant: [String: Any] = turns[step] ?? [:]
+                (assistant["role"], assistant["content"]) = ("assistant", words)
+                messages += [assistant, ["role": "user", "content": reply]]
+                continue
+            }
             let id = "call_\(entry.step)"
             var assistant: [String: Any] = turns[entry.step] ?? [:]
             assistant["role"] = "assistant"

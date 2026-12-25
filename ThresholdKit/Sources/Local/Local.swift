@@ -246,7 +246,8 @@ extension Judge {
 /// for a choice the ask names in other words (B1, `SiteChoices`), who judges which are needed, who
 /// pairs them with what the site holds, who reads what the ask says about itself, before any of
 /// them (`AskReader`), who reads, on a site that commits to nothing, whether the page answers
-/// what was asked (`AnswerReader`), and who reads whether a period is wanted whole (`PeriodReader`).
+/// what was asked (`AnswerReader`), who reads whether a period is wanted whole (`PeriodReader`), and
+/// who reads what an agent said when it ended its turn (`WordsReader`).
 public struct FactsLayer: Sendable {
     public let decided: any DecidedWriter
     public let chooser: any OptionChooser
@@ -255,10 +256,11 @@ public struct FactsLayer: Sendable {
     public let asks: any AskReader
     public let answers: any AnswerReader
     public let periods: any PeriodReader
+    public let words: any WordsReader
 
     public init(decided: any DecidedWriter, chooser: any OptionChooser = ScriptedOptionChooser(), needs: any FactNeeds, pairer: any Pairer,
                 asks: any AskReader = ScriptedAskReader(), answers: any AnswerReader = ScriptedAnswerReader(),
-                periods: any PeriodReader = ScriptedPeriodReader()) {
+                periods: any PeriodReader = ScriptedPeriodReader(), words: any WordsReader = ScriptedWordsReader()) {
         self.decided = decided
         self.chooser = chooser
         self.needs = needs
@@ -266,6 +268,7 @@ public struct FactsLayer: Sendable {
         self.asks = asks
         self.answers = answers
         self.periods = periods
+        self.words = words
     }
 
     /// The stand-ins: `decided`'s fixtures by ask, the option sharing the most of the ask's
@@ -333,7 +336,8 @@ public struct LocalLayer: Sendable {
                               ? FactsLayer(decided: OMLXDecidedWriter(models: models, key: key, wire: wire), chooser: OMLXOptionChooser(models: models, key: key, wire: wire),
                                            needs: OMLXFactNeeds(models: models, key: key, wire: wire), pairer: OMLXPairer(models: models, key: key, wire: wire),
                                            asks: OMLXAskReader(models: models, key: key, wire: wire),
-                                           answers: OMLXAnswerReader(models: models, key: key, wire: wire), periods: OMLXPeriodReader(models: models, key: key, wire: wire))
+                                           answers: OMLXAnswerReader(models: models, key: key, wire: wire), periods: OMLXPeriodReader(models: models, key: key, wire: wire),
+                                           words: OMLXWordsReader(models: models, key: key, wire: wire))
                               : nil)
     }
 

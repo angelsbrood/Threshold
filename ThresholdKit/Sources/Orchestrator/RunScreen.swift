@@ -79,11 +79,12 @@ struct RunScreen: Equatable {
     static func catalog(_ family: GroundFamily, on: Bool) -> [String] { on ? family.catalog : [] }
 
     /// The run's: the details its brief left out, its draw's names and a buyer's other options,
-    /// against Threshold's own words for a run that starts at `startURL`, in `register`'s words.
+    /// against Threshold's own words for a run that starts at `startURL`, in `register`'s words, and
+    /// where it `hears` its agent (`RunHeard`) those that adds.
     @MainActor
-    init(brief: RunBrief?, draw: RunDraw? = nil, part: TaskPart? = nil, startURL: String?, register: Register = .general, catalog: [String] = []) {
+    init(brief: RunBrief?, draw: RunDraw? = nil, part: TaskPart? = nil, startURL: String?, register: Register = .general, catalog: [String] = [], hears: Bool = false) {
         self.init(leftOut: brief.map { brief in brief.screen.filter { word in !brief.siteWords.contains { Rule.folded($0) == Rule.folded(word) } } } ?? [], drawn: brief?.leftAtHome(draw?.names ?? []) ?? draw?.names ?? [], others: part?.others ?? [],
-                  own: Self.own(startURL: startURL, part: part?.words, bookLines: brief?.asideLines ?? [], register: register), catalog: catalog)
+                  own: Self.own(startURL: startURL, part: part?.words, bookLines: brief?.asideLines ?? [], register: register) + (hears ? "\n" + RunHeard.own : ""), catalog: catalog)
         unwatched = brief?.unwatched.count ?? 0
     }
 

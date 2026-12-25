@@ -28,13 +28,40 @@ public struct StepRequest: Sendable {
     public let history: [HistoryEntry]
     /// The latest screenshot: the one after the last step's action, or the first.
     public let screenshot: Frame
+    /// The ends of turn the loop went on from (milestone 9): only ever this agent's own words.
+    public let said: [Saying]
 
-    public init(step: Int, instructions: String, brief: String, history: [HistoryEntry], screenshot: Frame) {
+    public init(step: Int, instructions: String, brief: String, history: [HistoryEntry], screenshot: Frame, said: [Saying] = []) {
         self.step = step
         self.instructions = instructions
         self.brief = brief
         self.history = history
         self.screenshot = screenshot
+        self.said = said
+    }
+
+    /// One turn of the agent's, as a request carries it.
+    public enum Turn: Sendable {
+        case acted(HistoryEntry)
+        /// It ended its turn: its words as they're shown (`Saying.shown`), and Threshold's reply.
+        case said(step: Int, words: String, reply: String)
+
+        var step: Int {
+            switch self {
+            case .acted(let entry): entry.step
+            case .said(let step, _, _): step
+            }
+        }
+    }
+
+    /// The history, with what the agent said where it said it.
+    public var turns: [Turn] {
+        let acted = history.map(Turn.acted)
+        guard !said.isEmpty else { return acted }
+        let spoken = said.enumerated().map { place, one in
+            Turn.said(step: one.step, words: Saying.shown(one.words, limit: place >= said.count - Saying.newest ? Saying.whole : Saying.older), reply: one.reply)
+        }
+        return (acted + spoken).sorted { $0.step < $1.step }
     }
 
     /// The history's line before the first step: Threshold's own words.
@@ -43,15 +70,24 @@ public struct StepRequest: Sendable {
     /// The history as text, one line per step, for a provider that's sent it as text
     /// beside the latest screenshot.
     public var historyText: String {
-        guard !history.isEmpty else { return Self.firstStep }
-        return history.map { "Step \($0.step): \($0.call) → \($0.outcome)" }.joined(separator: "\n")
+        lines { "Step \($0.step): \($0.call) → \($0.outcome)" } said: { "Step \($0): \(Saying.introduced($1)) → \($2)" }
     }
 
     /// The history as a screen reads it: each call by what the agent put in it (`ToolCall.agentsWords`),
     /// each outcome whole, since a refusal repeats the call.
     public var screenedHistory: String {
-        guard !history.isEmpty else { return Self.firstStep }
-        return history.map { "\($0.call.agentsWords) → \($0.outcome)" }.joined(separator: "\n")
+        lines { "\($0.call.agentsWords) → \($0.outcome)" } said: { "\($1) → \($2)" }
+    }
+
+    private func lines(_ acted: (HistoryEntry) -> String, said: (_ step: Int, _ words: String, _ reply: String) -> String) -> String {
+        let turns = turns
+        guard !turns.isEmpty else { return Self.firstStep }
+        return turns.map { turn in
+            switch turn {
+            case .acted(let entry): acted(entry)
+            case .said(let step, let words, let reply): said(step, words, reply)
+            }
+        }.joined(separator: "\n")
     }
 
     /// Everything in words a screen reads of this request: the brief and the history.
@@ -72,6 +108,39 @@ public struct HistoryEntry: Sendable {
         self.outcome = outcome
         self.screenshot = screenshot
     }
+}
+
+/// An end of turn the loop went on from (milestone 9; the planner, 2026-12-25): what the agent said, and
+/// Threshold's fixed reply. They're the agent's own words, so carrying them back to it tells it nothing
+/// new; they go to nobody else, not to an overseer, a planner or an agent that takes over from it.
+public struct Saying: Sendable, Equatable {
+    public let step: Int
+    public let words: String
+    public let reply: String
+
+    public init(step: Int, words: String, reply: String) {
+        self.step = step
+        self.words = words
+        self.reply = reply
+    }
+
+    /// The `newest` last ones are shown up to `whole` characters, any before them up to `older`.
+    public static let newest = 2, whole = 600, older = 160
+
+    /// `words` as a request carries them: on one line, with no quotation mark of their own and nothing
+    /// that doesn't show, so that what a page made an agent say can't close its quote and pass for a line of
+    /// Threshold's; then cut to `limit` characters.
+    public static func shown(_ words: String, limit: Int) -> String {
+        let visible = words.unicodeScalars.filter { $0.properties.isWhitespace || ![.control, .format, .surrogate, .privateUse, .unassigned].contains($0.properties.generalCategory) }
+        let line = String(String.UnicodeScalarView(visible)).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let plain = String(line.map { character in character.unicodeScalars.contains { $0.properties.isQuotationMark && $0 != "'" && $0 != "’" } ? "'" : character })
+        return plain.count > limit ? plain.prefix(limit) + "…" : plain
+    }
+
+    /// The agent's words in a history written as text, marked as its own.
+    static func introduced(_ words: String) -> String { "\(intro) \"\(words)\"" }
+    /// Threshold's own words before them.
+    public static let intro = "you ended your turn and said"
 }
 
 /// The model's one reply to a step.

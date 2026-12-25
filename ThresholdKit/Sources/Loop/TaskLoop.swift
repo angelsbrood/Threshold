@@ -41,6 +41,8 @@ public enum TaskLoop {
         /// What `propose` does: Threshold reads the option from the endpoint's own records and
         /// says what came of it, in fixed words; a `ToolCallError` refuses the call.
         public var propose: (@MainActor @Sendable () async throws -> String)?
+        /// Whether an agent going round is told so, then ends the loop (`Rounds`; milestone 9).
+        public var endsRounds = false
 
         public static let defaultMaxSteps = 30
         public static let defaultSettle = Duration.milliseconds(500)
@@ -98,6 +100,8 @@ public enum TaskLoop {
         case stepLimit
         /// The planning seat's overseer said stop at a checkpoint (milestone 7, A4).
         case overseerStopped
+        /// It went round, doing on the same screens what it had done there before (`Rounds`; milestone 9).
+        case wentRound
 
         public var description: String {
             switch self {
@@ -105,6 +109,7 @@ public enum TaskLoop {
             case .modelEnded(let text): "modelEnded (\"\(text)\")"
             case .stepLimit: "stepLimit"
             case .overseerStopped: "overseerStopped"
+            case .wentRound: "wentRound"
             }
         }
     }
@@ -131,6 +136,10 @@ public enum TaskLoop {
         /// The overseer's step-in line the provider had last (milestone 7, A4), which a pass that
         /// goes on carries.
         public var note: String? = nil
+        /// The ends of turn it went on from (milestone 9): whoever sends it on adds the last, with its reply.
+        public var said: [Saying] = []
+        /// What it has tried and seen, where an agent going round ends it.
+        public var rounds = Rounds()
 
         /// The number of the last step taken, or 0 for none.
         public var lastStep: Int { timings.last?.step ?? 0 }
@@ -176,19 +185,23 @@ public enum TaskLoop {
         var history = previous?.history ?? []
         var timings = previous?.timings ?? []
         var sent = previous?.requests ?? 0
+        let said = previous?.said ?? []
+        var rounds = previous?.rounds ?? Rounds()
         func outcome(_ endState: EndState, droppedReply: Bool = false) -> Outcome {
-            Outcome(endState: endState, requests: sent, history: history, timings: timings, droppedReply: droppedReply, note: settings.note)
+            Outcome(endState: endState, requests: sent, history: history, timings: timings, droppedReply: droppedReply, note: settings.note, said: said, rounds: rounds)
         }
 
         let first = (previous?.lastStep ?? 0) + 1
         guard first <= settings.maxSteps else { return outcome(checkout.fired ? .readyForAuthorization : .stepLimit) }
         if previous == nil, let startURL = settings.startURL { try await open(startURL, screen: screen, settle: settings.settle) }
         var latest = try await frame(screen)
+        rounds.starts(at: latest.sha256)
+        if let last = said.last, last.step == previous?.lastStep { rounds.replied() }
 
         for step in first...settings.maxSteps {
             if checkout.fired { return outcome(.readyForAuthorization) }
             if let until = settings.until, .now >= until { return outcome(.stepLimit) }
-            let request = StepRequest(step: step, instructions: instructions, brief: settings.brief, history: history, screenshot: latest)
+            let request = StepRequest(step: step, instructions: instructions, brief: settings.brief, history: history, screenshot: latest, said: said)
             try frames.log(latest, step: step)
             let started = ContinuousClock.now
             let logged = requests.records.count
@@ -208,8 +221,13 @@ public enum TaskLoop {
             case .toolCall(let requested):
                 call = requested
             }
+            let times = settings.endsRounds ? rounds.tried(call, on: latest.sha256) : 0
+            if times >= Rounds.ends {
+                timings.append(timing)
+                return outcome(.wentRound)
+            }
 
-            let result: String
+            var result: String
             do {
                 switch try ToolSet.command(for: call, in: settings.tools.definitions) {
                 case .screenshot:
@@ -229,11 +247,14 @@ public enum TaskLoop {
             } catch let refusal as Door.ActionError {
                 result = "refused: \(refusal)"
             }
+            if times == Rounds.told { result += (result.hasSuffix(".") ? " " : ". ") + Rounds.line }
             let shooting = ContinuousClock.now
             latest = try await frame(screen)
             timing.screenshot = shooting.duration(to: .now)
             history.append(HistoryEntry(step: step, call: call, outcome: result, screenshot: latest))
             timings.append(timing)
+            // Never once the signal has fired: the page it asked for came.
+            if settings.endsRounds, rounds.showed(latest.sha256), !checkout.fired { return outcome(.wentRound) }
             // Oversight every k steps (milestone 7, A4), never once the signal has fired.
             if let checkpoint = settings.checkpoint, step % checkpoint.every == 0, step < settings.maxSteps, !checkout.fired {
                 // The frame the overseer sees goes in the frame log first, as every frame shown does.

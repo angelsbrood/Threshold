@@ -1,0 +1,101 @@
+import Fields
+import Local
+import Loop
+import Providers
+
+// The web agent is heard (milestone 9; the planner, 2026-12-25), behind `Options.hearsAgent`. When the agent
+// ends its turn in words and the judgment sends the loop on, those words stay in its own history with a fixed
+// reply beside them (`Saying`), where before they were gone at the next step and the brief changed instead.
+// An answer is replied to as an answer. The replies are fixed: none holds a word of a page, of a note or of the
+// agent's, and none says why home doesn't take an answer when that rests on something the agent wasn't told.
+@MainActor
+final class RunHeard {
+    /// The replies to an answer home didn't take.
+    enum Reply: String, CaseIterable {
+        /// The page is about the right thing and doesn't state it.
+        case notOnThePage = "You gave an answer. The page on the screen doesn't say it as you did. Go on to the page that does, or say in one sentence that it can't be found here."
+        /// The page is about another thing.
+        case anotherThing = "You gave an answer. It's about another thing than you were asked. Go on to the page about that one, or say in one sentence that it can't be found here."
+        /// Home can't say which, or could only by telling what the agent wasn't.
+        case notFinished = "You gave an answer. The task isn't finished yet. Go on from the screen as it is now, or say in one sentence why it can't be done here."
+    }
+
+    /// Threshold's own words this adds to a request, which no screen looks for a detail in.
+    static let own = ([Saying.intro] + Reply.allCases.map(\.rawValue) + [RunJudgment.nothingMoved, Rounds.line]).joined(separator: "\n")
+
+    private let reader: any WordsReader
+    /// What the agent was asked, as it was told it.
+    private let asked: String
+    private let wire: LocalWire?
+    /// The reading of the words at a step: at most one each.
+    private var read: [Int: WordsReading?] = [:]
+    /// The requests those made, for row 14.
+    private(set) var requests = 0
+
+    /// With `layer`'s reader; without the facts layer nobody reads the words, and none is an answer.
+    init(_ layer: LocalLayer, asked: String) {
+        reader = layer.facts?.words ?? ScriptedWordsReader()
+        self.asked = asked
+        wire = layer.wire
+    }
+
+    /// Whether the words that ended `outcome` give an answer, asked only if the judgment needs to know.
+    func answers(_ run: RoomCheck, _ outcome: TaskLoop.Outcome) -> @MainActor () async -> Bool {
+        { await self.words(run, outcome) == .answer }
+    }
+
+    /// What the words that ended `outcome` are; nil when they aren't clear, or couldn't be read.
+    func words(_ run: RoomCheck, _ outcome: TaskLoop.Outcome) async -> AgentsWords? {
+        guard case .modelEnded(let text) = outcome.endState else { return nil }
+        let step = outcome.lastStep
+        if let reading = read[step] { return reading?.words }
+        let before = wire?.records.count ?? 0
+        defer { requests += (wire?.records.count ?? 0) - before }
+        do {
+            let reading = try await reader.read(Saying.shown(text, limit: Saying.whole), asked: asked)
+            read[step] = reading
+            run.note("     the agent's words at step \(step), read by \(reader.name): \(reading.words?.rawValue ?? "not clear") ("
+                     + AgentsWords.allCases.map { "\($0.rawValue) \(reading.score($0).formatted(.number.precision(.fractionLength(2)).locale(.init(identifier: "en_US_POSIX"))))" }.joined(separator: ", ") + ")")
+            return reading.words
+        } catch {
+            // What the words are only picks a reply: unread, it's the one every end of turn gets.
+            read[step] = .some(nil)
+            run.note("     the agent's words at step \(step) weren't read: \(type(of: error))")
+            return nil
+        }
+    }
+
+    /// `outcome` with the agent's words and the reply to them, for the loop to go on from.
+    func replied(_ run: RoomCheck, _ outcome: TaskLoop.Outcome, judgment: RunJudgment, brief: RunBrief) async -> TaskLoop.Outcome {
+        guard case .modelEnded(let text) = outcome.endState else { return outcome }
+        let reply: String
+        if await words(run, outcome) == .answer {
+            let told = judgment.answerCheck.map { check in check.noted.allSatisfy(judgment.inBrief.contains) } ?? false
+            let kind = Self.reply(to: judgment.lines.last.flatMap { $0.answer ?? $0.given }?.page, told: told)
+            reply = judgment.stayed ? kind.rawValue + " " + RunJudgment.nothingMoved : kind.rawValue
+            run.note("     → its words stay in its history, replied to as an answer (\(kind))")
+        } else {
+            reply = Self.sentence(judgment.goBackText(brief), after: brief.providerText)
+            run.note("     → its words stay in its history, with the sentence the loop goes back with")
+        }
+        var outcome = outcome
+        outcome.said.append(Saying(step: outcome.lastStep, words: text, reply: reply))
+        return outcome
+    }
+
+    /// The reply to an answer, by what the page's own reader made of the page, nil where it wasn't asked.
+    /// `told`: whether every fact of a note that reader had is one the agent was told too.
+    nonisolated static func reply(to page: AnswerReading.Page?, told: Bool) -> Reply {
+        switch page {
+        case .silent? where told: .notOnThePage
+        case .another? where told: .anotherThing
+        case .silent?, .another?, .answers?, nil: .notFinished
+        }
+    }
+
+    /// The sentence `text` adds to `brief`, which the agent has already.
+    nonisolated static func sentence(_ text: String, after brief: String) -> String {
+        guard text.hasPrefix(brief) else { return Reply.notFinished.rawValue }
+        return text.dropFirst(brief.count).split(whereSeparator: \.isNewline).joined(separator: " ")
+    }
+}

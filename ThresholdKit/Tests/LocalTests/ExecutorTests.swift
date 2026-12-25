@@ -62,6 +62,25 @@ struct ExecutorTests {
         return (OMLXExecutor(settings: settings, key: "k", wire: wire), log)
     }
 
+    @Test("What it said when it ended its turn goes back as its own turn, with what it thought, and Threshold's reply as the next; with nothing said the request is what it was, byte for byte")
+    func itsOwnWords() async throws {
+        let ended = Data(#"{"choices":[{"message":{"role":"assistant","content":"It's sold out.","reasoning_content":"No sizes left."}}]}"#.utf8)
+        let fake = FakeOMLX([(ended, 200), (Self.qwenCall, 200)]), (executor, log) = try Self.executor(fake)
+        #expect(try await executor.step(Self.request(step: 3), log: log) == .endTurn("It's sold out."))
+        let plain = Self.request(step: 3)
+        let said = StepRequest(step: 4, instructions: plain.instructions, brief: plain.brief, history: plain.history, screenshot: plain.screenshot,
+                               said: [Saying(step: 3, words: "It's sold out.", reply: "Go on.")])
+        _ = try await executor.step(said, log: log)
+        let messages = try #require(try fake.body(1)["messages"] as? [[String: Any]])
+        #expect(messages.map { $0["role"] as? String ?? "" } == ["system", "user", "assistant", "tool", "user", "assistant", "tool", "assistant", "user", "user"])
+        let own = messages[7]
+        #expect(own["content"] as? String == "It's sold out." && own["reasoning_content"] as? String == "No sizes left." && own["tool_calls"] == nil)
+        #expect(messages[8]["content"] as? String == "Go on." && messages[1]["content"] as? String == plain.brief)
+        let before = try JSONSerialization.data(withJSONObject: try #require(try fake.body(0)["messages"] as? [[String: Any]]), options: .sortedKeys)
+        let unsaid = StepRequest(step: 3, instructions: plain.instructions, brief: plain.brief, history: plain.history, screenshot: plain.screenshot, said: [])
+        #expect(try JSONSerialization.data(withJSONObject: OMLXExecutor.messages(unsaid, turns: [:], screens: 3), options: .sortedKeys) == before)
+    }
+
     @Test("A step: the instructions, the brief, each step as the model's turn and its result, the last three screens, the tools from the tool set, and the reply's tool call")
     func theRequest() async throws {
         let fake = FakeOMLX([(Self.qwenCall, 200)])

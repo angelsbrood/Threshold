@@ -151,6 +151,10 @@ public enum Orchestrator {
         /// Whether a run whose last page isn't what was asked for goes back once to put it right
         /// (`RunReturn`; milestone 9, the planner, 2026-12-24). Off: it stops, as before.
         public var putsRight = false
+        /// Whether the web agent is heard (`RunHeard`, `Rounds`; milestone 9, the planner, 2026-12-25): what it
+        /// says when it ends its turn stays in its history with Threshold's reply, an answer is replied to
+        /// as one and has its page read for it, and an agent going round is told so, then ends. Off: as before.
+        public var hearsAgent = false
         /// Whether a reader of the ask itself, apart from the decided facts the rule holds the page to,
         /// says the page a run went back for is what was asked. With none, such a run stops there.
         public var confirms: (@MainActor (ThresholdSignal) async throws -> Bool)?
@@ -802,7 +806,7 @@ public enum Orchestrator {
             // screen; the buyer's, with the options it never sees too. None looks for what
             // Threshold's own words in the requests hold (`RunScreen`).
             let runScreen = RunScreen(brief: brief, draw: draw, part: options.part, startURL: startURL, register: register,
-                                      catalog: RunScreen.catalog(family, on: options.screenCatalog))
+                                      catalog: RunScreen.catalog(family, on: options.screenCatalog), hears: options.hearsAgent)
             let screen = runScreen.all
             record.catalogNamed = runScreen.named(by: family.catalog)
             // Decision 3's extra arrangement (A4): the inside planner reads the draw, and its plan may
@@ -814,6 +818,7 @@ public enum Orchestrator {
             // With the local layer, the provider gets its brief; without, the task. With a planner,
             // the plan comes after it (milestone 7, A2).
             var settings = TaskLoop.Settings(task: draw?.wholeTask ?? brief?.providerText ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
+            settings.endsRounds = options.hearsAgent
             // On an outline, the provider's instructions say what the picture is (C2).
             if options.outline != nil { settings.instructions = OutlineScreen.instructions(width: OutlineLayout.width, height: OutlineLayout.height) }
             // A split task's part comes after the task (A5); the researcher proposes from the endpoint's records.
@@ -1303,6 +1308,8 @@ public enum Orchestrator {
                         overseeing = Overseeing(seat: planner, clef: options.planning == .local(Engine.clef) && planner == nil ? judgment : nil, brief: planFrom,
                                                 plan: settings.plan, wordsEdge: wordsEdge, framesEdge: framesEdge, run: run, frames: frames, every: options.overseeEvery)
                         settings.checkpoint = overseeing?.checkpoint
+                        let heard: RunHeard? = if options.hearsAgent, let judgment { RunHeard(judgment.layer, asked: planFrom) } else { nil }
+                        defer { returning += heard?.requests ?? 0 }
                         outcome = try await TaskLoop.run(settings, screen: loopScreen, provider: gate, checkout: checkout, frames: frames, requests: requests)
                         // The model's end of turn: a writing overseer may step in once, which sends
                         // the loop on with its line (A4); then the judgment stops the run, or sends
@@ -1321,13 +1328,14 @@ public enum Orchestrator {
                                 continue endOfTurn
                             }
                             guard let judgment, let brief else { break }
-                            let decision = await judgment.atModelEnd(run, outcome: outcome, frames: frames, stepsLeft: settings.maxSteps - outcome.lastStep, page: roomPage)
+                            let decision = await judgment.atModelEnd(run, outcome: outcome, frames: frames, stepsLeft: settings.maxSteps - outcome.lastStep, page: roomPage,
+                                                                     answers: heard?.answers(run, outcome))
                             if case .stop(let stopped) = decision { judged = stopped; stoppedAt = Date() }
                             guard decision == .goBack else { break }
                             record.bounced = true
                             var sharper = settings
                             sharper.note = outcome.note
-                            sharper.task = judgment.goBackText(brief)
+                            if let heard { outcome = await heard.replied(run, outcome, judgment: judgment, brief: brief) } else { sharper.task = judgment.goBackText(brief) }
                             requests.expect(brief: sharper.brief)
                             outcome = try await TaskLoop.run(sharper, screen: loopScreen, provider: gate, checkout: checkout, frames: frames, requests: requests,
                                                              continuing: outcome)
@@ -1336,7 +1344,7 @@ public enum Orchestrator {
                         // ends for that, and never as the agent's failure (milestone 9), unless the
                         // judgment found another reason.
                         switch outcome.endState {
-                        case .modelEnded, .stepLimit:
+                        case .modelEnded, .stepLimit, .wentRound:
                             if judged?.reason.gotNoFurther ?? true, proposals == nil, family.commits, let none = outline?.screen.handlers?.noneFits { throw none }
                         case .readyForAuthorization, .overseerStopped: break
                         }
@@ -1381,6 +1389,7 @@ public enum Orchestrator {
                         case .modelEnded: "the model ended its turn"
                         case .readyForAuthorization: "the loop reached the signal"
                         case .overseerStopped: "the overseer stopped the loop"
+                        case .wentRound: "the model went round, doing what it had done before"
                         }
                     }
                     record.steps = outcome.requests
@@ -1435,7 +1444,7 @@ public enum Orchestrator {
                             // A pairing that fails works nothing out: the run stops as it did.
                             do { found = try await back.plan(for: off, held: held, picked: rule.picked(held)) } catch { found = .failure(.noLine) }
                         }
-                        returning = counted.requests
+                        returning += counted.requests
                         switch found {
                         case .failure(let why):
                             record.wentBack = .refused(why.rawValue)
@@ -1720,7 +1729,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .judged(let judged): (.refused, judged.card)
         case .answered: (.completed, nil)
         case .proposed: (.working, nil)
-        case .loop(.modelEnded): (.failed, "the provider stopped before the last page")
+        case .loop(.modelEnded), .loop(.wentRound): (.failed, "the provider stopped before the last page")
         case .loop(.stepLimit): (.failed, "the provider stopped before the last page: it reached its step limit")
         case .loop(.readyForAuthorization): (.failed, "the run stopped at the last page, before the handoff")
         case .loop(.overseerStopped): (.failed, "the overseer stopped the provider before the last page")
@@ -1747,7 +1756,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .judged: .judged
         case .answered: nil
         case .proposed: nil
-        case .loop(.modelEnded): .providerStopped
+        case .loop(.modelEnded), .loop(.wentRound): .providerStopped
         case .loop(.stepLimit): .stepLimit
         case .loop(.readyForAuthorization): .stoppedAtTheSignal
         // The phone's words for it: the agent stopped before there was anything to approve.

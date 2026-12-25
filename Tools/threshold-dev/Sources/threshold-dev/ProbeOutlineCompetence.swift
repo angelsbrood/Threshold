@@ -213,6 +213,7 @@ struct OutlineCompetencePass {
             case .modelEnded: "modelEnded"
             case .stepLimit: "stepLimit"
             case .overseerStopped: "overseerStopped"
+            case .wentRound: "wentRound"
             }
             let signal = kit.site.loggedSignals.first
             line.signalled = signal != nil
