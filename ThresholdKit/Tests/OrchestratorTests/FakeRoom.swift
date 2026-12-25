@@ -495,13 +495,13 @@ final class FakeBrowser {
         }
         if let link = target.ancestor("a"), let href = link.attributes["href"], let destination = resolve(href) {
             focused = nil
-            heard?(link, true)
+            heard?(link, true, false)
             try await load(destination, method: "GET", body: nil)
             return
         }
         if let button = target.ancestor("button") {
             focused = nil
-            heard?(button, false)
+            heard?(button, false, false)
             if (button.attributes["type"] ?? "submit").lowercased() == "submit", let form = form(of: button) {
                 try await press(form, by: button)
             }
@@ -590,13 +590,13 @@ final class FakeBrowser {
     /// Whether a request may leave, asked before each (`FakePressHold`). One that may not leaves the page as it is.
     var gate: (@MainActor (_ method: String, _ target: URL, _ body: String?) async -> Bool)?
     /// Hears what's pressed on the page, and that another page stands in the tab.
-    var heard: ((_ pressed: Node?, _ isLink: Bool) -> Void)?
+    var heard: ((_ pressed: Node?, _ isLink: Bool, _ goes: Bool) -> Void)?
 
     /// Takes a press that would submit a form, in place of the submitting (`FakeFormHold`).
     var holder: ((_ form: Node, _ button: Node?) -> Void)?
 
     private func press(_ form: Node, by button: Node?) async throws {
-        heard?(button ?? form, false)
+        heard?(button ?? form, false, false)
         if let holder { holder(form, button) } else { try await submit(form, by: button) }
     }
 
@@ -682,7 +682,7 @@ final class FakeBrowser {
             }
         }
         layOut()
-        heard?(nil, false)
+        heard?(nil, false, false)
         // Check mode: the page's script reports where its elements are, as Chromium runs it.
         if document.descendants.contains(where: { $0.name == "script" && $0.text.contains("/__layout?") }) {
             try await reportLayout()

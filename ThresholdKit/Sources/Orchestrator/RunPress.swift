@@ -55,9 +55,13 @@ struct PressGate {
     /// The agent is about to do something that may press a button, or writes in a box. `isAddress`: it goes to the browser's own bar.
     mutating func begins(canPress: Bool, isAddress: Bool = false) {
         guard canPress || isAddress || pressed != .box else { return }
-        if ruling == .open, pressed != .box { unread += pages.map { ($0, .now) } }
+        putsOff()
         starts(isAddress ? .link : canPress ? .unknown : .box)
     }
+
+    /// What was pressed before may still set something off. The browser's word of two presses can come together, so whoever
+    /// begins the next one says so, the agent's action or the page.
+    private mutating func putsOff() { if ruling == .open, pressed != .box { unread += pages.map { ($0, .now) } } }
 
     private mutating func starts(_ pressed: Pressed?, _ pages: [PressedPage] = []) {
         (self.pressed, ruling, self.pages, read, sent) = (pressed, .open, pages, [], [])
@@ -75,10 +79,17 @@ struct PressGate {
     /// What the page says was pressed. Writing in a box starts nothing anew where one's written in already.
     mutating func heard(_ event: PressEvent) {
         switch event {
-        case .link(let page): starts(.link, [page])
-        case .thing(let page, isAgain: false): starts(.thing, [page])
+        case .link(let page):
+            putsOff()
+            starts(.link, [page])
+        case .thing(let page, isAgain: false):
+            putsOff()
+            starts(.thing, [page])
+        case .letGo(let page): starts(.thing, [page])
         case .thing(let page, isAgain: true): if !pages.isEmpty, pages.last != page { pages.append(page) }
-        case .box: if pressed != .box { starts(.box) }
+        case .box:
+            putsOff()
+            if pressed != .box { starts(.box) }
         // Said of a press the page heard nothing of, and of no other: a button's own press is never taken for writing.
         case .chosen: if pressed == .unknown { starts(.box) }
         // What a new page sends of itself is no press's doing.
@@ -269,7 +280,7 @@ final class RunPress {
         case .waiting(let request): take(request)
         case .line: openLines += 1
         case .opened where !waiting.isEmpty || deciding != nil: hasOpened = true
-        case .link(let page), .thing(let page, _):
+        case .link(let page), .thing(let page, _), .letGo(let page):
             seen.append(FormPress(page).text)
             gate.heard(event)
         default: gate.heard(event)
@@ -397,12 +408,15 @@ final class RunPress {
             gate.approve(goes)
             waiting = []
             await refuse(stays)
-            var went = 0
-            for request in goes where (try? await self.page.letGo(request)) == true { went += 1 }
-            if went == goes.count { return "the person" }
-            guard went == 0 else { finish(.parted); return "the person" }
-            line.gaveUp += 1
-            gate.gaveUp(goes)
+            // The second time there may be nothing left that waits: then it's to be pressed.
+            if !goes.isEmpty {
+                var went = 0
+                for request in goes where (try? await self.page.letGo(request)) == true { went += 1 }
+                if went == goes.count { return "the person" }
+                guard went == 0 else { finish(.parted); return "the person" }
+                line.gaveUp += 1
+                gate.gaveUp(goes)
+            }
             // None of it left, so once more does it once.
             if await isStill(shown), (try? await self.page.pressAgain()) == true { return "the person" }
             guard let now = (try? await self.page.page(box: gate.pressed == .box)) ?? nil else { break }
@@ -438,8 +452,8 @@ final class RunPress {
             try await Task.sleep(for: quiet)
         }
         try await settled()
-        // On a page with a line of its own, nobody can say that nothing went.
-        if openLines > 0 { finish(.line) } else if gate.pressed == .unknown { finish(.late) } else {
+        // On a page with a line of its own nobody can say that nothing went, or still will: with the way out shut nothing does.
+        if openLines > 0 { shut(); finish(.line) } else if gate.pressed == .unknown { finish(.late) } else {
             var untold = gate.untold
             // A box can put off what it sends as a button can.
             if gate.pressed == .box, gate.read.isEmpty {

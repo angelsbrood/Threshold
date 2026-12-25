@@ -227,7 +227,7 @@ enum FormHoldScript {
               const {form, button} = held;
               held = null; boxes = []; letting = true; going = null;
               // What goes is the form as home leaves it: that's the page to read, and not the one that was pressed.
-              announce(button ?? pressed ?? form);
+              announce(button ?? pressed ?? form, 'go');
               try { button ? button.click() : form.requestSubmit(); } finally { letting = false; }
               // A page's own script may keep the browser from sending it, and send it itself.
               return {went: !!going, browser: !!going && !going.defaultPrevented};

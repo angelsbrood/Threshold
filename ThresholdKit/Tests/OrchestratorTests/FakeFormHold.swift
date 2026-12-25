@@ -54,7 +54,7 @@ final class FakeFormHold: FormHold {
         // As Chromium does: a form that isn't valid stays, and the page says why.
         guard browser.controls(of: form).allSatisfy(isValid) else { return false }
         letThrough += 1
-        browser.heard?(button ?? form, false)
+        browser.heard?(button ?? form, false, true)
         try await browser.submit(form, by: button)
         return true
     }
@@ -145,11 +145,11 @@ final class FakePressHold: PressHold {
     init(_ browser: FakeBrowser) {
         self.browser = browser
         (events, tell) = AsyncStream.makeStream(of: PressEvent.self)
-        browser.heard = { [weak self] node, isLink in self?.heard(node, isLink) }
+        browser.heard = { [weak self] node, isLink, goes in self?.heard(node, isLink, goes) }
         browser.gate = { [weak self] method, target, body in await self?.waits(method, target, body) ?? true }
     }
 
-    private func heard(_ node: Node?, _ isLink: Bool) {
+    private func heard(_ node: Node?, _ isLink: Bool, _ goes: Bool) {
         guard let node else {
             pressed = nil
             tell.yield(.opened)
@@ -157,7 +157,7 @@ final class FakePressHold: PressHold {
         }
         let page = PressedPage(origin: browser.origin ?? "", title: words(browser.document.descendants.first { $0.name == "title" }), lines: [.text(words(browser.document)), .pressed(words(node))], thing: isLink ? .link : .button)
         pressed = (page, node)
-        tell.yield(isLink ? .link(page) : .thing(page, isAgain: false))
+        tell.yield(goes ? .letGo(page) : isLink ? .link(page) : .thing(page, isAgain: false))
     }
 
     private func waits(_ method: String, _ target: URL, _ body: String?) async -> Bool {

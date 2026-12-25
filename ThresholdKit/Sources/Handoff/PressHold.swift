@@ -93,6 +93,8 @@ public enum PressEvent: Sendable, Equatable {
     case link(PressedPage), box, thing(PressedPage, isAgain: Bool)
     /// A box has a new answer. A list's own window tells the page of no press, only of this.
     case chosen
+    /// A held form goes, as home leaves it: in place of the press that was held, which set nothing off.
+    case letGo(PressedPage)
     case waiting(WaitingRequest)
     /// Another page stands in the tab.
     case opened
@@ -198,11 +200,11 @@ enum PressScript {
             return {origin: location.origin, title: words(document.title), lines, cut: isCut, form: first < 0 ? null : [first, last + 1], thing: kindOf(thing),
                     pays: asked.some(a => a.split(' ').some(t => t.startsWith('cc-'))), opens: asked.some(a => a.split(' ').includes('new-password'))};
           };
-          const announce = e => {
+          const announce = (e, what = isPlainLink(e) ? 'link' : 'thing') => {
             pressed = e;
-            tell(() => { const page = whole(e); before = JSON.stringify(page); return {what: isPlainLink(e) ? 'link' : 'thing', page}; });
+            tell(() => { const page = whole(e); before = JSON.stringify(page); return {what, page}; });
           };
-          const landed = e => { if (isWrittenIn(e)) { wrote = e; tell(() => ({what: 'box'})); } else announce(e); };
+          const landed = e => { if (isWrittenIn(e)) { wrote = e; before = ''; tell(() => ({what: 'box'})); } else announce(e); };
           // The way a form goes by Return in one of its boxes is its first button.
           const byReturn = e => e instanceof HTMLButtonElement || !e.form || e instanceof HTMLTextAreaElement ? e : [...e.form.elements].find(b => sends(b)) ?? e;
           if (window === window.top) {
@@ -275,6 +277,7 @@ enum PressScript {
         case "link": page.map { .link($0) }
         case "thing": page.map { .thing($0, isAgain: false) }
         case "again": page.map { .thing($0, isAgain: true) }
+        case "go": page.map { .letGo($0) }
         default: nil
         }
     }

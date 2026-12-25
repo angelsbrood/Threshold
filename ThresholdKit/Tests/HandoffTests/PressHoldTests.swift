@@ -111,6 +111,7 @@ struct PressHoldTests {
         guard case .thing(let told, _)? = try await page.heard().first else { Issue.record("nothing was told"); return }
         #expect(told.thing == .toggle && told.lines.contains(.pressed("Wrap it")) && told.lines.contains(.box(FormBox("Wrap it", .tick), .empty)))
         try await page.click("people")
+        // The tick is a change of its own, and no word of the press before.
         #expect(try await page.heard() == [.box])
         let asked = PressScript.page(try await page.page.hold("hold.page(true)"))
         #expect(asked?.lines.contains(.pressed("How many people")) == true)
@@ -120,11 +121,11 @@ struct PressHoldTests {
     @Test("A page that says something else between the press and its click tells that too; what its own script presses is no press")
     func changes() async throws {
         let page = try await Pressed(Self.loom)
-        try await page.page.page("document.getElementById('order').addEventListener('pointerdown', e => { e.target.closest('button').textContent = 'Pay now'; })")
+        try await page.page.page("document.getElementById('order').addEventListener('pointerdown', e => { e.target.closest('button').firstChild.data = 'Pay for '; })")
         try await page.click("order")
         let heard = try await page.heard()
         guard heard.count == 2, case .thing(let first, isAgain: false) = heard[0], case .thing(let then, isAgain: true) = heard[1] else { Issue.record("\(heard)"); return }
-        #expect(first.lines.contains(.pressed("Take this one")) && then.lines.contains(.pressed("Pay now")))
+        #expect(first.lines.contains(.pressed("Take this one")) && then.lines.contains(.pressed("Pay for this one")))
         try await page.page.page("document.getElementById('order').click(); document.getElementById('order').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}))")
         #expect(try await page.heard().isEmpty)
     }
@@ -144,7 +145,7 @@ struct PressHoldTests {
         #expect(try await page.page.enter(.text("The walnut one"), in: held.boxes[0]) == true)
         #expect(try await page.page.letGo() == true)
         let after = try await page.heard()
-        guard case .thing(let again, isAgain: false)? = after.first, after.count == 1 else { Issue.record("\(after)"); return }
+        guard case .letGo(let again)? = after.first, after.count == 1 else { Issue.record("\(after)"); return }
         #expect(again.lines.contains(.box(FormBox("Which loom", .words), .filled)) && again.lines.contains(.pressed("Send it")))
         #expect(!"\(after)".contains("walnut"))
     }

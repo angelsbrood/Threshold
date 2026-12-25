@@ -347,6 +347,28 @@ struct RunPressTests {
         #expect(reader.read.map(\.words) == ["Order"])
     }
 
+    @Test("A press on a page is kept until it's read, whether the next is the agent's to tell or the page's; a form home lets go stands in for the press that was held")
+    func keptUntilRead() {
+        let order = Self.page("Order"), about = Self.page("About us", thing: .link)
+        for next in [PressEvent.link(about), .thing(about, isAgain: false)] {
+            var gate = PressGate()
+            gate.heard(.thing(order, isAgain: false))
+            gate.heard(next)
+            #expect(gate.asked == [order, about])
+        }
+        for next in [PressEvent.box, .chosen] {
+            var gate = PressGate()
+            gate.heard(.thing(order, isAgain: false))
+            gate.begins(canPress: true)
+            gate.heard(next)
+            #expect(gate.asked == [order] && gate.pressed == .box)
+        }
+        var gate = PressGate()
+        gate.heard(.thing(order, isAgain: false))
+        gate.heard(.letGo(about))
+        #expect(gate.asked == [about])
+    }
+
     @Test("What waited when another page opened isn't let go as that page's own")
     func opened() async throws {
         let browser = Browser(), reader = Reader([:]), run = Self.run(browser, reader), tell = browser.tell
