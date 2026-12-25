@@ -63,6 +63,10 @@ public enum StopReason: String, Sendable, Codable, CaseIterable {
     case beforeTheAgent = "before-the-agent"
     /// The endpoint's form couldn't be filled safely, so nothing was filled.
     case formRefused = "form-refused"
+    /// The endpoint's form requires details of the person's that the commitment needs and their
+    /// profile doesn't have (the planner, 2026-12-24): nothing was filled, and the card names them
+    /// (`Footprint.lacking`). A phone from before it reads `other`.
+    case detailMissing = "detail-missing"
     /// A release came, and failed the Mac's check: nothing of it was used.
     case releaseCheckFailed = "release-check-failed"
     /// The endpoint's commitment, held after the approval, wasn't the one approved (for an

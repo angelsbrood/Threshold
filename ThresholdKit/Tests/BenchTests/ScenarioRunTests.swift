@@ -372,6 +372,7 @@ struct ScenarioRunTests {
         #expect(ScenarioEnding(completed: false, answered: false, stop: .providerStopped, cancelledAtQuestion: false) == .providerStopped)
         #expect(ScenarioEnding(completed: false, answered: false, stop: .judged, cancelledAtQuestion: false) == .judged)
         #expect(ScenarioEnding(completed: false, answered: false, stop: .formRefused, cancelledAtQuestion: false) == .refused)
+        #expect(ScenarioEnding(completed: false, answered: false, stop: .detailMissing, cancelledAtQuestion: false) == .refused)
         #expect(ScenarioEnding(completed: false, answered: false, stop: .stepLimit, cancelledAtQuestion: false) == .stepLimit)
         #expect(ScenarioEnding(completed: false, answered: false, stop: nil, cancelledAtQuestion: false) == .other)
     }

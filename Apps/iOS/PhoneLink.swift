@@ -542,31 +542,41 @@ final class PhoneLink {
 
     /// Why `card` stopped, in the person's terms: its reason's line, except a no this iPhone gave
     /// by itself, which is never worded as the person's (milestone 9, C2) and says why, and a
-    /// stop on a decided fact, which says the fact's label and how it failed in fixed words. After it,
-    /// in one place for every line, how far the task got with the site, where the Mac knows it
-    /// (milestone 9). A handoff that failed says that alone, and a last step nobody confirmed is said
-    /// whatever stopped the task after it.
+    /// stop on a decided fact, which says the fact's label and how it failed in fixed words, or on
+    /// details the profile lacks, which are named, with where to add them. After why, in one place for
+    /// every line, how far the task got with the site, where the Mac knows it (milestone 9). A handoff
+    /// that failed says that alone, and a last step nobody confirmed is said whatever stopped the task
+    /// after it.
     func line(of card: LinkWire.Card) -> LocalizedStringResource? {
-        guard let (why, saysReached) = stopped(card) else { return nil }
-        guard card.state != .completed, let reached = card.footprint?.reached else { return why }
-        if card.reason == .handoffFailed { return reached.sentence }
-        return saysReached || reached == .lastStep ? ReachedWords.after(why, reached.sentence) : why
+        guard let (why, saysReached, advice) = stopped(card) else { return nil }
+        guard card.state != .completed else { return why }
+        var line = why
+        if let reached = card.footprint?.reached {
+            if card.reason == .handoffFailed { return reached.sentence }
+            if saysReached || reached == .lastStep { line = ReachedWords.after(why, reached.sentence) }
+        }
+        return advice.map { ReachedWords.after(line, $0) } ?? line
     }
 
-    /// Why `card` stopped, and whether its line goes on to say how far the task got.
-    private func stopped(_ card: LinkWire.Card) -> (why: LocalizedStringResource, saysReached: Bool)? {
+    /// Why `card` stopped, whether its line goes on to say how far the task got, and what the person
+    /// can do about it, where there's one thing.
+    private func stopped(_ card: LinkWire.Card) -> (why: LocalizedStringResource, saysReached: Bool, advice: LocalizedStringResource?)? {
         guard let reason = card.reason else {
-            return card.state == .cancelled ? (LocalizedStringResource("You cancelled this task.", comment: "A cancelled card's line."), true) : nil
+            return card.state == .cancelled ? (LocalizedStringResource("You cancelled this task.", comment: "A cancelled card's line."), true, nil) : nil
         }
-        if reason == .declined, let no = ownNoes[card.id] { return (no.line, true) }
+        if reason == .declined, let no = ownNoes[card.id] { return (no.line, true, nil) }
         if reason != .declined, let stop = card.footprint?.stop, !stop.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return (stop.line, true)
+            return (stop.line, true, nil)
         }
         if reason != .declined, let label = card.footprint?.unconfirmed, !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return (LocalizedStringResource("Stopped: your Mac couldn't confirm “\(label)” on the site's page.",
-                                            comment: "A card's line: the Mac had no way to confirm one thing the person decided on the site's last page, which may have been right. The variable is its label in the person's terms, such as Day."), true)
+                                            comment: "A card's line: the Mac had no way to confirm one thing the person decided on the site's last page, which may have been right. The variable is its label in the person's terms, such as Day."), true, nil)
         }
-        return (reason.line, reason.saysReached)
+        if reason == .detailMissing, let lacking = card.footprint?.lacking, !lacking.isEmpty, let label = card.draw?.profile.flatMap({ vault.labels[$0] }) {
+            let (why, advice) = AutofillField.lacking(lacking, from: label)
+            return (why, true, advice)
+        }
+        return (reason.line, reason.saysReached, nil)
     }
 
     /// Task `id`'s text, as its card says, if the card holds it.

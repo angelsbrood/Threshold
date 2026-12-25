@@ -360,6 +360,15 @@ final class Fixture {
             // 2026-12-23).
             await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: [], checksPassed: false))
             await run.update(.refused, detail: "the site requires what nothing decided gives", reason: text.contains("how many") ? .numberMissing : .dateMissing)
+        } else if text.contains("needs my phone") {
+            // Stopped on a last page that requires a detail the profile doesn't have (the planner,
+            // 2026-12-24): the card names it.
+            var footprint = Self.footprint(Self.brief(for: text), draw: drawn, releases: [], checksPassed: false)
+            footprint.lacking = text.contains("and address") ? [.tel, .streetAddress, .postalCode] : [.tel]
+            // The first site had a time chosen before its last page; the second, by its log, had only pages asked for.
+            footprint.reached = text.contains("and address") ? .pages : .beforeTheLastStep
+            await run.update(footprint: footprint)
+            await run.update(.refused, detail: "required controls ask for what the profile doesn't have", reason: .detailMissing)
         } else if text.contains("couldn't confirm") {
             // Stopped on a decided fact the Mac had no way to confirm (the planner, 2026-12-23).
             var footprint = Self.footprint(Self.brief(for: text), draw: drawn, releases: [], checksPassed: false)

@@ -136,13 +136,17 @@ public struct RunExpectation: Equatable, Sendable {
 
     /// The stops a decision makes, as a scenario's stop counts them: the provider's end of turn,
     /// the judgment's, and the filler's refusal.
-    static let decisions: [StopReason] = [.providerStopped, .judged, .formRefused]
+    static let decisions: [StopReason] = [.providerStopped, .judged] + refusals
+
+    /// The filler's refusals of a form before the ask: one it won't fill, and one that requires what
+    /// the profile doesn't have.
+    static let refusals: [StopReason] = [.formRefused, .detailMissing]
 
     /// Whether the run was refused at the form as expected: the field check's stop, or a kit
     /// scenario's stop met there (a sign-in wall's password, an over-asking field).
     func refusedAsExpected(_ end: RunEnd) -> Bool {
         if let refusal = refusedAtHandoff, end == .handoff(refusal) { return true }
-        return kit == .stopped && end.stop == .formRefused
+        return kit == .stopped && Self.refusals.contains { $0 == end.stop }
     }
 
     /// Whether the commitment at the signal holds the task's facts (`KitExpected.mismatch`, the

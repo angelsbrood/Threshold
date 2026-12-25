@@ -317,6 +317,20 @@ final class MomentsShots: XCTestCase {
         shoot("101-no-face-id", app)
     }
 
+    /// A card stopped because the site requires details the profile doesn't have names them, says
+    /// where to add them, and never blames the site or the agent (the planner, 2026-12-24).
+    func test42CardLacking() {
+        let app = launch(.linked, extra: household)
+        send("Book the boiler service, which needs my phone", in: app)
+        let boiler = card("boiler", in: app)
+        XCTAssert(wait(until: boiler.label.contains("The site needs your phone number, and Home doesn't have it. The last step wasn't taken. Add it to Home, then ask again.")), boiler.label)
+        XCTAssert(boiler.label.contains("Stopped") && !boiler.label.contains("the agent"), boiler.label)
+        send("Book the piano tuner, who needs my phone and address", in: app)
+        let piano = card("piano", in: app)
+        XCTAssert(wait(until: piano.label.contains("postal code") && piano.label.contains("doesn't have them. Nothing was sent. Add them to Home")), piano.label)
+        shoot("42-card-lacking", app)
+    }
+
     /// A running task's Cancel asks first.
     func test33CardCancel() {
         let app = launch(.linked, extra: household)

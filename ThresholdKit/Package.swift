@@ -108,7 +108,7 @@ let package = Package(
         // The handoff: autofill tokens, the field plan, authorization and release, and the
         // gate that seals the provider, and the filler, which drives the browser over a
         // DevTools session (CleanRoom). Its tests need no VM.
-        .target(name: "Handoff", dependencies: ["Fields", "Providers", "CleanRoom", "Link"]),
+        .target(name: "Handoff", dependencies: ["Fields", "Household", "Providers", "CleanRoom", "Link"]),
 
         // Byte scans for values that must not be somewhere: one pass for many patterns.
         // Optimized even in Debug builds: a room's clone holds about 2.6 GB of data, which

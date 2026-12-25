@@ -32,6 +32,7 @@ extension StopReason {
         case .pageStopped: LocalizedStringResource("Didn't finish: your Mac couldn't go on from one of the site's pages.", comment: "A card's line: Threshold on the Mac met something on a page of the site that it couldn't handle; the agent did nothing wrong.")
         case .beforeTheAgent: LocalizedStringResource("Didn't finish: your Mac ran into a problem before the agent began.", comment: "A card's line: the run stopped before the agent took a step.")
         case .formRefused: LocalizedStringResource("Stopped: the site's form asked for something Threshold won't fill in.", comment: "A card's line: the filler refused the site's form.")
+        case .detailMissing: LocalizedStringResource("The site needs a detail of yours that this task didn't have.", comment: "A card's line: the site's last page requires one of the person's own details, which the task's profile doesn't have, and this iPhone can't say which or whose.")
         case .releaseCheckFailed: LocalizedStringResource("Your Mac couldn't verify what your iPhone sent, so none of it was used.", comment: "A card's line: the release failed the Mac's check.")
         case .commitmentChanged: LocalizedStringResource("Stopped: the site changed what you approved.", comment: "A card's line: what the site would commit to wasn't what the person approved.")
         case .handoffFailed: LocalizedStringResource("Didn't finish: something went wrong at the last step on the site.", comment: "A card's line: the handoff to the site failed, and the Mac can't tell whether its last button was pressed.")
@@ -46,10 +47,11 @@ extension StopReason {
 
 extension StopReason {
     /// Whether the card says after `line` how far the task got with the site: for the person's own no
-    /// or none in time, and a page that changed under them. The other lines say where it stopped.
+    /// or none in time, a page that changed under them, and one that requires what they didn't give. The
+    /// other lines say where it stopped.
     var saysReached: Bool {
         switch self {
-        case .declined, .noAnswer, .noPick, .noFaceID, .commitmentChanged: true
+        case .declined, .noAnswer, .noPick, .noFaceID, .commitmentChanged, .detailMissing: true
         default: false
         }
     }
@@ -64,7 +66,7 @@ enum ReachedWords {
     static let unconfirmed = LocalizedStringResource("The site didn't confirm this, so it may or may not have gone through. Check with the site before you ask again.", comment: "A card's line: the last button on the site, such as Place Order, was pressed, and no confirmation came.")
     static let notSignedIn = LocalizedStringResource("You weren't signed in.", comment: "The sign-in sheet, once it ended without the person's approval.")
 
-    /// `why`, then `sentence`.
+    /// `why`, then `sentence`; or a line so made, then what the person can do about it.
     static func after(_ why: LocalizedStringResource, _ sentence: LocalizedStringResource) -> LocalizedStringResource {
         LocalizedStringResource("\(why) \(sentence)", comment: "Whole sentences: why a task stopped or how an approval ended, then how far it got with the site, such as: No Face ID came in time. The last step wasn't taken.")
     }
@@ -195,6 +197,33 @@ extension AutofillField {
         case .bday: LocalizedStringResource("Birthday", comment: "A vault field.")
         default: LocalizedStringResource(String.LocalizationValue(label))
         }
+    }
+
+    /// Why a card stopped at a last page that requires `fields`, which the task's profile, `label`,
+    /// doesn't have (the planner, 2026-12-24), and what the person can do: each field by the name of the
+    /// row they add it in. Only ever for details the commitment needs and a profile can hold.
+    static func lacking(_ fields: [AutofillField], from label: String) -> (why: LocalizedStringResource, advice: LocalizedStringResource) {
+        var named: [String] = []
+        for field in inSentenceOrder(fields) {
+            let row: LocalizedStringResource = switch field {
+            case .telCountryCode: LocalizedStringResource("phone country code", comment: "A vault field, mid-sentence.")
+            case .addressLine1: LocalizedStringResource("address line 1", comment: "A vault field, mid-sentence.")
+            case .countryName: LocalizedStringResource("country name", comment: "A vault field, mid-sentence.")
+            default: field.nameInSentence
+            }
+            let name = String(localized: row)
+            if !named.contains(name) { named.append(name) }
+        }
+        guard named.count > 1 else {
+            return (LocalizedStringResource("The site needs your \(named.formatted()), and \(label) doesn't have it.",
+                                            comment: "Why a card stopped: the site's last page requires one of the person's own details, and the profile the task used doesn't have it. The first variable names it, mid-sentence, such as phone number; the second is the profile's label, such as Studio."),
+                    LocalizedStringResource("Add it to \(label), then ask again.",
+                                            comment: "A card's line, after why it stopped: one of the person's own details, just named, is missing. The variable is the profile's label, such as Studio."))
+        }
+        return (LocalizedStringResource("The site needs your \(named.formatted()), and \(label) doesn't have them.",
+                                        comment: "Why a card stopped: the site's last page requires details of the person's that the profile the task used doesn't have. The first variable lists them, such as street address and postal code; the second is the profile's label, such as Studio."),
+                LocalizedStringResource("Add them to \(label), then ask again.",
+                                        comment: "A card's line, after why it stopped: some of the person's own details, just named, are missing. The variable is the profile's label, such as Studio."))
     }
 
     /// The order a sentence names fields in: who, where, how to reach them, then the card.

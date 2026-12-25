@@ -162,4 +162,7 @@ extension AutofillField {
         ("Card", [.ccName, .ccNumber, .ccExp, .ccExpMonth, .ccExpYear, .ccCSC, .ccType]),
         ("Other", [.organization, .bday]),
     ]
+
+    /// Every field the editor offers: the details a person can add to a profile.
+    public static let editable = Set(groups.flatMap(\.fields))
 }

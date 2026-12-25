@@ -308,7 +308,7 @@ private struct FieldCheckWalk {
         case .password?: "the field check: a password"
         case .outsideFulfilment(let fields)?: "the field check: beyond delivery and payment (\(fields.map(\.rawValue).joined(separator: ", ")))"
         case .notShown(let fields)?: "the field check: not shown (\(fields.map(\.rawValue).joined(separator: ", ")))"
-        case .cannotSubmit?: "a required control left empty"
+        case .cannotSubmit?, .lacking?: "a required control left empty"
         case .noForm?: "no form"
         case let other?: "\(other)"
         }

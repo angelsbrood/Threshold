@@ -225,6 +225,9 @@ public final class Filler {
         case buttons(Int)
         /// Required controls the plan would leave empty: each one's token (or type) and why.
         case cannotSubmit([String])
+        /// The same where only the person's details are wanting: every one of them asks for a field
+        /// the commitment needs and the profile doesn't have. With those added, it could be submitted.
+        case lacking([AutofillField])
         /// The form names fields, but none the profile can answer, and none is required.
         case nothingToFill
         /// The release wasn't approved: the authorizer's words, and why in the person's terms.
@@ -259,11 +262,12 @@ public final class Filler {
         case commitmentChanged(Commitment)
 
         /// Why the task stopped, in the person's terms (milestone 6): the cart's change, the
-        /// release's own reason, or else a form Threshold won't fill.
+        /// release's own reason, details the profile lacks, or else a form Threshold won't fill.
         public var stop: StopReason {
             switch self {
             case .notAuthorized(_, let stop): stop
             case .commitmentChanged, .setChanged(approved: true): .commitmentChanged
+            case .lacking: .detailMissing
             default: .formRefused
             }
         }
@@ -278,6 +282,7 @@ public final class Filler {
             case .notPosted: "the page doesn't say that its form is posted"
             case .buttons(let count): "\(count) buttons post the form, and they don't send the same"
             case .cannotSubmit(let blocking): "required controls would be left empty: \(blocking.joined(separator: ", "))"
+            case .lacking(let fields): "required controls ask for what the profile doesn't have: \(fields.map(\.rawValue).joined(separator: ", "))"
             case .nothingToFill: "the form asks for nothing the profile can answer"
             case .notAuthorized(let why, _): "the release wasn't approved: \(why)"
             case .cannotFill(let why): "the released values can't fill: \(why.joined(separator: ", "))"
@@ -490,7 +495,7 @@ public final class Filler {
         guard let sent = form.sent else { return form.posting.isEmpty ? .notPosted : .buttons(form.posting.count) }
         // Its button may post it elsewhere, while what's sent to the commitment's address states no method.
         guard sent.address == address else { return .notPosted }
-        guard plan.canSubmit else { return .cannotSubmit(plan.blocking.map(Self.describe)) }
+        guard plan.canSubmit else { return plan.lacking.map(Refusal.lacking) ?? .cannotSubmit(plan.blocking.map(Self.describe)) }
         guard !plan.entries.isEmpty || fulfilment.isEmpty else { return .nothingToFill }
         let left = form.left(by: plan, content: content), details = left.filter { $0.state == .detail }.count
         if details > 0 { return .setDetails(details) }

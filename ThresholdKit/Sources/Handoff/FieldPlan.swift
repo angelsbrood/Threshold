@@ -4,6 +4,7 @@
 // only once they're released.
 
 import Fields
+import Household
 
 /// A form control as the filler reads it through DevTools.
 public struct FormControl: Sendable, Equatable, Codable {
@@ -132,6 +133,19 @@ public struct FieldPlan: Sendable, Equatable {
     /// never block.
     public var blocking: [Skip] {
         skipped.filter { $0.control.required && $0.reason != .hidden }
+    }
+
+    /// The fields that alone keep the form from being submitted: each required control left empty
+    /// asks for one the commitment needs, the profile can't answer and the person can add to it
+    /// (`AutofillField.editable`). Nil when nothing's in the way, or when anything else is, which
+    /// no detail added to the profile would change. A known limit: each field is its own, so a profile
+    /// that holds a phone number whole lacks one asked for as a country code and a number.
+    public var lacking: [AutofillField]? {
+        let blocking = blocking
+        let fields = blocking.compactMap { skip -> AutofillField? in
+            if case .noProfileValue(let field) = skip.reason, AutofillField.editable.contains(field) { field } else { nil }
+        }
+        return blocking.isEmpty || fields.count < blocking.count ? nil : Set(fields).sorted()
     }
 
     /// Whether the form can be submitted once the plan is filled.

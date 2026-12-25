@@ -238,6 +238,12 @@
     "Add events only" : {
       "comment" : "Settings, Sources: iOS lets Threshold add events, not read them."
     },
+    "Add it to %@, then ask again." : {
+      "comment" : "A card's line, after why it stopped: one of the person's own details, just named, is missing. The variable is the profile's label, such as Studio."
+    },
+    "Add them to %@, then ask again." : {
+      "comment" : "A card's line, after why it stopped: some of the person's own details, just named, are missing. The variable is the profile's label, such as Studio."
+    },
     "Address line 1" : {
       "comment" : "A vault field."
     },
@@ -246,6 +252,9 @@
     },
     "Address line 3" : {
       "comment" : "A vault field."
+    },
+    "address line 1" : {
+      "comment" : "A vault field, mid-sentence."
     },
     "After Face ID" : {
       "comment" : "The sign-in sheet's account row, before Face ID has read it."
@@ -448,6 +457,9 @@
       "comment" : "The vault: the heading of the entries, facts about the person such as sizes and preferences."
     },
     "country" : {
+      "comment" : "A vault field, mid-sentence."
+    },
+    "country name" : {
       "comment" : "A vault field, mid-sentence."
     },
     "Country" : {
@@ -1035,6 +1047,9 @@
     "phone number" : {
       "comment" : "A vault field, mid-sentence."
     },
+    "phone country code" : {
+      "comment" : "A vault field, mid-sentence."
+    },
     "Phone number" : {
       "comment" : "A vault field: the phone number without its country code."
     },
@@ -1358,8 +1373,33 @@
     "The site needs a date or time your Mac couldn't find in your request, so your Mac stopped the task there. Ask again and include it." : {
       "comment" : "A card's line: a page of the site requires a date or a time, and the Mac found none in what the person asked for."
     },
+    "The site needs a detail of yours that this task didn't have." : {
+      "comment" : "A card's line: the site's last page requires one of the person's own details, which the task's profile doesn't have, and this iPhone can't say which or whose."
+    },
     "The site needs a number your Mac couldn't find in your request, so your Mac stopped the task there. Ask again and include it." : {
       "comment" : "A card's line: a page of the site requires a number, and the Mac found none in what the person asked for."
+    },
+    "The site needs your %@, and %@ doesn't have it." : {
+      "comment" : "Why a card stopped: the site's last page requires one of the person's own details, and the profile the task used doesn't have it. The first variable names it, mid-sentence, such as phone number; the second is the profile's label, such as Studio.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The site needs your %1$@, and %2$@ doesn't have it."
+          }
+        }
+      }
+    },
+    "The site needs your %@, and %@ doesn't have them." : {
+      "comment" : "Why a card stopped: the site's last page requires details of the person's that the profile the task used doesn't have. The first variable lists them, such as street address and postal code; the second is the profile's label, such as Studio.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The site needs your %1$@, and %2$@ doesn't have them."
+          }
+        }
+      }
     },
     "The site notes %@ for this one. Your headache journal on this iPhone noted bright or flashing light before ^[%lld migraine](inflect: true)." : {
       "comment" : "Why an option is marked Journal, for light. The first variable is the site's advisories; the second is a count.",

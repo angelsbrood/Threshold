@@ -1201,6 +1201,8 @@ public enum Orchestrator {
                     record.footprint?.stop = judgment?.stopped.map { Footprint.Stop(label: $0.label, relation: $0.relation) }
                     // Or the one it couldn't confirm (the planner, 2026-12-23), which says no more than that.
                     record.footprint?.unconfirmed = judgment?.unconfirmed
+                    // Or the details its last page requires and the profile doesn't have (the planner, 2026-12-24).
+                    if case .handoffRefused(_, .detailMissing, let lacking)? = record.endState { record.footprint?.lacking = lacking }
                     // How far it got with the site, unless it completed (milestone 9): the room is gone, so nothing more is sent.
                     if case .completed? = record.endState {} else {
                         let reached = EndpointLog.reached(endpoint.requests, lastStep: family.commits ? family.submit : nil, handoff: handoff == nil ? [] : inputs.handoff)
@@ -1681,8 +1683,8 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
     /// reference, from its own record.
     case completed(reference: String)
     /// The filler wouldn't fill, and why: its words, and the reason in the person's terms.
-    /// Nothing was submitted.
-    case handoffRefused(String, stop: StopReason = .formRefused)
+    /// Nothing was submitted. `lacking` are the details it wanted for, when it was only that.
+    case handoffRefused(String, stop: StopReason = .formRefused, lacking: [AutofillField] = [])
     case handoffFailed(String)
     /// The local layer's judgment stopped the run (milestone 4, item 4), before any ask.
     case judged(Judged)
@@ -1696,7 +1698,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         switch self {
         case .loop(let state): state.description
         case .completed(let reference): "completed (\(reference))"
-        case .handoffRefused(let why, _): "handoffRefused (\(why))"
+        case .handoffRefused(let why, _, _): "handoffRefused (\(why))"
         case .handoffFailed(let why): "handoffFailed (\(why))"
         case .judged(let judged): "judged (\(judged))"
         case .answered(let answer): "answered (\(answer.description))"
@@ -1710,7 +1712,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
     public var card: (state: LinkWire.CardState, detail: String?) {
         switch self {
         case .completed: (.completed, nil)
-        case .handoffRefused(let why, _): (.refused, why)
+        case .handoffRefused(let why, _, _): (.refused, why)
         case .handoffFailed(let why): (.failed, why)
         case .judged(let judged): (.refused, judged.card)
         case .answered: (.completed, nil)
@@ -1729,14 +1731,15 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
 
     /// The filler's refusal as an end.
     public static func handoff(_ refusal: Filler.Refusal) -> RunEnd {
-        .handoffRefused(refusal.description, stop: refusal.stop)
+        if case .lacking(let fields) = refusal { return .handoffRefused(refusal.description, stop: refusal.stop, lacking: fields) }
+        return .handoffRefused(refusal.description, stop: refusal.stop)
     }
 
     /// Why the task stopped short, in the person's terms (milestone 6); nil when it completed.
     public var stop: StopReason? {
         switch self {
         case .completed: nil
-        case .handoffRefused(_, let stop): stop
+        case .handoffRefused(_, let stop, _): stop
         case .handoffFailed: .handoffFailed
         case .judged: .judged
         case .answered: nil

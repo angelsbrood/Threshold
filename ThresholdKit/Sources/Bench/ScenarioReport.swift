@@ -414,7 +414,7 @@ extension ScenarioEnding {
         self = switch stop {
         case .providerStopped?: .providerStopped
         case .judged?: .judged
-        case .formRefused?: .refused
+        case .formRefused?, .detailMissing?: .refused
         case .stepLimit?: .stepLimit
         case .depends?: .depends
         default: .other
