@@ -1506,7 +1506,7 @@ public enum Orchestrator {
                         throw error
                     }
                     record.endState = .loop(outcome.endState)
-                    heldForms?.close()
+                    try await heldForms?.stop()
                     heldForms?.report(run)
                     // The outline's log and notes, and the controls' picture of the room (C2).
                     if let outline {
@@ -1616,6 +1616,9 @@ public enum Orchestrator {
                             } catch where !(error is CancellationError) {
                                 run.note("a step ended the way back: \(String(describing: type(of: error)))")
                             }
+                            // Its page lets go in its turn, before anything of Threshold's own reads or presses there.
+                            try await heldForms?.stop()
+                            heldForms?.report(run)
                             record.wentBack = left ? .short : .refused(RunReturn.Refusal.notLeft.rawValue)
                             // One that was never asked anything is no agent of the run's, which stops as it did.
                             if left { agents.append(agent) }

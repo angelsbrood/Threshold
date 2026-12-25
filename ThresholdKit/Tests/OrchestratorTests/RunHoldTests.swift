@@ -62,6 +62,7 @@ struct RunHoldTests {
         }
         func tabStays(back: Bool) async throws -> Bool { !back }
         func asksSomething() async throws -> Bool { !forms.isEmpty }
+        func stop() async throws { done.append("stops") }
         func close() {}
     }
 

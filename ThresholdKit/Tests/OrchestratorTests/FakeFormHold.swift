@@ -62,10 +62,9 @@ final class FakeFormHold: FormHold {
         browser.document.descendants.contains { form in form.name == "form" && read(form).contains { let its = box($0, at: 0); return its.asks != nil && its.isShown && !its.isDetail } }
     }
 
-    func close() {
-        isClosed = true
-        browser.holder = nil
-    }
+    func stop() async throws { browser.holder = nil }
+    /// As in Chromium, the page goes on holding what it was told to.
+    func close() { isClosed = true }
 
     private func read(_ form: Node) -> [[Node]] {
         var found: [[Node]] = [], groups: [String: Int] = [:]

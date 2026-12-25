@@ -130,6 +130,7 @@ final class FakeRoom: RunRoom {
     func openBrowser() async throws -> any RoomBrowser {
         guard lifted else { throw FakeRoomError("the browser is locked down until the lift") }
         guard opensForTheHandoff else { throw FakeRoomError("the browser won't open") }
+        guard holds.allSatisfy(\.isClosed) else { throw FakeRoomError("the relay serves one pipe at a time, and the hold has it") }
         return FakeRoomBrowser(browser, watch: watch)
     }
 
@@ -141,6 +142,7 @@ final class FakeRoom: RunRoom {
 
     func openFormHold() async throws -> any FormHold {
         guard lifted else { throw FakeRoomError("the browser is locked down until the lift") }
+        guard holds.allSatisfy(\.isClosed) else { throw FakeRoomError("the relay serves one pipe at a time, and the hold has it") }
         let hold = FakeFormHold(browser)
         holds.append(hold)
         return hold
@@ -296,6 +298,7 @@ final class FakeFillerPage: FillerPage {
     func submit(_ form: PageForm, timeout: Duration) async throws -> EndpointAnswer {
         guard let node = forms[form.handle] else { throw FakeRoomError("no form \(form.handle)") }
         if let answer = browser.answer { return try answer() }
+        if browser.holder != nil { throw FakeRoomError("nothing loads: the page still holds its forms") }
         // By the button that posts it, or as itself, as `requestSubmit()` sends it.
         try await browser.submit(node, by: form.pressed.flatMap { buttons[$0.handle] })
         guard let url = browser.url, let origin = browser.origin else { throw FakeRoomError("the submit left no page") }

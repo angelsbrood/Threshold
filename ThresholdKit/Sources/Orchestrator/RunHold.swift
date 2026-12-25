@@ -145,6 +145,7 @@ final class RunHold: Screen {
     /// Readings that failed: those forms went as the agent left them.
     private(set) var unread = 0
     private(set) var told: String?
+    private var isStopped = false
 
     init(_ screen: any Screen, page: any FormHold, origin: String, home: Home, log: URL? = nil, patience: Duration = .milliseconds(300)) {
         self.screen = screen
@@ -334,6 +335,7 @@ final class HeldForms {
     private let log: URL
     private var home: RunHold.Home
     private var holds: [RunHold] = []
+    private var reported = 0
 
     init(room: any RunRoom, origin: String, home: RunHold.Home, log: URL) {
         self.room = room
@@ -354,14 +356,30 @@ final class HeldForms {
     /// Whether the page in front asks something in a form of its own; false where it can't be read.
     func asksSomething() async -> Bool { await holds.last?.asksSomething() ?? false }
 
-    /// Before the handoff or a reading of the form, as the room's relay serves one pipe at a time.
+    /// Before the handoff or a reading of the form, whose own press must go: the page holds nothing more, and the pipe is
+    /// free, as the room's relay serves one at a time.
+    func stop() async throws {
+        try await holds.last?.stop()
+        close()
+    }
+
+    /// The pipe alone, however the run ends.
     func close() { for hold in holds { hold.close() } }
 
-    func report(_ run: RoomCheck) { for hold in holds { hold.report(run) } }
+    /// Each hold's once: the first pass's at its end, and the way back's at its own.
+    func report(_ run: RoomCheck) {
+        for hold in holds[reported...] { hold.report(run) }
+        reported = holds.count
+    }
 }
 
 extension RunHold {
     func asksSomething() async -> Bool { (try? await page.asksSomething()) ?? false }
+    func stop() async throws {
+        guard !isStopped else { return }
+        try await page.stop()
+        isStopped = true
+    }
     func close() { page.close() }
 
     /// Why a run that holds its forms may not start on `hosts`, or nil: the browser's tools are open while the agent is on

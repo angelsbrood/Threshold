@@ -79,6 +79,9 @@ public protocol FormHold: AnyObject {
     func asksSomething() async throws -> Bool
     /// The forms the page sent that weren't held: by its own script, or from a frame.
     var unheld: Int { get }
+    /// Holds nothing from here on: what's pressed next, Threshold's own press of the last button among it, goes at once.
+    func stop() async throws
+    /// Closes the way to the page. What the page was told to hold it goes on holding, with nobody to let it go: `stop` comes first.
     func close()
 }
 
@@ -92,8 +95,9 @@ enum FormHoldScript {
     static let shown = 2000
     static let install = """
         (() => {
-          if (globalThis.hold || window !== window.top) return;
-          let held = null, boxes = [], letting = false, going = null;
+          if (window !== window.top) return;
+          if (globalThis.hold) { hold.start(); return; }
+          let held = null, boxes = [], letting = false, going = null, off = false;
           const words = text => (text ?? '').replace(/\\s+/g, ' ').trim();
           const own = node => {
             const copy = node.cloneNode(true);
@@ -172,6 +176,8 @@ enum FormHoldScript {
           const option = (e, o) => { e.selectedIndex = o ? [...e.options].indexOf(o) : -1; changed(e); };
 
           globalThis.hold = {
+            start() { off = false; },
+            stop() { off = true; held = null; boxes = []; return true; },
             read() {
               if (!held) return null;
               const {form} = held, address = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'action').get.call(form);
@@ -228,10 +234,10 @@ enum FormHoldScript {
           const sends = e => (e instanceof HTMLButtonElement || e instanceof HTMLInputElement) && ['submit', 'image'].includes(e.type) && e.form && !e.matches(':disabled');
           window.addEventListener('click', event => {
             const button = event.composedPath().find(sends);
-            if (button && !letting) take(event, button.form, button);
+            if (button && !letting && !off) take(event, button.form, button);
           }, true);
           window.addEventListener('submit', event => {
-            if (letting) going = event; else take(event, event.target, event.submitter);
+            if (letting) going = event; else if (!off) take(event, event.target, event.submitter);
           }, true);
         })()
         """
@@ -271,6 +277,8 @@ public final class DevToolsFormHold: FormHold {
     private let session: DevToolsSession
     private let target: String
     private var listener: Task<Void, Never>?
+    /// What puts the hold in every page the tab opens.
+    private var script: String?
     /// The forms the browser says it was asked to send, and those let go here.
     private var sent = 0, letThrough = 0
 
@@ -296,7 +304,7 @@ public final class DevToolsFormHold: FormHold {
         let hold = DevToolsFormHold(session, target: target)
         try await session.send("Page.enable", session: target)
         try await session.send("Runtime.enable", session: target)
-        try await session.send("Page.addScriptToEvaluateOnNewDocument", ["source": .string(FormHoldScript.install), "worldName": .string(FormHoldScript.world)], session: target)
+        hold.script = try await session.send("Page.addScriptToEvaluateOnNewDocument", ["source": .string(FormHoldScript.install), "worldName": .string(FormHoldScript.world)], session: target)["identifier"]?.string
         try await hold.ready()
         return hold
     }
@@ -338,6 +346,13 @@ public final class DevToolsFormHold: FormHold {
     public func tabStays(back: Bool) async throws -> Bool { try await evaluate("globalThis.hold?.tabStays(\(back)) ?? false", within: .seconds(1)).bool ?? false }
 
     public func asksSomething() async throws -> Bool { try await evaluate("globalThis.hold?.asks() ?? false", within: .seconds(1)).bool ?? false }
+
+    public func stop() async throws {
+        // First no later page gets it, then the page in front lets go, which closing the pipe alone doesn't make it do.
+        if let script { try await session.send("Page.removeScriptToEvaluateOnNewDocument", ["identifier": .string(script)], session: target) }
+        script = nil
+        guard try await evaluate("globalThis.hold?.stop() ?? true", within: .seconds(3)).bool == true else { throw FillerPageError(description: "the page still holds its forms") }
+    }
 
     /// Closes the pipe: before the handoff attaches its own, as the room's relay serves one.
     public func close() {

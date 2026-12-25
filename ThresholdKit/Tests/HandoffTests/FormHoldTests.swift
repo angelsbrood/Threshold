@@ -46,6 +46,8 @@ struct FormHoldTests {
             let text = try #require(try await view.callAsyncJavaScript("return JSON.stringify((\(expression)) ?? null)", arguments: [:], in: nil, contentWorld: world) as? String)
             return try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
         }
+        /// The hold's script once more in the page as it is, as a new hold puts it in.
+        func putIn() async throws { _ = try await view.callAsyncJavaScript(FormHoldScript.install, arguments: [:], in: nil, contentWorld: world) }
         func held() async throws -> HeldForm? {
             let read = try await hold("hold.read()")
             return read == .null ? nil : try FormHoldScript.form(read)
@@ -128,6 +130,24 @@ struct FormHoldTests {
         #expect(form.boxes.map(\.holds) == [.text("4"), .answer(1), nil, nil, .text("10:00"), nil, nil, .text(""), nil], "\(form.boxes.map(\.holds))")
         #expect(form.boxes.map(\.isSites) == [false, false, true, true, true, true, true, false, true])
         #expect(form.boxes.map(\.isDetail) == [false, false, false, false, false, false, false, true, true] && form.boxes.allSatisfy(\.isShown))
+    }
+
+    @Test("A page told to stop holds nothing more, a form just caught among it, and holds again once the hold is put in anew", .timeLimit(.minutes(1)))
+    func stops() async throws {
+        let page = try await Page("<form method=\"post\" action=\"/a\" target=\"other\"><button id=\"go\">Go on</button></form>")
+        try await page.page("go.click()")
+        let first = try await page.held()
+        #expect(first != nil && page.sent.isEmpty)
+        #expect(try await page.hold("hold.stop()").bool == true)
+        #expect(try await page.held() == nil)
+        for (again, sent) in [(false, 1), (true, 1)] {
+            if again { try await page.putIn() }
+            try await page.page("go.click()")
+            try await Task.sleep(for: .milliseconds(150))
+            #expect(page.sent.count == sent, "put in anew: \(again)")
+            let isHeld = try await page.held() != nil
+            #expect(isHeld == again)
+        }
     }
 
     @Test("A box of words that asks for a number's keys is one for a number, and one that asks for any other's isn't", .timeLimit(.minutes(1)))

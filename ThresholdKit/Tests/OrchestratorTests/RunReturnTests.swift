@@ -216,7 +216,7 @@ struct RunReturnTests {
     /// A run at the garage whose agent comes to the first service's page, asked for `ask`'s, with `no` ruled
     /// out or `also` wanted; `set` is what its last page's form already has.
     static func run(asked words: String, no: String? = nil, also: String? = nil, putsRight: Bool = true, confirms: Bool? = nil, disobeys: Bool = false, set: [KitSet] = [],
-                    presses: [String]? = nil, lost: Set<String> = [], reader: PageReadingRunTests.Reader? = nil, byMeaning: Bool = false) async throws -> Went {
+                    presses: [String]? = nil, lost: Set<String> = [], reader: PageReadingRunTests.Reader? = nil, byMeaning: Bool = false, holds: Bool = false) async throws -> Went {
         var file = try RunOfferedTests.clinic("brightwell-garage"), rooms: FakeRooms?
         // One that presses first is on a site that asks for no details: a press is all its last page needs.
         if presses != nil { file.site.fields = [] }
@@ -234,6 +234,7 @@ struct RunReturnTests {
                                                                                                                                           WrittenFact(label: "Where", relation: .equal, type: .party, value: item.name)] + [ruledOut].compactMap(\.self))]),
                                        needs: ScriptedFactNeeds(), pairer: ruledOut == nil && !byMeaning ? ScriptedPairer() : AlreadySetRunTests.ByValue(), pages: reader)
             options.putsRight = putsRight
+            options.holdsForms = holds
             options.rooms = { settings in
                 let opener = FakeRooms(settings: settings)
                 opener.lost = lost
@@ -287,6 +288,15 @@ struct RunReturnTests {
         #expect(DoesWhatItsTold.quoted(told) == ["Service", words[1]] && told.contains(RunReturn.said(.option(label: "Service", words: words[1]))))
         let checks = try JSONLines<RunJudgment.Line>.read(went.out.appending(path: "judgment.jsonl")).compactMap(\.rule)
         #expect(checks.map(\.holds) == [false, true], "each last page is held to the rule from the start")
+    }
+
+    @Test("Orchestrator: the way back holds its forms by a hold of its own, which lets its page go in its turn, and each hold is reported once")
+    func orchestratorHoldsBoth() async throws {
+        let went = try await Self.run(asked: try Self.services()[1], confirms: true, holds: true)
+        defer { try? FileManager.default.removeItem(at: went.out) }
+        guard case .completed? = went.record.endState else { Issue.record("\(String(describing: went.record.endState))\n\(went.report)"); return }
+        #expect(went.record.wentBack == .confirmed && AgentRunTests.unexpected(went.report).isEmpty, "\(went.report)")
+        #expect(went.report.components(separatedBy: "forms held:").count == 3, "\(went.report)")
     }
 
     @Test("Orchestrator: with no reader, or one that says it isn't, the page it went back for stops, though the rule holds")
