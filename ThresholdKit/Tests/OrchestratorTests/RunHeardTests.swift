@@ -130,10 +130,10 @@ extension RunJudgmentTests {
 
     @Test("On a site that commits to something the agent's words settle nothing: the page isn't read")
     func givenWhereItCommits() async throws {
-        let out = try folder(), judging = try makeJudgment(Fixed(Self.judgment(.notYet)), in: out)
-        judging.answerCheck = Self.answerCheck(ScriptedAnswerReader())
+        let out = try folder(), judging = try makeJudgment(Fixed(Self.judgment(.notYet)), in: out), counts = Counts()
+        judging.answerCheck = Self.answerCheck(counts)
         #expect(await judging.atModelEnd(report(out), outcome: Self.outcome(.modelEnded("Done: it's £4."), last: Self.png()), frames: try frames(out), stepsLeft: 5, answers: { true }) == .goBack)
-        #expect(judging.answer == nil)
+        #expect(counts.read.withLock { $0 } == 0 && judging.lines.last?.given == nil && judging.answer == nil)
     }
 }
 
