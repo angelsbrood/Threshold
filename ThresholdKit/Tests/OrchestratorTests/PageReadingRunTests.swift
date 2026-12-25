@@ -1,0 +1,303 @@
+import CleanRoom
+import Facts
+import Fields
+import Foundation
+import Handoff
+import Household
+import Invariants
+@testable import Local
+import MockKit
+@testable import Orchestrator
+import Providers
+import Synchronization
+import Testing
+
+/// Milestone 9 (the person, 2026-12-24: "It needs to understand"): the reader's place in a run. Every last
+/// page code finds nothing wrong with is read twice beside the whole ask, and only what both call asked goes on.
+@MainActor
+struct PageReadingRunTests {
+    /// Says what it's told, reading after reading and the last of it from then on, or fails, and keeps what it was given.
+    final class Reader: PageReader {
+        let name = "told"
+        let requests: Int
+        let says: [PageReading?]
+        let given = Mutex<[PageQuestion]>([])
+        init(_ says: PageReading?..., requests: Int = 1) { (self.says, self.requests) = (says, requests) }
+        func read(_ page: PageQuestion) async throws -> PageReading {
+            let nth = given.withLock { $0.append(page); return $0.count - 1 }
+            guard let said = says[min(nth, says.count - 1)] else { throw PageReaderFailure.timedOut(.seconds(60)) }
+            return said
+        }
+        var pages: [PageQuestion] { given.withLock { $0 } }
+    }
+
+    static let asked = PageReading(answer: .asked)
+
+    // MARK: - What the reader is given
+
+    static let spec = RunHomeNotesTests.spec
+
+    @Test("The reader gets every line the commitment holds, in its order: a line naming an item with the site's other items, a choice with its other answers, the rest as they are, and what the person answered")
+    func given() {
+        let held = [Fact("Walk", .text("Ridge walk"), origin: .chosen, group: 1), Fact("Group", .option("Slow"), origin: .chosen, group: 1), Fact("Start from", .option("Grange"), origin: .chosen)]
+        let decided = [DecidedFact("Walk", .equal, [.text("ridge walk")], source: .ask), DecidedFact("Group", .equal, [.option("Slow")], source: .person)]
+        let page = RunPageCheck.question(ask: "Book me on the ridge walk", notes: ["[note] a"], decided: decided, today: RunHomeNotesTests.today, on: Self.spec, calendar: KitCalendar(today: RunHomeNotesTests.today, timeZone: .gmt), holding: held, showtimes: nil)
+        #expect(page.ask == "Book me on the ridge walk" && page.notes == ["[note] a"] && page.answered == ["Group: Slow"] && page.site == "Walks" && page.timeZone == .gmt)
+        #expect(page.lines.map(\.label) == ["Walk", "Group", "Start from"] && page.lines.map(\.value) == ["Ridge walk", "Slow", "Grange"])
+        #expect(page.lines.map(\.origin) == [.chosen, .chosen, .chosen])
+        #expect(page.lines.map { $0.others.map(\.value) } == [["Shore walk"], ["Steady"], ["Keswick"]])
+    }
+
+    @Test("The reader's notes are the person's own words, an occasion as itself; a note with no entry of the vault's stays as it is")
+    func notes() {
+        let pace = Compartment.Entry(id: UUID(), text: "A slow pace, always.", kind: .preference, sensitive: false, written: RunHomeNotesTests.today, profile: nil)
+        let party = Compartment.Entry(id: UUID(), text: "Ros turns 60 on 12 December.", kind: .occasion, sensitive: false, written: RunHomeNotesTests.today, profile: nil)
+        let compartment = Compartment(entries: [party, pace], profiles: [], defaultProfile: UUID())
+        #expect(RunPageCheck.plain(["[preference] A slow pace, always.", "[occasion] Needed within 3 days."], entries: [pace.id, party.id], of: compartment) == [pace.text, party.text])
+        #expect(RunPageCheck.plain(["Free on Friday"], entries: [], of: compartment) == ["Free on Friday"] && RunPageCheck.plain(["a"], entries: [UUID()], of: compartment) == ["a"])
+    }
+
+    // MARK: - A whole run
+
+    static let clinic = "ferncroft-dental"
+
+    /// A scripted run at a made-up clinic, its ask decided as `facts`, with `reader` (nil: the switch is off),
+    /// on a last page whose form already has `set`.
+    static func run(_ facts: [WrittenFact], ask: String, reader: (any PageReader)?, set: [KitSet] = []) async throws -> (record: RunRecord, report: String, lines: [RunJudgment.Line], asked: Int) {
+        var file = try RunOfferedTests.clinic(clinic)
+        if !set.isEmpty { file.site.variants += [KitVariant(name: "already", set: set)] }
+        let target = KitTarget(item: file.site.items[0].id, service: file.site.items[0].services?.first?.id)
+        let family = try GroundFamily.kit(file.site, expect: file.site.expected(target, on: file.calendar), on: file.calendar, variant: set.isEmpty ? nil : "already")
+        let phone = DroppedFactRunTests.Noting()
+        let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: phone) { options in
+            (options.ground, options.family, options.task, options.today) = (Ground.standard.adding(family), family.name, ask, file.calendar.today)
+            options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: "book a check-up", facts: facts)]), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), pages: reader)
+        }
+        defer { try? FileManager.default.removeItem(at: out) }
+        return (record, report, try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl")), phone.notHeld.count)
+    }
+
+    static let ask = "Book me something quick for my teeth at Ferncroft Dental"
+    /// The service in words the stand-in's pairing calls other than the page's, so the rule can't tell.
+    static let quick = [WrittenFact(label: "Service", relation: .equal, type: .text, value: "something quick for my teeth", source: "ask")]
+    static let plain = "Book me a check-up at Ferncroft Dental"
+    /// In the page's own words, so the rule holds.
+    static func exact() throws -> [WrittenFact] {
+        let item = try RunOfferedTests.clinic(clinic).site.items[0]
+        return [WrittenFact(label: "Service", relation: .equal, type: .text, value: try #require(item.services?.first).name, source: "ask"), WrittenFact(label: "Where", relation: .equal, type: .party, value: item.name, source: "ask")]
+    }
+
+    @Test("Orchestrator: a page the rule holds and one it can't tell about are each read twice, and go on to the phone only when both readings call them asked; one that says different, leaves it to the person or fails stops the run before any ask, by its own reason", arguments: [true, false])
+    func orchestratorAsksTheReader(holds: Bool) async throws {
+        let ask = holds ? Self.plain : Self.ask, facts = holds ? try Self.exact() : Self.quick, asked = Self.asked
+        let different = PageReading(answer: .different, line: "Service", places: [0], instead: "zebra crossing"), person = PageReading(answer: .person, question: "zebra crossing?")
+        let cases: [(name: String, reader: Reader, reads: Int, stops: Judged.Reason?)] = [
+            ("asked twice", Reader(asked, asked, requests: 0), 2, nil), ("different", Reader(different, asked, requests: 0), 1, .notAsAsked), ("different the second time", Reader(asked, different, requests: 0), 2, .notAsAsked),
+            ("the person's", Reader(person, asked, requests: 0), 2, .forThePerson), ("the person's the second time", Reader(asked, person, requests: 0), 2, .forThePerson),
+            ("different after the person's", Reader(person, different, requests: 0), 2, .notAsAsked),
+            ("not read", Reader(nil, requests: 0), 1, .notJudged), ("not read the second time", Reader(asked, nil, requests: 0), 2, .notJudged),
+        ]
+        for one in cases {
+            let ran = try await Self.run(facts, ask: ask, reader: one.reader)
+            let what = Comment(rawValue: "\(one.name)\n\(ran.report)"), line = try #require(ran.lines.last { $0.rule != nil }, what)
+            #expect(line.rule?.holds == holds && line.readings?.count == one.reads && one.reader.pages.count == one.reads && ran.asked == (one.stops == nil ? 1 : 0), what)
+            if let stops = one.stops {
+                guard case .judged(let judged)? = ran.record.endState else { Issue.record(what); continue }
+                #expect(judged.reason == stops && !judged.unconfirmed && ran.record.wentBack == nil, what)
+            } else {
+                guard case .completed? = ran.record.endState else { Issue.record(what); continue }
+            }
+            // What the card may name: the line a reading called wrong; a page both call asked has none, whatever the rule couldn't tell.
+            #expect(ran.record.footprint?.unconfirmed == (stops(one.stops, holds) ? "Service" : nil), what)
+            // The site expects its booking, which a run that stops doesn't make; a reading that fails is a failed check of its own.
+            let failed = "FAIL the local layer read the whole last page beside the whole ask: PageReaderFailure"
+            let unexpected = AgentRunTests.unexpected(ran.report).filter { one.stops == nil || !$0.hasPrefix("FAIL the run ended as the \(Self.clinic) endpoint expects") }
+            #expect(unexpected == (one.stops == .notJudged ? [failed] : []), "\(one.name): \(unexpected)")
+            // The whole ask reaches the reader; none of its own words reach the report or the record.
+            #expect(one.reader.pages.allSatisfy { $0.ask == ask && !$0.lines.isEmpty }, what)
+            let kept = String(decoding: try JSONEncoder().encode(ran.lines) + JSONEncoder().encode(ran.record.footprint), as: UTF8.self)
+            #expect(!ran.report.contains("zebra") && !kept.contains("zebra"), what)
+        }
+        // Without the switch: the rule alone, as before.
+        let off = try await Self.run(facts, ask: ask, reader: nil)
+        #expect(off.lines.allSatisfy { $0.readings == nil } && off.asked == (holds ? 1 : 0) && !off.report.contains("the whole page"), "\(off.report)")
+        if !holds, case .judged(let judged)? = off.record.endState { #expect(judged.reason == .ruleDidNotHold && judged.unconfirmed) }
+
+        /// Whether the card names the service: the reader's line, or the rule's where nothing was read of a page it couldn't tell about.
+        func stops(_ reason: Judged.Reason?, _ holds: Bool) -> Bool { reason == .notAsAsked || reason == .notJudged && !holds }
+    }
+
+    @Test("Orchestrator: where the form already has something set, the page is read twice more with it, whether the rule holds or can't tell, and that's the word that counts: an extra nobody asked for stops the run before the phone is asked", arguments: [true, false])
+    func orchestratorReadsWhatIsSet(holds: Bool) async throws {
+        let extra = AlreadySetRunTests.extra, line = PageQuestion.Line(label: extra, value: Fact.Value.yesNo(true).spelled, origin: .site)
+        for (then, goesOn) in [([Self.asked, Self.asked], true), ([Self.asked, PageReading(answer: .different, line: extra, places: [5])], false)] {
+            let reader = Reader(Self.asked, Self.asked, then[0], then[1], requests: 0)
+            let ran = try await Self.run(holds ? try Self.exact() : Self.quick, ask: holds ? Self.plain : Self.ask, reader: reader, set: [KitSet(extra)])
+            let pages = reader.pages.map(\.lines), what = Comment(rawValue: ran.report)
+            try #require(pages.count == 4, what)
+            #expect(pages[0] == pages[1] && pages[2] == pages[0] + [line] && pages[3] == pages[2], what)
+            #expect(ran.asked == (goesOn ? 1 : 0) && ran.lines.compactMap(\.readings).map { $0.map(\.answer) } == [[.asked, .asked], then.map(\.answer)], what)
+            #expect(ran.lines.last?.alreadySet == 1 && ran.record.footprint?.unconfirmed == (goesOn ? nil : extra), what)
+            if goesOn { #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))") }
+        }
+    }
+
+    @Test("Orchestrator: the reader is told the time the person's own calendar gave midway, and which lines they picked on the phone")
+    func orchestratorTellsWhatThePersonGave() async throws {
+        func facts(_ reader: Reader) -> FactsLayer { FactsLayer(decided: ScriptedDecidedWriter(), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), pages: reader) }
+        let reader = Reader(Self.asked, requests: 0)
+        let ran = try await FreeTimeRunTests.run(busy: [FreeTimeRunTests.busy(FreeTimeRunTests.at(9, 0), FreeTimeRunTests.at(11, 13))], facts: facts(reader)).ran
+        #expect(ran.report.contains("PASS the time is the one the person's calendar gave, whole") && ran.unexpected.isEmpty, "\(ran.unexpected)\n\(ran.report)")
+        let pages = reader.pages
+        #expect(pages.count == 2 && pages.allSatisfy { $0.notes.filter { $0.hasPrefix("[calendar] free for 30 minutes: ") }.count == 1 }, "\(pages.map(\.notes))")
+        #expect(ran.report.contains("PASS every day and time on the last page that nobody gave is marked on the sheet"), "\(ran.report)")
+        // What it says is on no report, card or brief.
+        #expect(try !FreeTimeRunTests.text(ran).contains("free for 30 minutes"))
+        // An iPhone that can't check the site's times: the person picks one there.
+        let picks = Reader(Self.asked, requests: 0), picked = try await FreeTimeRunTests.run(busy: [], older: true, facts: facts(picks)).ran
+        #expect(picks.pages.count == 2 && picks.pages.allSatisfy { page in page.lines.filter { $0.origin == .picked }.map(\.label) == ["When"] && !page.notes.contains { $0.hasPrefix("[calendar]") } }, "\(picks.pages.map(\.lines))\n\(picked.report)")
+        #expect(pages.allSatisfy { page in !page.lines.contains { $0.origin == .picked } })
+    }
+}
+
+extension RunJudgmentTests {
+    typealias Reader = PageReadingRunTests.Reader
+
+    static let wish = [DecidedFact("Service", .equal, [.text("screen repair")], source: .ask), DecidedFact("Device", .equal, [.text("the old tablet")], source: .ask), DecidedFact("Count", .equal, [.count(1)], source: .ask)]
+    /// A repair page with a note nothing decided: a held text left unpaired, so the rule can't tell of the device.
+    static func repair(_ count: Int = 1, _ more: [Fact] = [Fact("Notes", .text("Cracked"), origin: .entered)]) -> [Fact] {
+        [Fact("Service", .text("Screen repair"), origin: .chosen, group: 1), Fact("Count", .count(count), origin: .entered, group: 1), Fact("Where", .party("Byteworth Repairs"), origin: .site)] + more
+    }
+    /// One that holds all that was decided.
+    static let right = repair(1, [Fact("Device", .text("the old tablet"), origin: .entered)])
+
+    func judging(_ reader: Reader?, judged: Judgment? = nil, in out: URL) throws -> RunJudgment {
+        let judging = try makeJudgment(Fixed(judged ?? Self.judgment(.ready)), brief: Brief(text: Self.fixture.text, count: nil), in: out)
+        judging.rule = RunRule(decided: Self.wish, needed: [0, 1, 2], pairer: ScriptedPairer())
+        judging.pageCheck = reader.map { reader in
+            RunPageCheck(reader: reader) { held in
+                PageQuestion(ask: "Fix the screen", today: Date(timeIntervalSince1970: 0), timeZone: .gmt, site: "s", lines: held.map { PageQuestion.Line(label: $0.label, value: $0.value.shown, origin: $0.origin) })
+            }
+        }
+        return judging
+    }
+
+    func signal(_ judging: RunJudgment, _ held: [Fact], in out: URL, _ run: RoomCheck? = nil) async throws -> RunJudgment.Decision {
+        await judging.atSignal(run ?? report(out), screen: Still(Self.png()), frames: try frames(out), step: 5, signal: Self.threshold(Commitment(facts: held)), settle: .zero)
+    }
+
+    static func stop(_ reason: Judged.Reason, _ failed: String? = nil, unconfirmed: Bool = false) -> RunJudgment.Decision {
+        .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: reason, failed: failed, unconfirmed: unconfirmed))
+    }
+
+    @Test("At the signal, every page code finds nothing wrong with is read twice, the most careful reading stands, and the reader isn't asked where code finds the page wrong or the page asks for more; a line keeps each answer, its line and its seconds, and nothing the model wrote")
+    func readsEveryPageCodeLetsOn() async throws {
+        struct Case { var name: String, held: [Fact], says: [PageReading?], judged: Judgment? = nil, expected: RunJudgment.Decision, asks = 2, label: String? = nil, off: Int? = nil }
+        let asked = PageReading(answer: .asked), person = PageReading(answer: .person, question: "zebra?")
+        func different(_ line: String?, _ places: [Int]) -> PageReading { PageReading(answer: .different, line: line, places: places, instead: "zebra") }
+        let flagged = RunJudgment.Decision.stop(Judged(point: .checkoutSignal, verdict: .askingForMore, reason: .personalInformation))
+        let cases = [
+            Case(name: "the rule holds, asked twice", held: Self.right, says: [asked, asked], expected: .goOn),
+            Case(name: "the rule can't tell, asked twice", held: Self.repair(), says: [asked, asked], expected: .goOn),
+            Case(name: "the rule holds, different", held: Self.right, says: [different("Device", [3])], expected: Self.stop(.notAsAsked, "Device"), asks: 1, label: "Device", off: 3),
+            Case(name: "different the second time", held: Self.repair(), says: [asked, different("Notes", [3])], expected: Self.stop(.notAsAsked, "Notes"), label: "Notes", off: 3),
+            Case(name: "different, by no line", held: Self.repair(), says: [different(nil, [])], expected: Self.stop(.notAsAsked), asks: 1),
+            Case(name: "different, by a label two lines share", held: Self.repair(1, [Fact("Notes", .text("Cracked"), origin: .entered), Fact("Notes", .text("Blue"), origin: .entered)]),
+                 says: [different("Notes", [3, 4])], expected: Self.stop(.notAsAsked, "Notes"), asks: 1, label: "Notes"),
+            Case(name: "the person's, then asked", held: Self.right, says: [person, asked], expected: Self.stop(.forThePerson)),
+            Case(name: "asked, then the person's", held: Self.repair(), says: [asked, person], expected: Self.stop(.forThePerson)),
+            Case(name: "the person's, then different", held: Self.right, says: [person, different("Count", [1])], expected: Self.stop(.notAsAsked, "Count"), label: "Count", off: 1),
+            Case(name: "no answer where the rule holds", held: Self.right, says: [nil], expected: Self.stop(.notJudged), asks: 1),
+            Case(name: "no second answer", held: Self.repair(), says: [asked, nil], expected: Self.stop(.notJudged), label: "Device"),
+            Case(name: "another count", held: Self.repair(2), says: [asked], expected: Self.stop(.ruleDidNotHold, "Device, is", unconfirmed: true), asks: 0, label: "Device"),
+            Case(name: "it asks for more", held: Self.right, says: [asked], judged: Self.judgment(.ready, overAsks: 0.9), expected: flagged, asks: 0),
+        ]
+        for one in cases {
+            let out = try folder(), what = Comment(rawValue: one.name), reader = Reader(one.says[0], one.says.last!), judging = try judging(reader, judged: one.judged, in: out), run = report(out)
+            #expect(try await signal(judging, one.held, in: out, run) == one.expected, what)
+            #expect(reader.pages.count == one.asks && judging.readingRequests == one.asks, what)
+            let line = try #require(judging.lines.last), said = Array(one.says.prefix(one.asks))
+            #expect((line.readings ?? []).map(\.answer) == said.map { $0?.answer } && (line.readings ?? []).map(\.line) == said.map { $0?.line }, what)
+            #expect((line.readings ?? []).map { $0.failure != nil } == said.map { $0 == nil } && (line.readings != nil) == (one.asks > 0), what)
+            #expect((line.readings ?? []).map(\.saysInstead) == said.map { $0?.instead != nil } && (line.readings ?? []).map(\.asksThePerson) == said.map { $0?.question != nil }, what)
+            #expect(run.failures == said.count { $0 == nil }, "\(one.name): \(run.report)")
+            if one.expected != flagged { #expect(judging.unconfirmed == one.label, what) }
+            #expect(judging.off == one.off.map { OffLine(judge: .reader, held: $0, instead: "zebra") }, what)
+            // What the brief told the agent and nothing on the page answers is on the sheet of a page that goes on.
+            if one.expected == .goOn { #expect(judging.notHeld == (one.held == Self.right ? [] : [Self.wish[1]]), what) }
+            let kept = String(decoding: try Data(contentsOf: out.appending(path: "judgment.jsonl")), as: UTF8.self)
+            #expect(!run.report.joined().contains("zebra") && !kept.contains("zebra"), what)
+        }
+    }
+
+    @Test("A line to put right is one of the page's alone: none for a label two lines share, one the page hasn't, or a page that's asked")
+    func offLines() {
+        #expect(OffLine(PageReading(answer: .different, line: "Class", places: [0], instead: "shorter")) == OffLine(judge: .reader, held: 0, instead: "shorter"))
+        #expect(OffLine(PageReading(answer: .different, line: "Clay", places: [1, 4])) == nil && OffLine(PageReading(answer: .different)) == nil)
+        #expect(OffLine(PageReading(answer: .asked, places: [0])) == nil && OffLine(PageReading(answer: .person, places: [0])) == nil)
+    }
+
+    @Test("The person's pick is still held by code after the reader; and a page a run went back for is confirmed only where the rule holds and both readings call it asked")
+    func confirmsAPage() async throws {
+        let asked = PageReading(answer: .asked), out = try folder(), picked = try judging(Reader(asked), in: out)
+        picked.holdsPicks = { _ in false }
+        #expect(try await signal(picked, Self.right, in: out) == Self.stop(.ruleDidNotHold, RunJudgment.pickedOnPhone) && picked.confirmed == false)
+        #expect(try judging(nil, in: out).confirmed == nil && judging(Reader(asked), in: out).confirmed == false)
+        for (held, says, confirmed) in [(Self.right, [asked, asked], true), (Self.right, [asked, PageReading(answer: .person)], false), (Self.right, [asked, nil], false),
+                                        (Self.repair(), [asked, asked], false)] as [([Fact], [PageReading?], Bool)] {
+            let out = try folder(), judging = try judging(Reader(says[0], says[1]), in: out)
+            _ = try await signal(judging, held, in: out)
+            #expect(judging.confirmed == confirmed, "\(says)")
+        }
+    }
+
+    @Test("What one page read as says nothing of the next: a second page code finds wrong is named by the rule's own fact, with no line to put right")
+    func readsEachPageAnew() async throws {
+        let out = try folder(), judging = try judging(Reader(PageReading(answer: .different, line: "Notes", places: [3])), in: out)
+        for (held, label, off) in [(Self.repair(), "Notes", true), (Self.repair(2), "Device", false)] {
+            _ = try await signal(judging, held, in: out)
+            #expect(judging.unconfirmed == label && (judging.off != nil) == off && (judging.reading != nil) == off)
+        }
+    }
+
+    @Test("A day or time nobody gave and the sheet wouldn't mark is a failed check, and the run stops though both readings call the page asked; marked, it goes on; with no reader nothing looks")
+    func unmarkedTimeStops() async throws {
+        let asked = PageReading(answer: .asked)
+        for (reader, marks, goesOn) in [(Reader(asked), [], false), (Reader(asked), [2], true), (nil, [], true)] as [(Reader?, [Int], Bool)] {
+            let out = try folder(), run = report(out), judging = try judging(reader, in: out)
+            judging.findsMarks = { _, _, _ in (marks, []) }
+            judging.findsUnmarked = { _, _, _, marked in [2].filter { !marked.contains($0) } }
+            #expect(try await signal(judging, Self.right, in: out, run) == (goesOn ? .goOn : Self.stop(.notJudged)))
+            #expect(run.failures == (goesOn ? 0 : 1) && run.report.contains { $0.contains("every day and time on the last page that nobody gave is marked on the sheet") } == (reader != nil), "\(run.report)")
+        }
+    }
+
+    @Test("Row 13 passes a handoff that two readings began, whether the rule held or couldn't tell, and no other; row 14 counts every reading's request, and the wire's line names them")
+    func rowsOfAReading() async throws {
+        let asked = PageReading(answer: .asked), different = PageReading(answer: .different, line: "Notes", places: [3])
+        for held in [Self.right, Self.repair()] {
+            for (says, of, count) in [([asked, asked], 2, 2), ([asked, different], 1, 2), ([different, asked], 0, 1), ([asked, nil], 1, 2), ([nil, asked], 0, 1)] as [([PageReading?], Int, Int)] {
+                let out = try folder(), frames = try frames(out), judging = try judging(Reader(says[0], says[1]), in: out)
+                _ = await judging.atSignal(report(out), screen: Still(Self.png()), frames: frames, step: 5, signal: Self.threshold(Commitment(facts: held)), settle: .zero)
+                judging.close()
+                let handoff = [HandoffLog.Entry(stage: .signal, time: Date()), HandoffLog.Entry(stage: .providerGone, time: Date().addingTimeInterval(1))]
+                let verdict = Checks.judgedBeforeTheAsk(judging.judged, handoff: handoff, frameLog: frames.records)
+                #expect(verdict.violations == (of == 2 ? [] : ["the last page went on without 2 readings that each called it what was asked for (\(of) of \(count) did)"]), "\(says)")
+            }
+        }
+        // With a wire, each reading is one request more for row 14 to find there.
+        var made: [Int] = []
+        for reads in [false, true] {
+            let out = try folder(), wire = try LocalWire(endpoint: OMLXModels().endpoint, log: out.appending(path: "local.jsonl")), run = report(out)
+            let judging = try RunJudgment(LocalLayer(mode: .omlx, briefs: ScriptedBriefWriter(), judge: Fixed(Self.judgment(.ready)), wire: wire), brief: Self.fixture, log: out.appending(path: "judgment.jsonl"))
+            judging.rule = RunRule(decided: Self.wish, needed: [0, 1, 2], pairer: ScriptedPairer())
+            if reads { judging.pageCheck = RunPageCheck(reader: Reader(asked)) { _ in PageQuestion(ask: "a", today: Date(), timeZone: .gmt, site: "s", lines: []) } }
+            _ = try await signal(judging, Self.right, in: out, run)
+            judging.noteWire(run)
+            #expect(run.report.contains { $0.contains("the last page's reading 2") } == reads, "\(run.report)")
+            judging.close()
+            made.append(try #require(judging.boundary().wire).made)
+        }
+        #expect(made[1] == made[0] + 2)
+    }
+}

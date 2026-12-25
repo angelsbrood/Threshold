@@ -65,6 +65,10 @@ struct RunFreeTimeTests {
             let held = site.spec.offered(.time(KitCalendar.Time(dayOffset: 1, time: "09:30")), calendar: site.calendar)
             let other = site.spec.offered(.time(KitCalendar.Time(dayOffset: 1, time: "10:00")), calendar: site.calendar)
             #expect(!held.isEmpty && made.holds(held) && !made.holds(other) && !made.holds([]))
+            // Its place on the last page, and what the reader of that page is told: how long, and when.
+            let page = [Fact("Where", .party("Ferrowyn Clinic"), origin: .site)] + held
+            #expect(made.places(in: page) == Set(page.indices.dropFirst()) && made.places(in: other).isEmpty)
+            #expect(made.note == "[calendar] free for \(minutes) minutes: \(RunGrants.when(Self.at(1, "09:30", site), calendar: site.calendar.calendar))")
             // The run's note counts, and names no time.
             let run = RoomCheck(out: folder, tag: "test", host: site.spec.host)
             made.report(run)
@@ -101,7 +105,7 @@ struct RunFreeTimeTests {
         let twice = Self.phone([DateInterval(start: Self.at(1, "09:00", site), duration: 1800)])
         let two = RunFreeTime(need: Self.needed, site: site, channel: twice, zone: Self.utc, now: { Self.today })
         #expect(try await two.choose(Self.choice([(1, "09:00"), (1, "10:00"), (1, "10:00"), (2, "14:00")], site), all) == .among([1, 2]))
-        #expect(two.given == nil && twice.asked.compactMap(Self.times).map(\.starts.count) == [3], "each time once")
+        #expect(two.given == nil && two.note == nil && two.places(in: site.spec.offered(.time(KitCalendar.Time(dayOffset: 1, time: "10:00")), calendar: site.calendar)).isEmpty && twice.asked.compactMap(Self.times).map(\.starts.count) == [3], "each time once")
     }
 
     @Test("How long: the longest of the services the times are for, or what the person said when that's longer; an hour, said to be nobody's, when neither says")

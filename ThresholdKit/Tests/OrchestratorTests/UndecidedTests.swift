@@ -281,6 +281,40 @@ struct UndecidedTests {
         #expect(lists > 30 && alone > 60 && nobody > 60, "\(lists) list people or places, \(alone) are one, \(nobody) name nobody")
     }
 
+    @Test("On every made-up site, a day or time the agent chose is one the sheet marks, and one left unmarked is found from the pairs and the types alone: not one the person picked, their calendar gave or a decided fact stands on")
+    func unmarkedTimes() throws {
+        var times = 0
+        for file in Self.files {
+            let site = try PickedFactsTests.site(file.site).site
+            for item in site.spec.items {
+                guard let hours = item.hours, let service = item.services?.first, let time = site.calendar.times(hours, minutes: service.minutes).first else { continue }
+                var chosen = Record.Chosen()
+                (chosen.item, chosen.service) = (item, service)
+                chosen.time = (site.calendar.start(time), site.calendar.start(time).addingTimeInterval(TimeInterval(service.minutes * 60)))
+                let held = Record(spec: site.spec, calendar: site.calendar).facts(chosen)
+                func found(_ decided: [DecidedFact] = [], theirs: Set<Int> = [], marks: Set<Int> = []) -> [Int] {
+                    let pairs = decided.indices.map { index -> RuleCheck.Pair in
+                        let place = held.firstIndex { $0.label == decided[index].label }
+                        return RuleCheck.Pair(decided: index, held: place, outcome: place.map { Rule.check(decided[index], against: held[$0].value) }, needed: true, excludes: decided[index].relation == .noneOf)
+                    }
+                    return Undecided.unmarkedTimes(in: held, pairs: pairs, decided: decided, theirs: theirs, marks: marks, spec: site.spec)
+                }
+                let marks = Undecided.marks(in: held, pairs: [], decided: [], spec: site.spec, calendar: site.calendar), marked = Set(marks.undecided + marks.noted)
+                #expect(found(marks: marked).isEmpty, "\(file.site.host): the sheet marks every one")
+                for place in found() {
+                    times += 1
+                    // A time is decided as its start: when it ends follows from the service.
+                    let start: Fact.Value = if case .window(let from, _, let zone) = held[place].value { .time(from, zone: zone) } else { held[place].value }
+                    let value = DecidedFact.Value.held(start), label = held[place].label
+                    #expect(held[place].origin != .site && marked.contains(place), "\(file.site.host) \(label)")
+                    #expect(!found(theirs: [place]).contains(place) && !found([Self.ask(label, .equal, value)]).contains(place), "\(file.site.host) \(label)")
+                    #expect(found([Self.ask(label, .noneOf, value)]).contains(place) && found([DecidedFact(label, .equal, values: [value], source: .act)]).contains(place), "\(file.site.host) \(label)")
+                }
+            }
+        }
+        #expect(times > 100, "\(times)")
+    }
+
     /// The facts whose mark says a note names them, by label, with `decided` each paired with the
     /// fact of its label. As a run reads an ask that names someone by a role, unless told otherwise.
     static func noted(_ held: [Fact], _ decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = true, same: Double = 0.9,

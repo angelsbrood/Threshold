@@ -80,6 +80,20 @@ public enum Undecided {
         }
     }
 
+    /// The days and times in `held` nobody gave that `marks` leaves out (milestone 9, the switch
+    /// `understand`; the planner, 2026-12-25): the agent chose or typed it, nothing decided stands on it,
+    /// and it isn't theirs, picked on the phone or given by their own calendar. Worked out from the pairs and the types alone, apart from `places`,
+    /// so a mark lost there is found here. Never one the record takes from the item, which the person's ask
+    /// is held to by its item.
+    static func unmarkedTimes(in held: [Fact], pairs: [RuleCheck.Pair], decided: [DecidedFact], theirs: Set<Int> = [], marks: Set<Int>, spec: KitSpec) -> [Int] {
+        let given = given(spec)
+        return held.indices.filter { place in
+            let fact = held[place]
+            guard [.date, .time, .window].contains(fact.value.type), fact.origin == .chosen || fact.origin == .entered, !theirs.contains(place), !marks.contains(place), !given.contains(fact.label) else { return false }
+            return !pairs.contains { $0.held == place && $0.stands && !$0.excludes && decided.indices.contains($0.decided) && decided[$0.decided].source != .act }
+        }
+    }
+
     /// The places in `held` of what one of the person's notes decided, which the sheet marks as from
     /// their note (B2 and C3; the planner, 2026-12-23): a note about the person can decide a size
     /// that's for somebody else, and they approve knowing where it came from.

@@ -85,7 +85,7 @@ public enum PickedFacts {
     }
 
     /// Two values alike: a time picked, which stands as its start, by the start of the window held.
-    private static func same(_ own: Fact.Value, _ held: Fact.Value) -> Bool {
+    static func same(_ own: Fact.Value, _ held: Fact.Value) -> Bool {
         if case .window(let start, let end, _) = own, start == end, case .window(let from, _, _) = held { return from == start }
         return own == held
     }

@@ -216,7 +216,7 @@ struct RunReturnTests {
     /// A run at the garage whose agent comes to the first service's page, asked for `ask`'s, with `no` ruled
     /// out or `also` wanted; `set` is what its last page's form already has.
     static func run(asked words: String, no: String? = nil, also: String? = nil, putsRight: Bool = true, confirms: Bool? = nil, disobeys: Bool = false, set: [KitSet] = [],
-                    presses: [String]? = nil, lost: Set<String> = []) async throws -> Went {
+                    presses: [String]? = nil, lost: Set<String> = [], reader: PageReadingRunTests.Reader? = nil, byMeaning: Bool = false) async throws -> Went {
         var file = try RunOfferedTests.clinic("brightwell-garage"), rooms: FakeRooms?
         // One that presses first is on a site that asks for no details: a press is all its last page needs.
         if presses != nil { file.site.fields = [] }
@@ -232,7 +232,7 @@ struct RunReturnTests {
             (options.ground, options.family, options.task, options.today) = (Ground.standard.adding(family), family.name, ask, file.calendar.today)
             options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: "book", facts: [WrittenFact(label: "Service", relation: .equal, type: .text, value: words),
                                                                                                                                           WrittenFact(label: "Where", relation: .equal, type: .party, value: item.name)] + [ruledOut].compactMap(\.self))]),
-                                       needs: ScriptedFactNeeds(), pairer: ruledOut == nil ? ScriptedPairer() : AlreadySetRunTests.ByValue())
+                                       needs: ScriptedFactNeeds(), pairer: ruledOut == nil && !byMeaning ? ScriptedPairer() : AlreadySetRunTests.ByValue(), pages: reader)
             options.putsRight = putsRight
             options.rooms = { settings in
                 let opener = FakeRooms(settings: settings)
@@ -245,7 +245,7 @@ struct RunReturnTests {
                 made += 1
                 guard made > 1, let first = request.standIn as? ScriptedProvider else { return request.standIn }
                 // One that disobeys goes back to the page it came from.
-                let told = DoesWhatItsTold(first, spec: site.site, calendar: site.calendar, was: was)
+                let told = DoesWhatItsTold(first, spec: site.site, calendar: site.calendar, was: was, brief: byMeaning ? KitTarget(item: item.id, service: services[1].id) : nil)
                 second = told
                 // Its first steps are these keys and a press where the last page has its final button.
                 if let presses { return Again(first, moves: presses.map { .key($0) } + [.click("confirm", on: "/time/", prefix: true)]) }
@@ -300,6 +300,47 @@ struct RunReturnTests {
             // It was to complete, and stopped: nothing else failed.
             #expect(AgentRunTests.unexpected(went.report).allSatisfy { $0.hasPrefix("FAIL the run ended as the") }, "\(AgentRunTests.unexpected(went.report))")
         }
+    }
+
+    /// The garage's service line, called off or not by a reading of the page.
+    static func off() throws -> PageReading {
+        let file = try RunOfferedTests.clinic("brightwell-garage"), item = file.site.items[0]
+        let held = file.site.expected(KitTarget(item: item.id, service: item.services?.first?.id), on: file.calendar)
+        return PageReading(answer: .different, line: "Service", places: [try #require(held.firstIndex { $0.label == "Service" })], instead: "zebra crossing")
+    }
+
+    @Test("Orchestrator: a page the rule holds and the reader calls another service is gone back for, the second agent told the one other the site has; the new page goes on once the rule holds and the reader calls it asked twice, with nobody else asked")
+    func orchestratorGoesBackOnTheReadersWord() async throws {
+        let asked = PageReading(answer: .asked), reader = PageReadingRunTests.Reader(try Self.off(), asked, asked, requests: 0)
+        let went = try await Self.run(asked: "whatever stops the squealing", confirms: false, reader: reader, byMeaning: true)
+        defer { try? FileManager.default.removeItem(at: went.out) }
+        #expect(went.record.wentBack == .confirmed && went.read.isEmpty && reader.pages.count == 3, "\(went.record.wentBack as Any) \(reader.pages.count)\n\(went.report)")
+        guard case .completed? = went.record.endState else { Issue.record("\(String(describing: went.record.endState))\n\(went.report)"); return }
+        #expect(AgentRunTests.unexpected(went.report).allSatisfy { $0.contains("the scenario's") || $0.contains("expects") }, "\(AgentRunTests.unexpected(went.report))")
+        let words = try Self.services(), told = try #require(went.second?.told.first)
+        #expect(DoesWhatItsTold.quoted(told) == ["Service", words[1]] && words.count == 2 && !told.contains("zebra") && !went.report.contains("zebra"))
+        #expect(reader.pages.map { page in page.lines.contains { $0.value == words[1] } } == [false, true, true])
+        let lines = try JSONLines<RunJudgment.Line>.read(went.out.appending(path: "judgment.jsonl")).filter { $0.rule != nil }
+        #expect(lines.map { $0.rule?.holds } == [true, true] && lines.map { $0.readings?.map(\.answer) } == [[.different], [.asked, .asked]] && lines.map(\.reason) == [.notAsAsked, nil])
+    }
+
+    @Test("Orchestrator: on the page it went back for, one reading that isn't \"asked\" stops the run; and a page the reader leaves to the person is never gone back for")
+    func orchestratorStopsOnTheReadersWord() async throws {
+        let asked = PageReading(answer: .asked), person = PageReading(answer: .person, question: "zebra?"), off = try Self.off()
+        for (says, wentBack, reason) in [([off, asked, person], .stopped, .forThePerson), ([off, off, asked], .stopped, .notAsAsked), ([off, asked, nil], .stopped, .notJudged), ([person, person, asked], nil, .forThePerson)]
+            as [([PageReading?], WentBack?, Judged.Reason)] {
+            let went = try await Self.run(asked: "whatever stops the squealing", confirms: true, reader: PageReadingRunTests.Reader(says[0], says[1], says[2], requests: 0), byMeaning: true)
+            defer { try? FileManager.default.removeItem(at: went.out) }
+            #expect(went.record.wentBack == wentBack && (went.second == nil) == (wentBack == nil), "\(went.record.wentBack as Any)\n\(went.report)")
+            guard case .judged(let judged)? = went.record.endState else { Issue.record("\(String(describing: went.record.endState))\n\(went.report)"); continue }
+            #expect(judged.reason == reason, "\(went.report)")
+            #expect(try went.committed == 0)
+        }
+        // Without going back switched on, the reader's "different" is the end.
+        let stays = try await Self.run(asked: "whatever stops the squealing", putsRight: false, reader: PageReadingRunTests.Reader(off, requests: 0), byMeaning: true)
+        defer { try? FileManager.default.removeItem(at: stays.out) }
+        guard case .judged(let judged)? = stays.record.endState else { Issue.record("\(stays.report)"); return }
+        #expect(judged.reason == .notAsAsked && stays.record.wentBack == nil && stays.second == nil)
     }
 
     @Test("Orchestrator: a second page that isn't right stops, whatever the reader says: one return a run")

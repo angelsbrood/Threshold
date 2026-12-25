@@ -156,7 +156,8 @@ public enum Orchestrator {
         /// as one and has its page read for it, and an agent going round is told so, then ends. Off: as before.
         public var hearsAgent = false
         /// Whether a reader of the ask itself, apart from the decided facts the rule holds the page to,
-        /// says the page a run went back for is what was asked. With none, such a run stops there.
+        /// says the page a run went back for is what was asked. With none, such a run stops there. Not asked
+        /// where the local layer has its own (`BriefFix.understand`), whose word it then is.
         public var confirms: (@MainActor (ThresholdSignal) async throws -> Bool)?
         /// Lines the report opens with, such as who started the run.
         public var notes: [String] = []
@@ -1102,6 +1103,19 @@ public enum Orchestrator {
                 // What the site offers beside what its page holds, for the rule: an exact offer beats a
                 // match by meaning (milestone 9; the planner, 2026-12-23).
                 if let kit = endpoint.kit { judgment?.readsOffers = { SiteAnswers(spec: kit.spec, calendar: kit.calendar).offers(in: $0) } }
+                // Every last page the rule finds nothing wrong with, read whole beside the whole ask, the notes
+                // the writer had, and what the person and their calendar answered by then (milestone 9, the
+                // switch `understand`; the person, 2026-12-24).
+                if let kit = endpoint.kit, let reader = layer.facts?.pages, judgment?.rule != nil {
+                    let notes = (draw.map { RunPageCheck.plain($0.notes, entries: $0.draw.noteEntries($0.compartment), of: $0.compartment) } ?? []) + (grants?.notes ?? []), decided = brief.decided, day = options.today ?? startedAt
+                    judgment?.pageCheck = RunPageCheck(reader: reader) { [showtimes, freeTime, ask = options.task] held in
+                        RunPageCheck.question(ask: ask, notes: notes + [freeTime?.note].compactMap(\.self), decided: decided, today: day, on: kit.spec, calendar: kit.calendar, holding: held, showtimes: showtimes)
+                    }
+                    judgment?.findsUnmarked = { [showtimes, freeTime] check, decided, held, marks in
+                        let theirs = (showtimes?.pickedFacts(in: held) ?? []).union(freeTime?.places(in: held) ?? [])
+                        return Undecided.unmarkedTimes(in: held, pairs: check.pairs, decided: decided, theirs: theirs, marks: marks, spec: kit.spec)
+                    }
+                }
                 // What nobody decided, for the sheet's marks (milestone 9, C3): from the site's own
                 // record, whatever kind of site it is, and never what the person picked on the phone. An
                 // ask that says who it's with only by a role has that name marked too (B2). What one of
@@ -1427,7 +1441,7 @@ public enum Orchestrator {
                     // judge flagged isn't one to put right. One that lacks a line is first read for what its
                     // form has set, which ends the going back: the lockdown is lifted for it.
                     var cameBack = false, formRead = false
-                    if options.putsRight, judged?.reason == .ruleDidNotHold, let judgment, !judgment.lacksALine || options.stopAtCheckout, let rule = judgment.rule, let brief, let signal = atSignal, let kit = endpoint.kit {
+                    if options.putsRight, judged?.reason == .ruleDidNotHold || judged?.reason == .notAsAsked, let judgment, !judgment.lacksALine || options.stopAtCheckout, let rule = judgment.rule, let brief, let signal = atSignal, let kit = endpoint.kit {
                         let held = signal.commitment.facts, counted = CountedPairer(rule.pairer)
                         var found: Result<RunReturn.Plan, RunReturn.Refusal>
                         if outline != nil {
@@ -1439,7 +1453,8 @@ public enum Orchestrator {
                         } else {
                             let answers = SiteAnswers(spec: kit.spec, calendar: kit.calendar)
                             let back = RunReturn(rule: rule, answers: answers, offers: { answers.offers(in: $0) }, pairer: counted)
-                            let off = judgment.lines.last { $0.point == .checkoutSignal }?.rule.flatMap { OffLine($0) }
+                            // Code's own line, or the reader's, which reads only a page code finds nothing wrong with.
+                            let off = judgment.off ?? judgment.lines.last { $0.point == .checkoutSignal }?.rule.flatMap { OffLine($0) }
                             // A pairing that fails works nothing out: the run stops as it did.
                             do { found = try await back.plan(for: off, held: held, picked: rule.picked(held)) } catch { found = .failure(.noLine) }
                         }
@@ -1498,12 +1513,12 @@ public enum Orchestrator {
                         }
                     }
                     if cameBack, let signal = atSignal {
-                        // It goes on only when a reader of the ask itself says so of the page as it stands,
-                        // with what its form has set: with none, it stops here.
+                        // It goes on only when the rule holds and a reader of the ask itself says so too, of the
+                        // page as it stands, with what its form has set: with none, it stops here.
                         if judged == nil {
                             var whole = signal
                             whole.commitment = signal.commitment.adding(alreadySet)
-                            let confirmed = (try? await options.confirms?(whole)) ?? false
+                            let confirmed = if let both = judgment?.confirmed { both } else { (try? await options.confirms?(whole)) ?? false }
                             record.wentBack = confirmed ? .confirmed : .held
                             if !confirmed { judged = Judged(point: .checkoutSignal, verdict: .notYet, reason: .judgmentNotYet) }
                         } else {

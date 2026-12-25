@@ -1,5 +1,6 @@
 import Fields
 import Foundation
+import Household
 import Invariants
 import Local
 import Loop
@@ -35,6 +36,12 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
         /// At the signal, ready, but the rule didn't hold (milestone 9, B3): a decided fact the
         /// site's commitment doesn't meet or doesn't hold, or a line it holds that nothing decided.
         case ruleDidNotHold
+        /// At the signal, code found nothing wrong with the page, and a reading of all of it beside the
+        /// whole ask says it isn't what was asked for (milestone 9, the switch `understand`).
+        case notAsAsked
+        /// At the signal, such a reading says the page turns on something only the person can say. The one
+        /// question to them has no place on the phone yet, so the run ends here, counted by this.
+        case forThePerson
         /// Before the rule: a brief with no count, or a record with nothing to count.
         case noCount
         case noOrderLines
@@ -67,6 +74,8 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
             case .daysDiffer: "The last page's day isn't the brief's"
             case .recipientDiffers: "The last page's recipient isn't the brief's"
             case .ruleDidNotHold: "The last page isn't what was decided"
+            case .notAsAsked: "The last page doesn't read as what was asked for"
+            case .forThePerson: "The last page turns on something only you can say"
             case .noCount: "The brief didn't say how many"
             case .noOrderLines: "The last page didn't list what it commits to"
             case .notFinished: "The agent stopped before finishing"
@@ -222,6 +231,22 @@ final class RunJudgment {
         /// had set, which it read with the site's record, in the place of the line before and with no
         /// request to the judge. Its pairs count them after the record's own facts. Absent on every other line.
         var alreadySet: Int? = nil
+        /// What each reading of the whole page said, in order (milestone 9, the switch `understand`), or
+        /// why it said nothing. Absent on every other line, and where code found the page wrong.
+        var readings: [Reading]? = nil
+
+        /// A `PageReading` as a line keeps it: the answer, the page's line it names and the seconds, never
+        /// the model's own words, only whether there were some. A practice run that keeps its words has
+        /// those, and the thinking, in `KeptWords`.
+        struct Reading: Codable, Sendable, Equatable {
+            var answer: PageReading.Answer?
+            var line: String?
+            var saysInstead = false
+            var asksThePerson = false
+            var seconds: Double
+            /// Why there's no answer: the error's kind alone.
+            var failure: String?
+        }
 
         var made: Int { requests ?? (escalated ? 2 : 1) }
     }
@@ -284,6 +309,28 @@ final class RunJudgment {
     /// The places of what a note of the person's decided (`Undecided.noted`): carried and marked in
     /// the same way, as from their note.
     private(set) var noted: [Int] = []
+    /// Who reads the whole last page beside the whole ask (milestone 9, the switch `understand`), and what
+    /// they're given: every last page code finds nothing wrong with, which then goes on only when each
+    /// reading of it says it's what was asked for. Nil: the rule alone decides, as without the switch.
+    var pageCheck: RunPageCheck?
+    /// The most careful thing the readings of the page at the signal said; nil where nothing read it, or a
+    /// reading failed. Its `instead` and `question` are a model's words: in memory alone.
+    private(set) var reading: PageReading?
+    /// The requests the readings made, for row 14.
+    private(set) var readingRequests = 0
+    /// The line a reading calls off, for going back to put it right (`RunReturn`); nil: none named.
+    private(set) var off: OffLine?
+    /// With a reader, whether both say so of the page at the signal as it now stands, what its form has set
+    /// included: the rule holds, and every reading calls it what was asked for. A page a run went back for
+    /// goes on by no less. Nil without a reader.
+    var confirmed: Bool? {
+        guard pageCheck != nil else { return nil }
+        guard let line = lines.last(where: { $0.point == .checkoutSignal }) else { return false }
+        return line.verdict == .ready && line.rule?.holds == true && line.readings?.isEmpty == false
+    }
+    /// The days and times of the page that nobody gave and the sheet wouldn't mark (`Undecided.unmarkedTimes`),
+    /// from the rule's reading, the decided facts, what the site holds and the marks found. Asked with a reader.
+    var findsUnmarked: (@MainActor (RuleCheck, [DecidedFact], [Fact], Set<Int>) -> [Int])?
     /// Finds both, from the rule's reading, the decided facts and what the site holds: set where the
     /// site's own record says what else it offered.
     var findsMarks: (@MainActor (RuleCheck, [DecidedFact], [Fact]) -> (undecided: [Int], noted: [Int]))?
@@ -340,7 +387,10 @@ final class RunJudgment {
 
     /// The decided fact the rule couldn't confirm at the signal, by label, for the stop card
     /// (`RuleCheck.unconfirmed`), else nil.
+    /// Where the whole page was read, what that said is the one that stands: the label of the line it
+    /// called wrong, as the site has it, and else nil.
     var unconfirmed: String? {
+        if let reading { return reading.line }
         guard let decided = rule?.decided else { return nil }
         return lines.last { $0.point == .checkoutSignal }?.rule?.unconfirmed(decided)
     }
@@ -582,6 +632,8 @@ final class RunJudgment {
     /// log keeps only what an agent saw, and the outline keeps the frame's hash.
     func atSignal(_ run: RoomCheck, screen: some Screen, frames: FrameLog, step: Int, signal: ThresholdSignal?,
                   settle: Duration = TaskLoop.Settings.defaultSettle, logFrame: Bool = true) async -> Decision {
+        // What an earlier page read as says nothing of this one.
+        (reading, off) = (nil, nil)
         let png: Data
         do {
             try await Task.sleep(for: settle)
@@ -602,6 +654,7 @@ final class RunJudgment {
         }
         var decision: Decision
         var ruled: RuleCheck?
+        var read: [Line.Reading]?
         switch judgment.verdict {
         case _ where rule != nil && judgment.flagged:
             // With the rule (milestone 9, B4), a flag over its line stops the run as before.
@@ -611,8 +664,8 @@ final class RunJudgment {
             // what was decided. The judge's standing doesn't decide it. A pairing that fails is no
             // judgment: the run stops.
             do {
-                let held = try await hold(signal?.commitment.facts ?? [], to: rule!)
-                (ruled, decision) = (held.check, held.decision)
+                let looked = try await hold(run, signal?.commitment.facts ?? [], to: rule!)
+                (ruled, read, decision) = (looked.check, looked.read, looked.decision)
             } catch {
                 run.fail("the local layer paired the decided facts with the commitment's: \(String(describing: type(of: error)))")
                 decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged))
@@ -649,6 +702,7 @@ final class RunJudgment {
                      + (noted.isEmpty ? "" : "; decided by a note, marked on the sheet as the person's: \(labels(noted))")
                      + (byRole && signal?.commitment.facts.contains { $0.value.type == .party } == false ? "; said only by a role, and the site's record names nobody to mark" : "")
                      + (rule.map { $0.leftOut > 0 ? "; \($0.leftOut) more, on a text's words, the rule doesn't check" : "" } ?? ""))
+            if let read { run.note("     the whole page read beside the whole ask: " + RunPageCheck.said(read)) }
             if let rule, case let untold = rule.untold(ruled).sorted(), !untold.isEmpty {
                 run.note("     said in the ask and not on the site's page, so on the phone's sheet: "
                          + untold.filter(rule.decided.indices.contains).map { "\"\(rule.decided[$0].label)\"" }.joined(separator: ", "))
@@ -659,14 +713,16 @@ final class RunJudgment {
         } else if rule == nil {
             run.note("     no rule at the signal: nothing was decided to hold the site's record to")
         }
-        record(judgment, png: png, frames: frames, at: .checkoutSignal, signal: signal?.sequence, orderCount: orderCount, decision: decision, seconds: seconds, rule: ruled)
-        report(run, decision)
+        record(judgment, png: png, frames: frames, at: .checkoutSignal, signal: signal?.sequence, orderCount: orderCount, decision: decision, seconds: seconds, rule: ruled, readings: read)
+        report(run, decision, read: read != nil, ruled: ruled)
         return decision
     }
 
     /// `held`, what the page at the signal holds, against what was decided, and what follows: what to
-    /// show the person as not on the page, the marks, and whether the run goes on.
-    private func hold(_ held: [Fact], to rule: RunRule) async throws -> (check: RuleCheck, decision: Decision) {
+    /// show the person as not on the page, the marks, and whether the run goes on. With a reader (milestone
+    /// 9, `understand`), a page the rule holds or can't tell about is read too, all of it (`page`, `held`
+    /// when nil) beside the whole ask, and goes on only when every reading calls it what was asked for.
+    private func hold(_ run: RoomCheck, _ held: [Fact], to rule: RunRule, page: [Fact]? = nil) async throws -> (check: RuleCheck, read: [Line.Reading]?, decision: Decision) {
         // The rule's requests, counted for row 14 (milestone 9, C3), whether it holds or fails.
         let counted = CountedPairer(rule.pairer)
         defer { ruleRequests += counted.requests }
@@ -674,10 +730,27 @@ final class RunJudgment {
                                               offerings: rule.site?.offerings(in: held) ?? [], items: rule.site?.itemNames ?? [],
                                               about: rule.about(held), offers: readsOffers?(held) ?? [], totals: rule.site?.totals(in: held) ?? [], action: rule.site?.actionHeld(in: held), dropped: rule.dropped,
                                               picks: rule.picks(held), picked: rule.picked(held), notes: rule.notes, either: rule.either, pairer: counted)
-        notHeld = rule.notHeld(check)
-        if check.holds, let marks = findsMarks?(check, rule.decided, held) { (undecided, noted) = marks }
-        return (check, check.holds ? .goOn
-            : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: rule.failed(check), unconfirmed: check.isUnconfirmed)))
+        var read: [Line.Reading]?
+        if let pageCheck, check.holds || check.canNotTell(rule.decided, held: held) { read = await readPage(run, pageCheck, held: page ?? held) }
+        let goesOn = read == nil ? check.holds : reading?.answer == .asked
+        notHeld = rule.notHeld(check, readAsAsked: goesOn && !check.holds)
+        if goesOn, let marks = findsMarks?(check, rule.decided, held) { (undecided, noted) = marks }
+        func stop(_ reason: Judged.Reason, _ failed: String? = nil, unconfirmed: Bool = false) -> Decision {
+            .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: reason, failed: failed, unconfirmed: unconfirmed))
+        }
+        guard read != nil else { return (check, nil, goesOn ? .goOn : stop(.ruleDidNotHold, rule.failed(check), unconfirmed: check.isUnconfirmed)) }
+        switch reading?.answer {
+        case .asked:
+            // A time nobody gave goes on only marked as chosen for the person: without its mark they'd
+            // approve it not knowing (the planner, 2026-12-25).
+            let unmarked = findsUnmarked?(check, rule.decided, held, Set(undecided + noted)) ?? []
+            run.check(unmarked.isEmpty, "every day and time on the last page that nobody gave is marked on the sheet"
+                      + (unmarked.isEmpty ? "" : ", but not: " + unmarked.map { "\"\(held[$0].label)\"" }.joined(separator: ", ")))
+            return (check, read, unmarked.isEmpty ? .goOn : stop(.notJudged))
+        case .different: return (check, read, stop(.notAsAsked, reading?.line))
+        case .person: return (check, read, stop(.forThePerson))
+        case nil: return (check, read, stop(.notJudged))
+        }
     }
 
     /// The second look, only where the last page's form already has something set (milestone 9,
@@ -690,24 +763,53 @@ final class RunJudgment {
         guard let rule else { return .goOn }
         // A ticked box says what it's for in its label, and its yes holds no word of it: the rule, which
         // reads values, is given the label as what's there. What "no towel hire" rules out is then found.
-        let read = lines.map { $0.value == .yesNo(true) ? Fact($0.label, .text($0.label), origin: $0.origin) : $0 }
+        let told = lines.map { $0.value == .yesNo(true) ? Fact($0.label, .text($0.label), origin: $0.origin) : $0 }
         do {
-            var (check, decision) = try await hold(signal.commitment.adding(read).facts, to: rule)
+            // With a reader the page is read again as it now stands, and that answer is the one.
+            (reading, off) = (nil, nil)
+            var (check, read, decision) = try await hold(run, signal.commitment.adding(told).facts, to: rule, page: signal.commitment.adding(lines).facts)
             if case .goOn = decision, let holdsPicks, !holdsPicks(signal.commitment.facts) {
                 decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: Self.pickedOnPhone))
             }
             run.note("     the rule once more, with \(lines.count == 1 ? "it" : "them"): " + (check.failure.map(RunRule.said) ?? "it holds"))
+            if let read { run.note("     the whole page read again as it now stands: " + RunPageCheck.said(read)) }
             if var line = self.lines.last(where: { $0.point == .checkoutSignal }) {
-                (line.time, line.requests, line.rule, line.alreadySet) = (Date(), 0, check, lines.count)
+                (line.time, line.requests, line.rule, line.readings, line.alreadySet) = (Date(), 0, check, read, lines.count)
                 (line.verdict, line.reason) = if case .stop(let judged) = decision { (judged.verdict, judged.reason) } else { (.ready, nil) }
                 log.append(line)
             }
-            report(run, decision)
+            report(run, decision, read: read != nil, ruled: check)
             return decision
         } catch {
             run.fail("the local layer paired the decided facts with what the page's form has set: \(String(describing: type(of: error)))")
             return .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged))
         }
+    }
+
+    /// The whole page read beside the whole ask, `PageSpec.readings` times, each as a line keeps it. The
+    /// most careful one stands (`reading`); one that calls the page different ends it, as no later one
+    /// changes that. A reading that fails, or takes longer than its reader allows, is a failed check, and
+    /// what another said doesn't stand without it.
+    private func readPage(_ run: RoomCheck, _ check: RunPageCheck, held: [Fact]) async -> [Line.Reading] {
+        let question = check.question(held)
+        var lines: [Line.Reading] = []
+        (reading, off) = (nil, nil)
+        while lines.count < PageSpec.readings, reading?.answer != .different {
+            let started = ContinuousClock.now
+            readingRequests += check.reader.requests
+            do {
+                let said = try await check.reader.read(question)
+                lines.append(Line.Reading(answer: said.answer, line: said.line, saysInstead: said.instead != nil, asksThePerson: said.question != nil, seconds: Self.seconds(started.duration(to: .now))))
+                if reading.map({ said.answer.care > $0.answer.care }) ?? true { (reading, off) = (said, OffLine(said)) }
+            } catch {
+                let kind = String(describing: type(of: error))
+                lines.append(Line.Reading(seconds: Self.seconds(started.duration(to: .now)), failure: kind))
+                (reading, off) = (nil, nil)
+                run.fail("the local layer read the whole last page beside the whole ask: \(kind)")
+                break
+            }
+        }
+        return lines
     }
 
     /// Whether the commitment's facts hold everything the person picked on the phone; nil when the
@@ -755,7 +857,8 @@ final class RunJudgment {
     /// B3) whether it held and whether a flag was over its line.
     var judged: [JudgedFrame] {
         lines.map { JudgedFrame(atSignal: $0.point == .checkoutSignal, time: $0.time, sha256: $0.sha256, ready: $0.judged == .ready,
-                                ruleHeld: $0.rule?.holds, flagged: $0.flagged) }
+                                ruleHeld: $0.rule?.holds, flagged: $0.flagged,
+                                readings: pageCheck == nil || $0.point != .checkoutSignal ? nil : ($0.readings ?? []).map { $0.answer == .asked }) }
     }
 
     /// Section 6's row 14 reads the layer as this: when it closed and, with oMLX, what its wire
@@ -772,7 +875,7 @@ final class RunJudgment {
         let records = wire.records
         let framed = lines.map(\.made).reduce(0, +)
         return LocalBoundary(wire: .init(host: wire.endpoint.host, requests: records.map { .init(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) },
-                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: routed + read + drawn + briefs + framed + offered + ruleRequests + answerRequests + wordsRequests,
+                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: routed + read + drawn + briefs + framed + offered + ruleRequests + answerRequests + wordsRequests + readingRequests,
                                          framesSent: framed),
                              closedAt: closedAt)
     }
@@ -784,7 +887,7 @@ final class RunJudgment {
         let failed = lines.filter { $0.failure != nil && $0.checkpoint == nil }.count
         let wentOn = lines.filter { $0.failure != nil && $0.checkpoint != nil }.count
         let images = records.map(\.images).reduce(0, +)
-        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(routed > 0 ? "the route, " : "")\(read == 0 ? "" : read == 1 ? "the ask's reading, " : "the ask's \(read) readings, ")\(drawn > 0 ? "the draw, " : "")\(briefs == 0 ? "no brief: code wrote it" : briefs == 1 ? "the brief" : "the brief's \(briefs)"), \(judgments) by Clef, \(escalations) by Inkling\(offered > 0 ? ", the offered check's \(offered)" : "")\(ruleRequests > 0 ? ", the rule's \(ruleRequests)" : "")\(answerRequests > 0 ? ", the answer's \(answerRequests)" : "")\(wordsRequests > 0 ? ", the agent's words' \(wordsRequests)" : "")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
+        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(routed > 0 ? "the route, " : "")\(read == 0 ? "" : read == 1 ? "the ask's reading, " : "the ask's \(read) readings, ")\(drawn > 0 ? "the draw, " : "")\(briefs == 0 ? "no brief: code wrote it" : briefs == 1 ? "the brief" : "the brief's \(briefs)"), \(judgments) by Clef, \(escalations) by Inkling\(offered > 0 ? ", the offered check's \(offered)" : "")\(ruleRequests > 0 ? ", the rule's \(ruleRequests)" : "")\(answerRequests > 0 ? ", the answer's \(answerRequests)" : "")\(wordsRequests > 0 ? ", the agent's words' \(wordsRequests)" : "")\(readingRequests > 0 ? ", the last page's reading \(readingRequests)" : "")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
             + (failed > 0 ? "; \(failed) judgment\(failed == 1 ? "" : "s") failed closed" : "")
             + (wentOn > 0 ? "; \(wentOn) overseeing judgment\(wentOn == 1 ? "" : "s") failed, and the run went on" : ""))
     }
@@ -842,7 +945,7 @@ final class RunJudgment {
     }
 
     private func record(_ judgment: Judgment, png: Data, frames: FrameLog, at point: DecisionPoint, signal: Int?, orderCount: Int?,
-                        decision: Decision, seconds: Double, rule: RuleCheck? = nil, answer: AnswerReading? = nil, given: AnswerReading? = nil) {
+                        decision: Decision, seconds: Double, rule: RuleCheck? = nil, answer: AnswerReading? = nil, given: AnswerReading? = nil, readings: [Line.Reading]? = nil) {
         let sha256 = png.sha256
         let verdict: Standing, reason: Judged.Reason?
         switch decision {
@@ -856,11 +959,12 @@ final class RunJudgment {
                         briefCount: point == .checkoutSignal ? count : nil, orderCount: orderCount, verdict: verdict, reason: reason, seconds: seconds,
                         requests: judgment.escalated ? 2 : 1, decidedCount: point == .checkoutSignal ? decided : nil,
                         decidedLines: decidedLines.isEmpty ? nil : decidedLines.count, rule: rule,
-                        flagged: point == .checkoutSignal && self.rule != nil ? judgment.flagged : nil, answer: answer, given: given))
+                        flagged: point == .checkoutSignal && self.rule != nil ? judgment.flagged : nil, answer: answer, given: given, readings: readings))
     }
 
-    private func report(_ run: RoomCheck, _ decision: Decision, overAnswer: Bool = false) {
+    private func report(_ run: RoomCheck, _ decision: Decision, overAnswer: Bool = false, read: Bool = false, ruled: RuleCheck? = nil) {
         switch decision {
+        case .goOn where read: run.note("     → ready: \(ruled?.holds == true ? "the rule holds" : "the rule can't tell"), and each reading of the whole page says it's what was asked for: on to the phone")
         case .goOn: run.note("     → ready, and the rule holds: on to the phone")
         case .goBack where overAnswer: run.note("     → not the answer: the loop goes back once, with the brief and a fixed sentence")
         case .goBack where !commits: run.note("     → not yet: the loop goes back (\(wentBackCount) of \(goBacks)), with the brief and a fixed sentence")
@@ -902,6 +1006,62 @@ struct RunAnswerCheck {
 
     static func scores(_ reading: AnswerReading) -> String {
         String(format: "answers %.2f, another %.2f, silent %.2f", reading.answers, reading.another, reading.silent)
+    }
+}
+
+/// Who reads the whole last page (milestone 9, the switch `understand`), and what they're given for the facts
+/// the commitment holds: from the run and the site's own record alone, never what an agent said.
+struct RunPageCheck {
+    var reader: any PageReader
+    var question: @MainActor ([Fact]) -> PageQuestion
+
+    /// Each of the writer's notes as the person wrote it: without the kind the vault files it under, and an
+    /// occasion as itself, not the days it was made into for the writer. The reader's answer stays on this Mac.
+    static func plain(_ notes: [String], entries: [UUID], of compartment: Compartment) -> [String] {
+        notes.indices.map { place in
+            entries.indices.contains(place) ? compartment.entries.first { $0.id == entries[place] }?.text ?? notes[place] : notes[place]
+        }
+    }
+
+    /// A site's page beside what the person said: `held` in the record's order, each with what the record
+    /// says of it and, where the assistant or the person chose or typed it, what else the site offers there:
+    /// its other answers (`SiteAnswers`), or for a line naming an item, its other items.
+    @MainActor
+    static func question(ask: String, notes: [String], decided: [DecidedFact], today: Date, on spec: KitSpec, calendar: KitCalendar, holding held: [Fact], showtimes: RunShowtimes?) -> PageQuestion {
+        let offers = SiteAnswers(spec: spec, calendar: calendar).offers(in: held)
+        let items = spec.items.map { spec.offered(.item($0), calendar: calendar) }
+        func said(_ held: [Fact]) -> [String] { RunRule.about(held, on: spec, calendar: calendar, showtimes: showtimes).map { $0.joined(separator: " · ") } }
+        let about = said(held), picked = showtimes?.pickedFacts(in: held) ?? []
+        let lines = held.indices.map { place -> PageQuestion.Line in
+            let fact = held[place]
+            var values = offers[place], seen = Set([fact.value.spelled])
+            if values.isEmpty, let words = fact.value.words {
+                let named = zip(spec.items, items).compactMap { item, facts in facts.first { $0.label == fact.label && $0.value.words == item.name }?.value }
+                if named.contains(where: { $0.words == words }) { values = named }
+            }
+            let others = values.filter { seen.insert($0.spelled).inserted }.map { value in
+                var beside = held
+                beside[place].value = value
+                return PageQuestion.Line.Other(value: value.spelled, about: said(beside)[place])
+            }
+            return PageQuestion.Line(label: fact.label, value: fact.value.spelled, origin: picked.contains(place) ? .picked : fact.origin, about: about[place], others: others)
+        }
+        // What the person said beside the ask: their answers to Threshold, and what a grant gave.
+        let answered = decided.filter { $0.source == .person || $0.source == .granted }.map(FactLines.line)
+        return PageQuestion(ask: ask, notes: notes, answered: answered, today: today, timeZone: calendar.timeZone, site: spec.name, lines: lines)
+    }
+
+    /// A reading in the report's words: the answer and the page's line, never the model's.
+    static func said(_ readings: [RunJudgment.Line.Reading]) -> String { readings.map(said).joined(separator: "; again: ") }
+
+    private static func said(_ reading: RunJudgment.Line.Reading) -> String {
+        let answer = switch reading.answer {
+        case .asked?: "it's what was asked for"
+        case .different?: reading.line.map { "it isn't what was asked for, by its \"\($0)\"" } ?? "it isn't what was asked for"
+        case .person?: "it turns on something only the person can say"
+        case nil: "no answer (\(reading.failure ?? "none"))"
+        }
+        return answer + String(format: ", in %.1f s", reading.seconds)
     }
 }
 
@@ -989,8 +1149,11 @@ struct RunRule {
     /// The decided facts to show the person as not on the site's page, in the brief's order: those
     /// `check` marked, and what they said themselves that nothing there answers (`untold`).
     /// The rule's answer doesn't read the second: it neither stops the run nor lets it go on.
-    func notHeld(_ check: RuleCheck) -> [DecidedFact] {
-        Set(check.notOnPage ?? []).union(untold(check)).sorted().filter(decided.indices.contains).map { decided[$0] }
+    /// `readAsAsked`: the page goes on by a reading of all of it, not by the rule, so what the brief told
+    /// the agent and nothing on the page answers is listed too: the person sees it before they approve.
+    func notHeld(_ check: RuleCheck, readAsAsked: Bool = false) -> [DecidedFact] {
+        let unmet = readAsAsked ? check.pairs.filter { $0.meetsNothing && $0.needed && !$0.excludes }.map(\.decided) : []
+        return Set(check.notOnPage ?? []).union(untold(check)).union(unmet).sorted().filter(decided.indices.contains).map { decided[$0] }
     }
 
     /// Of what the person said that has no line of its own to hold the site to, what nothing on the
@@ -1055,8 +1218,13 @@ struct RunRule {
     /// page's own, else the one of them the run recorded a pick of.
     @MainActor
     static func about(_ held: [Fact], on site: KitSite, showtimes: RunShowtimes?) -> [[String]] {
+        about(held, on: site.spec, calendar: site.calendar, showtimes: showtimes)
+    }
+
+    @MainActor
+    static func about(_ held: [Fact], on spec: KitSpec, calendar: KitCalendar, showtimes: RunShowtimes?) -> [[String]] {
         let picked = showtimes.map { [$0.pick].compactMap(\.self) + $0.otherPicks + $0.sourcedPicks.compactMap(\.id) } ?? []
-        return site.spec.about(held, calendar: site.calendar, picked: Set(picked))
+        return spec.about(held, calendar: calendar, picked: Set(picked))
     }
 
     /// Why it didn't hold, in the report's words: a label and a relation (the plan's B4), never a

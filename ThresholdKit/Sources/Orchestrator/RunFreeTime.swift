@@ -260,11 +260,26 @@ final class RunFreeTime {
 
     // MARK: - The run's record
 
+    /// For the local reader of the last page: the one time the iPhone said the person is free for, while
+    /// it stands. It stays on this Mac.
+    var note: String? {
+        given.map { given in
+            "[calendar] free for \(Int(given.slot.duration / 60)) minutes: \(RunGrants.when(given.slot.start, calendar: Self.calendar(site.calendar.timeZone)))"
+        }
+    }
+
     /// Whether the commitment holds the time the iPhone gave, by code, whatever the rule found: another
     /// one was never checked. True where the person picked, or the site's record holds no time.
     func holds(_ held: [Fact]) -> Bool {
         guard let given else { return true }
         return site.spec.offered(.time(given.time), calendar: site.calendar).isEmpty || PickedFacts.held([.time(given.time)], in: held, site: site)
+    }
+
+    /// The places in `held` of the time the iPhone gave: the person's own calendar said it.
+    func places(in held: [Fact]) -> Set<Int> {
+        guard let given else { return [] }
+        let own = site.spec.offered(.time(given.time), calendar: site.calendar)
+        return Set(held.indices.filter { place in own.contains { $0.label == held[place].label && PickedFacts.same($0.value, held[place].value) } })
     }
 
     /// The facts of `decided`, by place, that ask for a time the person is free, where `held` has the very

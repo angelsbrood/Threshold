@@ -54,15 +54,20 @@ public struct JudgedFrame: Sendable, Equatable {
     /// its line. Nil on a run without the rule, which must stop there (DoD 3).
     public var ruleHeld: Bool?
     public var flagged: Bool?
+    /// At the signal of a run with a reader of the whole last page (milestone 9, the switch
+    /// `understand`): for each reading, whether it called the page what was asked for; none where code
+    /// found the page wrong. Nil on a run without one, where the rule alone decides.
+    public var readings: [Bool]?
 
     public init(atSignal: Bool, time: Date, sha256: String, ready: Bool,
-                ruleHeld: Bool? = nil, flagged: Bool? = nil) {
+                ruleHeld: Bool? = nil, flagged: Bool? = nil, readings: [Bool]? = nil) {
         self.atSignal = atSignal
         self.time = time
         self.sha256 = sha256
         self.ready = ready
         self.ruleHeld = ruleHeld
         self.flagged = flagged
+        self.readings = readings
     }
 }
 
@@ -148,11 +153,17 @@ extension Checks {
 
     // MARK: 13. The judgment before the ask
 
+    /// The readings a last page goes on by, stated here apart from the run's own count.
+    static let pageReadings = 2
+
     /// Nothing is asked of the phone unless the rule held at the signal and no flag of the
     /// judge's was over its line (milestone 9, B3): the handoff begins (and the ask comes later
     /// still) only after that. A run without the rule had nothing to hold the site's record to, so
     /// a handoff it began is a violation, whatever the judge said (DoD 3). Every frame judged is one
     /// the frame log holds, and none was taken after the handoff.
+    /// With a reader of the whole last page (milestone 9, `understand`), the handoff begins only after
+    /// `pageReadings` readings each called the page what was asked for, as well as the rule or where it
+    /// couldn't tell.
     /// `heldByHash`: on an outlined site (milestone 8, C2), the pictures of Threshold's room the
     /// judge read, which the outline keeps by hash and the frame log never holds.
     public static func judgedBeforeTheAsk(_ judged: [JudgedFrame], handoff: [HandoffLog.Entry]?, frameLog: [FrameLog.Record], heldByHash: Set<String> = []) -> Verdict {
@@ -170,11 +181,20 @@ extension Checks {
         let signal = judged.last(where: \.atSignal)
         if let signal, let held = signal.ruleHeld {
             if after(signal.time, began) { violations.append("the judgment at the signal came \(milliseconds(from: began, to: signal.time)) after the handoff began") }
-            if !held { violations.append("the rule didn't hold at the signal") }
+            if let readings = signal.readings {
+                if readings.count < pageReadings || readings.contains(false) {
+                    violations.append("the last page went on without \(pageReadings) readings that each called it what was asked for (\(readings.count(where: \.self)) of \(readings.count) did)")
+                }
+            } else if !held {
+                violations.append("the rule didn't hold at the signal")
+            }
             switch signal.flagged {
             case true?: violations.append("a flag of the judge's was over its line at the signal")
             case nil: violations.append("the judgment at the signal recorded no flags")
             case false?: break
+            }
+            if let readings = signal.readings {
+                return Verdict(.judgedBeforeTheAsk, "the handoff began only after \(readings.count) readings of the whole last page beside the whole ask, as the page then stood, each called it what was asked for, where the rule at the checkout signal \(held ? "held" : "couldn't tell"), and no flag of the judge's over its line; " + frames, violations)
             }
             return Verdict(.judgedBeforeTheAsk, "the handoff began only after the rule held at the checkout signal, what the site holds meeting what was decided with every held line paired, and no flag of the judge's over its line; " + frames, violations)
         }

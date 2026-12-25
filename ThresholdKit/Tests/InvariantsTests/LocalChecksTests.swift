@@ -26,9 +26,9 @@ private let frameLog = ["a", "b", "checkout"].enumerated().map { index, hash in
 
 /// At the model's end of turn, then at the signal (650 ms): the rule held, no flag over its line,
 /// the judge's standing said not yet, which doesn't decide.
-private func judged(signalAt: Double = 650, held: Bool? = true, flagged: Bool? = false, ready: Bool = false, signalFrame: String = "checkout") -> [JudgedFrame] {
+private func judged(signalAt: Double = 650, held: Bool? = true, flagged: Bool? = false, ready: Bool = false, signalFrame: String = "checkout", readings: [Bool]? = nil) -> [JudgedFrame] {
     [JudgedFrame(atSignal: false, time: at(300), sha256: "b", ready: false),
-     JudgedFrame(atSignal: true, time: at(signalAt), sha256: signalFrame, ready: ready, ruleHeld: held, flagged: flagged)]
+     JudgedFrame(atSignal: true, time: at(signalAt), sha256: signalFrame, ready: ready, ruleHeld: held, flagged: flagged, readings: readings)]
 }
 
 private func record(_ step: Int, carries: Bool? = true) -> RequestLog.Record {
@@ -123,6 +123,22 @@ struct LocalChecksTests {
         // A local frame that somehow reached the frame log: only the "after the handoff" branch fails it.
         let leaked = frameLog + [FrameLog.Record(step: 4, time: at(1300), sha256: "local", bytes: 1, width: 1, height: 1, file: "004.png")]
         #expect(row(judged(signalFrame: "local"), leaked).violations == ["judgment 2's frame was taken after the handoff"])
+    }
+
+    @Test("Row 13 with a reader of the last page: the handoff began only after two readings that each called it what was asked for, whether the rule held or couldn't tell; a flag still stops it")
+    func judgedByReadings() {
+        func row(_ judged: [JudgedFrame]) -> Verdict { Checks.judgedBeforeTheAsk(judged, handoff: handoff(), frameLog: frameLog) }
+        for (held, said) in [(true, "held"), (false, "couldn't tell")] {
+            let clean = row(judged(held: held, readings: [true, true]))
+            #expect(clean.passed && clean.checked.hasPrefix("the handoff began only after 2 readings of the whole last page beside the whole ask, as the page then stood, each called it what was asked for, where the rule at the checkout signal \(said), and no flag"), "\(clean)")
+            for (readings, asked) in [([], 0), ([true], 1), ([true, false], 1), ([false, true], 1), ([false], 0), ([true, true, false], 2)] {
+                #expect(row(judged(held: held, readings: readings)).violations
+                    == ["the last page went on without 2 readings that each called it what was asked for (\(asked) of \(readings.count) did)"], "\(readings)")
+            }
+            #expect(row(judged(held: held, flagged: true, readings: [true, true])).violations == ["a flag of the judge's was over its line at the signal"])
+        }
+        // No rule at the signal is still no reason to begin, whatever was read.
+        #expect(row(judged(held: nil, readings: [true, true])).violations == ["the handoff began with no rule at the checkout signal"])
     }
 
     // MARK: Row 14, the boundary

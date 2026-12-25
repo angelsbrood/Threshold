@@ -38,6 +38,13 @@ public struct OffLine: Sendable, Equatable {
               let held = check.pairs.first(where: { $0.decided == index })?.held else { return nil }
         self.init(judge: .code, held: held, decided: index)
     }
+
+    /// The line `reading` calls off. Nil unless it names exactly one of the page's: of two with one label,
+    /// it can't say which.
+    init?(_ reading: PageReading) {
+        guard reading.answer == .different, reading.places.count == 1 else { return nil }
+        self.init(judge: .reader, held: reading.places[0], instead: reading.instead)
+    }
 }
 
 /// Going back to put the last page right (milestone 9; the planner, 2026-12-24, after the person's
