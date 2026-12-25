@@ -1381,12 +1381,12 @@ public enum Orchestrator {
                     if let outline {
                         loopScreen = outline.screen
                     } else if options.holdsForms, let boxes {
-                        // Notes that need the person's leave first aren't among them (`HomeNotes.askFirst`).
-                        let notes = writerNotes + (draw.map { $0.draw.home($0.compartment).plain.map(\.words) } ?? [])
+                        // Every note home may read, but one the person turned down in this task. Those that ask first come last.
+                        let home = draw.map { $0.draw.home($0.compartment) }, plain = writerNotes + (home?.plain.map(\.words) ?? []), notes = plain + (home?.askFirst.map(\.words) ?? [])
                         let entries = draw?.compartment.profiles.flatMap { profile in profile.fields.map { FormAsk.Entry($0.rawValue.replacing("-", with: " "), whose: profile.label) } } ?? []
                         let asked = FormAsk(site: family.site?.name ?? family.host, line: family.site?.tagline ?? "", ask: options.task, notes: notes, entries: entries,
                                             today: options.today ?? Date(), calendar: Grounding.calendar(in: .current))
-                        let made = HeldForms(room: room, origin: family.origin, home: RunHold.Home(asked: asked, errands: Set(writerNotes.indices), told: settings.brief, picker: boxes),
+                        let made = HeldForms(room: room, origin: family.origin, home: RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), told: settings.brief, picker: boxes),
                                              log: out.appending(path: "held-forms.jsonl"))
                         loopScreen = try await made.screen(told: settings.brief)
                         settings.instructions = TaskLoop.standardInstructions(width: loopScreen.width, height: loopScreen.height) + " " + RunHold.fromTheStart

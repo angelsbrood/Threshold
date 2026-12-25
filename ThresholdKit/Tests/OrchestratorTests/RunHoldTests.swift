@@ -3,6 +3,7 @@ import Envelope
 import Fields
 import Foundation
 import Handoff
+import Household
 import Local
 import Loop
 import MockKit
@@ -120,10 +121,13 @@ struct RunHoldTests {
         }
         for grounds in HoldAct.Grounds.allCases {
             for handsBack in [false, true] {
-                let goesIn = grounds == .told || (handsBack && grounds != .note)
-                #expect(act(nil, by: grounds, handsBack: handsBack) == (goesIn ? .enter(.text("6")) : .leave(grounds == .note ? .waits : .keptHome)), "\(grounds) \(handsBack)")
+                let waits = [.note, .askFirst].contains(grounds), goesIn = grounds == .told || (handsBack && !waits)
+                #expect(act(nil, by: grounds, handsBack: handsBack) == (goesIn ? .enter(.text("6")) : .leave(waits ? .waits : .keptHome)), "\(grounds) \(handsBack)")
                 #expect(act(.text("4"), by: grounds, handsBack: handsBack) == (goesIn ? .enter(.text("6")) : .putBack), "a guess comes out whether or not what answers it may go in")
-                #expect(act(.text("6"), by: grounds, handsBack: handsBack) == .leave(.right) && act(.text("6.0"), by: grounds, handsBack: handsBack) == .leave(.right))
+                for same in ["6", "6.0"] {
+                    #expect(act(.text(same), by: grounds, handsBack: handsBack) == (waits ? .putBack : .leave(.right)), "a right guess of what waits tells no more than a wrong one")
+                    #expect(act(.text(same), by: grounds, handsBack: handsBack, holdsTold: true) == .leave(.right))
+                }
             }
         }
         for (one, other, isSame) in [("6", "6.0", true), ("0412", "412", false), ("2 Elm Road", "2 Oak Road", false), ("38 an hour", "38", false), ("Elm  road", "elm road", true)] {
@@ -189,6 +193,18 @@ struct RunHoldTests {
             #expect(hold.lines.map { $0.boxes.map(\.act) } == [[act]])
             guard page.stays else { continue }
             await #expect(throws: OutlineHandlers.Stop(description: "the site's form needs an answer the web agent wasn't told")) { try await hold.act(Self.click) }
+        }
+    }
+
+    @Test("A note that asks first is read like any other, and waits for the person's yes also where it's one of the errand's; the log says which kind waited")
+    func asksFirst() async throws {
+        for (askFirst, errands, by) in [(Set([0]), Set([0]), "an ask-first note"), ([0], [], "an ask-first note"), ([], [], "another note")] {
+            let page = Page([Self.form([(Self.loom, nil)])])
+            var home = Self.home([Self.loom.question: BoxPick(words: "the Harrisville one", note: 0)])
+            (home.handsBack, home.errands, home.askFirst) = ({}, errands, askFirst)
+            let hold = Self.hold(page, home)
+            try await hold.act(Self.click)
+            #expect(page.done == ["goes"] && hold.lines.map(\.boxes) == [[RunHold.Line.Box(kind: "words", required: true, act: "waits for a yes", by: by)]], "\(hold.lines)")
         }
     }
 
@@ -397,11 +413,12 @@ struct RunHoldTests {
     nonisolated static let hire = "Hire the small hall at Hall Desk for 4 people."
 
     /// The stand-in's run on a site whose form asks how many people; it types 4.
-    static func run(_ task: String, holds: Bool = true, local: LocalLayer.Setup? = nil, picker: (any BoxPicker)? = nil) async throws -> (record: RunRecord, report: String, room: FakeRoom?, requests: [StepRequest], sent: [String?]) {
+    static func run(_ task: String, holds: Bool = true, local: LocalLayer.Setup? = nil, picker: (any BoxPicker)? = nil, context: (any ContextSource)? = nil) async throws -> (record: RunRecord, report: String, room: FakeRoom?, requests: [StepRequest], sent: [String?]) {
         let family = try GroundFamily.kit(GroundKitTests.form, expect: GroundKitTests.expect(GroundKitTests.form, KitTarget(item: "room-hire", answers: ["people": "4"])))
         var hears: RunHeardTests.Hears?
         let (record, report, room) = try await GeneralityTests.run(family, task: task, ground: Ground.standard.adding(family)) {
             $0.holdsForms = holds
+            if let context { $0.context = context }
             $0.executors = {
                 let made = RunHeardTests.Hears($0.standIn)
                 hears = made
@@ -424,6 +441,48 @@ struct RunHoldTests {
         #expect(on.requests.allSatisfy { $0.instructions.contains(RunHold.fromTheStart) } && !off.requests.contains { $0.instructions.contains(RunHold.fromTheStart) })
         #expect(on.report.contains("forms held: 1, 1 looked at with 1 box: 1 told") && !off.report.contains("forms held"), "\(on.report)")
         #expect(on.room?.holds.map(\.isClosed) == [true] && off.room?.holds.isEmpty == true)
+    }
+
+    /// The synthetic household with a note of the person's that asks first, and one that doesn't.
+    struct Noted: ContextSource {
+        static let words = ["Four of us sing with the Tallow Choir.", "Stairs are hard on my knees."]
+        let answering: Answering
+        func compartment() async throws -> Compartment {
+            var compartment = try await answering.compartment()
+            for (place, words) in Self.words.enumerated() {
+                var entry = try #require(compartment.entries.first { $0.kind == .note || $0.kind == .preference })
+                (entry.id, entry.text, entry.sensitive) = (UUID(), words, place == 0)
+                compartment.entries.append(entry)
+            }
+            return compartment
+        }
+        func ask(_ question: DrawQuestion) async throws -> DrawAnswer { try await answering.ask(question) }
+        func show(_ line: DrawLine) async { await answering.show(line) }
+    }
+
+    /// Keeps what it was given, and answers each box from the first note that has the words.
+    final class Reads: BoxPicker, @unchecked Sendable {
+        let name = "reads"
+        private(set) var asked: [FormAsk] = []
+        func picks(for boxes: [FormBox], _ asked: FormAsk) async throws -> [BoxPick?] {
+            self.asked.append(asked)
+            return boxes.map { _ in asked.notes.firstIndex { $0.contains("Four of us") }.map { BoxPick(words: "Four", note: $0) } }
+        }
+    }
+
+    @Test("Orchestrator: the picker reads every note, those that ask first too, and nothing it reads reaches what's written to the agent, or a log")
+    func nothingItReadsIsTold() async throws {
+        let reads = Reads(), answering = try Answering("sensitive:no")
+        let run = try await Self.run("Hire the small hall at Hall Desk.", picker: reads, context: Noted(answering: answering))
+        let asked = try #require(reads.asked.first)
+        #expect(Noted.words.allSatisfy { words in asked.notes.contains { $0.contains(words) } } && !asked.entries.isEmpty, "\(asked.notes.count) notes")
+        #expect(run.report.contains("taken out") && run.record.footprint?.releases.isEmpty ?? true, "\(run.report)")
+        #expect(!run.requests.isEmpty)
+        for request in run.requests {
+            let told = [request.brief, request.instructions, request.historyText].joined(separator: "\n")
+            #expect(!(Noted.words + asked.entries.map(\.whose)).contains { told.localizedCaseInsensitiveContains($0) } && !told.contains("Tallow") && !told.contains("knees"))
+        }
+        #expect(!run.report.contains("Tallow") && run.room?.browser.visits.contains { $0.contains("Tallow") } == false)
     }
 
     @Test("Orchestrator: a scripted local layer that writes no facts holds its forms too")

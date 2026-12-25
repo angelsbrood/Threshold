@@ -52,6 +52,11 @@ enum HoldAct: Equatable {
         case errand = "a note of the errand's"
         /// They're in another note.
         case note = "another note"
+        /// They're in a note that asks the person first, each time.
+        case askFirst = "an ask-first note"
+
+        /// Whether the person says yes before they go in.
+        var waits: Bool { self == .note || self == .askFirst }
     }
 
     case leave(Why)
@@ -68,10 +73,11 @@ enum HoldAct: Equatable {
         guard !box.isDetail else { return box.holds != nil && !box.isSites ? .putBack : .leave(box.holds == nil && box.asks?.isRequired == true ? .release : .detail) }
         guard box.asks != nil else { return .leave(.other) }
         if let pick {
-            if Self.isSame(box.holds, pick.value) { return .leave(.right) }
-            if pick.by == .told || (handsBack && pick.by != .note) { return .enter(pick.value) }
+            // A right guess of what waits comes out as a wrong one does, or the agent could learn it by trying.
+            if Self.isSame(box.holds, pick.value), isTold || !pick.by.waits { return .leave(.right) }
+            if pick.by == .told || (handsBack && !pick.by.waits) { return .enter(pick.value) }
         }
-        guard box.holds != nil else { return .leave(pick.map { $0.by == .note ? .waits : .keptHome } ?? .empty) }
+        guard box.holds != nil else { return .leave(pick.map { $0.by.waits ? .waits : .keptHome } ?? .empty) }
         if box.isSites { return .leave(.sites) }
         if isTold { return .leave(.told) }
         // An open choice the site makes one take stays. What would be a false statement about the person if made up
@@ -103,10 +109,13 @@ final class RunHold: Screen {
 
     /// The person's side of a box: what they said, and what the agent was told of it.
     struct Home {
-        /// What they said and keep, but no note that needs their leave first, and the site it's for.
+        /// What they said and keep, and the site it's for. Home reads all that's granted; the guard is on what goes
+        /// out (the person, 2026-12-25).
         var asked: FormAsk
         /// The notes chosen for this errand before any page was seen, by their place.
         var errands: Set<Int> = []
+        /// Those that need the person's leave each time one goes out.
+        var askFirst: Set<Int> = []
         /// What the agent was told.
         var told: String
         var picker: any BoxPicker
@@ -122,7 +131,7 @@ final class RunHold: Screen {
             var kind: String
             var required: Bool
             var act: String
-            /// What let in what was entered.
+            /// What let in what was entered, or what the answer that stayed rests on.
             var by: String?
         }
         var form: Int
@@ -236,7 +245,7 @@ final class RunHold: Screen {
             if case .enter = acts[box.place], act == .leave(.right) { continue }
             acts[box.place] = act
             switch act {
-            case .leave: break
+            case .leave(let why): if [.waits, .keptHome].contains(why) { by[box.place] = pick?.by.rawValue }
             case .enter(let value):
                 changed = try await enter(value, in: box, isTold: pick?.by == .told) || changed
                 by[box.place] = pick?.by.rawValue
@@ -290,7 +299,7 @@ final class RunHold: Screen {
         guard let asks = box.asks, let pick = picks[Question(asks, on: page)] ?? nil,
               let value = BoxPicks.value(pick, for: asks, home.asked) else { return nil }
         let notes = pick.stretches.compactMap(\.note)
-        let by: HoldAct.Grounds = if pick.stretches.allSatisfy({ BoxPicks.stands($0.words, in: home.told) }) { .told } else if notes.isEmpty { .ask } else if home.errands.isSuperset(of: notes) { .errand } else { .note }
+        let by: HoldAct.Grounds = if pick.stretches.allSatisfy({ BoxPicks.stands($0.words, in: home.told) }) { .told } else if notes.isEmpty { .ask } else if !home.askFirst.isDisjoint(with: notes) { .askFirst } else if home.errands.isSuperset(of: notes) { .errand } else { .note }
         return [.told, .ask].contains(by) || asks.isRequired ? (value, by) : nil
     }
 
