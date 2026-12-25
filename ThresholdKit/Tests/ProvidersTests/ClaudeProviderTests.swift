@@ -198,6 +198,10 @@ struct ClaudeProviderTests {
             let step = report(.heldBack("why"), events)
             #expect(ClaudeStepRecord(step: 1, report: step, stream: ClaudeStream(lines: events), took: .seconds(1), leftover: []).sentNothing == nothing)
         }
+        // So is one its stream doesn't show, but Claude Code wrote down as made: a request of its own on the side.
+        var aside = report(.heldBack("why"), [initEvent()])
+        aside.requests = ["{}"]
+        #expect(!ClaudeStepRecord(step: 1, report: aside, stream: ClaudeStream(lines: [initEvent()]), took: .seconds(1), leftover: []).sentNothing)
     }
 
     @Test("A request that carried more, or that nobody could read, ends the run however the step ended, but after overage (milestone 9)")

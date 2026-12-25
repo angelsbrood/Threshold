@@ -489,7 +489,7 @@ public struct ClaudeStepRecord: Sendable {
         overage = stream.overage
         held = report.held
         self.leftover = leftover + report.survivors
-        if case .heldBack = report.ending { sentNothing = stream.requestIDs.isEmpty && !stream.sawRateLimit } else { sentNothing = false }
+        if case .heldBack = report.ending { sentNothing = stream.requestIDs.isEmpty && !stream.sawRateLimit && report.requests.isEmpty } else { sentNothing = false }
     }
 }
 
