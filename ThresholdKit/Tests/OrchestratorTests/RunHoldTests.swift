@@ -395,7 +395,7 @@ struct RunHoldTests {
     nonisolated static let hire = "Hire the small hall at Hall Desk for 4 people."
 
     /// The stand-in's run on a site whose form asks how many people; it types 4.
-    static func run(_ task: String, holds: Bool = true, picker: (any BoxPicker)? = nil) async throws -> (record: RunRecord, report: String, room: FakeRoom?, requests: [StepRequest], sent: [String?]) {
+    static func run(_ task: String, holds: Bool = true, local: LocalLayer.Setup? = nil, picker: (any BoxPicker)? = nil) async throws -> (record: RunRecord, report: String, room: FakeRoom?, requests: [StepRequest], sent: [String?]) {
         let family = try GroundFamily.kit(GroundKitTests.form, expect: GroundKitTests.expect(GroundKitTests.form, KitTarget(item: "room-hire", answers: ["people": "4"])))
         var hears: RunHeardTests.Hears?
         let (record, report, room) = try await GeneralityTests.run(family, task: task, ground: Ground.standard.adding(family)) {
@@ -405,6 +405,7 @@ struct RunHoldTests {
                 hears = made
                 return made
             }
+            $0.local = local
             if let picker {
                 $0.local = .scripted
                 $0.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "hire the hall", facts: [])]), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), boxes: picker)
@@ -421,6 +422,12 @@ struct RunHoldTests {
         #expect(on.requests.allSatisfy { $0.instructions.contains(RunHold.fromTheStart) } && !off.requests.contains { $0.instructions.contains(RunHold.fromTheStart) })
         #expect(on.report.contains("forms held: 1, 1 looked at with 1 box: 1 told") && !off.report.contains("forms held"), "\(on.report)")
         #expect(on.room?.holds.map(\.isClosed) == [true] && off.room?.holds.isEmpty == true)
+    }
+
+    @Test("Orchestrator: a scripted local layer that writes no facts holds its forms too")
+    func scriptedLayer() async throws {
+        let run = try await Self.run(Self.hire, local: .scripted)
+        #expect(run.report.contains("forms held: 1"), "\(run.report)")
     }
 
     @Test("Orchestrator: a number nobody gave comes out before the site has it, and the run ends for it with nothing asked of the phone")

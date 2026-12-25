@@ -629,8 +629,8 @@ public enum Orchestrator {
                                              wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts, ended: options.judgedEnded, adding: options.factsFixes, scores: options.scores)
         defer { layer?.close() }
         if let words = options.words { layer?.wire?.tell(words) }
-        // What picks the answers of a held form: the stand-in's where the run has no local layer.
-        let boxes: (any BoxPicker)? = if let layer { layer.facts?.boxes } else { ScriptedBoxPicker() }
+        // What picks the answers of a held form: the stand-in's where the run has no local layer, or a scripted one.
+        let boxes: (any BoxPicker)? = layer?.facts?.boxes ?? (layer == nil || layer?.mode == .scripted ? ScriptedBoxPicker() : nil)
         if options.holdsForms, boxes == nil { throw Refusal(description: "holding forms needs a reader of a form's boxes, and this local layer has none") }
         // An ask that keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22): the
         // phone's choice is on the outline alone, so its run goes there. The facts layer reads that
