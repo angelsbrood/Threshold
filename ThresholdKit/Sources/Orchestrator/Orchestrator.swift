@@ -1443,7 +1443,7 @@ public enum Orchestrator {
                             // A pairing that fails works nothing out: the run stops as it did.
                             do { found = try await back.plan(for: off, held: held, picked: rule.picked(held)) } catch { found = .failure(.noLine) }
                         }
-                        returning += counted.requests
+                        returning = counted.requests
                         switch found {
                         case .failure(let why):
                             record.wentBack = .refused(why.rawValue)

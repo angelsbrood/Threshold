@@ -72,6 +72,22 @@ struct RoundsTests {
         #expect(before.endState == .modelEnded("out of script") && screen.acted == 9 && !before.history.contains { $0.outcome != "done" } && before.rounds.isUnused)
     }
 
+    @Test("Waiting for a slow page, or looking again, isn't going round, however often; what it does between the waits is, and so is a wait that's refused")
+    func waiting() async throws {
+        let wait = StepReply.toolCall(ToolCall(name: "wait", arguments: ["seconds": 5])), look = StepReply.toolCall(ToolCall(name: "screenshot", arguments: [:])), still = Shows { _ in "still" }
+        for call in [wait, look] {
+            let outcome = try await run(Says(Array(repeating: call, count: 9)), still)
+            #expect(outcome.endState == .modelEnded("out of script") && outcome.history.count == 9 && !outcome.history.contains { $0.outcome.contains(Rounds.line) } && outcome.rounds.isUnused)
+        }
+        let between = try await run(Says([Self.click(1), wait, Self.click(1), look, Self.click(1), wait, Self.click(1)]), still)
+        #expect(between.endState == .wentRound && between.history.count == 6 && between.history[4].outcome.hasSuffix(Rounds.line))
+        let refused = StepReply.toolCall(ToolCall(name: "wait", arguments: ["seconds": "long"]))
+        #expect(try await run(Says(Array(repeating: refused, count: 9)), still).endState == .wentRound)
+        // After a reply, five looks in a row that show nothing new end it, as any five actions do.
+        let says = Says([.endTurn("No.")]), replied = replied(try await run(says, still))
+        #expect(try await run(says.then(Array(repeating: wait, count: 9)), still, after: replied).endState == .wentRound && says.received.count == 5)
+    }
+
     /// An outcome the loop goes on from, with a reply to what the agent said.
     func replied(_ outcome: TaskLoop.Outcome) -> TaskLoop.Outcome {
         var outcome = outcome

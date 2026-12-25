@@ -36,8 +36,10 @@ public struct Rounds: Sendable, Equatable {
     /// The agent was replied to: from here on, showing nothing new counts, from none.
     mutating func replied() { nothingNew = 0 }
 
-    /// How many times `call` has now been asked for on `picture`.
+    /// How many times `call` has now been asked for on `picture`. Waiting for a slow page, or looking again,
+    /// isn't trying anything, and isn't counted.
     mutating func tried(_ call: ToolCall, on picture: String) -> Int {
+        guard !ToolSet.onlyLooks(call) else { return 0 }
         tries[Try(picture: picture, call: call.description), default: 0] += 1
         return tries[Try(picture: picture, call: call.description)] ?? 0
     }

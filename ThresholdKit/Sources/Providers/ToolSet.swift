@@ -116,6 +116,14 @@ public enum ToolSet {
         }
         return try definition.command(call.arguments)
     }
+
+    /// Whether `call` asks for nothing but another look at the screen, now or after a wait. A refused one doesn't.
+    public static func onlyLooks(_ call: ToolCall) -> Bool {
+        switch try? command(for: call) {
+        case .screenshot?, .act(.wait)?: true
+        default: false
+        }
+    }
 }
 
 /// One tool: its name, what it does, its parameters, and the command a valid call becomes.
