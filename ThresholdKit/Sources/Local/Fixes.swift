@@ -90,12 +90,18 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// would tell what the line didn't (`OfferedCheck`), whatever it was left out for. What was kept back on
     /// purpose marks none with either of the two above already. Only with `facts`. Outside `chosen`.
     case quietMarks = "quiet-marks"
+    /// Milestone 9's (the person, 2026-12-24: "It needs to understand"): Inkling reads every last page code
+    /// finds nothing wrong with, whether the rule holds or can't tell (`RuleCheck.canNotTell`), beside the
+    /// whole ask, the notes and what the person answered (`PageReader`). It goes on, to the same sheet and
+    /// Face ID, only when two readings both call it what was asked for. Only with `facts`. The requests there
+    /// were stay as they are. Outside `chosen`.
+    case understand
 
     /// The fixes that change only the run's check of a brief.
     public static let checks: Set<BriefFix> = [.leftOutForms, .conditionForms]
 
     /// The fixes that act on the brief from facts and after it.
-    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks]
+    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand]
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown && !Self.afterFacts.contains(self) && !Self.checks.contains(self) }

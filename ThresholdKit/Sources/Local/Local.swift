@@ -257,10 +257,12 @@ public struct FactsLayer: Sendable {
     public let answers: any AnswerReader
     public let periods: any PeriodReader
     public let words: any WordsReader
+    /// Reads the whole last page beside the whole ask (`BriefFix.understand`). Nil without that switch.
+    public let pages: (any PageReader)?
 
     public init(decided: any DecidedWriter, chooser: any OptionChooser = ScriptedOptionChooser(), needs: any FactNeeds, pairer: any Pairer,
                 asks: any AskReader = ScriptedAskReader(), answers: any AnswerReader = ScriptedAnswerReader(),
-                periods: any PeriodReader = ScriptedPeriodReader(), words: any WordsReader = ScriptedWordsReader()) {
+                periods: any PeriodReader = ScriptedPeriodReader(), words: any WordsReader = ScriptedWordsReader(), pages: (any PageReader)? = nil) {
         self.decided = decided
         self.chooser = chooser
         self.needs = needs
@@ -269,13 +271,14 @@ public struct FactsLayer: Sendable {
         self.answers = answers
         self.periods = periods
         self.words = words
+        self.pages = pages
     }
 
     /// The stand-ins: `decided`'s fixtures by ask, the option sharing the most of the ask's
     /// words, every fact needed, pairs by label, the asks `asks` is told of, every page
     /// answering, and any time in a period doing.
-    public static func scripted(_ decided: ScriptedDecidedWriter = ScriptedDecidedWriter(), asks: ScriptedAskReader = ScriptedAskReader()) -> FactsLayer {
-        FactsLayer(decided: decided, chooser: ScriptedOptionChooser(), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), asks: asks)
+    public static func scripted(_ decided: ScriptedDecidedWriter = ScriptedDecidedWriter(), asks: ScriptedAskReader = ScriptedAskReader(), pages: ScriptedPageReader? = nil) -> FactsLayer {
+        FactsLayer(decided: decided, chooser: ScriptedOptionChooser(), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), asks: asks, pages: pages)
     }
 
     public var name: String { "facts: \(decided.name) writes, \(needs.name) judges the needs, code writes" }
@@ -319,7 +322,7 @@ public struct LocalLayer: Sendable {
     /// The stand-ins.
     public static func scripted(briefs: ScriptedBriefWriter = ScriptedBriefWriter(), judge: ScriptedJudge = ScriptedJudge(),
                                 drawer: ScriptedDrawer = ScriptedDrawer(), facts: FactsLayer? = nil, notesFirst: Bool = false) -> LocalLayer {
-        LocalLayer(mode: .scripted, briefs: briefs, judge: judge, drawer: drawer, wire: nil, fixes: facts == nil ? .stock : LocalFixes(brief: notesFirst ? [.facts, .homeNotes] : [.facts]), facts: facts)
+        LocalLayer(mode: .scripted, briefs: briefs, judge: judge, drawer: drawer, wire: nil, fixes: facts.map { LocalFixes(brief: Set([.facts]).union(notesFirst ? [.homeNotes] : []).union($0.pages == nil ? [] : [.understand])) } ?? .stock, facts: facts)
     }
 
     /// Inkling and Clef through oMLX, every request passing a new wire that logs to `log`, in
@@ -337,7 +340,8 @@ public struct LocalLayer: Sendable {
                                            needs: OMLXFactNeeds(models: models, key: key, wire: wire), pairer: OMLXPairer(models: models, key: key, wire: wire),
                                            asks: OMLXAskReader(models: models, key: key, wire: wire),
                                            answers: OMLXAnswerReader(models: models, key: key, wire: wire), periods: OMLXPeriodReader(models: models, key: key, wire: wire),
-                                           words: OMLXWordsReader(models: models, key: key, wire: wire))
+                                           words: OMLXWordsReader(models: models, key: key, wire: wire),
+                                           pages: models.fixes.brief.contains(.understand) ? OMLXPageReader(models: models, key: key, wire: wire) : nil)
                               : nil)
     }
 

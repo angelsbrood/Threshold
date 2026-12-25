@@ -439,6 +439,23 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         }
     }
 
+    /// Whether it doesn't hold and code found nothing wrong either (milestone 9; the planner, 2026-12-24):
+    /// what a reading of the whole page (`PageReading`) may settle. Never where any decided fact, the first
+    /// that failed or a later one, is shown wrong: one the page holds another value for, by code; one whose
+    /// words the site's own answer or a choice among its items or actions says are another's; or one that
+    /// nothing read.
+    public func canNotTell(_ decided: [DecidedFact], held: [Fact]) -> Bool {
+        guard let failure, act?.isAnother != true else { return false }
+        let open = pairs.filter { !$0.stands }
+        if case .decided(let index, _, _, _) = failure, several == nil, !open.contains(where: { $0.decided == index }) { return false }
+        return !open.contains { pair in
+            if pair.overTotal != nil { return false }
+            guard pair.held != nil else { return decided.indices.contains(pair.decided) ? Self.contradicted(decided[pair.decided], held) : true }
+            if pair.itemChosen || pair.outcome == .holds || pair.outcome == .fails { return true }
+            return pair.outcome == .textDiffers && pair.same == nil
+        }
+    }
+
     /// That fact's label, for the phone's stop card. Nil where none is named, and for the act, whose
     /// label isn't in the person's terms.
     public func unconfirmed(_ decided: [DecidedFact]) -> String? {
