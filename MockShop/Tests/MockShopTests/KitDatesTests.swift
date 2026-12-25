@@ -87,9 +87,13 @@ struct KitDatesTests {
             let open = try await KitQuestionPagesTests.walked(house, expected(arrive))
             #expect(open.confirmed?.facts.value("Arrive") == .date(Self.day(first)), "\(arrive)")
         }
-        // A stay is expected at the times the site gives it: its days alone don't say when it ends.
-        let bare = KitExpected("Stay", .window(from: KitSpecs.calendar.start(of: Self.day("2026-12-18")), to: KitSpecs.calendar.start(of: Self.day("2026-12-21")), zone: "GMT"))
-        #expect(Self.refusal([Self.staying()[0], bare, KitExpected("Guests", .count(2))], on: try Self.house())?.contains("from 15:00 on its first day to 10:00 on its last") == true)
+        // A stay is expected at the times the site gives it, at each end by itself: its days alone don't say when it begins or ends.
+        let calendar = KitSpecs.calendar, first = Self.day("2026-12-18"), last = Self.day("2026-12-21")
+        let bare = (from: calendar.start(of: first), to: calendar.start(of: last)), timed = (from: calendar.at("15:00", on: first), to: calendar.at("10:00", on: last))
+        for (from, to) in [(bare.from, bare.to), (bare.from, timed.to), (timed.from, bare.to)] {
+            let stay = KitExpected("Stay", .window(from: from, to: to, zone: "GMT"))
+            #expect(Self.refusal([Self.staying()[0], stay, KitExpected("Guests", .count(2))], on: try Self.house())?.contains("from 15:00 on its first day to 10:00 on its last") == true, "\(from) to \(to)")
+        }
         #expect(Self.refusal(expected(KitExpected("Arrive", .date(Self.day("2027-06-01")))), on: house)?.contains("takes no day") == true)
     }
 
