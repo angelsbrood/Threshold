@@ -131,27 +131,25 @@ struct KeepsThePickTests {
         #expect(alone.asked.map { $0.map(\.id) } == [[spec.items[2].id]])
     }
 
-    @Test("Times the calendar has taken, or in the hours to avoid, are never offered; with none left the run stops; an item's choice is as it was")
-    func timesTheCalendarTook() async throws {
+    @Test("Times in the hours to avoid are never offered while there's another; with none left the person picks among them all, and the run goes on; an item's choice is as it was")
+    func timesInTheHoursToAvoid() async throws {
         let (site, folder) = try Self.rooms()
         defer { try? FileManager.default.removeItem(at: folder) }
         let times = try ["d1-0930", "d1-1100", "d2-1500"].map { try #require(KitCalendar.Time(id: $0)) }
         let choice = Self.choice(times.map { .time($0) }, spec: site.spec, site: site)
-        let starts = times.map { site.calendar.start($0) }
-        func picks(free: [DateInterval]?, avoid: HourRange? = nil) async throws -> (index: Int?, rows: [Int]) {
+        func picks(avoid: HourRange?) async throws -> (index: Int?, rows: [Int]) {
             let made = RunShowtimes(chooser: First(), site: site, task: "", keepsThePick: true)
-            return (try await made.keeping(free: free, avoid: avoid, made.wrapping(nil))(choice)?.index, made.others.map(\.count))
+            return (try await made.keeping(avoid: avoid, made.wrapping(nil))(choice)?.index, made.others.map(\.count))
         }
-        #expect(try await picks(free: nil) == (0, [3]))
-        let later = [DateInterval(start: starts[1], duration: 7200), DateInterval(start: starts[2], duration: 7200)]
-        #expect(try await picks(free: later) == (1, [2]), "the first is taken: two are offered, and the pick is the page's second")
-        #expect(try await picks(free: [later[1]]) == (2, [1]))
-        await #expect(throws: OutlineHandlers.Stop.self) { try await picks(free: []) }
+        #expect(try await picks(avoid: nil) == (0, [3]))
+        #expect(try await picks(avoid: HourRange(from: 9, to: 10)) == (1, [2]), "the first is avoided: two are offered, and the pick is the page's second")
+        #expect(try await picks(avoid: HourRange(from: 9, to: 12)) == (2, [1]))
+        #expect(try await picks(avoid: HourRange(from: 9, to: 16)) == (0, [3]))
         // The run's own pick, where it isn't kept, is the earliest of the same.
-        #expect(OutlineSlots.pick(choice.whens, free: later, avoid: nil, timeZone: site.calendar.timeZone) == 1)
+        #expect(OutlineSlots.pick(choice.whens, avoid: HourRange(from: 9, to: 10), timeZone: site.calendar.timeZone) == 1)
         let made = RunShowtimes(chooser: First(), site: site, task: "", keepsThePick: true)
         let items = Self.choice(site.spec.items.map { .item($0) }, spec: site.spec, site: site)
-        #expect(try await made.keeping(free: [], avoid: nil, made.wrapping(nil))(items)?.index == 0)
+        #expect(try await made.keeping(avoid: HourRange(from: 0, to: 24), made.wrapping(nil))(items)?.index == 0)
     }
 
     @Test("A clinic's doctors, each a link to their own times, are the site's items: asked once, and on the times page the lone link back to the doctor is the agent's, whoever picked them")

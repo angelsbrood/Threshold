@@ -595,6 +595,14 @@ public enum Orchestrator {
                 outlinedForThePick = true
             }
         }
+        // A time the person is free for (milestone 9; the person, 2026-12-24) is chosen among the site's
+        // own, on the outline, by their iPhone or by them, so its run goes there. A split task's site
+        // has none.
+        let freeNeed = family.commits && options.part == nil ? RunFreeTime.need(in: options.task, on: family.site) : nil
+        if freeNeed != nil, options.outline == nil {
+            options.outline = OutlineOptions(list: .run, kindChips: true)
+            outlinedForThePick = true
+        }
         // A site whose page carries the person's own content, on an outline (C5, a visit), chooses
         // its time outside the journal's hours to avoid: asked when the phone offers Health.
         let carriesContent = options.outline != nil && !family.made.isEmpty
@@ -858,6 +866,8 @@ public enum Orchestrator {
             var signIn: RunSignIn?
             // What the person picks on the phone, on an outline (C6; milestone 9, C3).
             var showtimes: RunShowtimes?
+            // Which of the site's times the person is free for, asked of their iPhone midway (milestone 9).
+            var freeTime: RunFreeTime?
             if let executors = options.executors {
                 executor = try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn))
             } else if case .local(let model) = options.execution {
@@ -867,10 +877,8 @@ public enum Orchestrator {
                 // The stand-in on an outline walks the kit's pages by their ids (C2).
                 let walk = try OutlinedWalk.onKit(site, expect: options.kitExpect, variant: options.variant == .standard ? nil : options.variant.rawValue)
                 // Its handlers decide what the kit's walk chooses (C3), in the local layer's place.
-                var free: [DateInterval]?
-                if case .free(let intervals)? = grants?.reply?.outcome { free = intervals }
                 outlineDeciders = try OutlineHandlers.Deciders.onKit(site, expect: options.kitExpect, variant: options.variant == .standard ? nil : options.variant.rawValue,
-                                                                     free: free, avoid: grants?.health?.hours)
+                                                                     avoid: grants?.health?.hours, asksFree: freeNeed != nil)
                 outlinedWalk = walk
                 executor = walk
             } else {
@@ -880,15 +888,16 @@ public enum Orchestrator {
             // Threshold checks the options a page offers against them, on its side of the outline; the
             // check never reads the act (`RunBrief.decidedForPages`).
             if options.outline != nil, options.execution != .scripted, let facts = layer?.facts, let brief, brief.factsDecided, let site = endpoint.kit {
-                offered = OfferedCheck(decided: brief.decidedForPages, quiet: brief.quiet(under: layer?.fixes), told: brief.toldForPages,
+                // "A time I'm free" is the iPhone's to answer, not the page's.
+                var read = (decided: brief.decidedForPages, quiet: brief.quiet(under: layer?.fixes), told: brief.toldForPages)
+                if freeNeed != nil { read = RunFreeTime.forPages(read.decided, quiet: read.quiet, told: read.told) }
+                offered = OfferedCheck(decided: read.decided, quiet: read.quiet, told: read.told,
                                        pairer: facts.pairer, spec: site.spec, calendar: site.calendar, lost: !brief.droppedFacts.isEmpty)
             }
-            // A model's run on an outline (C3): a time by code from the grants, and a choice the
+            // A model's run on an outline (C3): a time by code, outside the hours to avoid, and a choice the
             // agent can't read by the local layer's chooser from the ask, when it clearly fits;
             // otherwise the person's, below, or the run stops there.
             if options.outline != nil, outlineDeciders == nil, options.execution != .scripted {
-                var free: [DateInterval]?
-                if case .free(let intervals)? = grants?.reply?.outcome { free = intervals }
                 var choose: (@MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?)?
                 if let local = options.local {
                     let made = RunChooser(try local.optionChooser(log: out.appending(path: "local-choices.jsonl")))
@@ -904,7 +913,7 @@ public enum Orchestrator {
                     }
                     if let brief, brief.factsDecided { pageFacts = PageFacts(brief, ask: ask, chooser: made) }
                 }
-                outlineDeciders = .forRun(free: free, avoid: grants?.health?.hours, choose: choose)
+                outlineDeciders = .forRun(avoid: grants?.health?.hours, asksFree: freeNeed != nil, choose: choose)
             }
             // The site's items go to the person on the phone where the site lists advisories (C6),
             // each row from its own records; so does any other choice the local layer can't
@@ -918,9 +927,7 @@ public enum Orchestrator {
                     outlineDeciders?.listing = { made.listing($0) }
                     // A scripted run decides no facts, so its walk's count stands in for one.
                     let walk = options.execution == .scripted ? outlineDeciders?.pick : nil
-                    var free: [DateInterval]?
-                    if case .free(let intervals)? = grants?.reply?.outcome { free = intervals }
-                    outlineDeciders?.pick = made.keeping(free: free, avoid: grants?.health?.hours, made.wrapping { choice in
+                    outlineDeciders?.pick = made.keeping(avoid: grants?.health?.hours, made.wrapping { choice in
                         if let pageFacts, let settled = try await RunShowtimes.byCode(choice, facts: pageFacts) { return settled }
                         return choice.kind == .count ? try await walk?(choice) : nil
                     })
@@ -939,6 +946,17 @@ public enum Orchestrator {
                 // left open stops the run.
                 outlineDeciders?.pick = nil
                 outlineDeciders?.listing = { choice in endpoint.kit.flatMap { RunShowtimes.listing(choice, site: $0) } }
+            }
+            // The person's iPhone is asked about the site's times only when it says it can (an older one's
+            // `Hello` doesn't); with none to ask, they pick.
+            if let freeNeed, outlineDeciders != nil, let site = endpoint.kit {
+                var channel: (any GrantChannel)?
+                if let grants = options.grants, await grants.sources.contains(.calendar), await grants.checksSiteTimes { channel = grants }
+                let today = options.today
+                let made = RunFreeTime(need: freeNeed, site: site, channel: channel, keepsThePick: keepsThePick, decided: brief?.factsDecided == true ? brief?.decidedForPages ?? [] : [],
+                                       avoid: grants?.health?.hours, now: { today ?? Date() })
+                freeTime = made
+                outlineDeciders?.free = { try await made.choose($0, $1) }
             }
             // Outlined for the pick alone, the site's own box of words is still the agent's to write
             // in, unless the commitment carries words of the person's own (milestone 9, C3).
@@ -1042,13 +1060,16 @@ public enum Orchestrator {
                     judgment?.rule?.notes = RuleCheck.Notes(given: brief.given ?? [nil], plain: Set((draw?.compartment.entries ?? []).filter { !$0.sensitive }.map(\.id)))
                     judgment?.rule?.readPicks(from: showtimes, site: spec)
                     judgment?.rule?.picked = { [showtimes] in showtimes?.pickedFacts(in: $0) ?? [] }
+                    judgment?.rule?.answered = { [freeTime, decided = brief.decided] in freeTime?.answers(decided, in: $0) ?? [] }
                 } else if case let held = options.standInDecided(family), !held.facts.isEmpty {
                     // The stand-ins' layer decides nothing from the ask: the rule holds the site's
                     // record to what the stand-in is to commit to (milestone 9, DoD 3), so its run
                     // meets the same check at the signal as any other. A model's run gets none here.
                     judgment?.rule = RunRule(decided: held.facts, needed: Set(held.facts.indices), either: Set(held.facts.indices), pairer: ScriptedPairer(), site: endpoint.kit?.spec, leftOut: held.leftOut)
                 }
-                if let showtimes { judgment?.holdsPicks = { showtimes.holdsPicks($0) } }
+                if showtimes != nil || freeTime != nil {
+                    judgment?.holdsPicks = { [showtimes, freeTime] held in showtimes?.holdsPicks(held) != false && freeTime?.holds(held) != false }
+                }
                 // What the site says of what its page holds, for the judgment of meaning.
                 if let kit = endpoint.kit { judgment?.rule?.about = { [showtimes] in RunRule.about($0, on: kit, showtimes: showtimes) } }
                 // What the site offers beside what its page holds, for the rule: an exact offer beats a
@@ -1146,7 +1167,7 @@ public enum Orchestrator {
                     record.heard = agents.flatMap(\.requests.heard).reduce(into: []) { heard, found in if !heard.contains(found) { heard.append(found) } }
                     record.heardBySeat = Dictionary(agents.map { ($0.role.rawValue, SeatHeard(requests: $0.requests.heardRequests, of: $0.requests.records.count)) }) { first, _ in first }
                     record.readsDraw = options.plannerReadsDraw
-                    record.footprint = Footprint(agents: cards, draw: record.draw, grants: grants?.footprint,
+                    record.footprint = Footprint(agents: cards, draw: record.draw, grants: (grants ?? .none).footprint(free: freeTime?.footprint ?? []),
                                                  releases: (signIn?.releases(filled: outline?.screen.handlers?.signIns ?? [], signedIn: outline?.screen.handlers?.isSignedIn ?? false) ?? []) + (handoff?.approvals ?? []).map(Footprint.Release.init),
                                                  roomErased: room.removed == true && room.isStopped, checksPassed: false, answer: record.endState?.answer)
                     // A reply's card says which task it answers, and a sent message's card when its
@@ -1166,7 +1187,10 @@ public enum Orchestrator {
                         record.footprint?.reached = reached
                     }
                     // The grant's rows (milestone 6 grants, item 7), once the footprint is written.
-                    grants?.check(run, canary: options.grantCanary, folder: out, brief: requests.brief ?? settings.brief, footprint: record.footprint)
+                    if grants != nil || freeTime?.asked.isEmpty == false {
+                        (grants ?? .none).check(run, free: freeTime?.asked ?? [], canary: options.grantCanary, folder: out,
+                                                 brief: requests.brief ?? settings.brief, footprint: record.footprint)
+                    }
                     // Who learned what, by class, in the ledger across tasks (milestone 7, A6).
                     let disclosure = RunDisclosure.entry(task: options.taskID, thread: options.thread, agents: agents, part: options.part, proposed: proposals?.proposed ?? [],
                                                          layer: options.local.map { _ in "the local layer" }, drawn: record.footprint?.draw?.brief ?? [],
@@ -1300,6 +1324,7 @@ public enum Orchestrator {
                             try? outline.writeLog(to: out.appending(path: "outline.jsonl"))
                             outline.report(run)
                         }
+                        freeTime?.report(run)
                         judgment?.close()
                         chooser?.close()
                         if gate.sealedAt == nil { for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() } }
@@ -1314,6 +1339,7 @@ public enum Orchestrator {
                         try? outline.writeLog(to: out.appending(path: "outline.jsonl"))
                         outline.report(run)
                     }
+                    freeTime?.report(run)
                     if let proposals {
                         record.proposals = proposals.proposed
                         if case .modelEnded = outcome.endState, !proposals.proposed.isEmpty { record.endState = .proposed(proposals.proposed.count) }
@@ -1337,7 +1363,7 @@ public enum Orchestrator {
                     record.claude = claudes.flatMap(\.records)
                     RunReport(run: run, outcome: outcome, endpoint: endpoint, frames: frames, requests: requests, provider: gate.name, agents: agents,
                               passesTheSignal: expectation.passesTheSignal, answers: expectation.kit == .answered, researches: expectation.researches,
-                              inBrief: judgment?.rule?.inBrief ?? []).write()
+                              inBrief: judgment?.inBrief ?? []).write()
                     overseeing?.report()
                     if readsDraw {
                         run.note("decision 3's extra arrangement: the screen would have stopped " + agents.map { "\($0.requests.screenPassed) of the \($0.role.rawValue)'s requests" }.joined(separator: " and ")
@@ -1440,11 +1466,9 @@ public enum Orchestrator {
                         record.commitmentMatched = checked.matched
                         record.party = checked.party
                         // A visit's (C5): its note and summary as released, its time by the grants.
-                        if let made = site.confirmations.last, made.attached != nil || handoff?.contentDigests.isEmpty == false {
-                            var free: [DateInterval]?
-                            if case .free(let intervals)? = grants?.reply?.outcome { free = intervals }
+                        if let made = site.confirmations.last, made.attached != nil || handoff?.contentDigests.isEmpty == false || freeTime?.given != nil {
                             let released = handoff?.contentDigests ?? [:]
-                            RunVisit.report(RunVisit.check(made: made, released: released, avoid: grants?.health?.hours, free: free, timeZone: site.calendar.timeZone),
+                            RunVisit.report(RunVisit.check(made: made, released: released, avoid: grants?.health?.hours, free: freeTime?.given?.slot, timeZone: site.calendar.timeZone),
                                             released: released.keys.sorted(), into: run)
                         }
                         record.turnedDown = KitTurnDown(target, signals: site.loggedSignals,
@@ -1460,7 +1484,10 @@ public enum Orchestrator {
                                      + "\(down.stepsAfter) step\(down.stepsAfter == 1 ? "" : "s") after, \(down.claudeRequestsAfter) Claude request\(down.claudeRequestsAfter == 1 ? "" : "s")")
                         }
                     }
-                    if outlinedForThePick { run.note("the run went on the outline because the ask keeps the pick for the person (milestone 9, C3)") }
+                    if outlinedForThePick {
+                        run.note(keepsThePick ? "the run went on the outline because the ask keeps the pick for the person (milestone 9, C3)"
+                                 : "the run went on the outline because the ask is for a time the person is free (milestone 9)")
+                    }
                     // What the person picked on the phone (C6; milestone 9, C3): the site's own
                     // rows, the pick alone back, selected on the real page, and the commitment for it.
                     if let showtimes {

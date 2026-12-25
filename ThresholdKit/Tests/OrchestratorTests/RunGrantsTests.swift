@@ -46,15 +46,15 @@ struct RunGrantsTests {
         #expect(grant.window == DateInterval(start: Self.now, duration: 31 * 86_400))
         #expect(run?.notes == ["[calendar] the dinner with Wren: Friday 11 December, 7 pm"])
         #expect(run?.asked == nil)
-        #expect(run?.footprint == [Footprint.GrantAsked(operation: "find", outcome: "found")])
+        #expect(run?.footprint() == [Footprint.GrantAsked(operation: "find", outcome: "found")])
     }
 
-    @Test("Free times: the note gives each start")
+    @Test("A time the person is free for is asked about before nothing: no sample times are sent, and the brief has no note of any")
     func free() async throws {
-        let times = [DateInterval(start: Self.now + 3600, duration: 3600), DateInterval(start: Self.now + 86_400 + 5 * 3600 + 1800, duration: 3600)]
-        let (run, channel) = try await grants("Book a haircut when I'm free next week") { _ in .free(times) }
-        #expect(channel.asked.first?.operation == .freeTime(minutes: 60))
-        #expect(run?.notes == ["[calendar] free for 60 minutes: Monday 7 December, 10 am; Tuesday 8 December, 2:30 pm"])
+        let (run, channel) = try await grants("Book a haircut when I'm free next week") { _ in .free([DateInterval(start: Self.now + 3600, duration: 3600)]) }
+        #expect(run == nil && channel.asked.isEmpty)
+        // The control: the same phone is asked for an event's date before the site is open.
+        #expect(try await grants { _ in .found(Self.dinner) }.1.asked.count == 1)
     }
 
     @Test("Not found, or no model: the person is asked to go on without a date")
@@ -78,7 +78,7 @@ struct RunGrantsTests {
             #expect(run?.notes.isEmpty == (outcome != .found(Self.dinner)))
         }
         let (expired, _) = try await grants { _ in throw ContextError.expired }
-        #expect(expired?.failure == "expired" && expired?.notes == [] && expired?.footprint == nil)
+        #expect(expired?.failure == "expired" && expired?.notes == [] && expired?.footprint() == nil)
     }
 
     @Test("The task's withdrawal or cancel stops the run")
@@ -168,9 +168,9 @@ struct RunGrantsTests {
         let grant = try #require(channel.asked.first)
         #expect(channel.asked.count == 1 && grant.operation == .hoursToAvoid && grant.source == .health && grant.breach == nil && grant.task == channel.task)
         #expect(asked?.health?.hours == hours && asked?.notes == [], "the hours, and no note: they never reach a brief")
-        #expect(asked?.footprint == [Footprint.GrantAsked(source: "health", operation: "hours", outcome: "hours")])
+        #expect(asked?.footprint() == [Footprint.GrantAsked(source: "health", operation: "hours", outcome: "hours")])
         let (both, twice) = try await run(Self.ask, sources: [.calendar, .health], health: true)
-        #expect(twice.asked.map(\.source) == [.calendar, .health] && both?.notes.count == 1 && both?.footprint?.map(\.source) == ["calendar", "health"])
+        #expect(twice.asked.map(\.source) == [.calendar, .health] && both?.notes.count == 1 && both?.footprint()?.map(\.source) == ["calendar", "health"])
         let (pasted, _) = try await run(plain, sources: [.calendar, .health], health: true, pasted: SyntheticJournal.canary)
         #expect(pasted?.notes == ["(\(SyntheticJournal.canary))"], "the paste control's own note")
         // An answer the grant doesn't admit gives the handler nothing.
@@ -180,8 +180,8 @@ struct RunGrantsTests {
     }
 
     @Test("The card agrees with the broker: the footprint's grants are the log's, and a wrong one is caught")
-    func cardAgrees() {
-        let grant = GrantNeed.find("the dinner with Wren").grant(task: UUID(), from: Self.now)
+    func cardAgrees() throws {
+        let grant = try #require(GrantNeed.find("the dinner with Wren").grant(task: UUID(), from: Self.now))
         let record = GrantRecord(grant: grant, answered: Self.now, outcome: .found(Self.dinner), counts: .init(events: 3, calendars: 2, titlesRead: 3, matched: 1, returned: 1))
         let footprint = Footprint(agents: [], grants: [Footprint.GrantAsked(grant, outcome: .found(Self.dinner))], roomErased: true, checksPassed: true)
         #expect(footprint.agrees(with: [record]))

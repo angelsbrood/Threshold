@@ -8,12 +8,13 @@ import Foundation
 /// 1. The structural filter: only the calendars the person allows are asked for, and only events
 ///    in the grant's window are kept, whatever the source returns.
 /// 2. Finding an event: the judge (**Judged**) picks among the window's titles and dates.
-/// 3. Free time: the gaps between busy events, inside the window and waking hours. Arithmetic,
-///    no model.
+/// 3. A site's times (milestone 9): the first of them that meets no busy event. Arithmetic, no
+///    model.
 /// 4. The answer: built from the typed outcome, and checked against the grant (`Grant.admits`).
 /// 5. The log: what was read, by counts.
 ///
-/// A grant runs once: a second use, for its task or another, is refused as spent.
+/// A grant runs once: a second use, for its task or another, is refused as spent. A task's fourth
+/// about a site's times is out of limits, whether the person allowed the first three or not.
 public actor CalendarBroker: GrantBroker {
     /// Where a run is, for the sheet.
     public typealias Step = GrantBrokerStep
@@ -22,22 +23,17 @@ public actor CalendarBroker: GrantBroker {
     private let judge: any AboutJudge
     private let ledger: GrantLedger
     private let choices: @Sendable () async -> CalendarChoices
-    private let waking: Range<Int>
-    private let calendar: Calendar
     private let now: @Sendable () -> Date
     /// Grants running now: a second run of one is spent before the first has answered.
-    private var running: Set<UUID> = []
+    private var running: [UUID: Grant] = [:]
 
-    /// `waking` are the hours free times may fall in, in `calendar`'s time zone: 8 am to 9 pm.
     public init(source: any EventSource, judge: any AboutJudge, ledger: GrantLedger,
                 choices: @escaping @Sendable () async -> CalendarChoices = { CalendarChoices() },
-                waking: Range<Int> = 8..<21, calendar: Calendar = .current, now: @escaping @Sendable () -> Date = Date.init) {
+                now: @escaping @Sendable () -> Date = Date.init) {
         self.source = source
         self.judge = judge
         self.ledger = ledger
         self.choices = choices
-        self.waking = waking
-        self.calendar = calendar
         self.now = now
     }
 
@@ -45,19 +41,29 @@ public actor CalendarBroker: GrantBroker {
     /// or it was used already.
     public func refusal(of grant: Grant) async -> GrantUnavailable? {
         if grant.breach != nil || grant.source != .calendar { return .outOfLimits }
-        if running.contains(grant.id) { return .spent }
+        if running[grant.id] != nil { return .spent }
         if await ledger.record(for: grant.id) != nil { return .spent }
-        return nil
+        return await isOneTooMany(grant) ? .outOfLimits : nil
+    }
+
+    /// Whether `grant` asks about a site's times once more than its task may: the ones answered, and
+    /// any running, whatever came of them.
+    private func isOneTooMany(_ grant: Grant) async -> Bool {
+        guard grant.isAboutTimes else { return false }
+        let asked = await ledger.records(for: grant.task).map(\.grant) + running.values.filter { $0.task == grant.task }
+        return Set(asked.filter { $0.isAboutTimes && $0.id != grant.id }.map(\.id)).count >= Grant.mostTimesAsked
     }
 
     /// Runs `grant`, after the person tapped Allow Once, and logs it. `progress` hears each step.
     public func run(_ grant: Grant, progress: @Sendable (Step) -> Void = { _ in }) async -> GrantOutcome {
         // Marked running before the first wait, so a second run of it is spent at once. A spent
         // grant keeps its first record: the card's block says what it did.
-        guard running.insert(grant.id).inserted else { return .unavailable(.spent) }
-        defer { running.remove(grant.id) }
+        guard running[grant.id] == nil else { return .unavailable(.spent) }
+        running[grant.id] = grant
+        defer { running[grant.id] = nil }
         if await ledger.record(for: grant.id) != nil { return .unavailable(.spent) }
         if grant.breach != nil || grant.source != .calendar { return await finish(grant, .unavailable(.outOfLimits), .none) }
+        if await isOneTooMany(grant) { return .unavailable(.outOfLimits) }
 
         // iOS's layer: the first Allow Once asks.
         var access = await source.access()
@@ -102,14 +108,11 @@ public actor CalendarBroker: GrantBroker {
             guard let pick, candidates.indices.contains(pick - 1) else { return await finish(grant, .notFound, counts) }
             counts.matched = 1
             return await finish(grant, .found(candidates[pick - 1].interval), counts)
-        case .freeTime(let minutes):
-            let busy = read
-                .filter { $0.busy && $0.interval.end > grant.window.start && $0.interval.start < grant.window.end }
-                .filter { seen.insert($0.id).inserted }
-            let times = Self.freeTimes(busy: busy.map(\.interval), in: grant.window, from: now(), minutes: minutes, waking: waking, calendar: calendar)
-            let counts = Counts(events: busy.count, calendars: allowed.count)
-            return await finish(grant, times.isEmpty ? .notFound : .free(times), counts)
-        case .hoursToAvoid, .summary, .triggerCheck:
+        case .firstFree(let times):
+            let busy = read.filter { $0.busy && Self.meets($0.interval, grant.window) }.filter { seen.insert($0.id).inserted }
+            let free = Self.firstFree(of: times, busy: busy.map(\.interval), from: now())
+            return await finish(grant, free.map { .free([$0]) } ?? .notFound, Counts(events: busy.count, calendars: allowed.count))
+        case .freeTime, .hoursToAvoid, .summary, .triggerCheck:
             return await finish(grant, .unavailable(.outOfLimits), .none)
         }
     }
@@ -136,42 +139,15 @@ public actor CalendarBroker: GrantBroker {
         return outcome
     }
 
-    /// Up to `Grant.mostFreeTimes` free times of exactly `minutes`, earliest first, one from each
-    /// gap between `busy` intervals, inside `window` and each day's `waking` hours, not before
-    /// `start`, and starting on a quarter hour. Each is the time asked for, not the whole gap: the
-    /// Mac learns when the person is free, not how free.
-    public static func freeTimes(busy: [DateInterval], in window: DateInterval, from start: Date, minutes: Int,
-                                 waking: Range<Int>, calendar: Calendar) -> [DateInterval] {
-        let length = TimeInterval(minutes * 60)
-        let begin = max(window.start, start)
-        guard begin < window.end, length > 0, waking.lowerBound >= 0, waking.upperBound <= 24 else { return [] }
-        let busy = busy.sorted { $0.start < $1.start }
-        var times: [DateInterval] = []
-        var day = calendar.startOfDay(for: begin)
-        while day < window.end, times.count < Grant.mostFreeTimes {
-            guard let wake = calendar.date(byAdding: .hour, value: waking.lowerBound, to: day),
-                  let sleep = calendar.date(byAdding: .hour, value: waking.upperBound, to: day),
-                  let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
-            let end = min(sleep, window.end)
-            // Walk the day's gaps: from the cursor to the next busy start, then past its end.
-            var cursor = max(wake, begin)
-            for interval in busy + [DateInterval(start: end, duration: 0)] where interval.end > cursor {
-                let from = quarter(cursor)
-                if min(interval.start, end).timeIntervalSince(from) >= length {
-                    times.append(DateInterval(start: from, duration: length))
-                    if times.count == Grant.mostFreeTimes { break }
-                }
-                if interval.start >= end { break }
-                cursor = max(cursor, interval.end)
-            }
-            day = next
-        }
-        return times
+    /// The first of a site's `times`, not before `start`, that meets none of `busy` from its start to
+    /// its end (milestone 9); nil when none does. The bench's made-up calendars answer by it too.
+    public static func firstFree(of times: SiteTimes, busy: [DateInterval], from start: Date) -> DateInterval? {
+        times.starts.lazy.filter { $0 >= start }.map(times.slot).first { slot in !busy.contains { meets($0, slot) } }
     }
 
-    /// `date`, up to the next quarter hour.
-    static func quarter(_ date: Date) -> Date {
-        let seconds = date.timeIntervalSinceReferenceDate
-        return Date(timeIntervalSinceReferenceDate: (seconds / 900).rounded(.up) * 900)
+    /// Whether an event is on during `slot`. One that ends as it starts, or starts as it ends, isn't;
+    /// one with no length is, from the slot's start.
+    public static func meets(_ event: DateInterval, _ slot: DateInterval) -> Bool {
+        event.start < slot.end && (event.end > slot.start || event.start >= slot.start)
     }
 }

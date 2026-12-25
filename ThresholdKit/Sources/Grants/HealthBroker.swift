@@ -131,7 +131,7 @@ public actor HealthBroker: GrantBroker {
             let (outcome, titles) = await answer?(samples, at) ?? (.marked(0), 0)
             counts.titlesRead = titles
             return (await finish(grant, outcome, counts), nil)
-        case .findEvent, .freeTime:
+        case .findEvent, .freeTime, .firstFree:
             return (await refuse(grant), nil)
         }
     }

@@ -53,7 +53,7 @@ struct HealthBrokerTests {
         wrong = hours
         wrong.lasts = .thisTask
         #expect(wrong.breach == "it isn't the standing grant's")
-        var calendarGrant = Grant.freeTime(atLeast: 60, in: DateInterval(start: Self.now, duration: 86_400), task: Self.task)
+        var calendarGrant = Grant.firstFree(of: SiteTimes(site: "Ferrowyn Clinic", starts: [Self.now], minutes: 30), task: Self.task)
         calendarGrant.lasts = .standing
         #expect(calendarGrant.breach == "it outlasts its task", "a calendar grant never stands")
         #expect(Grant.triggerCheck(Array(repeating: .veryLoud, count: 37), now: Self.now, task: Self.task).breach != nil)
@@ -136,7 +136,7 @@ struct HealthBrokerTests {
         let on = Self.broker(source)
         #expect(await on.run(Grant.summary(now: Self.now, task: Self.task)) == .unavailable(.outOfLimits), "the Mac can't ask for the summary")
         #expect(await on.run(Grant.triggerCheck([.veryLoud], now: Self.now, task: Self.task)) == .unavailable(.outOfLimits), "nor for a trigger check")
-        let calendarGrant = Grant.freeTime(atLeast: 60, in: DateInterval(start: Self.now, duration: 86_400), task: Self.task)
+        let calendarGrant = Grant.firstFree(of: SiteTimes(site: "Ferrowyn Clinic", starts: [Self.now], minutes: 30), task: Self.task)
         #expect(await on.refusal(of: calendarGrant) == .outOfLimits)
         #expect(await on.run(calendarGrant) == .unavailable(.outOfLimits))
         #expect(source.asked.withLock { $0 }.isEmpty, "none of them read the journal")

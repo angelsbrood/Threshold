@@ -100,6 +100,19 @@ extension KitSpec {
         return items.flatMap { spec.offered(.item($0), calendar: calendar) } + KitRecordFacts(spec: spec, calendar: calendar).facts(chosen)
     }
 
+    /// The service one of whose times the address `target` is: how long that time is (milestone 9).
+    /// Nil for any other address.
+    public func service(ofTime target: String, calendar: KitCalendar) -> KitService? {
+        for item in items {
+            for service in item.services ?? [] {
+                let slot = path(.slot, item: item.id, service: service.id).components(separatedBy: "{time}")
+                guard slot.count == 2, target.count > slot[0].count + slot[1].count, target.hasPrefix(slot[0]), target.hasSuffix(slot[1]) else { continue }
+                if calendar.time(id: String(target.dropFirst(slot[0].count).dropLast(slot[1].count))) != nil { return service }
+            }
+        }
+        return nil
+    }
+
     /// Whether the site's record holds what's chosen as a basket's lines.
     public var holdsLines: Bool { commitment.contains { $0.group == .line } }
 

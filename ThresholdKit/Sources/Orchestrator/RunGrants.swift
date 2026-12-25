@@ -4,10 +4,11 @@ import Household
 import Link
 
 /// A task's grant (milestone 6 grants, item 6), after the draw and before the brief: when the
-/// phone offers its calendar and the ask hangs on a date or a free time the vault doesn't hold,
+/// phone offers its calendar and the ask hangs on a date the vault doesn't hold,
 /// the Mac asks the phone for one grant, and the answer becomes the brief writer's note
 /// ("[calendar] the dinner with Wren: Friday 11 December, 7 pm"). The "about" words are the ask's
-/// own, so nothing new about the person is described to the Mac.
+/// own, so nothing new about the person is described to the Mac. An ask for a time the person is
+/// free waits for the site's own times (`RunFreeTime`), and nothing of it reaches a brief.
 ///
 /// When the phone couldn't say which event it was (no model to judge, or nothing matched), the
 /// person is asked the draw's missing-detail question for a date: go on without one, or stop.
@@ -48,6 +49,9 @@ struct RunGrants {
     /// development set.
     static let detector = "rule"
 
+    /// A run that asked for none before the brief.
+    static let none = RunGrants(need: nil, grant: nil, reply: nil, failure: nil, took: .zero, asked: nil, notes: [])
+
     /// Runs `ask`'s grant on `channel`, if it needs one and the phone offers the calendar, and
     /// with `health`, the standing Health grant's hours to avoid when the phone offers Health.
     /// Throws what stops the run before the room: the person's stop on the question, or the
@@ -56,7 +60,7 @@ struct RunGrants {
                     calendar: Calendar = .current, detect: (String) -> GrantNeed? = GrantNeedRule.detect, pasted: String? = nil,
                     health: Bool = false) async throws -> RunGrants? {
         let sources = await channel.sources
-        let need = sources.contains(.calendar) ? detect(ask) : nil
+        let need = sources.contains(.calendar) ? detect(ask).flatMap { $0.kind == .find ? $0 : nil } : nil
         let wantsHealth = health && sources.contains(.health)
         guard need != nil || wantsHealth else { return nil }
         var run = try await Self.calendar(need, channel: channel, source: source, now: now, calendar: calendar, pasted: pasted)
@@ -88,8 +92,7 @@ struct RunGrants {
     /// The calendar's grant, when the ask needs one.
     private static func calendar(_ need: GrantNeed?, channel: any GrantChannel, source: (any ContextSource)?, now: Date,
                                  calendar: Calendar, pasted: String?) async throws -> RunGrants {
-        guard let need else { return RunGrants(need: nil, grant: nil, reply: nil, failure: nil, took: .zero, asked: nil, notes: []) }
-        let grant = need.grant(task: channel.task, from: now)
+        guard let need, let grant = need.grant(task: channel.task, from: now) else { return RunGrants(need: nil, grant: nil, reply: nil, failure: nil, took: .zero, asked: nil, notes: []) }
         let started = ContinuousClock.now
         let (reply, failure) = try await Self.ask(grant, on: channel)
         let took = started.duration(to: .now)
@@ -106,14 +109,11 @@ struct RunGrants {
         return RunGrants(need: need, grant: grant, reply: reply, failure: failure, took: took, asked: asked, notes: notes)
     }
 
-    /// The brief writer's note for `outcome`: the event's start, or the free times' starts. Nil
-    /// when it gave back no date.
+    /// The brief writer's note for `outcome`: the event's start. Nil when it gave back no date.
     static func note(for grant: Grant, outcome: GrantOutcome, calendar: Calendar) -> String? {
         switch (grant.operation, outcome) {
         case (.findEvent(let about), .found(let interval)):
             return "[calendar] \(about): \(when(interval.start, calendar: calendar))"
-        case (.freeTime(let minutes), .free(let times)) where !times.isEmpty:
-            return "[calendar] free for \(minutes) minutes: " + times.map { when($0.start, calendar: calendar) }.joined(separator: "; ")
         default:
             return nil
         }
@@ -138,6 +138,7 @@ struct RunGrants {
             case .expired: "expired"
             case .malformed: "malformed"
             case .unavailable: "unavailable"
+            case .withdrawn: "withdrawn"
             default: "other"
             }
         default: String(describing: type(of: error))
@@ -147,9 +148,10 @@ struct RunGrants {
     /// The run's grant rows (item 7), invariant 16 for each source asked (milestone 8, C4). The
     /// answer's shape: no text on the wire. With `canary` (the synthetic source's planted string:
     /// the calendar's title of an in-window event, or the journal's metadata), that it reached
-    /// none of the run's files, its notes, brief, footprint or report so far.
-    func check(_ run: RoomCheck, canary: String?, folder: URL, brief: String?, footprint: Footprint?) {
-        for (source, grant, reply) in [(GrantSource.calendar, grant, reply), (.health, health?.grant, health?.reply)] {
+    /// none of the run's files, its notes, brief, footprint or report so far. `free` are the
+    /// questions about the site's times (milestone 9), held to the same.
+    func check(_ run: RoomCheck, free: [RunFreeTime.Asked] = [], canary: String?, folder: URL, brief: String?, footprint: Footprint?) {
+        for (source, grant, reply) in [(GrantSource.calendar, grant, reply)] + free.map({ (.calendar, $0.grant, $0.reply) }) + [(.health, health?.grant, health?.reply)] {
             guard grant != nil else { continue }
             let label = source == .calendar ? "grant answer" : "grant answer (health)"
             if let wire = reply?.wire {
@@ -168,7 +170,7 @@ struct RunGrants {
         let found = Self.canary(canary, in: folder, texts: [("its notes", notes.joined(separator: "\n")), ("its brief", brief ?? ""),
                                                           ("its footprint", footprint.flatMap { try? String(decoding: JSONEncoder().encode($0), as: UTF8.self) } ?? ""),
                                                           ("its report", run.report.joined(separator: "\n"))])
-        let whose = grant == nil && health != nil ? "the journal's canary" : "the calendar's canary title"
+        let whose = grant == nil && free.isEmpty && health != nil ? "the journal's canary" : "the calendar's canary title"
         run.check(found.places.isEmpty, "grant canary: \(whose) is in none of the run's \(found.files) files, its notes, brief, footprint or report"
                   + (found.places.isEmpty ? "" : "; it is in \(found.places.joined(separator: ", "))"))
     }
@@ -192,11 +194,12 @@ struct RunGrants {
         return (files, places)
     }
 
-    /// For the card: each grant's source and kind and its outcome's, or nothing when none was
-    /// answered.
-    var footprint: [Footprint.GrantAsked]? {
+    /// For the card: each grant's source and kind and its outcome's, the questions about the site's
+    /// times (`free`) among them, or nothing when none was answered.
+    func footprint(free: [Footprint.GrantAsked] = []) -> [Footprint.GrantAsked]? {
         var asked: [Footprint.GrantAsked] = []
         if let grant, let outcome = reply?.outcome { asked.append(Footprint.GrantAsked(grant, outcome: outcome)) }
+        asked += free
         if let health, let outcome = health.reply?.outcome { asked.append(Footprint.GrantAsked(health.grant, outcome: outcome)) }
         return asked.isEmpty ? nil : asked
     }

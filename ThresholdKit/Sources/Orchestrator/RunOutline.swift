@@ -334,6 +334,10 @@ public final class OutlinedWalk: StepProvider {
                     }
                     return .toolCall(call)
                 }
+                // None of this page's times fits (milestone 9): on to the site's next page of them, as
+                // a click on one tells a model.
+                if screen?.read?.elements.contains(where: { $0.handled == .ruledOut }) == true,
+                   let index = try await page.index(ofElementID: "next-week"), let call = click(atRead: index) { return .toolCall(call) }
                 let free = try await page.elementIDs(withPrefix: "time-").compactMap { id -> (String, KitCalendar.Time)? in
                     calendar.time(id: String(id.dropFirst("time-".count))).map { (id, $0) }
                 }.filter { window?.admits($0.1, on: calendar) ?? true }
@@ -429,9 +433,10 @@ extension OutlineHandlers.Deciders {
     /// else is decided.
     @MainActor
     ///
-    /// With the run's grants (C5), a time is chosen as a model's run chooses it: by code, from the
-    /// calendar's free time and outside the journal's hours to avoid.
-    public static func onKit(_ site: KitSite, expect: [KitExpected]?, variant: String?, free: [DateInterval]? = nil, avoid: HourRange? = nil) throws -> OutlineHandlers.Deciders {
+    /// With the run's Health grant (C5), a time is chosen as a model's run chooses it: by code, outside
+    /// the journal's hours to avoid. In a run whose person asked for a time they're free for
+    /// (`asksFree`, milestone 9), none is: it's the calendar's, or theirs.
+    public static func onKit(_ site: KitSite, expect: [KitExpected]?, variant: String?, avoid: HourRange? = nil, asksFree: Bool = false) throws -> OutlineHandlers.Deciders {
         let spec = site.spec
         let chosen = variant.flatMap { $0 == "standard" ? nil : spec.variant($0) }
         guard let target = try expect.map({ try spec.target($0, on: site.calendar) }) ?? KitWalk.intended(spec, on: site.calendar, variant: chosen) else {
@@ -462,8 +467,9 @@ extension OutlineHandlers.Deciders {
             if let answer = answer(to: choice.heading) {
                 return answer.flatMap { choice.options.firstIndex(of: $0) }.map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
             }
-            if choice.kind == .dateAndTime, free != nil || avoid != nil {
-                return OutlineSlots.pick(choice.whens, free: free, avoid: avoid, timeZone: calendar.timeZone).map { OutlineHandlers.Pick(index: $0, by: .code) }
+            if choice.kind == .dateAndTime, asksFree { return nil }
+            if choice.kind == .dateAndTime, avoid != nil {
+                return OutlineSlots.pick(choice.whens, avoid: avoid, timeZone: calendar.timeZone).map { OutlineHandlers.Pick(index: $0, by: .code) }
             }
             if choice.kind == .dateAndTime {
                 let times = choice.whens.enumerated().compactMap { place, when in when.flatMap(calendar.time(stated:)).map { (place, $0) } }
@@ -481,9 +487,9 @@ extension OutlineHandlers.Deciders {
             return field == .number ? line().map { .fill("\($0.quantity)") } : nil
         })
         // A time out of the ask's window is ruled out, as the check of a model's run rules it out;
-        // never an answer to a question of the site's, nor with the grants, where code picks.
+        // never an answer to a question of the site's, nor with the hours to avoid, where code picks.
         deciders.outside = { choice in
-            guard answer(to: choice.heading) == nil, free == nil, avoid == nil else { return [] }
+            guard answer(to: choice.heading) == nil, avoid == nil || asksFree else { return [] }
             return Set(choice.whens.indices.filter { place in choice.whens[place].flatMap(calendar.time(stated:)).map { !(window?.admits($0, on: calendar) ?? true) } ?? false })
         }
         return deciders
@@ -583,17 +589,24 @@ final class RunChooser {
 }
 
 /// The date and time handler's choice by code (DESIGN-Outline, section 6): the earliest slot
-/// that starts inside the calendar grant's free time, when the grant gave it, and outside the
-/// hours the headache journal says to avoid (C4), which never leave Threshold.
+/// outside the hours the headache journal says to avoid (C4), which never leave Threshold.
 public enum OutlineSlots {
-    /// The slots' times as their page states them (`2026-12-18T09:30`), read in `timeZone`.
-    public static func pick(_ whens: [String?], free: [DateInterval]?, avoid: HourRange?, timeZone: TimeZone, minutes: Int = 30) -> Int? {
-        open(whens, free: free, avoid: avoid, timeZone: timeZone, minutes: minutes).min { $0.start < $1.start }?.place
+    public static func pick(_ whens: [String?], avoid: HourRange?, timeZone: TimeZone, minutes: Int = 30) -> Int? {
+        open(whens, avoid: avoid, timeZone: timeZone, minutes: minutes).min { $0.start < $1.start }?.place
     }
 
     /// Every slot code doesn't rule out: `pick` takes the earliest, and where the person keeps
     /// the pick (milestone 9, C3) they're asked about these alone.
-    public static func open(_ whens: [String?], free: [DateInterval]?, avoid: HourRange?, timeZone: TimeZone, minutes: Int = 30) -> [(place: Int, start: Date)] {
+    public static func open(_ whens: [String?], avoid: HourRange?, timeZone: TimeZone, minutes: Int = 30) -> [(place: Int, start: Date)] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return starts(whens, timeZone: timeZone).filter { _, start in
+            avoid?.overlaps(DateInterval(start: start, duration: TimeInterval(minutes * 60)), calendar: calendar) != true
+        }
+    }
+
+    /// The slots' times as their page states them (`2026-12-18T09:30`), read in `timeZone`, by place.
+    static func starts(_ whens: [String?], timeZone: TimeZone) -> [(place: Int, start: Date)] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let format = DateFormatter()
@@ -601,29 +614,25 @@ public enum OutlineSlots {
         format.timeZone = timeZone
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd'T'HH:mm"
-        let starts = whens.enumerated().compactMap { place, when in when.flatMap(format.date(from:)).map { (place: place, start: $0) } }
-        return starts.filter { _, start in
-            let slot = DateInterval(start: start, duration: TimeInterval(minutes * 60))
-            if let avoid, avoid.overlaps(slot, calendar: calendar) { return false }
-            guard let free else { return true }
-            return free.contains { $0.start <= slot.start && slot.end <= $0.end }
-        }
+        return whens.enumerated().compactMap { place, when in when.flatMap(format.date(from:)).map { (place: place, start: $0) } }
     }
 }
 
 extension OutlineHandlers.Deciders {
-    /// A model's run (C3): a time by code, from the calendar's free time and the hours to
-    /// avoid; a choice the agent can't read by `choose` (the local layer, or the person on the
+    /// A model's run (C3): a time by code, outside the hours to avoid; a choice the agent can't read by `choose` (the local layer, or the person on the
     /// phone), none when it's nil, which stops the run there. A free date or time field gets the
     /// first free start outside the hours to avoid. Times the offered check narrowed, code having
     /// ruled out the rest and settled nothing more, go to `choose` too, never to code, each time
-    /// in its day's words, as the page states it (the planner, 2026-12-17).
+    /// in its day's words, as the page states it (the planner, 2026-12-17). In a run whose person
+    /// asked for a time they're free for (`asksFree`, milestone 9), neither picks a time: it's the
+    /// calendar's (`OutlineHandlers.Deciders.free`), or theirs.
     @MainActor
-    public static func forRun(free: [DateInterval]?, avoid: HourRange?, timeZone: TimeZone = .current,
+    public static func forRun(avoid: HourRange?, asksFree: Bool = false, timeZone: TimeZone = .current,
                               choose: (@MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?)? = nil) -> OutlineHandlers.Deciders {
         OutlineHandlers.Deciders(pick: { choice in
+            if choice.kind == .dateAndTime, asksFree { return nil }
             if choice.kind == .dateAndTime, !choice.narrowed {
-                return OutlineSlots.pick(choice.whens, free: free, avoid: avoid, timeZone: timeZone).map { OutlineHandlers.Pick(index: $0, by: .code, rule: .earliest) }
+                return OutlineSlots.pick(choice.whens, avoid: avoid, timeZone: timeZone).map { OutlineHandlers.Pick(index: $0, by: .code, rule: .earliest) }
             }
             var asked = choice
             if choice.kind == .dateAndTime {

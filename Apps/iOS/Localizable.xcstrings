@@ -182,6 +182,17 @@
         }
       }
     },
+    "%lld times at %@, %@ each, %@" : {
+      "comment" : "A grant's Checks row. The variables are a count, the site's name, how long each is, such as \"30 minutes\", and the first and last days.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld times at %2$@, %3$@ each, %4$@"
+          }
+        }
+      }
+    },
     "^[%lld field](inflect: true) set" : {
       "comment" : "A delivery profile's row in the vault: how many of its fields hold a value."
     },
@@ -384,6 +395,9 @@
     },
     "Checking…" : {
       "comment" : "Settings, Sources: iOS's calendar access, before it's read."
+    },
+    "Checks" : {
+      "comment" : "A grant's row: the site's times it checks against the calendar."
     },
     "Checks (Debug builds)" : {
       "comment" : "Settings: the heading of the self-checks shown only in development builds."
@@ -816,8 +830,8 @@
     "New Entry" : {
       "comment" : "The title of the screen adding a vault entry."
     },
-    "No answer came in time, so the task stopped before it began." : {
-      "comment" : "A card's line: the draw's question expired."
+    "No answer came in time, so the task stopped." : {
+      "comment" : "A card's line: a question on this iPhone expired, before the task began or midway."
     },
     "No calendar is allowed" : {
       "comment" : "The grant sheet, when the person allows Threshold no calendar in Settings."
@@ -830,9 +844,6 @@
     },
     "No Face ID came in time." : {
       "comment" : "A card's line: the release's ask expired."
-    },
-    "No free time in those dates" : {
-      "comment" : "The grant sheet, when the calendar had no free time long enough."
     },
     "No one learned both your address and what you looked at." : {
       "comment" : "The kept-apart block: the disclosure ledger's check held for every party."
@@ -894,6 +905,9 @@
     "Nothing was read. Your Mac was told no, and the task goes on without it." : {
       "comment" : "The grant sheet, after Don't Allow."
     },
+    "Nothing was read. Your Mac was told no, and you pick a time yourself." : {
+      "comment" : "The grant sheet, after Don't Allow on a question about a site's times."
+    },
     "Nothing: it stays on your iPhone" : {
       "comment" : "A Health grant's Gives back row, for a trigger check on a choice's options."
     },
@@ -929,6 +943,17 @@
     },
     "One range of hours, not your headaches" : {
       "comment" : "A Health grant's Gives back row, for hours to avoid."
+    },
+    "One time at %@, %@ long, %@" : {
+      "comment" : "A grant's Checks row, for one of a site's times. The variables are the site's name, how long it is, such as \"30 minutes\", and its day.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "One time at %1$@, %2$@ long, %3$@"
+          }
+        }
+      }
     },
     "Only the headache journal Threshold keeps in Health, on this iPhone" : {
       "comment" : "The standing Health grant's Looks at row."
@@ -1129,9 +1154,6 @@
     "Sends a task to Threshold on your Mac. Your saved name, address, and card leave your iPhone only with your Face ID. Your notes can go to your Mac without it." : {
       "comment" : "The Shortcuts action's description."
     },
-    "Sent %lld free times to your Mac" : {
-      "comment" : "The grant sheet, a moment after free times went to the Mac. The variable is 2 or 3."
-    },
     "Sent one date to your Mac" : {
       "comment" : "The grant sheet, a moment after the date found went to the Mac."
     },
@@ -1285,8 +1307,8 @@
     "The calendars you allow, on this iPhone" : {
       "comment" : "The grant's Looks At row, before iOS has allowed calendar access."
     },
-    "the date" : {
-      "comment" : "Completes \"Your Mac gets …\" on the grant sheet, for an event."
+    "The first one you're free for, or none" : {
+      "comment" : "A grant's Gives back row, for which of a site's times the person is free for."
     },
     "The details your Mac asked for don't match the profiles on this iPhone." : {
       "comment" : "A card's line: this iPhone answered the ask no by itself: it has no such profile, or would take the details from its profiles otherwise; the person declined nothing."
@@ -1317,6 +1339,9 @@
     },
     "The scripted agent" : {
       "comment" : "The test agent that runs a fixed walk on the Mac."
+    },
+    "The site doesn't say how long one takes, so the length is a guess." : {
+      "comment" : "Under the grant's Checks row, when neither the site nor the person gave a length."
     },
     "The sign-in your Mac asked for doesn't match one on this iPhone." : {
       "comment" : "A card's line: this iPhone answered the ask no by itself: it has no such sign-in, or one for another site or without a detail asked for; the person declined nothing."
@@ -1373,9 +1398,6 @@
     "The task's text was withheld." : {
       "comment" : "Stands in for a task's words when the phone kept them off the card."
     },
-    "the times" : {
-      "comment" : "Completes \"Your Mac gets …\" on the grant sheet, for free time."
-    },
     "these notes" : {
       "comment" : "Mid-sentence, for several vault notes: \"Threshold thinks these notes may matter…\"."
     },
@@ -1396,6 +1418,28 @@
     },
     "This has your %@ in it. Take it out: Threshold fills it in from your vault when a site asks, after your Face ID." : {
       "comment" : "Under the composer, as a task is typed. The variable is a vault field's name, mid-sentence, such as \"street address\"."
+    },
+    "This iPhone checked %lld of the site's times against ^[%lld busy event](inflect: true) in ^[%lld calendar](inflect: true), read no titles, and gave your Mac the first free one." : {
+      "comment" : "A task's detail: what a grant about a site's times did. The variables are counts.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This iPhone checked %1$lld of the site's times against ^[%2$lld busy event](inflect: true) in ^[%3$lld calendar](inflect: true), read no titles, and gave your Mac the first free one."
+          }
+        }
+      }
+    },
+    "This iPhone checked %lld of the site's times against ^[%lld busy event](inflect: true) in ^[%lld calendar](inflect: true), read no titles, and told your Mac that none is free." : {
+      "comment" : "A task's detail: what a grant about a site's times did when the person was free for none. The variables are counts.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This iPhone checked %1$lld of the site's times against ^[%2$lld busy event](inflect: true) in ^[%3$lld calendar](inflect: true), read no titles, and told your Mac that none is free."
+          }
+        }
+      }
     },
     "This iPhone looked at ^[%lld event](inflect: true) from %@ in ^[%lld calendar](inflect: true), read their titles and times, matched %lld, and gave your Mac ^[%lld date](inflect: true)." : {
       "comment" : "A task's detail: what a calendar grant did when an event was found. The variables are counts and the grant's dates.",
@@ -1529,9 +1573,6 @@
     "Until you stop it, in Settings, under Sources" : {
       "comment" : "The standing Health grant's Lasts row."
     },
-    "Up to three free times, of %@ each" : {
-      "comment" : "A grant's Gives back row, for free time. The variable is how long each is, such as \"1 hour\"."
-    },
     "Use for Care…" : {
       "comment" : "Settings, Sources: opens the standing Health grant's sheet."
     },
@@ -1615,6 +1656,9 @@
     },
     "You approved signing in to %@, but your sign-in wasn't used." : {
       "comment" : "A task's detail: the person approved a sign-in, and the task stopped before any of it went to the site. The variable is the site's name."
+    },
+    "You aren't free at any of those times" : {
+      "comment" : "The grant sheet, a moment after the Mac was told that the person is free for none of the site's times."
     },
     "You cancelled this task." : {
       "comment" : "A cancelled card's line."
@@ -1705,16 +1749,11 @@
     "Your calendar didn't give a date for this. Go on without one?" : {
       "comment" : "Siri's question when the calendar gave no date for the task, such as an event's."
     },
-    "Your calendar stays on this iPhone. Your Mac gets %@. %@ is told only what the task needs." : {
-      "comment" : "Under a grant's limits. The first variable is \"the date\" or \"the times\"; the second names the agent, such as Claude.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Your calendar stays on this iPhone. Your Mac gets %1$@. %2$@ is told only what the task needs."
-          }
-        }
-      }
+    "Your calendar stays on this iPhone. Your Mac gets the date. %@ is told only what the task needs." : {
+      "comment" : "Under a grant's limits, for an event. The variable names the agent, such as Claude."
+    },
+    "Your calendar stays on this iPhone. Your Mac learns that one time, and that you aren't free at the ones before it. If there's none, it learns that you aren't free at any of them." : {
+      "comment" : "Under a grant's limits, for a site's times: all that the Mac learns."
     },
     "your default" : {
       "comment" : "Stands in for the default profile's label, mid-sentence, when it can't be read."

@@ -33,20 +33,20 @@ struct GrantNeedTests {
     @Test("The rule takes the ask's own words, and its minutes and days")
     func theRuleWords() {
         #expect(GrantNeedRule.detect("Buy a candle before the dinner with Tamsin, please") == .find("the dinner with Tamsin"))
-        #expect(GrantNeedRule.detect("Find time for an hour and a half of piano when I'm home") == .free(minutes: 90, days: 7))
+        #expect(GrantNeedRule.detect("Find time for an hour and a half of piano when I'm home") == .free(minutes: 90, saysLength: true, days: 7))
+        #expect(GrantNeedRule.detect("Book a haircut when I'm free") == .free(minutes: 60, saysLength: false, days: 7), "an hour nobody said")
         #expect(GrantNeedRule.detect("Flowers for tomorrow's dinner") == nil, "dated already")
         #expect(GrantNeedRule.detect("Get a present for Sol's birthday on 3 January") == nil, "dated already")
     }
 
     @Test("A need's grant: its operation, the ask's words and a window from now")
-    func theGrant() {
+    func theGrant() throws {
         let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
         let task = UUID()
-        let find = GrantNeed.find("the dinner with Wren").grant(task: task, from: now)
+        let find = try #require(GrantNeed.find("the dinner with Wren").grant(task: task, from: now))
         #expect(find.operation == .findEvent(about: "the dinner with Wren") && find.window == DateInterval(start: now, duration: 31 * 86_400))
         #expect(find.breach == nil)
-        let free = GrantNeed.free(minutes: 90, days: 14).grant(task: task, from: now)
-        #expect(free.operation == .freeTime(minutes: 90) && free.window.duration == 14 * 86_400 && free.breach == nil)
+        #expect(GrantNeed.free(minutes: 90, days: 14).grant(task: task, from: now) == nil, "free time waits for the site's own times")
         #expect(GrantNeed.find("the wedding").matches(.find("Wedding")))
         #expect(!GrantNeed.free(minutes: 60, days: 7).matches(.free(minutes: 60, days: 14)))
     }

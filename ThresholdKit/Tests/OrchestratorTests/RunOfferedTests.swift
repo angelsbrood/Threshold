@@ -197,7 +197,7 @@ struct RunOfferedTests {
         narrowed.narrowed = true
         final class Seen { var options: [[String]] = [] }
         let seen = Seen()
-        let unsourced = OutlineHandlers.Deciders.forRun(free: nil, avoid: nil, choose: { choice in
+        let unsourced = OutlineHandlers.Deciders.forRun(avoid: nil, choose: { choice in
             seen.options.append(choice.options)
             return nil
         })
@@ -208,7 +208,7 @@ struct RunOfferedTests {
         #expect(try await unsourced.pick?(slots) == OutlineHandlers.Pick(index: 0, by: .code, rule: .earliest))
         #expect(seen.options.count == 1)
         // A sourced pick is the chooser's, as it names it.
-        let sourced = OutlineHandlers.Deciders.forRun(free: nil, avoid: nil, choose: { _ in OutlineHandlers.Pick(index: 1, by: .localLayer) })
+        let sourced = OutlineHandlers.Deciders.forRun(avoid: nil, choose: { _ in OutlineHandlers.Pick(index: 1, by: .localLayer) })
         #expect(try await sourced.pick?(narrowed) == OutlineHandlers.Pick(index: 1, by: .localLayer))
     }
 

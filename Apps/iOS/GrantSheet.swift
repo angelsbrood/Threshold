@@ -50,11 +50,14 @@ final class GrantPrompt: Identifiable {
         }
     }
 
-    /// A date or free times went: the sheet says so for a moment and closes itself.
+    /// A date or a free time went, or none of a site's times was free: the sheet says so for a moment
+    /// and closes itself. What comes next, more of the site's times or a choice of them, is a sheet of
+    /// its own.
     var closesItself: Bool {
         guard stage == .answered, let outcome else { return false }
         switch outcome {
         case .found, .free: return true
+        case .notFound: return grant.isAboutTimes
         default: return false
         }
     }
@@ -171,13 +174,10 @@ struct GrantSheet: View {
         }
         switch prompt.outcome {
         case .found?: return LocalizedStringResource("Sent one date to your Mac", comment: "The grant sheet, a moment after the date found went to the Mac.")
-        case .free(let times)?:
-            return times.count == 1
-                ? LocalizedStringResource("Sent one free time to your Mac", comment: "The grant sheet, a moment after one free time went to the Mac.")
-                : LocalizedStringResource("Sent \(times.count) free times to your Mac", comment: "The grant sheet, a moment after free times went to the Mac. The variable is 2 or 3.")
+        case .free?: return LocalizedStringResource("Sent one free time to your Mac", comment: "The grant sheet, a moment after one free time went to the Mac.")
         case .notFound?:
-            return grant.givesBack == .freeTimes
-                ? LocalizedStringResource("No free time in those dates", comment: "The grant sheet, when the calendar had no free time long enough.")
+            return grant.isAboutTimes
+                ? LocalizedStringResource("You aren't free at any of those times", comment: "The grant sheet, a moment after the Mac was told that the person is free for none of the site's times.")
                 : LocalizedStringResource("Nothing in your calendar matched", comment: "The grant sheet, when no event in the dates was the one asked about.")
         case .declined?: return LocalizedStringResource("Not allowed", comment: "The grant sheet, after Don't Allow.")
         case .unavailable(let reason)?:
@@ -200,6 +200,8 @@ struct GrantSheet: View {
         }
         switch outcome {
         case .found, .free, .hours, .summarized, .marked: return nil
+        case .notFound where grant.isAboutTimes: return nil
+        case .declined where grant.isAboutTimes: return LocalizedStringResource("Nothing was read. Your Mac was told no, and you pick a time yourself.", comment: "The grant sheet, after Don't Allow on a question about a site's times.")
         case .notFound: return LocalizedStringResource("Your Mac was told nothing was found, and the task goes on without it.", comment: "The grant sheet, after nothing matched.")
         case .declined: return LocalizedStringResource("Nothing was read. Your Mac was told no, and the task goes on without it.", comment: "The grant sheet, after Don't Allow.")
         case .unavailable(.noModel): return LocalizedStringResource("Threshold needs Apple's on-device model to tell which event this is, and doesn't guess without it. Nothing was read, and your Mac will ask whether to go on without a date.", comment: "The grant sheet, when Apple Intelligence is off.")
@@ -216,8 +218,21 @@ struct GrantSheet: View {
             GrantRow(symbol: "calendar", label: LocalizedStringResource("Looks at", comment: "A grant's row: which calendars."), kind: .always) {
                 Text(lookedAt)
             }
-            GrantRow(symbol: "calendar.badge.clock", label: LocalizedStringResource("Dates", comment: "A grant's row: its window."), kind: .always) {
-                Text(GrantWords.dates(grant.window))
+            if case .firstFree(let times) = grant.operation {
+                GrantRow(symbol: "calendar.badge.clock", label: LocalizedStringResource("Checks", comment: "A grant's row: the site's times it checks against the calendar."), kind: .always) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if phase == .active { Text(verbatim: GrantWords.checks(times)) } else { Text("Hidden") }
+                        if !times.saysLength {
+                            Text("The site doesn't say how long one takes, so the length is a guess.", comment: "Under the grant's Checks row, when neither the site nor the person gave a length.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } else {
+                GrantRow(symbol: "calendar.badge.clock", label: LocalizedStringResource("Dates", comment: "A grant's row: its window."), kind: .always) {
+                    Text(GrantWords.dates(grant.window))
+                }
             }
             if case .findEvent(let about) = grant.operation {
                 GrantRow(symbol: "text.magnifyingglass", label: LocalizedStringResource("About", comment: "A grant's row: the words the event is found by."), kind: .judged) {
@@ -236,8 +251,14 @@ struct GrantSheet: View {
                 Text("This task only", comment: "The grant's Lasts row.")
             }
         } footer: {
-            Text("Your calendar stays on this iPhone. Your Mac gets \(grant.givesBack == .freeTimes ? String(localized: "the times", comment: "Completes \"Your Mac gets …\" on the grant sheet, for free time.") : String(localized: "the date", comment: "Completes \"Your Mac gets …\" on the grant sheet, for an event.")). \(Text(link.agent(for: prompt.ask.task))) is told only what the task needs.",
-                 comment: "Under a grant's limits. The first variable is \"the date\" or \"the times\"; the second names the agent, such as Claude.")
+            if grant.isAboutTimes {
+                // The whole of what the Mac learns, in the longest case too: with none free, that's every time asked about.
+                Text("Your calendar stays on this iPhone. Your Mac learns that one time, and that you aren't free at the ones before it. If there's none, it learns that you aren't free at any of them.",
+                     comment: "Under a grant's limits, for a site's times: all that the Mac learns.")
+            } else {
+                Text("Your calendar stays on this iPhone. Your Mac gets the date. \(Text(link.agent(for: prompt.ask.task))) is told only what the task needs.",
+                     comment: "Under a grant's limits, for an event. The variable names the agent, such as Claude.")
+            }
         }
     }
 
@@ -386,7 +407,10 @@ struct GrantRow<Value: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: symbol)
+                .font(.body)
                 .foregroundStyle(.tint)
+                // Its column is 24 points at every size, so it stops growing before it meets the words.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: 24)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
@@ -463,6 +487,16 @@ enum GrantWords {
         return (window.start..<last).formatted(.interval.day().month(.wide))
     }
 
+    /// "53 times at Ferrowyn Clinic, 30 minutes each, 10 to 16 December": the site's times a grant
+    /// checks, and how long each is checked for.
+    static func checks(_ times: SiteTimes) -> String {
+        let length = Duration.seconds(times.minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide)), dates = dates(times.window)
+        return times.starts.count == 1
+            ? String(localized: "One time at \(times.site), \(length) long, \(dates)", comment: "A grant's Checks row, for one of a site's times. The variables are the site's name, how long it is, such as \"30 minutes\", and its day.")
+            : String(localized: "\(times.starts.count) times at \(times.site), \(length) each, \(dates)",
+                     comment: "A grant's Checks row. The variables are a count, the site's name, how long each is, such as \"30 minutes\", and the first and last days.")
+    }
+
     /// The card's line in What happened: what the broker did, from its counts, never an event.
     /// The card's lines for a task's grant records, in order: a cinema's trigger checks (C6), one
     /// use per showing, as one line where the first was, "Your headache journal marked 2
@@ -503,6 +537,13 @@ enum GrantWords {
             }
             return LocalizedStringResource("This iPhone looked at ^[\(counts.events) event](inflect: true) from \(dates) in ^[\(counts.calendars) calendar](inflect: true), read their titles and times, matched \(counts.matched), and gave your Mac ^[\(counts.returned) date](inflect: true).",
                                            comment: "A task's detail: what a calendar grant did when an event was found. The variables are counts and the grant's dates.")
+        case (.free, .firstFree):
+            return LocalizedStringResource("This iPhone checked \(counts.times ?? 0) of the site's times against ^[\(counts.events) busy event](inflect: true) in ^[\(counts.calendars) calendar](inflect: true), read no titles, and gave your Mac the first free one.",
+                                           comment: "A task's detail: what a grant about a site's times did. The variables are counts.")
+        case (.notFound, .firstFree):
+            return LocalizedStringResource("This iPhone checked \(counts.times ?? 0) of the site's times against ^[\(counts.events) busy event](inflect: true) in ^[\(counts.calendars) calendar](inflect: true), read no titles, and told your Mac that none is free.",
+                                           comment: "A task's detail: what a grant about a site's times did when the person was free for none. The variables are counts.")
+        // One from before a grant named a site's times, kept in this iPhone's log.
         case (.free, _), (.notFound, _):
             return LocalizedStringResource("This iPhone looked at the times of ^[\(counts.events) busy event](inflect: true) from \(dates) in ^[\(counts.calendars) calendar](inflect: true), read no titles, and gave your Mac ^[\(counts.returned) free time](inflect: true).",
                                            comment: "A task's detail: what a free-time grant did. The variables are counts and the grant's dates.")
@@ -557,9 +598,7 @@ enum GrantWords {
     static func givesBack(_ grant: Grant) -> String {
         switch grant.operation {
         case .findEvent: String(localized: "One date, not your events", comment: "A grant's Gives back row, to find an event.")
-        case .freeTime(let minutes):
-            String(localized: "Up to three free times, of \(Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))) each",
-                   comment: "A grant's Gives back row, for free time. The variable is how long each is, such as \"1 hour\".")
+        case .firstFree, .freeTime: String(localized: "The first one you're free for, or none", comment: "A grant's Gives back row, for which of a site's times the person is free for.")
         case .hoursToAvoid: String(localized: "One range of hours, not your headaches", comment: "A Health grant's Gives back row, for hours to avoid.")
         case .summary: String(localized: "Only what you release", comment: "A Health grant's Gives back row, for the summary for a clinic.")
         case .triggerCheck: String(localized: "Nothing: it stays on your iPhone", comment: "A Health grant's Gives back row, for a trigger check on a choice's options.")

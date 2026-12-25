@@ -239,7 +239,7 @@ final class Fixture {
             for await raw in phoneReads { _ = await phone.receive(raw) }
         }
         Task {
-            _ = await mac.attach({ toPhone.yield(Self.raw($0)) }, fields: fields, sources: sources)
+            _ = await mac.attach({ toPhone.yield(Self.raw($0)) }, fields: fields, sources: sources, siteTimes: sources.contains(.calendar))
             _ = await phone.attach { toMac.yield(Self.raw($0)) }
         }
         return .linked
@@ -300,12 +300,12 @@ final class Fixture {
         await context.show(DrawLine(drawn: answer.allowed + answer.kept, profile: answer.profile ?? compartment.defaultProfile,
                                     stayed: compartment.entries.count - answer.allowed.count - answer.kept.count, heldBack: compartment.heldBack,
                                     followedTheAsk: text.contains("conflict"), wentOnWithout: question.missing))
-        // "calendar" and "free": a grant, after the draw, as the Mac's run asks one; with no
-        // date the person has gone without, the draw's missing-detail question for a date.
+        // "calendar" and "free": a grant, after the draw, as the Mac's run asks one; with no event's
+        // date, the draw's missing-detail question for one.
         if let grant = Self.grant(for: text, task: run.task.id) {
             do {
                 let reply = try await run.grant(grant)
-                if reply.outcome.asksForADate {
+                if !grant.isAboutTimes, reply.outcome.asksForADate {
                     _ = try await context.ask(DrawQuestion(missingDate: true))
                 }
             } catch {
@@ -423,8 +423,8 @@ final class Fixture {
     }
 
     /// The grant the task's words ask for, if they ask one: "calendar" finds the dinner with
-    /// Wren in the next fortnight, "free" an hour in the next week, "headache" the standing
-    /// Health grant's hours to avoid (milestone 8, C4).
+    /// Wren in the next fortnight, "free" which of a clinic's times next week the person is free for
+    /// (milestone 9), "headache" the standing Health grant's hours to avoid (milestone 8, C4).
     nonisolated static func grant(for text: String, task: UUID) -> Grant? {
         if text.contains("headache") {
             return .hoursToAvoid(now: Date(), task: task)
@@ -435,9 +435,23 @@ final class Fixture {
                               in: DateInterval(start: Date(), duration: 14 * 86_400), task: task)
         }
         if text.contains("free") {
-            return .freeTime(atLeast: 60, in: DateInterval(start: Date(), duration: 7 * 86_400), task: task)
+            return .firstFree(of: times(for: text), task: task)
         }
         return nil
+    }
+
+    /// A clinic's times for a week from tomorrow, half an hour each, 9 am to 5 pm, one in three gone:
+    /// "Swim" and "Design review" on the first day, and the standup at 9:30 on each, clash. "none": the
+    /// one at the dinner alone. "however long": a site that says no length.
+    nonisolated private static func times(for text: String) -> SiteTimes {
+        let calendar = Calendar.current, today = calendar.startOfDay(for: Date())
+        func at(_ day: Int, _ minutes: Int) -> Date { calendar.date(byAdding: .minute, value: minutes, to: calendar.date(byAdding: .day, value: day, to: today)!)! }
+        if text.contains("none") {
+            return SiteTimes(site: "Ferrowyn Clinic", starts: [at(SyntheticCalendar.dinnerDay, SyntheticCalendar.dinnerHours.lowerBound * 60)], minutes: 30)
+        }
+        let guess = text.contains("however long")
+        let starts = (1...7).flatMap { day in (0..<16).filter { (day * 16 + $0) % 3 != 1 }.map { at(day, 9 * 60 + $0 * 30) } }
+        return SiteTimes(site: "Ferrowyn Clinic", starts: starts, minutes: guess ? 60 : 30, saysLength: !guess)
     }
 
     /// The made-up brief, from the task's words and none of the person's details, so each card

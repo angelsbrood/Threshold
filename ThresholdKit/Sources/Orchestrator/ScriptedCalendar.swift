@@ -12,16 +12,27 @@ import MockKit
 /// - An exact day or time, or a limit, is when the event is ("before the dinner": the dinner's
 ///   day). A range is the ask's own words ("next week"), so nothing on the calendar goes by the
 ///   name asked for, as when a person asks for an appointment they don't have yet.
-/// - Free time begins at the expected day or time: everything before it is busy.
+/// - The person is free from the expected day or time: everything before it is busy.
 /// - An ask that expects no day has its event where the made-up calendar's dinner is.
 public enum ScriptedCalendar {
     public static func channel(expects: [KitExpected]?, now: Date, calendar: Calendar = .current) -> ScriptedGrants {
         let expected = (expects ?? []).lazy.compactMap { When($0, calendar: calendar) }.first
         return ScriptedGrants { grant in
+            if grant.isAboutTimes { return free(grant, busy: busy(before: expected, now: now), now: now) }
             let outcome = answer(grant, expected: expected, now: now, calendar: calendar)
             // A day outside the grant's window is one the phone never reads.
             return grant.admits(outcome) ? outcome : .notFound
         }
+    }
+
+    /// The first of `grant`'s times that meets none of `busy`, by the phone's own function.
+    static func free(_ grant: Grant, busy: [DateInterval], now: Date) -> GrantOutcome {
+        guard case .firstFree(let times) = grant.operation, grant.breach == nil else { return .unavailable(.outOfLimits) }
+        return CalendarBroker.firstFree(of: times, busy: busy, from: now).map { .free([$0]) } ?? .notFound
+    }
+
+    static func busy(before expected: When?, now: Date) -> [DateInterval] {
+        expected.flatMap { $0.start > now ? [DateInterval(start: now, end: $0.start)] : nil } ?? []
     }
 
     /// When a fact is expected, by its type and its relation.
@@ -59,11 +70,7 @@ public enum ScriptedCalendar {
             let day = expected?.start ?? calendar.date(byAdding: .day, value: SyntheticCalendar.dinnerDay, to: calendar.startOfDay(for: now))!
             let start = expected?.allDay == false ? day : calendar.date(byAdding: .hour, value: SyntheticCalendar.dinnerHours.lowerBound, to: day)!
             return .found(DateInterval(start: start, duration: 3600))
-        case .freeTime(let minutes):
-            let busy = expected.flatMap { $0.start > now ? [DateInterval(start: now, end: $0.start)] : nil } ?? []
-            let times = CalendarBroker.freeTimes(busy: busy, in: grant.window, from: now, minutes: minutes, waking: 8..<21, calendar: calendar)
-            return times.isEmpty ? .notFound : .free(times)
-        case .hoursToAvoid, .summary, .triggerCheck:
+        case .freeTime, .firstFree, .hoursToAvoid, .summary, .triggerCheck:
             return .unavailable(.outOfLimits)
         }
     }

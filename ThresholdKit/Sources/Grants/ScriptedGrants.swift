@@ -4,14 +4,16 @@ import Foundation
 /// answers each grant with `answer`'s outcome, and keeps the grants it was asked.
 public final class ScriptedGrants: GrantChannel, @unchecked Sendable {
     public let task: UUID
+    public let checksSiteTimes: Bool
     private let offered: [GrantSource]
     private let answer: @Sendable (Grant) throws -> GrantOutcome
     private let lock = NSLock()
     private var grants: [Grant] = []
 
-    public init(task: UUID = UUID(), sources: [GrantSource] = [.calendar], answer: @escaping @Sendable (Grant) throws -> GrantOutcome) {
+    public init(task: UUID = UUID(), sources: [GrantSource] = [.calendar], checksSiteTimes: Bool = true, answer: @escaping @Sendable (Grant) throws -> GrantOutcome) {
         self.task = task
         offered = sources
+        self.checksSiteTimes = checksSiteTimes
         self.answer = answer
     }
 

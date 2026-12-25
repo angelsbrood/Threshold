@@ -61,7 +61,7 @@ struct CalendarBrokerTests {
     static func rig(_ source: ScriptedEventSource = source(), judge: ScriptedJudge = ScriptedJudge(), choices: CalendarChoices = chosen,
                     now: Date = day0) -> Rig {
         let ledger = GrantLedger()
-        let broker = CalendarBroker(source: source, judge: judge, ledger: ledger, choices: { choices }, calendar: utc, now: { now })
+        let broker = CalendarBroker(source: source, judge: judge, ledger: ledger, choices: { choices }, now: { now })
         return Rig(source: source, judge: judge, ledger: ledger, broker: broker)
     }
 
@@ -151,7 +151,7 @@ struct CalendarBrokerTests {
             func pick(about: String, among candidates: [JudgeCandidate]) async throws -> Int? { candidates.count + 1 }
         }
         let ledger = GrantLedger()
-        let broker = CalendarBroker(source: Self.source(), judge: Wild(), ledger: ledger, choices: { Self.chosen }, calendar: Self.utc, now: { Self.day0 })
+        let broker = CalendarBroker(source: Self.source(), judge: Wild(), ledger: ledger, choices: { Self.chosen }, now: { Self.day0 })
         let grant = Self.find()
         #expect(await broker.run(grant) == .notFound)
         #expect(await ledger.record(for: grant.id)?.counts.matched == 0)
@@ -187,7 +187,7 @@ struct CalendarBrokerTests {
     func aSecondUseWhileTheFirstWaits() async throws {
         let gate = Gate()
         let source = GatedSource(Self.source(access: .notDetermined), gate: gate)
-        let broker = CalendarBroker(source: source, judge: ScriptedJudge(), ledger: GrantLedger(), choices: { Self.chosen }, calendar: Self.utc, now: { Self.day0 })
+        let broker = CalendarBroker(source: source, judge: ScriptedJudge(), ledger: GrantLedger(), choices: { Self.chosen }, now: { Self.day0 })
         let grant = Self.find()
         let first = Task { await broker.run(grant) }
         // The first is at iOS's prompt.
@@ -216,13 +216,15 @@ struct CalendarBrokerTests {
         #expect(counts == GrantRecord.Counts(events: 3, calendars: 2, titlesRead: judged, matched: 1, returned: 1))
         #expect(rig.source.handedOut - 3 == counts.events, "the source's six, less the three that don't start in the window")
 
-        // Free time reads no titles: the judge is never called.
+        // A site's times read no titles: the judge is never called.
         let free = Self.rig()
-        let freeGrant = Grant.freeTime(atLeast: 60, in: Self.window, task: UUID())
-        _ = await free.broker.run(freeGrant)
+        let freeGrant = Grant.firstFree(of: SiteTimes(site: "Ferrowyn Clinic", starts: [Self.at(0, 9).start, Self.at(1, 11).start, Self.at(4, 9).start], minutes: 30), task: UUID())
+        #expect(await free.broker.run(freeGrant) == .free([Self.at(4, 9, for: 0.5)]))
         let freeCounts = try #require(await free.ledger.record(for: freeGrant.id)).counts
         #expect(free.judge.shown.isEmpty)
-        #expect(freeCounts == GrantRecord.Counts(events: 4, calendars: 2, titlesRead: 0, matched: 0, returned: 3), "the conference is busy into the window")
+        var counted = GrantRecord.Counts(events: 4, calendars: 2, titlesRead: 0, matched: 0, returned: 1)
+        counted.times = 3
+        #expect(freeCounts == counted, "the conference is busy into the window")
     }
 
     @Test("Don't Allow is logged with nothing read")
@@ -257,14 +259,14 @@ struct CalendarBrokerTests {
         #expect(saidNo.source.asked.isEmpty)
     }
 
-    @Test("With no model, a find reads nothing and says so; free time needs none")
+    @Test("With no model, a find reads nothing and says so; a site's times need none")
     func noModelNoFinding() async {
         let rig = Self.rig(judge: ScriptedJudge(available: .unavailable("Apple Intelligence is off")))
         let grant = Self.find()
         #expect(await rig.broker.run(grant) == .unavailable(.noModel))
         #expect(rig.source.asked.isEmpty)
         #expect(await rig.ledger.record(for: grant.id)?.unavailable == .noModel)
-        #expect(await rig.broker.run(Grant.freeTime(atLeast: 30, in: Self.window, task: UUID())).kind == .free)
+        #expect(await rig.broker.run(Grant.firstFree(of: SiteTimes(site: "Ferrowyn Clinic", starts: [Self.at(2, 9).start], minutes: 30), task: UUID())).kind == .free)
     }
 
     @Test("No calendar allowed, a grant out of its limits, or a source that fails: each reads nothing more")
@@ -289,7 +291,7 @@ struct CalendarBrokerTests {
             func calendars() async -> [SourceCalendar] { [CalendarBrokerTests.home] }
             func slots(in calendars: Set<String>, overlapping window: DateInterval) async throws -> [Slot] { throw CocoaError(.fileReadUnknown) }
         }
-        let broker = CalendarBroker(source: Failing(), judge: ScriptedJudge(), ledger: GrantLedger(), choices: { Self.chosen }, calendar: Self.utc)
+        let broker = CalendarBroker(source: Failing(), judge: ScriptedJudge(), ledger: GrantLedger(), choices: { Self.chosen })
         #expect(await broker.run(Self.find()) == .unavailable(.unreadable))
     }
 
@@ -297,40 +299,6 @@ struct CalendarBrokerTests {
     func notFound() async {
         let rig = Self.rig()
         #expect(await rig.broker.run(Self.find("lunch with Ash")) == .notFound)
-    }
-
-    // MARK: - Free time
-
-    @Test("Free time is the gaps between busy events, in waking hours, a quarter-hour aligned, three at most")
-    func freeTimeIsArithmetic() async {
-        let rig = Self.rig(now: Self.day0.addingTimeInterval(86_400 + 8 * 3600 + 7 * 60))
-        let grant = Grant.freeTime(atLeast: 60, in: Self.window, task: UUID())
-        // Day 1 from 8:07: 8:15 is free to 9:00 (too short), standup 9:00–9:30, then 9:30–10:00
-        // (too short), review 10:00–12:00: the first hour is 12:00. Then day 2 and day 3 at 8:00,
-        // before the dinner.
-        #expect(await rig.broker.run(grant) == .free([Self.at(1, 12), Self.at(2, 8), Self.at(3, 8)]))
-    }
-
-    @Test("Free times: each the length asked for, inside the window and the day's waking hours")
-    func freeTimesEdges() {
-        let times = { (busy: [DateInterval], window: DateInterval, from: Date, minutes: Int) in
-            CalendarBroker.freeTimes(busy: busy, in: window, from: from, minutes: minutes, waking: 8..<21, calendar: Self.utc)
-        }
-        // A day busy from 8 to 20: 20:00–21:00 is the one hour left.
-        #expect(times([Self.at(0, 8, for: 12)], Self.at(0, 0, for: 24), Self.day0, 60) == [Self.at(0, 20)])
-        // Not an hour left.
-        #expect(times([Self.at(0, 8, for: 12.5)], Self.at(0, 0, for: 24), Self.day0, 60).isEmpty)
-        // Overlapping busy events merge; three gaps in one day.
-        #expect(times([Self.at(0, 9, for: 2), Self.at(0, 10, for: 2), Self.at(0, 13), Self.at(0, 15, for: 6)], Self.at(0, 0, for: 24), Self.day0, 60)
-            == [Self.at(0, 8), Self.at(0, 12), Self.at(0, 14)])
-        // The window's end cuts the day.
-        #expect(times([], Self.at(0, 6, for: 2.5), Self.day0, 30) == [DateInterval(start: Self.at(0, 8).start, duration: 1800)])
-        // From after the window: none.
-        #expect(times([], Self.at(0, 8, for: 2), Self.day0.addingTimeInterval(86_400), 30).isEmpty)
-        // Every one the grant admits.
-        let grant = Grant.freeTime(atLeast: 45, in: Self.window, task: UUID())
-        let many = times([Self.at(0, 9), Self.at(0, 11), Self.at(0, 13), Self.at(0, 15)], Self.window, Self.day0, 45)
-        #expect(many.count == 3 && grant.admits(.free(many)))
     }
 
     // MARK: - The ledger

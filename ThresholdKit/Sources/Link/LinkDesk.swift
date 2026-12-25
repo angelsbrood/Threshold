@@ -123,6 +123,12 @@ public actor LinkDesk {
             desk.grantSources
         }
 
+        /// Whether the phone can say which of a site's times the person is free for first, from its
+        /// latest `Hello` (milestone 9).
+        public var checksSiteTimes: Bool {
+            desk.checksSiteTimes
+        }
+
         /// Asks the phone to run `grant`, which must be for this task, and waits for an outcome
         /// the grant admits, or the ask's expiry (5 minutes: the person answers on the sheet).
         public func grant(_ grant: Grant) async throws -> GrantReply {
@@ -267,6 +273,7 @@ public actor LinkDesk {
     private let notify: @Sendable (Notice) -> Void
     private let known: Mutex<[AutofillField]>
     private let offered = Mutex<[GrantSource]>([])
+    private let checks = Mutex(false)
     private var tasks: [UUID: Entry] = [:]
     private var order: [UUID] = []
     private var requests: [UUID: OpenRequest] = [:]
@@ -307,17 +314,23 @@ public actor LinkDesk {
         offered.withLock { $0 }
     }
 
+    /// Whether the phone's latest `Hello` says it can check a site's times (milestone 9); no before one.
+    public nonisolated var checksSiteTimes: Bool {
+        checks.withLock { $0 }
+    }
+
     // MARK: - Sessions
 
     /// Makes `send` the desk's way to the phone, ahead of any session before, and sends
-    /// every open request on it. `fields`, `push` and `sources` are the session's `Hello`'s.
+    /// every open request on it. `fields`, `push`, `sources` and `siteTimes` are the session's `Hello`'s.
     /// Returns the session's id, for `receive` and `detach`.
-    public func attach(_ send: @escaping LinkSend, fields: [AutofillField], push: Data? = nil, sources: [GrantSource] = []) -> Int {
+    public func attach(_ send: @escaping LinkSend, fields: [AutofillField], push: Data? = nil, sources: [GrantSource] = [], siteTimes: Bool = false) -> Int {
         sessions += 1
         attached.append((sessions, send))
         away = nil
         known.withLock { $0 = fields }
         offered.withLock { $0 = sources }
+        checks.withLock { $0 = siteTimes }
         notify(.greeted(fields: fields, push: push))
         for request in requests.values.sorted(by: { $0.expires < $1.expires }) {
             send(request.frame)

@@ -16,6 +16,10 @@ public struct PhoneGrants: GrantChannel {
         get async { run.sources }
     }
 
+    public var checksSiteTimes: Bool {
+        get async { run.checksSiteTimes }
+    }
+
     public func ask(_ grant: Grant) async throws -> GrantReply {
         try await run.grant(grant)
     }

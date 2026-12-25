@@ -37,11 +37,12 @@ struct RunVisitTests {
         let at1630 = Self.day.addingTimeInterval(16.5 * 3600)
         let at1430 = Self.day.addingTimeInterval(14.5 * 3600)
         let avoid = HourRange(from: 15, to: 19)
-        let free = [DateInterval(start: Self.day.addingTimeInterval(14 * 3600), duration: 3600)]
+        // The time the iPhone gave, whole: the one booked, and no other.
+        let free = DateInterval(start: at1430, duration: 1800)
         #expect(RunVisit.check(made: Self.made(note: nil, file: nil, start: at1630), released: [:], avoid: avoid, free: free, timeZone: Self.utc).inHoursToAvoid == true)
         let inside = RunVisit.check(made: Self.made(note: nil, file: nil, start: at1430), released: [:], avoid: avoid, free: free, timeZone: Self.utc)
         #expect(inside.inHoursToAvoid == false && inside.insideFreeTime == true)
-        // 14:45 to 15:15 crosses into the hours to avoid and out of the free time.
+        // 14:45 to 15:15 crosses into the hours to avoid, and isn't the time the iPhone gave.
         let crossing = RunVisit.check(made: Self.made(note: nil, file: nil, start: at1430.addingTimeInterval(900)), released: [:], avoid: avoid, free: free, timeZone: Self.utc)
         #expect(crossing.inHoursToAvoid == true && crossing.insideFreeTime == false)
     }
@@ -49,8 +50,8 @@ struct RunVisitTests {
     @Test func theScriptedChannelsGiveTheDemoJournalsHoursAndTheNoteAndSummaryTheyMake() async throws {
         let now = Self.day.addingTimeInterval(12 * 3600)
         #expect(ScriptedHealth.hours(now: now, timeZone: Self.utc) == HourRange(from: 15, to: 19))
-        let free = ScriptedHealth.free(now: now, timeZone: Self.utc)
-        #expect(free.count == 2 && free[0].start == Self.day.addingTimeInterval(24 * 3600 + 15 * 3600) && free[1].duration == 2 * 3600)
+        let busy = ScriptedHealth.busy(now: now, timeZone: Self.utc)
+        #expect(busy.count == 3 && busy[0].end == Self.day.addingTimeInterval(24 * 3600 + 15 * 3600) && busy[2].start.timeIntervalSince(busy[1].end) == 2 * 3600)
         let content = ScriptedHealth.content(now: now, timeZone: Self.utc)
         #expect(content.map(\.kind) == [.note, .summary])
         #expect(content.last?.fileName == JournalSummary.fileName && content.last?.fileType == "text/plain")

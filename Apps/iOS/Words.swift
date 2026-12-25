@@ -11,7 +11,7 @@ extension StopReason {
     var line: LocalizedStringResource {
         switch self {
         case .declined: LocalizedStringResource("You chose not to go ahead.", comment: "A card's line: the person declined the release on the iPhone.")
-        case .noAnswer: LocalizedStringResource("No answer came in time, so the task stopped before it began.", comment: "A card's line: the draw's question expired.")
+        case .noAnswer: LocalizedStringResource("No answer came in time, so the task stopped.", comment: "A card's line: a question on this iPhone expired, before the task began or midway.")
         case .noPick: LocalizedStringResource("No option was picked, so the task stopped.", comment: "A card's line: a choice of options mid-task ended without a pick.")
         case .noFaceID: LocalizedStringResource("No Face ID came in time.", comment: "A card's line: the release's ask expired.")
         case .withdrawn: LocalizedStringResource("The task ended before you answered.", comment: "A card's line: the Mac withdrew its ask or question.")
@@ -49,7 +49,7 @@ extension StopReason {
     /// or none in time, and a page that changed under them. The other lines say where it stopped.
     var saysReached: Bool {
         switch self {
-        case .declined, .noPick, .noFaceID, .commitmentChanged: true
+        case .declined, .noAnswer, .noPick, .noFaceID, .commitmentChanged: true
         default: false
         }
     }

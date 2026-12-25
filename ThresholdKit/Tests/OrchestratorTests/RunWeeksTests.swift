@@ -2,7 +2,6 @@ import Bench
 import Facts
 import Fields
 import Foundation
-import Grants
 import MockKit
 @testable import Orchestrator
 import Testing
@@ -47,19 +46,5 @@ struct RunWeeksTests {
         #expect(ran.record.stop == .nothingFits && ran.ending != .completed && ran.record.commitmentMatched != true, "\(String(describing: ran.record.stop))\n\(ran.report)")
         #expect((Self.passed(ran.report) ?? 0) > 0, "\(ran.report)")
         #expect(Judged.Reason.allCases.filter(\.gotNoFurther) == [.cantBeDoneHere, .notFinished])
-    }
-
-    @Test("The calendar's few free times rule out none of the site's: with none among them, the person picks from the first page's own times, and the run leaves none for another page")
-    func noneFree() async throws {
-        // As the calendar gives them: a few, each as long as was asked for, here on a day before the site's first.
-        var scenario = try Self.scenario(from: 24, to: 30)
-        scenario.ask.ask = "Book me in for a cut when I'm free"
-        let ran = try await ScenarioRoomTests.run(scenario, outline: OutlineOptions(), with: {
-            $0.grants = ScriptedGrants { grant in
-                guard case .freeTime(let minutes) = grant.operation else { return .notFound }
-                return .free([DateInterval(start: grant.window.start, duration: TimeInterval(minutes * 60))])
-            }
-        })
-        #expect(ran.report.contains(#/dateAndTime \(\d+ elements, by person/#) && Self.passed(ran.report) == nil && ran.record.stop != .nothingFits, "\(String(describing: ran.record.stop))\n\(ran.report)")
     }
 }

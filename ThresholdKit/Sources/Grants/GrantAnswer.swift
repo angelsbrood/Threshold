@@ -17,7 +17,8 @@ public struct GrantAnswer: Sendable, Equatable, Codable {
 public enum GrantOutcome: Sendable, Equatable, Hashable {
     /// The event the grant asked about: its start and end.
     case found(DateInterval)
-    /// Free times, earliest first, at most `Grant.mostFreeTimes`.
+    /// The first of the site's times the person is free for, whole. A list on the wire, since up to
+    /// three went before milestone 9; `Grant.admits` takes one.
     case free([DateInterval])
     /// The journal's usual onset hours (milestone 8, C4): one typed range, never a headache.
     case hours(HourRange)
@@ -26,7 +27,7 @@ public enum GrantOutcome: Sendable, Equatable, Hashable {
     case summarized
     /// A trigger check marked this many advisories, on the phone (milestone 8, C4).
     case marked(Int)
-    /// The broker looked, and nothing in the window was the event.
+    /// The broker looked, and nothing in the window was the event, or no time was free.
     case notFound
     /// The person tapped Don't Allow.
     case declined
@@ -195,6 +196,9 @@ public protocol GrantChannel: Sendable {
     /// The task the channel asks for: every grant it carries is for this task.
     var task: UUID { get }
     var sources: [GrantSource] { get async }
+    /// Whether the phone can say which of a site's times the person is free for first (milestone 9):
+    /// an older one can't, and isn't asked.
+    var checksSiteTimes: Bool { get async }
     /// Asks for `grant`, and waits for the phone's answer, its expiry or its withdrawal.
     func ask(_ grant: Grant) async throws -> GrantReply
 }

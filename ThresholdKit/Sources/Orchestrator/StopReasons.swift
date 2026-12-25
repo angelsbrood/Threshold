@@ -15,13 +15,17 @@ extension StopReason {
     /// Why a run that reached its room has no end, from the error that stopped it there:
     /// Threshold's own check, when it refused every option a page offered; the person, who closed a choice or a sign-in (`turnedDown`) or
     /// gave no Face ID; a page Threshold couldn't go on from, by what it lacked where the page
-    /// requires a number or a date nothing decided gives; else a step of the agent's, which is
+    /// requires a number or a date nothing decided gives; a question no answer came to; else a step of the agent's, which is
     /// blamed only once it was asked for one (the planner, 2026-12-23).
     static func inTheRoom(_ error: (any Error)?, turnedDown: StopReason? = nil, agentBegan: Bool) -> StopReason {
         if let error = error as? OutlineHandlers.Stop, error.nothingFits { return .nothingFits }
         if let turnedDown { return turnedDown }
         switch error {
         case let error as AuthorizationError: return error.stop
+        // A question about the site's times that no answer came to in time, or that was withdrawn
+        // (milestone 9).
+        case let error as ContextError where error == .expired: return .noAnswer
+        case let error as ContextError where error == .withdrawn: return .withdrawn
         case let error as OutlineHandlers.Stop:
             return switch error.missing {
             case .count?: .numberMissing

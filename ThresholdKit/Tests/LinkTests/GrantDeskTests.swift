@@ -18,9 +18,10 @@ struct GrantDeskTests {
         Grant.findEvent(about: about, in: window, task: task, id: id)
     }
 
-    static func free(task: UUID, id: UUID = UUID()) -> Grant {
-        Grant.freeTime(atLeast: 60, in: window, task: task, id: id)
-    }
+    /// Three of a clinic's times, an hour each, a day apart.
+    static let times = SiteTimes(site: "Ferrowyn Clinic", starts: [1, 2, 3].map { start.addingTimeInterval($0 * 86_400) }, minutes: 60)
+
+    static func free(task: UUID, id: UUID = UUID()) -> Grant { Grant.firstFree(of: times, task: task, id: id) }
 
     /// A runner that asks for the grant `make` makes for its task, and records the outcome, or
     /// how the ask ended.
@@ -62,8 +63,13 @@ struct GrantDeskTests {
         #expect(grant.breach == nil)
         let length = try FrameCodec.encode(LinkWire.GrantAsk(grant: grant, expires: .distantFuture)).count - 4
         #expect(length < Int(LinkWire.maxFrameLength) / 64, "\(length) bytes")
-        let answer = LinkWire.GrantAnswer(request: UUID(), outcome: .free(Array(repeating: Self.dinner, count: Grant.mostFreeTimes)))
-        #expect(try FrameCodec.encode(answer).count - 4 < 1024)
+        // The most of a site's times, two hundred, under the longest name, and its answer.
+        let times = SiteTimes(site: String(repeating: "𝄞", count: Grant.longestSite), starts: (0..<Grant.mostTimes).map { Self.start.addingTimeInterval(Double($0) * 900) }, minutes: 45, saysLength: false)
+        let many = Grant.firstFree(of: times, task: UUID())
+        #expect(many.breach == nil)
+        let large = try FrameCodec.encode(LinkWire.GrantAsk(grant: many, expires: .distantFuture)).count - 4
+        #expect(large < Int(LinkWire.maxFrameLength) / 8, "\(large) bytes")
+        #expect(try FrameCodec.encode(LinkWire.GrantAnswer(request: UUID(), outcome: .free([times.slot(at: times.starts[7])]))).count - 4 < 1024)
     }
 
     @Test("Each desk refuses the other's grant frame")
@@ -111,18 +117,66 @@ struct GrantDeskTests {
         #expect(desk.grantSources.isEmpty, "a phone that stopped offering it")
     }
 
+    @Test("A phone that can check a site's times says so in its hello; one that only offers its calendar can't be asked about them")
+    func whoChecksSiteTimes() async throws {
+        let said = Collected<String>()
+        let desk = LinkDesk { run in
+            said.add("\(run.sources.map(\.rawValue)) \(run.checksSiteTimes)")
+            await run.update(.completed, result: "")
+        }
+        #expect(!desk.checksSiteTimes)
+        let older = await desk.attach(Wire().send, fields: [], sources: [.calendar])
+        #expect(!desk.checksSiteTimes && desk.grantSources == [.calendar])
+        _ = await desk.receive(try raw(ContextDeskTests.submit()))
+        #expect(await until { said.all == ["[\"calendar\"] false"] })
+        await desk.detach(older)
+        _ = await desk.attach(Wire().send, fields: [], sources: [.calendar], siteTimes: true)
+        #expect(desk.checksSiteTimes)
+        _ = await desk.receive(try raw(ContextDeskTests.submit()))
+        #expect(await until { said.all.last == "[\"calendar\"] true" })
+    }
+
+    @Test("A question about more than the design allows never leaves the Mac, whichever limit it breaks; nor does the old one")
+    func overAskingIsNeverSent() async throws {
+        let starts = (0..<201).map { Self.start.addingTimeInterval(Double($0) * 1800) }
+        func grant(_ times: SiteTimes) -> @Sendable (UUID) -> Grant { { Grant.firstFree(of: times, task: $0) } }
+        let cases: [(@Sendable (UUID) -> Grant, String?)] = [
+            (grant(SiteTimes(site: "Ferrowyn Clinic", starts: starts, minutes: 30)), "it asks about 201 times, not 1 to 200"),
+            (grant(SiteTimes(site: "Ferrowyn Clinic", starts: [Self.start, Self.start.addingTimeInterval(32 * 86_400)], minutes: 30)), "its window is longer than 31 days"),
+            ({ Grant(task: $0, operation: .freeTime(minutes: 60), window: Self.window, reads: [.time], givesBack: .freeTimes) }, "it asks for free times without a site's own"),
+            ({ var grant = Grant.firstFree(of: Self.times, task: $0); grant.reads = [.title, .time]; return grant }, "it reads more or other than its operation needs"),
+            (grant(SiteTimes(site: "Ferrowyn Clinic", starts: Array(starts.prefix(200)), minutes: 30)), nil),
+        ]
+        for (make, breach) in cases {
+            let outcomes = Collected<String>()
+            let desk = LinkDesk(runner: Self.granting(into: outcomes, make))
+            let wire = Wire()
+            _ = await desk.attach(wire.send, fields: [], sources: [.calendar], siteTimes: true)
+            _ = await desk.receive(try raw(ContextDeskTests.submit()))
+            if let breach {
+                #expect(await until { outcomes.all == ["\(ContextError.malformed("the grant \(breach)"))"] }, "\(outcomes.all)")
+                #expect(wire.of(LinkWire.GrantAsk.self).isEmpty)
+            } else {
+                #expect(await until { wire.of(LinkWire.GrantAsk.self).count == 1 }, "the control: 200 are asked about")
+            }
+        }
+    }
+
     /// The Mac checks the outcome whatever the phone did: free times for a find, a date outside
-    /// the window, or four free times fail the wait. The control: the same grant, answered
-    /// within its limits, is taken.
+    /// the window, or two of a site's times, one it doesn't offer or one at another length, fail the
+    /// wait. The control: the same grant, answered within its limits, is taken.
     @Test("An outcome the grant doesn't admit fails the wait")
     func anOutcomeOutOfRangeFails() async throws {
         let outside = DateInterval(start: Self.window.end.addingTimeInterval(86_400), duration: 3600)
-        let hour = { (day: Double) in DateInterval(start: Self.start.addingTimeInterval(day * 86_400), duration: 3600) }
+        let slots = Self.times.starts.map(Self.times.slot)
         let cases: [(Grant.Type, @Sendable (UUID) -> Grant, GrantOutcome, String)] = [
             (Grant.self, { Self.find(task: $0) }, .free([Self.dinner]), "\(ContextError.answerOutOfRange)"),
             (Grant.self, { Self.find(task: $0) }, .found(outside), "\(ContextError.answerOutOfRange)"),
-            (Grant.self, { Self.free(task: $0) }, .free([hour(1), hour(2), hour(3), hour(4)]), "\(ContextError.answerOutOfRange)"),
-            (Grant.self, { Self.free(task: $0) }, .free([hour(1), hour(2), hour(3)]), "free, 3 date(s)"),
+            (Grant.self, { Self.free(task: $0) }, .free([slots[0], slots[1]]), "\(ContextError.answerOutOfRange)"),
+            (Grant.self, { Self.free(task: $0) }, .free([DateInterval(start: slots[0].start.addingTimeInterval(900), duration: 3600)]), "\(ContextError.answerOutOfRange)"),
+            (Grant.self, { Self.free(task: $0) }, .free([DateInterval(start: slots[0].start, duration: 7200)]), "\(ContextError.answerOutOfRange)"),
+            (Grant.self, { Self.free(task: $0) }, .free([slots[1]]), "free, 1 date(s)"),
+            (Grant.self, { Self.free(task: $0) }, .notFound, "not-found, 0 date(s)"),
             (Grant.self, { Self.find(task: $0) }, .notFound, "not-found, 0 date(s)"),
         ]
         for (_, make, outcome, expected) in cases {

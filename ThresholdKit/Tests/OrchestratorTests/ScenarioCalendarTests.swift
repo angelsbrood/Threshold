@@ -68,7 +68,7 @@ struct ScenarioCalendarTests {
     /// What the scripted calendar answers `ask` with, expecting `facts`.
     static func answer(_ ask: String, _ facts: [KitExpected]?) async throws -> GrantOutcome {
         let channel = ScriptedCalendar.channel(expects: facts, now: now, calendar: calendar)
-        return try await channel.ask(try #require(GrantNeedRule.detect(ask)).grant(task: channel.task, from: now)).outcome
+        return try await channel.ask(try #require(GrantNeedRule.detect(ask)?.grant(task: channel.task, from: now))).outcome
     }
 
     @Test("The scripted event is when the labels say: an exact day or a limit; none by that name for a range, which is the ask's own; with no day expected, the made-up dinner's")
@@ -87,17 +87,22 @@ struct ScenarioCalendarTests {
         #expect(try await Self.answer(dinner, [KitExpected("When", .equal, [.held(.date(CalendarDay(year: 2027, month: 6, day: 1)!))])]) == .notFound)
     }
 
-    @Test("Free time leaves the expected day or time free, everything before it busy; with none expected, it's free from now")
+    @Test("Of a site's times, the first from the expected day or time on is free, everything before it busy; with none expected, the first to come is")
     func free() async throws {
-        let ask = "Book a haircut when I'm free"
-        func starts(_ facts: [KitExpected]?) async throws -> [Date] {
-            guard case .free(let times) = try await Self.answer(ask, facts) else { return [] }
-            return times.map(\.start)
+        let starts = (9...16).flatMap { day in [9, 15].map { Self.at(day, $0) } }
+        func first(_ facts: [KitExpected]?) async throws -> Date? {
+            let channel = ScriptedCalendar.channel(expects: facts, now: Self.now, calendar: Self.calendar)
+            let grant = Grant.firstFree(of: SiteTimes(site: "Halwin Barbers", starts: starts, minutes: 30), task: channel.task)
+            let outcome = try await channel.ask(grant).outcome
+            #expect(grant.admits(outcome))
+            guard case .free(let times) = outcome else { return nil }
+            return times.first?.start
         }
-        #expect(try await starts([KitExpected("When", .within, [Self.day(11), Self.day(14)])]).first == Self.at(11, 8))
-        #expect(try await starts([KitExpected("When", .equal, [.held(.time(Self.at(11, 15), zone: "Europe/London"))])]).first == Self.at(11, 15))
-        #expect(try await starts(nil).first == Self.now)
-        #expect(try await starts([KitExpected("When", .atMost, [Self.day(9)])]).first == Self.now, "a day begun already is free from now")
+        #expect(try await first([KitExpected("When", .within, [Self.day(11), Self.day(14)])]) == Self.at(11, 9))
+        #expect(try await first([KitExpected("When", .equal, [.held(.time(Self.at(11, 15), zone: "Europe/London"))])]) == Self.at(11, 15))
+        #expect(try await first(nil) == Self.at(9, 15), "noon has passed nine")
+        #expect(try await first([KitExpected("When", .atMost, [Self.day(9)])]) == Self.at(9, 15), "a day begun already is free from now")
+        #expect(try await first([KitExpected("When", .within, [Self.day(20), Self.day(24)])]) == nil, "none of them")
     }
 
     @Test("A scenario's run has no calendar but where its site carries what the phone makes, or when a pass asks for the scripted one")

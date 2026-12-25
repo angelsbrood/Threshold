@@ -254,17 +254,22 @@ public enum LinkWire {
         /// The sources the phone can run grants on (milestone 6): written only when there are
         /// some, and a source this build doesn't know is left out.
         public var sources: [GrantSource]
+        /// Whether the phone can say which of a site's own times the person is free for first
+        /// (milestone 9), as this build's does with its calendar. Written only when it can: an
+        /// older phone's never says so, and the Mac doesn't ask it.
+        public var siteTimes: Bool
 
         public init(versions: [UInt8] = LinkWire.dialects, client: String, fields: [AutofillField] = [], push: Data? = nil,
-                    sources: [GrantSource] = []) {
+                    sources: [GrantSource] = [], siteTimes: Bool? = nil) {
             self.versions = versions
             self.client = client
             self.fields = fields
             self.push = push
             self.sources = sources
+            self.siteTimes = siteTimes ?? sources.contains(.calendar)
         }
 
-        private enum CodingKeys: String, CodingKey { case versions, client, fields, push, sources }
+        private enum CodingKeys: String, CodingKey { case versions, client, fields, push, sources, siteTimes }
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -273,6 +278,7 @@ public enum LinkWire {
             fields = try container.decode([AutofillField].self, forKey: .fields)
             push = try container.decodeIfPresent(Data.self, forKey: .push)
             sources = try (container.decodeIfPresent([String].self, forKey: .sources) ?? []).compactMap(GrantSource.init(rawValue:))
+            siteTimes = try container.decodeIfPresent(Bool.self, forKey: .siteTimes) ?? false
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -282,6 +288,7 @@ public enum LinkWire {
             try container.encode(fields, forKey: .fields)
             try container.encodeIfPresent(push, forKey: .push)
             if !sources.isEmpty { try container.encode(sources, forKey: .sources) }
+            if siteTimes { try container.encode(true, forKey: .siteTimes) }
         }
     }
 

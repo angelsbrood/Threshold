@@ -252,6 +252,10 @@ final class RunJudgment {
     /// carried, and who pairs them with what the site holds. At the signal only the rule goes on
     /// to the phone: without it the run stops there (milestone 9, DoD 3).
     var rule: RunRule?
+    /// The rule as it was given, where the signal's page answered some of it (`RunRule.answered`).
+    private var wholeRule: RunRule?
+    /// The decided facts the brief holds, whatever has answered them since.
+    var inBrief: [DecidedFact] { (wholeRule ?? rule)?.inBrief ?? [] }
     /// The requests the rule made at the signal, for row 14 (milestone 9, C3).
     private(set) var ruleRequests = 0
     /// On a site that commits to nothing (milestone 9, B4): what holds the page it stopped on to
@@ -558,6 +562,9 @@ final class RunJudgment {
             return .stop(Judged(point: .checkoutSignal, verdict: nil, reason: .notJudged))
         }
         let orderCount = signal?.commitment.count
+        if let whole = wholeRule ?? rule, case let answered = whole.answered(signal?.commitment.facts ?? []), wholeRule != nil || !answered.isEmpty {
+            (wholeRule, rule) = (whole, whole.without(answered))
+        }
         var decision: Decision
         var ruled: RuleCheck?
         switch judgment.verdict {
@@ -899,6 +906,23 @@ struct RunRule {
     var telling: Set<Int> = []
     /// Of both, the facts code kept out of the brief (`RunBrief.withheld`).
     var withheld: Set<Int> = []
+    /// The decided facts that what the commitment holds answers by more than the page's words: "a time
+    /// I'm free", by the iPhone's own answer (milestone 9). None by default.
+    var answered: @MainActor ([Fact]) -> Set<Int> = { _ in [] }
+
+    /// The rule without the decided facts at `answered`, which nothing on the page is read against: as if
+    /// they hadn't been said, but never with nothing needed left.
+    func without(_ answered: Set<Int>) -> RunRule {
+        guard !answered.isEmpty, !needed.isSubset(of: answered) else { return self }
+        let kept = decided.indices.filter { !answered.contains($0) }
+        func moved(_ places: Set<Int>) -> Set<Int> { Set(kept.indices.filter { places.contains(kept[$0]) }) }
+        var rule = self
+        rule.decided = kept.map { decided[$0] }
+        (rule.needed, rule.carried, rule.either, rule.telling) = (moved(needed), moved(carried), moved(either), moved(telling))
+        rule.withheld = moved(withheld)
+        rule.needs = needs.count == decided.count ? kept.map { needs[$0] } : needs
+        return rule
+    }
 
     /// The run's picks that are the site's items, by its own item ids, named as its record names
     /// them (track C, 2026-12-18): the person's on the phone, then the local layer's on an outline

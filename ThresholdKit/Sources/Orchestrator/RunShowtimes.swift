@@ -95,16 +95,15 @@ final class RunShowtimes {
         return try await facts.taken(by: choice.heading, field: .number, among: counts) { place($0) != nil }.flatMap(place).map { OutlineHandlers.Pick(index: $0, by: .code, rule: .holds) }
     }
 
-    /// `pick` where the person keeps the pick, on the run's grants: a time the calendar has taken or
-    /// in the hours to avoid is ruled out by code, as in every run, and never offered. With none
-    /// left the run stops.
-    func keeping(free: [DateInterval]?, avoid: HourRange?, _ pick: @escaping @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?)
+    /// `pick` where the person keeps the pick, on the run's Health grant: a time in the hours to avoid
+    /// is ruled out by code, as in every run, and never offered while there's another. With none left
+    /// they pick among them all, and the run goes on (milestone 9).
+    func keeping(avoid: HourRange?, _ pick: @escaping @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?)
         -> @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? {
         { [site] choice in
-            guard choice.kind == .dateAndTime, free != nil || avoid != nil, choice.whens.contains(where: { $0 != nil }) else { return try await pick(choice) }
-            let open = OutlineSlots.open(choice.whens, free: free, avoid: avoid, timeZone: site.calendar.timeZone).map(\.place)
-            guard !open.isEmpty else { throw OutlineHandlers.Stop(description: "the person keeps the pick, and none of the page's times is free on the calendar") }
-            return try await OutlineHandlers.pick(among: open, of: choice, by: pick)
+            guard choice.kind == .dateAndTime, avoid != nil, choice.whens.contains(where: { $0 != nil }) else { return try await pick(choice) }
+            let open = OutlineSlots.open(choice.whens, avoid: avoid, timeZone: site.calendar.timeZone).map(\.place)
+            return try await OutlineHandlers.pick(among: open.isEmpty ? Array(choice.options.indices) : open, of: choice, by: pick)
         }
     }
 

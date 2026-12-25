@@ -6,8 +6,8 @@ import MockKit
 
 /// A visit's commitment against the kit's own record (milestone 8, C5): the person's note and
 /// summary reached the clinic as released, each by the clinic's keyed digest of it (the words
-/// are kept nowhere), and the time Threshold chose is outside the journal's hours to avoid and
-/// inside the calendar's free time when the calendar gave one. The report says which held,
+/// are kept nowhere), and the time Threshold chose is outside the journal's hours to avoid and,
+/// when the person's calendar gave one, that one at its whole length. The report says which held,
 /// never a time, an hour or a word of the content.
 enum RunVisit {
     struct Result: Equatable {
@@ -17,7 +17,7 @@ enum RunVisit {
         var unmatched: [ReleaseContentKind] = []
         /// Whether the visit's time overlaps the hours to avoid; nil, there were none.
         var inHoursToAvoid: Bool?
-        /// Whether the visit's time is inside the calendar's free time; nil, it gave none.
+        /// Whether the visit's time is inside the one the person is free for; nil, the calendar gave none.
         var insideFreeTime: Bool?
         /// The control: a digest one character off matches nothing.
         var controlCaught: Bool
@@ -25,7 +25,7 @@ enum RunVisit {
 
     static let minutes = 30
 
-    static func check(made: KitConfirmation, released: [ReleaseContentKind: String], avoid: HourRange?, free: [DateInterval]?, timeZone: TimeZone) -> Result {
+    static func check(made: KitConfirmation, released: [ReleaseContentKind: String], avoid: HourRange?, free: DateInterval?, timeZone: TimeZone) -> Result {
         let attached = made.attached
         let recorded: [ReleaseContentKind: String?] = [.note: attached?.noteDigest, .summary: attached?.fileDigest]
         var result = Result(controlCaught: true)
@@ -49,7 +49,8 @@ enum RunVisit {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timeZone
             result.inHoursToAvoid = avoid.map { $0.overlaps(slot, calendar: calendar) }
-            result.insideFreeTime = free.map { intervals in intervals.contains { $0.start <= slot.start && slot.end <= $0.end } }
+            // The record's own end, where it holds one: a time shorter than a visit's usual length is whole.
+            result.insideFreeTime = free.map { $0.start == start && end <= $0.end }
         }
         return result
     }
@@ -100,13 +101,13 @@ enum RunVisit {
         }
         if !released.isEmpty { run.check(result.controlCaught, "control: a digest one character off matches nothing in the clinic's record") }
         if let inHours = result.inHoursToAvoid { run.check(!inHours, "the visit's time, chosen by code, is outside the journal's hours to avoid") }
-        if let inside = result.insideFreeTime { run.check(inside, "the visit's time is inside the calendar's free time") }
+        if let inside = result.insideFreeTime { run.check(inside, "the time is the one the person's calendar gave, whole") }
     }
 }
 
 /// The scripted Health and Calendar channels of a clinic's run (milestone 8, C5): the demo
 /// journal as of the run's day, through the broker's read limit, gives the hours to avoid and
-/// the summary; the calendar's free time is two windows after it. The stand-in's release makes
+/// the summary; the calendar is busy but for two windows after it. The stand-in's release makes
 /// its note and summary as the phone does, by code from the summary's typed facts.
 public enum ScriptedHealth {
     static func calendar(_ timeZone: TimeZone) -> Calendar {
@@ -125,25 +126,24 @@ public enum ScriptedHealth {
         return HealthJournal.hoursToAvoid(samples(now: now, calendar: calendar), now: now, calendar: calendar)
     }
 
-    /// The free time: the next day from 3 pm to 5 pm, inside the demo journal's hours to avoid,
-    /// and the day after from 10 am to noon.
-    public static func free(now: Date, timeZone: TimeZone = .current) -> [DateInterval] {
+    /// A calendar busy from `now` for a week, but for the next day from 3 pm to 5 pm, inside the demo
+    /// journal's hours to avoid, and the day after from 10 am to noon.
+    public static func busy(now: Date, timeZone: TimeZone = .current) -> [DateInterval] {
         let calendar = calendar(timeZone)
         let today = calendar.startOfDay(for: now)
-        func window(_ days: Int, _ from: Int, _ to: Int) -> DateInterval {
-            let day = calendar.date(byAdding: .day, value: days, to: today)!
-            return DateInterval(start: calendar.date(byAdding: .hour, value: from, to: day)!, end: calendar.date(byAdding: .hour, value: to, to: day)!)
+        func at(_ days: Int, _ hour: Int) -> Date {
+            calendar.date(byAdding: .hour, value: hour, to: calendar.date(byAdding: .day, value: days, to: today)!)!
         }
-        return [window(1, 15, 17), window(2, 10, 12)]
+        return [DateInterval(start: now, end: at(1, 15)), DateInterval(start: at(1, 17), end: at(2, 10)), DateInterval(start: at(2, 12), end: at(8, 0))]
     }
 
-    /// A channel offering the calendar and Health: the calendar's free time and the journal's
-    /// hours, each by its grant.
+    /// A channel offering the calendar and Health: the first of the site's times that calendar has
+    /// free, by the phone's own function, and the journal's hours, each by its grant.
     public static func channel(now: Date, timeZone: TimeZone = .current) -> ScriptedGrants {
         let hours = hours(now: now, timeZone: timeZone)
-        let free = free(now: now, timeZone: timeZone)
+        let busy = busy(now: now, timeZone: timeZone)
         return ScriptedGrants(sources: [.calendar, .health]) { grant in
-            grant.source == .health ? (hours.map { .hours($0) } ?? .notFound) : .free(free)
+            grant.source == .health ? (hours.map { .hours($0) } ?? .notFound) : ScriptedCalendar.free(grant, busy: busy, now: now)
         }
     }
 

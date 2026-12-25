@@ -218,7 +218,22 @@ public final class OutlineHandlers {
             case earliestHolding = "earliest that holds"
             /// The earliest time that fits the grants, with nothing decided to check it against.
             case earliest
+            /// The first of the site's times the person's iPhone found them free for (milestone 9).
+            case firstFree = "first free"
         }
+    }
+
+    /// What the person's iPhone made of a page's times, in a run whose person asked for one they're
+    /// free for (milestone 9; the person, 2026-12-24), each by its place.
+    public enum Free: Sendable, Equatable {
+        /// The first they're free for, which is chosen.
+        case first(Int)
+        /// These weren't ruled out, and which of them is the person's to pick: they keep the pick, or
+        /// the iPhone can't be asked, or not again. Empty: all were, and they pick among them all.
+        case among([Int])
+        /// None of them: the site's other times come next, and once there are none the person picks
+        /// among `orElse`, or among them all when it's empty.
+        case none(orElse: [Int])
     }
 
     /// What the site's records make of a group, in a run whose ask keeps the pick for the person.
@@ -294,6 +309,10 @@ public final class OutlineHandlers {
         /// outside what was asked, by place. A calendar's few free times and the hours to avoid rule
         /// nothing out: with none of a page's times in them, the person is asked, as before.
         public var outside: (@MainActor (Choice) -> Set<Int>)?
+        /// Set in a run whose person asked for a time they're free for (milestone 9): which of the
+        /// times at `places` that is. Asked once the check has ruled out what it can, before any
+        /// pick, which is the person's in such a run.
+        public var free: (@MainActor (_ choice: Choice, _ places: [Int]) async throws -> Free)?
         /// Set in a run whose ask keeps the pick for the person (milestone 9, C3; the planner,
         /// 2026-12-22): what the site's records make of a group. Then the site's items are one
         /// choice, however the page lays them out, and `pick` asks the person about every group
@@ -417,6 +436,10 @@ public final class OutlineHandlers {
     private var askedAlone: Set<String> = []
     /// The times all ruled out, by group, as they were asked about.
     private var ruledOut: [String: Choice] = [:]
+    /// The times the person is free for none of, by group, as they were asked about, with those they'd
+    /// pick among; and whether they're to, the site having no others (milestone 9).
+    private var notFree: [String: (asked: Choice, orElse: [Int])] = [:]
+    private var theirs: Set<String> = []
     /// The pages that pages with no fitting time link to, by address: where times may be still. And
     /// the pages the run has been on, the same way.
     private var ahead: Set<String> = []
@@ -669,6 +692,19 @@ public final class OutlineHandlers {
                 take(.choice, holder, options: options, readable: true)
             }
         }
+        // Times in no group, one by itself too, are asked about as a group of them is, where the person
+        // asked for one they're free for (milestone 9): those that lead where the run hasn't been, while
+        // it has none yet, or when it chose among these.
+        if deciders.free != nil {
+            let alone = elements.indices.filter { index in
+                guard !taken.contains(index), elements[index].kind == .link, Self.isTime(elements[index]), let target = elements[index].structure.target else { return false }
+                return !visited.contains(Self.path(target, on: page))
+            }
+            let asked = Self.asked(Found(kind: .dateAndTime, elements: [], options: alone), on: page)
+            if !alone.isEmpty, !hasTime || made.values.contains(where: { known in known.path == page.path && known.seen.contains { $0.asked == asked } }) {
+                take(.dateAndTime, [], options: alone)
+            }
+        }
         // A lone link, in no group or alone in its own (milestone 9, C3; the planner's (i),
         // 2026-12-17): the check may prove it as a group of one, so it's found only with the check.
         if deciders.offered != nil {
@@ -823,6 +859,9 @@ public final class OutlineHandlers {
         var decided: [String: Int] = [:]
         var put: [String: Int] = [:]
         static let most = 2
+        /// Of a page's times where the person's iPhone is asked: each of its three asks may come back
+        /// to a time that has gone meanwhile, and then the person picks (milestone 9).
+        static let mostTimes = 4
     }
 
     /// The page read again, after a click, a typed value or an answer from the phone. It must still
@@ -1139,7 +1178,9 @@ public final class OutlineHandlers {
                         leaveMenu(key, item, on: page)
                         continue
                     }
-                    try decidable(key, &tries)
+                    // Times, in a run whose person asked for one they're free for (milestone 9).
+                    let free = item.kind == .dateAndTime && item.options.allSatisfy { Self.isTime(page.elements[$0]) } ? deciders.free : nil
+                    try decidable(key, &tries, most: free == nil ? Tries.most : Tries.mostTimes)
                     var choice = Self.choice(item, on: page)
                     choice.beside = found.filter { $0 != item && !$0.lone && !$0.options.isEmpty && [.choice, .dateAndTime, .count].contains($0.kind) }
                         .map { Self.choice($0, on: page) }
@@ -1207,6 +1248,33 @@ public final class OutlineHandlers {
                         ruleOut(key, item, on: page, marks: &marks)
                         continue
                     }
+                    // The person asked for a time they're free for: their iPhone says which of these
+                    // that is, by code, or they pick; never the site's own, nor the earliest.
+                    let proven = checked != nil || held
+                    if let free {
+                        (choice.preset, choice.required, choice.narrowed) = (nil, true, byChooser)
+                        let open = checked.map { [$0.index] } ?? places, asked = Self.asked(item, on: page)
+                        let answer = if theirs.contains(key), let known = notFree[key], known.asked == asked { Free.among(known.orElse) } else { try await free(choice, open) }
+                        switch answer {
+                        case .first(let place) where open.contains(place):
+                            checked = Pick(index: place, by: .code, rule: .firstFree)
+                        // The one time that holds what they decided, which nothing says they're busy at.
+                        case .among(let left) where checked != nil && left == open:
+                            break
+                        case .none(let left) where links:
+                            ruledOut[key] = asked
+                            notFree[key] = (asked, left)
+                            theirs.remove(key)
+                            if !hasTime { noneFits = Self.noneFree }
+                            ruleOut(key, item, on: page, marks: &marks)
+                            continue
+                        case .among(let left), .none(let left):
+                            checked = nil
+                            places = left.contains(where: open.contains) ? left.filter(open.contains) : open
+                        case .first:
+                            (checked, places) = (nil, open)
+                        }
+                    }
                     // A group the agent can read is the person's too where they keep the pick: a
                     // control's options, or links the site's records type, never a menu's.
                     // Where only the items are theirs, any other group is as in every run.
@@ -1239,7 +1307,7 @@ public final class OutlineHandlers {
                     decide(key, item, made, on: page)
                     log(item, by: made.by, rule: made.rule, .draft)
                     // Chosen and checked: the check found it holds what the person decided.
-                    if checked != nil || held, let value = choice.whens[made.index].flatMap(Stated.init) { checkedValues.insert(value) }
+                    if proven, let value = choice.whens[made.index].flatMap(Stated.init) { checkedValues.insert(value) }
                     // A select's option or a radio is chosen on the page as it reads now; a link or
                     // button is the agent's to follow, marked.
                     return .again(try await same(page, site), put: false)
@@ -1264,7 +1332,18 @@ public final class OutlineHandlers {
             noneFits = nil
         } else if let noneFits, marks.contains(where: { $0.value == .ruledOut && page.elements[$0.key].structure.when != nil }) {
             closeTheRest(on: page, marks: &marks)
-            guard leadsOn(page, marks) else { throw noneFits }
+            guard leadsOn(page, marks) else {
+                // The person is free for none of the site's times (milestone 9): they pick among the
+                // last page's, and the run doesn't end for it.
+                let last = Self.keyed(found, on: page).filter { key, item in ruledOut[key] == Self.asked(item, on: page) && notFree[key]?.asked == ruledOut[key] }
+                guard !last.isEmpty else { throw noneFits }
+                for (key, _) in last {
+                    ruledOut[key] = nil
+                    theirs.insert(key)
+                }
+                self.noneFits = nil
+                return .again(page, put: false)
+            }
             timesPassed.insert(page.address)
         }
         // A restatement (milestone 9, C3): an element outside every handler, not a control, whose
@@ -1279,6 +1358,10 @@ public final class OutlineHandlers {
         }
         return .done(marks)
     }
+
+    /// Every time of a page's is one the person isn't free for, or can't be: past, or in the hours to
+    /// avoid.
+    static let noneFree = Stop(description: "none of the page's times is one the person is free for", nothingFits: true)
 
     static func nothingFits(_ unmet: String = "") -> Stop {
         Stop(description: "no option the page offers holds what the person decided\(unmet)", nothingFits: true)
@@ -1392,9 +1475,9 @@ public final class OutlineHandlers {
 
     /// Counts one more decision for `key`: a page whose question changes each time it's answered
     /// stops the run, so nobody is asked it over and over.
-    private func decidable(_ key: String, _ tries: inout Tries) throws {
+    private func decidable(_ key: String, _ tries: inout Tries, most: Int = Tries.most) throws {
         tries.decided[key, default: 0] += 1
-        guard tries.decided[key, default: 0] <= Tries.most else { throw Stop(description: "the page kept changing under the handlers") }
+        guard tries.decided[key, default: 0] <= most else { throw Stop(description: "the page kept changing under the handlers") }
         tries.put[key] = nil
     }
 

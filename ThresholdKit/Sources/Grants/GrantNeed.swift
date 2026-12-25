@@ -13,15 +13,17 @@ public struct GrantNeed: Sendable, Equatable, Codable {
     public var kind: Kind
     /// To find: the event, in the ask's words.
     public var about: String?
-    /// For free time: how long, in minutes.
+    /// For free time: how long, in minutes, and whether the ask says it: an hour when it doesn't.
     public var minutes: Int?
+    public var saysLength: Bool
     /// How many days from now to look.
     public var days: Int
 
-    public init(kind: Kind, about: String? = nil, minutes: Int? = nil, days: Int) {
+    public init(kind: Kind, about: String? = nil, minutes: Int? = nil, saysLength: Bool = false, days: Int) {
         self.kind = kind
         self.about = about
         self.minutes = minutes
+        self.saysLength = saysLength
         self.days = days
     }
 
@@ -29,17 +31,15 @@ public struct GrantNeed: Sendable, Equatable, Codable {
         GrantNeed(kind: .find, about: about, days: days)
     }
 
-    public static func free(minutes: Int = 60, days: Int = 7) -> GrantNeed {
-        GrantNeed(kind: .free, minutes: minutes, days: days)
+    public static func free(minutes: Int = 60, saysLength: Bool = false, days: Int = 7) -> GrantNeed {
+        GrantNeed(kind: .free, minutes: minutes, saysLength: saysLength, days: days)
     }
 
-    /// The grant for this need, for `task`, from `now`.
-    public func grant(task: UUID, from now: Date, id: UUID = UUID()) -> Grant {
-        let window = DateInterval(start: now, duration: min(TimeInterval(days) * 86_400, Grant.longestWindow))
-        switch kind {
-        case .find: return .findEvent(about: about ?? "", in: window, task: task, id: id)
-        case .free: return .freeTime(atLeast: minutes ?? 60, in: window, task: task, id: id)
-        }
+    /// The grant for this need, for `task`, from `now`: an event's. Free time's is about the site's own
+    /// times, once they're known (milestone 9, `Grant.firstFree`).
+    public func grant(task: UUID, from now: Date, id: UUID = UUID()) -> Grant? {
+        guard kind == .find else { return nil }
+        return .findEvent(about: about ?? "", in: DateInterval(start: now, duration: min(TimeInterval(days) * 86_400, Grant.longestWindow)), task: task, id: id)
     }
 
     /// Whether `detected` is this need, as the development set scores a detector: the same
@@ -81,7 +81,8 @@ public enum GrantNeedRule {
     public static func detect(_ ask: String) -> GrantNeed? {
         let lower = ask.lowercased().replacingOccurrences(of: "’", with: "'")
         if freeWords.contains(where: lower.contains) {
-            return .free(minutes: minutes(in: lower) ?? 60, days: days(in: lower) ?? 7)
+            let said = minutes(in: lower)
+            return .free(minutes: said ?? 60, saysLength: said != nil, days: days(in: lower) ?? 7)
         }
         // "before the dinner with Wren": the timing word, then a phrase up to a comma or the end
         // that names an occasion and no date.

@@ -26,6 +26,21 @@ struct KitOfferedTests {
         #expect(byTime.first?.value == .window(from: start, to: start, zone: Self.calendar.timeZone.identifier))
     }
 
+    @Test("A time's address says which service it's for, so how long it takes: each item's own, in the site's own spelling; any other address says nothing")
+    func whoseTime() throws {
+        let spec = KitSpecs.booking, id = Self.calendar.id(KitCalendar.Time(dayOffset: 2, time: "09:30"))
+        for item in spec.items {
+            for service in item.services ?? [] {
+                let address = spec.path(.slot, item: item.id, service: service.id, time: id)
+                #expect(spec.service(ofTime: address, calendar: Self.calendar) == service, "\(address)")
+                #expect(spec.service(ofTime: address + "x", calendar: Self.calendar) == nil)
+                #expect(spec.service(ofTime: spec.path(.slots, item: item.id, service: service.id), calendar: Self.calendar) == nil)
+                #expect(spec.service(ofTime: spec.path(.slot, item: item.id, service: service.id, time: "soon"), calendar: Self.calendar) == nil)
+            }
+        }
+        #expect(spec.service(ofTime: "/", calendar: Self.calendar) == nil)
+    }
+
     @Test("An item a basket holds as a line gives its line's name and price, never how many or what they come to")
     func basket() throws {
         let spec = KitSpecs.order

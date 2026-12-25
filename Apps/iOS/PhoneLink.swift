@@ -983,7 +983,7 @@ final class PhoneLink {
             clearNotification(for: prompt.id)
             grants.removeAll { $0.request == prompt.id }
             log.notice("grant: answered (\(outcome.kind.rawValue, privacy: .public))")
-            // A date or free times went: the sheet says so for a moment, then closes. The link
+            // A date or a free time went, or none was free: the sheet says so for a moment, then closes. The link
             // times it, since a sheet's task(id:) missed the last stage (2026-12-09).
             if prompt.closesItself {
                 Task {

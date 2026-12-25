@@ -48,7 +48,7 @@ final class MomentsShots: XCTestCase {
         "20-release-arrived", "21-release-withdrawn", "22-release-expired",
         "30-card-detail", "32-card-stopped",
         "40-settings", "41-vault",
-        "60-grant-find", "61-grant-free", "62-grant-first-time", "63-grant-asking-ios", "64-grant-answered", "65-grant-not-found",
+        "60-grant-find", "61-grant-free", "61-grant-free-length", "61-grant-free-none", "61-grant-free-declined", "62-grant-first-time", "63-grant-asking-ios", "64-grant-answered", "65-grant-not-found",
         "66-grant-no-model", "67-grant-not-permitted", "68-grant-declined", "69-sources", "70-card-calendar", "71-grant-choose",
         "23-release-booking", "24-release-message", "25-release-form", "26-release-change", "27-release-bid", "27-release-bid-plain", "27-release-repair",
         "34-card-answer", "35-card-answer-detail",
@@ -652,11 +652,82 @@ final class MomentsShots: XCTestCase {
         shoot("60-grant-find", app)
     }
 
+    /// Which of a site's times the person is free for (milestone 9): what's checked, what goes back,
+    /// and all the Mac learns.
     func test61GrantFree() {
         let app = launch(.linked, extra: household)
         send("Book a haircut when I'm free", in: app)
         XCTAssert(grant(in: app))
         shoot("61-grant-free", app)
+        for words in ["times at Ferrowyn Clinic, 30 minutes each", "The first one you're free for, or none", "at the ones before it. If there's none"] {
+            XCTAssert(says(words, in: app), words)
+        }
+        // The rest of it, which the largest text puts below the first screen. Not gated: scrolled, the
+        // audit reports Dynamic Type with no element, and the same sheet unscrolled, above, is clean.
+        if ProcessInfo.processInfo.environment["MOMENTS_PASS"] == "ax" {
+            shoot("61-grant-free-learns", app)
+            XCTAssert(reveal(app.buttons["grant.deny"], in: app, seconds: 40))
+            shoot("61-grant-free-end", app)
+        }
+    }
+
+    /// The same where neither the site nor the ask gives a length: the sheet says it's a guess.
+    func test61GrantFreeLength() {
+        let app = launch(.linked, extra: household)
+        send("Book a haircut when I'm free, however long", in: app)
+        XCTAssert(grant(in: app))
+        shoot("61-grant-free-length", app)
+        XCTAssert(says("1 hour each", in: app) && says("the length is a guess", in: app))
+    }
+
+    /// None of the site's times is free: the sheet says so and closes itself, since the next sheet is
+    /// the site's other times, or a choice of them.
+    func test61GrantFreeNone() {
+        let app = launch(.linked, extra: household)
+        send("Book a haircut when I'm free, or none", in: app)
+        XCTAssert(grant(in: app))
+        XCTAssert(says("One time at Ferrowyn Clinic", in: app))
+        allow(in: app)
+        let title = app.descendants(matching: .any)["grant.title"].firstMatch
+        XCTAssert(wait(until: title.label.contains("You aren't free at any of those times")), "the sheet says none is")
+        shoot("61-grant-free-none", app, settled: false)
+        XCTAssert(wait(seconds: 15, until: !title.exists), "and closes itself")
+    }
+
+    /// The card's detail: what the check read, by counts, and what the Mac got. Shot scrolled to the
+    /// line, as 92 is.
+    func test61CardFree() {
+        let app = launch(.linked, extra: household)
+        send("Book a haircut when I'm free", in: app)
+        XCTAssert(grant(in: app))
+        allow(in: app)
+        let haircut = card("haircut", in: app)
+        XCTAssert(wait(seconds: 20, until: haircut.label.contains("reference 1000")), haircut.label)
+        XCTAssert(reveal(haircut, in: app, down: true))
+        haircut.tap()
+        let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "gave your Mac the first free one")).firstMatch
+        XCTAssert(reveal(line, in: app, seconds: 30), "what the iPhone checked, by counts")
+        XCTAssert(line.label.contains("read no titles") && !line.label.contains(":"), "no time: \(line.label)")
+        shoot("61-card-free", app)
+    }
+
+    /// Don't Allow on it: nothing read, and the person picks.
+    func test61GrantFreeDeclined() {
+        let app = launch(.linked, extra: household)
+        send("Book a haircut when I'm free", in: app)
+        XCTAssert(grant(in: app))
+        let deny = app.buttons["grant.deny"]
+        XCTAssert(reveal(deny, in: app, seconds: 40))
+        deny.tap()
+        XCTAssert(app.buttons["grant.done"].waitForExistence(timeout: 8))
+        XCTAssert(says("you pick a time yourself", in: app))
+        shoot("61-grant-free-declined", app)
+    }
+
+    /// Some element says `words`, whatever its case: a row's parts are read as one. Scrolled to, as at
+    /// the largest text only what's in view is there.
+    private func says(_ words: String, in app: XCUIApplication) -> Bool {
+        reveal(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", words)).firstMatch, in: app, seconds: 30)
     }
 
     /// Before iOS has asked: the sheet says it will, once.
@@ -1484,8 +1555,10 @@ final class MomentsShots: XCTestCase {
         return .fail(lost)
     }
 
-    private func shoot(_ name: String, _ app: XCUIApplication) {
-        settle(app)
+    /// Without `settled`, at once: a sheet that says one thing for a moment is gone before the largest
+    /// text has settled, and the audit after it reads the screen behind.
+    private func shoot(_ name: String, _ app: XCUIApplication, settled: Bool = true) {
+        if settled { settle(app) }
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways

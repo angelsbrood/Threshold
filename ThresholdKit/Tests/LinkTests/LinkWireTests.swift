@@ -25,12 +25,16 @@ struct LinkWireTests {
     }
 
     /// Milestone 6: the sources a phone runs grants on, written only when there are some; a
-    /// source this build doesn't know is left out, and a hello without the key reads as none.
+    /// source this build doesn't know is left out, and a hello without the key reads as none. A phone
+    /// that can check a site's times says so (milestone 9): one that doesn't, an older build with a
+    /// calendar, is never asked.
     @Test func helloNamesItsGrantSources() throws {
         let offering = try FrameCodec.encode(LinkWire.Hello(client: "tests", sources: [.calendar]))
-        #expect(String(decoding: offering.dropFirst(5), as: UTF8.self) == #"{"client":"tests","fields":[],"sources":["calendar"],"versions":[5]}"#)
+        #expect(String(decoding: offering.dropFirst(5), as: UTF8.self) == #"{"client":"tests","fields":[],"siteTimes":true,"sources":["calendar"],"versions":[5]}"#)
         let newer = Data(#"{"client":"tests","fields":[],"sources":["calendar","mail"],"versions":[5]}"#.utf8)
-        #expect(try JSONDecoder().decode(LinkWire.Hello.self, from: newer).sources == [.calendar])
+        let read = try JSONDecoder().decode(LinkWire.Hello.self, from: newer)
+        #expect(read.sources == [.calendar] && !read.siteTimes)
+        #expect(!LinkWire.Hello(client: "tests", sources: [.health]).siteTimes)
         let older = Data(#"{"client":"tests","fields":[],"versions":[5]}"#.utf8)
         #expect(try JSONDecoder().decode(LinkWire.Hello.self, from: older) == LinkWire.Hello(client: "tests"))
     }
