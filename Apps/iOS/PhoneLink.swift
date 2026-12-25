@@ -568,6 +568,10 @@ final class PhoneLink {
         if reason != .declined, let stop = card.footprint?.stop, !stop.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return (stop.line, true, nil)
         }
+        if reason != .declined, let label = card.footprint?.noted, !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return (LocalizedStringResource("Stopped: “\(label)” on the site's page doesn't fit something you've noted.",
+                                            comment: "A card's line: something on the site's last page went against a note the person keeps, which the card never quotes. The variable is the site's own name for the thing, such as Products."), true, nil)
+        }
         if reason != .declined, let label = card.footprint?.unconfirmed, !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return (LocalizedStringResource("Stopped: your Mac couldn't confirm “\(label)” on the site's page.",
                                             comment: "A card's line: the Mac had no way to confirm one thing the person decided on the site's last page, which may have been right. The variable is its label in the person's terms, such as Day."), true, nil)

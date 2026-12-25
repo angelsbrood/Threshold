@@ -297,7 +297,7 @@ struct DroppedFactRunTests {
             let phone = RunHomeNotesTests.Phone(tap.map { ["Where": $0] } ?? [:])
             let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: noting) { options in
                 (options.ground, options.family, options.task) = (Ground.standard.adding(family), family.name, task)
-                (options.today, options.chooser, options.notesFirst) = (file.calendar.today, phone, unasked != .off)
+                (options.today, options.chooser, options.factsFixes) = (file.calendar.today, phone, unasked == .off ? [] : [.homeNotes])
                 options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "book a check-up", facts: written)]), needs: ScriptedFactNeeds(),
                                            pairer: Trusting(), asks: ScriptedAskReader(kept: unasked == .keepsThePick ? [task] : [], roles: unasked == .notByRole ? [] : [task]))
             }

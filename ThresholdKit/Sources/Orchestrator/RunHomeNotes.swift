@@ -22,6 +22,9 @@ struct HomeRead: Sendable {
         self.told = told
     }
 
+    /// The notes the site's own question asks about, which no writer is given.
+    var kept: [HomeNotes.Note] { notes.asked(in: told) }
+
     /// The choices this ask may have: its form's own questions, and the settled item's options and
     /// services, for which `settled` says how, if one needed settling. Which of the questions its
     /// answers bring on is `asked`'s to say. An item is settled only for a choice of its own that's
@@ -271,6 +274,8 @@ extension Orchestrator {
         public var text = ""
         public var withheld: Set<Int> = []
         public var mended = 0
+        /// What the notes the writer wasn't given rule out or require, in none of the above.
+        public var limits = HeldLimits()
     }
 
     /// `notes` and `entries` are what the draw sends, `names` its screen's, `home` what it left at
@@ -282,8 +287,9 @@ extension Orchestrator {
         var made = try await RunBrief.fromFacts(layer, facts, task: ask, notes: notes, entries: entries, names: names, register: spec.register, site: "\(spec.name): \(spec.tagline)",
                                                 record: spec.recordLabels, form: spec.fields, choices: spec.choices, home: home, template: spec.holds, today: today, zone: zone)
         try await made.askOpen(home, facts: facts, chooser: chooser)
+        try await made.hold(limitsOf: home.kept, facts: facts, site: NeedsSite(line: made.siteLine, record: spec.recordLabels, form: spec.fields), choices: spec.choices, commits: spec.register.commits, today: today, zone: zone)
         return HomeBrief(decided: made.decided, needed: made.needed.union(made.telling), chosen: made.chosen, choices: made.made?.homeChoices ?? [], home: made.home ?? HomeChoices(),
                          refusal: made.refusal?.description, refused: made.refusal == nil ? [] : made.refusedNotes, dropped: made.droppedFacts.count, requests: made.requests,
-                         text: made.providerText, withheld: made.withheld, mended: made.mended)
+                         text: made.providerText, withheld: made.withheld, mended: made.mended, limits: made.limits)
     }
 }

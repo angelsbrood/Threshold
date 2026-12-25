@@ -384,6 +384,9 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// The label of the decided fact the Mac couldn't confirm on the page it stopped at (the
     /// planner, 2026-12-23): the card says that, and never that the site had it wrong. Nil otherwise.
     public var unconfirmed: String?
+    /// The site's own label for what on the page it stopped at goes against a note the person keeps at home
+    /// (the planner, 2026-12-25): the card says that much, and never what the note says. Nil otherwise.
+    public var noted: String?
     /// The details the site's last page requires, that the commitment needs, and the profile doesn't
     /// have (the planner, 2026-12-24): names of fields, never a value, so the card can say which.
     /// Nil otherwise, and never for one the commitment doesn't need.
@@ -470,7 +473,7 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// outline in listed words only; nil for a run not outlined.
     public var outlinePages: Int?
 
-    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice, held, status, stop, unconfirmed, lacking, reached, thread, outlinePages }
+    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice, held, status, stop, unconfirmed, noted, lacking, reached, thread, outlinePages }
 
     /// A card kept from dialect 4: the reply's time alone.
     private enum KeptKeys: String, CodingKey { case replied }
@@ -492,6 +495,7 @@ public struct Footprint: Sendable, Equatable, Codable {
         status = try container.decodeIfPresent([Fact].self, forKey: .status)
         stop = try container.decodeIfPresent(Stop.self, forKey: .stop)
         unconfirmed = try container.decodeIfPresent(String.self, forKey: .unconfirmed)
+        noted = try container.decodeIfPresent(String.self, forKey: .noted)
         lacking = try container.decodeIfPresent([AutofillField].self, forKey: .lacking)
         reached = try container.decodeIfPresent(String.self, forKey: .reached).flatMap(Reached.init)
         if status == nil, let replied = try decoder.container(keyedBy: KeptKeys.self).decodeIfPresent(Date.self, forKey: .replied) {

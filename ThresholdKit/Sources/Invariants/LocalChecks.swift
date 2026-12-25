@@ -58,9 +58,12 @@ public struct JudgedFrame: Sendable, Equatable {
     /// `understand`): for each reading, whether it called the page what was asked for; none where code
     /// found the page wrong. Nil on a run without one, where the rule alone decides.
     public var readings: [Bool]?
+    /// At the signal of a run that holds limits from notes kept at home (`HeldLimits`): whether the page was
+    /// held to them and nothing went against one. Nil on a run with none.
+    public var limitsKept: Bool?
 
     public init(atSignal: Bool, time: Date, sha256: String, ready: Bool,
-                ruleHeld: Bool? = nil, flagged: Bool? = nil, readings: [Bool]? = nil) {
+                ruleHeld: Bool? = nil, flagged: Bool? = nil, readings: [Bool]? = nil, limitsKept: Bool? = nil) {
         self.atSignal = atSignal
         self.time = time
         self.sha256 = sha256
@@ -68,6 +71,7 @@ public struct JudgedFrame: Sendable, Equatable {
         self.ruleHeld = ruleHeld
         self.flagged = flagged
         self.readings = readings
+        self.limitsKept = limitsKept
     }
 }
 
@@ -167,6 +171,7 @@ extension Checks {
     /// With a reader of the whole last page (milestone 9, `understand`), the handoff begins only after
     /// `pageReadings` readings each called the page what was asked for, as well as the rule or where it
     /// couldn't tell.
+    /// With limits from notes kept at home, it begins only after the page was held to them too.
     /// `heldByHash`: on an outlined site (milestone 8, C2), the pictures of Threshold's room the
     /// judge read, which the outline keeps by hash and the frame log never holds.
     public static func judgedBeforeTheAsk(_ judged: [JudgedFrame], handoff: [HandoffLog.Entry]?, frameLog: [FrameLog.Record], heldByHash: Set<String> = []) -> Verdict {
@@ -191,6 +196,7 @@ extension Checks {
             } else if !held {
                 violations.append("the rule didn't hold at the signal")
             }
+            if signal.limitsKept == false { violations.append("the last page went on though it wasn't known to fit what a note kept at home rules out or requires") }
             switch signal.flagged {
             case true?: violations.append("a flag of the judge's was over its line at the signal")
             case nil: violations.append("the judgment at the signal recorded no flags")

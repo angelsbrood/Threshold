@@ -125,7 +125,7 @@ struct RunReturn {
         // All the brief says of the line stands, and it left something out: only that could be why the line
         // is off, and saying it's off would tell as much.
         let untold = rule.untold
-        guard off.decided != nil || untold.isEmpty || !said.allSatisfy(\.stands) else { return .failure(.notInBrief) }
+        guard off.decided != nil || (untold.isEmpty && rule.limits.isEmpty) || !said.allSatisfy(\.stands) else { return .failure(.notInBrief) }
         guard let kind = answers.instead(at: off.held, in: held) else {
             // A box the agent typed in: the brief says what goes there, and only the page it gives is worked out.
             guard let typed = answers.typed(rule.decided[decided], at: off.held, in: held) else { return .failure(.nothingElse) }

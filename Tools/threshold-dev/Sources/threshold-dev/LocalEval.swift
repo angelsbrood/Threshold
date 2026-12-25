@@ -26,7 +26,7 @@ extension LocalCommand {
                 """,
             subcommands: [Briefs.self, Judgments.self, Draws.self, General.self, Success.self, Runs.self, Scenarios.self, Arrangements.self, J3.self, FramingCommand.self, Ready.self, Report.self, Route.self, Sites.self,
                           SweepCommand.self, Compare.self, Needs.self, Rejudge.self, RejudgeKept.self, Ratios.self, Decided.self, RulePass.self, Items.self, Groups.self, Choices.self, HomeNotes.self, Asks.self, Found.self, Words.self, Periods.self, Read.self,
-                          Answers.self, Pages.self, Picked.self, Stated.self, Lines.self, Said.self]
+                          Answers.self, Pages.self, Picked.self, Stated.self, Lines.self, Said.self, Limits.self]
         )
 
         struct Options: ParsableArguments {

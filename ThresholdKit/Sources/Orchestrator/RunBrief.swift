@@ -83,6 +83,9 @@ struct RunBrief {
     var questionRequests = 0
     /// One for each period asked about, whether it's wanted whole (`PeriodReader`).
     var periodRequests = 0
+    /// What the notes the writer wasn't given rule out or require, read once the brief stood (`hold(limitsOf:)`):
+    /// held to the last page, and nothing that makes a brief, a mark or a way back reads it.
+    var limits = HeldLimits()
     /// The notes the writer was given, each by its entry, nil for one with none: for the rule. Nil
     /// where no facts were decided.
     var given: [UUID?]?
@@ -186,7 +189,7 @@ struct RunBrief {
     /// is held to it (row 14).
     var requests: Int {
         let writing = fromFacts || writer == "code" ? 0 : rewrote == nil ? 1 : 2
-        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + needsRequests + (needs.contains { $0.again == true } ? 1 : 0) + lineRequests + (needs.contains { $0.tells != nil } ? 1 : 0) + questionRequests + periodRequests + dictated.scores.count + (home?.requests ?? 0) + (who?.requests ?? 0) : 0)
+        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + needsRequests + (needs.contains { $0.again == true } ? 1 : 0) + lineRequests + (needs.contains { $0.tells != nil } ? 1 : 0) + questionRequests + periodRequests + limits.requests + dictated.scores.count + (home?.requests ?? 0) + (who?.requests ?? 0) : 0)
     }
 
     /// Why a brief can't be used. None of them names a detail or a value.
@@ -797,6 +800,7 @@ struct RunBrief {
         if let readSaid { run.note("     \(readSaid)") }
         if let whoSaid { run.note("     \(whoSaid)") }
         if let homeSaid { run.note("     \(homeSaid)") }
+        if let limitsSaid { run.note("     \(limitsSaid)") }
         run.check(refusal == nil, "the brief holds none of the details it left out" + (names.isEmpty ? "" : ", none of the draw's names")
                   + (conditions.isEmpty ? "" : ", none of a health or circumstance note's words for its condition") + ", and no value of the profile's")
     }

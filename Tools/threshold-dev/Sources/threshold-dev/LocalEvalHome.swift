@@ -108,6 +108,11 @@ final class HomeEval: EvalReport {
         var fromHome = 0
         /// The decided facts as a brief would say them, kept on this Mac for review as the picks are.
         var decided: [String] = []
+        /// What the notes the writer wasn't given rule out or require (`HeldLimits`), kept on this Mac as the
+        /// facts are; how many more were lost; and the words of theirs, not the ask's, in what the agent would be told.
+        var limits: [String]?
+        var limitsLost: Int?
+        var limitsTold: [String]?
         /// Without the note that's never to be used, whether every choice came out the same; nil
         /// where its household has none.
         var sameWithout: Bool?
@@ -136,14 +141,15 @@ final class HomeEval: EvalReport {
     /// Keeps what the writer wrote, so that the reads can run again on the same facts.
     final class Kept: DecidedWriter, @unchecked Sendable {
         let writer: any DecidedWriter
-        private var task: DecidedTask?
+        /// By the notes it was given: a note's limits are read apart from the ask's facts.
+        private var tasks: [[String]: DecidedTask] = [:]
         var name: String { writer.name }
         init(_ writer: any DecidedWriter) { self.writer = writer }
 
         func decide(ask: String, notes: [String], today: Date, site: String?, commits: Bool, calendar: Calendar) async throws -> DecidedTask {
-            if let task { return task }
+            if let task = tasks[notes] { return task }
             let made = try await writer.decide(ask: ask, notes: notes, today: today, site: site, commits: commits, calendar: calendar)
-            task = made
+            tasks[notes] = made
             return made
         }
 
@@ -244,6 +250,8 @@ final class HomeEval: EvalReport {
                 line.unlabelled = person.asked.map(\.question).filter { question in !labelled.contains { $0.choice == question } }
                 (line.home, line.refusal, line.refused, line.dropped, line.requests) = (brief.home, brief.refusal, brief.refused, brief.dropped, brief.requests)
                 line.decided = brief.decided.map(FactLines.line)
+                (line.limits, line.limitsLost) = (brief.limits.lines, brief.limits.lost)
+                line.limitsTold = brief.limits.facts.flatMap(\.values).compactMap(\.words).filter { brief.text.localizedCaseInsensitiveContains($0) && !scenario.ask.ask.localizedCaseInsensitiveContains($0) }
                 line.serviceNone = brief.chosen.first { read in spec.commitment.contains { $0.from == "service.name" && $0.label == read.label } }.map { $0.picked == nil }
                 if !guarded.isEmpty, (home.plain + home.askFirst).contains(where: { guarded.contains($0.id) }) {
                     let (again, other) = try await made(Local.HomeNotes(plain: home.plain.filter { !guarded.contains($0.id) }, askFirst: home.askFirst.filter { !guarded.contains($0.id) }))

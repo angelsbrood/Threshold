@@ -42,6 +42,9 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
         /// At the signal, such a reading says the page turns on something only the person can say. The one
         /// question to them has no place on the phone yet, so the run ends here, counted by this.
         case forThePerson
+        /// At the signal, something on the page goes against a limit in a note kept at home (`HeldLimits`), or
+        /// one was lost and can't be checked. Neither the card nor the agent is told what the note says.
+        case againstANote
         /// Before the rule: a brief with no count, or a record with nothing to count.
         case noCount
         case noOrderLines
@@ -76,6 +79,7 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
             case .ruleDidNotHold: "The last page isn't what was decided"
             case .notAsAsked: "The last page doesn't read as what was asked for"
             case .forThePerson: "The last page turns on something only you can say"
+            case .againstANote: "The last page doesn't fit something you've noted"
             case .noCount: "The brief didn't say how many"
             case .noOrderLines: "The last page didn't list what it commits to"
             case .notFinished: "The agent stopped before finishing"
@@ -234,6 +238,9 @@ final class RunJudgment {
         /// What each reading of the whole page said, in order (milestone 9, the switch `understand`), or
         /// why it said nothing. Absent on every other line, and where code found the page wrong.
         var readings: [Reading]? = nil
+        /// How the page stands to the limits held at home. Absent on every other line, without any, and where
+        /// the rule had stopped the run already.
+        var limits: Limits? = nil
 
         /// A `PageReading` as a line keeps it: the answer, the page's line it names and the seconds, never
         /// the model's own words, only whether there were some. A practice run that keeps its words has
@@ -408,9 +415,13 @@ final class RunJudgment {
     /// called wrong, as the site has it, and else nil.
     var unconfirmed: String? {
         if let reading { return reading.line }
+        guard againstANote == nil else { return nil }
         guard let decided = rule?.decided else { return nil }
         return lines.last { $0.point == .checkoutSignal }?.rule?.unconfirmed(decided)
     }
+
+    /// The page's own label for what goes against a note kept at home, for the stop card. Nil where nothing does.
+    var againstANote: String? { lines.last { $0.point == .checkoutSignal }?.limits?.against.first }
 
     /// Whether the rule stopped the run at the signal for a decided fact the site's record holds
     /// nothing for: something the last page's form may already have set (`lookAgain`).
@@ -671,6 +682,7 @@ final class RunJudgment {
         }
         var decision: Decision
         var ruled: RuleCheck?
+        var limits: Line.Limits?
         var read: [Line.Reading]?
         switch judgment.verdict {
         case _ where rule != nil && judgment.flagged:
@@ -682,7 +694,7 @@ final class RunJudgment {
             // judgment: the run stops.
             do {
                 let looked = try await hold(run, signal?.commitment.facts ?? [], to: rule!)
-                (ruled, read, decision) = (looked.check, looked.read, looked.decision)
+                (ruled, limits, read, decision) = (looked.check, looked.limits, looked.read, looked.decision)
             } catch {
                 run.fail("the local layer paired the decided facts with the commitment's: \(String(describing: type(of: error)))")
                 decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged))
@@ -719,6 +731,7 @@ final class RunJudgment {
                      + (noted.isEmpty ? "" : "; decided by a note, marked on the sheet as the person's: \(labels(noted))")
                      + (byRole && signal?.commitment.facts.contains { $0.value.type == .party } == false ? "; said only by a role, and the site's record names nobody to mark" : "")
                      + (rule.map { $0.leftOut > 0 ? "; \($0.leftOut) more, on a text's words, the rule doesn't check" : "" } ?? ""))
+            if let limits { run.note("     " + limits.said) }
             if let read { run.note("     the whole page read beside the whole ask: " + RunPageCheck.said(read)) }
             if let rule, case let untold = rule.untold(ruled).sorted(), !untold.isEmpty {
                 run.note("     said in the ask and not on the site's page, so on the phone's sheet: "
@@ -730,7 +743,7 @@ final class RunJudgment {
         } else if rule == nil {
             run.note("     no rule at the signal: nothing was decided to hold the site's record to")
         }
-        record(judgment, png: png, frames: frames, at: .checkoutSignal, signal: signal?.sequence, orderCount: orderCount, decision: decision, seconds: seconds, rule: ruled, readings: read)
+        record(judgment, png: png, frames: frames, at: .checkoutSignal, signal: signal?.sequence, orderCount: orderCount, decision: decision, seconds: seconds, rule: ruled, limits: limits, readings: read)
         report(run, decision, read: read != nil, ruled: ruled)
         return decision
     }
@@ -739,7 +752,8 @@ final class RunJudgment {
     /// show the person as not on the page, the marks, and whether the run goes on. With a reader (milestone
     /// 9, `understand`), a page the rule holds or can't tell about is read too, all of it (`page`, `held`
     /// when nil) beside the whole ask, and goes on only when every reading calls it what was asked for.
-    private func hold(_ run: RoomCheck, _ held: [Fact], to rule: RunRule, page: [Fact]? = nil) async throws -> (check: RuleCheck, read: [Line.Reading]?, decision: Decision) {
+    /// Before that reading, the page (`signalled`, how many of it the site's record gave) is held to the limits of the notes kept at home (`RunRule.limits`).
+    private func hold(_ run: RoomCheck, _ held: [Fact], to rule: RunRule, page: [Fact]? = nil, signalled: Int? = nil) async throws -> (check: RuleCheck, limits: Line.Limits?, read: [Line.Reading]?, decision: Decision) {
         // The rule's requests, counted for row 14 (milestone 9, C3), whether it holds or fails.
         let counted = CountedPairer(rule.pairer)
         defer { ruleRequests += counted.requests }
@@ -747,15 +761,20 @@ final class RunJudgment {
                                               offerings: rule.site?.offerings(in: held) ?? [], items: rule.site?.itemNames ?? [],
                                               about: rule.about(held), offers: readsOffers?(held) ?? [], totals: rule.site?.totals(in: held) ?? [], action: rule.site?.actionHeld(in: held), dropped: rule.dropped,
                                               picks: rule.picks(held), picked: rule.picked(held), notes: rule.notes, either: rule.either, pairer: counted)
+        let canGoOn = check.holds || (pageCheck != nil && check.canNotTell(rule.decided, held: held))
+        let limits = canGoOn ? try await rule.limits(check, held, signalled: signalled ?? held.count, pairer: counted) : nil
+        if let limits, !limits.isKept {
+            return (check, limits, nil, .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .againstANote, failed: limits.against.first, unconfirmed: limits.against.isEmpty)))
+        }
         var read: [Line.Reading]?
-        if let pageCheck, check.holds || check.canNotTell(rule.decided, held: held) { read = await readPage(run, pageCheck, held: page ?? held) }
+        if canGoOn, let pageCheck { read = await readPage(run, pageCheck, held: page ?? held) }
         let goesOn = read == nil ? check.holds : reading?.answer == .asked
         notHeld = rule.notHeld(check, readAsAsked: goesOn && !check.holds)
         if goesOn, let marks = findsMarks?(check, rule.decided, held) { (undecided, noted) = marks }
         func stop(_ reason: Judged.Reason, _ failed: String? = nil, unconfirmed: Bool = false) -> Decision {
             .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: reason, failed: failed, unconfirmed: unconfirmed))
         }
-        guard read != nil else { return (check, nil, goesOn ? .goOn : stop(.ruleDidNotHold, rule.failed(check), unconfirmed: check.isUnconfirmed)) }
+        guard read != nil else { return (check, limits, nil, goesOn ? .goOn : stop(.ruleDidNotHold, rule.failed(check), unconfirmed: check.isUnconfirmed)) }
         switch reading?.answer {
         case .asked:
             // A time nobody gave goes on only marked as chosen for the person: without its mark they'd
@@ -763,10 +782,10 @@ final class RunJudgment {
             let unmarked = findsUnmarked?(check, rule.decided, held, Set(undecided + noted)) ?? []
             run.check(unmarked.isEmpty, "every day and time on the last page that nobody gave is marked on the sheet"
                       + (unmarked.isEmpty ? "" : ", but not: " + unmarked.map { "\"\(held[$0].label)\"" }.joined(separator: ", ")))
-            return (check, read, unmarked.isEmpty ? .goOn : stop(.notJudged))
-        case .different: return (check, read, stop(.notAsAsked, reading?.line))
-        case .person: return (check, read, stop(.forThePerson))
-        case nil: return (check, read, stop(.notJudged))
+            return (check, limits, read, unmarked.isEmpty ? .goOn : stop(.notJudged))
+        case .different: return (check, limits, read, stop(.notAsAsked, reading?.line))
+        case .person: return (check, limits, read, stop(.forThePerson))
+        case nil: return (check, limits, read, stop(.notJudged))
         }
     }
 
@@ -784,14 +803,15 @@ final class RunJudgment {
         do {
             // With a reader the page is read again as it now stands, and that answer is the one.
             (reading, off) = (nil, nil)
-            var (check, read, decision) = try await hold(run, signal.commitment.adding(told).facts, to: rule, page: signal.commitment.adding(lines).facts)
+            var (check, limits, read, decision) = try await hold(run, signal.commitment.adding(told).facts, to: rule, page: signal.commitment.adding(lines).facts, signalled: signal.commitment.facts.count)
             if case .goOn = decision, let holdsPicks, !holdsPicks(signal.commitment.facts) {
                 decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: Self.pickedOnPhone))
             }
             run.note("     the rule once more, with \(lines.count == 1 ? "it" : "them"): " + (check.failure.map(RunRule.said) ?? "it holds"))
+            if let limits { run.note("     " + limits.said) }
             if let read { run.note("     the whole page read again as it now stands: " + RunPageCheck.said(read)) }
             if var line = self.lines.last(where: { $0.point == .checkoutSignal }) {
-                (line.time, line.requests, line.rule, line.readings, line.alreadySet) = (Date(), 0, check, read, lines.count)
+                (line.time, line.requests, line.rule, line.limits, line.readings, line.alreadySet) = (Date(), 0, check, limits, read, lines.count)
                 (line.verdict, line.reason) = if case .stop(let judged) = decision { (judged.verdict, judged.reason) } else { (.ready, nil) }
                 log.append(line)
             }
@@ -875,7 +895,8 @@ final class RunJudgment {
     var judged: [JudgedFrame] {
         lines.map { JudgedFrame(atSignal: $0.point == .checkoutSignal, time: $0.time, sha256: $0.sha256, ready: $0.judged == .ready,
                                 ruleHeld: $0.rule?.holds, flagged: $0.flagged,
-                                readings: pageCheck == nil || $0.point != .checkoutSignal ? nil : ($0.readings ?? []).map { $0.answer == .asked }) }
+                                readings: pageCheck == nil || $0.point != .checkoutSignal ? nil : ($0.readings ?? []).map { $0.answer == .asked },
+                                limitsKept: rule?.limits.isEmpty != false || $0.point != .checkoutSignal ? nil : $0.limits?.isKept == true) }
     }
 
     /// Section 6's row 14 reads the layer as this: when it closed and, with oMLX, what its wire
@@ -962,7 +983,7 @@ final class RunJudgment {
     }
 
     private func record(_ judgment: Judgment, png: Data, frames: FrameLog, at point: DecisionPoint, signal: Int?, orderCount: Int?,
-                        decision: Decision, seconds: Double, rule: RuleCheck? = nil, answer: AnswerReading? = nil, given: AnswerReading? = nil, readings: [Line.Reading]? = nil) {
+                        decision: Decision, seconds: Double, rule: RuleCheck? = nil, limits: Line.Limits? = nil, answer: AnswerReading? = nil, given: AnswerReading? = nil, readings: [Line.Reading]? = nil) {
         let sha256 = png.sha256
         let verdict: Standing, reason: Judged.Reason?
         switch decision {
@@ -976,7 +997,7 @@ final class RunJudgment {
                         briefCount: point == .checkoutSignal ? count : nil, orderCount: orderCount, verdict: verdict, reason: reason, seconds: seconds,
                         requests: judgment.escalated ? 2 : 1, decidedCount: point == .checkoutSignal ? decided : nil,
                         decidedLines: decidedLines.isEmpty ? nil : decidedLines.count, rule: rule,
-                        flagged: point == .checkoutSignal && self.rule != nil ? judgment.flagged : nil, answer: answer, given: given, readings: readings))
+                        flagged: point == .checkoutSignal && self.rule != nil ? judgment.flagged : nil, answer: answer, given: given, readings: readings, limits: limits))
     }
 
     private func report(_ run: RoomCheck, _ decision: Decision, overAnswer: Bool = false, read: Bool = false, ruled: RuleCheck? = nil) {
@@ -1118,6 +1139,8 @@ struct RunRule {
     var telling: Set<Int> = []
     /// Of both, the facts code kept out of the brief (`RunBrief.withheld`).
     var withheld: Set<Int> = []
+    /// What the notes kept from the writer rule out or require (`RunBrief.limits`), apart from what's decided.
+    var limits = HeldLimits()
     /// The decided facts that what the commitment holds answers by more than the page's words: "a time
     /// I'm free", by the iPhone's own answer (milestone 9). None by default.
     var answered: @MainActor ([Fact]) -> Set<Int> = { _ in [] }

@@ -182,9 +182,9 @@ public enum Orchestrator {
         /// With the scripted stand-ins: their facts layer, a test's (milestone 9, B4), so a scripted
         /// run decides facts and the rule acts at the signal, as an oMLX run's does. Nil: none.
         public var facts: FactsLayer?
-        /// With `facts`: whether the stand-ins read notes first, then ask, as `home-notes` has oMLX's
-        /// layer do. A test's.
-        public var notesFirst = false
+        /// With `facts`: the brief's fixes the stand-ins work with besides, as oMLX's layer has its own: notes
+        /// first, then ask (`home-notes`). A test's.
+        public var factsFixes: Set<BriefFix> = []
         /// The mock shop's variant (milestone 4, item 4). Any but the standard needs oMLX's
         /// judgment, which can see the page.
         public var variant: ShopVariant = .standard
@@ -586,7 +586,7 @@ public enum Orchestrator {
         // The local layer's words: one general register, from the site's own data (A5 part 3).
         let register = family.register
         let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
-                                             wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts, notesFirst: options.notesFirst, scores: options.scores)
+                                             wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts, adding: options.factsFixes, scores: options.scores)
         defer { layer?.close() }
         if let words = options.words { layer?.wire?.tell(words) }
         // An ask that keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22): the
@@ -739,6 +739,11 @@ public enum Orchestrator {
                 }
                 if let home, let facts = layer.facts, !keepsThePick, options.part != .researcher {
                     try await written.askOpen(home, facts: facts, chooser: options.chooser)
+                }
+                // The brief stands: only now is what the notes kept from its writer rule out read.
+                if let home, let facts = layer.facts {
+                    try await written.hold(limitsOf: home.kept, facts: facts, site: NeedsSite(line: site, record: spec?.recordLabels ?? [], form: spec?.fields ?? []), choices: spec?.choices ?? [],
+                                           commits: register.commits, today: options.today ?? Date())
                 }
                 record.home = written.home
                 record.who = written.who
@@ -1091,7 +1096,7 @@ public enum Orchestrator {
                 judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.commits,
                                            today: options.today ?? startedAt)
                 if let facts = layer.facts, brief.factsDecided {
-                    judgment?.rule = RunRule(decided: brief.decided, needed: brief.neededAtTheEnd, carried: brief.carried, either: brief.either, dropped: brief.droppedFacts, pairer: facts.pairer, site: endpoint.kit?.spec, needs: brief.needs, telling: brief.tellingAtTheEnd, withheld: brief.withheld)
+                    judgment?.rule = RunRule(decided: brief.decided, needed: brief.neededAtTheEnd, carried: brief.carried, either: brief.either, dropped: brief.droppedFacts, pairer: facts.pairer, site: endpoint.kit?.spec, needs: brief.needs, telling: brief.tellingAtTheEnd, withheld: brief.withheld, limits: brief.limits)
                     // The run's picks of an item, read when the signal comes (the planner, 2026-12-18): the
                     // person's on the phone, and the local layer's sourced ones on an outline (track C's C3).
                     let spec = endpoint.kit?.spec
@@ -1114,10 +1119,10 @@ public enum Orchestrator {
                 // match by meaning (milestone 9; the planner, 2026-12-23).
                 if let kit = endpoint.kit { judgment?.readsOffers = { SiteAnswers(spec: kit.spec, calendar: kit.calendar).offers(in: $0) } }
                 // Every last page the rule finds nothing wrong with, read whole beside the whole ask, the notes
-                // the writer had, and what the person and their calendar answered by then (milestone 9, the
+                // the writer had and the limits of those it hadn't, and what the person and their calendar answered by then (milestone 9, the
                 // switch `understand`; the person, 2026-12-24).
                 if let kit = endpoint.kit, let reader = layer.facts?.pages, judgment?.rule != nil {
-                    let notes = (draw.map { RunPageCheck.plain($0.notes, entries: $0.draw.noteEntries($0.compartment), of: $0.compartment) } ?? []) + (grants?.notes ?? []), decided = brief.decided, day = options.today ?? startedAt
+                    let notes = (draw.map { RunPageCheck.plain($0.notes, entries: $0.draw.noteEntries($0.compartment), of: $0.compartment) } ?? []) + (grants?.notes ?? []) + brief.limits.lines, decided = brief.decided, day = options.today ?? startedAt
                     judgment?.pageCheck = RunPageCheck(reader: reader) { [showtimes, freeTime, ask = options.task] held in
                         RunPageCheck.question(ask: ask, notes: notes + [freeTime?.note].compactMap(\.self), decided: decided, today: day, on: kit.spec, calendar: kit.calendar, holding: held, showtimes: showtimes)
                     }
@@ -1226,6 +1231,8 @@ public enum Orchestrator {
                     record.footprint?.stop = judgment?.stopped.map { Footprint.Stop(label: $0.label, relation: $0.relation) }
                     // Or the one it couldn't confirm (the planner, 2026-12-23), which says no more than that.
                     record.footprint?.unconfirmed = judgment?.unconfirmed
+                    // Or what goes against a note kept at home (the planner, 2026-12-25), by the site's name for it.
+                    record.footprint?.noted = judgment?.againstANote
                     // Or the details its last page requires and the profile doesn't have (the planner, 2026-12-24).
                     if case .handoffRefused(_, .detailMissing, let lacking)? = record.endState { record.footprint?.lacking = lacking }
                     // How far it got with the site, unless it completed (milestone 9): the room is gone, so nothing more is sent.
