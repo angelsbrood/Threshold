@@ -98,6 +98,7 @@ public enum ClaudeCodeStep {
     /// batch but the last, the step waits for a `result` event before writing the next.
     public static func run(_ configuration: Configuration, server: InertMCPServer, batches: [[Data]]) async throws -> Report {
         precondition(!batches.isEmpty)
+        removeLeftRequests()
         let workingDirectory = URL.temporaryDirectory.appending(path: "threshold-step-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: workingDirectory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: workingDirectory) }
@@ -106,7 +107,7 @@ public enum ClaudeCodeStep {
         defer { try? FileManager.default.removeItem(at: module) }
         try ClaudeStepModule.write(to: module)
         // Where Claude Code writes each request's body, for this account alone to read, gone with the step.
-        let bodies = workingDirectory.deletingLastPathComponent().appending(path: workingDirectory.lastPathComponent + "-requests")
+        let bodies = requestsFolder.appending(path: "\(getpid())-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: bodies, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: bodies) }
 
@@ -248,6 +249,21 @@ public enum ClaudeCodeStep {
             requests: made.map { ClaudeRequest.kept($0) ?? "" },
             strangers: made.flatMap { ClaudeRequest.strangers(in: $0, instructions: configuration.systemPrompt, lines: lines, tools: server.tools) }
         )
+    }
+
+    /// Holds one folder a running step, named after its Threshold's process. One of their own, as the
+    /// temporary folder can hold half a million names, too many to go through at every step.
+    static let requestsFolder = URL.temporaryDirectory.appending(path: "threshold-step-requests")
+
+    /// A Threshold killed in the middle of a step leaves that step's request on the disk, whole, with
+    /// the account's numbers. The next step removes it: only a folder named as `run` names one, and
+    /// only once the process in its name is gone.
+    private static func removeLeftRequests() {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: requestsFolder.path)) ?? [] {
+            guard let left = name.wholeMatch(of: /([0-9]+)-[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}/),
+                  let owner = pid_t(left.1), kill(owner, 0) != 0, errno == ESRCH else { continue }
+            try? FileManager.default.removeItem(at: requestsFolder.appending(path: name))
+        }
     }
 
     /// Sleeps even when the step's task is cancelled, as a plain `Task.sleep` wouldn't,

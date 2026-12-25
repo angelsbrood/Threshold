@@ -94,7 +94,7 @@ struct ClaudeStepModuleTests {
          "what Claude Code 2.1.335 adds to a step hasn't been checked: run `threshold-dev probe claude-adds`"),
     ])
     func nothingWithoutTheWord(says: String, why: String) async throws {
-        let bench = try Bench(says + "while true; do if read -r -t 1 line; then printf '%s' \"$line\" > \"$OUT/got\"; fi; done")
+        let bench = try Bench(says + "if read -r -t 20 line; then printf '%s' \"$line\" > \"$OUT/got\"; fi")
         let report = try await bench.run(wordTimeout: .milliseconds(500))
         #expect(report.ending == .heldBack(why))
         #expect(bench.text("got") == nil, "the message was handed over")
@@ -139,6 +139,31 @@ struct ClaudeStepModuleTests {
         // So is the folder its requests are written to.
         let bodies = try #require(bench.text("bodies"))
         #expect(bodies.hasPrefix("file:/") && !FileManager.default.fileExists(atPath: String(bodies.dropFirst(5))) && bench.text("bodies-mode") == "700\n")
+    }
+
+    @Test("The request that a killed Threshold left on the disk goes when the next step starts, and no other folder does")
+    func leftRequests() async throws {
+        let bench = try Bench("printf '%s' \"$OTEL_LOG_RAW_API_BODIES\" > \"$OUT/bodies\"\n" + speaks + keeps + "echo '{\"type\":\"result\"}'")
+        _ = try await bench.run()
+        let own = URL(filePath: String(try #require(bench.text("bodies")).dropFirst(5)))
+        func beside(_ name: String) -> URL { own.deletingLastPathComponent().appending(path: name) }
+        func of(_ process: pid_t) -> String { own.lastPathComponent.replacing("\(getpid())-", with: "\(process)-", maxReplacements: 1) }
+        let gone = Process()
+        gone.executableURL = URL(filePath: "/usr/bin/true")
+        try gone.run()
+        gone.waitUntilExit()
+        let left = of(gone.processIdentifier)
+        try #require(left != own.lastPathComponent)
+        // A running Threshold's, another account's process's, and names that only hold such a name.
+        let others = [own.lastPathComponent, of(1), left + "-2", "x-" + left]
+        defer { for name in others + [left] { try? FileManager.default.removeItem(at: beside(name)) } }
+        for name in others + [left] {
+            try FileManager.default.createDirectory(at: beside(name), withIntermediateDirectories: false)
+            try Data("{}".utf8).write(to: beside(name).appending(path: "1.request.json"))
+        }
+        _ = try await bench.run()
+        #expect(!FileManager.default.fileExists(atPath: beside(left).path))
+        for name in others { #expect(FileManager.default.fileExists(atPath: beside(name).appending(path: "1.request.json").path), "\(name)") }
     }
 
     // MARK: - The adapter
