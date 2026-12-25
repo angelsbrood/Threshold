@@ -215,8 +215,9 @@ final class RunJudgment {
         /// On a site that commits to nothing, how the page was read to answer what was asked
         /// (milestone 9, B4). Absent on every other line.
         var answer: AnswerReading? = nil
-        /// How the page was read because the agent gave an answer on it, though its picture didn't look
-        /// finished (`RunHeard`), and it didn't answer: it changed nothing. Absent on every other line.
+        /// The agent gave an answer though the screen didn't look finished (`RunHeard`): how the last page it
+        /// had opened about one thing was read, which didn't answer and so changed nothing. Absent on every
+        /// other line.
         var given: AnswerReading? = nil
         /// The rule's second look at the signal (`lookAgain`): how many things the page's form already
         /// had set, which it read with the site's record, in the place of the line before and with no
@@ -268,6 +269,8 @@ final class RunJudgment {
     private(set) var answerReadings: [AnswerReading] = []
     /// The requests those made, for row 14.
     private(set) var answerRequests = 0
+    /// The requests that read what the agent's words were (`RunHeard`), for row 14.
+    var wordsRequests = 0
     /// The page read as answering: what the card shows, and nothing the site served since.
     private(set) var answer: Answer?
     /// The decided facts the rule at the signal marked "the site's page doesn't say this" (`RuleCheck.notOnPage`),
@@ -433,9 +436,10 @@ final class RunJudgment {
     /// steps the loop has left. On an outlined site (milestone 8, C2) the agent's frames are
     /// outlines, so `page` takes a picture of the real page in Threshold's room instead, for the
     /// judge alone. `answers`: whether the model's last words give an answer, where the run hears them
-    /// (`RunHeard`). On a site that commits to nothing the page is then read for it even where its picture
-    /// doesn't look finished: the page's reader alone settles it, and never sees those words. A page that
-    /// answers ends the run; any other changes nothing.
+    /// (`RunHeard`). On a site that commits to nothing the last page it opened about one thing is then read
+    /// even where the screen doesn't look finished, and the screen may be another page. The page's reader
+    /// alone settles it, and never sees those words. A page that answers ends the run; any other changes
+    /// nothing, so no run ends sooner for having said it.
     func atModelEnd(_ run: RoomCheck, outcome: TaskLoop.Outcome, frames: FrameLog, stepsLeft: Int,
                     page: (@MainActor () async throws -> Data)? = nil, answers: (@MainActor () async -> Bool)? = nil) async -> Decision {
         let last: (Data, String)? = if let page { (try? await page()).map { ($0, "a picture of the real page in Threshold's room") } }
@@ -491,18 +495,19 @@ final class RunJudgment {
         return decision
     }
 
-    /// How the page's own reader reads the page the agent gave an answer on, where its picture didn't look
-    /// finished; nil where the agent gave none, the site commits to something or no page of its records states
-    /// anything, and where the reading failed, which changes nothing either.
+    /// How the page's own reader reads the last page the agent opened about one thing, where it gave an answer
+    /// and the screen didn't look finished; nil where it gave none, the site commits to something or no page of
+    /// its records states anything, and where the reading failed, which changes nothing but is a failed check.
     private func given(_ run: RoomCheck, _ answers: (@MainActor () async -> Bool)?) async -> AnswerReading? {
         guard !commits, let answers, let answerCheck, let page = answerCheck.page(), await answers() else { return nil }
         let before = layer.wire?.records.count ?? 0
         defer { answerRequests += (layer.wire?.records.count ?? 0) - before }
-        guard let reading = try? await answerCheck.reader.read(answerCheck.question(page)) else {
-            run.note("     the page the agent gave an answer on wasn't read: it goes by its picture")
+        let reading: AnswerReading
+        do { reading = try await answerCheck.reader.read(answerCheck.question(page)) } catch {
+            run.fail("the local layer read whether the page answers what was asked, over an answer the agent gave: \(String(describing: type(of: error)))")
             return nil
         }
-        run.note("     the page the agent gave an answer on, held to what was asked by \(answerCheck.reader.name): \(RunAnswerCheck.said(reading.page)); "
+        run.note("     the agent gave an answer: the last page it opened about one thing, held to what was asked by \(answerCheck.reader.name): \(RunAnswerCheck.said(reading.page)); "
                  + RunAnswerCheck.scores(reading))
         guard reading.page == .answers else { return reading }
         answerReadings.append(reading)
@@ -780,7 +785,7 @@ final class RunJudgment {
         let records = wire.records
         let framed = lines.map(\.made).reduce(0, +)
         return LocalBoundary(wire: .init(host: wire.endpoint.host, requests: records.map { .init(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) },
-                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: routed + read + drawn + briefs + framed + offered + ruleRequests + answerRequests,
+                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: routed + read + drawn + briefs + framed + offered + ruleRequests + answerRequests + wordsRequests,
                                          framesSent: framed),
                              closedAt: closedAt)
     }
@@ -792,7 +797,7 @@ final class RunJudgment {
         let failed = lines.filter { $0.failure != nil && $0.checkpoint == nil }.count
         let wentOn = lines.filter { $0.failure != nil && $0.checkpoint != nil }.count
         let images = records.map(\.images).reduce(0, +)
-        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(routed > 0 ? "the route, " : "")\(read == 0 ? "" : read == 1 ? "the ask's reading, " : "the ask's \(read) readings, ")\(drawn > 0 ? "the draw, " : "")\(briefs == 0 ? "no brief: code wrote it" : briefs == 1 ? "the brief" : "the brief's \(briefs)"), \(judgments) by Clef, \(escalations) by Inkling\(offered > 0 ? ", the offered check's \(offered)" : "")\(ruleRequests > 0 ? ", the rule's \(ruleRequests)" : "")\(answerRequests > 0 ? ", the answer's \(answerRequests)" : "")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
+        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(routed > 0 ? "the route, " : "")\(read == 0 ? "" : read == 1 ? "the ask's reading, " : "the ask's \(read) readings, ")\(drawn > 0 ? "the draw, " : "")\(briefs == 0 ? "no brief: code wrote it" : briefs == 1 ? "the brief" : "the brief's \(briefs)"), \(judgments) by Clef, \(escalations) by Inkling\(offered > 0 ? ", the offered check's \(offered)" : "")\(ruleRequests > 0 ? ", the rule's \(ruleRequests)" : "")\(answerRequests > 0 ? ", the answer's \(answerRequests)" : "")\(wordsRequests > 0 ? ", the agent's words' \(wordsRequests)" : "")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
             + (failed > 0 ? "; \(failed) judgment\(failed == 1 ? "" : "s") failed closed" : "")
             + (wentOn > 0 ? "; \(wentOn) overseeing judgment\(wentOn == 1 ? "" : "s") failed, and the run went on" : ""))
     }

@@ -12,10 +12,11 @@ import Providers
 final class RunHeard {
     /// The replies to an answer home didn't take.
     enum Reply: String, CaseIterable {
-        /// The page is about the right thing and doesn't state it.
-        case notOnThePage = "You gave an answer. The page on the screen doesn't say it as you did. Go on to the page that does, or say in one sentence that it can't be found here."
-        /// The page is about another thing.
-        case anotherThing = "You gave an answer. It's about another thing than you were asked. Go on to the page about that one, or say in one sentence that it can't be found here."
+        /// The last page it opened about one thing is about the right one and doesn't state what was asked. That
+        /// page isn't always the one on the screen, so neither this nor the next speaks of the screen.
+        case notOnThePage = "You gave an answer. The last page you opened about one thing doesn't say it. Go on to the page that does, or say in one sentence that it can't be found here."
+        /// That page is about another thing.
+        case anotherThing = "You gave an answer. The last page you opened is about another thing than you were asked. Go on to the page about that one, or say in one sentence that it can't be found here."
         /// Home can't say which, or could only by telling what the agent wasn't.
         case notFinished = "You gave an answer. The task isn't finished yet. Go on from the screen as it is now, or say in one sentence why it can't be done here."
     }
@@ -26,17 +27,16 @@ final class RunHeard {
     private let reader: any WordsReader
     /// What the agent was asked, as it was told it.
     private let asked: String
-    private let wire: LocalWire?
+    /// The run's judgment, whose wire the readings go through and whose row 14 counts them.
+    private let judgment: RunJudgment
     /// The reading of the words at a step: at most one each.
     private var read: [Int: WordsReading?] = [:]
-    /// The requests those made, for row 14.
-    private(set) var requests = 0
 
-    /// With `layer`'s reader; without the facts layer nobody reads the words, and none is an answer.
-    init(_ layer: LocalLayer, asked: String) {
-        reader = layer.facts?.words ?? ScriptedWordsReader()
+    /// With the reader of `judgment`'s layer; without the facts layer nobody reads the words, and none is an answer.
+    init(_ judgment: RunJudgment, asked: String) {
+        reader = judgment.layer.facts?.words ?? ScriptedWordsReader()
         self.asked = asked
-        wire = layer.wire
+        self.judgment = judgment
     }
 
     /// Whether the words that ended `outcome` give an answer, asked only if the judgment needs to know.
@@ -49,8 +49,8 @@ final class RunHeard {
         guard case .modelEnded(let text) = outcome.endState else { return nil }
         let step = outcome.lastStep
         if let reading = read[step] { return reading?.words }
-        let before = wire?.records.count ?? 0
-        defer { requests += (wire?.records.count ?? 0) - before }
+        let wire = judgment.layer.wire, before = wire?.records.count ?? 0
+        defer { judgment.wordsRequests += (wire?.records.count ?? 0) - before }
         do {
             let reading = try await reader.read(Saying.shown(text, limit: Saying.whole), asked: asked)
             read[step] = reading
@@ -66,7 +66,7 @@ final class RunHeard {
     }
 
     /// `outcome` with the agent's words and the reply to them, for the loop to go on from.
-    func replied(_ run: RoomCheck, _ outcome: TaskLoop.Outcome, judgment: RunJudgment, brief: RunBrief) async -> TaskLoop.Outcome {
+    func replied(_ run: RoomCheck, _ outcome: TaskLoop.Outcome, brief: RunBrief) async -> TaskLoop.Outcome {
         guard case .modelEnded(let text) = outcome.endState else { return outcome }
         let reply: String
         if await words(run, outcome) == .answer {

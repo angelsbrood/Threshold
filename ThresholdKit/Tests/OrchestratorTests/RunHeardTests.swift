@@ -43,7 +43,8 @@ extension RunJudgmentTests {
                     let outcome = same ? frames[0] : frames[step], run = report(out), log = try self.frames(out)
                     let now = await heard.atModelEnd(run, outcome: outcome, frames: log, stepsLeft: 5, answers: { true })
                     #expect(now == (await before.atModelEnd(run, outcome: outcome, frames: log, stepsLeft: 5)), "case \(place), \(same), \(step)")
-                    #expect(!run.report.contains { $0.hasPrefix("FAIL") })
+                    // A reading that failed is a failed check of the run's, though it changes no decision.
+                    #expect(run.report.contains { $0.hasPrefix("FAIL") } == (check?.reader is FailingReader && check?.page() != nil), "case \(place), \(same), \(step): \(run.report)")
                 }
                 #expect(heard.answer == nil && heard.answerReadings.isEmpty && heard.wentBackCount == before.wentBackCount)
             }
@@ -75,6 +76,33 @@ extension RunJudgmentTests {
             read.withLock { $0 += 1 }
             return AnswerReading(answers: 0.1, another: 0.1, silent: 0.8)
         }
+    }
+
+    @Test("Row 14 counts the reading of the agent's words, once a step, beside the page's; the report names it, and left out of the count the row fails naming the gap")
+    func rowFourteenCountsTheWords() async throws {
+        let out = try folder(), models = OMLXModels()
+        let transport: LocalWire.Transport = { request in
+            let words = String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains(WordsSpec.question)
+            return (Data((words ? #"{"model":"clef-oQ4e","answers":{"words":{"type":"choice","choice":"answer","confidence":0.9,"probabilities":{"answer":0.9,"question":0.02,"cannot":0.05,"finished":0.03}}}}"#
+                            : #"{"model":"clef-oQ4e","answers":{"page":{"type":"choice","choice":"silent","confidence":0.9,"probabilities":{"answers":0.05,"another":0.05,"silent":0.9}}}}"#).utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!)
+        }
+        let wire = try LocalWire(endpoint: models.endpoint, log: out.appending(path: "local.jsonl"), transport: transport)
+        let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [:]), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), words: OMLXWordsReader(models: models, key: "k", wire: wire))
+        let judging = try RunJudgment(LocalLayer(mode: .omlx, briefs: ScriptedBriefWriter(), judge: Fixed(Self.judgment(.notYet)), wire: wire, facts: facts),
+                                      brief: Self.fixture, log: out.appending(path: "judgment.jsonl"), commits: false)
+        judging.answerCheck = Self.answerCheck(OMLXAnswerReader(models: models, key: "k", wire: wire))
+        let heard = RunHeard(judging, asked: "the brief"), run = report(out), ended = Self.outcome(.modelEnded("It's the 1st."), last: Self.png())
+        #expect(await judging.atModelEnd(run, outcome: ended, frames: try frames(out), stepsLeft: 5, answers: heard.answers(run, ended)) == .goBack)
+        // Asked for again to pick the reply: the reading stands.
+        #expect(await heard.words(run, ended) == .answer)
+        #expect(judging.wordsRequests == 1 && judging.answerRequests == 1 && wire.records.count == 2)
+        judging.close()
+        judging.noteWire(run, briefs: 0)
+        #expect(run.report.joined().contains(", the answer's 1, the agent's words' 1)"), "\(run.report)")
+        // The stand-in judge's line says a request it never sent: the gap is that alone.
+        let made = try #require(judging.boundary(briefs: 0).wire?.made), judged = judging.lines.map(\.made).reduce(0, +)
+        #expect(made == 2 + judged)
     }
 
     @Test("On a site that commits to something the agent's words settle nothing: the page isn't read")

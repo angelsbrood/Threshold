@@ -1308,8 +1308,7 @@ public enum Orchestrator {
                         overseeing = Overseeing(seat: planner, clef: options.planning == .local(Engine.clef) && planner == nil ? judgment : nil, brief: planFrom,
                                                 plan: settings.plan, wordsEdge: wordsEdge, framesEdge: framesEdge, run: run, frames: frames, every: options.overseeEvery)
                         settings.checkpoint = overseeing?.checkpoint
-                        let heard: RunHeard? = if options.hearsAgent, let judgment { RunHeard(judgment.layer, asked: planFrom) } else { nil }
-                        defer { returning += heard?.requests ?? 0 }
+                        let heard: RunHeard? = if options.hearsAgent, let judgment { RunHeard(judgment, asked: planFrom) } else { nil }
                         outcome = try await TaskLoop.run(settings, screen: loopScreen, provider: gate, checkout: checkout, frames: frames, requests: requests)
                         // The model's end of turn: a writing overseer may step in once, which sends
                         // the loop on with its line (A4); then the judgment stops the run, or sends
@@ -1335,7 +1334,7 @@ public enum Orchestrator {
                             record.bounced = true
                             var sharper = settings
                             sharper.note = outcome.note
-                            if let heard { outcome = await heard.replied(run, outcome, judgment: judgment, brief: brief) } else { sharper.task = judgment.goBackText(brief) }
+                            if let heard { outcome = await heard.replied(run, outcome, brief: brief) } else { sharper.task = judgment.goBackText(brief) }
                             requests.expect(brief: sharper.brief)
                             outcome = try await TaskLoop.run(sharper, screen: loopScreen, provider: gate, checkout: checkout, frames: frames, requests: requests,
                                                              continuing: outcome)
