@@ -65,6 +65,22 @@ final class RunHeard {
         }
     }
 
+    /// The screens on which the agent was told to leave a box as it is: once each.
+    private var toldToLeave: Set<String> = []
+
+    /// `outcome` with the agent's question about a box replied to, before anyone at home looked at anything (milestone 9,
+    /// stepping in): leave it and press on. Nil where its words are no question, the page asks nothing in a form of its
+    /// own, or it was told so on this screen already.
+    func leavingIt(_ run: RoomCheck, _ outcome: TaskLoop.Outcome, on held: HeldForms) async -> TaskLoop.Outcome? {
+        guard case .modelEnded(let text) = outcome.endState, let screen = outcome.history.last?.screenshot.sha256, !toldToLeave.contains(screen),
+              await words(run, outcome) == .question, await held.asksSomething() else { return nil }
+        toldToLeave.insert(screen)
+        var outcome = outcome
+        outcome.said.append(Saying(step: outcome.lastStep, words: text, reply: RunHold.fromTheStart))
+        run.note("     → a question about a box: told to leave it as it is and press on")
+        return outcome
+    }
+
     /// `outcome` with the agent's words and the reply to them, for the loop to go on from.
     func replied(_ run: RoomCheck, _ outcome: TaskLoop.Outcome, brief: RunBrief) async -> TaskLoop.Outcome {
         guard case .modelEnded(let text) = outcome.endState else { return outcome }

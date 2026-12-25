@@ -253,7 +253,7 @@ public enum TaskLoop {
                     try await screen.act(action)
                     timing.action = acting.duration(to: .now)
                     try await Task.sleep(for: settings.settle)
-                    result = actionDone
+                    result = screen.told.map { "\(actionDone). \($0)" } ?? actionDone
                 }
             } catch let refusal as ToolCallError {
                 result = "refused: \(refusal)"

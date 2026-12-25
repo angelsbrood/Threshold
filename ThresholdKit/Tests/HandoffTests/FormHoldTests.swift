@@ -1,0 +1,232 @@
+import CleanRoom
+import Fields
+import Foundation
+@testable import Handoff
+import Testing
+import WebKit
+
+/// The hold's own script (milestone 9, stepping in), run on real pages in WebKit, in a world of its own as in Chromium:
+/// what it holds before the page or its site hears of it, what it reads, enters and puts back, and what it lets go.
+@Suite("A held form's page script", .serialized)
+@MainActor
+struct FormHoldTests {
+    /// A page of `body`, with the hold in it from before its own scripts, and the forms it sent.
+    final class Page: NSObject, WKNavigationDelegate {
+        let view: WKWebView
+        private(set) var sent: [URLRequest] = []
+        private var waiting: CheckedContinuation<Void, any Error>?
+        private let world = WKContentWorld.world(name: FormHoldScript.world)
+
+        init(_ body: String) async throws {
+            let settings = WKWebViewConfiguration()
+            settings.userContentController.addUserScript(WKUserScript(source: FormHoldScript.install, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
+            view = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 900), configuration: settings)
+            super.init()
+            view.navigationDelegate = self
+            try await withCheckedThrowingContinuation { (waiting: CheckedContinuation<Void, any Error>) in
+                self.waiting = waiting
+                view.loadHTMLString("<!doctype html><meta charset=\"utf-8\"><body>\(body)</body>", baseURL: URL(string: "http://loom.threshold.test/ask"))
+            }
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+            guard action.navigationType == .formSubmitted || action.navigationType == .formResubmitted else { return .allow }
+            sent.append(action.request)
+            return .cancel
+        }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { waiting?.resume(); waiting = nil }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { waiting?.resume(throwing: error); waiting = nil }
+
+        /// Runs `script` as the page's own, as a press on it would.
+        @discardableResult
+        func page(_ script: String) async throws -> Any? { try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) }
+
+        /// `expression`'s value in the hold's world.
+        func hold(_ expression: String) async throws -> JSONValue {
+            let text = try #require(try await view.callAsyncJavaScript("return JSON.stringify((\(expression)) ?? null)", arguments: [:], in: nil, contentWorld: world) as? String)
+            return try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+        }
+        func held() async throws -> HeldForm? {
+            let read = try await hold("hold.read()")
+            return read == .null ? nil : try FormHoldScript.form(read)
+        }
+        func enter(_ value: BoxValue, in box: HeldBox) async throws -> Bool? { try await hold(try FormHoldScript.enter(value, in: box)).bool }
+        /// Lets the form go, and gives the browser the time to ask for it: whether it went, and whether by the browser.
+        func letGo() async throws -> Bool? {
+            let gone = try await hold("hold.letGo()")
+            try await Task.sleep(for: .milliseconds(150))
+            byTheBrowser = gone["browser"]?.bool
+            return gone["went"]?.bool
+        }
+        private(set) var byTheBrowser: Bool?
+    }
+
+    static let request = """
+        <h1 hidden>Not this</h1><h1>Ask for a <b>loom</b></h1>
+        <form id="ask" method="post" action="/ask">
+        <label for="people">How many people</label><input id="people" name="people" type="number" min="1" required aria-describedby="most"><span id="most">8 at most</span>
+        <fieldset><legend>Which room</legend><label><input type="radio" name="room" value="s"><span>South room</span></label><label><input type="radio" name="room" value="n"><span>North room</span></label></fieldset>
+        <label for="loom">Loom</label><select id="loom" name="loom"><option value="">Choose</option><option value="t">Table</option><option value="f">Floor</option></select>
+        <label for="day">First day</label><input id="day" name="day" type="date"><label for="at">From</label><input id="at" name="at" type="time" value="10:00">
+        <label><input id="yarn" name="yarn" type="checkbox"> Bring your own yarn</label>
+        <label for="more">Anything else</label><textarea id="more" name="more"></textarea>
+        <label for="mail">Email</label><input id="mail" name="mail" type="email"><label for="who">Name</label><input id="who" name="who" autocomplete="name">
+        <input type="hidden" name="token" value="x"><button id="go">Ask for it</button></form>
+        """
+
+    @Test("A press on a form's button is held before the page's own script or its site hears of it, and goes as it was once let go", .timeLimit(.minutes(1)))
+    func held() async throws {
+        let page = try await Page("<form id=\"f\" method=\"post\" action=\"/a\"><input name=\"q\" value=\"1\"><button id=\"go\" name=\"by\" value=\"b\">Go on</button></form>")
+        try await page.page("window.heard = []; for (const name of ['click', 'submit']) document.addEventListener(name, () => heard.push(name), true); go.click()")
+        #expect(try await page.page("return heard.length") as? Int == 0 && page.sent.isEmpty)
+        #expect(try await page.held()?.boxes.count == 1)
+        #expect(try await page.letGo() == true)
+        #expect(page.sent.count == 1 && page.sent.first?.url?.path == "/a" && page.byTheBrowser == true, "\(page.sent)")
+        #expect(try await page.page("return heard.join()") as? String == "click,submit", "the page hears of it as of any press")
+        #expect(try await page.held() == nil)
+    }
+
+    @Test("Each way a page sends a form by a press is held: a button inside other elements or in another place, a picture, a button of the form's by its id, and the page's own request to submit", .timeLimit(.minutes(1)), arguments: [
+        ("<form action=\"/a\"><button><b id=\"p\">Go</b></button></form>", "p.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, composed: true}))"),
+        ("<form id=\"f\" action=\"/a\"></form><button form=\"f\" id=\"p\">Go</button>", "p.click()"),
+        ("<form action=\"/a\"><input type=\"image\" id=\"p\" alt=\"Go\"></form>", "p.click()"),
+        ("<form action=\"/a\"><input type=\"submit\" id=\"p\"></form>", "p.click()"),
+        ("<form id=\"f\" action=\"/a\"><a href=\"#\" id=\"p\" onclick=\"f.requestSubmit(); return false\">Go</a></form>", "p.click()"),
+        ("<form id=\"f\" action=\"/a\"><button id=\"p\" onclick=\"event.stopPropagation()\">Go</button></form>", "p.click()"),
+    ])
+    func ways(_ body: String, _ press: String) async throws {
+        let page = try await Page(body)
+        try await page.page(press)
+        #expect(page.sent.isEmpty)
+        #expect(try await page.held() != nil)
+        #expect(try await page.letGo() == true)
+        #expect(page.sent.count == 1)
+    }
+
+    @Test("A press that sends no form isn't held: a link, a plain button, a tick box, a closed button and a round button", .timeLimit(.minutes(1)))
+    func notHeld() async throws {
+        let page = try await Page("""
+            <a id="a" href="#x">There</a><form><button type="button" id="b">More</button><button type="reset" id="c">Clear</button><input type="checkbox" id="d"><input type="radio" id="e"><button id="g" disabled>Go</button></form>
+            """)
+        for id in ["a", "b", "c", "d", "e", "g"] {
+            try await page.page("\(id).click()")
+            #expect(try await page.held() == nil, "\(id)")
+        }
+        #expect(page.sent.isEmpty)
+    }
+
+    @Test("A held form is read whole: each box's question with its note, its kind, the site's answers, whether it's needed, what it holds and whether anyone touched it; a detail's own words never", .timeLimit(.minutes(1)))
+    func reads() async throws {
+        let page = try await Page(Self.request)
+        try await page.page("people.value = 4; mail.value = 'someone@example.com'; document.querySelectorAll('[name=room]')[1].click(); go.click()")
+        let form = try #require(try await page.held())
+        #expect(form.page == "Ask for a loom" && form.shown.contains("8 at most") && !form.shown.contains("Not this") && !form.shown.contains("example.com"))
+        #expect(form.origin == "http://loom.threshold.test" && form.sentTo == form.origin && !form.isSearch && !form.asksForAPassword)
+        #expect(form.boxes.map(\.asks) == [
+            FormBox("How many people (8 at most)", .number, isRequired: true), FormBox("Which room", .list, answers: ["South room", "North room"]), FormBox("Loom", .list, answers: ["Table", "Floor"]),
+            FormBox("First day", .day), FormBox("From", .time), FormBox("Bring your own yarn", .tick), FormBox("Anything else", .words), FormBox("Email", .words), FormBox("Name", .words)])
+        #expect(form.boxes.map(\.holds) == [.text("4"), .answer(1), nil, nil, .text("10:00"), nil, nil, .text(""), nil], "\(form.boxes.map(\.holds))")
+        #expect(form.boxes.map(\.isSites) == [false, false, true, true, true, true, true, false, true])
+        #expect(form.boxes.map(\.isDetail) == [false, false, false, false, false, false, false, true, true] && form.boxes.allSatisfy(\.isShown))
+    }
+
+    @Test("A box of words that asks for a number's keys is one for a number, and one that asks for any other's isn't", .timeLimit(.minutes(1)))
+    func keys() async throws {
+        let page = try await Page("""
+            <form><label>Rent<input inputmode="decimal"></label><label>Card<input type="text" inputmode="numeric" value="0412"></label><label>Loom<input inputmode="text"></label>
+            <label>Room<input></label><textarea aria-label="More" inputmode="numeric"></textarea><button id="go">Go</button></form>
+            """)
+        try await page.page("go.click()")
+        let boxes = try #require(try await page.held()).boxes
+        #expect(boxes.map(\.asks?.kind) == [.number, .number, .words, .words, .words] && boxes.map(\.holds) == [nil, .text("0412"), nil, nil, nil])
+        #expect(try await page.enter(.text("38"), in: boxes[0]) == true)
+    }
+
+    @Test("What's entered is what the form sends, the page's own script hears of it, and what's put back is as the site sent it", .timeLimit(.minutes(1)))
+    func enters() async throws {
+        let page = try await Page(Self.request)
+        try await page.page("""
+            window.heard = 0; ask.addEventListener('change', () => heard++);
+            more.value = 'made up'; at.value = '14:00'; yarn.click(); document.querySelectorAll('[name=room]')[0].click(); loom.value = 'f'; heard = 0; go.click()
+            """)
+        let boxes = try #require(try await page.held()).boxes
+        for (place, value) in [(0, .text("6")), (1, .answer(1)), (2, .answer(0)), (3, .text("2027-01-04"))] as [(Int, BoxValue)] { #expect(try await page.enter(value, in: boxes[place]) == true, "\(place)") }
+        for place in [4, 5, 6] { _ = try await page.hold("(hold.putBack(\(place)), true)") }
+        #expect(try await page.page("return heard") as? Int == 7)
+        let again = try #require(try await page.held()).boxes
+        #expect(again.prefix(7).map(\.holds) == [.text("6"), .answer(1), .answer(0), .text("2027-01-04"), .text("10:00"), nil, nil], "\(again.map(\.holds))")
+        #expect(again[4...6].allSatisfy { $0.isSites })
+        #expect(try await page.letGo() == true)
+        let body = String(decoding: page.sent.first?.httpBody ?? Data(), as: UTF8.self)
+        #expect(body.contains("people=6&room=n&loom=t&day=2027-01-04&at=10%3A00&more=&"), "\(body)")
+        // A list and a group go back to nothing chosen, where that's how they came.
+        try await page.page("loom.value = 'f'; go.click()")
+        for place in [1, 2] { _ = try await page.hold("(hold.read(), hold.putBack(\(place)), true)") }
+        #expect(try await page.held()?.boxes[1...2].map(\.holds) == [nil, nil])
+    }
+
+    @Test("A value the box doesn't take isn't held to be entered, and a form its own page finds wanting stays there", .timeLimit(.minutes(1)))
+    func refuses() async throws {
+        let page = try await Page(Self.request)
+        try await page.page("go.click()")
+        let boxes = try #require(try await page.held()).boxes
+        #expect(try await page.enter(.text("0"), in: boxes[0]) == false)
+        #expect(try await page.enter(.text("tomorrow"), in: boxes[3]) == false)
+        _ = try await page.hold("(hold.putBack(0), true)")
+        #expect(try await page.letGo() == false)
+        #expect(page.sent.isEmpty)
+        #expect(try await page.held() == nil, "it's the agent's again")
+        try await page.page("people.value = 2; go.click()")
+        #expect(try await page.held() != nil)
+        #expect(try await page.letGo() == true)
+    }
+
+    @Test("A page whose own script takes the form from the browser gets it once let go, and it isn't counted as the browser's", .timeLimit(.minutes(1)))
+    func kept() async throws {
+        let page = try await Page("<form id=\"f\" action=\"/a\"><button id=\"go\">Go</button></form><script>f.addEventListener('submit', e => { e.preventDefault(); document.title = 'kept'; })</script>")
+        try await page.page("go.click()")
+        #expect(try await page.page("return document.title") as? String != "kept")
+        #expect(try await page.letGo() == true)
+        #expect(try await page.page("return document.title") as? String == "kept")
+        #expect(page.sent.isEmpty && page.byTheBrowser == false)
+    }
+
+    @Test("A box the page doesn't show is told apart: none, behind nothing, off the page, or too small to see; one the site draws itself is shown where its words are", .timeLimit(.minutes(1)))
+    func hidden() async throws {
+        let page = try await Page("""
+            <form><input aria-label="a" style="display:none"><input aria-label="b" style="visibility:hidden"><input aria-label="c" style="opacity:0"><input aria-label="d" style="position:absolute;left:-9999px">
+            <input aria-label="e" style="width:1px;height:1px;padding:0;border:0"><div style="opacity:0"><input aria-label="f"></div><input aria-label="g">
+            <label><input type="checkbox" style="position:absolute;opacity:0"> h</label><label for="i" style="display:none">i</label><input id="i" type="checkbox" style="opacity:0"><button id="go">Go</button></form>
+            """)
+        try await page.page("go.click()")
+        let boxes = try #require(try await page.held()).boxes
+        #expect(boxes.filter(\.isShown).compactMap(\.asks?.question) == ["g", "h"], "\(boxes.map { ($0.asks?.question ?? "", $0.isShown) })")
+        #expect(boxes.count == 9)
+    }
+
+    @Test("A search, a password's form and one sent to another site are told by their structure; whether the page asks anything is too", .timeLimit(.minutes(1)))
+    func kinds() async throws {
+        for (body, isSearch, password, to, asks) in [
+            ("<form role=\"search\" action=\"/s\"><input aria-label=\"q\"><button id=\"go\">Go</button></form>", true, false, "http://loom.threshold.test", false),
+            ("<form action=\"/s\"><input type=\"search\" aria-label=\"q\"><button id=\"go\">Go</button></form>", true, false, "http://loom.threshold.test", false),
+            ("<form action=\"/in\"><input type=\"password\" aria-label=\"p\" style=\"display:none\"><button id=\"go\">Go</button></form>", false, true, "http://loom.threshold.test", false),
+            ("<form action=\"http://other.threshold.test/x\"><input aria-label=\"q\"><button id=\"go\">Go</button></form>", false, false, "http://other.threshold.test", true),
+            ("<form action=\"/x\"><input aria-label=\"q\"><button id=\"go\" formaction=\"http://other.threshold.test/x\">Go</button></form>", false, false, "http://other.threshold.test", true),
+            ("<form action=\"/x\"><input name=\"action\" aria-label=\"q\"><button id=\"go\">Go</button></form>", false, false, "http://loom.threshold.test", true),
+        ] {
+            let page = try await Page(body)
+            #expect(try await page.hold("hold.asks()").bool == asks, "\(body)")
+            try await page.page("go.click()")
+            let form = try #require(try await page.held())
+            #expect(form.isSearch == isSearch && form.asksForAPassword == password && form.sentTo == to, "\(body)")
+        }
+    }
+
+    @Test("The page's own scripts see nothing of the hold", .timeLimit(.minutes(1)))
+    func apart() async throws {
+        let page = try await Page("<form><button id=\"go\">Go</button></form>")
+        try await page.page("go.click(); window.hold = {read: () => ({origin: 'x', boxes: []})}")
+        #expect(try await page.held()?.origin == "http://loom.threshold.test")
+        #expect(try await page.page("delete window.hold; return typeof hold") as? String == "undefined")
+    }
+}

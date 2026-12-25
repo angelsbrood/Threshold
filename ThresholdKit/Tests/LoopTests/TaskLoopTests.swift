@@ -16,6 +16,9 @@ private final class FakeScreen: Screen {
     var afterAct: (Int) -> Void = { _ in }
     /// Makes every action fail as a broken room would.
     var broken = false
+    /// What it tells the agent of its last action.
+    private(set) var told: String?
+    var tells: [Int: String] = [:]
 
     func screenshot() async throws -> Door.Image {
         Door.Image(width: width, height: height, png: Data("screen \(version)".utf8))
@@ -26,6 +29,7 @@ private final class FakeScreen: Screen {
         try action.validate(width: width, height: height)
         actions.append(action)
         version += 1
+        told = tells[actions.count]
         afterAct(actions.count)
         return Door.ActResult(milliseconds: 1)
     }
@@ -112,7 +116,7 @@ struct TaskLoopTests {
     let settings = TaskLoop.Settings(task: "Find a plain white t-shirt in size M, add it to the cart, and go to checkout.", settle: .zero)
 
     private func run(
-        _ screen: FakeScreen,
+        _ screen: some Screen,
         _ provider: some StepProvider,
         _ checkout: CheckoutWatch = CheckoutWatch(),
         settings: TaskLoop.Settings? = nil,
@@ -337,6 +341,18 @@ struct TaskLoopTests {
         #expect(outcome.endState == .modelEnded("The cart is at checkout."))
         #expect(outcome.requests == 1)
         #expect(screen.actions.isEmpty)
+    }
+
+    @Test("What a screen says of an action stands after its result in the history, for that action alone, and through the screen that keeps an agent to its page")
+    func told() async throws {
+        for isKept in [false, true] {
+            let logs = try Logs(), screen = FakeScreen()
+            defer { logs.remove() }
+            screen.tells = [2: "Someone looked."]
+            let provider = FakeProvider([click(10, 200), click(10, 200), click(10, 200), .endTurn("I'm done.")])
+            let outcome = if isKept { try await run(PageOnly(screen), provider, logs: logs) } else { try await run(screen, provider, logs: logs) }
+            #expect(outcome.history.map(\.outcome) == ["done", "done. Someone looked.", "done"], "kept to the page: \(isKept)")
+        }
     }
 
     @Test("Going on from a model's end of turn keeps the history, the step numbers and the steps left, and doesn't reopen the start page")

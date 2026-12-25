@@ -232,7 +232,7 @@ struct SecondPass {
 
     /// Goes back once, told `brief`. The outcome's steps and requests go on from `first`'s. Nil, with its
     /// agent sealed and never asked, where the last page wasn't seen to go.
-    func go(_ settings: TaskLoop.Settings, told brief: String, after first: TaskLoop.Outcome, screen: some Screen) async throws -> (outcome: TaskLoop.Outcome, watch: CheckoutWatch)? {
+    func go(_ settings: TaskLoop.Settings, told brief: String, after first: TaskLoop.Outcome, screen: some Screen, held: HeldForms? = nil) async throws -> (outcome: TaskLoop.Outcome, watch: CheckoutWatch)? {
         // The next signal seals from here on, so any last page the way comes to is the end of it.
         guard let watch = checkout.next(), let start = settings.startURL else { return nil }
         watch.whenFired { [gate] in gate.seal() }
@@ -241,6 +241,7 @@ struct SecondPass {
             return nil
         }
         endpoint.goBack()
+        let acting: any Screen = if let held { try await held.screen(told: brief) } else { PageOnly(screen) }
         try await TaskLoop.open(start, screen: screen, settle: settings.settle)
         var again = settings
         // The first's plan, notes and overseer aren't the second's.
@@ -248,7 +249,7 @@ struct SecondPass {
         again.maxSteps = first.lastStep + RunReturn.steps
         again.until = .now + RunReturn.time
         agent.requests.expect(brief: again.brief)
-        let outcome = try await TaskLoop.run(again, screen: PageOnly(screen), provider: gate, checkout: watch, frames: frames, requests: agent.requests, continuing: first)
+        let outcome = try await TaskLoop.run(again, screen: acting, provider: gate, checkout: watch, frames: frames, requests: agent.requests, continuing: first)
         report(outcome, after: first)
         return (outcome, watch)
     }

@@ -71,6 +71,7 @@ public final class PageOnly: Screen {
     public var width: Int { screen.width }
     public var height: Int { screen.height }
     public func screenshot() async throws -> Door.Image { try await screen.screenshot() }
+    public var told: String? { screen.told }
 
     @discardableResult
     public func act(_ action: Door.Action) async throws -> Door.ActResult {
@@ -87,7 +88,8 @@ public final class PageOnly: Screen {
 
     static func staysOnThePage(_ action: Door.Action) -> Bool {
         switch action {
-        case .click(_, let y, _, _): return y > bars
+        // The other buttons bring up the browser's own menu, or open a link in a tab of its own.
+        case .click(_, let y, let button, _): return y > bars && button == .left
         case .drag(_, let from, _, let to): return from > bars && to > bars
         case .key(let combination):
             let keys = combination.lowercased(), parts = keys.split(separator: "+")

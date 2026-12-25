@@ -84,10 +84,10 @@ struct RunScreen: Equatable {
 
     /// The run's: the details its brief left out, its draw's names and a buyer's other options,
     /// against Threshold's own words for a run that starts at `startURL`, in `register`'s words, and
-    /// where it `hears` its agent (`RunHeard`) those that adds.
+    /// where it `hears` its agent (`RunHeard`) those that adds, and where it `holds` its forms (`RunHold`) those.
     @MainActor
-    init(brief: RunBrief?, draw: RunDraw? = nil, part: TaskPart? = nil, startURL: String?, register: Register = .general, catalog: [String] = [], hears: Bool = false) {
-        let own = Self.own(startURL: startURL, part: part?.words, bookLines: brief?.asideLines ?? [], register: register) + (hears ? "\n" + RunHeard.own : ""), isAlone = brief?.checks.contains(.askAlone) == true
+    init(brief: RunBrief?, draw: RunDraw? = nil, part: TaskPart? = nil, startURL: String?, register: Register = .general, catalog: [String] = [], hears: Bool = false, holds: Bool = false) {
+        let own = Self.own(startURL: startURL, part: part?.words, bookLines: brief?.asideLines ?? [], register: register) + (hears ? "\n" + RunHeard.own : "") + (holds ? "\n" + RunHold.own : ""), isAlone = brief?.checks.contains(.askAlone) == true
         self.init(leftOut: brief.map { brief in (brief.screen + brief.wordsAtHome).filter { !brief.isSiteWord($0) } } ?? [], drawn: brief?.leftAtHome(draw?.names ?? []) ?? draw?.names ?? [], others: part?.others ?? [],
                   own: own, catalog: catalog)
         unwatched = brief?.unwatched.count ?? 0

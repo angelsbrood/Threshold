@@ -1,0 +1,121 @@
+import CleanRoom
+import Fields
+import Foundation
+import Handoff
+
+/// The fake browser's forms, held as the page's own script holds them in Chromium (`FormHoldScript`).
+@MainActor
+final class FakeFormHold: FormHold {
+    private let browser: FakeBrowser
+    private var held: (form: Node, button: Node?)?
+    private var boxes: [[Node]] = []
+    private(set) var unheld = 0
+    private(set) var isClosed = false
+    private(set) var letThrough = 0
+
+    init(_ browser: FakeBrowser) {
+        self.browser = browser
+        browser.holder = { [weak self] in self?.held = ($0, $1) }
+    }
+
+    func ready() async throws { guard !isClosed else { throw FakeRoomError("the hold is closed") } }
+    func held(within patience: Duration) async throws -> HeldForm? { try await again() }
+
+    func again() async throws -> HeldForm? {
+        guard let (form, _) = held, let origin = browser.origin else { return nil }
+        boxes = read(form)
+        let all = browser.controls(of: form)
+        return HeldForm(page: words(browser.document.descendants.first { $0.name == "h1" }), origin: origin, isSearch: form.attributes["role"] == "search", asksForAPassword: all.contains { FakeBrowser.type(of: $0) == "password" },
+                        boxes: boxes.enumerated().map { box($1, at: $0) })
+    }
+
+    func enter(_ value: BoxValue, in box: HeldBox) async throws -> Bool {
+        let nodes = boxes[box.place]
+        switch value {
+        case .answer(let place) where nodes[0].name == "select": nodes[0].value = FakeBrowser.value(ofOption: listed(nodes[0])[place])
+        case .answer(let place): for (at, node) in nodes.enumerated() { node.checked = at == place }
+        case .tick: nodes[0].checked = true
+        case .text(let text): nodes[0].value = text
+        }
+        return FakeBrowser.isValid(nodes[0])
+    }
+
+    func putBack(_ box: HeldBox) async throws {
+        for node in boxes[box.place] {
+            node.checked = node.attributes["checked"] != nil
+            if node.name == "select" { node.value = first(node) } else if !["radio", "checkbox"].contains(FakeBrowser.type(of: node)) { node.value = sites(node) }
+        }
+    }
+
+    func letGo() async throws -> Bool {
+        guard let (form, button) = held else { return false }
+        held = nil
+        // As Chromium does: a form that isn't valid stays, and the page says why.
+        guard browser.controls(of: form).allSatisfy(isValid) else { return false }
+        letThrough += 1
+        try await browser.submit(form, by: button)
+        return true
+    }
+
+    func tabStays(back: Bool) async throws -> Bool { true }
+    func asksSomething() async throws -> Bool {
+        browser.document.descendants.contains { form in form.name == "form" && read(form).contains { let its = box($0, at: 0); return its.asks != nil && its.isShown && !its.isDetail } }
+    }
+
+    func close() {
+        isClosed = true
+        browser.holder = nil
+    }
+
+    private func read(_ form: Node) -> [[Node]] {
+        var found: [[Node]] = [], groups: [String: Int] = [:]
+        for node in browser.controls(of: form) where node.name != "button" && !["hidden", "submit", "button", "reset", "image"].contains(FakeBrowser.type(of: node)) {
+            guard FakeBrowser.type(of: node) == "radio", let name = node.attributes["name"] else { found.append([node]); continue }
+            if let at = groups[name] { found[at].append(node) } else { groups[name] = found.count; found.append([node]) }
+        }
+        return found
+    }
+
+    private func box(_ nodes: [Node], at place: Int) -> HeldBox {
+        let node = nodes[0], type = FakeBrowser.type(of: node), required = nodes.contains { $0.attributes["required"] != nil }
+        let isDetail = ["email", "tel", "password"].contains(type) || !["", "on", "off"].contains((node.attributes["autocomplete"] ?? "").lowercased())
+        let kind: FormBox.Kind? = switch type {
+        case "radio", "select": .list
+        case "checkbox": .tick
+        case "number": .number
+        case "date": .day
+        case "time": .time
+        case "text", "textarea": .words
+        default: nil
+        }
+        let question = type == "radio" ? words(node.ancestor("fieldset")?.children.first { $0.name == "legend" }) : label(node)
+        let answers = type == "radio" ? nodes.map(label) : type == "select" ? listed(node).map(words) : []
+        let holds: BoxValue? = switch type {
+        case "radio": nodes.firstIndex(where: \.checked).map(BoxValue.answer)
+        case "select": listed(node).firstIndex { FakeBrowser.value(ofOption: $0) == node.value }.map(BoxValue.answer)
+        case "checkbox": node.checked ? .tick : nil
+        default: (node.value ?? "").isEmpty ? nil : .text(isDetail ? "" : node.value!)
+        }
+        let isSites = switch type {
+        case "radio", "checkbox": nodes.allSatisfy { $0.checked == ($0.attributes["checked"] != nil) }
+        case "select": node.value == first(node)
+        default: node.value == sites(node)
+        }
+        return HeldBox(place: place, asks: kind.map { FormBox(question, $0, answers: answers, isRequired: required) }, holds: holds, isSites: isSites,
+                       isShown: nodes.allSatisfy(FakeBrowser.isShown), isDetail: isDetail)
+    }
+
+    private func words(_ node: Node?) -> String { (node?.textContent ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+    private func label(_ node: Node) -> String {
+        words(node.ancestor("label") ?? browser.document.descendants.first { $0.name == "label" && $0.attributes["for"] != nil && $0.attributes["for"] == node.attributes["id"] })
+    }
+    private func options(_ node: Node) -> [Node] { node.descendants.filter { $0.name == "option" } }
+    private func listed(_ node: Node) -> [Node] { options(node).filter { !FakeBrowser.value(ofOption: $0).isEmpty } }
+    private func first(_ node: Node) -> String { (options(node).first { $0.attributes["selected"] != nil } ?? options(node).first).map(FakeBrowser.value(ofOption:)) ?? "" }
+    private func sites(_ node: Node) -> String { node.name == "textarea" ? node.textContent : node.attributes["value"] ?? "" }
+    private func isValid(_ node: Node) -> Bool {
+        guard FakeBrowser.type(of: node) == "radio" else { return FakeBrowser.isValid(node) }
+        let group = browser.document.descendants.filter { FakeBrowser.type(of: $0) == "radio" && $0.attributes["name"] == node.attributes["name"] }
+        return !group.contains { $0.attributes["required"] != nil } || group.contains(where: \.checked)
+    }
+}

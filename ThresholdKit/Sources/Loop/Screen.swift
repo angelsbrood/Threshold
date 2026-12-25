@@ -12,6 +12,12 @@ public protocol Screen: AnyObject {
     /// on this screen, and anything else when the screen itself has failed.
     @discardableResult
     func act(_ action: Door.Action) async throws -> Door.ActResult
+    /// What the agent is told of the last action beside that it was done, in Threshold's own words; nil for nothing.
+    var told: String? { get }
+}
+
+extension Screen {
+    public var told: String? { nil }
 }
 
 extension Room: Screen {

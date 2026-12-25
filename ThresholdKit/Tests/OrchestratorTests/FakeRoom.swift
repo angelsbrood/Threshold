@@ -87,6 +87,7 @@ final class FakeRoom: RunRoom {
     private(set) var lifted = false
     var opensForTheHandoff = true
     var blind = false
+    private(set) var holds: [FakeFormHold] = []
 
     init(settings: RoomManager.Settings) {
         egress = EgressProxy(policy: settings.egress)
@@ -136,6 +137,13 @@ final class FakeRoom: RunRoom {
         guard lifted, let start = URL(string: url) else { throw FakeRoomError("the browser is locked down until the lift") }
         try await browser.load(start, method: "GET", body: nil)
         return FakeOutlinePage(browser, watch: watch)
+    }
+
+    func openFormHold() async throws -> any FormHold {
+        guard lifted else { throw FakeRoomError("the browser is locked down until the lift") }
+        let hold = FakeFormHold(browser)
+        holds.append(hold)
+        return hold
     }
 }
 
@@ -468,7 +476,7 @@ final class FakeBrowser {
             if focused.name == "textarea" {
                 focused.value = (focused.value ?? "") + "\n"
             } else if let form = form(of: focused) {
-                try await submit(form, by: defaultButton(form))
+                try await press(form, by: defaultButton(form))
             }
         }
     }
@@ -490,7 +498,7 @@ final class FakeBrowser {
         if let button = target.ancestor("button") {
             focused = nil
             if (button.attributes["type"] ?? "submit").lowercased() == "submit", let form = form(of: button) {
-                try await submit(form, by: button)
+                try await press(form, by: button)
             }
             return
         }
@@ -500,7 +508,7 @@ final class FakeBrowser {
         }
         switch Self.type(of: target) {
         case "submit", "image":
-            if let form = form(of: target) { try await submit(form, by: target) }
+            if let form = form(of: target) { try await press(form, by: target) }
         case "radio":
             let name = target.attributes["name"]
             for other in document.descendants where other.name == "input" && Self.type(of: other) == "radio" && other.attributes["name"] == name {
@@ -572,6 +580,13 @@ final class FakeBrowser {
         if type(of: node) == "email", !value.isEmpty, !value.contains("@") { return false }
         if let limit = node.attributes["maxlength"].flatMap({ Int($0) }), value.count > limit { return false }
         return true
+    }
+
+    /// Takes a press that would submit a form, in place of the submitting (`FakeFormHold`).
+    var holder: ((_ form: Node, _ button: Node?) -> Void)?
+
+    private func press(_ form: Node, by button: Node?) async throws {
+        if let holder { holder(form, button) } else { try await submit(form, by: button) }
     }
 
     /// Submits `form` as a person would, with `submitter`'s name and value among its entries.

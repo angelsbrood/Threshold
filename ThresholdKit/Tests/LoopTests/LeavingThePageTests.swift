@@ -82,6 +82,7 @@ struct LeavingThePageTests {
         for keys in used { try await screen.act(.key(combination: keys)) }
         try await screen.act(.click(x: 20, y: 87, button: .left, count: 1))
         #expect(tabs.keys == used)
+        for button in [Door.MouseButton.right, .middle] { await #expect(throws: Door.ActionError.self, "the browser's own menu, or a tab of the link's own") { try await screen.act(.click(x: 20, y: 87, button: button, count: 1)) } }
     }
 
     @Test("A page is empty by what's below the browser's bars; a picture that can't be read isn't")

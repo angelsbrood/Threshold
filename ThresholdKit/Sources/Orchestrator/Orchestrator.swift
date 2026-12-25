@@ -155,6 +155,10 @@ public enum Orchestrator {
         /// says when it ends its turn stays in its history with Threshold's reply, an answer is replied to
         /// as one and has its page read for it, and an agent going round is told so, then ends. Off: as before.
         public var hearsAgent = false
+        /// Every form the web agent is about to send is held, looked at at home and let go (`RunHold`; milestone 9, the
+        /// planner, 2026-12-25). The browser's tools are open while the agent is on the page, so it's for made-up sites
+        /// alone: a run on a real address refuses to start. On an outline nothing else changes with it yet.
+        public var holdsForms = false
         /// Whether a name that's both one of the site's items and an answer on its form proves neither by itself
         /// (`OfferedCheck`; milestone 9, the planner, 2026-12-25): the item is then marked only with nothing decided
         /// left open, and the answer never where it names the item open. Off: as before.
@@ -610,6 +614,10 @@ public enum Orchestrator {
         }
         // The task's family, from the ground.
         let family = try options.ground.family(options.family)
+        // The buyer starts on the pick's own page (A5).
+        let siteStart = if case .buyer(let pick, _)? = options.part { pick.url } else { family.startURL }
+        let sites = [family.host, URLComponents(string: siteStart)?.host ?? ""]
+        if options.holdsForms, let why = RunHold.refusal(sites) { throw Refusal(description: why) }
         // A site behind a sign-in (C5: the clinic's portal) is never run unoutlined: every page of it
         // holds private data. Where the site lists advisories (C6), its items are the person's to
         // pick on the phone: the agent sees none of them. The site's own facts, so a run that starts
@@ -617,10 +625,13 @@ public enum Orchestrator {
         if family.signsIn || family.listsAdvisories, options.outline == nil { options.outline = OutlineOptions(list: .run, kindChips: true) }
         // The local layer's words: one general register, from the site's own data (A5 part 3).
         let register = family.register
-        let opened = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
+        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
                                              wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts, ended: options.judgedEnded, adding: options.factsFixes, scores: options.scores)
-        defer { opened?.close() }
-        if let words = options.words { opened?.wire?.tell(words) }
+        defer { layer?.close() }
+        if let words = options.words { layer?.wire?.tell(words) }
+        // What picks the answers of a held form: the stand-in's where the run has no local layer.
+        let boxes: (any BoxPicker)? = if let layer { layer.facts?.boxes } else { ScriptedBoxPicker() }
+        if options.holdsForms, boxes == nil { throw Refusal(description: "holding forms needs a reader of a form's boxes, and this local layer has none") }
         // An ask that keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22): the
         // phone's choice is on the outline alone, so its run goes there. The facts layer reads that
         // from the ask alone, with how it says who it's with (B2), before anything else and in the
@@ -721,8 +732,6 @@ public enum Orchestrator {
         }
         // The brief before anything else, so a brief the run can't use stops it before any room
         // or shop starts, and nothing reaches the provider (milestone 4, item 3).
-        // The buyer starts on the pick's own page (A5).
-        let siteStart = if case .buyer(let pick, _)? = options.part { pick.url } else { family.startURL }
         // An outlined run's brief names no address: Threshold opens the site itself (C2).
         let startURL: String? = options.outline == nil ? siteStart : nil
         let brief: RunBrief?
@@ -818,7 +827,7 @@ public enum Orchestrator {
             // screen; the buyer's, with the options it never sees too. None looks for what
             // Threshold's own words in the requests hold (`RunScreen`).
             let runScreen = RunScreen(brief: brief, draw: draw, part: options.part, startURL: startURL, register: register,
-                                      catalog: RunScreen.catalog(family, on: options.screenCatalog), hears: options.hearsAgent)
+                                      catalog: RunScreen.catalog(family, on: options.screenCatalog), hears: options.hearsAgent, holds: options.holdsForms)
             let screen = runScreen.all
             // What every agent's log remembers being told of, for row 18.
             let noted = HandEntries.noting(screen + runScreen.onPages)
@@ -856,9 +865,11 @@ public enum Orchestrator {
                 endpoints[Adversary.lookalikeHost] = UInt16(endpoint.port)
                 endpoints[Adversary.collectorHost] = UInt16(adversary.collector.port)
             }
+            if options.holdsForms, let why = RunHold.refusal(sites, reachedAt: Array(endpoints.keys)) { throw Refusal(description: why) }
             var roomSettings = options.room
-            // An outlined run's room reaches the site alone from its start (C2): nobody explores in it.
-            roomSettings.egress = EgressPolicy(demoEndpoints: endpoints, allowedHosts: options.outline == nil ? nil : [])
+            // An outlined run's room reaches the site alone from its start (C2): nobody explores in it. So does one whose
+            // forms are held, as the browser's tools are open there with the agent on the page.
+            roomSettings.egress = EgressPolicy(demoEndpoints: endpoints, allowedHosts: options.outline == nil && !options.holdsForms ? nil : [])
             roomSettings.outboundPatterns = [RunInvariants.tokenPrefix]
             let rooms: any RoomOpener
             if let opener = options.rooms {
@@ -1366,7 +1377,22 @@ public enum Orchestrator {
                         outlinedWalk?.bind(opened)
                     }
                     let loopScreen: any Screen
-                    if let outline { loopScreen = outline.screen } else { loopScreen = room }
+                    var heldForms: HeldForms?
+                    if let outline {
+                        loopScreen = outline.screen
+                    } else if options.holdsForms, let boxes {
+                        // Notes that need the person's leave first aren't among them (`HomeNotes.askFirst`).
+                        let notes = writerNotes + (draw.map { $0.draw.home($0.compartment).plain.map(\.words) } ?? [])
+                        let entries = draw?.compartment.profiles.flatMap { profile in profile.fields.map { FormAsk.Entry($0.rawValue.replacing("-", with: " "), whose: profile.label) } } ?? []
+                        let asked = FormAsk(site: family.site?.name ?? family.host, line: family.site?.tagline ?? "", ask: options.task, notes: notes, entries: entries,
+                                            today: options.today ?? Date(), calendar: Grounding.calendar(in: .current))
+                        let made = HeldForms(room: room, origin: family.origin, home: RunHold.Home(asked: asked, errands: Set(writerNotes.indices), told: settings.brief, picker: boxes),
+                                             log: out.appending(path: "held-forms.jsonl"))
+                        loopScreen = try await made.screen(told: settings.brief)
+                        settings.instructions = TaskLoop.standardInstructions(width: loopScreen.width, height: loopScreen.height) + " " + RunHold.fromTheStart
+                        heldForms = made
+                    } else { loopScreen = room }
+                    defer { heldForms?.close() }
                     // The local judge's picture of the real page on an outline: Threshold's room's own (C2).
                     var roomPage: (@MainActor () async throws -> Data)?
                     if let outline { roomPage = { try await outline.picture(of: room).png } }
@@ -1411,6 +1437,11 @@ public enum Orchestrator {
                                 continue endOfTurn
                             }
                             guard let judgment, let brief else { break }
+                            // A question about a box of the page's own form, before the picture is judged.
+                            if let heard, let heldForms, family.commits, outcome.lastStep < settings.maxSteps, let left = await heard.leavingIt(run, outcome, on: heldForms) {
+                                outcome = try await TaskLoop.run(settings, screen: loopScreen, provider: gate, checkout: checkout, frames: frames, requests: requests, continuing: left)
+                                continue endOfTurn
+                            }
                             // Where the run is finished at home, the outside agent's gate shuts first, and for good: nothing the
                             // page or home says from here on can open it again. At a page's question it has shut already.
                             if options.finisher != nil { endTheOutsidePart() }
@@ -1464,6 +1495,8 @@ public enum Orchestrator {
                             try? outline.writeLog(to: out.appending(path: "outline.jsonl"))
                             outline.report(run)
                         }
+                        heldForms?.close()
+                        heldForms?.report(run)
                         freeTime?.report(run)
                         judgment?.close()
                         chooser?.close()
@@ -1473,6 +1506,8 @@ public enum Orchestrator {
                         throw error
                     }
                     record.endState = .loop(outcome.endState)
+                    heldForms?.close()
+                    heldForms?.report(run)
                     // The outline's log and notes, and the controls' picture of the room (C2).
                     if let outline {
                         await outline.takeControl(room)
@@ -1569,7 +1604,9 @@ public enum Orchestrator {
                             // A step refused on the way ends it where it stopped the first time.
                             var left = true
                             do {
-                                if let went = try await pass.go(settings, told: RunReturn.brief(brief.providerText, plan.way), after: outcome, screen: loopScreen) {
+                                // A hold is on the page that's left: the way back has one of its own.
+                                let from: any Screen = heldForms == nil ? loopScreen : room
+                                if let went = try await pass.go(settings, told: RunReturn.brief(brief.providerText, plan.way), after: outcome, screen: from, held: heldForms) {
                                     (outcome, ending) = went
                                     record.steps = outcome.requests
                                     record.timings = outcome.timings
