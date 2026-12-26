@@ -2,6 +2,20 @@ import CleanRoom
 
 /// Reads what a form has set, in the page (`AlreadySet`).
 enum SetControls {
+    /// A page's words for a control, `label(e)`: its label's, else what the page tells a screen reader, less those of any
+    /// control inside it.
+    static let wording = """
+        const words = text => (text ?? '').replace(/\\s+/g, ' ').trim();
+        const own = node => {
+          const copy = node.cloneNode(true);
+          copy.querySelectorAll('input, select, textarea, button, script, style, template').forEach(e => e.remove());
+          return words(copy.textContent);
+        };
+        const named = ids => words(words(ids).split(' ').map(id => document.getElementById(id)).filter(e => e).map(own).join(' '));
+        const said = e => named(e.getAttribute('aria-labelledby')) || words(e.getAttribute('aria-label'));
+        const label = e => words([...(e.labels ?? [])].map(own).join(' ')) || said(e) || words(e.getAttribute('title')) || words(e.getAttribute('placeholder'));
+        """
+
     /// Everything the form has set but its hidden inputs, in order: its own controls, wherever on the
     /// page they are and whether or not they're shown, since a site often hides the real box and draws
     /// its own; then the boxes it draws that state they're on (`aria-checked`) and hold no real one. A
@@ -15,15 +29,7 @@ enum SetControls {
     static let ofForm = """
         function() {
           const sent = [...new Set(new FormData(this).keys())];
-          const words = text => (text ?? '').replace(/\\s+/g, ' ').trim();
-          const own = node => {
-            const copy = node.cloneNode(true);
-            copy.querySelectorAll('input, select, textarea, button, script, style, template').forEach(e => e.remove());
-            return words(copy.textContent);
-          };
-          const named = ids => words(words(ids).split(' ').map(id => document.getElementById(id)).filter(e => e).map(own).join(' '));
-          const said = e => named(e.getAttribute('aria-labelledby')) || words(e.getAttribute('aria-label'));
-          const label = e => words([...(e.labels ?? [])].map(own).join(' ')) || said(e) || words(e.getAttribute('title')) || words(e.getAttribute('placeholder'));
+          \(wording)
           const heading = e => {
             const group = e.parentElement?.closest('[role=radiogroup], [role=group], fieldset');
             const legend = group?.querySelector(':scope > legend');

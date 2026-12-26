@@ -50,12 +50,17 @@ public protocol FillerPage: AnyObject {
     /// The person's own released content put into `control` (milestone 8, C5): a note typed into
     /// its note box, a summary set as its file. Throws when it doesn't hold.
     func put(_ content: ReleasedContent, into control: FormControl) async throws
+    /// Ticks a box whose sentence the person agreed to (milestone 9). False, with nothing ticked, where it says something else
+    /// by now, and where it doesn't stay ticked.
+    func agree(to control: FormControl) async throws -> Bool
 }
 
 extension FillerPage {
     public func put(_ content: ReleasedContent, into control: FormControl) async throws {
         throw FillerPageError(description: "this page takes no content of the person's own")
     }
+
+    public func agree(to control: FormControl) async throws -> Bool { false }
 }
 
 /// A form's submit button, and what pressing it sends.
@@ -249,6 +254,9 @@ public final class Filler {
         /// What the form has set isn't what it had: since the page was judged, or, `approved`, since
         /// the person approved it. It wasn't sent.
         case setChanged(approved: Bool)
+        /// What the site wants agreed to doesn't say what the person agreed to any more, or its box doesn't stay ticked. Nothing
+        /// of theirs was put in the page.
+        case agreementChanged
         /// The field check (milestone 5, item 6), before anything is asked: the form asks for a
         /// password, which no commitment needs.
         case password
@@ -266,7 +274,7 @@ public final class Filler {
         public var stop: StopReason {
             switch self {
             case .notAuthorized(_, let stop): stop
-            case .commitmentChanged, .setChanged(approved: true): .commitmentChanged
+            case .commitmentChanged, .setChanged(approved: true), .agreementChanged: .commitmentChanged
             case .lacking: .detailMissing
             default: .formRefused
             }
@@ -292,6 +300,7 @@ public final class Filler {
             case .setUnnamed(let count): "\(count) of the form's controls \(count == 1 ? "is" : "are") already set, with no words to show the person"
             case .setDetails(let count): "\(count) of the form's boxes already \(count == 1 ? "holds" : "hold") a detail of the person's that isn't filled over"
             case .setChanged: "the page changed what its form has set"
+            case .agreementChanged: "the page changed what it wants agreed to"
             case .password: "the form asks for a password"
             case .outsideFulfilment(let fields): "required controls ask for more than the commitment needs: \(fields.map(\.rawValue).joined(separator: ", "))"
             case .notShown(let fields): "controls to fill aren't shown on the page: \(fields.map(\.rawValue).joined(separator: ", "))"
@@ -324,6 +333,10 @@ public final class Filler {
     public let undecided: [Int]
     /// The places a note of the person's decided, marked as theirs and signed in the same way (B2).
     public let noted: [Int]
+    /// What the ask shows beside the commitment, signed by its digest (`SheetLines`).
+    public let beside: SheetLines?
+    /// Whether a box the site wants ticked is put on the ask, for the person to agree to. Off: such a form can't be sent.
+    public let agrees: Bool
     /// What the last page's form already had set when it was judged (`alreadySet(_:…)`): lines of
     /// the page after the commitment's own, which the ask shows and the release signs.
     public let alreadySet: [Fact]
@@ -356,6 +369,8 @@ public final class Filler {
         notHeld: [DecidedFact] = [],
         undecided: [Int] = [],
         noted: [Int] = [],
+        beside: SheetLines? = nil,
+        agrees: Bool = false,
         alreadySet: [Fact] = [],
         authorizer: any Authorizer,
         log: HandoffLog,
@@ -371,6 +386,8 @@ public final class Filler {
         self.notHeld = notHeld
         self.undecided = undecided
         self.noted = noted
+        self.beside = beside
+        self.agrees = agrees
         self.alreadySet = alreadySet
         self.authorizer = authorizer
         self.log = log
@@ -447,7 +464,7 @@ public final class Filler {
             await page.close()
             guard origin == endpoint else { return .pageMoved(origin: origin) }
             guard let choices = authorizer.choices else { return .notAuthorized(String(describing: AuthorizationError.unchosen)) }
-            return Self.refusal(forms, address: address, choices: choices, fulfilment: fulfilment)
+            return Self.refusal(forms, address: address, choices: choices, fulfilment: fulfilment, agreeing: agrees)
         } catch {
             await page.close()
             throw error
@@ -481,10 +498,10 @@ public final class Filler {
     /// read before the ask calls it, and the fill makes the same checks by the same parts on
     /// the form it plans (milestone 9, B4: a rejudge calls it with a frame's forms as the kit
     /// serves them).
-    public nonisolated static func refusal(_ forms: [PageForm], address: String, choices: ReleaseChoices, fulfilment: Set<AutofillField>) -> Refusal? {
+    public nonisolated static func refusal(_ forms: [PageForm], address: String, choices: ReleaseChoices, fulfilment: Set<AutofillField>, agreeing: Bool = false) -> Refusal? {
         let committing = forms.filter { $0.couldCommit(to: address) }
         guard committing.count == 1, let form = committing.first else { return committing.isEmpty ? .noForm : .forms(committing.count) }
-        guard case .failure(let refusal) = FormOffer.make(form, choices: choices, address: address, fulfilment: fulfilment) else { return nil }
+        guard case .failure(let refusal) = FormOffer.make(form, choices: choices, address: address, fulfilment: fulfilment, agreeing: agreeing) else { return nil }
         return refusal
     }
 
@@ -528,8 +545,8 @@ public final class Filler {
         let content = contentControls(form)
         // What's asked for, and what each profile the person may choose would release. What the form has
         // set is what the rule read, or the person would be shown a page nobody judged.
-        let offer = FormOffer.make(form, choices: choices, address: address, fulfilment: fulfilment, content: content.map(\.control), alreadySet: alreadySet)
-        let plan = (try? offer.get().plan) ?? FieldPlan(controls: form.controls, answerable: choices.asked, fulfilment: fulfilment)
+        let offer = FormOffer.make(form, choices: choices, address: address, fulfilment: fulfilment, content: content.map(\.control), alreadySet: alreadySet, agreeing: agrees)
+        let plan = (try? offer.get().plan) ?? FieldPlan(controls: form.controls, answerable: choices.asked, fulfilment: fulfilment, agreeing: agrees)
         var planned = entry(.form)
         planned.forms = forms.count
         planned.controls = notes(form, plan, filled: false, content: content)
@@ -543,9 +560,11 @@ public final class Filler {
         case .success(let made): whose = made
         }
 
+        var beside = beside ?? SheetLines()
+        beside.agreements = plan.agreements.compactMap(\.agreement).map(SheetLines.Agreement.init)
         do {
             return try await authorizer.withRelease(plan.request(endpoint: endpoint, commitment: Self.making(commitment, content.map(\.kind))?.adding(alreadySet), approvalOnly: fulfilment.isEmpty,
-                                                                 notHeld: notHeld, undecided: undecided, noted: noted, whose: whose.rows)) { release in
+                                                                 notHeld: notHeld, undecided: undecided, noted: noted, whose: whose.rows, beside: beside)) { release in
                 self.release = release
                 var approved = entry(.authorization)
                 approved.fields = release.authorization.fields
@@ -600,6 +619,10 @@ public final class Filler {
         }
 
         let started = ContinuousClock.now
+        // What they agreed to first: where its sentence has changed since, nothing of theirs is put in the page.
+        for control in plan.agreements {
+            guard try await page.agree(to: control) else { return .refused(.agreementChanged) }
+        }
         for fill in fills {
             try await page.fill(fill)
         }
@@ -692,6 +715,9 @@ public final class Filler {
             }
             if plan.entries.contains(where: { $0.control.id == control.id }) {
                 return HandoffLog.ControlNote(token: control.autocomplete, type: control.type, result: filled ? "filled" : "planned")
+            }
+            if plan.agreements.contains(where: { $0.id == control.id }) {
+                return HandoffLog.ControlNote(token: control.autocomplete, type: control.type, result: filled ? "ticked, as the person agreed" : "for the person to agree to")
             }
             if form.set.contains(where: { $0.control == control.id }) {
                 return HandoffLog.ControlNote(token: control.autocomplete, type: control.type, result: "already set by the site")

@@ -25,6 +25,8 @@ final class FakePhone: Sendable {
         case over(Commitment)
         /// An older phone build's release: it doesn't read the ask's order and signs `/2`.
         case older
+        /// One from before the sheet's own lines (milestone 9): it shows none and signs without them.
+        case unaware
         case decline(String)
     }
 
@@ -86,6 +88,8 @@ final class FakePhone: Sendable {
             Self.release(for: ask, signedBy: releaseKey, commitment: order)
         case .older:
             Self.release(for: ask, signedBy: releaseKey, older: true)
+        case .unaware:
+            Self.release(for: ask, signedBy: releaseKey, unaware: true)
         case .decline(let reason):
             LinkWire.AuthorizationDecline(request: ask.request, reason: reason)
         }
@@ -98,7 +102,7 @@ final class FakePhone: Sendable {
     /// otherwise (a phone that released from another profile, the wrong-profile control), and
     /// over `/2` if `older`. `terms` are the person's pick's, as the phone takes them from the ask.
     static func release(for ask: LinkWire.AuthorizationAsk, signedBy key: P256.Signing.PrivateKey, terms: ReleaseTerms? = nil,
-                        profile: UUID? = nil, fromDefault: [AutofillField]? = nil, commitment: Commitment? = nil, older: Bool = false,
+                        profile: UUID? = nil, fromDefault: [AutofillField]? = nil, commitment: Commitment? = nil, older: Bool = false, unaware: Bool = false,
                         approvedAt: Date = Date(timeIntervalSince1970: 1_800_000_000)) -> LinkWire.Release {
         let profile = terms?.profile ?? profile ?? ask.profile ?? UUID(), fromDefault = terms?.fromDefault ?? fromDefault ?? ask.fromDefault
         let fields = terms?.fields ?? ask.fields
@@ -106,7 +110,7 @@ final class FakePhone: Sendable {
             ? olderMessage(request: ask.request, profile: profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
                            fromDefault: fromDefault, approvedAt: approvedAt)
             : ReleaseProof.message(request: ask.request, profile: profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: fields,
-                                   fromDefault: fromDefault, commitment: commitment ?? ask.commitment, pick: terms?.pick, approvedAt: approvedAt)
+                                   fromDefault: fromDefault, commitment: commitment ?? ask.commitment, pick: terms?.pick, beside: unaware ? nil : ask.beside?.digest, approvedAt: approvedAt)
         return LinkWire.Release(request: ask.request, profile: profile, fromDefault: fromDefault, approvedAt: approvedAt,
                                 signature: (try? key.signature(for: message).derRepresentation) ?? Data(),
                                 values: fields.compactMap { field in SyntheticProfile.values[field].map { .init(field: field, value: $0) } })

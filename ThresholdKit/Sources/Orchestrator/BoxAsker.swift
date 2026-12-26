@@ -1,0 +1,73 @@
+import Facts
+import Fields
+import Foundation
+import Handoff
+import Link
+
+/// Who's asked what a site's form needs and nobody said (milestone 9, stepping in; the planner, 2026-12-25): the paired iPhone,
+/// or a test's stand-in.
+@MainActor
+public protocol BoxAsker: AnyObject {
+    /// Whether anybody can be asked now: an iPhone from before shows no such card.
+    var canAsk: Bool { get }
+    /// The person's answers to `boxes` of `site`'s form, in their order; none where they stopped or didn't answer in time.
+    func answers(to boxes: [LinkWire.BoxAsk.Box], of site: String) async throws -> LinkDesk.BoxReply
+}
+
+/// The person on the paired iPhone, for the task `run`.
+@MainActor
+public final class LinkBoxAsker: BoxAsker {
+    private let run: LinkDesk.Run
+    public init(run: LinkDesk.Run) { self.run = run }
+    public var canAsk: Bool { run.asksBoxes }
+    public func answers(to boxes: [LinkWire.BoxAsk.Box], of site: String) async throws -> LinkDesk.BoxReply { try await run.answers(to: boxes, of: site) }
+}
+
+/// What became of the boxes a form needed and nobody had answered, as a run's log keeps it: never which or what.
+enum BoxCard: String, Codable, Equatable {
+    case answered
+    /// They stopped the task, or no answer came in time.
+    case unanswered = "not answered"
+    /// Nobody's there to ask, or their iPhone is from before.
+    case nobody = "nobody to ask"
+    /// One is of a kind the card has no place for: words, a day, a time, or a box to tick, which is a Face ID's to agree to.
+    case kind = "of a kind that isn't asked"
+    case tooMany = "too many"
+    /// Two of the form's questions read the same, or one can't be shown whole.
+    case unclear = "a question that isn't clear by itself"
+    /// The form asks for a code, or for a card's details.
+    case code = "beside a code or a card"
+}
+
+/// What the hand entered in one box of a form that went, for the approval sheet: the site's question and the answer, in the
+/// words the person knows them by. At home alone, never written.
+struct HandLine: Equatable {
+    var line: SheetLines.Entered
+    /// The answer as the form holds it.
+    var held: String
+
+    init(_ box: FormBox, on page: String, _ value: BoxValue, _ source: SheetLines.Entered.Source) {
+        held = switch value {
+        case .text(let text): text
+        case .answer(let place): box.answers.indices.contains(place) ? box.answers[place] : ""
+        case .tick: "yes"
+        }
+        // A day as people write it, and not as a form holds it.
+        let day = box.kind == .day ? CalendarDay(held).flatMap { Calendar(identifier: .gregorian).date(from: DateComponents(year: $0.year, month: $0.month, day: $0.day)) } : nil
+        let answer = day.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? (value == .tick ? "Yes" : held)
+        line = SheetLines.Entered(SheetLines.oneLine(box.question).isEmpty ? page : box.question, answer, source)
+    }
+
+    /// Whether the last page says it itself: the same words beside the same answer. Where that isn't plain it's a line of its own.
+    func isSaid(by last: Commitment?) -> Bool {
+        last?.facts.contains { fact in
+            let value: String? = switch fact.value {
+            case .number(let number): "\(number)"
+            case .count(let count): "\(count)"
+            case .date(let day): day.description
+            default: fact.value.words.map(SheetLines.oneLine)
+            }
+            return SheetLines.oneLine(fact.label) == line.question && value == SheetLines.oneLine(held)
+        } ?? false
+    }
+}

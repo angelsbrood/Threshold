@@ -148,6 +148,20 @@ final class DevToolsFormPage: FillerPage {
         }
     }
 
+    func agree(to control: FormControl) async throws -> Bool {
+        guard let sentence = control.agreement else { return false }
+        return try await call(control.id, Self.tick, [.string(sentence)])["value"]?.bool ?? false
+    }
+
+    static let tick = """
+        function(sentence) {
+          \(SetControls.wording)
+          if (label(this) !== sentence) return false;
+          if (!this.checked) this.click();
+          return this.checked;
+        }
+        """
+
     private static let attachFile = """
         function(name, type, text) {
           const transfer = new DataTransfer();
@@ -217,9 +231,11 @@ final class DevToolsFormPage: FillerPage {
 
     /// Each control, with where the page shows it (the field check's rule A, probe 5): one
     /// call for the form, so the read adds no round trip.
-    private static let describeControls = """
+    static let describeControls = """
         function() {
-          const d = document.documentElement;
+          \(SetControls.wording)
+          const d = document.documentElement, isSeen = e => e.checkVisibility({opacityProperty: true, visibilityProperty: true});
+          const asks = e => e.type === 'checkbox' && e.required && !e.checked && !e.matches(':disabled') && [e, ...(e.labels ?? [])].some(isSeen);
           return this.map(e => {
             const r = e.getBoundingClientRect();
             return {
@@ -232,7 +248,8 @@ final class DevToolsFormPage: FillerPage {
               shown: typeof e.checkVisibility === 'function' ? e.checkVisibility({opacityProperty: true, visibilityProperty: true}) : false,
               width: r.width,
               height: r.height,
-              inPage: r.right + window.scrollX > 0 && r.bottom + window.scrollY > 0 && r.left + window.scrollX < d.scrollWidth && r.top + window.scrollY < d.scrollHeight
+              inPage: r.right + window.scrollX > 0 && r.bottom + window.scrollY > 0 && r.left + window.scrollX < d.scrollWidth && r.top + window.scrollY < d.scrollHeight,
+              agreement: asks(e) ? label(e) || null : null
             };
           });
         }
@@ -263,7 +280,8 @@ final class DevToolsFormPage: FillerPage {
             shown: described["shown"]?.bool ?? false,
             width: number(described["width"]) ?? 0,
             height: number(described["height"]) ?? 0,
-            inPage: described["inPage"]?.bool ?? false
+            inPage: described["inPage"]?.bool ?? false,
+            agreement: described["agreement"]?.string
         )
     }
 

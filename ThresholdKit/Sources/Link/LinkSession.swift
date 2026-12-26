@@ -112,7 +112,7 @@ public final class LinkSession: Sendable {
         let stream = try await LinkDialer(endpoint: endpoint, parameters: parameters).openStream(timeout: timeout)
         do {
             return try await withTaskCancellationHandler {
-                try await stream.send(LinkWire.Hello(client: client, fields: fields, push: push, sources: sources))
+                try await stream.send(LinkWire.Hello(client: client, fields: fields, push: push, sources: sources, boxes: true))
                 let (ack, frames) = try await within(timeout, or: LinkSessionError.noAnswer("HelloAck")) {
                     var frames = stream.frames.makeAsyncIterator()
                     switch await FrameEnding.next(from: &frames) {

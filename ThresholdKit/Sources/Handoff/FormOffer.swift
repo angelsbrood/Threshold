@@ -29,9 +29,9 @@ struct FormOffer {
     /// another fills it) isn't offered either: the person would send what the sheet doesn't say. The
     /// suggestion never is one, since what was read is what it leaves.
     static func make(_ form: PageForm, choices: ReleaseChoices, address: String, fulfilment: Set<AutofillField>, content: [FormControl] = [],
-                     alreadySet: [Fact]? = nil) -> Result<FormOffer, Filler.Refusal> {
+                     alreadySet: [Fact]? = nil, agreeing: Bool = false) -> Result<FormOffer, Filler.Refusal> {
         let read = choices.all.map { choice in
-            let plan = FieldPlan(controls: form.controls, answerable: choice.answerable, fulfilment: fulfilment)
+            let plan = FieldPlan(controls: form.controls, answerable: choice.answerable, fulfilment: fulfilment, agreeing: agreeing)
             var refusal = Filler.check(form, plan, address: address, fulfilment: fulfilment, content: content)
             if refusal == nil, let alreadySet, form.left(by: plan, content: content).compactMap(\.line) != alreadySet { refusal = .setChanged(approved: false) }
             return (choice: choice, plan: plan, refusal: refusal)
@@ -48,7 +48,7 @@ struct FormOffer {
             let choice = choices.suggested ?? choices.standard
             return .success(FormOffer(suggested: choice, plan: plans[choice.profile] ?? kept[0].plan, plans: plans, rows: []))
         }
-        let plan = own?.plan ?? FieldPlan(controls: form.controls, answerable: kept.reduce(into: []) { $0.formUnion($1.choice.answerable) }, fulfilment: fulfilment)
+        let plan = own?.plan ?? FieldPlan(controls: form.controls, answerable: kept.reduce(into: []) { $0.formUnion($1.choice.answerable) }, fulfilment: fulfilment, agreeing: agreeing)
         let rows = choices.suggested != nil && kept.count == 1 ? [] : kept.map { one in
             ReleaseRow(profile: one.choice.profile, fields: one.plan.fields, fromDefault: one.choice.split(one.plan.fields) ?? [], lacking: one.refusal?.lacking ?? [])
         }

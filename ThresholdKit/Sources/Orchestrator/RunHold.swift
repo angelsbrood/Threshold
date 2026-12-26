@@ -4,6 +4,7 @@ import Facts
 import Fields
 import Foundation
 import Handoff
+import Link
 import Local
 import Loop
 import Outlined
@@ -119,8 +120,8 @@ final class RunHold: Screen {
         /// What the agent was told.
         var told: String
         var picker: any BoxPicker
-        /// The person's own answer to a list's question; nil when there's nobody to ask, or none came.
-        var person: (@MainActor (FormBox) async throws -> Int?)?
+        /// Who's asked what the site needs and nobody said; nil when there's nobody.
+        var person: (any BoxAsker)?
         /// Keeps the page from the agent, once something it wasn't told is in it. Nil: nothing like that is entered.
         var handsBack: (@MainActor () async throws -> Void)?
         /// What ties the site to this errand; nil where nothing does.
@@ -145,6 +146,9 @@ final class RunHold: Screen {
         var passed: String?
         /// Why it would have asked for a Face ID, once anything asks.
         var asks: [FormAsks] = []
+        /// What became of what the site needed and nobody had said, and how many numbers of the person's were too long to send.
+        var card: BoxCard?
+        var tooLong: Int?
         var went: Bool
         var seconds: Double
     }
@@ -169,7 +173,22 @@ final class RunHold: Screen {
     /// What went in the forms that home, and not the agent, had answered. Never written.
     private(set) var entries: [HandEntries.Entry] = []
     /// What the hand entered, and by which way: a form that stayed holds it still when it's sent again.
-    private var entered: [Question: (value: BoxValue, by: String)] = [:]
+    private var entered: [Question: Hand] = [:]
+    private struct Hand {
+        var value: BoxValue
+        var by: String
+        var source: SheetLines.Entered.Source
+        var isTold = false
+    }
+    /// What it entered in the forms that went, for the approval sheet, in the order it first did; at home alone, never written.
+    private var handLines: [(question: Question, line: HandLine)] = []
+    /// What the hand entered over `holds` that the last page doesn't say itself (`HeldForms.beside(_:)`).
+    static func beside(_ holds: [RunHold], _ last: Commitment?) -> SheetLines? {
+        var all: [(question: Question, line: HandLine)] = []
+        for one in holds.flatMap(\.handLines) { all.removeAll { $0.question == one.question }; all.append(one) }
+        let lines = SheetLines(entered: all.map(\.line).filter { !$0.isSaid(by: last) }.map(\.line))
+        return lines.isEmpty ? nil : lines
+    }
     private var isStopped = false
     /// The first form that asked for a detail of the person's, and what every page had shown by then. At home alone, never written.
     private(set) var firstDetail: (form: Int, seen: String)?
@@ -224,7 +243,7 @@ final class RunHold: Screen {
     /// Looks at a held form and lets it go. Whether it went: a page's own check may keep it, and then the agent sees why.
     private func look(_ held: HeldForm) async throws -> Bool {
         let started = ContinuousClock.now
-        var form = held, acts: [Int: HoldAct] = [:], by: [Int: String] = [:], passed: String?
+        var form = held, acts: [Int: HoldAct] = [:], by: [Int: String] = [:], passed: String?, card: BoxCard?, tooLong: Int?
         if form.isSearch { passed = "a search" } else if form.asksForAPassword { passed = "a sign-in" } else if form.origin != origin || form.sentTo != origin { passed = "another site's" }
         if passed == nil {
             // What's entered may bring more boxes on.
@@ -234,7 +253,11 @@ final class RunHold: Screen {
                 form = again
                 if Set(form.boxes.compactMap(\.asks)).isSubset(of: before) { break }
             }
-            try await require(form, &acts, &by)
+            do { (card, tooLong) = try await require(form, &acts, &by) } catch let stop as Unanswered {
+                lines.append(line(form, acts, by, card: stop.card, tooLong: stop.tooLong, since: started))
+                try write()
+                throw stop.stop
+            }
         }
         let ours = entered.isEmpty || passed != nil ? [] : try await handed(form)
         // What the press set off before its form was sent is another matter.
@@ -243,12 +266,20 @@ final class RunHold: Screen {
         if firstDetail == nil, form.boxes.contains(where: { $0.isShown && isDetail($0, on: form.page) }) { firstDetail = (lines.count + 1, (shown + (presses?.seen ?? [])).joined(separator: "\n")) }
         let settled = presses?.lines.count ?? 0, at = Date(), went = try await page.letGo()
         if went { try await presses?.settled(within: patience) }
-        for var one in ours where went { one.at = at; entries.append(one) }
-        let boxes = form.boxes.map { Line.Box(kind: isDetail($0, on: form.page) ? Line.detail : $0.asks?.kind.rawValue ?? "other", required: $0.asks?.isRequired ?? false, act: Self.name(acts[$0.place]), by: by[$0.place]) }
+        for var one in ours.compactMap(\.entry) where went { one.at = at; entries.append(one) }
+        if went { for one in ours { handLines.removeAll { $0.question == one.question }; handLines.append((one.question, one.line)) } }
         let isFinal = presses?.lines.dropFirst(settled).contains { $0.why != nil } ?? false
-        lines.append(Line(form: lines.count + 1, boxes: passed == nil ? boxes : [], passed: passed, asks: passed == nil ? asks(boxes, isFinal: isFinal) : [], went: went, seconds: started.duration(to: .now) / .seconds(1)))
+        lines.append(line(form, acts, by, passed: passed, isFinal: isFinal, card: card, tooLong: tooLong, went: went, since: started))
         try write()
         return went
+    }
+
+    /// The log's line of a form, once it's settled what became of it.
+    private func line(_ form: HeldForm, _ acts: [Int: HoldAct], _ by: [Int: String], passed: String? = nil, isFinal: Bool = false, card: BoxCard?, tooLong: Int?, went: Bool = false,
+                      since started: ContinuousClock.Instant) -> Line {
+        let boxes = passed != nil ? [] : form.boxes.map { Line.Box(kind: isDetail($0, on: form.page) ? Line.detail : $0.asks?.kind.rawValue ?? "other", required: $0.asks?.isRequired ?? false, act: Self.name(acts[$0.place]), by: by[$0.place]) }
+        return Line(form: lines.count + 1, boxes: boxes, passed: passed, asks: passed == nil ? asks(boxes, isFinal: isFinal) : [], card: card, tooLong: tooLong == 0 ? nil : tooLong, went: went,
+                    seconds: started.duration(to: .now) / .seconds(1))
     }
 
     /// Why a form with `boxes` would ask.
@@ -283,16 +314,17 @@ final class RunHold: Screen {
         var changed = false
         for var box in form.boxes {
             box.isDetail = isDetail(box, on: form.page)
-            let pick = self.pick(for: box, on: form.page), act = HoldAct.of(box, pick: pick, isTold: isTold(box), isWhen: isWhen(box), handsBack: home.handsBack != nil)
+            let pick = self.pick(for: box, on: form.page), act = HoldAct.of(box, pick: pick.map { ($0.value, $0.by) }, isTold: isTold(box), isWhen: isWhen(box), handsBack: home.handsBack != nil)
             // What was entered before stays said, on a second look at the same form.
             if case .enter = acts[box.place], act == .leave(.right) { continue }
             acts[box.place] = act
             switch act {
             case .leave(let why): if [.waits, .keptHome].contains(why) { by[box.place] = pick?.by.rawValue }
             case .enter(let value):
-                changed = try await enter(value, in: box, isTold: pick?.by == .told) || changed
+                _ = try await enter(value, in: box, isTold: pick?.by == .told)
+                changed = true
                 by[box.place] = pick?.by.rawValue
-                if let pick, pick.by != .told, let asks = box.asks { entered[Question(asks, on: form.page)] = (value, pick.by.rawValue) }
+                if let pick, let asks = box.asks { entered[Question(asks, on: form.page)] = Hand(value: value, by: pick.by.rawValue, source: pick.source, isTold: pick.by == .told) }
             case .putBack:
                 if let pick, pick.by.waits { by[box.place] = pick.by.rawValue }
                 try await page.putBack(box)
@@ -302,49 +334,92 @@ final class RunHold: Screen {
         return changed
     }
 
-    /// Enters `value`; a box that doesn't take it goes back to what the site sent.
+    /// Enters `value`. Whether the box took it: one that doesn't goes back to what the site sent.
     private func enter(_ value: BoxValue, in box: HeldBox, isTold: Bool) async throws -> Bool {
         if !isTold { try await home.handsBack?() }
-        if try await !page.enter(value, in: box) { try await page.putBack(box) }
-        return true
+        let took = try await page.enter(value, in: box)
+        if !took { try await page.putBack(box) }
+        return took
     }
 
-    /// The fields of `form`, as the page has it now, that hold what the hand entered and the agent wasn't told.
-    private func handed(_ form: HeldForm) async throws -> [HandEntries.Entry] {
+    /// What the hand entered in `form` and the page still has in it: each a line for the approval sheet, and with the field it's
+    /// sent in, for the one record of what the hand did (`HandEntries`), where the agent wasn't told it.
+    private func handed(_ form: HeldForm) async throws -> [(question: Question, line: HandLine, entry: HandEntries.Entry?)] {
         guard let now = try await page.again() else { return [] }
         return now.boxes.compactMap { box in
-            guard let asks = box.asks, let mine = entered[Question(asks, on: now.page)], !box.field.isEmpty, let sends = box.sends, HoldAct.isSame(box.holds, mine.value) else { return nil }
-            return Self.entry(sends, in: box, of: now, by: mine.by)
+            guard let asks = box.asks, let mine = entered[Question(asks, on: now.page)], HoldAct.isSame(box.holds, mine.value) else { return nil }
+            let entry = box.sends.flatMap { box.field.isEmpty || mine.isTold ? nil : Self.entry($0, in: box, of: now, by: mine.by) }
+            return (Question(asks, on: now.page), HandLine(asks, on: now.page, mine.value, mine.source), entry)
         }
     }
 
-    /// `sends`, as the hand entered it in `box` of `form`, for the one record of what it did (`HandEntries`). A browser ends each line as here.
+    /// `sends`, as the hand entered it in `box` of `form`. A browser ends each line as here.
     private static func entry(_ sends: String, in box: HeldBox, of form: HeldForm, by way: String) -> HandEntries.Entry {
         HandEntries.Entry(place: form.method == "GET" ? .query(form: form.path, name: box.field) : .field(form: form.path, name: box.field),
                           value: sends.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n"), by: way == byThePerson ? .person : .localLayer, at: .distantPast, way: way)
     }
 
+    /// The boxes the site needs that nothing answered: the person's to answer, all on one card, before the form goes. Where they
+    /// can't be asked, the page says so itself the first time and the agent goes on from there; the second, the run ends for it.
+    private func require(_ form: HeldForm, _ acts: inout [Int: HoldAct], _ by: inout [Int: String]) async throws -> (BoxCard?, Int?) {
+        var open = form.boxes.filter { $0.isShown && $0.holds == nil && !isDetail($0, on: form.page) && $0.asks?.isRequired == true }
+        guard !open.isEmpty else { return (nil, nil) }
+        var card = BoxCard.nobody, tooLong: Int?
+        if home.handsBack != nil {
+            // A form that came back empty: what they answered before goes in again, and isn't asked for twice.
+            for box in open {
+                guard let asks = box.asks, let mine = entered[Question(asks, on: form.page)], mine.by == Self.byThePerson, try await enter(mine.value, in: box, isTold: false) else { continue }
+                (acts[box.place], by[box.place]) = (.enter(mine.value), mine.by)
+                open.removeAll { $0.place == box.place }
+            }
+            guard !open.isEmpty else { return (nil, nil) }
+            (card, tooLong) = try await ask(open, of: form, &acts, &by)
+            if card == .answered { return (card, tooLong) }
+        }
+        for box in open {
+            guard let asks = box.asks, card == .unanswered || !missed.insert(Question(asks, on: form.page)).inserted else { continue }
+            // One the person gave and the agent wasn't told isn't missing: the card mustn't say so.
+            let isHome = pick(for: box, on: form.page).map { $0.by != .told } ?? false
+            throw Unanswered(card: card, tooLong: tooLong, stop: isHome ? OutlineHandlers.Stop(description: "the site's form needs an answer the web agent wasn't told")
+                : OutlineHandlers.Stop(description: "the site's form needs an answer nobody gave", missing: asks.kind == .number ? .count : [.day, .time].contains(asks.kind) ? .dateAndTime : nil))
+        }
+        return (card, tooLong)
+    }
+
+    /// Asks the person for `open`, every box `form` still needs, and enters what they answer. What a card can ask is code's:
+    /// a list's answers or a short number, each by a question that reads like no other on the form, and never beside a box
+    /// for a code or a card.
+    private func ask(_ open: [HeldBox], of form: HeldForm, _ acts: inout [Int: HoldAct], _ by: inout [Int: String]) async throws -> (BoxCard, Int?) {
+        guard let person = home.person, person.canAsk, let site = URL(string: form.origin)?.host() else { return (.nobody, nil) }
+        guard !form.asksForACode else { return (.code, nil) }
+        guard open.count <= LinkWire.BoxAsk.mostBoxes else { return (.tooMany, nil) }
+        guard open.allSatisfy({ [.list, .number].contains($0.asks?.kind) }) else { return (.kind, nil) }
+        let boxes = open.compactMap { $0.asks.flatMap(LinkWire.BoxAsk.Box.init) }, questions = form.boxes.filter(\.isShown).compactMap { ($0.asks?.question).map(SheetLines.oneLine) }
+        guard boxes.count == open.count, boxes.allSatisfy({ box in questions.count { $0 == box.question } == 1 }) else { return (.unclear, nil) }
+        let reply = try await person.answers(to: boxes, of: site)
+        guard let answers = reply.answers, answers.count == boxes.count, zip(boxes, answers).allSatisfy({ $0.admits($1) }) else { return (.unanswered, reply.tooLong) }
+        // The page may have gone on, or asked something else there, while they answered.
+        guard let now = try await page.again() else { throw OutlineHandlers.Stop(description: "the site's page moved on while the person was asked") }
+        for (box, answer) in zip(open, answers) {
+            guard let asks = box.asks, let same = now.boxes.first(where: { $0.place == box.place && $0.asks == asks && $0.isShown }) else {
+                throw OutlineHandlers.Stop(description: "the site's page moved on while the person was asked")
+            }
+            let value: BoxValue = asks.kind == .list ? .answer(answer) : .text("\(answer)")
+            guard try await enter(value, in: same, isTold: false) else { throw OutlineHandlers.Stop(description: "the site's form didn't take the answer the person gave") }
+            (acts[box.place], by[box.place]) = (.enter(value), Self.byThePerson)
+            entered[Question(asks, on: form.page)] = Hand(value: value, by: Self.byThePerson, source: .said)
+        }
+        return (.answered, reply.tooLong)
+    }
+
     /// What lets in the person's own answer to a site's question.
     private static let byThePerson = "the person's answer"
 
-    /// The boxes the site needs that nothing answered: the person's to answer, where they can be asked. The first time,
-    /// the page says so itself and the agent goes on from there; the second, the run ends for it.
-    private func require(_ form: HeldForm, _ acts: inout [Int: HoldAct], _ by: inout [Int: String]) async throws {
-        for box in form.boxes where box.isShown && box.holds == nil && !isDetail(box, on: form.page) {
-            guard let asks = box.asks, asks.isRequired else { continue }
-            if asks.kind == .list, home.handsBack != nil, let person = home.person, let answer = try await person(asks), asks.answers.indices.contains(answer) {
-                _ = try await enter(.answer(answer), in: box, isTold: false)
-                acts[box.place] = .enter(.answer(answer))
-                by[box.place] = Self.byThePerson
-                entered[Question(asks, on: form.page)] = (.answer(answer), Self.byThePerson)
-                continue
-            }
-            guard missed.insert(Question(asks, on: form.page)).inserted else {
-                // One the person gave and the agent wasn't told isn't missing: the card mustn't say so.
-                if let pick = pick(for: box, on: form.page), pick.by != .told { throw OutlineHandlers.Stop(description: "the site's form needs an answer the web agent wasn't told") }
-                throw OutlineHandlers.Stop(description: "the site's form needs an answer nobody gave", missing: asks.kind == .number ? .count : [.day, .time].contains(asks.kind) ? .dateAndTime : nil)
-            }
-        }
+    /// Ends the run for a box nobody answered, with what the log keeps of it.
+    private struct Unanswered: Error {
+        var card: BoxCard
+        var tooLong: Int?
+        var stop: OutlineHandlers.Stop
     }
 
     private struct Unread: Error {}
@@ -359,12 +434,12 @@ final class RunHold: Screen {
 
     /// What the person's words say `box` takes, by code from the pick, and what lets those words in. A
     /// note the agent wasn't told of never goes in a box the site can do without.
-    private func pick(for box: HeldBox, on page: String) -> (value: BoxValue, by: HoldAct.Grounds)? {
+    private func pick(for box: HeldBox, on page: String) -> (value: BoxValue, by: HoldAct.Grounds, source: SheetLines.Entered.Source)? {
         guard let asks = box.asks, let pick = picks[Question(asks, on: page)] ?? nil,
               let value = BoxPicks.value(pick, for: asks, home.asked) else { return nil }
         let notes = pick.stretches.compactMap(\.note)
         let by: HoldAct.Grounds = if pick.stretches.allSatisfy({ BoxPicks.stands($0.words, in: home.told) }) { .told } else if notes.isEmpty { .ask } else if !home.askFirst.isDisjoint(with: notes) { .askFirst } else if home.errands.isSuperset(of: notes) { .errand } else { .note }
-        return [.told, .ask].contains(by) || asks.isRequired ? (value, by) : nil
+        return [.told, .ask].contains(by) || asks.isRequired ? (value, by, notes.isEmpty ? .said : .note) : nil
     }
 
     private func isTold(_ box: HeldBox) -> Bool {
@@ -402,6 +477,11 @@ final class RunHold: Screen {
         let asking = looked.filter { !$0.asks.isEmpty }, whys = Dictionary(grouping: asking.flatMap(\.asks), by: { $0 }).map { "\($0.value.count) as \($0.key.rawValue)" }.sorted().joined(separator: ", ")
         run.note("     the site is " + (home.tie.map { "tied to the errand, \($0.rawValue)" } ?? "tied to the errand by nothing") + "; \(asking.count) of the \(looked.count) forms would ask for a Face ID" + (whys.isEmpty ? "" : ": " + whys)
                  + (home.tie != nil && asking.contains { $0.asks == [.otherNote] } ? "; \(asking.count { $0.asks == [.otherNote] }) for another note alone" : ""))
+        let cards = Dictionary(grouping: looked.compactMap(\.card), by: { $0 }).map { "\($0.value.count) \($0.key.rawValue)" }.sorted()
+        if !cards.isEmpty {
+            let long = looked.compactMap(\.tooLong).reduce(0, +)
+            run.note("     \(looked.count { $0.card != nil }) form\(looked.count { $0.card != nil } == 1 ? "" : "s") needed what nobody had said: " + cards.joined(separator: "; ") + (long == 0 ? "" : "; \(long) number\(long == 1 ? "" : "s") too long to send"))
+        }
         presses?.report(run)
         run.check(page.unheld == 0, "every form the agent's page sent was held first" + (page.unheld == 0 ? "" : ": \(page.unheld) weren't"))
     }
@@ -460,6 +540,10 @@ final class HeldForms {
 
     /// What went in the forms that home had answered, over both passes.
     var entries: [HandEntries.Entry] { holds.flatMap(\.entries) }
+
+    /// What the hand entered over both passes that the last page doesn't say itself, for the approval sheet; nil where there's
+    /// nothing. The later answer to a question that was asked twice.
+    func beside(_ last: Commitment?) -> SheetLines? { RunHold.beside(holds, last) }
 
     /// The pipe alone, however the run ends.
     func close() { for hold in holds { hold.close() } }

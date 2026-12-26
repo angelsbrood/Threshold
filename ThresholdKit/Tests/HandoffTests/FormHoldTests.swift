@@ -257,6 +257,15 @@ struct FormHoldTests {
         }
     }
 
+    @Test("A form with a box for a code, or for a card's details, says so by what the page marks it as", .timeLimit(.minutes(1)))
+    func codes() async throws {
+        for (marked, asks) in [("one-time-code", true), ("section-a one-time-code", true), ("cc-csc", true), ("billing CC-Number", true), ("name", false), ("one-time-code-of-ours", false), ("", false)] {
+            let page = try await Page("<form><input aria-label=\"q\" autocomplete=\"\(marked)\"><button id=\"go\">Go</button></form>")
+            try await page.page("go.click()")
+            #expect(try #require(try await page.held()).asksForACode == asks, "\(marked)")
+        }
+    }
+
     @Test("The page's own scripts see nothing of the hold", .timeLimit(.minutes(1)))
     func apart() async throws {
         let page = try await Page("<form><button id=\"go\">Go</button></form>")

@@ -367,6 +367,32 @@ struct ReleaseProofTests {
         #expect(try verifies(none, []), "the control: none, signed without")
     }
 
+    /// What else the sheet shows (milestone 9, stepping in): with nothing, the bytes are the ones a release always signed; with
+    /// anything, a 5 and the lines' digest come before the time, last of all. A phone that showed other lines, or none, doesn't verify.
+    @Test func whatElseTheSheetShowsIsSignedOnlyWhenThereIsAny() throws {
+        let lines = SheetLines(entered: [.init("How many people", "4", .said)])
+        func signed(_ beside: Data?, noted: [Int] = []) -> Data {
+            ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name], fromDefault: [],
+                                 commitment: Self.order, noted: noted, beside: beside, approvedAt: Self.approvedAt)
+        }
+        let none = signed(nil)
+        #expect(none == Self.signed(Self.order), "with nothing, the bytes don't change")
+        #expect(signed(lines.digest) == none.dropLast(8) + [5, 0, 0, 0, 32] + lines.digest + none.suffix(8))
+        #expect(signed(lines.digest, noted: [0]) != signed(lines.digest))
+        let key = P256.Signing.PrivateKey()
+        func verifies(_ signedOver: Data?, _ beside: Data?) throws -> Bool {
+            ReleaseProof.verify(signature: try key.signature(for: signed(signedOver)).derRepresentation, releaseKey: key.publicKey.x963Representation,
+                                request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name], fromDefault: [],
+                                commitment: Self.order, beside: beside, approvedAt: Self.approvedAt)
+        }
+        var other = lines
+        other.isAgain = true
+        #expect(try !verifies(nil, lines.digest), "an iPhone from before, which showed none of it")
+        #expect(try !verifies(other.digest, lines.digest))
+        #expect(try !verifies(lines.digest, nil))
+        #expect(try verifies(lines.digest, lines.digest) && verifies(nil, nil), "the controls")
+    }
+
     /// The chosen facts nobody decided, which the sheet marks (milestone 9, C3): with none, the
     /// bytes are the ones a release always signed; with any, a 2, their count and each one's place
     /// come before the time, after what the page has no place for. Neither list reads as the other,

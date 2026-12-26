@@ -136,10 +136,24 @@ final class ReleaseReview: Identifiable {
         link.contents[ask.request]
     }
 
-    /// Whether the release can go: the sheet shows its words, what it carries is made, and someone's
-    /// details are chosen, who has every one the site requires.
+    /// Whether the release can go: the sheet shows its words, what it carries is made, someone's
+    /// details are chosen, who has every one the site requires, and what the site wants agreed to is agreed to.
     var ready: Bool {
-        words != nil && (!carriesContent || content != nil) && terms != nil
+        words != nil && (!carriesContent || content != nil) && terms != nil && agreesToAll
+    }
+
+    // MARK: What else the sheet shows (milestone 9, stepping in)
+
+    /// What the site wants agreed to, by place, that the person has agreed to here: nothing beforehand.
+    private(set) var agreed: Set<Int> = []
+
+    /// Whether the person has agreed to all the site wants agreed to. The Mac ticks the site's boxes on the release alone, so
+    /// nothing is signed before.
+    var agreesToAll: Bool { ask.beside?.agreements.indices.allSatisfy(agreed.contains) ?? true }
+
+    func agree(_ isAgreed: Bool, to place: Int) {
+        guard canChoose else { return }
+        if isAgreed { agreed.insert(place) } else { agreed.remove(place) }
     }
 
     // MARK: Whose details (milestone 9; the person, 2026-12-24)
@@ -226,7 +240,7 @@ final class ReleaseReview: Identifiable {
     /// Sends the details. Before they're shown, it's one Face ID, which reads them in memory and
     /// signs them; once shown, it signs them with the context that read them.
     func release() async {
-        guard let terms else { return }
+        guard let terms, agreesToAll else { return }
         switch stage {
         case .waiting, .failed: await sendUnseen(terms)
         case .reviewing(let values): await send(shown: values, terms)
@@ -410,6 +424,7 @@ struct ReleaseSheet: View {
                     if let notHeld = review.ask.notHeld, !notHeld.isEmpty {
                         NotHeldRows(facts: notHeld)
                     }
+                    if let entered = review.ask.beside?.entered, !entered.isEmpty { EnteredRows(lines: entered) }
                 }
                 if review.isSignIn {
                     SignInRows(review: review, agent: agent)
@@ -423,6 +438,7 @@ struct ReleaseSheet: View {
                     AskedFields(host: review.host, asked: review.ask.fields, row: review.chosen, stage: review.stage, sources: sources, agent: agent,
                                 show: reachable ? { Task { await review.review() } } : nil, whose: whose)
                 }
+                if !review.isEnded, let agreements = review.ask.beside?.agreements, !agreements.isEmpty { AgreementRows(review: review, agreements: agreements) }
                 if size.isAccessibilitySize, !review.closesItself {
                     Section { actions }
                         .listRowBackground(Color.clear)
@@ -574,10 +590,13 @@ private struct SiteAddress: View {
 }
 
 extension ReleaseReview {
-    /// Over an Approve that's off: what to do about whose details go. Nil where that's settled, and
-    /// where there's nobody else's to change to.
+    /// Over an Approve that's off: what to do about whose details go, or what the site wants agreed to. Nil where that's settled,
+    /// and where there's nobody else's to change to.
     var toApprove: LocalizedStringResource? {
-        guard terms == nil else { return nil }
+        guard terms == nil else {
+            return agreesToAll ? nil : LocalizedStringResource("To approve, first agree to what the site asks.",
+                                                               comment: "The release sheet, over its button, which stays off until the person has turned on “I agree to this” for all the site wants agreed to.")
+        }
         guard whose != nil else {
             return LocalizedStringResource("To approve, first choose where your details come from.",
                                            comment: "The release sheet, over its button, which stays off until the person has chosen whose details go.")
@@ -614,6 +633,13 @@ private struct ReleaseActions: View {
 
     var body: some View {
         VStack(spacing: 10) {
+            if !review.isEnded, review.ask.beside?.isAgain == true {
+                Text("This was sent once already. This would send it again.",
+                     comment: "Above the release sheet's button, when the same form was sent before and nobody knows whether the site took it.")
+                    .font(.footnote.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("release.again")
+            }
             if !reachable, !review.isEnded {
                 Text("Your Mac isn't reachable. Your approval isn't sent until it is.")
                     .font(.footnote)
@@ -866,6 +892,78 @@ struct MarkedRows: View {
         let facts = commitment.facts
         guard let group = facts[place].group, Set(facts.compactMap(\.group)).count > 1, let first = facts.firstIndex(where: { $0.group == group }), first != place else { return nil }
         return Rendering().value(facts[first])
+    }
+}
+
+/// What your Mac put in the site's forms on the way that its last page doesn't show (milestone 9, stepping in): the site's
+/// question, the answer, and whose words it is. Hidden while Threshold isn't in front.
+struct EnteredRows: View {
+    @Environment(\.scenePhase) private var phase
+    let lines: [SheetLines.Entered]
+
+    var body: some View {
+        Section {
+            ForEach(Array(lines.enumerated()), id: \.offset) { place, line in
+                VStack(alignment: .leading, spacing: 2) {
+                    if phase != .active {
+                        Text("Hidden")
+                    } else {
+                        Text(verbatim: line.question)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Text(verbatim: line.answer)
+                    }
+                    Group {
+                        switch line.source {
+                        case .said: Text("You said", comment: "Under a row of the release sheet: an answer the person gave, in their request or to a question of the site's, that the site has and its last page doesn't show.")
+                        case .note: Text("Your note", comment: "Under a row of the release sheet: something one of the person's own notes decided, such as a size or who the task is with, so they approve knowing where it came from.")
+                        }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("release.entered.\(place)")
+            }
+        }
+    }
+}
+
+/// What the site wants agreed to, in its own words, each with a switch that's off until the person agrees: Face ID waits for
+/// them all. One longer than the sheet shows says how much of it is here, so a start never looks like the whole.
+struct AgreementRows: View {
+    let review: ReleaseReview
+    let agreements: [SheetLines.Agreement]
+
+    var body: some View {
+        Section {
+            ForEach(Array(agreements.enumerated()), id: \.offset) { place, agreement in
+                VStack(alignment: .leading, spacing: 6) {
+                    // No closing mark where the site's sentence goes on.
+                    Text(verbatim: agreement.isWhole ? "“\(agreement.words)”" : "“\(agreement.words)…")
+                    if !agreement.isWhole {
+                        Text("This is the start of it: \(agreement.words.count) of \(agreement.length) characters. The rest is on the site's page.",
+                             comment: "Under the start of what a site wants agreed to, when it's too long for the sheet. The variables are how many characters are shown and how many there are.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("release.agreement.cut")
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("release.agreement.\(place)")
+                Toggle(isOn: Binding(get: { review.agreed.contains(place) }, set: { review.agree($0, to: place) })) {
+                    Text("I agree to this", comment: "The switch under what a site wants agreed to, in the site's own words. It's off until the person turns it on.")
+                }
+                .disabled(!review.canChoose)
+                .accessibilityIdentifier("release.agree.\(place)")
+            }
+        } header: {
+            AddressText(LocalizedStringResource("\(review.host) asks you to agree to this, in its own words.",
+                                                comment: "The release sheet's header over what the site wants agreed to. The variable is the site's address."),
+                        addresses: [review.host])
+        }
     }
 }
 

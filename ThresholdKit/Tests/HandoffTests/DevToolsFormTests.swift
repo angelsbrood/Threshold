@@ -293,6 +293,38 @@ struct DevToolsFormTests {
         ])
     }
 
+    @Test("What a site wants agreed to, as a real browser engine has it: a required box that isn't ticked, by its words, whether the box or only its label is drawn; ticked only while it says the same", .timeLimit(.minutes(1)))
+    func agreements() async throws {
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600)), loading = Loading()
+        view.navigationDelegate = loading
+        await withCheckedContinuation { waiting in
+            loading.waiting = waiting
+            view.loadHTMLString("""
+                <!doctype html><form method=post action="/book">
+                <label><input type=checkbox required> I agree to the
+                  <a href="/terms">hall's terms</a>.</label>
+                <input id=drawn type=checkbox required style="opacity:0"><label for=drawn>I'm over the hall's age</label>
+                <label style="display:none"><input type=checkbox required> Nobody sees this</label>
+                <label><input type=checkbox required checked> Ticked by the site</label>
+                <label><input type=checkbox required disabled> Closed</label>
+                <label><input type=checkbox> Email me</label>
+                <input type=checkbox required>
+                <label><input type=radio required name=r> A choice</label><label>Words <input required></label>
+                <label><input type=checkbox required id=undone> It won't stay</label></form>
+                <script>document.getElementById('undone').addEventListener('change', e => { e.target.checked = false; });</script>
+                """, baseURL: URL(string: "http://shop.threshold.test/review"))
+        }
+        func run(_ body: String) async throws -> String { try #require(try await view.callAsyncJavaScript("const list = (\(DevToolsFormPage.controlsOfForm)).call(document.forms[0]); " + body, arguments: [:], in: nil, contentWorld: .page) as? String) }
+        let read = try JSONDecoder().decode(JSONValue.self, from: Data(try await run("return JSON.stringify((\(DevToolsFormPage.describeControls)).call(list).map(c => c.agreement));").utf8))
+        #expect(read.array?.map(\.string) == ["I agree to the hall's terms.", "I'm over the hall's age", nil, nil, nil, nil, nil, nil, nil, "It won't stay"], "\(read)")
+        func tick(_ place: Int, _ sentence: String) async throws -> String { try await run("const done = (\(DevToolsFormPage.tick)).call(list[\(place)], \"\(sentence)\"); return done + ' ' + list[\(place)].checked;") }
+        #expect(try await tick(0, "I agree to the hall's other terms.") == "false false", "it says something else by now")
+        #expect(try await tick(0, "I agree to the hall's terms.") == "true true")
+        #expect(try await tick(0, "I agree to the hall's terms.") == "true true", "and stays ticked when asked twice")
+        #expect(try await tick(1, "I'm over the hall's age") == "true true", "one whose label alone is drawn")
+        #expect(try await tick(9, "It won't stay") == "false false")
+    }
+
     final class Loading: NSObject, WKNavigationDelegate {
         var waiting: CheckedContinuation<Void, Never>?
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

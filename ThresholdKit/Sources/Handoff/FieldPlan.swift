@@ -38,9 +38,12 @@ public struct FormControl: Sendable, Equatable, Codable {
     public var width: Double?
     public var height: Double?
     public var inPage: Bool?
+    /// What a required box that isn't ticked says, whole: the site's sentence to agree to (milestone 9, stepping in). Nil for
+    /// any other control, for one with no words, and where the page shows neither the box nor its words.
+    public var agreement: String?
 
     public init(id: String, type: String, autocomplete: String?, required: Bool = false, placeholder: String = "", maxLength: Int? = nil, options: [Option] = [],
-                shown: Bool? = nil, width: Double? = nil, height: Double? = nil, inPage: Bool? = nil) {
+                shown: Bool? = nil, width: Double? = nil, height: Double? = nil, inPage: Bool? = nil, agreement: String? = nil) {
         self.id = id
         self.type = type
         self.autocomplete = autocomplete
@@ -52,6 +55,7 @@ public struct FormControl: Sendable, Equatable, Codable {
         self.width = width
         self.height = height
         self.inPage = inPage
+        self.agreement = agreement
     }
 }
 
@@ -86,14 +90,19 @@ public struct FieldPlan: Sendable, Equatable {
 
     public let entries: [Entry]
     public let skipped: [Skip]
+    /// The boxes the site wants ticked before it takes the form: the person's to agree to on the approval sheet, and ticked
+    /// after their Face ID. Empty unless the run puts them there; then a form that needs one can't be sent.
+    public let agreements: [FormControl]
 
     /// Builds the plan for `controls`, given the fields a release could hold and the fields the
     /// site's page may be filled with (`FieldCheck.fulfilment(asked:)`, milestone 9, A5: the
-    /// site's, with no default).
-    public init(controls: [FormControl], answerable: Set<AutofillField>, fulfilment: Set<AutofillField>) {
+    /// site's, with no default). `agreeing`: a required tick box is the person's to agree to, where the sheet can show each.
+    public init(controls: [FormControl], answerable: Set<AutofillField>, fulfilment: Set<AutofillField>, agreeing: Bool = false) {
         var entries: [Entry] = []
         var skipped: [Skip] = []
-        for control in controls {
+        let asked = agreeing ? controls.filter { $0.agreement != nil } : []
+        agreements = asked.isEmpty || SheetLines(agreements: asked.compactMap(\.agreement).map(SheetLines.Agreement.init)).isShowable ? asked : []
+        for control in controls where !agreements.contains(where: { $0.id == control.id }) {
             if control.type == "hidden" {
                 skipped.append(Skip(control: control, reason: .hidden))
                 continue
@@ -152,9 +161,9 @@ public struct FieldPlan: Sendable, Equatable {
     public var canSubmit: Bool { blocking.isEmpty }
 
     public func request(endpoint: String, commitment: Commitment? = nil, approvalOnly: Bool = false, notHeld: [DecidedFact] = [],
-                        undecided: [Int] = [], noted: [Int] = [], whose: [ReleaseRow] = []) -> AuthorizationRequest {
+                        undecided: [Int] = [], noted: [Int] = [], whose: [ReleaseRow] = [], beside: SheetLines? = nil) -> AuthorizationRequest {
         AuthorizationRequest(endpoint: endpoint, fields: fields, commitment: commitment, approvalOnly: approvalOnly, notHeld: notHeld,
-                             undecided: undecided, noted: noted, whose: whose)
+                             undecided: undecided, noted: noted, whose: whose, beside: beside)
     }
 }
 

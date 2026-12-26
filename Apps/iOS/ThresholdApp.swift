@@ -163,6 +163,7 @@ struct HomeView: View {
             case .question(let question): question.isEnded ? link.close(question) : link.putOff(question)
             case .grant(let grant): grant.isEnded ? link.close(grant) : link.putOff(grant)
             case .choice(let choice): choice.isEnded ? link.close(choice) : link.putOff(choice)
+            case .boxes(let boxes): boxes.isEnded ? link.close(boxes) : link.putOff(boxes)
             }
         })) { prompt in
             switch prompt {
@@ -170,6 +171,7 @@ struct HomeView: View {
             case .question(let question): QuestionSheet(prompt: question, fullHeight: size.isAccessibilitySize)
             case .grant(let grant): GrantSheet(prompt: grant)
             case .choice(let choice): ChoiceSheet(prompt: choice, fullHeight: size.isAccessibilitySize)
+            case .boxes(let boxes): BoxSheet(prompt: boxes, fullHeight: size.isAccessibilitySize)
             }
         }
     }

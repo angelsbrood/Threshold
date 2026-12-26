@@ -173,6 +173,10 @@ public enum Orchestrator {
         /// Keeps the page from the web agent once home has entered what it wasn't told (`RunHold.Home.handsBack`). Nothing
         /// but a test sets it until that's built, and without it nothing like that is entered.
         var handsBack: (@MainActor @Sendable () async throws -> Void)?
+        /// Who's asked what a site's form needs and nobody said, on one card while the form waits (`BoxAsker`; milestone 9, the
+        /// planner, 2026-12-25), and whether what the last page wants agreed to is put on the approval sheet. Nil: off, and such
+        /// a form ends the run as before. Nobody is asked before a page can be kept from the agent (`handsBack`).
+        public var boxAsker: (any BoxAsker)?
         /// Whether a name that's both one of the site's items and an answer on its form proves neither by itself
         /// (`OfferedCheck`; milestone 9, the planner, 2026-12-25): the item is then marked only with nothing decided
         /// left open, and the answer never where it names the item open. Off: as before.
@@ -1409,7 +1413,7 @@ public enum Orchestrator {
                         var siteSays: (@MainActor (WaitingRequest) -> Bool)?
                         if options.pressesBySitesWord { siteSays = { request in request.isPlainRead || request.sort.map { sends.contains($0.path) } == true } }
                         let tie = SiteTie.of(family.host, origin: family.origin, ask: options.task, saved: (draw?.compartment.signIns ?? []).map(\.origin))
-                        let made = HeldForms(room: room, origin: family.origin, home: RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), told: settings.brief, picker: boxes, handsBack: options.handsBack, tie: tie),
+                        let made = HeldForms(room: room, origin: family.origin, home: RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), told: settings.brief, picker: boxes, person: options.boxAsker, handsBack: options.handsBack, tie: tie),
                                              presses: options.holdsPresses ? RunPress.Home(readers: options.pressReaders, siteSays: siteSays, asks: options.asksForPresses) : nil,
                                              log: out.appending(path: "held-forms.jsonl"))
                         loopScreen = try await made.screen(told: settings.brief)
@@ -1708,7 +1712,8 @@ public enum Orchestrator {
                         outline?.close()
                         let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: ending, signal: atSignal, endpoint: endpoint,
                                                      claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition,
-                                                     notHeld: judgment?.notHeld ?? [], undecided: judgment?.undecided ?? [], noted: judgment?.noted ?? [], alreadySet: alreadySet)
+                                                     notHeld: judgment?.notHeld ?? [], undecided: judgment?.undecided ?? [], noted: judgment?.noted ?? [],
+                                                     beside: heldForms?.beside(atSignal?.commitment), agrees: options.boxAsker?.canAsk == true, alreadySet: alreadySet)
                         handoff = started
                         // The lines the judge was told on the outline, screened against the release
                         // as it's approved (C6): none of its values may be in them.

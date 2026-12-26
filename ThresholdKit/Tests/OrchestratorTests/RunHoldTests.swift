@@ -4,6 +4,7 @@ import Fields
 import Foundation
 import Handoff
 import Household
+import Link
 import Local
 import Loop
 import MockKit
@@ -107,6 +108,22 @@ struct RunHoldTests {
             asks.append(asked)
             if fails { throw ToolCallError("no answer") }
             return try await told.picks(for: boxes, asked)
+        }
+    }
+
+    /// Somebody at their iPhone, with their answers in turn; none left: they stop.
+    final class Person: BoxAsker {
+        var canAsk = true
+        var replies: [LinkDesk.BoxReply]
+        /// What happens on the page while they're asked.
+        var meanwhile: (() -> Void)?
+        private(set) var asked: [[LinkWire.BoxAsk.Box]] = [], sites: [String] = []
+        init(_ replies: [Int]?...) { self.replies = replies.map { LinkDesk.BoxReply(answers: $0) } }
+        func answers(to boxes: [LinkWire.BoxAsk.Box], of site: String) async throws -> LinkDesk.BoxReply {
+            asked.append(boxes)
+            sites.append(site)
+            meanwhile?()
+            return replies.isEmpty ? LinkDesk.BoxReply(answers: nil) : replies.removeFirst()
         }
     }
 
@@ -214,7 +231,7 @@ struct RunHoldTests {
         #expect(hold.entries.map(Self.timeless) == fields + fields && Set(hold.entries.map(\.at)).count == 2)
         // Another run's: the agent's own right guess, a box that's changed since the hand entered it, and the person's own answer.
         let other = Page([Self.form([(Self.people, .text("6"))]), Self.form([(Self.people, nil)]), Self.form([(Self.start, nil)])])
-        home.person = { _ in 1 }
+        home.person = Person([1])
         let next = Self.hold(other, home)
         try await next.act(Self.click)
         #expect(next.entries.isEmpty && other.done == ["goes"])
@@ -379,18 +396,115 @@ struct RunHoldTests {
         }
     }
 
-    @Test("Where the page is kept from the agent afterwards, a list the site needs is the person's to answer; no other box is, and nobody is asked where it can't be")
+    // MARK: What the site needs and nobody said
+
+    /// A home whose person can be asked, with the page kept from the agent afterwards.
+    static func asking(_ person: Person, _ picks: [String: BoxPick] = [:], told: String = told) -> RunHold.Home {
+        var home = Self.home(picks, told: told)
+        home.person = person
+        home.handsBack = {}
+        return home
+    }
+
+    @Test("Everything the site needs and nobody said is on one card, before the form goes, and each answer goes in its own box; what somebody said isn't asked, nor an optional box, nor anything while the agent would see the page")
     func person() async throws {
-        var asked: [FormBox] = []
-        for handsBack in [true, false] {
-            let page = Page([Self.form([(FormBox("Which loom", .list, answers: ["Table", "Floor"], isRequired: true), nil), (Self.people, .text("6"))])])
-            var home = Self.home([Self.people.question: BoxPick(words: "6 people")], told: Self.ask)
-            home.person = { asked.append($0); return 1 }
-            if handsBack { home.handsBack = {} }
-            try await Self.hold(page, home).act(Self.click)
-            #expect(page.done == (handsBack ? ["enter 0", "goes"] : ["goes"]))
+        let boxes: [(FormBox?, BoxValue?)] = [(Self.start, nil), (Self.people, nil), (Self.words, nil), (Self.loom, nil)], picks = [Self.loom.question: BoxPick(words: "a loom")]
+        let page = Page([Self.form(boxes)]), person = Person([1, 4]), hold = Self.hold(page, Self.asking(person, picks))
+        try await hold.act(Self.click)
+        #expect(person.asked == [[.init("Start", .list, answers: ["09:00", "14:00"]), .init("How many people", .number)]] && person.sites == ["loom.threshold.test"])
+        #expect(page.done == ["enter 3", "enter 0", "enter 1", "goes"])
+        #expect(hold.lines[0].card == .answered && hold.lines[0].tooLong == nil && hold.lines[0].boxes.map(\.by) == ["the person's answer", "the person's answer", nil, hold.lines[0].boxes[3].by])
+        #expect(hold.entries.goings.flatMap(\.fields).filter { $0.by == "the person's answer" }.map(\.value) == ["v1", "4"])
+        // The page would be the agent's to see: nobody's asked, and nothing's entered.
+        let seen = Page([Self.form(boxes)])
+        var home = Self.asking(person, picks)
+        home.handsBack = nil
+        try await Self.hold(seen, home).act(Self.click)
+        #expect(person.asked.count == 1 && !seen.done.contains("enter 0") && !seen.done.contains("enter 1"))
+    }
+
+    @Test("No answer, or a stop: nothing goes, and the run ends there. Nobody to ask, or an iPhone from before: as it was, the page says so itself first")
+    func unanswered() async throws {
+        let page = Page([Self.form([(Self.people, nil)])]), person = Person(), hold = Self.hold(page, Self.asking(person))
+        person.replies = [LinkDesk.BoxReply(answers: nil, tooLong: 1)]
+        await #expect(throws: OutlineHandlers.Stop(description: "the site's form needs an answer nobody gave", missing: .count)) { try await hold.act(Self.click) }
+        #expect(page.done.isEmpty && person.asked.count == 1)
+        #expect(hold.lines.map(\.card) == [.unanswered] && hold.lines[0].tooLong == 1 && !hold.lines[0].went, "the log has the form that was stopped")
+        // An answer the ask doesn't admit counts as none.
+        for wrong in [[1_000], [-1], [1, 2], []] {
+            let page = Page([Self.form([(Self.people, nil)])])
+            await #expect(throws: OutlineHandlers.Stop.self, "\(wrong)") { try await Self.hold(page, Self.asking(Person(wrong))).act(Self.click) }
+            #expect(page.done.isEmpty)
         }
-        #expect(asked.map(\.question) == ["Which loom"])
+        for old in [true, false] {
+            let page = Page([Self.form([(Self.people, nil)])]), person = Person([4])
+            person.canAsk = false
+            var home = Self.asking(person)
+            if !old { home.person = nil }
+            page.stays = true
+            let hold = Self.hold(page, home)
+            try await hold.act(Self.click)
+            #expect(page.done == ["stays"] && person.asked.isEmpty && hold.lines[0].card == .nobody)
+            await #expect(throws: OutlineHandlers.Stop(description: "the site's form needs an answer nobody gave", missing: .count)) { try await hold.act(Self.click) }
+        }
+    }
+
+    @Test("What a card can't ask isn't asked: words, a day, a time, a box to tick, more than three, two questions that read the same, one too long to show whole, and anything beside a box for a code or a card")
+    func notAsked() async throws {
+        func many(_ count: Int) -> [FormBox] { (0..<count).map { FormBox("Loom \($0)", .number, isRequired: true) } }
+        let same = FormBox("How many people", .number), long = FormBox(String(repeating: "How many ", count: 40), .number, isRequired: true)
+        let thirteen = FormBox("Loom", .list, answers: (0..<13).map { "Loom \($0)" }, isRequired: true)
+        let cases: [([FormBox], Bool, BoxCard)] = [
+            ([FormBox("Why", .words, isRequired: true)], false, .kind), ([FormBox("When", .day, isRequired: true)], false, .kind), ([FormBox("At", .time, isRequired: true)], false, .kind),
+            ([FormBox("I agree", .tick, isRequired: true)], false, .kind), ([Self.people, FormBox("Why", .words, isRequired: true)], false, .kind),
+            (many(4), false, .tooMany), ([Self.people, Self.people], false, .unclear), ([Self.people, same], false, .unclear), ([long], false, .unclear), ([thirteen], false, .unclear),
+            ([Self.people], true, .code),
+        ]
+        for (boxes, code, card) in cases {
+            var form = Self.form(boxes.map { ($0, nil) })
+            form.asksForACode = code
+            let page = Page([form]), person = Person([1, 1, 1, 1]), hold = Self.hold(page, Self.asking(person))
+            page.stays = true
+            try await hold.act(Self.click)
+            #expect(person.asked.isEmpty && page.done == ["stays"] && hold.lines[0].card == card, "\(boxes.map(\.question)): \(String(describing: hold.lines[0].card))")
+        }
+        // The control: three that read apart are.
+        let person = Person([1, 2, 3]), page = Page([Self.form(many(3).map { ($0, nil) })])
+        try await Self.hold(page, Self.asking(person)).act(Self.click)
+        #expect(person.asked.count == 1 && page.done == ["enter 0", "enter 1", "enter 2", "goes"])
+    }
+
+    @Test("A form that comes back empty has the person's answer again without asking twice; a page that went on, or asks something else there, while they answered gets nothing")
+    func comesBack() async throws {
+        let page = Page([Self.form([(Self.people, nil)]), Self.form([(Self.people, nil)])]), person = Person([4])
+        let hold = Self.hold(page, Self.asking(person))
+        for _ in 0..<2 { try await hold.act(Self.click) }
+        #expect(person.asked.count == 1 && page.done == ["enter 0", "goes", "enter 0", "goes"] && hold.lines.map(\.card) == [.answered, nil])
+        for (index, change) in ([{ $0.forms = [] }, { $0.forms[0].boxes[0].asks = Self.start }, { $0.forms[0].boxes[0].isShown = false }, { $0.forms[0].boxes.insert(HeldBox(place: 0, asks: Self.room), at: 0); $0.forms[0].boxes[1].place = 1 }] as [(Page) -> Void]).enumerated() {
+            let page = Page([Self.form([(Self.people, nil)])]), person = Person([4])
+            person.meanwhile = { change(page) }
+            await #expect(throws: OutlineHandlers.Stop(description: "the site's page moved on while the person was asked"), "\(index)") { try await Self.hold(page, Self.asking(person)).act(Self.click) }
+            #expect(page.done.isEmpty, "\(index)")
+        }
+    }
+
+    @Test("What the hand entered and the last page doesn't show is on the approval sheet, by whose words it was, once, and only from a form that went")
+    func sheet() async throws {
+        let page = Page([Self.form([(Self.people, nil), (Self.loom, nil), (Self.room, nil)])]), person = Person([4])
+        var home = Self.asking(person, [Self.loom.question: BoxPick([BoxPick.Stretch("the Harrisville one", note: 0)]), Self.room.question: BoxPick(words: "in the north room", answer: 1)])
+        home.errands = [0]
+        let hold = Self.hold(page, home)
+        page.stays = true
+        try await hold.act(Self.click)
+        #expect(RunHold.beside([hold], nil) == nil, "a form that didn't go")
+        page.stays = false
+        try await hold.act(Self.click)
+        let lines = try #require(RunHold.beside([hold], nil))
+        #expect(lines.entered == [.init("How many people", "4", .said), .init("Your loom", "the Harrisville one", .note), .init("Which room", "North room", .said)] && lines.isShowable)
+        // What the last page says itself, beside the same question, has no line of its own; the same answer to another question has.
+        let last = Commitment(facts: [Fact("How many people", .count(4), origin: .site), Fact("Room", .text("North room"), origin: .site), Fact("Your loom", .text("the other one"), origin: .site)])
+        #expect(RunHold.beside([hold], last)?.entered.map(\.question) == ["Your loom", "Which room"])
+        #expect(RunHold.beside([], last) == nil)
     }
 
     @Test("The log and the report hold kinds and counts, never a word of a form or what went in; a form that wasn't held fails the report's check")
@@ -462,12 +576,13 @@ struct RunHoldTests {
     nonisolated static let hire = "Hire the small hall at Hall Desk for 4 people."
 
     /// The stand-in's run on a site whose form asks how many people; it types 4.
-    static func run(_ task: String, holds: Bool = true, local: LocalLayer.Setup? = nil, picker: (any BoxPicker)? = nil, context: (any ContextSource)? = nil, handsBack: (@MainActor @Sendable () async throws -> Void)? = nil) async throws -> (record: RunRecord, report: String, room: FakeRoom?, requests: [StepRequest], sent: [String?]) {
+    static func run(_ task: String, holds: Bool = true, local: LocalLayer.Setup? = nil, picker: (any BoxPicker)? = nil, context: (any ContextSource)? = nil, person: Person? = nil, handsBack: (@MainActor @Sendable () async throws -> Void)? = nil) async throws -> (record: RunRecord, report: String, room: FakeRoom?, requests: [StepRequest], sent: [String?]) {
         let family = try GroundFamily.kit(GroundKitTests.form, expect: GroundKitTests.expect(GroundKitTests.form, KitTarget(item: "room-hire", answers: ["people": "4"])))
         var hears: RunHeardTests.Hears?
         let (record, report, room) = try await GeneralityTests.run(family, task: task, ground: Ground.standard.adding(family)) {
             $0.holdsForms = holds
             $0.handsBack = handsBack
+            $0.boxAsker = person
             if let context { $0.context = context }
             $0.executors = {
                 let made = RunHeardTests.Hears($0.standIn)
@@ -558,5 +673,15 @@ struct RunHoldTests {
         let run = try await Self.run("Hire the small hall at Hall Desk.")
         #expect(run.report.contains("taken out") && run.room?.browser.visits.contains { $0.contains("/answers") } == false, "\(run.report)")
         #expect(run.record.footprint?.releases.isEmpty ?? true)
+    }
+
+    @Test("Orchestrator: the same number is asked of the person where it can be: their answer goes in, the run goes on, and the agent is written nothing of it")
+    func answered() async throws {
+        let person = Person([4]), run = try await Self.run("Hire the small hall at Hall Desk.", person: person, handsBack: {})
+        #expect(person.asked.map { $0.map(\.kind) } == [[.number]], "\(run.report)")
+        #expect(run.report.contains("1 entered, by the person's answer") && run.room?.browser.visits.contains { $0.contains("/answers") } == true, "\(run.report)")
+        for request in run.requests { #expect(!request.historyText.contains("person's answer") && !request.instructions.contains("4 people")) }
+        let stopped = try await Self.run("Hire the small hall at Hall Desk.", person: Person(), handsBack: {})
+        #expect(stopped.room?.browser.visits.contains { $0.contains("/answers") } == false && stopped.record.footprint?.releases.isEmpty ?? true, "\(stopped.report)")
     }
 }

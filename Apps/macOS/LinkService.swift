@@ -142,6 +142,9 @@ final class LinkService {
         case .choosing(let choice):
             // A choice asks the person something too: a question's alert, no option's words (milestone 7, A5).
             send(PushSummary.payload(for: choice), for: "a choice", request: choice.request, expires: choice.expires, task: choice.task, kind: .question)
+        case .boxes(let ask):
+            // So does what a site's form needs: a question's alert, none of the site's words (milestone 9).
+            send(PushSummary.payload(for: ask), for: "a site's question", request: ask.request, expires: ask.expires, task: ask.task, kind: .question)
         case .phase(let task, let token, let state):
             show(state, on: token, task: task)
         }

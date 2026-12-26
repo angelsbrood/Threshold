@@ -213,17 +213,18 @@ final class FakeFillerPage: FillerPage {
             return PageForm(handle: handle, method: sent.method, address: sent.address, buttons: sent.buttons, controls: listed.enumerated().map { number, node in
                 let id = "\(handle)-control-\(number)"
                 controls[id] = node
-                return Self.control(node, id: id)
+                var control = Self.control(node, id: id)
+                if control.type == "checkbox", control.required, !node.checked { control.agreement = label(node) }
+                return control
             }, set: set(form, listed, handle))
         }
     }
 
     /// What the form has set, as the filler's own script reads it (`SetControls`), on the kits' pages.
     private func set(_ form: Node, _ listed: [Node], _ handle: String) -> [AlreadySet] {
-        func words(_ node: Node?) -> String { (node?.textContent ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ") }
         let own = listed.enumerated().compactMap { number, node -> AlreadySet? in
             let type = FakeBrowser.type(of: node), id = "\(handle)-control-\(number)"
-            let label = words(node.ancestor("label") ?? browser.document.descendants.first { $0.name == "label" && $0.attributes["for"] != nil && $0.attributes["for"] == node.attributes["id"] })
+            let label = label(node)
             switch type {
             case "hidden", "file": return nil
             case "checkbox": return node.checked ? AlreadySet(control: id, type: type, label: label, state: .on) : nil
@@ -242,6 +243,17 @@ final class FakeFillerPage: FillerPage {
         }
         let drawn = browser.document.descendants.filter { $0.attributes["aria-checked"] == "true" && $0.ancestor("form") === form }
         return own + drawn.map { AlreadySet(type: $0.attributes["role"] ?? "", label: words($0), state: .on) }
+    }
+
+    private func words(_ node: Node?) -> String { (node?.textContent ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+    private func label(_ node: Node) -> String {
+        words(node.ancestor("label") ?? browser.document.descendants.first { $0.name == "label" && $0.attributes["for"] != nil && $0.attributes["for"] == node.attributes["id"] })
+    }
+
+    func agree(to control: FormControl) async throws -> Bool {
+        guard let node = controls[control.id], let sentence = control.agreement, label(node) == sentence else { return false }
+        node.checked = true
+        return true
     }
 
     func again(_ form: PageForm) async throws -> PageForm {

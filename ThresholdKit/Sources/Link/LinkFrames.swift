@@ -215,13 +215,18 @@ extension LinkWire {
         /// and then not sent. The release says which was used, and where that isn't the suggestion its
         /// signature says so too (`ReleaseAsk.terms(from:)`).
         public var whose: [ReleaseRow]?
+        /// What the sheet shows beside the commitment (milestone 9, stepping in): what home put in the site's forms on the way,
+        /// what the site wants agreed to, and that the form was sent before. The release's signature covers its digest. Nil
+        /// for none, and then not sent; a phone that doesn't read it signs without it, and the Mac refuses its release.
+        public var beside: SheetLines?
 
         /// Whether the phone can show all of it: its commitment, with each mark on a fact it holds.
-        public var isShowable: Bool { commitment.isShowable && commitment.canMark(undecided ?? [], noted: noted ?? []) }
+        public var isShowable: Bool { commitment.isShowable && commitment.canMark(undecided ?? [], noted: noted ?? []) && beside?.isShowable != false }
 
         public init(request: UUID, task: UUID, endpoint: String, fields: [AutofillField], profile: UUID?, label: String?,
                     fromDefault: [AutofillField], commitment: Commitment, notHeld: [DecidedFact] = [], undecided: [Int] = [], noted: [Int] = [],
-                    whose: [ReleaseRow] = [], nonce: Data, expires: Date) {
+                    whose: [ReleaseRow] = [], beside: SheetLines? = nil, nonce: Data, expires: Date) {
+            self.beside = beside
             self.whose = whose.isEmpty ? nil : whose
             self.noted = noted.isEmpty ? nil : noted
             self.notHeld = notHeld.isEmpty ? nil : notHeld

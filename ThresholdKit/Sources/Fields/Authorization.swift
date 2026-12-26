@@ -37,9 +37,13 @@ public struct AuthorizationRequest: Sendable, Equatable {
     /// `fields`' own, and with none, `fields` are every field some row holds. Empty when there's
     /// nothing to choose.
     public let whose: [ReleaseRow]
+    /// What the sheet shows beside the commitment: what went in on the way, what's to be agreed to, and that the form was
+    /// sent before (`SheetLines`). Nil for none.
+    public let beside: SheetLines?
 
     public init(endpoint: String, fields: some Sequence<AutofillField>, commitment: Commitment? = nil, approvalOnly: Bool = false,
-                notHeld: [DecidedFact] = [], undecided: [Int] = [], noted: [Int] = [], whose: [ReleaseRow] = []) {
+                notHeld: [DecidedFact] = [], undecided: [Int] = [], noted: [Int] = [], whose: [ReleaseRow] = [], beside: SheetLines? = nil) {
+        self.beside = beside?.isEmpty == true ? nil : beside
         self.whose = whose
         self.endpoint = endpoint
         self.fields = Set(fields).sorted()
@@ -109,10 +113,13 @@ public struct Authorization: Sendable, Equatable, Codable {
         public let noted: [Int]?
         /// What each profile the person could choose would release; nil when there was nothing to choose.
         public let whose: [ReleaseRow]?
+        /// The digest of the lines the sheet showed beside the commitment, never their words; nil for none.
+        public let beside: Data?
 
         public init(request: UUID, nonce: Data, endpoint: String, fields: [AutofillField], profile: UUID?, fromDefault: [AutofillField],
                     commitment: Commitment, content: [ReleaseContentKind]? = nil, notHeld: [DecidedFact]? = nil, undecided: [Int]? = nil, noted: [Int]? = nil,
-                    whose: [ReleaseRow]? = nil) {
+                    whose: [ReleaseRow]? = nil, beside: Data? = nil) {
+            self.beside = beside
             self.whose = whose?.isEmpty == true ? nil : whose
             self.noted = noted?.isEmpty == true ? nil : noted
             self.notHeld = notHeld?.isEmpty == true ? nil : notHeld
@@ -155,10 +162,13 @@ public struct Authorization: Sendable, Equatable, Codable {
     /// That the person chose the profile, signed with the release; nil where they left the ask's
     /// suggestion as it was.
     public let pick: Pick?
+    /// The digest of the lines the sheet showed beside the commitment, signed with it; nil for none.
+    public let beside: Data?
 
     public init(endpoint: String, fields: [AutofillField], profile: UUID, fromDefault: [AutofillField] = [], commitment: Commitment? = nil,
                 approvedAt: Date, method: Method, proof: Proof? = nil, content: [ReleaseContentKind]? = nil,
-                notHeld: [DecidedFact]? = nil, undecided: [Int]? = nil, noted: [Int]? = nil, pick: Pick? = nil) {
+                notHeld: [DecidedFact]? = nil, undecided: [Int]? = nil, noted: [Int]? = nil, pick: Pick? = nil, beside: Data? = nil) {
+        self.beside = beside
         self.pick = pick
         self.noted = noted?.isEmpty == true ? nil : noted
         self.content = content?.isEmpty == true ? nil : content

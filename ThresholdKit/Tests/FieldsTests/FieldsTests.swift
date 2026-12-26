@@ -15,10 +15,11 @@ struct FieldsTests {
         // decided that the page has no place for (the person's review, 2026-12-18), the brief's,
         // from the ask and the drawn notes, never the vault's; and the places of the chosen facts
         // nobody decided (C3) and of who a note of the person's names (B2), numbers alone; and a row
-        // for each profile the person may choose: its id and names of fields, never a value or its label.
+        // for each profile the person may choose: its id and names of fields, never a value or its label. And what
+        // else the sheet shows (stepping in): the person's own words to a site and the site's, never the vault's.
         #expect(Mirror(reflecting: ReleaseRow(profile: UUID(), fields: [.name], fromDefault: [])).children.map(\.label) == ["profile", "fields", "fromDefault", "lacking"])
-        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields", "commitment", "approvalOnly", "notHeld", "undecided", "noted", "whose"])
-        #expect(request.commitment == nil && request.content.isEmpty && !request.approvalOnly && request.notHeld.isEmpty && request.undecided.isEmpty && request.noted.isEmpty && request.whose.isEmpty)
+        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields", "commitment", "approvalOnly", "notHeld", "undecided", "noted", "whose", "beside"])
+        #expect(request.commitment == nil && request.content.isEmpty && !request.approvalOnly && request.notHeld.isEmpty && request.undecided.isEmpty && request.noted.isEmpty && request.whose.isEmpty && request.beside == nil)
     }
 
     @Test func theProfilesCanaries() {

@@ -29,6 +29,8 @@ public actor PhoneDesk {
         /// A choice for the person (milestone 7, A5), its rows screened by the phone's own
         /// tripwire: one that trips is dropped and counted.
         case choice(LinkWire.ChoiceAsk)
+        /// What a site's form needs and nobody said (milestone 9).
+        case boxes(LinkWire.BoxAsk)
         case withdrawn(UUID, LinkWire.WithdrawnBecause)
         case cleared(LinkWire.ReleaseCleared)
     }
@@ -41,6 +43,7 @@ public actor PhoneDesk {
         case grant(LinkWire.GrantAsk)
         /// The choice as screened here, and how many rows the phone's tripwire dropped.
         case choice(LinkWire.ChoiceAsk, droppedHere: Int)
+        case boxes(LinkWire.BoxAsk)
 
         var expires: Date {
             switch self {
@@ -49,6 +52,7 @@ public actor PhoneDesk {
             case .question(let question): question.expires
             case .grant(let ask): ask.expires
             case .choice(let ask, _): ask.expires
+            case .boxes(let ask): ask.expires
             }
         }
     }
@@ -200,6 +204,11 @@ public actor PhoneDesk {
                 } else {
                     continuation.yield(.choice(ask))
                 }
+            case .boxAsk:
+                let ask = try raw.decode(LinkWire.BoxAsk.self)
+                guard hold(ask.request, .boxes(ask)) else { break }
+                // One the card couldn't show whole gets no answer, said at once.
+                if ask.isShowable { continuation.yield(.boxes(ask)) } else { try? answer(ask.request, boxes: nil) }
             case .authorizationWithdrawn:
                 let withdrawn = try raw.decode(LinkWire.AuthorizationWithdrawn.self)
                 guard requests.removeValue(forKey: withdrawn.request) != nil else { break }
@@ -352,6 +361,17 @@ public actor PhoneDesk {
         current.send(frame)
     }
 
+    /// Answers a site's open boxes with what the person gave, or nil where they stopped the task, with how many numbers were too
+    /// long to send. An answer the ask doesn't admit isn't sent.
+    public func answer(_ request: UUID, boxes answers: [Int]?, tooLong: Int = 0) throws {
+        guard case .boxes(let ask)? = requests[request] else { throw DeskError.notOpen }
+        guard answers.map(ask.admits) ?? true else { throw DeskError.notOpen }
+        let frame = LinkWire.BoxAnswer(request: request, answers: answers, tooLong: tooLong)
+        try tripwire.check(frame)
+        let current = try answering(request)
+        current.send(frame)
+    }
+
     /// True while `request` is open here: held, not answered, withdrawn or past its expiry.
     public func isOpen(_ request: UUID) -> Bool {
         requests[request].map { $0.expires > now() } ?? false
@@ -389,6 +409,12 @@ public actor PhoneDesk {
     public var openChoices: [LinkWire.ChoiceAsk] {
         let now = now()
         return requests.values.compactMap { if case .choice(let ask, _) = $0, ask.expires > now { ask } else { nil } }.sorted { $0.expires < $1.expires }
+    }
+
+    /// The sites' open boxes, soonest to expire first.
+    public var openBoxes: [LinkWire.BoxAsk] {
+        let now = now()
+        return requests.values.compactMap { if case .boxes(let ask) = $0, ask.expires > now { ask } else { nil } }.sorted { $0.expires < $1.expires }
     }
 
     /// The open grants, soonest to expire first.

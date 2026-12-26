@@ -1197,6 +1197,126 @@ final class MomentsShots: XCTestCase {
         allow.tap()
     }
 
+    // MARK: - What a site's form needs (milestone 9, stepping in)
+
+    /// A site's one question, for a number: the site's words in quotation marks under its address, and nothing filled in.
+    /// Send tapped too early says what's left; more digits than can be passed on aren't sent; an answer ends it.
+    func test110BoxNumber() {
+        let app = launch(.linked)
+        send("Book a weaving workshop, one answer", in: app)
+        XCTAssert(question(in: app) && app.descendants(matching: .any)["question.title"].firstMatch.label.contains("loom-hall.threshold.test"), "the site asks, by its address")
+        XCTAssertEqual(app.staticTexts.matching(identifier: "box.question").firstMatch.label, "“How many people are coming?”", "in its own words")
+        shoot("110-box-number", app)
+        let field = app.textFields["box.number.0"].firstMatch, send = app.buttons["box.send"].firstMatch
+        XCTAssert(reveal(send, in: app))
+        send.tap()
+        XCTAssert(wait(until: app.staticTexts["box.unanswered"].firstMatch.exists), "Send too early says what's left")
+        XCTAssert(reach(field, in: app))
+        field.tap()
+        field.typeText("1500")
+        XCTAssert(wait(until: app.staticTexts["box.tooLong"].firstMatch.exists), "four digits: it says why they can't be sent")
+        shoot("110-box-too-long", app, settled: false)
+        XCTAssert(reveal(send, in: app))
+        send.tap()
+        XCTAssert(send.exists && app.staticTexts["box.unanswered"].firstMatch.exists, "and they aren't sent")
+        XCTAssert(reach(field, in: app))
+        field.tap()
+        field.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue)
+        XCTAssert(wait(until: !app.staticTexts["box.tooLong"].firstMatch.exists), "one digit can be")
+        XCTAssert(reveal(send, in: app))
+        send.tap()
+        XCTAssert(wait(until: !send.exists), "the answer went, and the sheet with it")
+        XCTAssert(wait(until: card("Book a weavi", in: app).label.contains("Done")), "and the task ended")
+    }
+
+    /// Two of a site's questions on one card, a number and a list of its own answers; put off with what was typed, opened again
+    /// from the card, and answered.
+    func test111BoxTwo() {
+        let app = launch(.linked)
+        send("Book a weaving workshop", in: app)
+        XCTAssert(question(in: app))
+        shoot("111-box-two", app)
+        let field = app.textFields["box.number.0"].firstMatch, answer = app.buttons.matching(identifier: "box.answer.1").matching(NSPredicate(format: "label == '14:00'")).firstMatch
+        XCTAssert(reveal(field, in: app))
+        field.tap()
+        field.typeText("4")
+        XCTAssert(reveal(answer, in: app))
+        answer.tap()
+        XCTAssert(wait(until: answer.isSelected), "the answer tapped has the check")
+        shoot("111-box-two-answered", app)
+        let later = app.buttons["box.notNow"].firstMatch
+        XCTAssert(reveal(later, in: app))
+        later.tap()
+        let waiting = card("Book a weavi", in: app)
+        XCTAssert(wait(until: waiting.exists && waiting.label.contains("answer")), "its card says it needs an answer")
+        waiting.tap()
+        XCTAssert(question(in: app))
+        XCTAssert(wait(until: field.exists && field.value as? String == "4"), "opened again with what was typed")
+        let send = app.buttons["box.send"].firstMatch
+        XCTAssert(reveal(send, in: app))
+        send.tap()
+        XCTAssert(wait(until: waiting.label.contains("Done")), "the answers went")
+    }
+
+    /// Stop This Task on a site's question: the task ends as stopped, nothing sent.
+    func test112BoxStop() {
+        let app = launch(.linked)
+        send("Book a weaving workshop, one answer", in: app)
+        XCTAssert(question(in: app))
+        let stop = app.buttons["box.cancel"].firstMatch
+        XCTAssert(reveal(stop, in: app))
+        stop.tap()
+        XCTAssert(wait(until: !stop.exists), "the sheet closed")
+        XCTAssertFalse(card("Book a weavi", in: app).label.contains("Done"), "and nothing was done")
+    }
+
+    /// The approval sheet with what went into the site's forms on the way: the site's question, the answer, and whose words.
+    func test113ReleaseEntered() {
+        let app = launch(.linked, extra: household)
+        toRelease("Book a weaving workshop for the studio, checkout", in: app)
+        XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
+        shoot("113-release-entered", app)
+        let said = app.descendants(matching: .any).matching(identifier: "release.entered.0").firstMatch, note = app.descendants(matching: .any).matching(identifier: "release.entered.1").firstMatch
+        XCTAssert(reveal(said, in: app, seconds: 30))
+        XCTAssert(said.label.contains("How many people are coming?") && said.label.contains("4") && said.label.contains("You said"), "the question, the answer, whose words")
+        XCTAssert(reveal(note, in: app, seconds: 30))
+        XCTAssert(note.label.contains("We can't manage stairs.") && note.label.contains("Your note"), "a note's answer says so")
+        XCTAssert(reveal(app.buttons["release.send"].firstMatch, in: app, seconds: 30) && app.buttons["release.send"].firstMatch.isEnabled, "nothing to agree to: the approval is on")
+        shoot("113-release-entered-end", app)
+    }
+
+    /// What the site wants agreed to: off when the sheet opens, the approval off until each is on, the start of a long one
+    /// saying how much of it is shown; and a form that was sent once already says so over the button.
+    func test114ReleaseAgree() {
+        let app = launch(.linked, extra: household)
+        toRelease("Book a weaving workshop for the studio, long terms, again, checkout", in: app)
+        XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
+        shoot("114-release-agree", app)
+        let first = app.switches["release.agree.0"].firstMatch, second = app.switches["release.agree.1"].firstMatch, approve = app.buttons["release.send"].firstMatch
+        XCTAssert(reveal(first, in: app, seconds: 30))
+        XCTAssertEqual(first.value as? String, "0", "never agreed to beforehand")
+        shoot("114-release-agree-first", app)
+        first.switches.firstMatch.exists ? first.switches.firstMatch.tap() : first.tap()
+        XCTAssert(wait(until: first.value as? String == "1"))
+        let cut = app.descendants(matching: .any).matching(identifier: "release.agreement.1").firstMatch
+        XCTAssert(reveal(cut, in: app, seconds: 30))
+        XCTAssert(cut.label.contains("This is the start of it: 600 of"), "the start of a long one says so")
+        XCTAssert(reveal(second, in: app, seconds: 30))
+        XCTAssertEqual(second.value as? String, "0")
+        shoot("114-release-agree-second", app)
+        if approve.exists { XCTAssertFalse(approve.isEnabled, "one of two isn't agreed to: the approval is off") }
+        second.switches.firstMatch.exists ? second.switches.firstMatch.tap() : second.tap()
+        XCTAssert(wait(until: second.value as? String == "1"))
+        XCTAssert(reveal(approve, in: app, seconds: 30) && wait(until: approve.isEnabled), "both agreed to: the approval is on")
+        XCTAssert(app.staticTexts["release.again"].firstMatch.exists, "and it was sent once already")
+        shoot("114-release-agree-end", app)
+    }
+
+    /// Finds `element`, above or below where the sheet stands.
+    private func reach(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        reveal(element, in: app, seconds: 6) || reveal(element, in: app, seconds: 20, down: true)
+    }
+
     // MARK: - A choice mid-task (milestone 7, A5)
 
     /// "Which one?": the researcher's three options, each the shop's own name, price and site.

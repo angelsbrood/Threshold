@@ -51,6 +51,8 @@ public enum LinkWire {
         case grantAnswer = 71
         case choiceAsk = 72
         case choiceAnswer = 73
+        case boxAsk = 74
+        case boxAnswer = 75
 
         public static let channel = "the link"
 
@@ -58,7 +60,8 @@ public enum LinkWire {
         /// so every type is in dialect 1 but the ask, whose body is a commitment since dialect 2
         /// (milestone 6 breadth), as typed parts since dialect 3 (milestone 7, B4), the choice
         /// mid-task, new in dialect 3 (milestone 7, A5), and the grant's ask and answer, whose
-        /// grant may be for Health since dialect 4 (milestone 8, C4).
+        /// grant may be for Health since dialect 4 (milestone 8, C4). A site's open boxes are new in
+        /// dialect 5 (milestone 9), and go to an iPhone whose `Hello` says it shows them.
         public var introducedIn: UInt8 {
             switch self {
             case .hello, .helloAck, .ping, .pong, .errorFrame,
@@ -71,6 +74,8 @@ public enum LinkWire {
                 3
             case .grantAsk, .grantAnswer:
                 4
+            case .boxAsk, .boxAnswer:
+                5
             }
         }
 
@@ -78,10 +83,10 @@ public enum LinkWire {
         public var sender: Sender {
             switch self {
             case .hello, .enrollBegin, .enrollCertRequest, .enrollComplete, .taskSubmit, .taskCancel, .cardsSubscribe,
-                 .authorizationDecline, .release, .contextGrant, .drawAnswer, .activityToken, .grantAnswer, .choiceAnswer:
+                 .authorizationDecline, .release, .contextGrant, .drawAnswer, .activityToken, .grantAnswer, .choiceAnswer, .boxAnswer:
                 .phone
             case .helloAck, .enrollChallenge, .enrollGrant, .enrollConfirmed, .taskAccepted, .card,
-                 .authorizationAsk, .releaseCleared, .authorizationWithdrawn, .contextAsk, .drawQuestion, .grantAsk, .choiceAsk:
+                 .authorizationAsk, .releaseCleared, .authorizationWithdrawn, .contextAsk, .drawQuestion, .grantAsk, .choiceAsk, .boxAsk:
                 .mac
             case .ping, .pong, .errorFrame:
                 .either
@@ -97,7 +102,8 @@ public enum LinkWire {
                 [.ceremony]
             case .hello, .helloAck, .ping, .pong, .taskSubmit, .taskAccepted, .taskCancel, .cardsSubscribe, .card,
                  .authorizationAsk, .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn,
-                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer, .activityToken, .grantAsk, .grantAnswer, .choiceAsk, .choiceAnswer:
+                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer, .activityToken, .grantAsk, .grantAnswer, .choiceAsk, .choiceAnswer,
+                 .boxAsk, .boxAnswer:
                 [.session]
             }
         }
@@ -258,18 +264,22 @@ public enum LinkWire {
         /// (milestone 9), as this build's does with its calendar. Written only when it can: an
         /// older phone's never says so, and the Mac doesn't ask it.
         public var siteTimes: Bool
+        /// Whether the phone shows what a site's form needs and nobody said (`BoxAsk`, milestone 9). Written only when it
+        /// does: an older phone's never says so, and the Mac doesn't ask it.
+        public var boxes: Bool
 
         public init(versions: [UInt8] = LinkWire.dialects, client: String, fields: [AutofillField] = [], push: Data? = nil,
-                    sources: [GrantSource] = [], siteTimes: Bool? = nil) {
+                    sources: [GrantSource] = [], siteTimes: Bool? = nil, boxes: Bool = false) {
             self.versions = versions
             self.client = client
             self.fields = fields
             self.push = push
             self.sources = sources
             self.siteTimes = siteTimes ?? sources.contains(.calendar)
+            self.boxes = boxes
         }
 
-        private enum CodingKeys: String, CodingKey { case versions, client, fields, push, sources, siteTimes }
+        private enum CodingKeys: String, CodingKey { case versions, client, fields, push, sources, siteTimes, boxes }
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -279,6 +289,7 @@ public enum LinkWire {
             push = try container.decodeIfPresent(Data.self, forKey: .push)
             sources = try (container.decodeIfPresent([String].self, forKey: .sources) ?? []).compactMap(GrantSource.init(rawValue:))
             siteTimes = try container.decodeIfPresent(Bool.self, forKey: .siteTimes) ?? false
+            boxes = try container.decodeIfPresent(Bool.self, forKey: .boxes) ?? false
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -289,6 +300,7 @@ public enum LinkWire {
             try container.encodeIfPresent(push, forKey: .push)
             if !sources.isEmpty { try container.encode(sources, forKey: .sources) }
             if siteTimes { try container.encode(true, forKey: .siteTimes) }
+            if boxes { try container.encode(true, forKey: .boxes) }
         }
     }
 

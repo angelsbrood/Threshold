@@ -93,9 +93,9 @@ public actor LinkDesk {
         /// waits for its answer, or the ask's expiry.
         public func ask(endpoint: String, fields: [AutofillField], choice: ReleaseChoice?, fromDefault: [AutofillField],
                         commitment: Commitment, notHeld: [DecidedFact] = [], undecided: [Int] = [], noted: [Int] = [],
-                        whose: [ReleaseRow] = []) async throws -> Answer {
+                        whose: [ReleaseRow] = [], beside: SheetLines? = nil) async throws -> Answer {
             try await desk.ask(task: task.id, endpoint: endpoint, fields: fields, choice: choice, fromDefault: fromDefault, commitment: commitment,
-                               notHeld: notHeld, undecided: undecided, noted: noted, whose: whose)
+                               notHeld: notHeld, undecided: undecided, noted: noted, whose: whose, beside: beside)
         }
 
         /// Asks the phone for the context compartment, and waits for it, or the ask's expiry
@@ -119,6 +119,15 @@ public actor LinkDesk {
         public func choose(_ options: [ChoiceOption], question: String? = nil, marks: [LinkWire.ChoiceAsk.NoteMark] = [], more: Int = 0) async throws -> ChoiceReply {
             try await desk.choose(task: task.id, options, question: question, marks: marks, more: more)
         }
+
+        /// Asks the person what `site`'s form needs and nobody said (milestone 9), and waits for their answers, for them to
+        /// stop, or for the ask's expiry. Nothing is asked that the card couldn't show or a tripwire refuses.
+        public func answers(to boxes: [LinkWire.BoxAsk.Box], of site: String) async throws -> BoxReply {
+            try await desk.answers(task: task.id, to: boxes, of: site)
+        }
+
+        /// Whether the phone shows such a card, from its latest `Hello`.
+        public var asksBoxes: Bool { desk.asksBoxes }
 
         /// The sources the phone runs grants on, from its latest `Hello` (milestone 6).
         public var sources: [GrantSource] {
@@ -185,6 +194,15 @@ public actor LinkDesk {
         }
     }
 
+    /// How a site's open boxes were answered (milestone 9): the person's answers in the boxes' order, or nil where they stopped
+    /// the task, the ask expired or was withdrawn, or it couldn't be shown; and how many numbers were too long to send.
+    public struct BoxReply: Sendable, Equatable {
+        public let answers: [Int]?
+        public let tooLong: Int
+
+        public init(answers: [Int]?, tooLong: Int = 0) { (self.answers, self.tooLong) = (answers, tooLong) }
+    }
+
     public enum AskError: Error, Sendable, Equatable, CustomStringConvertible {
         case declined(String)
         case expired
@@ -213,6 +231,8 @@ public actor LinkDesk {
         case granting(LinkWire.GrantAsk)
         /// A choice waits for the person, likewise (milestone 7, A5).
         case choosing(LinkWire.ChoiceAsk)
+        /// A site's open boxes wait for the person, likewise (milestone 9).
+        case boxes(LinkWire.BoxAsk)
         /// Task `task`'s phase changed, and its Live Activity has `token` (milestone 6, item 7):
         /// for the activity's push, which carries the phase alone.
         case phase(task: UUID, token: Data, state: TaskActivityState)
@@ -234,6 +254,7 @@ public actor LinkDesk {
         case question(CheckedContinuation<Household.DrawAnswer, Error>, Household.DrawQuestion)
         case grant(CheckedContinuation<GrantReply, Error>, Grant)
         case choice(CheckedContinuation<LinkWire.ChoiceAnswer, Error>, LinkWire.ChoiceAsk)
+        case boxes(CheckedContinuation<LinkWire.BoxAnswer, Error>, LinkWire.BoxAsk)
 
         /// Ends the wait unanswered, with the error its kind throws for `because`.
         func fail(_ because: LinkWire.WithdrawnBecause) {
@@ -253,6 +274,7 @@ public actor LinkDesk {
             case .question(let waiter, _): waiter.resume(throwing: error)
             case .grant(let waiter, _): waiter.resume(throwing: error)
             case .choice(let waiter, _): waiter.resume(throwing: error)
+            case .boxes(let waiter, _): waiter.resume(throwing: error)
             }
         }
     }
@@ -276,6 +298,7 @@ public actor LinkDesk {
     private let known: Mutex<[AutofillField]>
     private let offered = Mutex<[GrantSource]>([])
     private let checks = Mutex(false)
+    private let shows = Mutex(false)
     private var tasks: [UUID: Entry] = [:]
     private var order: [UUID] = []
     private var requests: [UUID: OpenRequest] = [:]
@@ -321,18 +344,22 @@ public actor LinkDesk {
         checks.withLock { $0 }
     }
 
+    /// Whether the phone's latest `Hello` says it shows what a site's form needs (milestone 9); no before one.
+    public nonisolated var asksBoxes: Bool { shows.withLock { $0 } }
+
     // MARK: - Sessions
 
     /// Makes `send` the desk's way to the phone, ahead of any session before, and sends
-    /// every open request on it. `fields`, `push`, `sources` and `siteTimes` are the session's `Hello`'s.
+    /// every open request on it. `fields`, `push`, `sources`, `siteTimes` and `boxes` are the session's `Hello`'s.
     /// Returns the session's id, for `receive` and `detach`.
-    public func attach(_ send: @escaping LinkSend, fields: [AutofillField], push: Data? = nil, sources: [GrantSource] = [], siteTimes: Bool = false) -> Int {
+    public func attach(_ send: @escaping LinkSend, fields: [AutofillField], push: Data? = nil, sources: [GrantSource] = [], siteTimes: Bool = false, boxes: Bool = false) -> Int {
         sessions += 1
         attached.append((sessions, send))
         away = nil
         known.withLock { $0 = fields }
         offered.withLock { $0 = sources }
         checks.withLock { $0 = siteTimes }
+        shows.withLock { $0 = boxes }
         notify(.greeted(fields: fields, push: push))
         for request in requests.values.sorted(by: { $0.expires < $1.expires }) {
             send(request.frame)
@@ -429,6 +456,8 @@ public actor LinkDesk {
                 return answerGrant(raw.body)
             case .choiceAnswer:
                 return answerChoice(raw.body)
+            case .boxAnswer:
+                return answerBoxes(raw.body)
             case .activityToken:
                 activity(try raw.decode(LinkWire.ActivityToken.self))
             default:
@@ -551,11 +580,11 @@ public actor LinkDesk {
     /// Task `id`'s phase, for its Live Activity's push, when it changed since the last.
     private func showPhase(_ id: UUID) {
         guard let entry = tasks[id], let token = entry.activity else { return }
-        // A grant or a choice waits for the person as a question does, never as Face ID.
+        // A grant, a choice or a site's open boxes wait for the person as a question does, never as Face ID.
         let asking = requests.values.contains { open in
             guard open.task == id else { return false }
             switch open.waiter {
-            case .question, .grant, .choice: return true
+            case .question, .grant, .choice, .boxes: return true
             default: return false
             }
         }
@@ -573,11 +602,11 @@ public actor LinkDesk {
     // MARK: - Requests
 
     fileprivate func ask(task: UUID, endpoint: String, fields: [AutofillField], choice: ReleaseChoice?, fromDefault: [AutofillField],
-                         commitment: Commitment, notHeld: [DecidedFact], undecided: [Int], noted: [Int], whose: [ReleaseRow]) async throws -> Answer {
+                         commitment: Commitment, notHeld: [DecidedFact], undecided: [Int], noted: [Int], whose: [ReleaseRow], beside: SheetLines?) async throws -> Answer {
         let nonce = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
         let frame = LinkWire.AuthorizationAsk(request: UUID(), task: task, endpoint: endpoint, fields: fields.sorted(),
                                               profile: choice?.profile, label: choice?.label, fromDefault: fromDefault.sorted(), commitment: commitment,
-                                              notHeld: notHeld, undecided: undecided, noted: noted, whose: whose, nonce: nonce,
+                                              notHeld: notHeld, undecided: undecided, noted: noted, whose: whose, beside: beside, nonce: nonce,
                                               expires: Date().addingTimeInterval(window / .seconds(1)))
         return try await open(frame, request: frame.request, task: task, expires: frame.expires, window: window, waits: true,
                               notice: .asked(frame)) { .authorization($0, frame) }
@@ -614,6 +643,19 @@ public actor LinkDesk {
         } catch ContextError.declined, ContextError.expired, ContextError.withdrawn {
             // The person didn't choose: no pick, and the task goes on without a buyer.
             return ChoiceReply(ask: ask, pick: nil, dropped: ask.dropped)
+        }
+    }
+
+    fileprivate func answers(task: UUID, to boxes: [LinkWire.BoxAsk.Box], of site: String) async throws -> BoxReply {
+        let ask = LinkWire.BoxAsk(task: task, site: site, boxes: boxes, expires: Date().addingTimeInterval(window / .seconds(1)))
+        // A site that writes one of the person's own details in its question isn't passed on.
+        guard asksBoxes, ask.isShowable, tripwire.admits(ask) else { return BoxReply(answers: nil) }
+        do {
+            let answer: LinkWire.BoxAnswer = try await open(ask, request: ask.request, task: task, expires: ask.expires, window: window, waits: true,
+                                                            notice: .boxes(ask)) { .boxes($0, ask) }
+            return BoxReply(answers: answer.answers, tooLong: answer.tooLong)
+        } catch ContextError.declined, ContextError.expired, ContextError.withdrawn {
+            return BoxReply(answers: nil)
         }
     }
 
@@ -738,6 +780,21 @@ public actor LinkDesk {
         guard let open = take(frame.request, if: { if case .choice = $0 { true } else { false } }),
               case .choice(let waiter, let ask) = open.waiter else { return .handled }
         if ask.admits(frame) {
+            waiter.resume(returning: frame)
+        } else {
+            waiter.resume(throwing: ContextError.answerOutOfRange)
+        }
+        return .handled
+    }
+
+    /// The person's answers to a site's open boxes; one for an ask that isn't open is dropped, and one the ask doesn't admit
+    /// fails the wait.
+    private func answerBoxes(_ body: Data) -> LinkDeskOutcome {
+        guard let frame = try? JSONDecoder().decode(LinkWire.BoxAnswer.self, from: body) else {
+            return .refuse(code: LinkWire.Code.unexpectedFrame, message: "a boxAnswer frame didn't decode")
+        }
+        guard let open = take(frame.request, if: { if case .boxes = $0 { true } else { false } }), case .boxes(let waiter, let ask) = open.waiter else { return .handled }
+        if frame.answers.map(ask.admits) ?? true, 0...ask.boxes.count ~= frame.tooLong {
             waiter.resume(returning: frame)
         } else {
             waiter.resume(throwing: ContextError.answerOutOfRange)

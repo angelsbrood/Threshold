@@ -118,6 +118,19 @@ final class PhoneLink {
     private(set) var choosing: ChoicePrompt?
     /// The choices put off with Not Now: their cards say they need an answer.
     private(set) var putOffChoices: Set<UUID> = []
+    /// What sites' forms need and nobody said (milestone 9), soonest to expire first. The sheet shows the first not put off,
+    /// while nothing else is shown.
+    private(set) var boxes: [LinkWire.BoxAsk] = [] {
+        didSet {
+            putOffBoxes = putOffBoxes.filter { open in boxes.contains { $0.request == open.key } }
+            if answering == nil { answering = nextBoxes }
+            showActivities()
+        }
+    }
+    /// The site's question the sheet shows: it stays on it, and once it ends unanswered the sheet says so until it's closed.
+    private(set) var answering: BoxPrompt?
+    /// Those put off with Not Now, each with what was typed so far: their cards say they need an answer.
+    private(set) var putOffBoxes: [UUID: BoxPrompt] = [:]
     /// The person's choice of calendars Threshold may use (Settings, Sources).
     var calendarChoices: CalendarChoices {
         didSet {
@@ -131,13 +144,20 @@ final class PhoneLink {
     /// until the person stops it there. Nil until it was ever given.
     private(set) var healthGrant: StandingGrants.Entry?
 
-    /// What the sheet shows: an ask's review first, else a question, a grant, then a choice; of
+    /// What the sheet shows: an ask's review first, else a question, a grant, a choice, then what a site's form needs; of
     /// each, the one a tapped push was for, else the soonest to expire.
     var prompt: Prompt? {
         // A grant the person acted on stays in front until it's closed: the date question
         // that follows a grant with no date waits behind its result (milestone 6 grants).
         if review == nil, let granting, granting.stage != .open { return .grant(granting) }
         return review.map(Prompt.release) ?? asking.map(Prompt.question) ?? granting.map(Prompt.grant) ?? choosing.map(Prompt.choice)
+            ?? answering.map(Prompt.boxes)
+    }
+
+    /// The site's question the sheet opens next, likewise.
+    private var nextBoxes: BoxPrompt? {
+        let open = boxes.filter { putOffBoxes[$0.request] == nil }
+        return (open.first { $0.request == preferred } ?? open.first).map(BoxPrompt.init)
     }
 
     /// The choice the sheet opens next: the one a tapped push was for, else the soonest to
@@ -172,6 +192,7 @@ final class PhoneLink {
         case question(QuestionPrompt)
         case grant(GrantPrompt)
         case choice(ChoicePrompt)
+        case boxes(BoxPrompt)
 
         var id: UUID {
             switch self {
@@ -179,6 +200,7 @@ final class PhoneLink {
             case .question(let prompt): prompt.id
             case .grant(let prompt): prompt.id
             case .choice(let prompt): prompt.id
+            case .boxes(let prompt): prompt.id
             }
         }
     }
@@ -317,13 +339,14 @@ final class PhoneLink {
     }
 
     /// Each task's phase, as its Live Activity shows it: by its card, and whether a question, a
-    /// grant or a choice is open for it (never Face ID's phase), with a split task's part; a task
+    /// grant, a choice or a site's question is open for it (never Face ID's phase), with a split task's part; a task
     /// the Mac hasn't answered yet reads the notes.
     private var phases: [UUID: TaskActivityState] {
         var phases: [UUID: TaskActivityState] = [:]
         for entry in tasks {
             phases[entry.id] = entry.card.map { card in
                 let asking = questions.contains { $0.task == card.id } || grants.contains { $0.task == card.id } || choices.contains { $0.task == card.id }
+                    || boxes.contains { $0.task == card.id }
                 return TaskActivityState(phase: TaskPhase(card.state, asking: asking), split: card.split, queued: card.queued)
             } ?? TaskActivityState(phase: .reading)
         }
@@ -511,11 +534,17 @@ final class PhoneLink {
             choices.sort { $0.expires < $1.expires }
             log.notice("choice: \(choice.options.count) option(s)\(choice.dropped > 0 ? ", \(choice.dropped) dropped by a tripwire" : "", privacy: .public)")
             if marks[choice.request] == nil, choice.options.contains(where: \.journalReads) { Task { await mark(choice) } }
+        case .boxes(let ask):
+            boxes.removeAll { $0.request == ask.request }
+            boxes.append(ask)
+            boxes.sort { $0.expires < $1.expires }
+            log.notice("site's question: \(ask.boxes.count) box(es)")
         case .withdrawn(let request, let because):
             remove(request, because == .expired ? .expired : .withdrawn)
             endQuestion(request, because == .expired ? .expired : .withdrawn)
             endGrant(request, because == .expired ? .expired : .withdrawn)
             endChoice(request, because == .expired ? .expired : .withdrawn)
+            endBoxes(request, because == .expired ? .expired : .withdrawn)
             withdrawn[request] = because
             log.notice("ask: withdrawn (\(because.rawValue, privacy: .public))")
         case .cleared(let release):
@@ -753,8 +782,13 @@ final class PhoneLink {
         asking = nextQuestion.map(QuestionPrompt.init)
     }
 
-    /// A tap on a card that needs an answer: its question, grant or choice opens again.
+    /// A tap on a card that needs an answer: its question, grant, choice or site's question opens again.
     func reopen(_ request: UUID) {
+        if let prompt = putOffBoxes.removeValue(forKey: request) {
+            preferred = request
+            if answering == nil { answering = prompt }
+            return
+        }
         if putOffChoices.remove(request) != nil {
             preferred = request
             if choosing == nil { choosing = nextChoice.map(ChoicePrompt.init) }
@@ -780,10 +814,16 @@ final class PhoneLink {
         choices.first { $0.task == task && putOffChoices.contains($0.request) }
     }
 
-    /// The request put off for `task`, a question, a choice or a grant, and when it expires.
+    /// What a site's form needs, put off for `task`, if it is.
+    func waitingBoxes(for task: UUID) -> LinkWire.BoxAsk? {
+        boxes.first { $0.task == task && putOffBoxes[$0.request] != nil }
+    }
+
+    /// The request put off for `task`, a question, a choice, a grant or a site's question, and when it expires.
     func putOffRequest(for task: UUID) -> (request: UUID, expires: Date)? {
         if let question = waiting(for: task) { return (question.request, question.expires) }
         if let choice = waitingChoice(for: task) { return (choice.request, choice.expires) }
+        if let ask = waitingBoxes(for: task) { return (ask.request, ask.expires) }
         return grants.first { $0.task == task && putOffGrants.contains($0.request) }.map { ($0.request, $0.expires) }
     }
 
@@ -878,6 +918,61 @@ final class PhoneLink {
         } else {
             self.choosing = nextChoice.map(ChoicePrompt.init)
         }
+    }
+
+    // MARK: - What a site's form needs (milestone 9)
+
+    /// Sends the person's answers, one for each box; if the Mac can't be told, the sheet says so and stays.
+    func answer(_ prompt: BoxPrompt, _ answers: [Int]) async {
+        prompt.stage = .sending
+        do {
+            try await desk.answer(prompt.id, boxes: answers)
+            endBoxes(prompt.id, nil)
+            log.notice("site's question: answered")
+        } catch {
+            prompt.stage = .failed(Self.notSent(error))
+        }
+    }
+
+    /// The sheet's Stop This Task: the form isn't sent, and the Mac ends the run and says on the card what the site needed.
+    func stop(_ prompt: BoxPrompt) async {
+        prompt.stage = .sending
+        do {
+            try await desk.answer(prompt.id, boxes: nil, tooLong: prompt.tooLong)
+            endBoxes(prompt.id, nil)
+            log.notice("site's question: the task's stop asked")
+        } catch {
+            prompt.stage = .failed(Self.notSent(error))
+        }
+    }
+
+    /// Not Now: it waits on its card with what was typed so far, and the sheet shows the next.
+    func putOff(_ prompt: BoxPrompt) {
+        guard answering === prompt, !prompt.isEnded, prompt.stage != .sending else { return }
+        putOffBoxes[prompt.id] = prompt
+        answering = nextBoxes
+    }
+
+    /// Closes an ended one's sheet, and opens the next's.
+    func close(_ prompt: BoxPrompt) {
+        guard answering === prompt, prompt.isEnded else { return }
+        answering = nextBoxes
+    }
+
+    /// Ends `ask`: it's past its expiry, and the Mac closes it too.
+    func drop(_ ask: LinkWire.BoxAsk) {
+        endBoxes(ask.request, .expired)
+        withdrawn[ask.request] = .expired
+    }
+
+    /// `request`'s boxes are no longer open: answered or stopped here (nil), or ended unanswered.
+    private func endBoxes(_ request: UUID, _ ending: QuestionPrompt.Ending?) {
+        if boxes.contains(where: { $0.request == request }) {
+            clearNotification(for: request)
+            boxes.removeAll { $0.request == request }
+        }
+        guard let answering, answering.id == request, !answering.isEnded else { return }
+        if let ending { answering.stage = .ended(ending) } else { self.answering = nextBoxes }
     }
 
     /// Ends `question`: it's past its expiry, and the Mac closes it too.
@@ -1261,7 +1356,7 @@ final class PhoneLink {
         let approvedAt = ReleaseProof.truncated(Date())
         let message = ReleaseProof.message(request: ask.request, profile: terms.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: terms.fields,
                                            fromDefault: terms.fromDefault, commitment: ask.commitment, notHeld: ask.notHeld ?? [],
-                                           undecided: ask.undecided ?? [], noted: ask.noted ?? [], pick: terms.pick, approvedAt: approvedAt)
+                                           undecided: ask.undecided ?? [], noted: ask.noted ?? [], pick: terms.pick, beside: ask.beside?.digest, approvedAt: approvedAt)
         let signature = try keychain.signRelease(message, pairing: mac.pairing, context: context)
         try await desk.release(ask.request, profile: terms.profile, fromDefault: terms.fromDefault, approvedAt: approvedAt, signature: signature, values: values,
                                content: content)

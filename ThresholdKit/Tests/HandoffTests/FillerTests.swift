@@ -93,6 +93,16 @@ private final class FakePage: FillerPage {
 
     func close() async { closed = true }
 
+    /// The sentences beside the page's boxes as they are when one's ticked, by control: its own where a test sets none.
+    var sentences: [String: String] = [:]
+    private(set) var ticked: [String] = []
+
+    func agree(to control: FormControl) async throws -> Bool {
+        guard sentences[control.id] ?? control.agreement == control.agreement else { return false }
+        ticked.append(control.id)
+        return true
+    }
+
     /// The person's own content put, by control: its kind (C5).
     private(set) var putContent: [String: ReleaseContentKind] = [:]
 
@@ -188,11 +198,13 @@ struct FillerTests {
     private func filler(
         _ authorizer: any Authorizer = StubAuthorizer(),
         localFrame: (@MainActor ([AutofillField]) async throws -> LocalFrames)? = nil,
+        beside: SheetLines? = nil,
+        agrees: Bool = false,
         hold: (@MainActor () async throws -> Commitment)? = nil
     ) throws -> (Filler, HandoffLog) {
         let url = FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl")
         let log = try HandoffLog(url: url)
-        return (Filler(endpoint: Self.endpoint, postsTo: "/order", commitment: .shirt, fulfilment: FieldCheck.fulfilment, authorizer: authorizer, log: log, now: { Self.clock }, hold: hold, localFrame: localFrame), log)
+        return (Filler(endpoint: Self.endpoint, postsTo: "/order", commitment: .shirt, fulfilment: FieldCheck.fulfilment, beside: beside, agrees: agrees, authorizer: authorizer, log: log, now: { Self.clock }, hold: hold, localFrame: localFrame), log)
     }
 
     private func shop(_ page: FakePage = FakePage()) -> FakeBrowser {
@@ -978,6 +990,66 @@ struct FillerTests {
     func methods() {
         #expect(["post", "POST", "Get", "dialog"].map(FormMethod.init(stated:)) == [.post, .post, .get, .dialog])
         #expect([nil, "", "put"].map(FormMethod.init(stated:)) == [.unstated, .unstated, .unstated])
+    }
+
+    // MARK: - What else the sheet shows (milestone 9, stepping in)
+
+    nonisolated static func box(_ id: String, _ sentence: String?) -> FormControl { FormControl(id: id, type: "checkbox", autocomplete: nil, required: true, agreement: sentence) }
+    nonisolated static let terms = "I agree to the shop's terms."
+
+    @Test("What a site wants agreed to is on the ask, whole, and ticked after the approval and before anything's filled; where the run doesn't put it there, such a form can't be sent, as before")
+    func agreements() async throws {
+        for agrees in [true, false] {
+            let recording = Recording(), page = FakePage(forms: [Self.checkout(extra: [Self.box("c-terms", Self.terms)])])
+            let (filler, log) = try filler(recording, agrees: agrees), outcome = try await filler.run(shop(page))
+            guard agrees else {
+                #expect(recording.requests.isEmpty && page.filled.isEmpty && page.ticked.isEmpty && page.submitted.isEmpty)
+                guard case .refused = outcome else { Issue.record("\(outcome)"); return }
+                #expect(try await self.filler(agrees: false).0.precheck(shop(page)) != nil)
+                continue
+            }
+            #expect(recording.requests.map { $0.beside?.agreements } == [[.init(Self.terms)]] && recording.requests[0].beside?.entered.isEmpty == true)
+            #expect(page.ticked == ["c-terms"] && page.submitted == ["form-1"] && !page.filled.isEmpty)
+            #expect(try await self.filler(agrees: true).0.precheck(shop(page)) == nil)
+            let text = try String(contentsOf: log.url, encoding: .utf8)
+            #expect(text.contains("ticked, as the person agreed") && !text.contains(Self.terms), "the log says that it was, never what")
+        }
+        // A form with nothing to agree to asks as it always did.
+        let plain = Recording()
+        _ = try await filler(plain, agrees: true).0.run(shop(FakePage()))
+        #expect(plain.requests.map(\.beside) == [nil])
+    }
+
+    @Test("A sentence that changed after the approval, or a box that doesn't stay ticked: nothing is filled or sent. One with no words, or more than a sheet can show: the form can't be sent, and nobody's asked")
+    func agreementsThatChange() async throws {
+        let changed = FakePage(forms: [Self.checkout(extra: [Self.box("c-terms", Self.terms)])])
+        changed.sentences["c-terms"] = "I agree to anything."
+        let (filler, log) = try filler(agrees: true)
+        #expect(try await filler.run(shop(changed)) == .refused(.agreementChanged))
+        #expect(changed.filled.isEmpty && changed.submitted.isEmpty && changed.ticked.isEmpty && log.entries.last?.release == "cleared")
+        for extra in [[Self.box("c-terms", nil)], (0...SheetLines.mostAgreements).map { Self.box("c-\($0)", "\(Self.terms) \($0)") }] {
+            let recording = Recording(), page = FakePage(forms: [Self.checkout(extra: extra)])
+            _ = try await self.filler(recording, agrees: true).0.run(shop(page))
+            #expect(recording.requests.isEmpty && page.filled.isEmpty && page.submitted.isEmpty, "\(extra.count)")
+        }
+    }
+
+    @Test("What the hand entered on the way goes to the iPhone with the ask and is signed by its digest, which is all the log keeps; an iPhone that doesn't show it can't approve it")
+    func whatWentIn() async throws {
+        let beside = SheetLines(entered: [.init("How many people", "4", .said), .init("Your loom", "the Harrisville one", .note)])
+        for aware in [true, false] {
+            let phone = await FakePhone(answer: aware ? .release : .unaware), page = FakePage()
+            let (filler, log) = try filler(try await phone.authorizer(), beside: beside), outcome = try await filler.run(shop(page))
+            #expect(phone.sent(LinkWire.AuthorizationAsk.self).map(\.beside) == [beside])
+            guard aware else {
+                #expect(outcome == .refused(.notAuthorized("the release failed its check (its signature isn't the paired release key's over this ask)", stop: .releaseCheckFailed)))
+                #expect(page.filled.isEmpty && page.submitted.isEmpty)
+                continue
+            }
+            #expect(outcome == .submitted(page.answer))
+            let text = try String(contentsOf: log.url, encoding: .utf8)
+            #expect(!text.contains("Harrisville") && !text.contains("How many people"), "the person's words are in no record")
+        }
     }
 
     // MARK: - A visit's own content (milestone 8, C5)

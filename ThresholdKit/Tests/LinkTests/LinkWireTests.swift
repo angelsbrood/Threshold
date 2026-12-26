@@ -35,6 +35,10 @@ struct LinkWireTests {
         let read = try JSONDecoder().decode(LinkWire.Hello.self, from: newer)
         #expect(read.sources == [.calendar] && !read.siteTimes)
         #expect(!LinkWire.Hello(client: "tests", sources: [.health]).siteTimes)
+        // One that shows what a site's form needs says so too (milestone 9, stepping in).
+        let asking = try FrameCodec.encode(LinkWire.Hello(client: "tests", boxes: true))
+        #expect(String(decoding: asking.dropFirst(5), as: UTF8.self) == #"{"boxes":true,"client":"tests","fields":[],"versions":[5]}"#)
+        #expect(!read.boxes)
         let older = Data(#"{"client":"tests","fields":[],"versions":[5]}"#.utf8)
         #expect(try JSONDecoder().decode(LinkWire.Hello.self, from: older) == LinkWire.Hello(client: "tests"))
     }

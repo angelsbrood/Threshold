@@ -80,6 +80,10 @@ import Phases
 ///   With "a time", a time past one ask's rows; with "seating", a choice nothing decided and no
 ///   record types, in the site's own words under the page's question (the person's review,
 ///   question 5).
+/// - "workshop": what a site's form needs and nobody said (milestone 9, stepping in): how many are coming and a time from the
+///   site's list; with "one answer", the number alone. The answers end it; Stop This Task stops it. With "checkout" too, the
+///   approval sheet has what went into the site's forms on the way, and with "terms" a sentence to agree to; with "long
+///   terms" one longer than the sheet shows, too, and with "again" that it was sent once already.
 /// - anything else: completed, order 1000.
 ///
 /// `unreachable` never connects. `-ThresholdFixtureTask <field>` starts the input with a task
@@ -241,7 +245,7 @@ final class Fixture {
             for await raw in phoneReads { _ = await phone.receive(raw) }
         }
         Task {
-            _ = await mac.attach({ toPhone.yield(Self.raw($0)) }, fields: fields, sources: sources, siteTimes: sources.contains(.calendar))
+            _ = await mac.attach({ toPhone.yield(Self.raw($0)) }, fields: fields, sources: sources, siteTimes: sources.contains(.calendar), boxes: true)
             _ = await phone.attach { toMac.yield(Self.raw($0)) }
         }
         return .linked
@@ -331,6 +335,13 @@ final class Fixture {
         let profile = picks ? compartment.profiles.first { $0.id != own }?.id ?? own : own
         if text.contains("movie") {
             await showtimes(run, text: text, choices: choices, draw: drawn, profile: profile)
+            return
+        }
+        if text.contains("workshop"), !text.contains("checkout") {
+            let boxes: [LinkWire.BoxAsk.Box] = [.init("How many people are coming?", .number)]
+                + (text.contains("one answer") ? [] : [.init("Start", .list, answers: ["09:00", "11:30", "14:00"])])
+            let reply = try? await run.answers(to: boxes, of: "loom-hall.threshold.test")
+            await run.update(reply?.answers == nil ? .refused : .completed, result: reply?.answers.map { _ in "1000" }, reason: reply?.answers == nil ? .numberMissing : nil)
             return
         }
         if text.contains("theatre") {
@@ -823,6 +834,16 @@ final class Fixture {
         text.contains(" repair") ? [DecidedFact("Issue", .equal, [.text("Cracked glass")], source: .ask), DecidedFact("Wait for it", .equal, [.yesNo(true)], source: .ask)] : []
     }
 
+    /// What went into the site's forms on the way to a workshop's booking that its last page doesn't show, what the site wants
+    /// agreed to, and whether it was sent once already.
+    nonisolated static func beside(for text: String) -> SheetLines? {
+        guard text.contains("workshop") else { return nil }
+        let terms = ["I'll be there ten minutes before the start and leave the loom as I found it."]
+            + (text.contains("long terms") ? [String(repeating: "I understand that places are held for one hour and that the hall may change the room on the day. ", count: 13)] : [])
+        return SheetLines(entered: [.init("How many people are coming?", "4", .said), .init("Anything your host should know?", "We can't manage stairs.", .note)],
+                          agreements: text.contains("terms") ? terms.map(SheetLines.Agreement.init) : [], isAgain: text.contains("again"))
+    }
+
     /// The places in `commitment` of what nobody decided, for the asks that say so (milestone 9, C3):
     /// "you decide" leaves a booking its time, and the shop's second line its count; "my dentist"
     /// leaves who it's with to a role (B2).
@@ -889,6 +910,13 @@ final class Fixture {
         if text.contains(" bid") {
             return ("http://auction.threshold.test", [.name, .email], bid)
         }
+        if text.contains(" workshop") {
+            let start = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: 14)) ?? Date(timeIntervalSince1970: 1_797_084_000)
+            let workshop = Commitment(site: "Loom Hall", action: "Book places", facts: [
+                Fact("Workshop", .text("Weaving for beginners"), origin: .chosen), Fact("Start", .time(start, zone: TimeZone.current.identifier), origin: .chosen),
+                Fact("Total", .money(Money(minorUnits: 14_000, currency: "USD")), origin: .site)])
+            return ("http://loom-hall.threshold.test", [.name, .tel], workshop)
+        }
         if text.contains(" repair") {
             return ("http://mendwick.threshold.test", [.name, .tel], repair)
         }
@@ -951,7 +979,7 @@ final class Fixture {
         let ask = {
             try await run.ask(endpoint: endpoint.url, fields: offer.fields, choice: suggested, fromDefault: offer.fromDefault, commitment: endpoint.commitment,
                               notHeld: notHeld(for: text), undecided: undecided(for: text, in: endpoint.commitment),
-                              noted: noted(for: text, in: endpoint.commitment), whose: offer.whose ?? [])
+                              noted: noted(for: text, in: endpoint.commitment), whose: offer.whose ?? [], beside: beside(for: text))
         }
         if withdraws {
             // Not awaited: the runner returns, and the desk withdraws what it left open.

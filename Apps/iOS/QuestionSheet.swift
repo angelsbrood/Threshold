@@ -498,17 +498,21 @@ struct QuestionSheet: View {
 
 /// The question as the sheet's title, the task's words, and, once it has ended, a line that
 /// nothing more happens.
-/// A question's or a choice's title, then its task's words, hidden while Threshold isn't in front.
+/// A question's, a choice's or a site's question's title, then its task's words, hidden while Threshold isn't in front.
 struct QuestionHeader: View {
     @Environment(\.scenePhase) private var phase
     /// The question or choice has ended: the title says how, smaller.
     let ended: Bool
     let title: LocalizedStringResource
+    /// The sites' addresses the title may name.
+    var addresses: [String] = []
     let task: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
+            Group {
+                if addresses.isEmpty { Text(title) } else { AddressText(title, addresses: addresses) }
+            }
                 .font(ended ? .title3.bold() : .title2.bold())
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("question.title")

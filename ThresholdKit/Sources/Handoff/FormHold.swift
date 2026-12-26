@@ -53,9 +53,12 @@ public struct HeldForm: Sendable, Equatable {
     public var isSearch: Bool
     /// Whether it has a password box, shown or not.
     public var asksForAPassword: Bool
+    /// Whether it has a box for a code that was sent to the person, or for a card's details: the security code has three digits, as
+    /// a harmless number may.
+    public var asksForACode: Bool
     public var boxes: [HeldBox]
 
-    public init(page: String = "", shown: String = "", origin: String, sentTo: String? = nil, path: String = "", method: String = "GET", isSearch: Bool = false, asksForAPassword: Bool = false, boxes: [HeldBox]) {
+    public init(page: String = "", shown: String = "", origin: String, sentTo: String? = nil, path: String = "", method: String = "GET", isSearch: Bool = false, asksForAPassword: Bool = false, asksForACode: Bool = false, boxes: [HeldBox]) {
         self.page = page
         self.shown = shown
         self.origin = origin
@@ -64,6 +67,7 @@ public struct HeldForm: Sendable, Equatable {
         self.method = method
         self.isSearch = isSearch
         self.asksForAPassword = asksForAPassword
+        self.asksForACode = asksForACode
         self.boxes = boxes
     }
 }
@@ -205,7 +209,8 @@ enum FormHoldScript {
               const heads = [...document.querySelectorAll('h1')].find(isSeen);
               return {page: words(heads?.textContent) || words(document.title), shown: (document.querySelector('main') ?? document.body).innerText.slice(0, \(shown)), origin: location.origin, to: to.origin, path: to.pathname, method: way.toUpperCase(), boxes: boxes.map(told),
                       search: isSearch(form, boxes),
-                      password: [...form.elements].some(e => e.type === 'password')};
+                      password: [...form.elements].some(e => e.type === 'password'),
+                      code: [...form.elements].some(e => words(e.getAttribute('autocomplete')).toLowerCase().split(' ').some(t => t === 'one-time-code' || t.startsWith('cc-')))};
             },
             enter(place, value) {
               const {type, elements} = boxes[place], e = elements[0];
@@ -266,7 +271,7 @@ enum FormHoldScript {
     /// The held form, as the page gave it.
     static func form(_ read: JSONValue) throws -> HeldForm {
         guard let origin = read["origin"]?.string, let boxes = read["boxes"]?.array else { throw FillerPageError(description: "a held form couldn't be read") }
-        return HeldForm(page: read["page"]?.string ?? "", shown: read["shown"]?.string ?? "", origin: origin, sentTo: read["to"]?.string ?? "", path: read["path"]?.string ?? "", method: read["method"]?.string ?? "", isSearch: read["search"]?.bool ?? false, asksForAPassword: read["password"]?.bool ?? true,
+        return HeldForm(page: read["page"]?.string ?? "", shown: read["shown"]?.string ?? "", origin: origin, sentTo: read["to"]?.string ?? "", path: read["path"]?.string ?? "", method: read["method"]?.string ?? "", isSearch: read["search"]?.bool ?? false, asksForAPassword: read["password"]?.bool ?? true, asksForACode: read["code"]?.bool ?? true,
                         boxes: boxes.enumerated().map { place, box in
             let kind = box["kind"]?.string.flatMap(FormBox.Kind.init)
             let holds: BoxValue? = switch kind {

@@ -279,6 +279,7 @@ private struct CardItem: View {
     private var hint: Text {
         if link.waiting(for: entry.id) != nil { return Text("Opens the question") }
         if link.waitingChoice(for: entry.id) != nil { return Text("Opens the choice", comment: "A card's hint when a choice of options waits for an answer.") }
+        if link.waitingBoxes(for: entry.id) != nil { return Text("Opens the question") }
         return Text("Opens the calendar request", comment: "A card's hint when a calendar grant waits for an answer.")
     }
 

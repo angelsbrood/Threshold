@@ -271,6 +271,8 @@ public struct PhoneTask {
             options.routing = read.routing
             // What the person picks on an outline (a site's items where it lists advisories, C6), on this sheet.
             options.chooser = LinkChooser(run: run, split: false)
+            // What a held form needs and nobody said; no task holds its forms yet.
+            if options.holdsForms { options.boxAsker = LinkBoxAsker(run: run) }
         }
         return options
     }

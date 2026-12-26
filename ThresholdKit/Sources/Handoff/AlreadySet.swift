@@ -60,7 +60,7 @@ public struct AlreadySet: Sendable, Equatable {
 extension PageForm {
     /// What the form has set that neither `plan` nor the person's own `content` fills over.
     func left(by plan: FieldPlan, content: [FormControl] = []) -> [AlreadySet] {
-        let filled = Set((plan.entries.map(\.control) + content).map(\.id))
+        let filled = Set((plan.entries.map(\.control) + plan.agreements + content).map(\.id))
         return set.filter { $0.control.map(filled.contains) != true }
     }
 }

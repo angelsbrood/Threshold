@@ -419,8 +419,8 @@ public enum Checks {
                 violations.append("\(which) answers no ask the Mac sent")
             } else if let ask, ask.nonce != proof.nonce || ask.endpoint != approval.endpoint
                         || ask.terms(from: approval.profile) != ReleaseTerms(profile: approval.profile, fields: approval.fields, fromDefault: approval.fromDefault, pick: approval.pick)
-                        || ask.commitment != approval.commitment || ask.content != approval.content || ask.notHeld != approval.notHeld || ask.undecided != approval.undecided || ask.noted != approval.noted {
-                violations.append("\(which) doesn't match its ask (nonce, endpoint, fields, profile, split, whose details the person picked, commitment, content, what the page has no place for, what nobody decided or what a note did)")
+                        || ask.commitment != approval.commitment || ask.content != approval.content || ask.notHeld != approval.notHeld || ask.undecided != approval.undecided || ask.noted != approval.noted || ask.beside != approval.beside {
+                violations.append("\(which) doesn't match its ask (nonce, endpoint, fields, profile, split, whose details the person picked, commitment, content, what the page has no place for, what nobody decided, what a note did or what else the sheet showed)")
             }
             guard let commitment = approval.commitment else {
                 violations.append("\(which) names no commitment")
@@ -433,7 +433,7 @@ public enum Checks {
             if !ReleaseProof.verify(signature: proof.signature, releaseKey: releaseKey, request: proof.request, profile: approval.profile,
                                     nonce: proof.nonce, endpoint: approval.endpoint, fields: approval.fields, fromDefault: approval.fromDefault,
                                     commitment: commitment, notHeld: approval.notHeld ?? [], undecided: approval.undecided ?? [], noted: approval.noted ?? [],
-                                    pick: approval.pick, approvedAt: approval.approvedAt) {
+                                    pick: approval.pick, beside: approval.beside, approvedAt: approval.approvedAt) {
                 violations.append("\(which)'s signature isn't the paired release key's over its ask")
             }
         }

@@ -50,6 +50,10 @@ struct RunHandoff {
     let undecided: [Int]
     /// The places a note of the person's decided (`RunJudgment.noted`): marked as theirs, and signed.
     let noted: [Int]
+    /// What the sheet shows beside the commitment: what home entered on the way and the last page doesn't say (milestone 9).
+    let beside: SheetLines?
+    /// Whether a box the last page wants ticked is put on the sheet, for the person to agree to.
+    let agrees: Bool
     /// What the last page's form already has set (`readForm`): lines of the page after the record's own.
     let alreadySet: [Fact]
     /// The commitment the phone is asked to approve, with what the form has set.
@@ -73,11 +77,13 @@ struct RunHandoff {
 
     init(run: RoomCheck, room: any RunRoom, seals: [any AgentSeal], checkout: CheckoutWatch, signal: ThresholdSignal?, endpoint: GroundEndpoint, claudes: [ClaudeProvider],
          authorizer: any Authorizer, options: Options, textRecognition: Task<Duration, Never>, notHeld: [DecidedFact] = [],
-         undecided: [Int] = [], noted: [Int] = [], alreadySet: [Fact] = []) throws {
+         undecided: [Int] = [], noted: [Int] = [], beside: SheetLines? = nil, agrees: Bool = false, alreadySet: [Fact] = []) throws {
         self.run = run
         self.notHeld = notHeld
         self.undecided = undecided
         self.noted = noted
+        self.beside = beside
+        self.agrees = agrees
         self.alreadySet = alreadySet
         self.room = room
         self.seals = seals
@@ -204,7 +210,7 @@ struct RunHandoff {
         // only where the screen shows the page, and something is filled in.
         var frame: (@MainActor ([AutofillField]) async throws -> LocalFrames)?
         if takesLocalFrame { frame = { @MainActor fields in try await localFrame(fields, browser) } }
-        let filler = Filler(endpoint: endpoint.origin, postsTo: signal.postsTo, commitment: commitment, fulfilment: endpoint.family.fills, notHeld: notHeld, undecided: undecided, noted: noted, alreadySet: alreadySet, authorizer: witness, log: log,
+        let filler = Filler(endpoint: endpoint.origin, postsTo: signal.postsTo, commitment: commitment, fulfilment: endpoint.family.fills, notHeld: notHeld, undecided: undecided, noted: noted, beside: beside, agrees: agrees, alreadySet: alreadySet, authorizer: witness, log: log,
                             hold: { [endpoint] in endpoint.hold(session: signal.session) ?? Commitment(facts: []) },
                             localFrame: frame)
         switch try await filler.run(browser) {
