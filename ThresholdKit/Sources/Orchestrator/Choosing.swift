@@ -175,9 +175,13 @@ public protocol Chooser: AnyObject {
     func choose(_ options: [ChoiceOption], more: Int, task: String, question: String?) async throws -> ChoiceOption.ID?
     /// Options it didn't show, such as a row the link's tripwire stopped.
     var dropped: Int { get }
+    /// Whether the last ask had no pick because none came in time: nobody said no. By default it's never known.
+    var expired: Bool { get }
 }
 
 extension Chooser {
+    public var expired: Bool { false }
+
     public func choose(_ options: [ChoiceOption], task: String, question: String) async throws -> ChoiceOption.ID? {
         try await choose(options, task: task)
     }
@@ -219,6 +223,7 @@ public final class LinkChooser: Chooser {
     /// on an outline (milestone 8, C6), whose run goes on as one.
     private let split: Bool
     public private(set) var dropped = 0
+    public private(set) var expired = false
     /// The ask as the phone was sent it, once asked.
     public private(set) var asked: LinkWire.ChoiceAsk?
 
@@ -247,6 +252,7 @@ public final class LinkChooser: Chooser {
         let reply = try await run.choose(options, question: question, marks: marks, more: more)
         asked = reply.ask
         dropped = reply.dropped
+        expired = reply.expired
         if let pick = reply.pick, pick != LinkWire.ChoiceAsk.others, split { await run.update(split: .buying) }
         return reply.pick
     }

@@ -304,6 +304,9 @@ public struct Footprint: Sendable, Equatable, Codable {
         }
     }
 
+    /// The most of the site's words it carries where the ask left nothing to do.
+    public static let mostShown = 6, shownLimit = 200
+
     /// The longest brief a footprint carries, in bytes.
     public static let briefLimit = 16 * 1024
 
@@ -387,6 +390,11 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// The site's own label for what on the page it stopped at goes against a note the person keeps at home
     /// (the planner, 2026-12-25): the card says that much, and never what the note says. Nil otherwise.
     public var noted: String?
+    /// Where the ask left nothing to do by what the site showed (milestone 9): the site's own words that say so, read off its
+    /// pages, at most `mostShown` lines of `shownLimit` characters, for the person to read. Nil otherwise.
+    public var shown: [String]? {
+        didSet { shown = shown.map { $0.prefix(Self.mostShown).map { String($0.prefix(Self.shownLimit)) } } }
+    }
     /// The details the site's last page requires, that the commitment needs, and the profile doesn't
     /// have (the planner, 2026-12-24): names of fields, never a value, so the card can say which.
     /// Nil otherwise, and never for one the commitment doesn't need.
@@ -473,7 +481,7 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// outline in listed words only; nil for a run not outlined.
     public var outlinePages: Int?
 
-    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice, held, status, stop, unconfirmed, noted, lacking, reached, thread, outlinePages }
+    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice, held, status, stop, unconfirmed, noted, shown, lacking, reached, thread, outlinePages }
 
     /// A card kept from dialect 4: the reply's time alone.
     private enum KeptKeys: String, CodingKey { case replied }
@@ -496,6 +504,7 @@ public struct Footprint: Sendable, Equatable, Codable {
         stop = try container.decodeIfPresent(Stop.self, forKey: .stop)
         unconfirmed = try container.decodeIfPresent(String.self, forKey: .unconfirmed)
         noted = try container.decodeIfPresent(String.self, forKey: .noted)
+        shown = try container.decodeIfPresent([String].self, forKey: .shown)
         lacking = try container.decodeIfPresent([AutofillField].self, forKey: .lacking)
         reached = try container.decodeIfPresent(String.self, forKey: .reached).flatMap(Reached.init)
         if status == nil, let replied = try decoder.container(keyedBy: KeptKeys.self).decodeIfPresent(Date.self, forKey: .replied) {

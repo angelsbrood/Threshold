@@ -208,11 +208,25 @@ public enum EndpointLog {
     /// `lastStep` where its last page's form goes, nil for a site with none; `handoff` the handoff's own
     /// record, empty for a run that came to none, nil when it can't be read. The filler writes
     /// `submitted` there before it presses the last button, so without that line it wasn't pressed. A
-    /// post counts as sent, whoever made it and whatever the site answered.
-    static func reached(_ requests: [LoggedRequest], lastStep: String?, handoff: [HandoffLog.Entry]?) -> Footprint.Reached? {
-        if !requests.isEmpty, !requests.contains(where: isPost) { return .pages }
+    /// post counts as sent, whoever made it and whatever the site answered; for `gave`, see `sentNothing`.
+    static func reached(_ requests: [LoggedRequest], lastStep: String?, handoff: [HandoffLog.Entry]?, gave: Bool = false) -> Footprint.Reached? {
+        if sentNothing(requests, gave: gave) { return .pages }
         guard let lastStep, let handoff else { return nil }
         return handoff.contains { $0.stage == .submitted } || took(lastStep, in: requests) ? .lastStep : .beforeTheLastStep
+    }
+
+    /// Whether the site was asked for pages and sent nothing. All that says so rests on this one question: a card's line, and whether a
+    /// run left everything there as it was (milestone 9, `no-early-stop`). A sign-in's post is sent like any other. `gave`: something went
+    /// from home or on the person's yes, which a site may take in an address, so that its log calls it a page asked for. Never of a
+    /// site whose log isn't ours, which is empty here and shows neither.
+    static func sentNothing(_ requests: [LoggedRequest], gave: Bool) -> Bool {
+        !gave && !requests.isEmpty && !requests.contains(where: isPost)
+    }
+
+    /// Whether anything went to the site from home or on the person's yes: by the forms and presses it `held`, or by what its own hand
+    /// `entered` in a box of an outline's page. A link it marked there is followed by the agent, and only asks for a page.
+    @MainActor static func gave(_ held: HeldForms?, entered: [HandEntries.Entry]) -> Bool {
+        held?.gave == true || entered.contains { $0.place != .link }
     }
 
     /// Whether the site was sent its last step: a post to `path`, where its last page's form goes.

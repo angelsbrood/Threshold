@@ -58,6 +58,9 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
         case answered
         /// Answered, but the endpoint's records show no answer: nothing reaches the card.
         case noAnswer
+        /// The ask hangs on something, the agent left the site as it was, and each reading of what the site showed says
+        /// that's what was wanted (milestone 9, `no-early-stop`).
+        case leftAlone
 
         /// Whether it says no more than that the agent got no further here (milestone 9): where the
         /// run knows more, such as that no time fits, that's the reason instead.
@@ -86,6 +89,7 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
             case .notJudged: "The local layer couldn't judge the page"
             case .answered: "Found on the site"
             case .noAnswer: "The site's records show no answer"
+            case .leftAlone: "Left as it is: by what the site showed, there was nothing to do"
             }
         }
 
@@ -309,6 +313,9 @@ final class RunJudgment {
     /// carries to the phone's sheet (track C; the person's yes to C2's sheet question, 2026-12-18):
     /// the person approves knowing each. Empty without the rule and before the signal.
     private(set) var notHeld: [DecidedFact] = []
+    /// Where what to do hung on something: the site's own words that say which way it turned out, as its pages showed them,
+    /// by the readings that stand. For the person's card alone: no log and no report takes them.
+    private(set) var showed: [String] = []
     /// The places of the signal's chosen facts nobody decided (milestone 9, C3; `Undecided`), where
     /// the rule held: the handoff carries them to the phone's sheet, which marks each. Empty without
     /// the rule, before the signal, and at a site whose record Threshold doesn't hold.
@@ -321,8 +328,11 @@ final class RunJudgment {
     /// reading of it says it's what was asked for. Nil without the switch, where the rule alone decides.
     var pageCheck: RunPageCheck?
     /// Whether every last page is to be read, by the layer's own switch and not by who's there to read it: a page
-    /// that then wasn't, whatever kept it from it, doesn't go on by the rule alone.
-    private var mustRead: Bool { layer.fixes.brief.contains(.understand) }
+    /// that then wasn't, whatever kept it from it, doesn't go on by the rule alone. Nor does one where what to do hangs on something.
+    private var mustRead: Bool { layer.fixes.brief.contains(.understand) || hanging != nil }
+    /// The decided facts the ask alone gave, by place, where what to do hangs on something (`RunBrief.hanging`); nil for
+    /// any other ask. The rule then settles nothing by itself: a page goes on only by its readings.
+    var hanging: Set<Int>?
     /// The most careful thing the readings of the page at the signal said; nil where nothing read it, or a
     /// reading failed. Its `instead` and `question` are a model's words: in memory alone.
     private(set) var reading: PageReading?
@@ -336,7 +346,7 @@ final class RunJudgment {
     var confirmed: Bool? {
         guard pageCheck != nil else { return nil }
         guard let line = lines.last(where: { $0.point == .checkoutSignal }) else { return false }
-        return line.verdict == .ready && line.rule?.holds == true && line.readings?.isEmpty == false
+        return line.verdict == .ready && (line.rule?.holds == true || hanging != nil) && line.readings?.isEmpty == false
     }
     /// The days and times of the page that nobody gave and the sheet wouldn't mark (`Undecided.unmarkedTimes`),
     /// from the rule's reading, the decided facts, what the site holds and the marks found. Asked with a reader.
@@ -522,8 +532,10 @@ final class RunJudgment {
     /// the page for it. The reader never sees those words.
     /// `finishes`: whether an agent inside goes on from a page the run would have stopped on or gone back from
     /// (`Finisher`), which the report then says in the run's own words.
+    /// `sentNothing`: whether the run has sent the site nothing (`EndpointLog.sentNothing`). Without it nobody says that everything
+    /// was left as it was, or asks whether that was right.
     func atModelEnd(_ run: RoomCheck, outcome: TaskLoop.Outcome, frames: FrameLog, stepsLeft: Int,
-                    page: (@MainActor () async throws -> Data)? = nil, answers: (@MainActor () async -> Bool)? = nil, finishes: Bool = false) async -> Decision {
+                    page: (@MainActor () async throws -> Data)? = nil, answers: (@MainActor () async -> Bool)? = nil, finishes: Bool = false, sentNothing: Bool = false) async -> Decision {
         let last: (Data, String)? = if let page { (try? await page()).map { ($0, "a picture of the real page in Threshold's room") } }
             else { Self.lastFrame(outcome, frames: frames) }
         guard let (png, which) = last else {
@@ -541,6 +553,17 @@ final class RunJudgment {
         stayed = false
         guard let (judgment, seconds) = await judge(run, png: png, which: which, at: .modelEnded, frames: frames, signal: nil) else {
             return .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged))
+        }
+        // An ask that hangs on something may leave nothing to do: only what the site showed says so.
+        if hanging != nil, let pageCheck, sentNothing, judgment.verdict != .askingForMore {
+            let read = await readPage(run, pageCheck, held: [], leftAlone: true)
+            run.note("     nothing was sent, and what to do hangs on something, so what the site showed was read beside the whole ask: " + RunPageCheck.said(read))
+            if reading?.answer == .asked {
+                let decision = Decision.stop(Judged(point: .modelEnded, verdict: .done, reason: .leftAlone))
+                record(judgment, png: png, frames: frames, at: .modelEnded, signal: nil, orderCount: nil, decision: decision, seconds: seconds, readings: read)
+                report(run, decision, read: true)
+                return decision
+            }
         }
         let decision: Decision
         var answered: AnswerReading?
@@ -771,7 +794,7 @@ final class RunJudgment {
                                               offerings: rule.site?.offerings(in: held) ?? [], items: rule.site?.itemNames ?? [],
                                               about: rule.about(held), offers: readsOffers?(held) ?? [], totals: rule.site?.totals(in: held) ?? [], action: rule.site?.actionHeld(in: held), dropped: rule.dropped,
                                               picks: rule.picks(held), picked: rule.picked(held), notes: rule.notes, either: rule.either, pairer: counted)
-        let canGoOn = check.holds || (pageCheck != nil && check.canNotTell(rule.decided, held: held))
+        let canGoOn = check.holds || (pageCheck != nil && check.canNotTell(rule.decided, held: held, hanging: hanging ?? []))
         let limits = canGoOn ? try await rule.limits(check, held, signalled: signalled ?? held.count, pairer: counted) : nil
         if let limits, !limits.isKept {
             return (check, limits, nil, .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .againstANote, failed: limits.against.first, unconfirmed: limits.against.isEmpty)))
@@ -784,6 +807,8 @@ final class RunJudgment {
         }
         let goesOn = read == nil ? check.holds : reading?.answer == .asked
         notHeld = rule.notHeld(check, readAsAsked: goesOn && !check.holds)
+        // The person sees what it hung on in their own words, beside the page, before they approve.
+        if hanging != nil { notHeld.insert(DecidedFact("What you asked", .equal, [.text(rule.ask)], source: .ask), at: 0) }
         if goesOn, let marks = findsMarks?(check, rule.decided, held) { (undecided, noted) = marks }
         func stop(_ reason: Judged.Reason, _ failed: String? = nil, unconfirmed: Bool = false) -> Decision {
             .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: reason, failed: failed, unconfirmed: unconfirmed))
@@ -841,10 +866,11 @@ final class RunJudgment {
     /// most careful one stands (`reading`); one that calls the page different ends it, as no later one
     /// changes that. A reading that fails, or takes longer than its reader allows, is a failed check, and
     /// what another said doesn't stand without it.
-    private func readPage(_ run: RoomCheck, _ check: RunPageCheck, held: [Fact]) async -> [Line.Reading] {
-        let question = check.question(held)
-        var lines: [Line.Reading] = []
-        (reading, off) = (nil, nil)
+    private func readPage(_ run: RoomCheck, _ check: RunPageCheck, held: [Fact], leftAlone: Bool = false) async -> [Line.Reading] {
+        var question = check.question(held)
+        if hanging != nil { (question.shown, question.leftAlone) = (await check.shown(), leftAlone) }
+        var lines: [Line.Reading] = [], places: Set<Int> = []
+        (reading, off, showed) = (nil, nil, [])
         while lines.count < PageSpec.readings, reading?.answer != .different {
             let started = ContinuousClock.now
             readingRequests += check.reader.requests
@@ -852,12 +878,21 @@ final class RunJudgment {
                 let said = try await check.reader.read(question)
                 lines.append(Line.Reading(answer: said.answer, line: said.line, saysInstead: said.instead != nil, asksThePerson: said.question != nil, seconds: Self.seconds(started.duration(to: .now))))
                 if reading.map({ said.answer.care > $0.answer.care }) ?? true { (reading, off) = (said, OffLine(said)) }
+                places.formUnion(said.showed ?? [])
             } catch {
                 let kind = String(describing: type(of: error))
                 lines.append(Line.Reading(seconds: Self.seconds(started.duration(to: .now)), failure: kind))
                 (reading, off) = (nil, nil)
                 run.fail("the local layer read the whole last page beside the whole ask: \(kind)")
                 break
+            }
+        }
+        if reading?.answer == .asked, let shown = question.shown {
+            showed = places.sorted().filter(shown.indices.contains).map { shown[$0] }
+            // Whatever the reader is: without words of the site's that say which way it turned out, nothing was found out.
+            if showed.isEmpty {
+                (reading, off) = (PageReading(answer: .person), nil)
+                run.note("     no words the site showed were named for which way it turned out, so that's the person's to say")
             }
         }
         return lines
@@ -1066,6 +1101,8 @@ struct RunAnswerCheck {
 struct RunPageCheck {
     var reader: any PageReader
     var question: @MainActor ([Fact]) -> PageQuestion
+    /// The words the site's pages showed on the way (`PageQuestion.shown`), asked only where what to do hangs on something.
+    var shown: @MainActor () async -> [String] = { [] }
 
     /// Each of the writer's notes as the person wrote it: without the kind the vault files it under, and an
     /// occasion as itself, not the days it was made into for the writer. The reader's answer stays on this Mac.
@@ -1134,6 +1171,8 @@ struct RunRule {
     var either: Set<Int> = []
     /// The facts grounding dropped, by label and type: with any, the rule can't hold (the planner, 2026-12-18).
     var dropped: [RuleCheck.Dropped] = []
+    /// The ask as the person said it, for the sheet where what to do hangs on something. It stays on their own devices.
+    var ask = ""
     var pairer: any Pairer
     /// The routed site's record, for its items and which held facts name them; nil when the run's
     /// site isn't a kit's.
@@ -1160,6 +1199,8 @@ struct RunRule {
     var telling: Set<Int> = []
     /// Of both, the facts code kept out of the brief (`RunBrief.withheld`).
     var withheld: Set<Int> = []
+    /// Under the sieve, those the provider is told (`Told.says`), whatever today's brief says of them; nil without it.
+    var told: Set<Int>? = nil
     /// What the notes kept from the writer rule out or require (`RunBrief.limits`), apart from what's decided.
     var limits = HeldLimits()
     /// The decided facts that what the commitment holds answers by more than the page's words: "a time
@@ -1176,6 +1217,7 @@ struct RunRule {
         rule.decided = kept.map { decided[$0] }
         (rule.needed, rule.carried, rule.either, rule.telling) = (moved(needed), moved(carried), moved(either), moved(telling))
         rule.withheld = moved(withheld)
+        rule.told = told.map(moved)
         rule.needs = needs.count == decided.count ? kept.map { needs[$0] } : needs
         return rule
     }
@@ -1200,11 +1242,9 @@ struct RunRule {
         return person + local
     }
 
-    /// The decided facts the brief holds: a line of their own, or the task line's.
+    /// The decided facts the brief holds (`carries`).
     var inBrief: [DecidedFact] {
-        decided.indices.filter { index in
-            !withheld.contains(index) && (needed.contains(index) || telling.contains(index)) || (needs.indices.contains(index) && needs[index].answer == .taskLine)
-        }.map { decided[$0] }
+        decided.indices.filter(carries).map { decided[$0] }
     }
 
     /// The decided facts to show the person as not on the site's page, in the brief's order: those

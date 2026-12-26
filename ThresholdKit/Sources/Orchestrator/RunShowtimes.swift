@@ -49,6 +49,8 @@ final class RunShowtimes {
     }
     /// Every answer the phone gave, in order, by the row's id; nil for one turned down.
     private(set) var answered: [ChoiceOption.ID?] = []
+    /// Whether the last question ended with the person's no, and not because its time passed.
+    var saidNo: Bool { answered.last.map { $0 == nil } == true && !chooser.expired }
     /// The items' rows the phone was sent where the site lists advisories, by the choice they were for.
     private(set) var asked: [[ChoiceOption]] = []
     /// The person's pick among them, by the site's id for it; nil before, or when there was none.

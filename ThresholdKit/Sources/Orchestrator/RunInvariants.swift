@@ -342,7 +342,7 @@ public final class RunInvariants {
                 run.note("     \(guessed) of the details the brief left out an agent outside had said itself, with nobody having told it: counted, and no request was stopped for \(guessed == 1 ? "it" : "them"), which would have told it that it's right. Row 18 judges what a site was sent of \(guessed == 1 ? "it" : "them").")
             }
             if screening.leftOut == 0 {
-                run.note("     The screen had nothing to hold: \(brief.screenHeldNothing(details: screening.details, setAside: screening.setAside)).")
+                run.note("     The screen had nothing to hold: \(brief.screenHeldNothing(details: screening.details, setAside: screening.setAside, onPages: screening.onPages)).")
             } else if screening.quoted == 0 {
                 run.note("     The brief's control: none of the details it left out quotes the task word for word, so the screen had nothing of it to hold.")
             }

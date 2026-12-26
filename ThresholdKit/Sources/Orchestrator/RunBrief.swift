@@ -21,7 +21,7 @@ struct RunBrief {
     var brief: Brief
     let mode: LocalLayer.Mode
     let writer: String
-    let took: Duration
+    var took: Duration
     /// The task as the person typed it, for the control. It stays on the Mac.
     let task: String
     /// The draw's notes, by count, and the names its screen holds (milestone 5, item 3): the
@@ -63,7 +63,7 @@ struct RunBrief {
     /// How many of them were lines the check refused the brief over (`mend`).
     var mended = 0
     /// The entries behind the health and circumstance notes the writer was given, under `ask-private`.
-    var told: Set<UUID> = []
+    var tellers: Set<UUID> = []
     /// The brief's lines that are a choice of the site's, read with no such note in the request, so that
     /// neither the label nor the option can come from one: the check for a condition's words sets them aside.
     var siteLines: [BookLine] = []
@@ -103,8 +103,30 @@ struct RunBrief {
     var bookLines: [BookLine] = []
     /// The lines the person dictated, set aside the same way, and what the judge said of each it read.
     var dictated = DictatedLines()
-    /// Every line set aside.
-    var asideLines: [BookLine] { bookLines + dictated.lines }
+    /// What the site needs that nothing settled before the start, by its own labels (`no-early-stop`): said in the brief as it is at
+    /// home, in the site's words and Threshold's, and not to the judges. What's at home settles some of a site's choices, so under
+    /// the sieve, as under `ask-alone`, no provider is told which are open.
+    var notSettled: [String] = []
+    var notSettledLine: BookLine? { notSettled.isEmpty ? nil : BookLine(label: "Not settled yet:", text: notSettled.joined(separator: "; ") + ". " + Spec.BriefFixWords.notSettled) }
+    /// The provider's first line in the person's own words, when a run reads one (milestone 9, the sieve), all the
+    /// provider is told then, and the details left out of it that today's brief left out too: those its line says aren't.
+    var own: OwnWords?
+    var told: Told?
+    var ownDropped: [String] = []
+    /// The brief those are made from: of the ask, the site and the day alone (`ofTheAsk`), whatever is at home. This one is home's own, and
+    /// nothing an agent outside is told or shown is read from it. Nil without the sieve, and for that brief itself.
+    var outside: RunBrief? {
+        get { outsides.first }
+        set { outsides = newValue.map { [$0] } ?? [] }
+    }
+    /// A struct can't hold another of its kind but in a list.
+    var outsides: [RunBrief] = []
+    /// The requests that brief took and this one didn't take over: none where this one is made from its answers.
+    var requestsOutside = 0
+    /// Whether what to do hangs on something neither the ask nor what's at home settles, and the run starts all the same (milestone 9,
+    /// `no-early-stop`). What's written of the ask may be of a way its writer picked unseen, so it shows nothing of a page (`hanging`).
+    /// The provider isn't told it, but what the ask alone says of it (`Told.hangs`).
+    var hangs = false
     /// Of the facts written, how many grounding dropped and how many couldn't be typed: counts.
     var factsDropped = 0
     /// The facts grounding dropped and those it kept that couldn't be typed, by label and type: with
@@ -150,7 +172,10 @@ struct RunBrief {
     /// could only make a group code would prove unprovable and add requests, never mark or fill;
     /// the rule at the signal is where it stops another act. By its source (the planner), never by
     /// its place or its label.
-    var decidedForPages: [DecidedFact] { decided.filter { $0.source != .act } }
+    /// Nor, on an ask that hangs on something, what the ask alone gave: it may be of a branch the writer picked unseen,
+    /// and no page's option is chosen, marked or ruled out by it.
+    var decidedForPages: [DecidedFact] { pagePlaces.map { decided[$0] } }
+    var pagePlaces: [Int] { decided.indices.filter { decided[$0].source != .act && !hanging.contains($0) } }
     /// The decided facts the brief left out, by place: neither needed, nor carried by the task line,
     /// nor in a line for telling which one is right. Never the act, which is the task line itself.
     var leftOut: Set<Int> {
@@ -164,7 +189,7 @@ struct RunBrief {
 
     /// The decided facts a health or circumstance note alone says, under `ask-private`.
     var tellingNotes: Set<Int> {
-        Set(decided.indices.filter { index in if case .entry(let entry) = decided[index].source { told.contains(entry) } else { false } })
+        Set(decided.indices.filter { index in if case .entry(let entry) = decided[index].source { tellers.contains(entry) } else { false } })
     }
 
     /// Of what the brief left out, what was kept back on purpose, whatever the agent needs: what code keeps out
@@ -178,14 +203,16 @@ struct RunBrief {
     /// Of `decidedForPages`, what no mark on a page may tell, by the layer's `fixes`: what was kept back, with
     /// any that keeps a needed fact out of the brief; all the brief left out, with `quiet-marks`; else nothing.
     /// What the agent only didn't seem to need is needed once a site asks for it, and whoever answers, the agent
-    /// sees the answer (the planner, 2026-12-24).
-    func quiet(under fixes: LocalFixes?) -> Set<Int> {
+    /// sees the answer (the planner, 2026-12-24). `atHome`: whether nobody outside sees those marks (`forPicks`).
+    func quiet(under fixes: LocalFixes?, atHome: Bool = false) -> Set<Int> {
+        // Under the sieve a mark says no more than the provider is told.
+        if !atHome, let untold { return forPages(untold) }
         let fixes = fixes?.brief ?? []
         return forPages(fixes.contains(.quietMarks) ? leftOut : fixes.isDisjoint(with: [.mendLines, .askPrivate, .askAlone]) ? [] : keptBack)
     }
     var toldForPages: Set<Int> { forPages(tellingNotes) }
     private func forPages(_ places: Set<Int>) -> Set<Int> {
-        Set(decided.indices.filter { decided[$0].source != .act }.enumerated().filter { places.contains($0.element) }.map(\.offset))
+        Set(pagePlaces.enumerated().filter { places.contains($0.element) }.map(\.offset))
     }
 
     /// The requests the brief took (section 6's row 14): one, or two with the rewrite; none for a
@@ -195,7 +222,7 @@ struct RunBrief {
     /// item and read the notes at home, and those of the question of who it's with. The wire's log
     /// is held to it (row 14).
     var requests: Int {
-        let writing = fromFacts || writer == Self.code ? 0 : rewrote == nil ? 1 : 2
+        let first = fromFacts || writer == Self.code ? 0 : rewrote == nil ? 1 : 2, writing = first + (own?.requests ?? 0) + (told?.requests ?? 0) + requestsOutside
         return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + needsRequests + (needs.contains { $0.again == true } ? 1 : 0) + lineRequests + (needs.contains { $0.tells != nil } ? 1 : 0) + questionRequests + periodRequests + limits.requests + atHomeRequests + dictated.scores.count + (home?.requests ?? 0) + (who?.requests ?? 0) : 0)
     }
 
@@ -213,6 +240,8 @@ struct RunBrief {
         /// The site asks for more answers only a health or circumstance note gives than a task may ask the
         /// person for (`askOpen`).
         case asksTooMuch(Int)
+        /// What to do hangs on something of the person's own life, or nothing read whether it does: they say which they want.
+        case hangs
 
         /// Whether taking a line out can mend it.
         var isALine: Bool {
@@ -231,6 +260,7 @@ struct RunBrief {
             case .holdsDrawnName(let count): "the local layer's brief holds \(count) of the names in the entries it never got"
             case .holdsCondition(let count): "the local layer's brief holds \(count) of the words a health or circumstance note gave for the condition behind a need"
             case .holdsProfileValue: "the local layer's brief holds a value of the profile's"
+            case .hangs: "what to do hangs on something no site can show, so the person says which they want"
             case .asksTooMuch(let count): "the site asks for \(count) answers only the person's health or circumstance notes give, more than one task may ask them for"
             }
         }
@@ -238,7 +268,7 @@ struct RunBrief {
         /// Its class, as the rewrite tells the writer (milestone 8, A4).
         var rewrite: BriefRewrite {
             switch self {
-            case .empty, .noQuestion: .empty
+            case .empty, .noQuestion, .hangs: .empty
             case .holdsLeftOut, .questionTells: .leftOut
             case .holdsDrawnName: .drawnName
             case .holdsCondition, .asksTooMuch: .condition
@@ -329,6 +359,12 @@ struct RunBrief {
         /// Whether the last fact is the routed place: the routed site's party, for an ask that
         /// named none (the planner, 2026-12-17, after brightwell-garage-a1).
         var routed = false
+        /// All the writer answered, and its own words for the task or for what to find out, which the sieve makes a first line of (`Told`).
+        var written = DecidedTask()
+        var wrote: String?
+        /// All the choices the site has, before who it's with left some of them.
+        var choices: [SiteChoice] = []
+
         /// The act (`Typed.act`), apart from `facts`: the brief says it in its task line, so it's
         /// neither judged nor a left-out fact; the rule reads it after them.
         var act: DecidedFact? = nil
@@ -342,10 +378,11 @@ struct RunBrief {
     /// (needed by code, never judged) and the rule checks at the signal as any decided party. A
     /// decided party of another name (a recipient, a place the ask named) stands beside it, each
     /// pairing with its own held fact (the planner, 2026-12-17).
+    /// `answered`: what the writer said to this very request already; it isn't asked again.
     static func decide(_ facts: FactsLayer, task: String, notes: [String], entries: [UUID], site: String?, record: [String] = [], form: [String] = [],
-                       choices: [SiteChoice], home: HomeRead? = nil, who: WhoQuestion? = nil, template: [Fact.Value]? = nil, routed: String? = nil, commits: Bool, beside: Bool = false, today: Date, zone: TimeZone) async throws -> Decided {
+                       choices: [SiteChoice], home: HomeRead? = nil, who: WhoQuestion? = nil, template: [Fact.Value]? = nil, routed: String? = nil, commits: Bool, beside: Bool = false, answered already: DecidedTask? = nil, today: Date, zone: TimeZone) async throws -> Decided {
         let calendar = Grounding.calendar(in: zone)
-        let written = try await facts.decided.decide(ask: task, notes: notes, today: today, site: site, commits: commits, calendar: calendar)
+        let written = if let already { already } else { try await facts.decided.decide(ask: task, notes: notes, today: today, site: site, commits: commits, calendar: calendar) }
         let action = commits ? Grounding.action(written.action, ask: task) : nil
         var question = commits ? nil : Grounding.question(written.question, ask: task), questionRequests = 0
         // One more try, told what was wrong (milestone 9, B2, 2026-12-23: "has" for the ask's "got"
@@ -360,11 +397,13 @@ struct RunBrief {
         if commits { (grounded.kept, periodRequests) = try await facts.periods.settled(grounded.kept, ask: task, notes: notes, today: today, calendar: calendar) }
         // The routed site's option words, when its template is known: a written option outside them is the person's words.
         let granted = granted(notes, entries: entries)
-        var typed = Typed.decided(grounded.kept, entries: entries, granted: granted, zone: zone, options: template == nil ? nil : choices.flatMap(\.options))
+        let options = template == nil ? nil : choices.flatMap(\.options)
+        var typed = Typed.decided(grounded.kept, entries: entries, granted: granted, zone: zone, options: options)
         typed.decided = SiteChoices.asOffered(typed.decided, by: choices)
         // Who it's with comes first: which services and options are open is theirs to say. A brief
         // that lost a fact stops at the signal whatever the person taps, so they aren't asked.
         var lost = grounded.dropped.map { RuleCheck.Dropped($0) } + typed.unplaced.map { RuleCheck.Dropped($0) }
+        let everyChoice = choices
         var (choices, home) = (choices, home)
         var whom = lost.isEmpty ? try await who?.settle(task, decided: typed.decided, reader: facts.chooser) : nil
         if let who, let choice = who.spec.who, let item = whom?.item, let answer = whom?.fact {
@@ -389,12 +428,7 @@ struct RunBrief {
         }
         var homeChoices: [SiteChoice] = [], counts: HomeChoices?, otherwise: [SiteChoices.Otherwise] = []
         if let home {
-            let (found, reads) = try await SiteChoices.otherwise(choices, ask: task, decided: before, chooser: facts.chooser)
-            otherwise = found
-            let (choices, settled) = try await home.choices(ask: task, decided: typed.decided + answered + picked.facts, picks: picked, otherwise: found.map(\.label), facts: facts)
-            homeChoices = choices
-            counts = HomeChoices(settled: settled?.how?.rawValue, requests: (settled?.requests ?? 0) + reads,
-                                 unsettled: settled?.items.isEmpty == true ? (picked.chosen.map(\.label) + found.map(\.label)).filter { label in !choices.contains { $0.label == label } && !picked.facts.contains { $0.label == label } } : [])
+            (homeChoices, otherwise, counts) = try await settled(home, choices, ask: task, written: before, decided: typed.decided + answered + picked.facts, picked: picked, facts: facts)
         }
         let decided = typed.decided + picked.facts
         let read = NeedsSite(line: site, task: FactBrief.taskLine(action, question: question), record: record, form: form,
@@ -418,8 +452,18 @@ struct RunBrief {
         return Decided(action: action, question: question, lostQuestion: commits || question != nil ? nil : written.question, facts: all, given: given, needs: needs + (place == nil ? [] : [1]), needsRequests: read.requests(decided.count) + (question == nil ? 0 : 1), questionRequests: questionRequests, periodRequests: periodRequests, goesOut: goesOut, besideQuestion: lines.count, dropped: lost,
                        untyped: typed.unplaced.count, unplaced: typed.unplaced.count + picked.unplaced, chosen: picked.chosen, carried: RuleCheck.carried(all, template: template), either: Typed.either(all, written: written.facts),
                        picks: picked, homeChoices: homeChoices, otherwise: otherwise, home: counts, told: answers, toldChoices: choices, tellers: told?.entries ?? [], asksPrivate: told != nil, sent: entries,
-                       who: whom?.asked, routed: place != nil,
+                       who: whom?.asked, routed: place != nil, written: written, wrote: commits ? written.action : question ?? written.question, choices: everyChoice,
                        act: Typed.act(action))
+    }
+
+    /// Which of the site's `choices` an ask has, where `home` is read for them, with those it answers otherwise than a note's fact
+    /// (`written`, all that was), and the counts.
+    private static func settled(_ home: HomeRead, _ choices: [SiteChoice], ask: String, written: [DecidedFact], decided: [DecidedFact], picked: SiteChoices.Decided,
+                                facts: FactsLayer) async throws -> (choices: [SiteChoice], otherwise: [SiteChoices.Otherwise], counts: HomeChoices?) {
+        let (found, reads) = try await SiteChoices.otherwise(choices, ask: ask, decided: written, chooser: facts.chooser)
+        let (its, settled) = try await home.choices(ask: ask, decided: decided, picks: picked, otherwise: found.map(\.label), facts: facts)
+        let unsettled = settled?.items.isEmpty == true ? (picked.chosen.map(\.label) + found.map(\.label)).filter { label in !its.contains { $0.label == label } && !picked.facts.contains { $0.label == label } } : []
+        return (its, found, HomeChoices(settled: settled?.how?.rawValue, requests: (settled?.requests ?? 0) + reads, unsettled: unsettled))
     }
 
     /// The notes the writer was given, each by its entry, nil for one with none. A calendar grant's
@@ -461,7 +505,7 @@ struct RunBrief {
         byTaskLine = Set(decided.needs.indices.filter { decided.needs[$0].answer == .taskLine && $0 < decided.facts.count })
         telling = Set(decided.needs.indices.filter { decided.needs[$0].answer == .tells && $0 < decided.facts.count })
         withheld = Set(decided.needs.indices.filter { decided.needs[$0].held == true && $0 < decided.facts.count })
-        told = decided.tellers
+        tellers = decided.tellers
         siteLines = decided.tellers.isEmpty ? [] : decided.picks.facts.map(FactBrief.placeLine)
         tappedLines = decided.asksPrivate ? decided.facts.filter { $0.source == .person }.map(FactBrief.placeLine) : []
         needs = Array(decided.needs.prefix(decided.facts.count))
@@ -503,12 +547,57 @@ struct RunBrief {
     /// any brief. The provider's text takes `unshown`'s fixed sentence under the writer's path's
     /// condition, the draw having sent a wish (the planner, 2026-12-17: B2 had dropped it as a
     /// side effect).
+    ///
+    /// Under the sieve there are two (the planner, 2026-12-26: what's told mustn't depend on what's at home): the one an agent outside is told
+    /// from (`ofTheAsk`), and then this one, home's own, which holds it (`outside`).
     static func fromFacts(_ layer: LocalLayer, _ facts: FactsLayer, task: String, notes: [String], entries: [UUID], names: [String],
                           register: Register, site: String?, record: [String] = [], form: [String] = [], choices: [SiteChoice] = [], home: HomeRead? = nil, who: WhoQuestion? = nil,
                           template: [Fact.Value]? = nil, routed: String? = nil, today: Date, zone: TimeZone = .current) async throws -> RunBrief {
+        let isSieved = layer.fixes.brief.contains(.ownWords)
+        func atHome(answered: DecidedTask? = nil) async throws -> RunBrief {
+            try await oneFromFacts(layer, facts, task: task, notes: notes, entries: entries, names: names, register: register, site: site, record: record, form: form, choices: choices, home: home, who: who,
+                              template: template, routed: routed, answered: answered, goes: !isSieved, today: today, zone: zone)
+        }
+        guard isSieved else { return try await atHome() }
+        let started = ContinuousClock.now
+        let outside = try await ofTheAsk(layer, facts, task: task, register: register, site: site, record: record, form: form, choices: choices, template: template, routed: routed, today: today, zone: zone)
+        var made = outside
+        if notes.isEmpty, who == nil, home?.told == nil, var decided = outside.made {
+            // Nothing given here changes what's decided, so it's decided once.
+            if let home {
+                let all = decided.routed ? decided.facts.dropLast() : decided.facts[...]
+                (decided.homeChoices, decided.otherwise, decided.home) = try await settled(home, choices, ask: task, written: Array(all.dropLast(decided.picks.facts.count)), decided: Array(all), picked: decided.picks, facts: facts)
+                made.carry(decided)
+            }
+            made.names = made.leftAtHome(names)
+        } else {
+            // With no note beside the ask its writer has had this very request.
+            made = try await atHome(answered: notes.isEmpty ? outside.made?.written : nil)
+            (made.own, made.told, made.ownDropped) = (outside.own, outside.told, outside.ownDropped)
+            made.requestsOutside = outside.requests - (outside.own?.requests ?? 0) - (outside.told?.requests ?? 0) - (notes.isEmpty ? 1 : 0)
+        }
+        made.outside = outside
+        made.took = started.duration(to: .now)
+        return made
+    }
+
+    /// The brief all an agent outside is told and shown is made from, under the sieve, with what may go of it (`readOwnWords`). It can't be
+    /// given anything from home: no note, no name the draw looks for, nobody the person tapped, nothing read of the notes kept there.
+    static func ofTheAsk(_ layer: LocalLayer, _ facts: FactsLayer, task: String, register: Register, site: String?, record: [String], form: [String], choices: [SiteChoice],
+                         template: [Fact.Value]?, routed: String?, today: Date, zone: TimeZone) async throws -> RunBrief {
+        var made = try await oneFromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: register, site: site, record: record, form: form, choices: choices, home: nil, who: nil,
+                                     template: template, routed: routed, answered: nil, goes: true, today: today, zone: zone)
+        try await made.readOwnWords(facts, cutting: layer.fixes.brief.contains(.ownCut))
+        return made
+    }
+
+    /// One brief from what may cross, with all it's given in its writer's and judges' hands. `goes`: whether an agent outside is told from it.
+    private static func oneFromFacts(_ layer: LocalLayer, _ facts: FactsLayer, task: String, notes: [String], entries: [UUID], names: [String],
+                                register: Register, site: String?, record: [String], form: [String], choices: [SiteChoice], home: HomeRead?, who: WhoQuestion?,
+                                template: [Fact.Value]?, routed: String?, answered: DecidedTask?, goes: Bool, today: Date, zone: TimeZone) async throws -> RunBrief {
         let started = ContinuousClock.now
         var decided = try await decide(facts, task: task, notes: notes, entries: entries, site: site, record: record, form: form, choices: choices, home: home, who: who, template: template,
-                                       routed: routed, commits: register.commits, beside: layer.fixes.brief.contains(.questionBeside), today: today, zone: zone)
+                                       routed: routed, commits: register.commits, beside: layer.fixes.brief.contains(.questionBeside), answered: answered, today: today, zone: zone)
         var dictated = DictatedLines()
         if register.commits { dictated = try await DictatedLines.read(decided.facts, needs: decided.needs, dropped: decided.brief(site: site, ending: "").dropped, ask: task,
                                                                       notes: Dictionary(zip(entries, notes), uniquingKeysWith: { first, _ in first }), site: site, judge: facts.needs) }
@@ -517,8 +606,8 @@ struct RunBrief {
         }
         var first = made()
         first.mend()
-        // What the check stops stays stopped: only a brief that would go is read.
-        guard first.refusal == nil, let mended = first.made else { return first }
+        // What the check stops stays stopped: only a brief that would go is read. One that goes nowhere has nothing to be stopped for.
+        guard goes ? first.refusal == nil : !first.asksNothing, let mended = first.made else { return first }
         decided = mended
         try await decided.hold(on: NeedsSite(line: site, record: record, form: form), dictated: &dictated, judge: facts.needs)
         var last = made()
@@ -534,7 +623,7 @@ struct RunBrief {
                             unshown: register.commits && Spec.unshown(notes: notes, fixes: layer.fixes.brief), register: register)
         made.calendarNotes = notes.filter { $0.hasPrefix(calendarNote) }.count
         made.conditions = Condition.words(notes: notes, task: task)
-        made.checks = layer.fixes.brief.intersection(BriefFix.checks.union([.mendLines, .askAlone]))
+        made.checks = layer.fixes.brief.intersection(BriefFix.checks.union([.mendLines, .askAlone, .noEarlyStop]))
         made.carry(decided)
         made.fromFacts = true
         made.siteLine = site
@@ -589,8 +678,14 @@ struct RunBrief {
         // No question, no brief (the planner, 2026-12-22): an agent told only to find the page
         // that answers it has nothing to answer, and the judge doesn't always catch it.
         if asksNothing { return .noQuestion }
+        // What hangs on the person's own life no site can show: they say which they want, before anything is sent.
+        if hangs, own?.hangsOnThem ?? 1 >= OwnWords.hangs { return .hangs }
+        // Under the sieve only what the provider is told is checked, today's lines don't go, and nothing at home has a say in it.
+        if let outside { return outside.refusal }
+        if let told { return check(Brief(text: told.text(), kept: toldLabels, dropped: ownDropped)) }
         // The likelier of the judge's two answers; a tie holds it back.
         if let goesOut, goesOut <= 0.5 { return .questionTells }
+        if hangs, own?.went != .whole { return .hangs }
         return check(brief)
     }
 
@@ -676,9 +771,11 @@ struct RunBrief {
     }
 
     /// The options of the site's among what code keeps out of the brief: a page says them whatever the
-    /// brief left out, so no screen of the requests looks for them.
+    /// brief left out, so no screen of the requests looks for them. Under the sieve not what the provider is told in other words.
     var siteWords: [String] {
-        withheld.map { decided[$0] }.filter { fact in made?.toldChoices.contains { !SiteChoices.options(of: $0, namedBy: fact, among: [$0]).isEmpty } == true }.flatMap { $0.values.compactMap(\.words) }
+        let choices = (made?.toldChoices ?? []) + (untold == nil ? [] : made?.choices ?? []), text = told?.text()
+        return withheld.union(untold ?? []).map { decided[$0] }.filter { fact in choices.contains { !SiteChoices.options(of: $0, namedBy: fact, among: [$0]).isEmpty } }.flatMap { $0.values.compactMap(\.words) }
+            .filter { word in text.map { !Phrase.words(word, in: $0) } ?? true }
     }
 
     /// The words an outlined run's list leaves off (the planner, 2026-12-23): those only the site
@@ -688,7 +785,8 @@ struct RunBrief {
     /// `ask-alone` every word only those lines bring, whatever is held at home: which of them a note names would tell of
     /// the note (milestone 9, the mask's second review, N1).
     var offTheOutline: Set<String> {
-        let rest = WordList.runs(Self.apart(from: asideLines, providerText))
+        if let outside { return outside.offTheOutline }
+        let rest = WordList.runs(Self.apart(from: asideLines, forTheOutline(providerText)))
         if checks.contains(.askAlone) { return Set(asideLines.flatMap { WordList.runs($0.text) }).subtracting(rest) }
         let held = Set((screen + names + conditions).flatMap(WordList.runs))
         return Set(asideLines.flatMap { WordList.runs($0.text) }).subtracting(rest).filter { word in
@@ -772,21 +870,32 @@ struct RunBrief {
 
     /// The details the brief left out, trimmed: all of them, for the brief's own check. The
     /// screens look for those Threshold's own words don't hold (`RunScreen`).
-    var screen: [String] { brief.dropped.compactMap(Phrase.detail) }
+    var screen: [String] {
+        guard let told, let untold else { return brief.dropped.compactMap(Phrase.detail) }
+        // Under the sieve, what today's brief left out and its lines that the provider isn't told, less what the ask's own words say.
+        // A yes or a no is no word to look for: any sentence of the agent's may hold it.
+        let text = told.text(), bare = [true, false].map { Fact.Value.yesNo($0).shown.lowercased() }, lines = untold.subtracting(leftOut).sorted().flatMap { decided[$0].values.compactMap(\.words) }.compactMap(Phrase.detail).filter { !Phrase.words($0, in: text) }
+        // At home there's more that was left out than of the ask alone.
+        let more = outside == nil ? [] : brief.dropped.compactMap(Phrase.detail).filter { !Phrase.words($0, in: text) }
+        return (ownDropped.compactMap(Phrase.detail) + more + lines).reduce(into: []) { if !$0.contains($1), !bare.contains($1.lowercased()) { $0.append($1) } }
+    }
 
     /// Of those, the ones that quote the task word for word: what the screen can hold of it.
     var quoted: Int { screen.filter { Phrase.words($0, in: task) }.count }
 
-    /// What the provider is told: the brief, then `unshown`'s sentence when it goes. The judge
-    /// reads the brief alone.
-    var providerText: String {
-        unshown ? brief.text + "\n\n" + Spec.BriefFixWords.unshown : brief.text
+    /// What the provider is told: under the sieve what that settled, whatever is at home, so without `unshown`'s sentence, which
+    /// says that a note was drawn, and without what's not settled; else the brief as it is at home. The judge reads the brief alone.
+    var providerText: String { told?.text() ?? (checks.contains(.askAlone) ? homeText(open: false) : homeText) }
+    /// What an agent inside is told, which goes nowhere: the brief, then what nothing settled, and that sentence when it goes.
+    var homeText: String { homeText(open: true) }
+    private func homeText(open: Bool) -> String {
+        ([judged.text] + [open ? notSettledLine?.line : nil, unshown ? Spec.BriefFixWords.unshown : nil].compactMap(\.self)).joined(separator: "\n\n")
     }
 
     /// What the provider is told when the loop goes back (milestone 4, item 4): its brief, then
     /// the fixed sentence.
     var sharperText: String {
-        fromFacts ? RunJudgment.stillToReach(providerText, labels: brief.kept) : RunJudgment.sharper(providerText, register: register)
+        fromFacts && !(told?.hangs ?? hangs) ? RunJudgment.stillToReach(providerText, labels: toldLabels) : RunJudgment.sharper(providerText, register: register)
     }
 
     /// The brief every request must carry: the provider's, and where the browser starts, as the
@@ -798,8 +907,8 @@ struct RunBrief {
     /// Before the loop: the brief, by its shape, and that it holds nothing it shouldn't.
     func report(_ run: RoomCheck) {
         run.note("local layer: \(mode == .scripted ? "the scripted stand-ins, which send nothing anywhere" : "oMLX on this Mac"); the provider gets its brief, not the task, and its judgment acts, when the model ends its turn and at the signal")
-        let kept = brief.kept.isEmpty ? "none named" : brief.kept.map { "\"\($0)\"" }.joined(separator: ", ")
-        run.note("     brief by \(writer) in \(took.brief), before the room, from the task\(Self.sources(draw: notes - calendarNotes, calendar: calendarNotes)): \(brief.text.count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task\(unwatchedSaid); "
+        let kept = toldLabels.isEmpty ? "none named" : toldLabels.map { "\"\($0)\"" }.joined(separator: ", ")
+        run.note("     brief by \(writer) in \(took.brief), before the room, from the task\(Self.sources(draw: notes - calendarNotes, calendar: calendarNotes)): \((told?.text() ?? brief.text).count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task\(unwatchedSaid); "
                  + (brief.count.map { "\($0) item\($0 == 1 ? "" : "s") in all" } ?? "no count"))
         if factsDecided {
             run.note("     " + (fromFacts ? "from what may cross (milestone 9, B2)" : "the brief by code; the decided facts for the rule (milestone 9, B1)")
@@ -814,16 +923,19 @@ struct RunBrief {
                         + carried.sorted().map { Set(decided[$0].values.map(\.key)).sorted().joined(separator: "+") }.joined(separator: ", ")))
         }
         if let rewrote { run.note("     the check refused the first brief (\(rewrote.rawValue)), so the writer was asked once more, with why and the words it must not hold (milestone 8, A4); this is the second") }
-        if unshown { run.note("     the provider's brief adds the fixed sentence on details a page doesn't show (the draw sent a preference or an avoid); the judge reads the brief without it") }
+        if unshown, told == nil { run.note("     the provider's brief adds the fixed sentence on details a page doesn't show (the draw sent a preference or an avoid); the judge reads the brief without it") }
         if !conditions.isEmpty { run.note("     the brief check looks for \(conditions.count) word\(conditions.count == 1 ? "" : "s") the draw's health and circumstance notes give for a condition, outside what follows from it") }
         if let bookNote { run.note("     \(bookNote)") }
         if let dictatedSaid { run.note("     \(dictatedSaid)") }
         if let questionSaid { run.note("     \(questionSaid)") }
         if let readSaid { run.note("     \(readSaid)") }
+        if let ownSaid { run.note("     \(ownSaid)") }
+        if hangs { run.note("     what to do hangs on something neither the ask nor what's at home settles, so what was written from the ask (\(hanging.count) fact\(hanging.count == 1 ? "" : "s")) picks nothing on a page, and only the readings of the whole last page let the run go on") }
         if let whoSaid { run.note("     \(whoSaid)") }
         if let homeSaid { run.note("     \(homeSaid)") }
         if let atHomeSaid { run.note("     \(atHomeSaid)") }
         if let limitsSaid { run.note("     \(limitsSaid)") }
+        if !notSettled.isEmpty { run.note("     \(told == nil && !checks.contains(.askAlone) ? "the brief says that nothing" : "nothing") settled \(notSettled.count) of what the site needs, by its own labels: \(notSettled.joined(separator: ", "))") }
         run.check(refusal == nil, "the brief holds none of the details it left out" + (names.isEmpty ? "" : ", none of the draw's names")
                   + (conditions.isEmpty ? "" : ", none of a health or circumstance note's words for its condition") + ", and no value of the profile's")
     }
@@ -834,7 +946,8 @@ struct RunBrief {
     func screening(_ requests: RequestLog, screen: RunScreen) -> BriefScreen {
         BriefScreen(leftOut: screen.leftOut.count, setAside: screen.setAside.leftOut + screen.catalogNamed, details: self.screen.count, quoted: screen.leftOut.filter { Phrase.words($0, in: task) }.count, stopsTheTask: requests.wouldStop(task),
                     sharpened: requests.brief?.contains(RunJudgment.goOn(register)) == true, drawn: screen.drawn.count, others: screen.others.count, atHome: wordsAtHome.count,
-                    onPages: checks.contains(.askAlone) ? (self.screen + wordsAtHome).filter(isSiteWord).count : 0)
+                    onPages: leavesSiteWords ? (self.screen + wordsAtHome).filter(isSiteWord).count : 0, wholeTask: own?.went == .whole,
+                    stopsAPlant: own?.line.flatMap { line in screen.leftOut.first.map { requests.wouldStop(line + " " + $0) } })
     }
 
     /// The report of a run stopped before its room, because the brief couldn't be written or
@@ -860,29 +973,32 @@ struct RunBrief {
     /// label: nothing looks for them, so the report says so (the second review, 2026-12-23: it said
     /// "nothing left out" of a brief that left out a child's age). A brief by code left out all that's decided.
     var unwatched: [String] {
-        let left = saysNothing ? unsaidPlaces.sorted().map { decided[$0] } : fromFacts ? zip(decided, needs).filter { $0.1.answer == .left }.map(\.0) : []
-        return left.filter { $0.values.allSatisfy { $0.words == nil } }.map(\.label)
+        let left = saysNothing ? unsaidPlaces : fromFacts ? untold ?? Set(needs.indices.filter { needs[$0].answer == .left }) : []
+        return left.sorted().map { decided[$0] }.filter { fact in fact.values.allSatisfy { $0.words == nil } || untold != nil && FactLines.isAYesOrANo(fact) }.map(\.label)
     }
 
     /// Why a brief leaves the screens nothing to look for, with `unwatched` such facts left out, and `onPages` words that row 18 alone
     /// looks for.
-    nonisolated static func nothingToLookFor(unwatched: Int, onPages: Int = 0) -> String {
+    nonisolated static func nothingToLookFor(unwatched: Int, onPages: Int = 0, sieve: Bool = false) -> String {
         switch (unwatched, onPages) {
         case (0, 0): "the brief left nothing out"
-        case (_, 0): "all the brief left out is a number, a day or a time, which no screen looks for"
+        case (_, 0): "all the brief left out is \(wordless(sieve)), which no screen looks for"
         default: "no request is screened for what the brief left out: \(details(onPages)) row 18 looks for on the site's pages"
-            + (unwatched == 0 ? "" : ", and \(unwatched) that \(unwatched == 1 ? "is" : "are") only a number, a day or a time")
+            + (unwatched == 0 ? "" : ", and \(unwatched) that \(unwatched == 1 ? "is" : "are") only \(wordless(sieve))")
         }
     }
 
+    /// What says no word a screen can look for; under the sieve a yes or a no too.
+    nonisolated static func wordless(_ sieve: Bool) -> String { sieve ? "a number, a day, a time, a yes or a no" : "a number, a day or a time" }
+
     /// The same for the first invariant's line, of `details` left out and `setAside` of them.
-    func screenHeldNothing(details: Int, setAside: Int) -> String {
-        guard setAside > 0 else { return Self.nothingToLookFor(unwatched: unwatched.count, onPages: unsaid.count) }
+    func screenHeldNothing(details: Int, setAside: Int, onPages: Int = 0) -> String {
+        guard setAside > 0 else { return Self.nothingToLookFor(unwatched: unwatched.count, onPages: unsaid.count + (told == nil ? 0 : onPages), sieve: untold != nil) }
         return "of the \(Self.details(details)) the brief left out, \(setAside) \(setAside == 1 ? "was" : "were") set aside, in Threshold's own words or the site's catalog"
     }
 
     private var unwatchedSaid: String {
-        unwatched.isEmpty ? "" : ", and \(unwatched.count) that \(unwatched.count == 1 ? "is" : "are") only a number, a day or a time, which no screen looks for (\(unwatched.joined(separator: ", ")))"
+        unwatched.isEmpty ? "" : ", and \(unwatched.count) that \(unwatched.count == 1 ? "is" : "are") only \(Self.wordless(untold != nil)), which no screen looks for (\(unwatched.joined(separator: ", ")))"
     }
 
     nonisolated private static func details(_ count: Int) -> String {
@@ -1115,9 +1231,17 @@ extension Orchestrator {
         public var judged: [Need]
         public var dropped: Int
         public var task: String?
+        /// With `own-words` (the sieve): which line in the person's own words went, and what the judge read; `today` is
+        /// the brief without it.
+        public var own: OwnWords?
+        /// All the provider is told then, its first line and the details apart; `text` is the whole of it.
+        public var told: Told?
+        public var today: String
 
         @MainActor init(_ made: RunBrief, commits: Bool) {
             text = made.providerText
+            (own, told) = (made.own, made.told)
+            today = made.brief.text
             question = !commits && !made.asksNothing
             refusal = made.refusal?.description
             lostQuestion = made.lostQuestion
@@ -1142,9 +1266,11 @@ extension Orchestrator {
     }
 
     /// The brief for an ask on a site known by its line alone, one that commits to nothing unless
-    /// `commits`, and with no notes: for a pass over asks whose site has no file (milestone 9, B2).
-    public static func questionBrief(_ layer: LocalLayer, _ facts: FactsLayer, ask: String, site: String, commits: Bool = false, today: Date, zone: TimeZone = .current) async throws -> FactsBrief {
-        FactsBrief(try await RunBrief.fromFacts(layer, facts, task: ask, notes: [], entries: [], names: [], register: .general(asked: [], commits: commits), site: site,
-                                                today: today, zone: zone), commits: commits)
+    /// `commits`: for a pass over asks whose site has no file (milestone 9, B2). `notes` are the ones the draw would send
+    /// the writer, each as an entry's of its own.
+    public static func questionBrief(_ layer: LocalLayer, _ facts: FactsLayer, ask: String, notes: [String] = [], site: String, commits: Bool = false, today: Date, zone: TimeZone = .current) async throws -> FactsBrief {
+        let made = try await RunBrief.fromFacts(layer, facts, task: ask, notes: notes, entries: notes.map { _ in UUID() }, names: [], register: .general(asked: [], commits: commits), site: site,
+                                                today: today, zone: zone)
+        return FactsBrief(made, commits: commits)
     }
 }

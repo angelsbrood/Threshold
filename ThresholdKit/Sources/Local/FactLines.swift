@@ -18,6 +18,11 @@ public enum FactLines {
         return type.isEmpty ? "Detail" : type.prefix(1).uppercased() + type.dropFirst()
     }
 
+    /// Whether all its line says is a yes or a no: the label is then the whole of what's said, and an option may be one too.
+    public static func isAYesOrANo(_ fact: DecidedFact) -> Bool {
+        [true, false].contains { Fact.Value.yesNo($0).shown == said(fact).lowercased() }
+    }
+
     /// The relation and the values in words.
     public static func said(_ fact: DecidedFact) -> String {
         let values = fact.values.map(value)

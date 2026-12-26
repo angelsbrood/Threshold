@@ -59,6 +59,8 @@ extension RunBrief {
         if made.asksPrivate { made.tellers.formUnion(notes.filter(\.tells).map(\.id)) }
         carry(made)
         droppedAtHome = lost.count + untyped.count
+        // What a note settles after all isn't open (`no-early-stop`).
+        notSettled.removeAll { label in kept.contains { Rule.folded($0.label) == Rule.folded(label) } }
     }
 
     /// Of what the brief left out, the facts Threshold's own hand may use on a page: those kept at home that the
@@ -75,20 +77,25 @@ extension RunBrief {
 
     /// Whether `word` is one of the site's own options, which no request can be kept from (`siteWords`).
     func isSiteWord(_ word: String) -> Bool { siteWords.contains { Rule.folded($0) == Rule.folded(word) } }
+    /// Whether those are row 18's to look for: under `ask-alone`, and under the sieve on a site's own pages too, where that switch is off.
+    var leavesSiteWords: Bool { checks.contains(.askAlone) || told != nil }
 
     /// Whether something the ask itself said was lost, whatever a note read at home did.
     var lostOfTheAsk: Bool { droppedFacts.count > droppedAtHome }
 
     /// What the brief says of what's decided, by place, which is what whoever has it may be shown to know. Under `ask-alone` it's the same
-    /// whatever is at home. A brief by code says none of it.
-    var saidPlaces: Set<Int> { !fromFacts ? [] : unsaidPlaces.subtracting(leftOut) }
+    /// whatever is at home. A brief by code says none of it. Under the sieve what the provider was told (`Told`).
+    /// Nothing of what hangs on something (`hanging`), which no option or box is settled by.
+    var saidPlaces: Set<Int> { !fromFacts ? [] : (toldPlaces ?? unsaidPlaces.subtracting(leftOut)).subtracting(hanging) }
 
     /// The words of what Threshold's own hand may enter where the site asks for it: all the brief left out, but
     /// what was kept back on purpose, which needs the person's own tap (the planner, 2026-12-25). A brief by code left out all
-    /// that's decided.
+    /// that's decided, and under the sieve what the brief says and the provider isn't told is left out too.
     var enterable: [String] { words(of: Set(enterablePlaces)) }
     /// Their places among the decided facts.
-    var enterablePlaces: [Int] { (saysNothing ? unsaidPlaces : leftOut).subtracting(keptBack).sorted() }
+    var enterablePlaces: [Int] { (saysNothing ? unsaidPlaces : leftOut.union(untold ?? [])).subtracting(keptBack).subtracting(hanging).sorted() }
+    /// Of those, the ones an agent inside hasn't from its own brief (`homeText`).
+    var besideHomeText: [Int] { saysNothing ? enterablePlaces : enterablePlaces.filter(leftOut.contains) }
 
     /// Of those, what an agent inside is told, which with the ask is all it may type (`saidInside`): not what was kept at home and
     /// that this errand was judged not to need, which is told to nobody (the planner, 2026-12-26). Only Threshold's own hand enters
@@ -108,7 +115,7 @@ extension RunBrief {
     /// an aside; a number in digits. An agent inside is told them with the whole ask, and row 18 counts each box they went into.
     var asideWords: [String] {
         let facts = Set(decided.indices).subtracting(enterablePlaces).union(placesInside).map { decided[$0] }
-        let known = ToldText((facts.flatMap { $0.values.compactMap(\.words) + [$0.label] } + [providerText]).joined(separator: "\n"))
+        let known = ToldText((facts.flatMap { $0.values.compactMap(\.words) + [$0.label] } + [providerText, homeText]).joined(separator: "\n"))
         return ToldText.telling(task).filter { !known.tells($0) }
     }
 

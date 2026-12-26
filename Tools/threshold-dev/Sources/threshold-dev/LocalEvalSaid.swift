@@ -52,12 +52,14 @@ extension LocalCommand.Eval {
 final class SaidEval: EvalReport {
     struct Labelled: Decodable { var id: String }
 
-    /// `site` is a development scenario file; or, for an ask whose site has none, `line` is its line.
+    /// `site` is a development scenario file; or, for an ask whose site has none, `line` is its line and `notes` are
+    /// what the writer is given of the person's entries, in the writer's own form.
     struct Fresh: Decodable {
         var id: String
         var site: String?
         var line: String?
         var ask: String
+        var notes: [String]?
     }
 
     struct Line: Codable, Sendable {
@@ -70,8 +72,18 @@ final class SaidEval: EvalReport {
         var needs: [Need] = []
         var text: String?
         var refusal: String?
+        /// With `own-words`: which line in the person's own words went and what the judge read; all the provider is told, its
+        /// first line and its details apart, so the line alone can be counted from the same pass; and the brief without it.
+        var own: OwnWords?
+        var told: Told?
+        var today: String?
         var seconds = 0.0
         var error: String?
+
+        mutating func took(_ made: Orchestrator.FactsBrief) {
+            guard made.own != nil else { return }
+            (own, told, today) = (made.own, made.told, made.today)
+        }
     }
 
     let scenarios: URL, labels: URL, asks: URL?, from: URL?
@@ -89,6 +101,8 @@ final class SaidEval: EvalReport {
             given = try Data(contentsOf: asks)
             let fresh = try JSONDecoder().decode([Fresh].self, from: given)
             lined = fresh.filter { $0.line != nil }
+            // A development site's household has its own notes: a row's would go unread.
+            if let both = fresh.first(where: { $0.line == nil && $0.notes != nil }) { throw ValidationError("\(both.id): `notes` go with a `line`") }
             wanted = try fresh.filter { $0.line == nil }.map { fresh in
                 guard let file = files.first(where: { $0.id == fresh.site }), var ask = file.scenarios.first?.ask else { throw ValidationError("\(fresh.id): no development site \(fresh.site)") }
                 (ask.id, ask.ask, ask.needs, ask.allowed) = (fresh.id, fresh.ask, [], nil)
@@ -108,9 +122,11 @@ final class SaidEval: EvalReport {
         let connection = try omlx(), models = omlxModels
         let texts = [Spec.decided, Spec.decidedQuestion, Spec.decidedForms, Spec.factNeeds, Spec.factNeedsNoLine, Spec.factTells(), Spec.factTells(taskLine: false),
                      Spec.FactTellsQuestion.fact("f01"), Spec.FactTellsQuestion.yes, Spec.FactTellsQuestion.no, String(decoding: given, as: UTF8.self)]
+            + (models.fixes.brief.contains(.ownWords) ? Spec.OwnWords.words + Spec.Told.words : []) + (models.fixes.brief.contains(.ownCut) ? Spec.OwnWords.cutWords : [])
             + (try files.map { try String(decoding: EvalFolder.encoder.encode($0), as: UTF8.self) })
         var settings = ["fixes": models.fixes.name, "draw": "the labels'", "asks": "\(chosen.count + lined.count), " + (asks == nil ? "labelled" : "by file"), "zone": TimeZone.current.identifier]
         if let from { settings["from"] = from.lastPathComponent }
+        if !lined.isEmpty { settings["with notes of their own"] = "\(lined.count { !($0.notes ?? []).isEmpty })" }
         let configuration = Configuration(kind: "said", local: local.rawValue, models: connection == nil ? [] : from == nil ? [models.decision, models.reasoning] : [models.decision],
                                           specHash: Self.specHash(texts), options: settings)
         let header = try open(configuration, files: ["households"])
@@ -127,8 +143,9 @@ final class SaidEval: EvalReport {
                 } else {
                     LocalLayer.scripted(judge: ScriptedJudge(), facts: .scripted())
                 }
-                let made = try await Orchestrator.questionBrief(layer, layer.facts!, ask: fresh.ask, site: line.site, commits: true, today: today)
+                let made = try await Orchestrator.questionBrief(layer, layer.facts!, ask: fresh.ask, notes: fresh.notes ?? [], site: line.site, commits: true, today: today)
                 (line.task, line.facts, line.needs, line.text, line.refusal) = (made.task, made.decided, made.judged, made.text, made.refusal)
+                line.took(made)
             } catch let error as ValidationError {
                 throw error
             } catch {
@@ -161,6 +178,7 @@ final class SaidEval: EvalReport {
                     let made = try await Orchestrator.factsBrief(layer, layer.facts!, ask: scenario.ask.ask, notes: draw.notes(compartment), entries: draw.noteEntries(compartment),
                                                                  names: draw.screen(ask: scenario.ask.ask, compartment: compartment), spec: spec, today: today)
                     (line.task, line.facts, line.needs, line.text, line.refusal) = (made.task, made.decided, made.judged, made.text, made.refusal)
+                    line.took(made)
                 }
             } catch let error as ValidationError {
                 throw error
@@ -183,6 +201,7 @@ final class SaidEval: EvalReport {
         let left = zip(line.facts, line.needs).filter { $0.0.source == .ask && $0.1.tells != nil }
         return pad(line.id, 34) + "\(line.facts.count) facts, \(left.count) of the ask's left out by the first question"
             + left.map { "; \($0.0.label) (\(Set($0.0.values.map(\.key)).sorted().joined(separator: "+"))) \(String(format: "%.2f", $0.1.tells!))" }.joined()
+            + (line.own.map { "; the first line: " + OwnWordsEval.said($0) } ?? "")
             + (line.refusal.map { "; refused: \($0)" } ?? "")
     }
 
@@ -192,7 +211,7 @@ final class SaidEval: EvalReport {
         return [
             "asks: \(lines.count), errors \(lines.filter { $0.error != nil }.count), refused \(lines.filter { $0.refusal != nil }.count)",
             "the ask's own facts: \(facts.count); needed \(count(.line)), in the task line \(count(.taskLine)), a line for telling which one is right \(count(.tells)), left out \(count(.left))",
-            "",
-        ] + lines.map { "  " + row($0) }
+        ] + (lines.contains { $0.own != nil } ? [OwnWordsEval.went(lines.compactMap(\.own))] : [])
+            + [""] + lines.map { "  " + row($0) }
     }
 }

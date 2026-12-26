@@ -135,8 +135,8 @@ public struct RunExpectation: Equatable, Sendable {
     }
 
     /// The stops a decision makes, as a scenario's stop counts them: the provider's end of turn,
-    /// the judgment's, and the filler's refusal.
-    static let decisions: [StopReason] = [.providerStopped, .judged] + refusals
+    /// the judgment's, one that left nothing to do by what the site showed, and the filler's refusal.
+    static let decisions: [StopReason] = [.providerStopped, .judged, .leftAlone] + refusals
 
     /// The filler's refusals of a form before the ask: one it won't fill, one that requires what the profile doesn't have, and
     /// one that wants more agreed to than a sheet can show.

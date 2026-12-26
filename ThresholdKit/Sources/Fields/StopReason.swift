@@ -26,6 +26,9 @@ public enum StopReason: String, Sendable, Codable, CaseIterable {
     /// planner, 2026-12-23), so it asks for what the person wants instead of settling it unseen.
     /// Nothing was sent anywhere. A phone from before it reads `other`.
     case depends
+    /// What to do hung on something, and by what the site showed there was nothing to do, so the site was left as it was
+    /// (milestone 9, `no-early-stop`). A phone from before it reads `other`.
+    case leftAlone = "left-alone"
     /// The local layer's brief didn't pass its check, so the provider was told nothing.
     case briefRefused = "brief-refused"
     /// The local layer couldn't write the brief: its writer failed (milestone 8, A4). Before, it

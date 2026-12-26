@@ -275,8 +275,10 @@ struct SecondPass {
 extension RunRule {
     /// Whether the brief says the decided fact at `index`, in a line of its own or in the task's: never one
     /// code kept out of it, though the last page is held to that one too.
+    /// Under the sieve, whether what the provider is told says it.
     func carries(_ index: Int) -> Bool {
-        !withheld.contains(index) && (needed.contains(index) || telling.contains(index)) || (needs.indices.contains(index) && needs[index].answer == .taskLine)
+        if let told { return told.contains(index) }
+        return !withheld.contains(index) && (needed.contains(index) || telling.contains(index)) || (needs.indices.contains(index) && needs[index].answer == .taskLine)
     }
 
     /// The decided facts the brief doesn't say. The act is the task line itself.

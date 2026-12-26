@@ -42,16 +42,18 @@ struct RunScreen: Equatable {
     var catalogNamed = 0
     /// How many facts the brief left out that no screen can look for (`RunBrief.unwatched`).
     var unwatched = 0
-    /// Under `ask-alone`, the site's own options among what's kept out of the brief (`RunBrief.siteWords`), which no
+    /// Under `ask-alone` or the sieve, the site's own options among what's kept out of the brief (`RunBrief.siteWords`), which no
     /// request can be kept from; and under a brief by code all that's decided, since it says none of it (`RunBrief.unsaid`).
     /// Row 18 alone looks for them, since it knows Threshold's own answers (`HandEntries`).
     var onPages: [String] = []
+    /// Whether the provider was told under the sieve (`RunBrief.told`), where a yes or a no isn't looked for either.
+    var sieve = false
 
     /// Why the screens look for nothing, when they do: everything there was to look for was set
     /// aside, said by count and naming none, or there was nothing.
     var whyEmpty: String {
         let aside = setAside.total + catalogNamed
-        if aside == 0 { return RunBrief.nothingToLookFor(unwatched: unwatched, onPages: onPages.count) + ", and the draw kept no name back" }
+        if aside == 0 { return RunBrief.nothingToLookFor(unwatched: unwatched, onPages: onPages.count, sieve: sieve) + ", and the draw kept no name back" }
         return "\(aside) of the brief's left-out details, the draw's names and the other options' names \(aside == 1 ? "was" : "were") set aside, in Threshold's own words or the site's catalog"
     }
 
@@ -87,11 +89,14 @@ struct RunScreen: Equatable {
     /// where it `hears` its agent (`RunHeard`) those that adds, and where it `holds` its forms (`RunHold`) those.
     @MainActor
     init(brief: RunBrief?, draw: RunDraw? = nil, part: TaskPart? = nil, startURL: String?, register: Register = .general, catalog: [String] = [], hears: Bool = false, holds: Bool = false) {
-        let own = Self.own(startURL: startURL, part: part?.words, bookLines: brief?.asideLines ?? [], register: register) + (hears ? "\n" + RunHeard.own : "") + (holds ? "\n" + RunHold.own : ""), isAlone = brief?.checks.contains(.askAlone) == true
-        self.init(leftOut: brief.map { brief in (brief.screen + brief.wordsAtHome).filter { !brief.isSiteWord($0) } } ?? [], drawn: brief?.leftAtHome(draw?.names ?? []) ?? draw?.names ?? [], others: part?.others ?? [],
+        let own = Self.own(startURL: startURL, part: part?.words, bookLines: brief?.asideLines ?? [], register: register) + (hears ? "\n" + RunHeard.own : "") + (holds ? "\n" + RunHold.own : "")
+        // A name an agent is told by a text made with nothing from home is no name from there.
+        let told = brief?.outside?.providerText ?? "", drawn = (brief?.leftAtHome(draw?.names ?? []) ?? draw?.names ?? []).filter { !Phrase.words($0, in: told) }
+        self.init(leftOut: brief.map { brief in (brief.screen + brief.wordsAtHome).filter { !brief.isSiteWord($0) } } ?? [], drawn: drawn, others: part?.others ?? [],
                   own: own, catalog: catalog)
         unwatched = brief?.unwatched.count ?? 0
-        let onlyThere = (isAlone ? brief?.siteWords ?? [] : []) + (brief?.unsaid ?? [])
+        sieve = brief?.untold != nil
+        let onlyThere = (brief?.leavesSiteWords == true ? brief?.siteWords ?? [] : []) + (brief?.unsaid ?? [])
         onPages = onlyThere.compactMap(Phrase.detail).reduce(into: []) { if !Phrase.words($1, in: own), !$0.contains($1), !leftOut.contains($1) { $0.append($1) } }
     }
 

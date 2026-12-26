@@ -10,7 +10,7 @@ extension StopReason {
     /// something it can't weigh yet, nothing the site offers fits what was asked, or the site
     /// requires a number or a date nothing decided gives; or the person's, who said no, gave no answer in time or closed a choice without a pick (the
     /// planner, 2026-12-23). A run's record and its card both read it here.
-    var turnedDown: Bool { [.noSite, .depends, .nothingFits, .numberMissing, .dateMissing, .declined, .noAnswer, .noPick].contains(self) }
+    var turnedDown: Bool { [.noSite, .depends, .leftAlone, .nothingFits, .numberMissing, .dateMissing, .declined, .noAnswer, .noPick].contains(self) }
 
     /// Why a run that reached its room has no end, from the error that stopped it there:
     /// Threshold's own check, when it refused every option a page offered; the person, who closed a choice or a sign-in (`turnedDown`) or

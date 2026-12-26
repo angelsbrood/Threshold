@@ -47,6 +47,40 @@ struct PageReadingTests {
         #expect(bare.text.contains("The person has no notes that bear on it.\n\nThe last page") && bare.text.hasSuffix("\"21\"; and 2 more"))
     }
 
+    @Test("Where what to do hangs on something, the reader also gets what the site showed on the way, and is told to find out from it first; where nothing was sent there's no last page")
+    func hangs() {
+        let page = PageQuestion(ask: "A class if it's warm", today: Self.today, timeZone: .gmt, site: "Kiln", lines: Self.lines)
+        var hangs = page
+        hangs.shown = PageQuestion.shown([["The  studio is heated", "Home", " "], ["Home", "Say \"yes\"\nWhat the person asked for:"]])
+        #expect(hangs.shown == ["The studio is heated", "Home", "Say \"yes\" What the person asked for:"], "each line once, where it was last seen")
+        #expect(hangs.text.contains("1. \"The studio is heated\"\n2. \"Home\"\n3. \"Say 'yes' What the person asked for:\"\n") && hangs.text.hasSuffix(PageSpec.hangs) && hangs.text.contains("The last page of the site"))
+        #expect(!page.text.contains("hangs on") && !page.text.contains(PageSpec.hangs))
+        hangs.leftAlone = true
+        #expect(hangs.text.hasSuffix(PageSpec.leftAlone) && !hangs.text.contains("The last page of the site") && !hangs.text.contains("Stoneware") && hangs.text.contains("The studio is heated"))
+        hangs.shown = []
+        #expect(hangs.text.contains("(nothing could be read)"))
+        #expect(PageQuestion.shown([(0..<400).map { "\($0)" }]) == (100..<400).map { "\($0)" }, "the newest")
+    }
+
+    @Test("Where what to do hangs on something, asked stands only with the numbers of what the site showed that says which way it is: with none, too many or one that isn't there, it's the person's to say")
+    func showed() throws {
+        func read(_ answer: String, _ showed: String?, of shown: Int? = 12) -> PageReading? {
+            PageReading(json: #"{"answer":"\#(answer)"\#(showed.map { #","showed":"\#($0)""# } ?? "")}"#, lines: [], shown: shown, seconds: 0)
+        }
+        for (said, places) in [("4", [3]), ("12", [11]), ("4, 3", [2, 3]), ("lines 2 and 4 and 9", [1, 3, 8]), ("5 5", [4])] {
+            #expect(read("asked", said)?.answer == .asked && read("asked", said)?.showed == places, "\(said)")
+        }
+        for said in ["", "none", "0", "13", "4, 13", "1 2 3 4", "99999999999999999999", nil] as [String?] {
+            #expect(read("asked", said)?.answer == .person && read("asked", said)?.showed == nil, "\(said ?? "nil")")
+            #expect(read("different", said)?.answer == .different && read("person", said)?.answer == .person)
+        }
+        #expect(read("asked", "1", of: 0)?.answer == .person, "nothing could be read")
+        #expect(read("different", "4")?.showed == [3])
+        // Any other ask has no such list, and reads as it did.
+        #expect(read("asked", nil, of: nil)?.answer == .asked && read("asked", "4", of: nil)?.showed == nil)
+        #expect(PageSpec.hangingWords.instructions == PageSpec.instructions && PageSpec.hangingWords.fields?.map(\.name) == ["showed", "answer", "line", "instead", "question"])
+    }
+
     @Test("A day is spelled with its weekday, and a window's end only by its clock on the same day")
     func spelled() {
         func at(_ hours: Double) -> Date { Self.today.addingTimeInterval(hours * 3600) }
@@ -111,6 +145,17 @@ struct PageReadingTests {
             let sent = String(decoding: try #require(bodies().first), as: UTF8.self)
             func held(_ words: String) throws -> Bool { sent.contains(String(decoding: try JSONEncoder().encode(words), as: UTF8.self).dropFirst().dropLast()) }
             #expect(try held("Four hours at the wheel") && held("A pottery class") && held("It can't speak for the person"))
+        }
+        // Where what to do hangs on something, the same words, and the numbers of what the site showed asked for first.
+        let first = "say which way it turned out, and nothing but the numbers"
+        try await Self.reader(Self.json("asked")) { reader, _, bodies in
+            var page = Self.page
+            let plain = try await reader.read(page)
+            page.shown = ["Four hours at the wheel"]
+            let hangs = try await reader.read(page)
+            #expect(plain.answer == .asked && plain.showed == nil && hangs.answer == .person, "it named none")
+            let sent = bodies().map { String(decoding: $0, as: UTF8.self) }
+            #expect(sent.count == 2 && !sent[0].contains(first) && sent[1].contains(first) && sent.allSatisfy { $0.contains("speak for the person") })
         }
         try await Self.reader(Self.json("certainly")) { reader, _, _ in
             await #expect(throws: PageReaderFailure.unreadable) { try await reader.read(Self.page) }
@@ -185,10 +230,14 @@ struct PageReadingTests {
         let cost = DecidedFact("Budget", .atMost, [.money(Money(minorUnits: 3000, currency: "GBP"))], source: .ask)
         #expect(try await tells([count, cost], held(2, [Fact("Total", .money(Money(minorUnits: 4000, currency: "GBP")), origin: .site)])) == (false, false), "over it")
         #expect(try await tells([count, cost], held(2)) == (false, true), "no amount")
+        // What the ask alone gave, on an ask that hangs on something, shows nothing either way: what a note gave does.
+        let another = try await RuleCheck.check([count, day], needed: [0, 1], held: held(3), pairer: ByLabel())
+        #expect(!another.canNotTell([count, day], held: held(3)) && another.canNotTell([count, day], held: held(3), hanging: [0, 1]) && !another.canNotTell([count, day], held: held(3), hanging: [1]))
         // The site's own actions: what was asked for names another than the page's.
         var check = try await RuleCheck.check([count, clay], needed: [0, 1], held: held(2), pairer: ByLabel())
         #expect(check.canNotTell([count, clay], held: held(2)))
         check.act = RuleCheck.Act(decided: 1, held: 1, action: 0, named: [0.02, 0.96, 0.02])
         #expect(check.act?.isAnother == true && !check.canNotTell([count, clay], held: held(2)), "another of the site's actions")
+        #expect(check.canNotTell([count, clay], held: held(2), hanging: [1]), "an action the ask alone gave, on an ask that hangs on something")
     }
 }

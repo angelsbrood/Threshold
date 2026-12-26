@@ -48,6 +48,8 @@ struct WhoQuestion {
     var notes: [HomeNotes.Note] = []
     /// The phone; nil when there's none to ask.
     var chooser: (any Chooser)?
+    /// Whether a question nobody answers in its time leaves it open, as with no phone (`no-early-stop`).
+    var goesOn = false
 
     /// What was learned, and the item the person tapped, if they were asked.
     struct Settled {
@@ -71,7 +73,7 @@ struct WhoQuestion {
         guard let chooser else { return settled(.unasked) }
         let mark = try await SiteChoices.mark(choice, ask: task, notes: notes, chooser: reader), read = notes.isEmpty ? 0 : 1
         let open = OpenChoice(label: choice.label, options: choice.options, marks: mark.map { [OpenChoice.Mark(option: $0.option, entry: $0.entry)] } ?? [])
-        guard let answers = try await OpenChoice.ask([open], chooser: chooser, task: task, spec: spec) else { throw NoAnswer() }
+        guard let answers = try await OpenChoice.ask([open], chooser: chooser, task: task, spec: spec, goesOn: goesOn) else { throw NoAnswer() }
         guard let place = answers.first?.option, spec.items.indices.contains(place) else { return settled(.unasked, read) }
         return Settled(asked: WhoAsked(label: choice.label, listed: choice.options.count, how: .person, marked: mark?.entry, tookTheMark: mark?.option == place, requests: read), item: spec.items[place])
     }

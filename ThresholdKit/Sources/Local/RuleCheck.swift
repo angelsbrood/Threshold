@@ -444,10 +444,12 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// that failed or a later one, is shown wrong: one the page holds another value for, by code; one whose
     /// words the site's own answer or a choice among its items or actions says are another's; or one that
     /// nothing read.
-    public func canNotTell(_ decided: [DecidedFact], held: [Fact]) -> Bool {
-        guard let failure, act?.isAnother != true else { return false }
-        let open = pairs.filter { !$0.stands }
-        if case .decided(let index, _, _, _) = failure, several == nil, !open.contains(where: { $0.decided == index }) { return false }
+    /// `hanging`: the facts the ask alone gave, on an ask that hangs on something: written before anyone knew which way
+    /// it was, they show nothing of a page either way.
+    public func canNotTell(_ decided: [DecidedFact], held: [Fact], hanging: Set<Int> = []) -> Bool {
+        guard let failure, act?.isAnother != true || act.map({ hanging.contains($0.decided) }) == true else { return false }
+        let open = pairs.filter { !$0.stands && !hanging.contains($0.decided) }
+        if case .decided(let index, _, _, _) = failure, several == nil, !hanging.contains(index), !open.contains(where: { $0.decided == index }) { return false }
         return !open.contains { pair in
             if pair.overTotal != nil { return false }
             guard pair.held != nil else { return decided.indices.contains(pair.decided) ? Self.contradicted(decided[pair.decided], held) : true }

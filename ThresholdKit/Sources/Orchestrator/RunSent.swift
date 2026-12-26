@@ -59,15 +59,17 @@ extension Orchestrator {
             let draw = try await RunDraw.run(try await RunContext.read(source), ask: options.task, layer: layer, source: source, authorizer: authorizer, register: register,
                                              today: today, contradictions: options.contradictions,
                                              choices: brief.isSuperset(of: [.homeNotes, .askPrivate]) && register.commits ? spec?.choices : nil,
-                                             askAlone: byCode == nil && brief.isSuperset(of: [.facts, .askAlone]))
+                                             askAlone: byCode == nil && brief.isSuperset(of: [.facts, .askAlone]), goesOn: brief.contains(.noEarlyStop))
             sent.asked = [(!draw.asked.sensitive.isEmpty, "ask-first"), (draw.asked.missing, "missing"), (!draw.asked.contradictions.isEmpty, "contradictions")].filter(\.0).map(\.1)
-            if family.commits, try await RunDepends.run(ask: options.task, notes: (draw.atHome ?? []).map(\.words) + draw.notes, reader: facts.asks, wire: layer.wire).holds {
+            var hangs = false
+            if family.commits { hangs = try await RunDepends.run(ask: options.task, notes: (draw.atHome ?? []).map(\.words) + draw.notes, reader: facts.asks, wire: layer.wire).holds }
+            if hangs, !RunDepends.startsAnyway(layer, spec: spec, byCode: byCode != nil) {
                 sent.stop = "the ask depends on something open"
                 return sent
             }
             written = try await RunBrief.ofRun(RunBrief.Making(
                 layer: layer, task: options.task, draw: draw, register: register, site: siteLine(options, family), spec: spec, byCode: byCode,
-                isByRole: reading?.counterparty == .role, keepsThePick: reading?.keepsThePick == true, asksOpen: options.part != .researcher, chooser: options.chooser, today: today))
+                isByRole: reading?.counterparty == .role, keepsThePick: reading?.keepsThePick == true, asksOpen: options.part != .researcher, chooser: options.chooser, today: today, hangs: hangs))
         } catch let cancelled as ContextError where cancelled == .cancelled {
             sent.stop = "the person stopped at the draw's question"
             return sent
@@ -86,9 +88,11 @@ extension Orchestrator {
         if let refusal = written.refusal { sent.stop = refusal.description } else { sent.text = written.providerText }
         for (index, fact) in written.decided.enumerated() where written.needs.indices.contains(index) {
             let need = written.needs[index]
-            if fact.source == .person, written.needed.contains(index) { sent.tapped.append(FactLines.line(fact)) }
+            // Under the sieve no line is there by a tap or by a note.
+            let isTold = written.told == nil
+            if isTold, fact.source == .person, written.needed.contains(index) { sent.tapped.append(FactLines.line(fact)) }
             guard fact.source.isANote, need.answered != .left else { continue }
-            if need.atHome == true { sent.byHand.append(fact.label) } else if need.answer != .left { sent.told.append(fact.label) }
+            if need.atHome == true || !isTold { sent.byHand.append(fact.label) } else if need.answer != .left { sent.told.append(fact.label) }
         }
         return sent
     }

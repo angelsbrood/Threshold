@@ -30,6 +30,13 @@ public protocol FactNeeds: Sendable {
     /// detail tells of someone. `left` is what was left out on purpose, so a part of it, a shortened name, is
     /// told apart (milestone 9, B2; the second review). With no default, so no judge lets a line out unread.
     func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead
+    /// How sure it is that `line`, the ask itself or what's left of it, can be the brief's first line: that it says
+    /// nothing of anyone (milestone 9, the sieve).
+    func ownWords(_ line: String, site: String?) async throws -> Double
+    /// How likely it is that what `line` asks for hangs on the person's own life, which no page can show.
+    func hangsOnThem(_ line: String, site: String?) async throws -> Double
+    /// How sure it is that `line`, with words left out, still asks for the same thing as `ask`.
+    func sameAsk(_ line: String, as ask: String, site: String?) async throws -> Double
 }
 
 /// The judge's answers for a brief about to go.
@@ -288,7 +295,7 @@ public struct OMLXFactNeeds: FactNeeds {
         })
     }
 
-    private func scores(_ properties: [DynamicGenerationSchema.Property], named name: String, instructions: String, prompt: String) async throws -> GeneratedContent {
+    func scores(_ properties: [DynamicGenerationSchema.Property], named name: String, instructions: String, prompt: String) async throws -> GeneratedContent {
         let schema = try GenerationSchema(root: DynamicGenerationSchema(name: name, properties: properties), dependencies: [])
         return try await LanguageModelSession(model: clef, instructions: instructions).respond(to: prompt, schema: schema).content
     }
@@ -349,6 +356,9 @@ public enum FactBrief {
         return fact.values.compactMap(\.words).contains { !Grounding.says(task, $0) }
     }
 
+    /// Whether every word of `text` is one of `line`'s, by the ask's own reading of words.
+    public static func says(_ line: String, _ text: String) -> Bool { Grounding.says(line, text) }
+
     /// The brief from the grounded action (nil for none), the routed site's line, and the decided
     /// facts with each one's need. It ends with `ending`, fixed words saying which page to go on to
     /// and stop at: the register's closing sentence until the site's record names its own page (A2).
@@ -361,6 +371,15 @@ public enum FactBrief {
     /// The task line in Threshold's words, the same on every site, in place of one the judge held
     /// (milestone 9, B2): it can say neither another act nor anything about anyone.
     public static let fixedTask = BookLine(label: "Task:", text: Spec.fixedTask)
+
+    /// Under the sieve (the planner, 2026-12-26), what stands first where no line of the task may go, the same on every site.
+    public static func siteAlone(commits: Bool) -> BookLine {
+        commits ? BookLine(label: "Task:", text: Spec.Told.siteAlone) : BookLine(label: "What to find out:", text: Spec.Told.siteAnswers)
+    }
+    /// Under the sieve, in every brief before its last line, whatever was held: so it tells nothing of that.
+    public static let askWhich = BookLine(label: "Where", text: Spec.Told.askWhich)
+    /// After the person's own words, where what to do hangs on something the site can show (milestone 9, `no-early-stop`).
+    public static let hangs = BookLine(label: "Part", text: Spec.Told.hangs)
 
     /// The brief's line on the site.
     public static func siteLine(_ site: String) -> BookLine { BookLine(label: "The site:", text: site) }

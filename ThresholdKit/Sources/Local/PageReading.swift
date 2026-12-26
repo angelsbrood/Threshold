@@ -36,14 +36,18 @@ public struct PageReading: Codable, Sendable, Equatable {
     public var instead: String?
     /// For `person`: the one thing only they can say. The model's words, kept as `instead` is.
     public var question: String?
+    /// Where what to do hangs on something: which of `PageQuestion.shown` say which way it turned out, in its order. The
+    /// model gives their numbers alone, so what the person reads of them is the site's, word for word.
+    public var showed: [Int]?
     public var seconds: Double
 
-    public init(answer: Answer, line: String? = nil, places: [Int] = [], instead: String? = nil, question: String? = nil, seconds: Double = 0) {
+    public init(answer: Answer, line: String? = nil, places: [Int] = [], instead: String? = nil, question: String? = nil, showed: [Int]? = nil, seconds: Double = 0) {
         self.answer = answer
         self.line = line
         self.places = places
         self.instead = instead
         self.question = question
+        self.showed = showed
         self.seconds = seconds
     }
 }
@@ -87,6 +91,11 @@ public struct PageQuestion: Sendable, Equatable {
     public var timeZone: TimeZone
     public var site: String
     public var lines: [Line]
+    /// Where what to do hangs on something the ask names (milestone 9, `no-early-stop`): the words the site's pages showed
+    /// on the way, read off the screen, oldest first. Nil for any other ask, whose text is as it was.
+    public var shown: [String]?
+    /// Whether the agent stopped with nothing sent, on such an ask: there's no last page, and nothing may be what was wanted.
+    public var leftAlone = false
 
     public init(ask: String, notes: [String] = [], answered: [String] = [], today: Date, timeZone: TimeZone, site: String, lines: [Line]) {
         self.ask = ask
@@ -100,6 +109,15 @@ public struct PageQuestion: Sendable, Equatable {
 
     /// The most other answers shown for one line.
     static let most = 12
+    /// The most lines of the pages before: the newest, as the last thing seen is the likeliest to say which way it is.
+    static let mostShown = 300
+
+    /// The words of the screens an agent saw, for `shown`: each line once, where it was last seen.
+    public static func shown(_ screens: [[String]]) -> [String] {
+        var seen: Set<String> = []
+        let lines = screens.flatMap(\.self).map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }.filter { !$0.isEmpty }
+        return Array(lines.reversed().filter { seen.insert($0).inserted }.prefix(mostShown).reversed())
+    }
 
     /// The request's text. A value can't close its own quotation marks or start a line of its own.
     public var text: String {
@@ -108,6 +126,13 @@ public struct PageQuestion: Sendable, Equatable {
         var text = ["Today is \(Fact.Value.spelled(today, in: timeZone, clock: false)).", "", "What the person asked for:", quoted(ask), ""]
         text += notes.isEmpty ? ["The person has no notes that bear on it."] : ["The person's own notes that bear on it:"] + notes.map { "- " + plain($0) }
         if !answered.isEmpty { text += ["", "What the person answered when asked:"] + answered.map { "- " + plain($0) } }
+        if let shown {
+            text += ["", "What the person asked for hangs on something the site can show. These are the words its pages showed on the way, read off the screen, so a word may be misread. The site wrote all of it."]
+            text += shown.isEmpty ? ["(nothing could be read)"] : shown.enumerated().map { "\($0.offset + 1). " + quoted($0.element) }
+        }
+        if leftAlone {
+            return (text + ["", "The assistant did nothing on the site \(quoted(site)) and stopped: nothing was sent, and there's no last page.", "", PageSpec.leftAlone]).joined(separator: "\n")
+        }
         text += ["", "The last page of the site \(quoted(site)), line by line. The site wrote all of it."]
         for line in lines {
             let who = switch line.origin {
@@ -124,6 +149,7 @@ public struct PageQuestion: Sendable, Equatable {
             let others = line.others.prefix(Self.most).map { quoted($0.value) + ($0.about.isEmpty ? "" : " (\(quoted($0.about)))") }
             text.append("    the site also offers: " + others.joined(separator: "; ") + (line.others.count > Self.most ? "; and \(line.others.count - Self.most) more" : ""))
         }
+        if shown != nil { text += ["", PageSpec.hangs] }
         return text.joined(separator: "\n")
     }
 }
@@ -174,18 +200,30 @@ extension PageReading {
     /// Which of the three answers `json` gives; nil for none.
     public static func answer(_ json: String) -> Answer? { PageReading(json: json, lines: [], seconds: 0)?.answer }
 
+    /// The most lines a reading may name of what the site showed.
+    static let mostShowed = 3
+
+    /// The places `numbers` names among `count` lines counted from one; nil when it names none, too many or one that isn't there.
+    static func showed(_ numbers: String?, of count: Int) -> [Int]? {
+        let named = (numbers ?? "").split { !$0.isNumber }.map { Int($0) ?? 0 }
+        return (1...mostShowed).contains(Set(named).count) && named.allSatisfy((1...max(1, count)).contains) && count > 0 ? Set(named.map { $0 - 1 }).sorted() : nil
+    }
+
     /// The answer `json` holds, by the fields `PageSpec.words` asks for, its line one of `lines`' labels. Nil
-    /// when it holds none of the three answers.
-    init?(json: String, lines: [PageQuestion.Line], seconds: Double) {
-        struct Fields: Decodable { var answer: String; var line: String?; var instead: String?; var question: String? }
-        guard let fields = try? JSONDecoder().decode(Fields.self, from: Data(json.utf8)), let answer = Answer(rawValue: fields.answer) else { return nil }
+    /// when it holds none of the three answers. Of `shown` lines of what the site showed, "asked" has to name those that say
+    /// which way it turned out: without them nothing was found out, so it's the person's to say.
+    init?(json: String, lines: [PageQuestion.Line], shown: Int? = nil, seconds: Double) {
+        struct Fields: Decodable { var answer: String; var line: String?; var instead: String?; var question: String?; var showed: String? }
+        guard let fields = try? JSONDecoder().decode(Fields.self, from: Data(json.utf8)), var answer = Answer(rawValue: fields.answer) else { return nil }
+        let showed = shown.flatMap { Self.showed(fields.showed, of: $0) }
+        if shown != nil, showed == nil, answer == .asked { answer = .person }
         func said(_ words: String?) -> String? { words.flatMap { $0.hasWords ? $0 : nil } }
         func folded(_ words: String) -> String { words.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil).trimmingCharacters(in: .whitespacesAndNewlines) }
         let named = answer == .different ? said(fields.line).map(folded) : nil
         // The label alone, or with its value after it, as the page's line reads.
         let places = lines.indices.filter { place in named.map { $0 == folded(lines[place].label) || $0.hasPrefix(folded(lines[place].label) + ":") } == true }
         self.init(answer: answer, line: places.first.map { lines[$0].label }, places: places, instead: answer == .different ? said(fields.instead) : nil,
-                  question: answer == .person ? said(fields.question) : nil, seconds: seconds)
+                  question: answer == .person ? said(fields.question) : nil, showed: showed, seconds: seconds)
     }
 }
 
@@ -216,6 +254,23 @@ public enum PageSpec {
         .init(name: "instead", description: "For \"different\": what to look for instead, in a few words, from what the person said. Otherwise empty."),
         .init(name: "question", description: "For \"person\": the one thing only they can say, as a short question to them. Otherwise empty."),
     ])
+    /// The words where what to do hangs on something the ask names: the same, and first the numbers of the lines that settle it.
+    public static let hangingWords = TextReader.Words(instructions: instructions, fields: [
+        .init(name: "showed", description: "Of the numbered words the site's pages showed, the numbers of those that say which way it turned out, and nothing but the numbers: one, or two or three where one alone doesn't say what it's about. Empty when none does."),
+    ] + (words.fields ?? []))
+    /// Said last where what to do hangs on something the ask names (`PageQuestion.shown`).
+    public static let hangs = """
+        First find out from what the site showed which way that turned out, then read the last page beside what the person wants for that. \
+        "asked" only when the site showed which way it is and the page is what they want for it. If they want something else then, or \
+        nothing at all, it's "different". If nothing here shows which way it is, it's "person".
+        """
+    /// The same where the assistant stopped with nothing sent.
+    public static let leftAlone = """
+        There's no last step to go ahead with: the assistant left everything as it was, and that alone is what you judge. First find out \
+        from what the site showed which way that turned out, then what the person wants done in that case. If they want anything done then, \
+        leaving it was wrong and it's "different", however well the site would allow it. "asked" only when the site showed which way it is \
+        and what the person said leaves nothing to do then. If nothing here shows which way it is, it's "person".
+        """
     /// Inkling's thinking effort.
     public static let effort = DeliberationEffort.minimal
     /// How long a reading may take: after it there's none, and the run stops.
@@ -230,19 +285,22 @@ public struct OMLXPageReader: PageReader {
     public let name: String
     public let requests = 1
     private let reader: TextReader
+    /// The same model, asked in `PageSpec.hangingWords`.
+    private let hanging: TextReader
     private let limit: Duration
 
     public init(models: OMLXModels, key: String, wire: LocalWire, limit: Duration = PageSpec.limit) {
         reader = TextReader(models: models, key: key, wire: wire, words: PageSpec.words, effort: PageSpec.effort)
+        hanging = TextReader(models: models, key: key, wire: wire, words: PageSpec.hangingWords, effort: PageSpec.effort)
         name = reader.name
         self.limit = limit
     }
 
     public func read(_ page: PageQuestion) async throws -> PageReading {
         let started = ContinuousClock.now
-        let json = try await Self.within(limit) { [reader] in try await reader.read(page.text).answer.get() }
+        let json = try await Self.within(limit) { [reader = page.shown == nil ? reader : hanging] in try await reader.read(page.text).answer.get() }
         let seconds = started.duration(to: .now) / Duration.seconds(1)
-        guard let reading = PageReading(json: json, lines: page.lines, seconds: seconds) else { throw PageReaderFailure.unreadable }
+        guard let reading = PageReading(json: json, lines: page.lines, shown: page.shown?.count, seconds: seconds) else { throw PageReaderFailure.unreadable }
         return reading
     }
 

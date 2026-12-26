@@ -90,6 +90,13 @@ struct RunShowtimesTests {
         #expect(type == OutlineHandlers.Pick(index: 0, by: .localLayer) && others == 1 && showtimes.asked.count == 1)
     }
 
+    /// A phone that picks nothing: the person said no, or no answer came in its time.
+    final class Silent: Chooser {
+        let expired: Bool, dropped = 0
+        init(expired: Bool) { self.expired = expired }
+        func choose(_ options: [ChoiceOption], task: String) async throws -> ChoiceOption.ID? { nil }
+    }
+
     @Test("Any other choice the local layer can't pick goes to the person, its rows from the site's own records; else the run stops there as before (milestone 9, C3)")
     func otherChoicesGoToThePerson() async throws {
         // A form's question on a development site: the local layer picks none of its choices.
@@ -116,6 +123,14 @@ struct RunShowtimesTests {
         #expect(made.others == [choices.map { ChoiceOption(id: RunShowtimes.answerID(question.id, $0), name: $0, host: file.site.host) }])
         #expect(made.otherPicks == [RunShowtimes.answerID(question.id, answer)] && made.asked.isEmpty && made.pick == nil)
         #expect(phone.sent?.pick == RunShowtimes.answerID(question.id, answer) && phone.rows.isEmpty, "a form's choice has no advisory to check: nothing is marked")
+
+        // Whether the person said no: not where no answer came in time, nor after a pick.
+        for (expired, no) in [(false, true), (true, false)] {
+            let silent = RunShowtimes(chooser: Silent(expired: expired), site: site, task: "")
+            _ = try? await silent.wrapping { _ in nil }(choice)
+            #expect(silent.answered == [nil] && silent.saidNo == no, "\(expired)")
+        }
+        #expect(!made.saidNo)
 
         // The local layer's pick stands when it makes one: the person isn't asked.
         let asked = RunShowtimes(chooser: phone, site: site, task: "")

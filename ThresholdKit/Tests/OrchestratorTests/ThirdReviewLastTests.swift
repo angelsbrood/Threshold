@@ -15,7 +15,7 @@ import Outlined
 import Testing
 
 /// The third review's reading of B and C of the mask (2026-12-26): row 18 after the change, and a run finished at home. Each test showed
-/// a hole, by its number; 28, 32 and 33 say what the planner decided of theirs, and 31 is the sieve's to test. All names invented.
+/// a hole, by its number; 28, 32 and 33 say what the planner decided of theirs, and 31 what the sieve does. All names invented.
 @Suite("Third review, the last reading: the change to home", .serialized)
 @MainActor
 struct ThirdReviewLastTests {
@@ -162,6 +162,22 @@ struct ThirdReviewLastTests {
         #expect(outcome.endState == .stepLimit && outcome.requests == (asksAtOnce ? 1 : 2) && outcome.history.contains { $0.call.agentsWords.contains("Layout") }, "the control: the run itself knows it was typed")
         let its = Self.read([Hand.post("Proofreading", note: "Layout")], screen: ["Layout"], logs: [log])
         #expect(its.failed, "\(asksAtOnce ? "asked at once" : "the control, asked one request later"): \(its)")
+    }
+
+    // MARK: 31, a site's own pages
+
+    @Test("31: under the sieve, on a site's own pages as on an outline, another note at home is the same request to the agent outside; the control: without the sieve it's another")
+    func onOwnPages() async throws {
+        func sent(_ entry: Compartment.Entry, outlined: Bool, lets: Double? = 1) async throws -> [String] {
+            func one(_ standIn: any StepProvider) -> any StepProvider { outlined ? MaskedRunTests.Going() : Fin.Walking(standIn, []) }
+            let ran = try await Fin.run([entry], outlined: outlined, lets: lets, first: one, then: one)
+            #expect(ran.record.finished != nil && !ran.sent.isEmpty, "\(ran.report)")
+            return ran.sent
+        }
+        let masked = try await (sent(Fin.keswick, outlined: true), sent(Fin.grange, outlined: true)), own = try await (sent(Fin.keswick, outlined: false), sent(Fin.grange, outlined: false))
+        #expect(masked.0 == masked.1 && own.0 == own.1, "\(masked) \(own)")
+        let told = try await (sent(Fin.keswick, outlined: false, lets: nil), sent(Fin.grange, outlined: false, lets: nil))
+        #expect(told.0 != told.1, "the control")
     }
 
     // MARK: 32, what the finisher asks of the brief

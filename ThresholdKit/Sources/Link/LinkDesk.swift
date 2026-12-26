@@ -186,11 +186,14 @@ public actor LinkDesk {
         public let ask: LinkWire.ChoiceAsk
         public let pick: ChoiceOption.ID?
         public let dropped: Int
+        /// Whether there's no pick because none came in time: the person neither picked nor said no.
+        public let expired: Bool
 
-        public init(ask: LinkWire.ChoiceAsk, pick: ChoiceOption.ID?, dropped: Int) {
+        public init(ask: LinkWire.ChoiceAsk, pick: ChoiceOption.ID?, dropped: Int, expired: Bool = false) {
             self.ask = ask
             self.pick = pick
             self.dropped = dropped
+            self.expired = expired
         }
     }
 
@@ -640,9 +643,13 @@ public actor LinkDesk {
             let answer: LinkWire.ChoiceAnswer = try await open(ask, request: ask.request, task: task, expires: ask.expires, window: window, waits: true,
                                                                notice: .choosing(ask)) { .choice($0, ask) }
             return ChoiceReply(ask: ask, pick: answer.pick, dropped: ask.dropped + answer.dropped)
-        } catch ContextError.declined, ContextError.expired, ContextError.withdrawn {
+        } catch let error as ContextError {
             // The person didn't choose: no pick, and the task goes on without a buyer.
-            return ChoiceReply(ask: ask, pick: nil, dropped: ask.dropped)
+            switch error {
+            case .declined, .withdrawn: return ChoiceReply(ask: ask, pick: nil, dropped: ask.dropped)
+            case .expired: return ChoiceReply(ask: ask, pick: nil, dropped: ask.dropped, expired: true)
+            default: throw error
+            }
         }
     }
 

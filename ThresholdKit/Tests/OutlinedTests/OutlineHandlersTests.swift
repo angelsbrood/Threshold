@@ -320,6 +320,55 @@ struct OutlineHandlersTests {
         }
     }
 
+    @Test("Where the run may leave a box open (milestone 9), one the site requires and nothing settles stays empty, asked about once and not the agent's, and the run goes on; whatever is in it later stands; links, a box the site set, one it doesn't require and the person's no end it as before")
+    func leavesOpen() async throws {
+        final class Asked { var count = 0, saidNo = false }
+        let asked = Asked()
+        func deciders(_ offered: OutlineHandlers.Offered = .unchecked) -> OutlineHandlers.Deciders {
+            var made = OutlineHandlers.Deciders(pick: { _ in asked.count += 1; return nil }, value: { _, _, _ in asked.count += 1; return nil }, offered: { _ in offered })
+            made.leavesOpen = { !asked.saidNo }
+            return made
+        }
+        let number = PageElement(kind: .field(.number), text: "Quillon", value: .text(""), structure: PageStructure(control: "number", required: true, form: 0))
+        let reasons = [Self.option("Ferrowyn review", group: 0, required: true), Self.option("Quillon visit", group: 0, required: true)]
+        let send = PageElement(kind: .button, text: "Book")
+        let handlers = try Self.handlers(deciders: deciders()), site = Site(Self.page([number] + reasons + [send]))
+        for _ in 0..<2 {
+            let left = try await handlers.run(on: site.page, site: site)
+            #expect(left.elements.map(\.handled) == [.handledElsewhere, .handledElsewhere, .handledElsewhere, nil], "the form's button stays the agent's")
+        }
+        #expect(site.calls.isEmpty && asked.count == 2 && handlers.fired.isEmpty && handlers.leftOpen == [.choice, .count])
+        // Its groups are looked at before its free boxes, wherever each stands on the page.
+        #expect(handlers.notSettled == OutlineHandlers.Stop(description: "nothing picked a choice the agent can't read"))
+        // Answered since, by a hand that isn't the agent's: both stand, as the page holds them.
+        (site.page.elements[0].value, site.page.elements[2].value) = (.text("3"), .selected(true))
+        #expect(try await handlers.run(on: site.page, site: site).elements.map(\.handled) == [.handledElsewhere, .handledElsewhere, .chosenByThreshold, nil])
+        #expect(site.calls.isEmpty && handlers.notSettled == nil && handlers.leftOpen.count == 2)
+        // On a page with none, the run doesn't end for the one before it.
+        let gone = try Self.handlers(deciders: deciders())
+        _ = try await gone.run(on: Self.page([number]), site: Site(Self.page([number])))
+        _ = try await gone.run(on: Self.page([send], path: "/next"), site: Site(Self.page([send], path: "/next")))
+        #expect(gone.notSettled == nil)
+
+        // Mutations. Links need a pick to go on; one the site set would go as it is; one it doesn't
+        // require could go empty, though something decided is about it; and the person's no is a no.
+        let links = [Self.option("Ferrowyn review", group: 0, kind: .link, required: true), Self.option("Quillon visit", group: 0, kind: .link, required: true)]
+        let set = [reasons[0], Self.option("Quillon visit", group: 0, required: true, selected: true)]
+        let optional = [Self.option("Ferrowyn review", group: 0), Self.option("Quillon visit", group: 0)]
+        for (page, offered) in [(links, OutlineHandlers.Offered.unchecked), (set, .narrowed([0, 1])), (optional, .narrowed([0, 1]))] {
+            await #expect(throws: OutlineHandlers.Stop(description: "nothing picked a choice the agent can't read")) {
+                try await Self.handlers(deciders: deciders(offered)).run(on: Self.page(page), site: Site(Self.page(page)))
+            }
+        }
+        asked.saidNo = true
+        await #expect(throws: OutlineHandlers.Stop.self) { try await Self.handlers(deciders: deciders()).run(on: Self.page(reasons), site: Site(Self.page(reasons))) }
+        // Nothing the page offers fits what was decided: never left open.
+        asked.saidNo = false
+        await #expect(throws: OutlineHandlers.nothingFits(": Reason")) {
+            try await Self.handlers(deciders: deciders(.none("Reason"))).run(on: Self.page(reasons), site: Site(Self.page(reasons)))
+        }
+    }
+
     @Test("A choice's question is the page's own for it, a legend (C6: \"How many\"), else the heading above it")
     func question() async throws {
         final class Asked { var headings: [String] = [] }

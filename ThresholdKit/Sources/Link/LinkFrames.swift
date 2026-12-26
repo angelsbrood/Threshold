@@ -220,6 +220,13 @@ extension LinkWire {
         /// for none, and then not sent; a phone that doesn't read it signs without it, and the Mac refuses its release.
         public var beside: SheetLines?
 
+        /// `notHeld` less the whole ask, for a sheet that has it at its top already as `task`, the words this phone sent
+        /// (milestone 9, no stop before the first step): it's what was asked, and nothing the site's page fails to say.
+        /// Told by its value, never by its label. The release's signature covers all of `notHeld` either way.
+        public func notHeld(beside task: String?) -> [DecidedFact] {
+            (notHeld ?? []).filter { fact in task.map { fact == DecidedFact(fact.label, .equal, [.text($0)], source: .ask) } != true }
+        }
+
         /// Whether the phone can show all of it: its commitment, with each mark on a fact it holds.
         public var isShowable: Bool { commitment.isShowable && commitment.canMark(undecided ?? [], noted: noted ?? []) && beside?.isShowable != false }
 

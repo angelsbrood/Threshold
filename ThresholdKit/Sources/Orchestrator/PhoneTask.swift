@@ -385,6 +385,7 @@ public struct PhoneTask {
             let detail = switch stop {
             case .noSite: "no site Threshold knows fits the task"
             case .depends: "what to do depends on something neither the ask nor its notes settle"
+            case .leftAlone: "by what the site showed, there was nothing to do"
             case .nothingFits: "nothing the site offered fits what was decided"
             case .numberMissing: "the site requires a number nothing decided gives"
             case .dateMissing: "the site requires a date or a time nothing decided gives"

@@ -230,6 +230,8 @@ final class RunHold: Screen {
     private(set) var told: String?
     /// What went in the forms that home, and not the agent, had answered. Never written.
     private(set) var entries: [HandEntries.Entry] = []
+    /// Whether anything went from home or on the person's yes: what home put in a form that went, or something the agent pressed.
+    var gave: Bool { !entries.isEmpty || presses?.lines.contains { $0.by == RunPress.byThePerson } == true }
     /// What the hand entered, and by which way: a form that stayed holds it still when it's sent again.
     private var entered: [Question: Hand] = [:]
     private struct Hand {
@@ -704,6 +706,8 @@ final class HeldForms {
 
     /// What went in the forms that home had answered, over both passes.
     var entries: [HandEntries.Entry] { holds.flatMap(\.entries) }
+    /// Whether anything went from home or on the person's yes, over both passes.
+    var gave: Bool { holds.contains(where: \.gave) }
 
     /// What the hand entered over both passes that the last page doesn't say itself, for the approval sheet; nil where there's
     /// nothing. The later answer to a question that was asked twice.

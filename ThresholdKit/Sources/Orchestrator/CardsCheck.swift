@@ -99,6 +99,13 @@ public enum CardsCheck {
                           "the card's answer is the one the site's records hold (\(answer)), with \(releases.count) release\(releases.count == 1 ? "" : "s")")
             return verdict
         }
+        if lines.contains(where: { $0.hasSuffix("the card says \"\(Judged.Reason.leftAlone.card)\"") }) {
+            // Nothing to do, by what the site showed: nothing released, and the site's own words for it on the card.
+            verdict.check(card.state == .completed && card.reason == .leftAlone && releases.isEmpty,
+                          "the card is \(card.state.rawValue), \(card.reason?.rawValue ?? "with no reason"), with \(releases.count) release\(releases.count == 1 ? "" : "s"), as the run left it alone")
+            verdict.check(footprint?.shown?.isEmpty == false, "the card holds \(footprint?.shown?.count ?? 0) of the site's own lines that say so")
+            return verdict
+        }
         guard let confirmed = lines.lazy.compactMap({ line -> (family: String, commitment: String)? in
             guard line.hasPrefix("PASS the "), let range = line.range(of: " endpoint's confirmation is the commitment approved: ") else { return nil }
             return (String(line[line.index(line.startIndex, offsetBy: 9)..<range.lowerBound]), String(line[range.upperBound...]))

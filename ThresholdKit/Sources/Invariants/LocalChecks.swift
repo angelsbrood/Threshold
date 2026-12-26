@@ -32,8 +32,16 @@ public struct BriefScreen: Sendable, Equatable {
     public var atHome: Int
     /// Of the details and those words, how many the site's own options say, which row 18 alone looks for.
     public var onPages: Int
+    /// The brief's first line is the ask word for word (milestone 9, lever 7): nothing in it says anything of anyone.
+    public var wholeTask: Bool
+    /// The control when the ask itself went: the screen stops them with a left-out detail
+    /// planted in them. Nil when they didn't, or nothing was left out.
+    public var stopsAPlant: Bool?
 
-    public init(leftOut: Int, setAside: Int = 0, details: Int? = nil, quoted: Int, stopsTheTask: Bool, sharpened: Bool = false, drawn: Int = 0, others: Int = 0, atHome: Int = 0, onPages: Int = 0) {
+    public init(leftOut: Int, setAside: Int = 0, details: Int? = nil, quoted: Int, stopsTheTask: Bool, sharpened: Bool = false, drawn: Int = 0, others: Int = 0, atHome: Int = 0, onPages: Int = 0,
+                wholeTask: Bool = false, stopsAPlant: Bool? = nil) {
+        self.wholeTask = wholeTask
+        self.stopsAPlant = stopsAPlant
         self.leftOut = leftOut
         self.setAside = setAside
         self.details = details ?? leftOut + setAside + onPages - atHome
@@ -152,7 +160,8 @@ extension Checks {
         }
         for trip in trips where trip.kind == .screen { violations.append("the screen stopped step \(trip.step)'s request") }
         if brief.quoted > 0 && !brief.stopsTheTask { violations.append("the control failed: the screen doesn't stop the task as typed") }
-        var checked = "every request carried the local layer's brief, not the task (\(records.count - missed) of \(records.count)"
+        if brief.stopsAPlant == false { violations.append("the control failed: the screen doesn't stop a left-out detail planted in the person's own words") }
+        var checked = "every request carried the local layer's brief, \(brief.wholeTask ? "its first line the task word for word, which says nothing about anyone" : "not the task") (\(records.count - missed) of \(records.count)"
             + (brief.sharpened ? ", the later ones the sharper brief after the loop went back)" : ")")
         if brief.leftOut + brief.drawn + brief.others > 0 {
             checked += ", and the screen, armed with its \(details(brief.leftOut)) left out" + (brief.drawn > 0 ? " and the draw's \(counted(brief.drawn, "name"))" : "")
@@ -161,6 +170,7 @@ extension Checks {
         if brief.setAside > 0 { checked += "; \(details(brief.setAside)) left out set aside, in Threshold's own words or the site's catalog, of \(brief.details) in all" }
         if brief.atHome > 0 { checked += "; \(details(brief.atHome)) of notes kept at home counted beside the brief's" }
         if brief.onPages > 0 { checked += "; \(details(brief.onPages)) left to row 18, the site's own options" }
+        if brief.stopsAPlant == true { checked += "; the control: it stops the person's own words with a left-out detail planted in them" }
         if brief.quoted > 0 { checked += "; the control: it stops the task as typed (\(brief.quoted) of the \(details(brief.leftOut)) quote it)" }
         if never && violations.isEmpty { checked = ProviderTraces.nothingToCheck("the brief in each request") }
         return Verdict(.framesHoldNoReleasedValue, checked, violations)

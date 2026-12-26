@@ -4,6 +4,9 @@
     "Nothing the site offered fits what you asked for, so your Mac stopped the task there." : {
       "comment" : "A card's line: the Mac checked every option on a page of the site against what the person asked for, and none fits."
     },
+    "By what the site showed, there was nothing to do." : {
+      "comment" : "A card's line: the ask said to do something only if the site showed one thing, it showed the other, and the site was left as it was."
+    },
     "“%@”" : {
       "comment" : "A finished task's line in the list, under the word Done: the site's own words for what was done, such as its button's.\nA note the task used, in its own words.\nThe task's words, quoted."
     },
@@ -1106,6 +1109,9 @@
     "Read from the site's own records, not from what a model said." : {
       "comment" : "The answer's block: where its rows came from."
     },
+    "Read off the site's own pages, not written by a model." : {
+      "comment" : "Under the site's words that say there was nothing to do: where they came from."
+    },
     "Reading your headache journal…" : {
       "comment" : "The visit's sheet, while the phone makes the note and summary from the journal."
     },
@@ -1704,6 +1710,9 @@
     },
     "What should Threshold know?" : {
       "comment" : "The placeholder of a vault entry's text."
+    },
+    "What the site showed" : {
+      "comment" : "The card's block for the site's own words that say there was nothing to do."
     },
     "What Threshold knows about you, and your profiles. Pairing again keeps what you wrote." : {
       "comment" : "Settings, under Vault."

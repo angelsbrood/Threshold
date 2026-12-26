@@ -102,6 +102,11 @@ struct LocalChecksTests {
         #expect(Checks.briefOnly([record(1)], trips: [], screenSize: 5, brief: buyer).checked.contains("armed with its 3 details left out and the other options' 2 names, stopped none"))
         #expect(Checks.briefOnly([record(1)], trips: [], screenSize: 3, brief: buyer).violations == ["the screen held 3 of the brief's 3 details left out and the other options' 2 names"])
 
+        // The person's own words, whole or cut (milestone 9, lever 7): its own control, always reached when something was left out.
+        for (caught, whole) in [(true, true), (true, false), (false, true)] {
+            let own = Checks.briefOnly([record(1)], trips: [], screenSize: 1, brief: BriefScreen(leftOut: 1, quoted: 0, stopsTheTask: false, wholeTask: whole, stopsAPlant: caught))
+            #expect(own.passed == caught && own.checked.contains("the task word for word") == whole)
+        }
         // Details set aside are said, never passed over, and the two must come to all of them (milestone 9, B2).
         let aside = BriefScreen(leftOut: 0, setAside: 2, details: 2, quoted: 0, stopsTheTask: false)
         let allAside = Checks.briefOnly([record(1)], trips: [], screenSize: 0, brief: aside)

@@ -457,6 +457,7 @@ extension ScenarioEnding {
         case .formRefused?, .detailMissing?, .agreementTooLong?: .refused
         case .stepLimit?: .stepLimit
         case .depends?: .depends
+        case .leftAlone?: .leftAlone
         default: .other
         }
     }

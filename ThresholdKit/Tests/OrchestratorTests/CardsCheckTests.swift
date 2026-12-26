@@ -91,6 +91,22 @@ struct CardsCheckTests {
         #expect(twice.failures == 1 && twice.lines.contains { $0.hasPrefix("FAIL the card's commitment is the one the site's records confirmed, in 2 releases: ") })
     }
 
+    @Test func aTaskThatLeftNothingToDoIsDoneWithTheSitesWordsAndNoRelease() throws {
+        let report = (Self.report().components(separatedBy: "\n").prefix(3)
+            + ["     → the run stops here, before any ask: \(Judged(point: .modelEnded, verdict: .done, reason: .leftAlone)); the card says \"\(Judged.Reason.leftAlone.card)\""]).joined(separator: "\n")
+        var card = Self.card(result: "x")
+        (card.result, card.reason) = (nil, .leftAlone)
+        card.footprint?.releases = []
+        card.footprint?.shown = ["£52 a year"]
+        let right = CardsCheck.check(report: report, cards: try Self.store([card]))
+        #expect(right.failures == 0 && right.lines.contains("PASS the card holds 1 of the site's own lines that say so"), "\(right.lines)")
+        var wordless = card, stopped = card, sent = card
+        wordless.footprint?.shown = nil
+        stopped.reason = .judged
+        sent.footprint?.releases = Self.card().footprint?.releases ?? []
+        for wrong in [wordless, stopped, sent] { #expect(CardsCheck.check(report: report, cards: try Self.store([wrong])).failures == 1) }
+    }
+
     @Test func aMissingCardOrTwoWithOneIdFail() throws {
         #expect(CardsCheck.check(report: Self.report(), cards: try Self.store([Self.card(id: UUID())])).lines == ["FAIL the phone keeps 0 cards with the task's id (one expected)"])
         #expect(CardsCheck.check(report: Self.report(), cards: try Self.store([Self.card(), Self.card()])).failures == 1)

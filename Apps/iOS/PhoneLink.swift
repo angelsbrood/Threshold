@@ -578,7 +578,8 @@ final class PhoneLink {
     /// after it.
     func line(of card: LinkWire.Card) -> LocalizedStringResource? {
         guard let (why, saysReached, advice) = stopped(card) else { return nil }
-        guard card.state != .completed else { return why }
+        // One that left the site as it was completed too, and says that nothing was sent, as the Mac read it.
+        guard card.state != .completed || card.reason == .leftAlone else { return why }
         var line = why
         if let reached = card.footprint?.reached {
             if card.reason == .handoffFailed { return reached.sentence }

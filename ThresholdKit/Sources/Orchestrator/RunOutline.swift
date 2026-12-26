@@ -200,6 +200,10 @@ public final class RunOutline {
             if handlers.namedOwnBox {
                 run.note("outline: the site's own box of words has a word off the list in its label, so the picture calls it by Threshold's name for it and the agent writes there")
             }
+            if !handlers.leftOpen.isEmpty {
+                run.note("outline: \(handlers.leftOpen.count) box\(handlers.leftOpen.count == 1 ? "" : "es") the site requires and nothing settled, left empty: "
+                         + handlers.leftOpen.map(\.rawValue).joined(separator: ", "))
+            }
             if !handlers.menusLeft.isEmpty {
                 let count = handlers.menusLeft.count, menus = Set(handlers.menusLeft.map { $0.joined(separator: ", ") }).sorted()
                 run.note("outline: \(count) group\(count == 1 ? "" : "s") of links that no record of the site's names, left to the agent as menus (counted once a page; ▢: a word off the list): "

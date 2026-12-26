@@ -100,6 +100,8 @@ public struct HomeChoices: Sendable, Equatable, Codable {
     /// Whether there was a phone to ask, and the choices the person answered there.
     public var asked = false
     public var answered: [String] = []
+    /// Whether a question passed its time with no answer and the run went on (`no-early-stop`); nil otherwise.
+    public var unanswered: Bool?
     /// Of `marked`, by the choice, the note whose marked answer the person tapped: its words went
     /// nowhere, but its answer goes in the brief by their yes.
     public var tookTheMark: [String: UUID] = [:]
@@ -118,9 +120,11 @@ extension RunBrief {
     /// with none the choices are counted, and nothing from a note at home reaches the brief. Throws
     /// `NoAnswer` when the person stops. With `byHand`, on an outlined page under `ask-alone`, Threshold enters
     /// every answer itself, so no line of the brief says one, whether a note pointed to it or not: only some of
-    /// them silent would tell which.
+    /// them silent would tell which. With `goesOn` (`no-early-stop`), a question nobody answers in its time leaves
+    /// the rest as with no phone, and the brief names what the site needs that nothing settled.
     @MainActor
-    mutating func askOpen(_ home: HomeRead, facts: FactsLayer, chooser: (any Chooser)?, byHand: Bool = false) async throws {
+    mutating func askOpen(_ home: HomeRead, facts: FactsLayer, chooser: (any Chooser)?, byHand: Bool = false, goesOn: Bool = false) async throws {
+        var chooser = chooser
         guard var made, refusal == nil, droppedFacts.allSatisfy({ $0.answer != nil }) else { return }
         var counts = made.home ?? HomeChoices(), done: Set<String> = []
         // A round for the questions the answers so far bring on, as the site's pages do.
@@ -167,14 +171,15 @@ extension RunBrief {
                 counts.disagree.append(choice.label)
                 open.append(OpenChoice(label: choice.label, options: choice.options, marks: [OpenChoice.Mark(option: option, entry: entry)] + marks))
             }
-            guard let chooser, !open.isEmpty else { continue }
+            guard let phone = chooser, !open.isEmpty else { continue }
             if made.asksPrivate {
                 let tellers = made.tellers.union((home.notes.plain + home.notes.askFirst).filter(\.tells).map(\.id))
                 counts.told = (counts.told ?? []) + open.filter { $0.marks.contains { tellers.contains($0.entry) } }.map(\.label)
                 if let told = counts.told, told.count > Self.mostPrivate { throw Refusal.asksTooMuch(told.count) }
             }
             counts.asked = true
-            guard let answers = try await OpenChoice.ask(open, chooser: chooser, task: task, spec: home.spec) else { throw NoAnswer() }
+            guard let answers = try await OpenChoice.ask(open, chooser: phone, task: task, spec: home.spec, goesOn: goesOn) else { throw NoAnswer() }
+            if goesOn, phone.expired { (counts.unanswered, chooser) = (true, nil) }
             for answer in answers {
                 guard let choice = choices.first(where: { $0.label == answer.label }), choice.values.indices.contains(answer.option) else { continue }
                 made.answer(DecidedFact(choice.label, .equal, [choice.values[answer.option]], source: .person), to: choice, among: known, template: home.spec.holds, byHand: byHand)
@@ -187,6 +192,8 @@ extension RunBrief {
         }
         made.home = counts
         write(made)
+        // By what the site needs alone: one it lets be left is open only when a note at home speaks of it.
+        if goesOn { notSettled = counts.open.filter { !counts.answered.contains($0) && !home.mayBeLeft($0) } }
         names = leftAtHome(names)
         mend()
     }
@@ -208,7 +215,7 @@ extension RunBrief {
         return "notes left at home, then the question (`home-notes`): the item settled \(home.settled.map { "by " + $0 } ?? "by nothing, or none needed it")"
             + (home.unsettled.isEmpty ? "" : ", so not read again or asked: \(named(home.unsettled))")
             + "; open: \(named(home.open))\(home.left.isEmpty ? "" : ", and \(named(home.left)) the site lets be left empty"); a note at home marked an answer: \(named(home.marked.keys.sorted())); a sent note decided and an ask-first one says otherwise: \(named(home.disagree)); a note's fact says otherwise than the ask: \(named(home.otherwise))"
-            + (home.asked ? "; answered on the phone: \(named(home.answered)), the marked answer on \(home.tookTheMark.count)" : "; nobody was asked")
+            + (home.asked ? "; answered on the phone: \(named(home.answered)), the marked answer on \(home.tookTheMark.count)" : "; nobody was asked") + (home.unanswered == true ? ", and no answer came in time to the last question, so the run went on with it open" : "")
             + (home.told.map { "; asked because a health or circumstance note answers it: \(named($0))" } ?? "") + (home.toldOtherwise.map { ", and one says otherwise than the ask, which goes: \(named($0))" } ?? "")
             + "; \(home.requests) more requests"
     }

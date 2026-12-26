@@ -16,9 +16,9 @@ struct LastStepTests {
     static let pages: [Sent] = [("GET", "/", 200), ("GET", "/__layout?w=1", 204), ("HEAD", "/review", 200)]
 
     /// How far a run got whose site logged `sent` and whose handoff wrote `stages`.
-    static func reached(_ sent: [Sent], _ stages: [HandoffLog.Entry.Stage]?, lastStep: String? = "/order") -> Footprint.Reached? {
+    static func reached(_ sent: [Sent], _ stages: [HandoffLog.Entry.Stage]?, lastStep: String? = "/order", gave: Bool = false) -> Footprint.Reached? {
         EndpointLog.reached(sent.enumerated().map { EndpointLogChecksTests.request($0 + 1, $1.method, $1.target, $1.status) }, lastStep: lastStep,
-                            handoff: stages?.map { HandoffLog.Entry(stage: $0, time: Date(timeIntervalSince1970: 0)) })
+                            handoff: stages?.map { HandoffLog.Entry(stage: $0, time: Date(timeIntervalSince1970: 0)) }, gave: gave)
     }
 
     @Test("The handoff's record tells whether the last button was pressed, with a site's log or none; one that can't be read tells nothing")
@@ -45,6 +45,24 @@ struct LastStepTests {
         }
         // Anything but asking for a page is sent, by whatever method.
         #expect(Self.reached(Self.pages + [("PUT", "/choose", 200)], []) == .beforeTheLastStep && Self.reached(Self.pages + [("PUT", "/order", 200)], []) == .lastStep)
+    }
+
+    @Test("A run sent nothing only where the site's log shows pages asked for and no post, a sign-in's among them, and nothing went from home or on a yes, whatever the log calls that; a site with no log never shows it")
+    func sentNothing() {
+        func nothing(_ more: [Sent], gave: Bool = false) -> Bool {
+            EndpointLog.sentNothing((Self.pages + more).enumerated().map { EndpointLogChecksTests.request($0 + 1, $1.method, $1.target, $1.status) }, gave: gave)
+        }
+        #expect(nothing([]) && nothing([("GET", "/order", 405)]) && !nothing([], gave: true) && !EndpointLog.sentNothing([], gave: false))
+        for (method, target, status) in [("POST", "/choose", 303), ("POST", "/choose", 400), ("PUT", "/choose", 200), ("DELETE", "/choose", 204), ("POST", "/sign-in", 303)] {
+            #expect(!nothing([(method, target, status)]), "\(method) \(target) \(status)")
+        }
+        // Then no card says that nothing was sent either: how far it got rests on the same question.
+        #expect(Self.reached(Self.pages, [], gave: true) == .beforeTheLastStep && Self.reached(Self.pages, [], lastStep: nil, gave: true) == nil)
+        // A box home filled on an outline counts, whichever way its form sends it; a link it marked only leads to a page.
+        for (place, counts) in [(HandEntries.Entry.Place.field(form: "/answers", name: "a"), true), (.query(form: "/find", name: "q"), true), (.link, false)] {
+            #expect(EndpointLog.gave(nil, entered: [HandEntries.Entry(place: place, value: "x", by: .localLayer, at: Date())]) == counts, "\(place)")
+        }
+        #expect(!EndpointLog.gave(nil, entered: []))
     }
 
     /// The person's own no, or none in time, at the last page's Face ID.

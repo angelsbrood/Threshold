@@ -55,6 +55,15 @@ struct RunDepends: Sendable {
         return RunDepends(p: p, holds: p > DependsSpec.line, reader: reader.name, requests: (wire?.records.count ?? 0) - before, took: started.duration(to: .now))
     }
 
+    /// Whether an ask that hangs on something starts all the same (milestone 9, `no-early-stop`; the planner, 2026-12-25):
+    /// only under the sieve, which settles what the provider is told of it, and with a reader of the whole last page there to let it
+    /// go on, on a site whose record it can read, and never where the brief is by code, which says nothing of the ask.
+    @MainActor
+    static func startsAnyway(_ layer: LocalLayer?, spec: KitSpec?, byCode: Bool) -> Bool {
+        guard let layer, layer.fixes.brief.isSuperset(of: [.noEarlyStop, .ownWords, .understand]), layer.facts?.pages != nil else { return false }
+        return spec != nil && !byCode
+    }
+
     static func given(_ holds: Bool) -> RunDepends { RunDepends(p: nil, holds: holds, reader: "the scenario's data", requests: 0, took: .zero) }
 
     /// The report's line: the answer and its score, never the ask's words.

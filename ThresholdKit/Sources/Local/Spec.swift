@@ -224,6 +224,8 @@ extension Spec {
         public static let wishes = """
         A [preference] note is a wish: write it as one the agent follows where the site offers a choice, as in "if there's a choice, prefer short sleeves", never as a requirement and never as a reason not to go on. An [avoid] note rules out only an item the page shows it on, as in "skip any item the page lists as nylon": the agent needn't look further to be sure.
         """
+        /// `no-early-stop`: the provider's, after the site's own labels for what nothing settled.
+        public static let notSettled = "Don't guess them."
         /// `unshown`: the provider's, after the brief; never the writer's or the judge's.
         public static let unshown = "Only what a page shows can rule an item out: a detail the page doesn't mention is no reason to stop or to keep looking, so go on to the review page with what matches what the page does show."
         /// `needs` (milestone 7): the line that takes the place of `healthLine` among what the

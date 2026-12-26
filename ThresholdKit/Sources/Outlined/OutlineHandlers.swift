@@ -394,6 +394,10 @@ public final class OutlineHandlers {
         /// Threshold's (`ownBoxName`). Nil in every other run, where a box of words is
         /// Threshold's to fill.
         public var ownBox: String?
+        /// Whether a box the site requires, which nothing settles, is left empty and the run goes on
+        /// (milestone 9, stepping in): for a run whose forms are held, since that's where it's answered
+        /// or asked about. Asked each time: never once the person has said no. Nil: it ends the run, as before.
+        public var leavesOpen: (@MainActor () -> Bool)?
         /// Told once of each field the handoff fills after the release's Face ID: a note, an
         /// attachment, or a detail with its autocomplete token (milestone 8, C6). Its kind alone:
         /// nothing is decided on the outline.
@@ -521,6 +525,13 @@ public final class OutlineHandlers {
     public private(set) var noneFits: Stop?
     /// The pages of times the run went on from, as none on them fits, by address.
     public private(set) var timesPassed: Set<String> = []
+    /// The boxes left open, by the same key, as they were asked for and with how the run ends if
+    /// nothing answers them (milestone 9, stepping in).
+    private var open: [String: (asked: Choice, stop: Stop)] = [:]
+    /// How the run ends if it ends now: the first box still open on the page it's on, its groups before its free boxes.
+    public private(set) var notSettled: Stop?
+    /// The kinds of the boxes left open, each once, for the report.
+    public private(set) var leftOpen: [Kind] = []
     /// The menus left to the agent, once a page: several links in one group that no record of the
     /// site's names. The report counts them and gives their listed words, any other as "▢", so a
     /// choice that only looks like a menu shows.
@@ -1166,6 +1177,7 @@ public final class OutlineHandlers {
 
     /// One look at the page: the first thing on it to decide, or to put there, else its marks.
     private func pass(on page: PageRead, site: any OutlineSite, _ tries: inout Tries) async throws -> Pass {
+        notSettled = nil
         let found = try find(page)
         guard !found.isEmpty || !checkedValues.isEmpty else { return .done([:]) }
         var marks: [Int: PageElement.Handling] = [:]
@@ -1224,6 +1236,15 @@ public final class OutlineHandlers {
                 log(item, by: .person, .signIn)
                 return .signedIn
             case .choice, .dateAndTime, .count:
+                // Left open on an earlier look: still empty, it stays so; what's in it now isn't the
+                // agent's, and stands as anything the page holds does.
+                if let known = open[key], known.asked == Self.asked(item, on: page) {
+                    if Self.isWaiting(item, on: page) {
+                        mark(open: item, known.stop, &marks)
+                        continue
+                    }
+                    open[key] = nil
+                }
                 if item.options.isEmpty {
                     // A free field: a value of its kind.
                     guard let index = item.elements.first, case .field(let field) = page.elements[index].kind else { continue }
@@ -1255,7 +1276,8 @@ public final class OutlineHandlers {
                         guard let made = try await deciders.pick?(Choice(kind: .count, options: options, whens: options.map { _ in nil }, heading: label)),
                               options.indices.contains(made.index) else {
                             if let further = beyond(item, on: page, &tries) { return further }
-                            throw Stop(description: "nothing picked a count the agent can't fill")
+                            try leaveOpen(key, item, Stop(description: "nothing picked a count the agent can't fill"), on: page, &marks)
+                            continue
                         }
                         (words, by) = (options[made.index], made.by)
                     case nil:
@@ -1265,8 +1287,9 @@ public final class OutlineHandlers {
                         var set = false
                         if case .text(let words) = page.elements[index].value { set = !words.trimmingCharacters(in: .whitespaces).isEmpty }
                         guard set || !page.elements[index].structure.required else {
-                            throw Stop(description: "nothing decided a \(item.kind == .count ? "count" : "date or time") the agent can't fill",
-                                       missing: item.kind == .count ? .count : .dateAndTime)
+                            try leaveOpen(key, item, Stop(description: "nothing decided a \(item.kind == .count ? "count" : "date or time") the agent can't fill",
+                                                          missing: item.kind == .count ? .count : .dateAndTime), on: page, &marks)
+                            continue
                         }
                         marks[index] = .handledElsewhere
                         decide(key, item, Pick(index: 0, by: .site), on: page)
@@ -1452,7 +1475,9 @@ public final class OutlineHandlers {
                         continue
                     }
                     guard let made = found, item.options.indices.contains(made.index) else {
-                        throw Stop(description: "nothing picked a \(item.kind == .choice ? "choice" : item.kind == .count ? "count" : "time") the agent can't read")
+                        try leaveOpen(key, item, Stop(description: "nothing picked a \(item.kind == .choice ? "choice" : item.kind == .count ? "count" : "time") the agent can't read"),
+                                      on: page, &marks)
+                        continue
                     }
                     decide(key, item, made, on: page)
                     log(item, by: made.by, rule: made.rule, .draft)
@@ -1507,6 +1532,33 @@ public final class OutlineHandlers {
             if restatedKeys.insert("\(page.path)#\(index)").inserted { restated.append(Restatement(value: value.shape, page: pages)) }
         }
         return .done(marks)
+    }
+
+    /// Whether a form's box is the site's to insist on and still empty: left like that, it can't be
+    /// sent unanswered. Never links or buttons, which need a pick to go on, nor a box the site or
+    /// anyone has set, which would go as it is.
+    private static func isWaiting(_ item: Found, on page: PageRead) -> Bool {
+        let boxes = (item.elements + item.options).map { page.elements[$0] }
+        return boxes.contains(where: \.structure.required) && item.options.allSatisfy { page.elements[$0].kind == .option } && boxes.allSatisfy { box in
+            switch box.value {
+            case .none, .checked(false), .selected(false): true
+            case .text(let words): words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            case .checked(true), .selected(true): false
+            }
+        }
+    }
+
+    /// Leaves a box that nothing settled empty, where the run may; else ends it with `stop`.
+    private func leaveOpen(_ key: String, _ item: Found, _ stop: Stop, on page: PageRead, _ marks: inout [Int: PageElement.Handling]) throws {
+        guard deciders.leavesOpen?() == true, Self.isWaiting(item, on: page) else { throw stop }
+        open[key] = (Self.asked(item, on: page), stop)
+        leftOpen.append(item.kind)
+        mark(open: item, stop, &marks)
+    }
+
+    private func mark(open item: Found, _ stop: Stop, _ marks: inout [Int: PageElement.Handling]) {
+        for index in item.elements + item.options { marks[index] = .handledElsewhere }
+        if notSettled == nil { notSettled = stop }
     }
 
     /// Every time of a page's is one the person isn't free for, or can't be: past, or in the hours to

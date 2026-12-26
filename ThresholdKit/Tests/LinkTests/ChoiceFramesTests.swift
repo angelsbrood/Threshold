@@ -30,10 +30,11 @@ struct ChoiceFramesTests {
     }
 
     /// A runner that asks the person to choose once and records how it ended.
-    static func choosing(_ options: [ChoiceOption] = options, into outcomes: Collected<String>) -> LinkDesk.Runner {
+    static func choosing(_ options: [ChoiceOption] = options, into outcomes: Collected<String>, expired: Collected<Bool>? = nil) -> LinkDesk.Runner {
         { run in
             do {
                 let reply = try await run.choose(options)
+                expired?.add(reply.expired)
                 outcomes.add("picked \(reply.pick ?? "none"), \(reply.ask.options.count) shown, \(reply.dropped) dropped")
                 await run.update(.completed, result: "1000")
             } catch {
@@ -226,8 +227,8 @@ struct ChoiceFramesTests {
     @Test("Not Now, a decline and the choice's expiry each end it with no pick, and the task goes on")
     func noPick() async throws {
         for ending in ["not now", "declined", "expired"] {
-            let outcomes = Collected<String>()
-            let desk = LinkDesk(window: ending == "expired" ? .milliseconds(300) : .seconds(300), runner: Self.choosing(into: outcomes))
+            let outcomes = Collected<String>(), expired = Collected<Bool>()
+            let desk = LinkDesk(window: ending == "expired" ? .milliseconds(300) : .seconds(300), runner: Self.choosing(into: outcomes, expired: expired))
             let wire = Wire()
             _ = await desk.attach(wire.send, fields: [])
             _ = await desk.receive(try raw(ContextDeskTests.submit()))
@@ -239,6 +240,7 @@ struct ChoiceFramesTests {
             default: break
             }
             #expect(await until { outcomes.all == ["picked none, 3 shown, \(ending == "not now" ? 1 : 0) dropped"] }, "\(ending): \(outcomes.all)")
+            #expect(expired.all == [ending == "expired"], "only that one is nobody's no")
         }
     }
 

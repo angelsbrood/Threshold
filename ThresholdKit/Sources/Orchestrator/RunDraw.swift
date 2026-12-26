@@ -46,6 +46,8 @@ struct RunDraw {
     var asksAbout: [SiteChoices.Told]?
     /// Under `ask-alone`, what the draw picked for the errand, none of which the brief's writer gets; nil without it.
     var atHome: [HomeNotes.Note]?
+    /// Whether the question passed its time with no answer and the run went on (`no-early-stop`): nobody's there to ask.
+    var unanswered = false
 
     /// Why the draw failed its checks before the room. It names a kind, never a text.
     struct Breach: Error, Equatable, CustomStringConvertible {
@@ -56,9 +58,10 @@ struct RunDraw {
     /// Draws on `context` for `ask`. Throws what stops the run before the room: the drawer's
     /// error, the person's cancel, an answer the question didn't offer, a breach, or a profile
     /// the authorizer refuses. With `contradictions`, entries that disagree about the time of
-    /// day are asked about too, on any site.
+    /// day are asked about too, on any site. With `goesOn`, a question nobody answers in its time is answered by
+    /// nothing: what's marked ask-first stays, and the run goes on.
     static func run(_ context: RunContext, ask: String, layer: LocalLayer?, source: any ContextSource, authorizer: any Authorizer,
-                    register: Register = .general, today: Date = Date(), contradictions: Bool = false, choices: [SiteChoice]? = nil, askAlone: Bool = false) async throws -> RunDraw {
+                    register: Register = .general, today: Date = Date(), contradictions: Bool = false, choices: [SiteChoice]? = nil, askAlone: Bool = false, goesOn: Bool = false) async throws -> RunDraw {
         let compartment = context.compartment
         let started = ContinuousClock.now
         let before = layer?.wire?.records.count ?? 0
@@ -76,13 +79,20 @@ struct RunDraw {
         let took = started.duration(to: .now)
         let requests = (layer?.wire?.records.dropFirst(before) ?? []).map { LocalBoundary.Request(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) }
         let asked = draw.question
-        var answering: Duration?
+        var answering: Duration?, unanswered = false
         if !asked.isEmpty {
             let waited = ContinuousClock.now
-            let answer = try await source.ask(asked)
-            guard asked.admits(answer) else { throw ContextError.answerOutOfRange }
-            draw = draw.applying(answer)
-            answering = waited.duration(to: .now)
+            do {
+                let answer = try await source.ask(asked)
+                guard asked.admits(answer) else { throw ContextError.answerOutOfRange }
+                draw = draw.applying(answer)
+                answering = waited.duration(to: .now)
+            } catch ContextError.expired where goesOn {
+                // Nobody said yes, so nothing ask-first goes and no side of a contradiction is kept; nobody said no either.
+                draw = draw.applying(DrawAnswer())
+                draw.answered = false
+                unanswered = true
+            }
         }
         if let reason = draw.breach(compartment, notes: draw.notes(compartment)) { throw Breach(reason: reason) }
         // From here on, what the draw picked stays at home: no writer's notes are made of it.
@@ -97,7 +107,7 @@ struct RunDraw {
         try authorizer.choose(whose)
         await source.show(draw.line(compartment))
         return RunDraw(context: context, draw: draw, drawer: layer?.drawer.name, took: took, answering: answering, endedAt: Date(), notes: notes,
-                       names: draw.screen(ask: ask, compartment: compartment), requests: requests, asked: asked, told: told, asksAbout: asksAbout, atHome: atHome)
+                       names: draw.screen(ask: ask, compartment: compartment), requests: requests, asked: asked, told: told, asksAbout: asksAbout, atHome: atHome, unanswered: unanswered)
     }
 
     /// The success comparison's whole-context arm: nothing drawn by a model, the release naming
@@ -165,7 +175,7 @@ struct RunDraw {
                 let kept = group.filter { draw.destination($0) == .brief }.count
                 parts.append("which of \(group.count) entries that disagree about the time of day to keep (\(kept == 0 ? "none" : "one") kept)")
             }
-            run.note("     asked the person: \(parts.joined(separator: "; ")), answered in \(answering?.brief ?? "-")")
+            run.note("     asked the person: \(parts.joined(separator: "; "))" + (unanswered ? ", and no answer came in time, so none of them went and the run goes on" : ", answered in \(answering?.brief ?? "-")"))
         }
         if draw.followedTheAsk { run.note("     the ask disagreed with a note, and the ask was followed: the card says so") }
         if let atHome { run.note("     under `ask-alone`, \(atHome.count) the draw picked for the errand stay\(atHome.count == 1 ? "s" : "") at home, for Threshold's own use") }

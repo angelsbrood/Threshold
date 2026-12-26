@@ -124,13 +124,14 @@ struct FootprintTests {
                 "a reply's time is a status fact, to the whole second")
         footprint.stop = Footprint.Stop(label: "Maximum bid", relation: .atMost)
         footprint.unconfirmed = "Day"
+        footprint.shown = ["£52 a year"]
         footprint.lacking = [.tel, .postalCode]
         footprint.reached = .beforeTheLastStep
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let json = String(decoding: try encoder.encode(footprint), as: UTF8.self)
         #expect(json.contains(#""status":[{"label":"Bid number","origin":"site","reference":"QA-88213"},{"label":"Status","option":"Leading","origin":"site"},{"label":"Replied","origin":"site","time":{"at":"2027-01-15T08:01:00Z","zone":"UTC"}}]"#))
-        #expect(json.contains(#""stop":{"label":"Maximum bid","relation":"atMost"}"#) && json.contains(#""unconfirmed":"Day""#) && json.contains(#""reached":"before-the-last-step""#) && json.contains(#""lacking":["tel","postal-code"]"#) && !json.contains(#""replied""#))
+        #expect(json.contains(#""stop":{"label":"Maximum bid","relation":"atMost"}"#) && json.contains(#""unconfirmed":"Day""#) && json.contains(#""shown":["£52 a year"]"#) && json.contains(#""reached":"before-the-last-step""#) && json.contains(#""lacking":["tel","postal-code"]"#) && !json.contains(#""replied""#))
         let card = Self.card(footprint)
         #expect(try JSONDecoder().decode(LinkWire.Card.self, from: try Self.body(card)) == card)
         footprint.replied = nil
@@ -139,9 +140,10 @@ struct FootprintTests {
         footprint.stop = nil
         footprint.unconfirmed = nil
         footprint.lacking = nil
+        footprint.shown = nil
         footprint.reached = nil
         let plain = String(decoding: try encoder.encode(footprint), as: UTF8.self)
-        #expect(!plain.contains("status") && !plain.contains("stop") && !plain.contains("unconfirmed") && !plain.contains("lacking") && !plain.contains("reached"), "written only when there are some")
+        #expect(!plain.contains("status") && !plain.contains("stop") && !plain.contains("unconfirmed") && !plain.contains("shown") && !plain.contains("lacking") && !plain.contains("reached"), "written only when there are some")
         // How far it got, in a word this build doesn't know (a newer Mac's), is left out, and the card stays.
         var newer = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(Self.footprint())) as? [String: Any])
         newer["reached"] = "some-step"
@@ -151,6 +153,9 @@ struct FootprintTests {
         kept["replied"] = Date(timeIntervalSince1970: 1_800_000_060).timeIntervalSinceReferenceDate
         let read = try JSONDecoder().decode(Footprint.self, from: JSONSerialization.data(withJSONObject: kept))
         #expect(read.replied == Date(timeIntervalSince1970: 1_800_000_060) && read.status?.count == 1)
+        // A site's words are never more than a card can hold, however many a run found.
+        footprint.shown = Array(repeating: String(repeating: "a", count: 900), count: 20)
+        #expect(footprint.shown?.count == Footprint.mostShown && footprint.shown?.allSatisfy { $0.count == Footprint.shownLimit } == true)
     }
 
     @Test("A sign-in's release is told by its fields, whatever its commitment (milestone 9, A1)")

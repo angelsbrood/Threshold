@@ -107,12 +107,23 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// agent sees as an outline (`LocalLayer.forSite`), only with `facts`, and never where the brief is by code,
     /// which says nothing of a note's anyway. Outside `chosen`.
     case askAlone = "ask-alone"
+    /// Milestone 9's (lever 7; the planner, 2026-12-24): on a site that commits, the provider's task line is the
+    /// ask itself, word for word, when nothing in it says anything of anyone (`FactNeeds.ownWords`). Only with `facts`.
+    /// The requests there were stay as they are. Off until the person has said yes to what it makes of invariant 1.
+    case ownWords = "own-words"
+    /// Milestone 9's (the sieve; the planner, 2026-12-25): an ask `own-words` holds goes with what tells of someone left
+    /// out, when the judge lets what's left go by the same line (`OwnWords`). Only with `own-words`. Off as it is.
+    case ownCut = "own-cut"
+    /// Milestone 9's (no stop before the first step; the planner, 2026-12-25 and 26): an ask that hangs on something the site can
+    /// show starts, told by the sieve (`own-words`), and goes on at the last page only by the page's reader (`understand`).
+    /// Only with both. And a question before the start that nobody answers in its time leaves its choice open. Off as it is.
+    case noEarlyStop = "no-early-stop"
 
     /// The fixes that change only the run's check of a brief.
     public static let checks: Set<BriefFix> = [.leftOutForms, .conditionForms]
 
     /// The fixes that act on the brief from facts and after it.
-    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .questionBeside, .askAlone]
+    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .questionBeside, .askAlone, .ownWords, .ownCut, .noEarlyStop]
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown && !Self.afterFacts.contains(self) && !Self.checks.contains(self) }

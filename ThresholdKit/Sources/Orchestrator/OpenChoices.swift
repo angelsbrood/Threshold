@@ -55,16 +55,18 @@ public struct OpenChoice: Sendable, Equatable {
 
     /// Asks each of `open` in turn, before the run starts anything. Each answer by its choice; a
     /// choice the phone can't show, or whose every row its tripwires stopped, has none and stays
-    /// open. Nil when the person stopped, put it off past its time or said not now: the run stops.
+    /// open. Nil when the person stopped, put it off past its time or said not now: the run stops. With `goesOn`
+    /// (`no-early-stop`), a question nobody answered in its time ends only the asking: what was answered stands.
     /// A new domain needs no code here: the questions and answers are the site's record's.
     @MainActor
-    public static func ask(_ open: [OpenChoice], chooser: any Chooser, task: String, spec: KitSpec) async throws -> [Answer]? {
+    public static func ask(_ open: [OpenChoice], chooser: any Chooser, task: String, spec: KitSpec, goesOn: Bool = false) async throws -> [Answer]? {
         var answers: [Answer] = []
         for choice in open {
             guard let rows = choice.rows(host: spec.host) else { continue }
             let marks = choice.marks.filter { rows.indices.contains($0.option) }.map { LinkWire.ChoiceAsk.NoteMark(option: rows[$0.option].id, note: $0.entry) }
             let pick = try await chooser.choose(rows, task: task, question: choice.label, marks: Array(marks.prefix(LinkWire.ChoiceAsk.mostMarks)))
             guard let pick else {
+                if goesOn, chooser.expired { return answers }
                 guard chooser.dropped >= rows.count else { return nil }
                 continue
             }

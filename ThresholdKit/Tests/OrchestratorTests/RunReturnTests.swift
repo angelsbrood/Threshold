@@ -216,7 +216,7 @@ struct RunReturnTests {
     /// A run at the garage whose agent comes to the first service's page, asked for `ask`'s, with `no` ruled
     /// out or `also` wanted; `set` is what its last page's form already has.
     static func run(asked words: String, no: String? = nil, also: String? = nil, putsRight: Bool = true, confirms: Bool? = nil, disobeys: Bool = false, set: [KitSet] = [],
-                    presses: [String]? = nil, lost: Set<String> = [], reader: PageReadingRunTests.Reader? = nil, byMeaning: Bool = false, holds: Bool = false) async throws -> Went {
+                    presses: [String]? = nil, lost: Set<String> = [], reader: PageReadingRunTests.Reader? = nil, byMeaning: Bool = false, holds: Bool = false, with: @MainActor (inout Orchestrator.Options) -> Void = { _ in }) async throws -> Went {
         var file = try RunOfferedTests.clinic("brightwell-garage"), rooms: FakeRooms?
         // One that presses first is on a site that asks for no details: a press is all its last page needs.
         if presses != nil { file.site.fields = [] }
@@ -252,6 +252,7 @@ struct RunReturnTests {
                 if let presses { return Again(first, moves: presses.map { .key($0) } + [.click("confirm", on: "/time/", prefix: true)]) }
                 return disobeys ? Again(first, moves: KitMoves.moves(try KitWalk.steps(site.site, target: was, on: site.calendar), host: site.site.host)) : told
             }
+            with(&options)
         }
         return Went(record: record, report: report, out: out, second: second, read: read, browser: rooms?.opened.last?.browser)
     }
@@ -288,6 +289,23 @@ struct RunReturnTests {
         #expect(DoesWhatItsTold.quoted(told) == ["Service", words[1]] && told.contains(RunReturn.said(.option(label: "Service", words: words[1]))))
         let checks = try JSONLines<RunJudgment.Line>.read(went.out.appending(path: "judgment.jsonl")).compactMap(\.rule)
         #expect(checks.map(\.holds) == [false, true], "each last page is held to the rule from the start")
+    }
+
+    @Test("Orchestrator: under the sieve nobody is sent back over what wasn't told: the sentence would name it. Where the ask goes in the person's own words, it's put right as before")
+    func orchestratorNamesNothingHeld() async throws {
+        let words = try Self.services()
+        for lets in [0.0, 1] {
+            let judge = AskAloneTests.Judging()
+            judge.lets = lets
+            let went = try await Self.run(asked: words[1], confirms: true, with: { options in
+                guard let its = options.facts else { return }
+                options.facts = FactsLayer(decided: its.decided, needs: judge, pairer: its.pairer)
+                options.factsFixes = [.ownWords]
+            })
+            defer { try? FileManager.default.removeItem(at: went.out) }
+            #expect(went.record.wentBack == (lets == 0 ? .refused(RunReturn.Refusal.notInBrief.rawValue) : .confirmed) && (went.second == nil) == (lets == 0), "\(lets)\n\(went.report)")
+            #expect((went.record.brief?.contains(words[1]) == true) == (lets == 1))
+        }
     }
 
     @Test("Orchestrator: the way back holds its forms by a hold of its own, which lets its page go in its turn, and each hold is reported once")

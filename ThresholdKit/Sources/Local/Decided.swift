@@ -73,6 +73,9 @@ public protocol DecidedWriter: Sendable {
     /// One more try at a question code didn't keep, told why: one request, or nil from a writer
     /// that makes none. Code checks what comes back as it did the first.
     func question(ask: String, site: String?, refused: String, fault: Grounding.QuestionFault) async throws -> String?
+    /// The ask with what tells of someone left out, for the brief's first line (milestone 9, the sieve): one request, or
+    /// nil from a writer that makes none.
+    func leavingOut(_ ask: String, site: String?) async throws -> String?
 }
 
 extension DecidedWriter {
@@ -103,10 +106,10 @@ public struct ScriptedDecidedWriter: DecidedWriter {
 /// Inkling writes the decided facts, reasoning before its guided answer, at `effort`.
 public struct OMLXDecidedWriter: DecidedWriter {
     public let name: String
-    private let model: OMLXLanguageModel
+    let model: OMLXLanguageModel
     /// Held for as long as the writer is, as the brief writer holds its own.
     private let wire: LocalWire
-    private let effort: ContextOptions.ReasoningLevel?
+    let effort: ContextOptions.ReasoningLevel?
     private let options: GenerationOptions
 
     public init(models: OMLXModels, key: String, wire: LocalWire, effort: ContextOptions.ReasoningLevel? = .moderate) {

@@ -411,6 +411,18 @@ private struct Footprints: View {
                 Label { Text("Kept apart", comment: "The card's block for what no single party learned.") } icon: { Image(systemName: "square.split.2x1") }
             }
         }
+        // The ask left nothing to do by what the site showed (milestone 9): the site's own words for it.
+        if let shown = footprint.shown, !shown.isEmpty {
+            Section {
+                ForEach(Array(shown.enumerated()), id: \.offset) { _, line in
+                    Text(verbatim: line)
+                        .accessibilityIdentifier("detail.shown")
+                }
+                Text("Read off the site's own pages, not written by a model.", comment: "Under the site's words that say there was nothing to do: where they came from.")
+            } header: {
+                Label { Text("What the site showed", comment: "The card's block for the site's own words that say there was nothing to do.") } icon: { Image(systemName: "text.quote") }
+            }
+        }
         // What the task found out (milestone 7, B4): the site's own rows, as its records hold
         // them, and nothing of a model's.
         if let answer = footprint.answer {

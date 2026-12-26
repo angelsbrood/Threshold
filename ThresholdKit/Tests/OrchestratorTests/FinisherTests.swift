@@ -91,7 +91,7 @@ struct FinisherTests {
         var own = try options()
         own.outline = nil
         #expect(throws: Refusal.self) { try own.check() }
-        own.ownPagesTellNothing = true
+        own.factsFixes.insert(.ownWords)
         try own.check()
         var heard = try options()
         heard.hearsAgent = true
@@ -108,7 +108,7 @@ struct FinisherTests {
     static func deciders(_ entries: [Compartment.Entry] = [], ask: String = "Book me on the ridge walk", asks: [WrittenFact]? = nil, says: [String: WrittenFact] = MaskedRunTests.says, picks: Bool = true) async throws
         -> (its: OutlineHandlers.Deciders, only: BriefOnly, check: OfferedCheck, boxes: PageFacts, brief: RunBrief) {
         let made = try Asked.made(entries, says: says, alone: true, ask: ask, asks: asks), brief = try await made.brief(alone: true), chooser = RunChooser((ScriptedOptionChooser(), nil))
-        let check = OfferedCheck(decided: brief.decidedForPages, pairer: ScriptedPairer(), spec: Asked.site, calendar: KitCalendar(today: RunHomeNotesTests.today, timeZone: .current)), boxes = PageFacts(brief, ask: ask, chooser: chooser), only = BriefOnly()
+        let check = OfferedCheck(decided: brief.decidedForPages, pairer: ScriptedPairer(), spec: Asked.site, calendar: KitCalendar(today: RunHomeNotesTests.today, timeZone: .current)), boxes = PageFacts(brief, chooser: chooser), only = BriefOnly()
         var full = OutlineHandlers.Deciders(pick: { _ in OutlineHandlers.Pick(index: 1, by: .person) })
         full.offered = { try await check.check($0) }
         return (only.deciders(before: full, brief: brief, check: check, boxes: boxes, chooser: chooser, picks: picks, asksFree: false), only, check, boxes, brief)
@@ -191,7 +191,7 @@ struct FinisherTests {
         let places = [try #require(boxes.decided.firstIndex { $0.label == "Party" })]
         #expect(try await boxes.taken(by: "How many lunches", field: .number, among: places) == nil)
         // The control: with nothing carried over, the same fact goes in the second box too.
-        let fresh = PageFacts(brief, ask: ask, chooser: RunChooser((ScriptedOptionChooser(), nil)))
+        let fresh = PageFacts(brief, chooser: RunChooser((ScriptedOptionChooser(), nil)))
         fresh.read(page)
         #expect(try await fresh.taken(by: "How many lunches", field: .number, among: places)?.label == "Party")
         // A number a note says is home's to fill in: it settles nothing on the outside agent's pages.
@@ -241,6 +241,16 @@ struct FinisherTests {
         }
     }
 
+    /// Goes on by an outline's pictures, and keeps what it's told.
+    final class Hearing: StepProvider {
+        let name = "going", going = MaskedRunTests.Going()
+        var told: [String] = []
+        func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+            told.append(request.brief)
+            return try await going.step(request, log: log)
+        }
+    }
+
     /// Goes on by an outline's pictures, and ends its turn after `steps`.
     final class Stopping: StepProvider {
         let name = "going", going = MaskedRunTests.Going(), steps: Int
@@ -267,36 +277,42 @@ struct FinisherTests {
         return KitMoves.moves(try KitWalk.steps(Asked.site, target: target, on: KitCalendar(today: RunHomeNotesTests.today, timeZone: .current)), host: Asked.site.host)
     }
 
-    static func run(_ entries: [Compartment.Entry] = [], outlined: Bool = false, taps: [String: String] = [:], site: KitSpec = Asked.site, ask: String = "Book me on the ridge walk", asks: [WrittenFact]? = nil, picks: [String: BoxPick] = [:], finishes: Bool = true, ended: Standing = .askingForMore, first: @escaping @MainActor (any StepProvider) throws -> any StepProvider,
+    /// `lets`: with the sieve, how sure its judge is that a line may go; nil without it.
+    /// `with` has the last word on the options.
+    static func run(_ entries: [Compartment.Entry] = [], outlined: Bool = false, lets: Double? = nil, taps: [String: String] = [:], site: KitSpec = Asked.site, ask: String = "Book me on the ridge walk", asks: [WrittenFact]? = nil, picks: [String: BoxPick] = [:], finishes: Bool = true, ended: Standing = .askingForMore, with: @MainActor (inout Orchestrator.Options) throws -> Void = { _ in }, first: @escaping @MainActor (any StepProvider) throws -> any StepProvider,
                     then: @escaping @MainActor (any StepProvider) throws -> any StepProvider = { Walking($0, []) }) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-finished-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: out) }
         let phone = RunHomeNotesTests.Phone(["Start from": "Keswick", "Group": "Slow"].merging(taps) { $1 }), made = try Asked.made(entries, says: Self.says, alone: outlined, outlined: outlined, phone: outlined ? phone : nil, ask: ask, asks: asks, site: site)
-        var options = made.options, inside: Walking?
+        var options = made.options, inside: (any StepProvider)?
         options.out = out
         options.execution = .claude
         options.local = .scripted
         options.room = RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere"))
         options.facts = Self.reads(picks, by: made.layer.facts!)
-        options.factsFixes = [.homeNotes, .askAlone]
+        options.factsFixes = lets == nil ? [.homeNotes, .askAlone] : [.homeNotes, .askAlone, .ownWords]
+        made.judge.lets = lets ?? 0
+        // A ledger, as every run with Claude has: with none, nothing says that it was never asked.
+        if lets != nil { options.claudeBudget = try ClaudeBudget(ledger: ClaudeLedger(url: out.appending(path: "use.jsonl")), pass: "p", cap: 60, milestoneCap: 100) }
         options.draw = .everything
         options.maxSteps = 60
         options.judgedEnded = ended
         if finishes { options.finisher = .scripted }
-        // Nothing here sieves a brief: on a site's own pages these runs show the change alone.
-        (options.holdsForms, options.ownPagesTellNothing) = (true, !outlined)
+        // With no sieve, on a site's own pages, these runs show the change alone.
+        (options.holdsForms, options.ownPagesTellNothing) = (true, !outlined && lets == nil)
         options.executors = { request in
             guard request.engine == .scripted else { return try first(request.standIn) }
             let made = try then(request.standIn)
-            inside = made as? Walking
+            inside = made
             return made
         }
         options.rooms = { FakeRooms(settings: $0) }
+        try with(&options)
         let record = try await Orchestrator.run(options, authorizer: StubAuthorizer())
         func log(_ role: RunAgent.Role) -> [RequestLog.Record] { (try? RequestLog.read(out.appending(path: RunAgent.requestLogName(role)))) ?? [] }
         let committed = try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil).filter { $0.pathExtension == "jsonl" }.compactMap { try? JSONLines<KitRecord>.read($0) }.joined().compactMap(\.confirmation).count
-        return Ran(record: record, sent: log(.executor).map(\.sha256), finishers: log(.finisher), committed: committed, told: inside?.told ?? [])
+        return Ran(record: record, sent: log(.executor).map(\.sha256), finishers: log(.finisher), committed: committed, told: (inside as? Walking)?.told ?? (inside as? Hearing)?.told ?? [])
     }
 
     /// `layer`, whose reader of a held form's boxes gives `picks`.
@@ -358,6 +374,34 @@ struct FinisherTests {
             let without = try await Self.run(arms[0].0, outlined: true, site: site, finishes: false, first: { _ in MaskedRunTests.Going() })
             #expect(without.record.finished == nil && without.sent.count > sent[0].count)
         }
+    }
+
+    @Test("Orchestrator: under the sieve the outside agent hears less and shuts at the first page that lacks it, the same to the byte whatever is at home; the agent inside has the brief as it is at home, and gets to the last page")
+    func orchestratorFinishesUnderTheSieve() async throws {
+        // The site alone, which leaves even the walk to home, so the outside agent is never asked; then the person's own words and the
+        // ask's own detail, which name it. Each form is held, so the one inside goes on after the one that takes the walk.
+        var site = Self.oneForm
+        site.pages[0] = .listing(KitListing(style: .rows))
+        var steps: [Int] = []
+        for (lets, first) in [(0.0, "Task: \(Spec.Told.siteAlone)"), (1, "Task: Book me on the ridge walk.")] {
+            var sent: [[String]] = []
+            for (entries, taps) in Self.arms("Start from", ("Keswick", Self.keswick), ("Grange", Self.grange)) {
+                let ran = try await Self.run(entries, outlined: true, lets: lets, taps: taps, site: site, first: { _ in MaskedRunTests.Going() }, then: { _ in Hearing() }), brief = try #require(ran.record.brief)
+                #expect(brief.hasPrefix(first + "\nThe site: ") && brief.contains(FactBrief.askWhich.line) && brief.contains("Walk: ridge walk") == (lets == 1) && !brief.contains("Start from"), "\(brief)")
+                #expect(ran.record.finished?.cause == .question && ran.record.finished?.end == .lastPage && ran.has("PASS the loop reached"), "\(ran.report)")
+                #expect(!ran.told.isEmpty && ran.told.allSatisfy { $0.contains("Walk: ridge walk") && !$0.contains(FactBrief.askWhich.line) }, "\(ran.told.first ?? "nothing")")
+                #expect(ran.has("PASS the run was finished at home") && ran.has("PASS the change's control") && AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
+                sent.append(ran.sent)
+            }
+            #expect(Set(sent).count == 1)
+            steps.append(sent[0].count)
+        }
+        #expect(steps[0] == 0 && steps[1] > 0, "\(steps)")
+        // A list laid out as cards is no question to Threshold: with the site alone the agent presses whatever it likes there, and the
+        // last page is held to what's decided at home. With no walk of the person's on it, nothing is approved.
+        let cards = try await Self.run([Self.keswick], outlined: true, lets: 0, site: Self.oneForm, first: { _ in MaskedRunTests.Going() }, then: { _ in Hearing() })
+        guard case .judged(let judged)? = cards.record.endState else { Issue.record("\(cards.report)"); return }
+        #expect(judged.point == .checkoutSignal && cards.committed == 0, "\(judged)")
     }
 
     @Test("Orchestrator: what the brief does answer is decided on the way, and the outside agent goes on past it")

@@ -70,16 +70,18 @@ final class Finisher {
         if case .stop(let judged) = decision { judged } else { Judged(point: .modelEnded, verdict: .notYet, reason: .notFinished) }
     }
 
-    /// What the agent inside is told: the ask as the person wrote it, the layer's own brief, whatever the outside agent was given
-    /// of it, what was left out of it that this one may enter where a site asks for it (`RunBrief.placesInside`), and that the
-    /// first part is done. What was kept back on purpose isn't said here either: it needs the person's own tap. An ask that says some
-    /// of it, in whatever form, stays out, found as row 18 finds a detail (`SentText`).
+    /// What the agent inside is told: the ask as the person wrote it, the layer's own brief as it is at home, whatever the outside
+    /// agent was given of it, what was left out of it that this one may enter where a site asks for it (`RunBrief.placesInside`), and that
+    /// the first part is done. What was kept back on purpose isn't said here either: it needs the person's own tap. An ask that says some
+    /// of it, in whatever form, stays out, found as row 18 finds a detail (`SentText`), and where what to do hangs on something, which is
+    /// said in the ask's own words, what the outside agent was told stands in its place.
     /// `names`: the draw's.
     static func told(_ brief: RunBrief, names: [String] = []) -> String {
-        let lines = brief.placesInside.map { "- " + FactLines.line(brief.decided[$0]) }
-        let known = lines.isEmpty ? [] : ["", alsoKnown] + lines
         let isWhole = !brief.keptBack.contains { brief.decided[$0].source == .ask } && !brief.barred(names: names).contains(where: SentText(brief.task).says)
-        return ((isWhole ? [inTheirWords, brief.task, ""] : []) + [brief.brief.text] + known + ["", goingOn]).joined(separator: "\n")
+        let isAsOutside = brief.hangs && !isWhole
+        let lines = brief.placesInside.filter { isAsOutside || brief.besideHomeText.contains($0) }.map { "- " + FactLines.line(brief.decided[$0]) }
+        let known = lines.isEmpty ? [] : ["", alsoKnown] + lines
+        return ((isWhole && !brief.hangs ? [inTheirWords, brief.task, ""] : []) + [isAsOutside ? brief.providerText : brief.homeText] + known + ["", goingOn]).joined(separator: "\n")
     }
     static let inTheirWords = "What the person asked for, in their own words:"
     static let alsoKnown = "Also known for this task. Use one only where a page asks for it:"
@@ -154,14 +156,18 @@ final class BriefOnly {
     /// The deciders for the outside agent's pages. `full`: the run's own, which take over at that question, and `check` and `boxes` theirs.
     /// `picks`: whether the local layer may pick what `brief` answers, which it may not where the pick is the person's.
     func deciders(before full: OutlineHandlers.Deciders, brief: RunBrief, check: OfferedCheck?, boxes: PageFacts?, chooser: RunChooser?, picks: Bool, asksFree: Bool) -> OutlineHandlers.Deciders {
+        // Under the sieve, what it was told is made from a brief of its own, and so is what it's shown.
+        let brief = brief.outside ?? brief
         var its = full
         (its.pick, its.value, its.offered) = (nil, nil, { _ in .unchecked })
         if let check {
-            let all = brief.saidPlaces.sorted().map { brief.decided[$0] }, said = asksFree ? RunFreeTime.forPages(all, quiet: [], told: []).decided : all, text = brief.providerText
+            let all = brief.saidPlaces.sorted().map { brief.decided[$0] }, said = asksFree ? RunFreeTime.forPages(all, quiet: [], told: []).decided : all
+            // Under the sieve, what it was told of the task, and with the site alone nothing: then no option and no box is settled for it.
+            let text = brief.told == nil ? brief.providerText : brief.forPicks()
             // Its requests are counted with the run's own check's.
             let own = OfferedCheck(decided: said, pairer: check.pairer, spec: check.spec, calendar: check.calendar, lost: brief.lostOfTheAsk, namesApart: check.namesApart)
             its.offered = { try await own.check($0) }
-            if let chooser {
+            if let chooser, let text {
                 let facts = PageFacts(decided: said, ask: text, chooser: chooser)
                 (self.facts, reads) = (facts, OfferedCheck.onRead(facts, own))
                 let value = FreeFields.decider(facts, zone: check.calendar.timeZone) { [spec = check.spec] in FreeFields.measure($0, spec: spec) }

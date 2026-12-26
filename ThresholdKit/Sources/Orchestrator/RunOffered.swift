@@ -26,6 +26,9 @@ final class OfferedCheck {
     /// a page's times may still be read against, as its brief line says it. Both still rule every option out.
     let quiet: Set<Int>
     let told: Set<Int>
+    /// Under the sieve, whether what stays `quiet` is read apart: a mark comes from what the provider is told, and nothing
+    /// held stands in the request it's made with (the planner, 2026-12-26).
+    let apart: Bool
     /// The groups one of those was about, each by its question and options.
     private var quieted: [(heading: String, options: Set<String>)] = []
     /// The local layer's pairing, counted: row 14 reads the requests it made from here.
@@ -86,8 +89,9 @@ final class OfferedCheck {
     /// The questions one of whose answers was left unmarked for naming the item open.
     private var leftApart: Set<String> = []
 
-    init(decided: [DecidedFact], quiet: Set<Int> = [], told: Set<Int> = [], pairer: any Pairer, spec: KitSpec, calendar: KitCalendar, lost: Bool = false, namesApart: Bool = false) {
+    init(decided: [DecidedFact], quiet: Set<Int> = [], told: Set<Int> = [], apart: Bool = false, pairer: any Pairer, spec: KitSpec, calendar: KitCalendar, lost: Bool = false, namesApart: Bool = false) {
         self.decided = decided
+        self.apart = apart
         self.lost = lost
         self.namesApart = namesApart
         self.quiet = quiet
@@ -108,7 +112,7 @@ final class OfferedCheck {
         let items = basketItems(choice)
         let others = choice.beside.compactMap { Self.typed($0, spec: spec, calendar: calendar) }.map(Self.labels)
         let whole = Self.labels([held] + (items ?? []).map { spec.beside($0, calendar: calendar) } + others)
-        let scores = try await pairer.pair(decided, held: whole)
+        let scores = try await scores(whole)
         let pairs = Self.pairs(decided, held: whole, scores: scores).filter { pair in
             held.contains { $0.label == pair.label } && !answersAnother(decided[pair.decided], than: choice, held: held)
         }
@@ -125,10 +129,12 @@ final class OfferedCheck {
         if !differing.isEmpty {
             // An exclusion is asked whether the offered value is one of the excluded, and holds only
             // below the line, as the rule reads it at the signal (milestone 9, `RuleCheck.judgedAs`).
-            let same = try await pairer.same(differing.map { at in
-                (decided: RuleCheck.judgedAs(decided[pairs[at.pair].decided]), held: facts[at.option].first { $0.label == pairs[at.pair].label }!)
-            })
-            for ((option, pair), score) in zip(differing, same) {
+            let same = try await asked(differing, of: { pairs[$0.pair].decided }) { at in
+                try await pairer.same(at.map { at in
+                    (decided: RuleCheck.judgedAs(decided[pairs[at.pair].decided]), held: facts[at.option].first { $0.label == pairs[at.pair].label }!)
+                })
+            }
+            for ((option, pair), score) in same {
                 let excludes = decided[pairs[pair].decided].relation == .noneOf
                 outcomes[option][pair] = RuleCheck.standsByMeaning(excludes: excludes, same: score) ? .holds : .fails
                 byMeaning[option][pair] = true
@@ -166,6 +172,20 @@ final class OfferedCheck {
         if spoken.count < pairs.count, case .several(let open) = verdict { verdict = .narrowed(open) }
         if case .narrowed(let open, _) = verdict { narrowed.append((open.count, facts.count)) }
         return verdict
+    }
+
+    /// What `ask` says of each of `all`, one request for them all; `apart`, one for what the provider is told and one for what it isn't, by
+    /// each one's decided fact.
+    private func asked<Item, Answer>(_ all: [Item], of fact: (Item) -> Int, _ ask: ([Item]) async throws -> [Answer]) async throws -> [(Item, Answer)] {
+        let parts = apart ? [all.filter { !quiet.contains(fact($0)) }, all.filter { quiet.contains(fact($0)) }] : [all]
+        var answers: [(Item, Answer)] = []
+        for part in parts where !part.isEmpty { answers += zip(part, try await ask(part)) }
+        return answers
+    }
+
+    /// Each decided fact's scores against `held`, by its place.
+    private func scores(_ held: [Fact]) async throws -> [[Double]] {
+        try await asked(Array(decided.indices), of: { $0 }) { try await pairer.pair($0.map { decided[$0] }, held: held) }.sorted { $0.0 < $1.0 }.map(\.1)
     }
 
     /// Whether something that stays quiet is about `choice`, or the group it's part of.
@@ -252,7 +272,7 @@ final class OfferedCheck {
         if lost { return .more }
         if let open { return open }
         let whole = Self.labels([spec.whole(calendar)])
-        let scores = whole.isEmpty ? [] : try await pairer.pair(decided, held: whole)
+        let scores = whole.isEmpty ? [] : try await scores(whole)
         let pairs = Self.pairs(decided, held: whole, scores: scores)
         let boxed = pairs.filter { pair in whole.first { $0.label == pair.label }?.value.words?.hasWords == false }
         let message = Set(spec.commitment.filter { $0.sources == ["text"] }.compactMap(\.label))
@@ -312,7 +332,7 @@ final class OfferedCheck {
     private var named: Set<String> {
         let answers = namesApart ? Set(spec.questions.filter { $0.style == .choice }.flatMap { $0.choices ?? [] }.map(Rule.folded)) : []
         return Set(spec.items.filter { item in
-            !answers.contains(Rule.folded(item.name)) && decided.contains { ($0.relation == .equal || $0.relation == .oneOf) && Rule.check($0, against: .text(item.name)) == .holds }
+            !answers.contains(Rule.folded(item.name)) && decided.indices.filter { !apart || !quiet.contains($0) }.map { decided[$0] }.contains { ($0.relation == .equal || $0.relation == .oneOf) && Rule.check($0, against: .text(item.name)) == .holds }
         }.map(\.id))
     }
 
@@ -447,7 +467,8 @@ final class PageFacts {
     /// Without the act (`RunBrief.decidedForPages`), and with those the brief left out, so a box about
     /// one of them is known to be, and never handed what remains.
     let decided: [DecidedFact]
-    /// The places in `decided` of those the brief left out.
+    /// The places in `decided` of those the brief left out; under the sieve, of those the provider isn't told, which a box filled by
+    /// code would show it.
     let leftOut: Set<Int>
     private let ask: String
     private let chooser: RunChooser
@@ -466,11 +487,13 @@ final class PageFacts {
         self.chooser = chooser
     }
 
-    convenience init(_ brief: RunBrief, ask: String, chooser: RunChooser) {
+    /// `atHome`: whether what fills these boxes is home's alone to see (`RunBrief.forPicks`).
+    convenience init(_ brief: RunBrief, chooser: RunChooser, atHome: Bool = false) {
         // Under `ask-alone` a box is an option's equal (the planner, 2026-12-25): what the brief left out goes in one
-        // where the site asks for it, but not what was kept back on purpose.
-        let places = brief.decided.indices.filter { brief.decided[$0].source != .act }, leftOut = brief.checks.contains(.askAlone) ? brief.keptBack : brief.leftOut
-        self.init(decided: places.map { brief.decided[$0] }, leftOut: Set(places.indices.filter { leftOut.contains(places[$0]) }), ask: ask, chooser: chooser)
+        // where the site asks for it, but not what was kept back on purpose. Under the sieve only what the provider is told, where it sees the box.
+        let places = brief.pagePlaces
+        let leftOut = (atHome ? nil : brief.untold) ?? (brief.checks.contains(.askAlone) ? brief.keptBack : brief.leftOut)
+        self.init(decided: places.map { brief.decided[$0] }, leftOut: Set(places.indices.filter { leftOut.contains(places[$0]) }), ask: brief.forPicks(atHome: atHome) ?? "", chooser: chooser)
     }
 
     func read(_ page: PageRead) { self.page = page }

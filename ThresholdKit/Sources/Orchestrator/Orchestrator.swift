@@ -189,8 +189,8 @@ public enum Orchestrator {
         /// any other, and what home's reader of its boxes didn't give a box comes out of it (the planner, 2026-12-26). And on a site's own
         /// pages only where the outside agent's brief says nothing from home.
         public var finisher: Engine?
-        /// Whether an outside agent's brief says nothing from home on a site's own pages either, where `ask-alone` doesn't hold. Nothing
-        /// here sees to that yet: it's where the sieve joins the finisher, and only a test sets it.
+        /// Whether a run on a site's own pages may be finished at home with no sieve, where `ask-alone` doesn't hold and the outside
+        /// agent's brief says what's at home: only a test of the change itself sets it.
         var ownPagesTellNothing = false
         /// Whether a reader of the ask itself, apart from the decided facts the rule holds the page to,
         /// says the page a run went back for is what was asked. With none, such a run stops there. Not asked
@@ -435,7 +435,7 @@ public enum Orchestrator {
                     throw Refusal(description: "a run is finished at home where one agent outside does the whole task alone: \(arrangement) isn't that")
                 }
                 if !briefFixes.contains(.askAlone) { throw Refusal(description: "a run is finished at home only under ask-alone: without it the outside agent's brief says what's kept there, so ending its part keeps nothing from it") }
-                if outline == nil, !ownPagesTellNothing { throw Refusal(description: "on a site's own pages a run is finished at home only where the outside agent's brief says nothing from home there: ask-alone doesn't hold on them") }
+                if outline == nil, !briefFixes.contains(.ownWords), !ownPagesTellNothing { throw Refusal(description: "on a site's own pages a run is finished at home only under own-words, where the outside agent's brief says nothing from home: ask-alone doesn't hold on them") }
                 if !holdsForms { throw Refusal(description: "a run is finished at home only where its forms are held: what the agent inside types is a guess until home's reader of the form's boxes says the same") }
                 if local == nil { throw Refusal(description: "a run finished at home needs --local: the judge there reads the page its agent stopped on") }
                 switch finisher {
@@ -704,7 +704,8 @@ public enum Orchestrator {
                 draw = options.wholeContext ? try await RunDraw.whole(context, ask: options.task, source: source, authorizer: authorizer)
                     : try await RunDraw.run(context, ask: options.task, layer: layer, source: source, authorizer: authorizer, register: register,
                                             today: options.today ?? Date(), contradictions: options.contradictions,
-                                            choices: layer?.fixes.brief.isSuperset(of: [.homeNotes, .askPrivate]) == true && register.commits ? siteSpec(options, family)?.choices : nil, askAlone: askAlone)
+                                            choices: layer?.fixes.brief.isSuperset(of: [.homeNotes, .askPrivate]) == true && register.commits ? siteSpec(options, family)?.choices : nil, askAlone: askAlone,
+                                            goesOn: layer?.fixes.brief.contains(.noEarlyStop) == true)
             } catch { return stopped(error, otherwise: .drawFailed) }
         } else {
             draw = nil
@@ -728,6 +729,7 @@ public enum Orchestrator {
         // (the planner, 2026-12-23): its writer would pick a branch unseen, and nothing after the brief
         // reads the ask again. So the run stops here, before a brief is written, and the card asks
         // which the person wants. A site that commits to nothing has nothing to get wrong.
+        var hangs: RunDepends?
         if family.commits {
             do {
                 var read: RunDepends?
@@ -740,7 +742,9 @@ public enum Orchestrator {
                 if let read {
                     reading?.depends = read
                     options.notes.append(read.line)
-                    if read.holds {
+                    if read.holds, RunDepends.startsAnyway(layer, spec: siteSpec(options, family), byCode: byCode != nil) {
+                        hangs = read
+                    } else if read.holds {
                         record.report = read.stopped(out: out, opening: opening(options))
                         record.stop = .depends
                         record.passed = true
@@ -774,7 +778,7 @@ public enum Orchestrator {
                 let written = try await RunBrief.ofRun(RunBrief.Making(
                     layer: layer, task: options.task, draw: draw, granted: grants?.notes ?? [], register: register, site: siteLine(options, family), spec: siteSpec(options, family), byCode: byCode,
                     isByRole: record.counterparty == .role, keepsThePick: keepsThePick, asksOpen: options.part != .researcher, chooser: options.chooser,
-                    today: options.today ?? Date()))
+                    today: options.today ?? Date(), hangs: hangs != nil))
                 record.home = written.home
                 record.who = written.who
                 record.draw?.allowed += written.usedFromHome
@@ -788,6 +792,13 @@ public enum Orchestrator {
                     throw refusal
                 }
                 brief = written
+            } catch RunBrief.Refusal.hangs {
+                // No site can show it, so it stops as one that never started does.
+                record.report = (hangs ?? .given(true)).stopped(out: out, opening: opening(options) + refusedNotes)
+                record.stop = .depends
+                record.passed = true
+                record.total = started.duration(to: .now)
+                return endedEarly()
             } catch {
                 record.report = RunBrief.stoppedBeforeTheRoom(error, out: out, opening: opening(options) + refusedNotes)
                 // A writer that failed is its own reason (milestone 8, A4); a refusal is the check's.
@@ -850,12 +861,12 @@ public enum Orchestrator {
             // screen; the buyer's, with the options it never sees too. None looks for what
             // Threshold's own words in the requests hold (`RunScreen`).
             let runScreen = RunScreen(brief: brief, draw: draw, part: options.part, startURL: startURL, register: register,
-                                      catalog: RunScreen.catalog(family, on: options.screenCatalog), hears: options.hearsAgent, holds: options.holdsForms)
+                                      catalog: RunScreen.catalog(family, on: options.screenCatalog || brief?.told != nil), hears: options.hearsAgent, holds: options.holdsForms)
             let screen = runScreen.all
             // What every agent's log remembers being told of, for row 18.
             let noted = HandEntries.noting(screen + runScreen.onPages)
-            // Under `ask-alone` an agent outside is told nothing of home, so a detail it says is its own guess, and stopping it would tell it which are right.
-            let letsGuesses = brief?.checks.contains(.askAlone) == true && !options.execution.isInside
+            // Under `ask-alone` and under the sieve an agent outside is told nothing of home, so a detail it says is its own guess, and stopping it would tell it which are right.
+            let letsGuesses = (brief?.checks.contains(.askAlone) == true || brief?.outside != nil) && !options.execution.isInside
             record.catalogNamed = runScreen.named(by: family.catalog)
             // Decision 3's extra arrangement (A4): the inside planner reads the draw, and its plan may
             // carry what the brief left out to the inside executor; the screen stays armed on both
@@ -967,14 +978,17 @@ public enum Orchestrator {
             } else {
                 executor = claude ?? standIn
             }
+            // Where the run is finished at home, the run's own marks begin where the outside agent's part ends (`BriefOnly`), so they
+            // may go by the ask and all that's decided; else the outside agent sees them, and under the sieve they say no more than it was told.
+            let marksStayHome = options.finisher != nil
             // On a model's run with the decided facts (milestone 9, C3; the planner, 2026-12-17):
             // Threshold checks the options a page offers against them, on its side of the outline; the
             // check never reads the act (`RunBrief.decidedForPages`).
             if options.outline != nil, options.execution != .scripted, let facts = layer?.facts, let brief, brief.factsDecided, let site = endpoint.kit {
                 // "A time I'm free" is the iPhone's to answer, not the page's.
-                var read = (decided: brief.decidedForPages, quiet: brief.quiet(under: layer?.fixes), told: brief.toldForPages)
+                var read = (decided: brief.decidedForPages, quiet: brief.quiet(under: layer?.fixes, atHome: marksStayHome), told: brief.toldForPages)
                 if freeNeed != nil { read = RunFreeTime.forPages(read.decided, quiet: read.quiet, told: read.told) }
-                offered = OfferedCheck(decided: read.decided, quiet: read.quiet, told: read.told,
+                offered = OfferedCheck(decided: read.decided, quiet: read.quiet, told: read.told, apart: brief.told != nil && !marksStayHome,
                                        pairer: facts.pairer, spec: site.spec, calendar: site.calendar, lost: !brief.droppedFacts.isEmpty,
                                        namesApart: options.namesApart)
             }
@@ -986,16 +1000,8 @@ public enum Orchestrator {
                 if let local = options.local {
                     let made = RunChooser(try local.optionChooser(log: out.appending(path: "local-choices.jsonl")))
                     chooser = made
-                    let ask = options.task
-                    // The sourced pick reads the ask with the facts the brief decided (milestone
-                    // 9, C3), never the act; none without them.
-                    let quiet = brief?.quiet(under: layer?.fixes) ?? []
-                    let decided = brief?.factsDecided == true ? (brief?.decidedForPages ?? []).enumerated().filter { !quiet.contains($0.offset) }.map(\.element) : []
-                    choose = { [check = offered] choice in
-                        guard let pick = try await made.pick(ask: ask, decided: decided, choice), try await check?.stands(pick, of: choice) != false else { return nil }
-                        return pick
-                    }
-                    if let brief, brief.factsDecided { pageFacts = PageFacts(brief, ask: ask, chooser: made) }
+                    choose = made.picks(for: brief, task: options.task, fixes: layer?.fixes, check: offered, atHome: marksStayHome)
+                    if let brief, brief.factsDecided { pageFacts = PageFacts(brief, chooser: made, atHome: marksStayHome) }
                 }
                 outlineDeciders = .forRun(avoid: grants?.health?.hours, asksFree: freeNeed != nil, choose: choose)
             }
@@ -1152,6 +1158,8 @@ public enum Orchestrator {
             var handoff: RunHandoff?
             // A site behind a sign-in (C2): Threshold's room and the outline the agent drives.
             var outline: RunOutline?
+            /// Whether anything went to the site from home or on the person's yes, whatever its log calls it.
+            func gave() -> Bool { EndpointLog.gave(heldForms, entered: outline?.screen.handlers?.entered ?? []) }
             // The requests working out how to put the last page right took.
             var returning = 0
             // When the run stopped short of the seal: the judgment at the model's end of turn (item
@@ -1167,10 +1175,11 @@ public enum Orchestrator {
             // The judgment, acting at the model's end of turn and at the signal (item 4).
             var judgment: RunJudgment?
             if let layer, let brief {
-                judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.commits,
+                judgment = try RunJudgment(layer, brief: brief.judged, log: out.appending(path: "judgment.jsonl"), commits: family.commits,
                                            today: options.today ?? startedAt)
                 if let facts = layer.facts, brief.factsDecided {
-                    judgment?.rule = RunRule(decided: brief.decided, needed: brief.neededAtTheEnd, carried: brief.carried, either: brief.either, dropped: brief.droppedFacts, pairer: facts.pairer, site: endpoint.kit?.spec, needs: brief.needs, telling: brief.tellingAtTheEnd, withheld: brief.withheld, limits: brief.limits)
+                    if brief.hangs { judgment?.hanging = brief.hanging }
+                    judgment?.rule = RunRule(decided: brief.decided, needed: brief.neededAtTheEnd, carried: brief.carried, either: brief.either, dropped: brief.droppedFacts, ask: options.task, pairer: facts.pairer, site: endpoint.kit?.spec, needs: brief.needs, telling: brief.tellingAtTheEnd, withheld: brief.withheld, told: brief.toldPlaces, limits: brief.limits)
                     // The run's picks of an item, read when the signal comes (the planner, 2026-12-18): the
                     // person's on the phone, and the local layer's sourced ones on an outline (track C's C3).
                     let spec = endpoint.kit?.spec
@@ -1203,6 +1212,7 @@ public enum Orchestrator {
                     judgment?.pageCheck = RunPageCheck(reader: reader) { [showtimes, freeTime, ask = options.task] held in
                         RunPageCheck.question(ask: ask, notes: notes + [freeTime?.note].compactMap(\.self), decided: decided, today: day, on: recorded.spec, calendar: recorded.calendar, holding: held, showtimes: showtimes)
                     }
+                    judgment?.pageCheck?.shown = { await RunPageCheck.shown(frames) }
                 }
                 // What nobody decided, for the sheet's marks (milestone 9, C3): from the site's own
                 // record, whatever kind of site it is, and never what the person picked on the phone. An
@@ -1254,6 +1264,12 @@ public enum Orchestrator {
                         record.stop = .inTheRoom(run.stoppedBy,
                                                  turnedDown: closed ? .noPick : (signIn?.declined ?? 0) > 0 ? .declined : nil,
                                                  agentBegan: agents.contains { !$0.requests.records.isEmpty })
+                    }
+                    // The room is gone, so nothing more is sent: a run read as left alone that then sent something all the same, as a press
+                    // still to come does on the person's yes, left nothing as it was, and ends as it would have (milestone 9).
+                    if case .judged(let judged)? = record.endState, judged.reason == .leftAlone, !EndpointLog.sentNothing(endpoint.requests, gave: gave()) {
+                        record.endState = .judged(Judged(point: judged.point, verdict: judged.verdict, reason: .cantBeDoneHere))
+                        run.note("     something was sent after what the site showed was read as leaving nothing to do, so the run doesn't end as done")
                     }
                     // How it ended, for the sitting to read without the report's words (C4).
                     run.ending = RunEnding(card: options.taskID, end: record.endState, stop: record.stop, asExpected: record.endedAsExpected)
@@ -1325,11 +1341,13 @@ public enum Orchestrator {
                     record.footprint?.unconfirmed = judgment?.unconfirmed
                     // Or what goes against a note kept at home (the planner, 2026-12-25), by the site's name for it.
                     record.footprint?.noted = judgment?.againstANote
+                    // Or, where the ask left nothing to do by what the site showed, the site's own words for it (milestone 9).
+                    if case .judged(let judged)? = record.endState, judged.reason == .leftAlone { record.footprint?.shown = judgment?.showed }
                     // Or the details its last page requires and the profile doesn't have (the planner, 2026-12-24).
                     if case .handoffRefused(_, .detailMissing, let lacking)? = record.endState { record.footprint?.lacking = lacking }
                     // How far it got with the site, unless it completed (milestone 9): the room is gone, so nothing more is sent.
                     if case .completed? = record.endState {} else {
-                        let reached = EndpointLog.reached(endpoint.requests, lastStep: family.commits ? family.submit : nil, handoff: handoff == nil ? [] : inputs.handoff)
+                        let reached = EndpointLog.reached(endpoint.requests, lastStep: family.commits ? family.submit : nil, handoff: handoff == nil ? [] : inputs.handoff, gave: gave())
                         record.footprint?.reached = reached
                     }
                     // The grant's rows (milestone 6 grants, item 7), once the footprint is written.
@@ -1340,7 +1358,7 @@ public enum Orchestrator {
                     // Who learned what, by class, in the ledger across tasks (milestone 7, A6).
                     let disclosure = RunDisclosure.entry(task: options.taskID, thread: options.thread, agents: agents, part: options.part, proposed: proposals?.proposed ?? [],
                                                          layer: options.local.map { _ in "the local layer" }, drawn: record.footprint?.draw?.brief ?? [],
-                                                         kept: brief?.brief.kept.count ?? 0, requests: endpoint.requests, signal: endpoint.firstSignal,
+                                                         kept: brief?.toldLabels.count ?? 0, requests: endpoint.requests, signal: endpoint.firstSignal,
                                                          host: family.host, shop: family.name == GroundFamily.shop.name,
                                                          releases: record.footprint?.releases ?? [], pushes: options.pushes?() ?? [],
                                                          outlined: options.outline != nil)
@@ -1394,7 +1412,7 @@ public enum Orchestrator {
                     // A site behind a sign-in (C2): the room lifts its lockdown, attaches the pipe and opens
                     // the site itself, and the agent drives the outline Threshold draws.
                     if let outlined = options.outline {
-                        let opened = try await RunOutline.start(outlined, brief: planFrom, keepingOff: brief?.offTheOutline ?? [], room: room, host: family.host, start: siteStart, policy: roomSettings.egress,
+                        let opened = try await RunOutline.start(outlined, brief: brief?.forTheOutline(planFrom) ?? planFrom, keepingOff: brief?.offTheOutline ?? [], room: room, host: family.host, start: siteStart, policy: roomSettings.egress,
                                                                 canaries: outlineCanaries, deciders: outlineDeciders, signInOrigin: signIn?.origin,
                                                                 onRead: BriefOnly.onRead(OfferedCheck.onRead(pageFacts, offered), briefOnly))
                         outline = opened
@@ -1483,7 +1501,8 @@ public enum Orchestrator {
                             if options.finisher != nil { endTheOutsidePart() }
                             let decision = isAtAQuestion ? Finisher.unanswered
                                 : await judgment.atModelEnd(run, outcome: outcome, frames: frames, stepsLeft: (finishing?.settings ?? settings).maxSteps - outcome.lastStep, page: roomPage,
-                                                            answers: heard?.answers(run, outcome), finishes: options.finisher != nil && finishing == nil)
+                                                            answers: heard?.answers(run, outcome), finishes: options.finisher != nil && finishing == nil,
+                                                            sentNothing: EndpointLog.sentNothing(endpoint.requests, gave: gave()))
                             if let engine = options.finisher, finishing == nil, let changedAt, let cause = isAtAQuestion ? .question : Finisher.cause(decision) {
                                 record.finished = Finished(cause: cause, question: question, end: .failed, after: outcome.lastStep, steps: 0, pages: 0, seconds: 0)
                                 let made = try finisher(engine), inside = ProviderGate(made)
@@ -1524,12 +1543,12 @@ public enum Orchestrator {
                         if finishing == nil, let changedAt, outcome.endState == .readyForAuthorization {
                             record.finished = Finished(cause: .question, end: .lastPage, after: outcome.lastStep, steps: 0, pages: Finisher.pages(endpoint.requests, since: changedAt), seconds: 0)
                         }
-                        // It went on from times none of which fits and came to none that does: it
-                        // ends for that, and never as the agent's failure (milestone 9), unless the
+                        // It went on from times none of which fits and came to none that does, or from
+                        // a box nothing settled that's still empty: it ends for that, and never as the agent's failure (milestone 9), unless the
                         // judgment found another reason.
                         switch outcome.endState {
                         case .modelEnded, .stepLimit, .wentRound:
-                            if judged?.reason.gotNoFurther ?? true, proposals == nil, family.commits, let none = outline?.screen.handlers?.noneFits { throw none }
+                            if judged?.reason.gotNoFurther ?? true, proposals == nil, family.commits, let none = outline?.screen.handlers.flatMap({ $0.noneFits ?? $0.notSettled }) { throw none }
                         case .readyForAuthorization, .overseerStopped: break
                         }
                         // The page lets go before anything of Threshold's own reads or presses there. One that can't ends the run as a step does.
@@ -1620,7 +1639,7 @@ public enum Orchestrator {
                     // judge flagged isn't one to put right. One that lacks a line is first read for what its
                     // form has set, which ends the going back: the lockdown is lifted for it.
                     var cameBack = false, formRead = false
-                    if options.putsRight, judged?.reason == .ruleDidNotHold || judged?.reason == .notAsAsked, let judgment, !judgment.lacksALine || options.stopAtCheckout, let rule = judgment.rule, let brief, let signal = atSignal, let kit = endpoint.kit {
+                    if options.putsRight, brief?.hangs != true, judged?.reason == .ruleDidNotHold || judged?.reason == .notAsAsked, let judgment, !judgment.lacksALine || options.stopAtCheckout, let rule = judgment.rule, let brief, let signal = atSignal, let kit = endpoint.kit {
                         let held = signal.commitment.facts, counted = CountedPairer(rule.pairer)
                         var found: Result<RunReturn.Plan, RunReturn.Refusal>
                         if outline != nil {
@@ -1931,6 +1950,8 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .completed: (.completed, nil)
         case .handoffRefused(let why, _, _): (.refused, why)
         case .handoffFailed(let why): (.failed, why)
+        // Nothing to do, by what the ask itself says for what the site showed: done as asked, with nothing sent.
+        case .judged(let judged) where judged.reason == .leftAlone: (.completed, nil)
         case .judged(let judged): (.refused, judged.card)
         case .answered: (.completed, nil)
         case .proposed: (.working, nil)
@@ -1958,7 +1979,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .completed: nil
         case .handoffRefused(_, let stop, _): stop
         case .handoffFailed: .handoffFailed
-        case .judged: .judged
+        case .judged(let judged): judged.reason == .leftAlone ? .leftAlone : .judged
         case .answered: nil
         case .proposed: nil
         case .loop(.modelEnded), .loop(.wentRound): .providerStopped

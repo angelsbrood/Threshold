@@ -1,5 +1,6 @@
 @testable import CleanRoom
 import CoreGraphics
+import CoreText
 import Envelope
 import Fields
 import Foundation
@@ -41,6 +42,8 @@ final class FakeRooms: RoomOpener {
     var blind = false
     /// What its pages call an option in place of what the option sends, by what it sends, as a site that sends a code for it does.
     var calls: [String: String] = [:]
+    /// The words every page of its browser's shows, for a test of what's read off the screen.
+    var words: [String] = []
     /// What comes back when the handoff submits its form, in place of the site's answer; the site gets nothing.
     private let answer: (@MainActor () throws -> EndpointAnswer)?
     /// Whether the handoff gets the room's browser once the lockdown is lifted.
@@ -61,6 +64,7 @@ final class FakeRooms: RoomOpener {
         room.browser.sendsByItself = sendsByItself
         room.browser.calls = calls
         room.blind = blind
+        if !words.isEmpty { room.browser.page = FakeBrowser.picture(page: true, words: words) }
         room.opensForTheHandoff = opensForTheHandoff
         opened.append(room)
         do {
@@ -115,7 +119,7 @@ final class FakeRoom: RunRoom {
 
     func screenshot() async throws -> Door.Image {
         guard !blind else { throw FakeRoomError("the room shows nothing") }
-        return Door.Image(width: width, height: height, png: browser.url == nil ? FakeBrowser.blank : FakeBrowser.shown)
+        return Door.Image(width: width, height: height, png: browser.url == nil ? FakeBrowser.blank : browser.page)
     }
 
     @discardableResult
@@ -344,7 +348,9 @@ final class FakeBrowser {
     var calls: [String: String] = [:]
     /// An empty tab, and the same with something on the page: all the fake's screenshots tell.
     nonisolated static let blank = picture(page: false), shown = picture(page: true)
-    private nonisolated static func picture(page: Bool) -> Data {
+    /// What a page of a site looks like, whichever it is.
+    var page = FakeBrowser.shown
+    nonisolated static func picture(page: Bool, words: [String] = []) -> Data {
         let context = CGContext(data: nil, width: 1280, height: 800, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                                 bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
         context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
@@ -352,6 +358,12 @@ final class FakeBrowser {
         if page {
             context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
             context.fill(CGRect(x: 200, y: 300, width: 400, height: 40))
+        }
+        for (place, line) in words.enumerated() {
+            let font = CTFontCreateWithName("Helvetica" as CFString, 36, nil)
+            let text = CFAttributedStringCreate(nil, line as CFString, [kCTFontAttributeName: font] as CFDictionary)!
+            context.textPosition = CGPoint(x: 100, y: 700 - 80 * place)
+            CTLineDraw(CTLineCreateWithAttributedString(text), context)
         }
         let data = NSMutableData()
         let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)!

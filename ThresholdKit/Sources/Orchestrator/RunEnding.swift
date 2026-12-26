@@ -87,7 +87,7 @@ public struct RunEnding: Codable, Equatable, Sendable {
     /// Whether this is the ending `expected` names.
     public func `is`(_ expected: Expected) -> Bool {
         switch expected {
-        case .completed: state == .completed && !answered
+        case .completed: state == .completed && !answered && stop != .leftAlone
         case .answered: state == .completed && answered
         case .stopped(let reason): stop == reason
         }
@@ -101,7 +101,7 @@ public struct RunEnding: Codable, Equatable, Sendable {
 
     /// The ending in its own terms.
     public var named: String {
-        if state == .completed { return answered ? "answered" : "completed" }
+        if state == .completed { return answered ? "answered" : stop == .leftAlone ? "left alone" : "completed" }
         return "\(state.rawValue), \(stop?.rawValue ?? "no stop")"
     }
 }

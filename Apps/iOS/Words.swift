@@ -18,6 +18,7 @@ extension StopReason {
         case .contextUnavailable: LocalizedStringResource("Your iPhone couldn't share your notes, so the task stopped before it began.", comment: "A card's line: the vault's notes couldn't be granted.")
         case .noSite: LocalizedStringResource("Threshold can't do this yet: none of the sites it knows does this, so nothing was sent.", comment: "A card's line: the Mac found no site it knows that fits the task, and sent nothing.")
         case .depends: LocalizedStringResource("This depends on something Threshold can't check yet, so nothing was sent. Ask again and say what you want done.", comment: "A card's line: the ask says to do one thing or another, or to do it only if something is so, and neither the ask nor the person's notes say which it is.")
+        case .leftAlone: LocalizedStringResource("By what the site showed, there was nothing to do.", comment: "A card's line: the ask said to do something only if the site showed one thing, it showed the other, and the site was left as it was.")
         case .briefRefused: LocalizedStringResource("Your Mac stopped the task: what the agent would be told didn't pass its check, so the agent was told nothing.", comment: "A card's line: the brief failed its check.")
         case .writerFailed: LocalizedStringResource("Your Mac stopped the task: it couldn't write what the agent would be told, so the agent was told nothing.", comment: "A card's line: the brief couldn't be written.")
         case .drawFailed: LocalizedStringResource("Your Mac stopped the task: what it chose from your notes didn't pass its check.", comment: "A card's line: the draw on the notes failed its check.")
@@ -48,11 +49,11 @@ extension StopReason {
 
 extension StopReason {
     /// Whether the card says after `line` how far the task got with the site: for the person's own no
-    /// or none in time, a page that changed under them, and one that requires what they didn't give or
-    /// what's too long to show them. The other lines say where it stopped.
+    /// or none in time, a page that changed under them, one that requires what they didn't give or
+    /// what's too long to show them, and a site left as it was. The other lines say where it stopped.
     var saysReached: Bool {
         switch self {
-        case .declined, .noAnswer, .noPick, .noFaceID, .commitmentChanged, .detailMissing, .agreementTooLong: true
+        case .declined, .noAnswer, .noPick, .noFaceID, .commitmentChanged, .detailMissing, .agreementTooLong, .leftAlone: true
         default: false
         }
     }

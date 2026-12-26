@@ -35,12 +35,16 @@ struct AskAloneTests {
     final class Judging: FactNeeds, @unchecked Sendable {
         let kit: Kit.Leaving
         var asked = 0
+        /// How sure it is, under the sieve, that a line says nothing of anyone.
+        var lets = 0.0
         var name: String { "judging" }
         init(leaves: Set<String> = []) { kit = Kit.Leaving(labels: leaves) }
-        func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { asked += 1; return try await kit.needs(facts, site: site) }
+        func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { asked += site.requests(facts.count); return try await kit.needs(facts, site: site) }
         func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { asked += 1; return try await kit.tells(facts, site: site) }
         func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { asked += 1; return try await kit.reads(facts, left: left, site: site) }
         func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double { asked += 1; return 1 }
+        func ownWords(_ line: String, site: String?) async throws -> Double { asked += 1; return lets }
+        func hangsOnThem(_ line: String, site: String?) async throws -> Double { asked += 1; return 0 }
     }
 
     /// A household of `entries`, whose person says yes to all.
@@ -162,7 +166,7 @@ struct AskAloneTests {
         var noted = RunBrief.byCode(RunBrief.outlined, layer: made.layer, task: Kit.ask, notes: ["[health] Ros has a bad knee."], register: made.family.register)
         named.carry(try #require(written.made))
         noted.carry(try #require(written.made))
-        told.told = [Self.ros.id]
+        told.tellers = [Self.ros.id]
         #expect(coded.keptBack.isEmpty && noted.conditions.contains("ros"), "\(noted.conditions)")
         for its in [withheld, named, noted, told] {
             #expect(its.needed.contains(place) || its.withheld == [place])
@@ -208,12 +212,12 @@ struct AskAloneTests {
     func keptBack() async throws {
         var brief = try await Self.made([Self.ros], says: Self.both, alone: true).brief(alone: true)
         let place = try #require(brief.decidedForPages.firstIndex { $0.label == "With" }), chooser = RunChooser((ScriptedOptionChooser(), nil)), alone = LocalFixes(brief: [.facts, .askAlone])
-        func leftOut(_ brief: RunBrief) -> Set<Int> { PageFacts(brief, ask: Kit.ask, chooser: chooser).leftOut }
+        func leftOut(_ brief: RunBrief) -> Set<Int> { PageFacts(brief, chooser: chooser).leftOut }
         #expect(leftOut(brief).isEmpty && brief.quiet(under: alone).isEmpty && brief.enterable == ["Ros"])
         brief.checks = []
         #expect(leftOut(brief) == [place], "as before the switch")
         brief.checks = [.askAlone]
-        brief.told = [Self.ros.id]
+        brief.tellers = [Self.ros.id]
         #expect(leftOut(brief) == [place] && brief.quiet(under: alone) == [place] && brief.enterable.isEmpty)
         #expect(brief.quiet(under: LocalFixes(brief: [.facts])).isEmpty)
     }

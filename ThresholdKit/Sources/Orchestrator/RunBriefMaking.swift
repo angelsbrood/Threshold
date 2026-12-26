@@ -25,6 +25,8 @@ extension RunBrief {
         var asksOpen = true
         var chooser: (any Chooser)?
         var today: Date
+        /// Whether what to do hangs on something neither the ask nor what's at home settles, and the run starts all the same (`no-early-stop`).
+        var hangs = false
     }
 
     /// The brief a run sends, from its draw to the person's answers, checked by no one yet. Every step of the
@@ -41,10 +43,12 @@ extension RunBrief {
         let home = layer.fixes.brief.contains(.homeNotes) && register.commits ? spec.flatMap { spec in
             draw.map { HomeRead(notes: $0.draw.home($0.compartment), spec: spec, calendar: KitCalendar(today: run.today, timeZone: .current), told: $0.told) }
         } : nil
+        // Once a question before the start has passed its time, nobody is asked another (`no-early-stop`).
+        let goesOn = layer.fixes.brief.contains(.noEarlyStop), phone = draw?.unanswered == true ? nil : run.chooser
         // Who it's with, where the ask says that only by a role: asked first, on a site that lists
         // several, unless the person keeps the pick.
         let who = home != nil && run.isByRole && !run.keepsThePick ? spec.map { spec in
-            WhoQuestion(spec: spec, notes: draw.map { $0.draw.naming($0.compartment) } ?? [], chooser: run.chooser)
+            WhoQuestion(spec: spec, notes: draw.map { $0.draw.naming($0.compartment) } ?? [], chooser: phone, goesOn: goesOn)
         } : nil
         var written: RunBrief
         if let byCode = run.byCode {
@@ -62,8 +66,8 @@ extension RunBrief {
             written = try await RunBrief.written(layer, task: run.task, notes: notes, names: draw?.names ?? [], register: register, commits: register.commits)
         }
         guard let facts = layer.facts else { return written }
-        let atHome = draw?.atHome, asks = home != nil && !run.keepsThePick && run.asksOpen
-        if let home, asks { try await written.askOpen(home, facts: facts, chooser: run.chooser, byHand: atHome != nil) }
+        let atHome = draw?.atHome, asks = home != nil && !run.keepsThePick && run.asksOpen, asked = goesOn && phone?.expired == true ? nil : phone
+        if let home, asks { try await written.askOpen(home, facts: facts, chooser: asked, byHand: atHome != nil, goesOn: goesOn) }
         // The brief stands: only now is what the notes kept from its writer rule out read, and under `ask-alone` all they say.
         let site = NeedsSite(line: run.site, record: spec?.recordLabels ?? [], form: spec?.fields ?? [])
         if let home {
@@ -72,8 +76,10 @@ extension RunBrief {
         }
         if let atHome {
             try await written.keep(atHome: atHome, granted: run.granted, facts: facts, site: site, choices: spec?.choices ?? [],
-                                   asked: asks && run.chooser != nil, template: spec?.holds, today: run.today)
+                                   asked: asks && asked != nil && written.home?.unanswered != true, template: spec?.holds, today: run.today)
         }
+        // Under the sieve what an agent outside is told was settled before any of this (`RunBrief.outside`).
+        written.hangs = run.hangs
         return written
     }
 }
