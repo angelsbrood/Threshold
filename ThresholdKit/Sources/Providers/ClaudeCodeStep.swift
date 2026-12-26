@@ -124,6 +124,9 @@ public enum ClaudeCodeStep {
         let output = Pipe()
         let errors = Pipe()
         process.standardInput = input
+        // A message written to a process that has just ended fails, and ends the step (`writeNextBatch`);
+        // without this the broken pipe's signal would end Threshold.
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         process.standardOutput = output
         process.standardError = errors
         try process.run()
@@ -170,12 +173,6 @@ public enum ClaudeCodeStep {
         var descendants: [pid_t] = []
         var held: Duration?
         var nextBatch = 0
-        func writeNextBatch() {
-            for line in batches[nextBatch] {
-                try? input.fileHandleForWriting.write(contentsOf: line + Data("\n".utf8))
-            }
-            nextBatch += 1
-        }
         var decided = false
         func stop(_ why: Ending) {
             decided = true
@@ -184,6 +181,15 @@ public enum ClaudeCodeStep {
             guard process.isRunning else { return }
             descendants = Self.descendants(of: pid)
             kill(pid, SIGTERM)
+        }
+        func writeNextBatch() {
+            do {
+                for line in batches[nextBatch] { try input.fileHandleForWriting.write(contentsOf: line + Data("\n".utf8)) }
+            } catch {
+                // Nobody has the whole message, so whatever the process still says answers something else.
+                stop(nextBatch == 0 ? .heldBack("Claude Code ended, or closed its input, before it was handed its message") : .exited)
+            }
+            nextBatch += 1
         }
 
         var steering = Steering(batches: batches.count)
@@ -196,7 +202,7 @@ public enum ClaudeCodeStep {
         case .notYet: break
         }
         var incoming = signals.makeAsyncIterator()
-        loop: while nextBatch > 0, let event = await incoming.next() {
+        loop: while nextBatch > 0, !decided, let event = await incoming.next() {
             if case .toolCall = event, callArrived == nil { callArrived = .now }
             switch steering.handle(event) {
             case .wait:

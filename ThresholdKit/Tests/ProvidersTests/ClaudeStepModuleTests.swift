@@ -114,6 +114,39 @@ struct ClaudeStepModuleTests {
         #expect(report.events.count == 2)
     }
 
+    @Test("A process that ends right after its word ends the step as that, whatever it said: not Threshold, not an answer, not counted, and not begun again",
+          arguments: ["exit 3", "echo '{\"type\":\"result\",\"result\":\"All done.\"}'; exit 0"])
+    func endsRightAfterTheWord(then: String) async {
+        // In a process of its own, as each of these: a broken pipe's signal ends the whole program that writes, and then it ends that one.
+        await #expect(processExitsWith: .success) { [then] in
+            signal(SIGPIPE, SIG_DFL)
+            try await Self.rightAfterTheWord(then: then)
+        }
+    }
+
+    @MainActor
+    private static func rightAfterTheWord(then: String) async throws {
+        // Its input is closed before the word is there, so the message always comes too late.
+        let bench = try Bench("exec <&-\necho started >> \"$OUT/starts\"\n" + speaks + then)
+        let budget = try ClaudeBudget(ledger: ClaudeLedger(url: bench.folder.appending(path: "use.jsonl")), pass: "p", cap: 5, milestoneCap: 10)
+        let provider = ClaudeProvider(settings: .init(executable: bench.executable, configDirectory: bench.configDirectory, budget: budget))
+        await #expect(throws: ClaudeStepError.heldBack("Claude Code ended, or closed its input, before it was handed its message")) {
+            try await provider.step(request(), log: RequestLog(url: bench.folder.appending(path: "requests.jsonl")))
+        }
+        #expect(bench.text("starts") == "started\n" && budget.ledger.used == 0 && provider.records.map(\.sentNothing) == [true])
+    }
+
+    @Test("A process that ends between two messages ends the step as that, and nothing else")
+    func endsBetweenTwoMessages() async {
+        await #expect(processExitsWith: .success) {
+            signal(SIGPIPE, SIG_DFL)
+            // Its answer outlives it: a process of its own says it, so the second message goes to one that's gone.
+            let bench = try Bench(speaks + "read -r -t 10 one; (sleep 1; echo '{\"type\":\"result\"}') <&- & exit 3")
+            let report = try await bench.run(timeout: .seconds(8), batches: ["ONE", "TWO"])
+            #expect(report.ending == .exited && report.terminationStatus == 3 && report.events.count == 1)
+        }
+    }
+
     @Test("What a step says is heard at once beside another step that says nothing at all")
     func besideASilentStep() async throws {
         let silent = Task { try await Bench(speaks + "read -r line; exec /bin/sleep 20").run() }
