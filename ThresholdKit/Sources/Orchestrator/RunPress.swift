@@ -30,10 +30,9 @@ struct PressGate {
         case free
         /// The person said yes to it.
         case approved
-        case refused
     }
 
-    enum Way: Equatable { case go, wait, refuse }
+    enum Way: Equatable { case go, wait }
 
     private(set) var pressed: Pressed?
     private(set) var ruling = Ruling.open
@@ -105,7 +104,6 @@ struct PressGate {
         if request.isFurniture { return .go }
         guard let pressed else { return goes(request) }
         switch ruling {
-        case .refused: return .refuse
         case .free: return goes(request)
         case .approved:
             guard !request.isPlainRead else { return .go }
@@ -139,8 +137,6 @@ struct PressGate {
 
     /// The page had given up on `requests` before they could go: none of them has been sent.
     mutating func gaveUp(_ requests: [WaitingRequest]) { sent.subtract(requests.compactMap(\.sort)) }
-
-    mutating func refuse() { ruling = .refused }
 
     /// Of `waiting`, what goes once it may, and what the page has asked for again since: a page that gives up and tries anew has
     /// two of one kind waiting, and both would do it twice.
@@ -288,13 +284,13 @@ final class RunPress {
     }
 
     private func take(_ request: WaitingRequest) {
+        // Once the run is over nothing leaves, whatever the gate would say of it: another page's own doing, say.
         guard end == nil || request.isFurniture else { return void(refuse: [request]) }
         if hasOpened, !request.isFurniture { return next.append(request) }
         switch gate.way(request) {
         case .go:
             if !request.isFurniture { passed += 1 }
             Task { _ = try? await page.letGo(request) }
-        case .refuse: void(refuse: [request])
         case .wait:
             waiting.append(request)
             if deciding == nil { deciding = Task { await decide() } }
@@ -312,7 +308,6 @@ final class RunPress {
 
     private func finish(_ why: End) {
         end = end ?? why
-        gate.refuse()
         let left = waiting
         waiting = []
         void(refuse: left)

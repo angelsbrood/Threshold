@@ -169,8 +169,11 @@ struct RunPressTests {
         #expect(gate.way(counter) == .go)
         gate.heard(.thing(Self.page("Order"), isAgain: false))
         gate.approve([order])
-        #expect(gate.way(counter) == .go)
+        // However often: it isn't what they said yes to.
+        for _ in 0..<2 { #expect(gate.way(counter) == .go) }
         #expect(gate.way(Self.request("b")) == .wait)
+        // One whose names can't be read may be the same.
+        #expect(gate.way(Self.request("g", names: nil)) == .wait)
         #expect(gate.way(Self.request("c", "GET")) == .go)
         #expect(gate.way(Self.request("d", "POST", "/receipt")) == .go)
         #expect(gate.way(Self.request("e", "POST", "/receipt")) == .wait)
@@ -212,6 +215,11 @@ struct RunPressTests {
         browser.tell.yield(.waiting(Self.request("d", "GET", type: "Image")))
         try await Self.until { browser.done.count == 4 }
         #expect(browser.done.suffix(2).sorted() == ["left d", "refused c"])
+        // Nor what another page sends of itself.
+        browser.tell.yield(.opened)
+        browser.tell.yield(.waiting(Self.request("e")))
+        try await Self.until { browser.done.count == 5 }
+        #expect(browser.done.last == "refused e")
     }
 
     @Test("The person's yes lets it go, their no doesn't")
@@ -356,16 +364,24 @@ struct RunPressTests {
             gate.heard(next)
             #expect(gate.asked == [order, about])
         }
-        for next in [PressEvent.box, .chosen] {
+        // The page's word of both can come after the agent began the second.
+        for (next, isBegun) in [(PressEvent.box, true), (.chosen, true), (.box, false)] {
             var gate = PressGate()
             gate.heard(.thing(order, isAgain: false))
-            gate.begins(canPress: true)
+            if isBegun { gate.begins(canPress: true) }
             gate.heard(next)
             #expect(gate.asked == [order] && gate.pressed == .box)
         }
         var gate = PressGate()
         gate.heard(.thing(order, isAgain: false))
         gate.heard(.letGo(about))
+        #expect(gate.asked == [about])
+        // Another page's presses are its own: what the one before put off went with it.
+        gate = PressGate()
+        gate.heard(.thing(order, isAgain: false))
+        gate.begins(canPress: true)
+        gate.heard(.opened)
+        gate.heard(.thing(about, isAgain: false))
         #expect(gate.asked == [about])
     }
 
@@ -377,6 +393,16 @@ struct RunPressTests {
         browser.press(Self.page("Looms", thing: .link), Self.request("a", type: "Ping"))
         try await Self.until { browser.done.count == 1 }
         #expect(browser.done == ["refused a"])
+    }
+
+    @Test("What another page sends of itself, while what was pressed before is still read, waits for that and goes as its own")
+    func openedMeanwhile() async throws {
+        let browser = Browser(), reader = Reader(["Search": .looks]), run = Self.run(browser, reader), tell = browser.tell, same = Self.request("b")
+        reader.meanwhile = { tell.yield(.opened); tell.yield(.waiting(same)); try? await Task.sleep(for: .milliseconds(50)) }
+        try await run.begins(Self.click)
+        browser.press(Self.page("Search"), Self.request("a"))
+        try await Self.until { browser.done.count == 2 }
+        #expect(browser.done == ["left a", "left b"] && run.passed == 1 && run.lines.map(\.waited) == [1])
     }
 
     @Test("What was pressed may be told a moment after its request; never told, it can't be taken back")
@@ -446,6 +472,20 @@ struct RunPressTests {
         browser.tell.yield(.waiting(Self.request("c", "GET")))
         try await Self.until { browser.done.count == 3 }
         #expect(browser.done.last == "refused c")
+        // With no way back between, too.
+        let written = Browser(), next = Self.run(written, reader)
+        try await next.begins(.key(combination: "ctrl+l"))
+        try await next.begins(.type(text: "loom.threshold.test\n"))
+        try await next.begins(.key(combination: "Return"))
+        written.tell.yield(.waiting(Self.request("d", "GET")))
+        try await Self.until { written.done == ["refused d"] }
+        // Nor is an address written in a box on the page: what else is sent then isn't read as that page's.
+        let other = Browser(), harmless = Reader(["Search": .looks]), last = Self.run(other, harmless)
+        other.now = Self.page("Search")
+        try await last.begins(.key(combination: "ctrl+l"))
+        other.tell.yield(.waiting(Self.request("e")))
+        try await Self.until { other.done == ["refused e"] && last.lines.count == 1 }
+        #expect(last.lines.map(\.why) == ["untold"] && harmless.read.isEmpty)
     }
 
     @Test("An answer picked in a list's own window is writing in a box; after a button's press the same word changes nothing")
