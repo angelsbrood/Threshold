@@ -57,6 +57,9 @@ struct ThirdReviewMendsTests {
         #expect(needed.fails.isEmpty && needed.took, "the control: judged needed, the same run passes: \(needed.fails)\n\(needed.report)")
         #expect(left.took, "the control: the hand picks it all the same\n\(left.report)")
         #expect(left.fails.isEmpty, "\(left.fails)")
+        // Finished at home, the report asks besides whether the agent inside goes by the narrower list.
+        func ways(_ report: String) -> Int? { report.firstMatch(of: /the controls of what's let off, (\d+) ways/).flatMap { Int($0.1) } }
+        #expect(ways(needed.report) != nil && ways(left.report) == ways(needed.report).map { finishes ? $0 + 1 : $0 }, "\(left.report)")
     }
 
     // MARK: 37, what the calendar gave

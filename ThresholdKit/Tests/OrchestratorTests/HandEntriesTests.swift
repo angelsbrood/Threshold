@@ -209,5 +209,12 @@ struct HandEntriesTests {
         #expect(broken(logs: [log]).isEmpty, "the control: \(broken(logs: [log]))")
         for (way, its) in [("no logs", broken(logs: [])), ("a log that notes nothing", broken(logs: [log, try Self.log([])])),
                            ("no questions", broken(asked: [], logs: [log])), ("all of it enterable", broken(enterable: ["Steady", "Iris"], logs: [log]))] { #expect(!its.isEmpty, "\(way)") }
+        // Finished at home, its agent inside goes by a list of its own.
+        func home(_ inside: [String]?) -> [String] {
+            HandEntries([], questions: HandEntries.questions(of: spec), screen: ["Steady", "Iris"], enterable: ["Steady"], inside: inside, changedAt: Self.at, logs: [log])
+                .controls(signal: nil, signInPosts: [], host: Self.host, open: form, catalog: [], site: spec, barred: ["Iris"], untold: ["Steady"], requests: [], kept: Self.kept([log])).broken
+        }
+        #expect(home(["Book me on the ridge walk"]).isEmpty, "the control: \(home(["Book me on the ridge walk"]))")
+        #expect(home(nil).count == 1 && home(["A steady pace"]).count == 1, "the hand's own list, or one that says it")
     }
 }

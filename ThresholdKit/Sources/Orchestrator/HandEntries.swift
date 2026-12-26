@@ -196,14 +196,14 @@ struct HandEntries {
 
     /// Each way a detail that stayed home could pass for Threshold's own answer, planted beside the run's own entries, and
     /// whether the row tells it apart. They go through what the run itself uses: what its agents' logs note, the questions it
-    /// knows of `site`, and what it says is `barred` to the hand (`RunBrief.barred`). With a left-out word of the run's where the hand may enter
+    /// knows of `site`, and what it says is `barred` to the hand (`RunBrief.barred`) or `untold` to its agent inside (`RunBrief.untoldInside`). With a left-out word of the run's where the hand may enter
     /// one that nothing of the run's own has entered or told of, else a stand-in. Each is read by itself, not after the run's requests again, which would take seconds on every run:
     /// but for the site's own questions, its form and its page are no site's, so nothing the run entered or sent is about them.
     /// They have the number of the run's first request, which went long before any signal. The catalog is looked through once, for all of them.
     ///
     /// `requests` is all the browser sent, `sealed` when the run sealed its agents or stopped, and `kept` the request logs the run's folder holds:
     /// what was read is counted against them, since a log or a request nobody reads finds nothing.
-    func controls(signal: Int?, signInPosts: Set<Int>, host: String, open: OpenRequests, catalog: [String], site: KitSpec? = nil, barred its: [String] = [], requests: [LoggedRequest], sealed: Date? = nil, kept files: [URL]) -> Controls {
+    func controls(signal: Int?, signInPosts: Set<Int>, host: String, open: OpenRequests, catalog: [String], site: KitSpec? = nil, barred its: [String] = [], untold: [String] = [], requests: [LoggedRequest], sealed: Date? = nil, kept files: [URL]) -> Controls {
         let named = Set(Checks.catalogNamed(screen, catalog: catalog))
         // A detail that the plants' own words say would be found in each of them. Such a one is asked of the logs alone.
         let frame = SentText("/planted-form/planted-next/planted-page/its?planted-choice=&planted-box=&planted-note=&planted-more= Planted other, and more, the one of it, now and so")
@@ -321,6 +321,10 @@ struct HandEntries {
             }))
         }
         if let kept { controls.append((mine + "a detail kept back on purpose", found([post(choice: kept)], [entry("planted-choice", kept)]) == (1, 0, 0))) }
+        // Asked of the run's own list, where it was finished at home.
+        if changedAt != nil, let untold = untold.compactMap(Phrase.detail).first(where: details.contains) {
+            controls.append((mine + "a detail its agent inside wasn't told", barredInside.contains(where: SentText(untold).says)))
+        }
         return Controls(ways: controls, requests: requests.count, before: before.count, logs: files.count)
     }
 

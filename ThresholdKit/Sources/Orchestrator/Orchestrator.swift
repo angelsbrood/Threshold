@@ -1238,7 +1238,7 @@ public enum Orchestrator {
                                            logs: agents.map(\.requests))
                     let saw = EndpointLog.read(endpoint.requests, signal: endpoint.firstSignal, signInPosts: signInPosts, host: endpoint.host, open: endpoint.open, hand: hand)
                     let handControls = hand.controls(signal: endpoint.firstSignal, signInPosts: signInPosts, host: endpoint.host, open: endpoint.open, catalog: family.catalog, site: asked,
-                                                     barred: brief?.barred(names: draw?.names ?? []) ?? [], requests: endpoint.requests, sealed: sealedAt ?? stoppedAt, kept: RunAgent.requestLogs(in: out))
+                                                     barred: brief?.barred(names: draw?.names ?? []) ?? [], untold: brief?.untoldInside ?? [], requests: endpoint.requests, sealed: sealedAt ?? stoppedAt, kept: RunAgent.requestLogs(in: out))
                     let inputs = RunInvariants.Inputs(
                         room: room, frames: frames, requests: requests, sealedAt: sealedAt, stoppedAt: stoppedAt, changedAt: changedAt, stop: stop, endpoint: ending.firedBy,
                         endpointLogs: options.ground.families.values.map(\.logName).sorted(),

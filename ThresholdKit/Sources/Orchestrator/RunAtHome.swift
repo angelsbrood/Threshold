@@ -97,6 +97,11 @@ extension RunBrief {
     /// What an agent inside may say where the site asks: the words of what it's told, and the ask, whatever a note says too. An
     /// aside of the ask's is counted (`asideWords`).
     var saidInside: [String] { words(of: Set(placesInside)) + [task] }
+    /// For a report's control: what Threshold's own hand may enter and an agent inside may not say.
+    var untoldInside: [String] {
+        let said = SentText(saidInside.joined(separator: "\n"))
+        return words(of: Set(enterablePlaces).subtracting(placesInside)).filter { !said.says($0) }
+    }
     private func words(of places: Set<Int>) -> [String] { places.sorted().flatMap { decided[$0].values.compactMap(\.words) } }
 
     /// The words of the ask that tell of something and that neither a fact it may enter nor the brief says: what nobody took, such as
