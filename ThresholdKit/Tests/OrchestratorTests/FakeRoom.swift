@@ -33,6 +33,8 @@ final class FakeRooms: RoomOpener {
     let settings: RoomManager.Settings
     /// The keys its browser never gets, as a slow or busy one loses them.
     var lost: Set<String> = []
+    /// Its pages open a line of their own to the site, which nothing can hold.
+    var opensALine = false
     /// The path whose form the page sends by itself, once, as soon as it's shown: a script's doing, or an agent's that didn't stop.
     var sendsByItself: String?
     /// Its rooms give no picture of the screen, so a run stops before the agent's first step.
@@ -53,6 +55,7 @@ final class FakeRooms: RoomOpener {
         let room = FakeRoom(settings: settings)
         room.browser.answer = answer
         room.browser.lost = lost
+        room.browser.opensALine = opensALine
         room.browser.sendsByItself = sendsByItself
         room.blind = blind
         room.opensForTheHandoff = opensForTheHandoff
@@ -365,6 +368,7 @@ final class FakeBrowser {
     private(set) var boxes: [Box] = []
     /// Every page shown, as method, URL and status, for a test to read.
     private(set) var visits: [String] = []
+    var opensALine = false
     private var cookies: [String: [String: String]] = [:]
     private var focused: Node? { didSet { typedDate = "" } }
     /// The keys typed in the focused date box, as the room's browser takes them: its month, its day

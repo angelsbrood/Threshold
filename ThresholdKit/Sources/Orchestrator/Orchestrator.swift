@@ -1515,6 +1515,8 @@ public enum Orchestrator {
                             if judged?.reason.gotNoFurther ?? true, proposals == nil, family.commits, let none = outline?.screen.handlers?.noneFits { throw none }
                         case .readyForAuthorization, .overseerStopped: break
                         }
+                        // The page lets go before anything of Threshold's own reads or presses there. One that can't ends the run as a step does.
+                        try await heldForms?.stop()
                     } catch {
                         // A refused step ends the run; what each process did is still reported.
                         if sealedAt == nil, stoppedAt == nil { stoppedAt = Date(); stop = "a step ended the run" }
@@ -1535,7 +1537,6 @@ public enum Orchestrator {
                         throw error
                     }
                     record.endState = .loop(outcome.endState)
-                    try await heldForms?.stop()
                     heldForms?.report(run, last: endpoint.signals.last?.commitment)
                     // The outline's log and notes, and the controls' picture of the room (C2).
                     if let outline {
@@ -1646,7 +1647,13 @@ public enum Orchestrator {
                                 run.note("a step ended the way back: \(String(describing: type(of: error)))")
                             }
                             // Its page lets go in its turn, before anything of Threshold's own reads or presses there.
-                            try await heldForms?.stop()
+                            do { try await heldForms?.stop() } catch {
+                                heldForms?.close()
+                                heldForms?.report(run)
+                                judgment.close()
+                                chooser?.close()
+                                throw error
+                            }
                             heldForms?.report(run, last: endpoint.signals.last?.commitment)
                             record.wentBack = left ? .short : .refused(RunReturn.Refusal.notLeft.rawValue)
                             // One that was never asked anything is no agent of the run's, which stops as it did.

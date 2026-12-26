@@ -655,6 +655,26 @@ struct RunPressTests {
         #expect(asked.room?.browser.visits == plain.room?.browser.visits && asked.report.contains(RunHoldTests.sent), "\(asked.report)")
     }
 
+    @Test("Orchestrator: a page with a line that can't be held ends the run at its last step, with nothing asked, the local layer closed, and the hold's own lines in the report")
+    func endsAtTheLastStep() async throws {
+        let family = try GroundFamily.kit(GroundKitTests.form, expect: GroundKitTests.expect(GroundKitTests.form, KitTarget(item: "room-hire", answers: ["people": "4"])))
+        let (record, report, _) = try await GeneralityTests.run(family, task: RunHoldTests.hire, ground: Ground.standard.adding(family)) { options in
+            options.holdsForms = true
+            options.holdsPresses = true
+            options.pressReaders = [Every(answer: .looks)]
+            options.local = .scripted
+            let rooms = options.rooms
+            options.rooms = { settings in
+                let made = rooms!(settings)
+                (made as? FakeRooms)?.opensALine = true
+                return made
+            }
+        }
+        #expect(record.stop == .pageStopped && record.endState == nil, "\(report)")
+        #expect(report.contains(RunPress.End.line.rawValue) && report.contains("presses held: ") && report.contains("forms held: 1"), "\(report)")
+        #expect(!report.contains("was never closed") && record.footprint?.releases.isEmpty ?? true, "\(report)")
+    }
+
     @Test("Orchestrator: holding what's pressed needs the forms held and a reader; without either the run doesn't start")
     func refuses() async throws {
         await #expect(throws: Refusal.self) { _ = try await Self.hire(readers: []) }

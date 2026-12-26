@@ -147,6 +147,7 @@ final class FakePressHold: PressHold {
         (events, tell) = AsyncStream.makeStream(of: PressEvent.self)
         browser.heard = { [weak self] node, isLink, goes in self?.heard(node, isLink, goes) }
         browser.gate = { [weak self] method, target, body in await self?.waits(method, target, body) ?? true }
+        if browser.opensALine { tell.yield(.line) }
     }
 
     private func heard(_ node: Node?, _ isLink: Bool, _ goes: Bool) {
