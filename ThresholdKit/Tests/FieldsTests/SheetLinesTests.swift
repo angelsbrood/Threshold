@@ -34,7 +34,7 @@ struct SheetLinesTests {
     @Test("What's to be agreed to is there whole, up to what a page may hold in all its boxes together; past that, or too heavy for the link, none of it can be asked for")
     func agreements() {
         #expect(SheetLines.Agreement("  I agree\n to  this ").words == "I agree to this")
-        #expect(SheetLines.Agreement(" \u{200B}\u{3164} \u{2060}").words.isEmpty, "words that draw nothing are none")
+        #expect([" \u{200B}\u{3164} \u{2060}", " \u{2610} * ", "\u{2026}"].allSatisfy { SheetLines.Agreement($0).words.isEmpty }, "words that draw nothing are none, and so are signs alone")
         let most = SheetLines.longestAgreed, wide = "\u{20BB7}", family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}"
         func shows(_ sentences: String...) -> Bool { SheetLines(agreements: sentences.map(SheetLines.Agreement.init)).isShowable }
         #expect(shows(String(repeating: "a", count: most)) && !shows(String(repeating: "a", count: most + 1)))
