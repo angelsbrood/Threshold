@@ -13,9 +13,12 @@ import Providers
 /// sends is read as ever, and with nothing recorded nothing is let off.
 ///
 /// An option of the site's own that Threshold never entered, sent all the same, is the agent's pick from what the
-/// page offers, or the site's: it's counted and named, not failed, when nobody had told the agent of it, in any form, which
-/// the agents' request logs say and not the brief. So is a link of the site's, an address it served that asks nothing.
-/// Typed, it fails. So does one the hand did enter when it goes somewhere else too, as a site's next form or address can carry it on.
+/// page offers, or the site's: it's counted and named, not failed, when nobody had told the agent of it, in any form or order,
+/// which the agents' request logs say and not the brief. So is a link of the site's, an address one of its pages led to that
+/// asks nothing. Typed, it fails. So does one the hand did enter when it goes somewhere else too, in another field or as a
+/// site's next form or address can carry it on.
+///
+/// What it doesn't read: the name of a host the browser asked, only what was asked of it.
 ///
 /// Where a form sends a code for an option, it's read by the option's own words, whoever picked it.
 struct HandEntries {
@@ -78,22 +81,24 @@ struct HandEntries {
     }
 
     /// Whether `value`, sent at `sent`, is an option of the site's own that Threshold never entered in the field of `place`,
-    /// whatever address its form went to, nor, when it was kept back, anywhere; and that no agent had been told of by then. A
-    /// link is the site's own when the site `isServed` it and it asks nothing, a query being what someone typed; and it's
-    /// Threshold's answer sent on when it says one entered by then.
+    /// whatever address its form went to, nor, when it was kept back, anywhere; that says nothing the hand had entered by then,
+    /// wherever it had; and that no agent had been told of by then. A link is the site's own when the site `isServed` it
+    /// (`EndpointLog.isServed`) and it asks nothing, a query being what someone typed.
     func isUnprompted(_ value: String, at place: Entry.Place, sent: Date, isServed: Bool) -> Bool {
         let said = read(value, at: place)
-        guard !told(by: sent).contains(where: said.holds) else { return false }
-        if case .link = place {
-            guard isServed, !value.contains("?"), !made.contains(where: { entry in entry.at <= sent && sought.contains { said.holds($0) && words(entry).holds($0) } }) else { return false }
-        } else if question(place)?.choices?.contains(value) != true { return false }
-        return !made.contains { Self.isOf($0, value, at: place) || ($0.value == value && !mayBeThere($0)) }
+        guard !told(by: sent).contains(where: said.says) else { return false }
+        if case .link = place { guard isServed, !value.contains("?") else { return false } }
+        else if question(place)?.choices?.contains(value) != true { return false }
+        return !made.contains { entry in
+            Self.isOf(entry, value, at: place) || (entry.value == value && !mayBeThere(entry))
+                || (entry.at <= sent && sought.contains { said.says($0) && words(entry).says($0) })
+        }
     }
 
     /// Whether what row 18 looks for is in `value`, sent to `place`.
     func isLookedFor(in value: String, at place: Entry.Place) -> Bool {
         let shown = made.filter { Self.isOf($0, value, at: place) }.map(\.shown)
-        return sought.contains(where: SentText(([EndpointLog.spelled(said(value, at: place))] + shown).joined(separator: "\n")).holds)
+        return sought.contains(where: SentText(([EndpointLog.spelled(said(value, at: place))] + shown).joined(separator: "\n")).says)
     }
 
     /// What `value`, sent to `place`, says: itself, and where it's a code the words the page had for it. A link says no more
@@ -135,7 +140,7 @@ struct HandEntries {
         return question
     }
     private func isAsked(_ value: String, at place: Entry.Place) -> Bool { question(place).map { $0.choices?.contains(value) == true } ?? true }
-    private func mayBeThere(_ entry: Entry) -> Bool { entry.by == .person || !barred.contains(where: words(entry).holds) }
+    private func mayBeThere(_ entry: Entry) -> Bool { entry.by == .person || !barred.contains(where: words(entry).says) }
 
     /// What row 18 read of the browser's requests.
     struct Read {
@@ -153,21 +158,32 @@ struct HandEntries {
     /// knows of `site`, and what it says is `barred` to the hand (`RunBrief.barred`). With a left-out word of the run's where the hand may enter
     /// one that nothing of the run's own has entered or told of, else a stand-in. Each is read by itself, not after the run's requests again, which would take seconds on every run:
     /// but for the site's own questions, its form and its page are no site's, so nothing the run entered or sent is about them.
+    /// They have the number of a request of the run's own, one an agent's next step came after, so what leaves the run's requests out leaves them out too.
     /// The catalog is looked through once, for all of them.
-    func controls(signal: Int?, signInPosts: Set<Int>, host: String, open: OpenRequests, catalog: [String], site: KitSpec? = nil, barred its: [String] = []) -> [(way: String, holds: Bool)] {
+    ///
+    /// `requests` is all the browser sent, and `kept` the request logs the run's folder holds: what was read is counted against
+    /// both, since a log or a request nobody reads finds nothing.
+    func controls(signal: Int?, signInPosts: Set<Int>, host: String, open: OpenRequests, catalog: [String], site: KitSpec? = nil, barred its: [String] = [], requests: [LoggedRequest], kept files: [URL]) -> Controls {
         let named = Set(Checks.catalogNamed(screen, catalog: catalog))
+        // A detail that the plants' own words say would be found in each of them. Such a one is asked of the logs alone.
+        let frame = SentText("/planted-form/planted-next/planted-page/its?planted-choice=&planted-box=&planted-note=&planted-more= Planted other, and more, the one of it, now and so")
+        let details = screen.compactMap(Phrase.detail).filter { !named.contains($0) }, own = details.filter(frame.says)
         let told = told(by: Date()), entries = made.map(words)
-        let free = screen.compactMap(Phrase.detail).first { word in !named.contains(word) && !told.contains(word) && !barred.contains(where: SentText(word).holds) && !entries.contains { $0.holds(word) } }
-        let word = free ?? Self.standIn, words = screen.filter { Phrase.detail($0).map(named.contains) != true } + (free == nil ? [word] : []), path = "/planted-form", next = "/planted-next", now = Date()
-        let asking = Self.questions(of: site).filter { $0.style == .choice }, kept = its.compactMap(Phrase.detail).first { !named.contains($0) && words.compactMap(Phrase.detail).contains($0) }
+        let free = details.first { word in !own.contains(word) && !told.contains(word) && !barred.contains(where: SentText(word).says) && !entries.contains { $0.says(word) } }
+        let word = free ?? Self.standIn, words = details.filter { !own.contains($0) } + (free == nil ? [word] : []), path = "/planted-form", next = "/planted-next", now = Date()
+        // What went before an agent's last request went before the seal. A second is left for what was still on its way.
+        let asked = logs.flatMap(\.records).map(\.time).max(), isSignIn = { (request: LoggedRequest) in request.method == "POST" && open.signIn.contains(request.path) }
+        let before = requests.filter { request in asked.map { request.time < $0.addingTimeInterval(-1) } == true && !EndpointLog.isLayoutReport(request, host: host) }
+        let number = before.last { !isSignIn($0) }?.seq ?? (requests.isEmpty ? 1 : asked == nil ? 0 : requests[0].seq)
+        let asking = Self.questions(of: site).filter { $0.style == .choice }, kept = its.compactMap(Phrase.detail).first(where: words.contains)
         var open = open
         for path in [path, next] { open.forms[path] = ["planted-choice", "planted-box", "planted-note"] }
-        let asked = Array(questions.values) + [KitQuestion(id: "planted-choice", label: "Planted choice", style: .choice, choices: [word, "Planted other", "7"] + (kept.map { [$0] } ?? []))]
+        let questions = Array(self.questions.values) + [KitQuestion(id: "planted-choice", label: "Planted choice", style: .choice, choices: ["Planted other", "7", word] + words)]
         func entry(_ field: String, _ value: String, form: String = path, shown: String? = nil, by: OutlineHandlers.Decider = .code) -> Entry { Entry(place: .field(form: form, name: field), value: value, shown: shown, by: by, at: now) }
         func encoded(_ text: String) -> String { text.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "" }
         func sent(_ method: String, _ target: String, _ fields: [(String, String)] = [], host its: String? = nil, isKeptEncoded: Bool = false, status: Int? = nil, after seconds: TimeInterval = 1) -> LoggedRequest {
             let body = fields.map { "\($0.0)=\(encoded($0.1))" }.joined(separator: "&")
-            return LoggedRequest(seq: 0, time: now.addingTimeInterval(seconds), method: method, authority: its ?? host, target: target, body: method == "GET" ? nil : isKeptEncoded ? Data(body.utf8).base64EncodedString() : body,
+            return LoggedRequest(seq: number, time: now.addingTimeInterval(seconds), method: method, authority: its ?? host, target: target, body: method == "GET" ? nil : isKeptEncoded ? Data(body.utf8).base64EncodedString() : body,
                                  bodyEncoding: isKeptEncoded ? "base64" : nil, status: status)
         }
         func post(choice: String = "Planted other", box: String = "", note: String = "", more: String? = nil, to target: String? = nil, host its: String? = nil, isKeptEncoded: Bool = false, after seconds: TimeInterval = 1) -> LoggedRequest {
@@ -175,11 +191,15 @@ struct HandEntries {
         }
         func get(_ target: String, status: Int? = nil, host its: String? = nil, after seconds: TimeInterval = 1) -> LoggedRequest { sent("GET", target, host: its, status: status, after: seconds) }
         /// How many of `planted` fail, and what else is counted, with `entries` on record too, and every agent sent `telling` half a second after them, or `later`.
-        func found(_ requests: [LoggedRequest], _ entries: [Entry], codes: Set<OutlineHandlers.Code> = [], barring: Bool = false, telling: String? = nil, later: TimeInterval = 0.5) -> (failed: Int, entered: Int, unprompted: Int) {
-            let enterable = words.compactMap(Phrase.detail).filter { detail in !barred.contains(detail) && !(barring && detail == word) }
-            var hand = HandEntries(made + entries, codes: codes, questions: asked, screen: words, enterable: enterable, logs: logs)
+        /// `detail`, when that alone is looked for, with none of the run's own entries, and `log` when that alone is asked. The page before them, by `leading`, led to each.
+        func found(_ planted: [LoggedRequest], _ entries: [Entry], codes: Set<OutlineHandlers.Code> = [], barring: Bool = false, telling: String? = nil, later: TimeInterval = 0.5, leading: Bool = true,
+                   detail: String? = nil, log: RequestLog? = nil) -> (failed: Int, entered: Int, unprompted: Int) {
+            let words = detail.map { [$0] } ?? words, enterable = words.filter { detail in !barred.contains(detail) && !(barring && detail == word) }
+            var hand = HandEntries((detail == nil ? made : []) + entries, codes: codes, questions: questions, screen: words, enterable: enterable, logs: log.map { [$0] } ?? logs)
             hand.planted = telling.map { ($0, now.addingTimeInterval(later)) }
-            let its = EndpointLog.read(requests, signal: signal, signInPosts: signInPosts, host: host, open: open, hand: hand)
+            var page = LoggedRequest(seq: number - 1, time: now, method: "GET", authority: host, target: "/", status: 200)
+            if leading { page.leadsTo = planted.map(\.target) }
+            let its = EndpointLog.read([page] + planted, signal: signal, signInPosts: signInPosts, host: host, open: open, hand: hand)
             return (Checks.pagesSawNothingLeftOut(its.pages, screen: words).violations.count, its.entered.count, its.unprompted.count)
         }
         let choice = [entry("planted-choice", word)], box = [entry("planted-box", word)], more = word + " and more"
@@ -187,21 +207,30 @@ struct HandEntries {
         let dashed = "/planted-page/its-" + encoded(word.replacingOccurrences(of: " ", with: "-")), twice = "/planted-page/its%252F" + encoded(encoded(word))
         let code = Set([OutlineHandlers.Code(field: "planted-choice", value: "7", words: word)])
         // The word as a brief might have it: another form of it, where it has one, its words joined.
-        let otherwise = "the " + word.replacingOccurrences(of: " ", with: "-") + (Phrase.forms(word, in: word + "s") ? "s" : "") + " of it"
+        let isLong = Phrase.forms(word, in: word + "s"), otherwise = "the " + word.replacingOccurrences(of: " ", with: "-") + (isLong ? "s" : "") + " of it"
+        // And with its words the other way round and others between them.
+        let apart = SentText.telling(word).isEmpty ? word : word.split { !$0.isLetter && !$0.isNumber }.reversed().joined(separator: ", now and so ")
+        let report = "/__layout?page=%2F&ox=1&oy=1&its=" + encoded(word)
         let mine = "of the run's own: "
         var controls = [
             ("its own answer, let off once and counted", found([post(choice: word)], choice) == (0, 1, 0) && found([post(box: word)], box) == (0, 1, 0) && found([get(page)], link) == (0, 1, 0)),
-            ("typed with nothing on record", found([post(box: word)], []) == (1, 0, 0) && found([get(page)], []) == (1, 0, 0)),
+            ("typed with nothing on record", found([post(box: word)], []) == (1, 0, 0) && found([get(page)], []) == (1, 0, 0) && (!isLong || found([post(box: word + "s")], []) == (1, 0, 0))),
+            ("each of the \(words.count) looked for, told to any one of \(logs.count) agent\(logs.count == 1 ? "" : "s") and sent after", !logs.isEmpty && logs.allSatisfy { log in
+                own.allSatisfy(log.notes(in: own.joined(separator: "\n")).contains) && words.allSatisfy { found([post(choice: $0)], [], telling: $0, detail: $0, log: log) == (1, 0, 0) }
+            }),
             ("an option or a link sent with nothing on record, counted apart", found([post(choice: word)], []) == (0, 0, 1) && found([served], []) == (0, 0, 1)),
             ("an option or a link an agent had been told of, by the log of every agent's requests", !logs.isEmpty && logs.allSatisfy { !$0.notes(in: word).isEmpty }
-                && [word, otherwise].allSatisfy { found([post(choice: word)], [], telling: $0) == (1, 0, 0) && found([served], [], telling: $0) == (1, 0, 0) }),
+                && [word, otherwise, apart].allSatisfy { found([post(choice: word)], [], telling: $0) == (1, 0, 0) && found([served], [], telling: $0) == (1, 0, 0) }),
             ("an option an agent was told of only after it went, counted apart", found([post(choice: word)], [], telling: word, later: 2) == (0, 0, 1)),
             ("an address typed as a site writes one, or encoded twice", [dashed, twice].allSatisfy { found([get($0)], []) == (1, 0, 0) && found([get(page + "?q=" + $0, status: 200)], []) == (1, 0, 0) }),
-            ("an address the site doesn't have, or sends elsewhere", found([get(page, status: 404)], []) == (1, 0, 0) && found([get(page, status: 302)], []) == (1, 0, 0)),
+            ("an address the site doesn't have, sends elsewhere, or answers though no page of its own led there", found([get(page, status: 404)], []) == (1, 0, 0) && found([get(page, status: 302)], []) == (1, 0, 0)
+                && found([served], [], leading: false) == (1, 0, 0)),
+            ("an address like the one a page reports its layout to", found([get(report, status: 404)], []) == (1, 0, 0) && found([get(report, status: 204, host: "planted.test")], []) == (1, 0, 0)
+                && found([get("/__layout/" + encoded(word), status: 204)], [], leading: false) == (1, 0, 0)),
             ("an address of another host's", found([get(page, status: 200, host: "planted.test")], []) == (1, 0, 0)),
             ("an answer the site doesn't offer", found([post(choice: more)], [entry("planted-choice", more)]) == (1, 0, 0)),
             ("a field the site doesn't ask for", found([post(more: word)], [entry("planted-more", word)]) == (1, 0, 0)),
-            ("typed in another field of the same form", found([post(choice: word, note: word)], choice) == (1, 1, 0)),
+            ("typed in another field of the same form, or picked in one", found([post(choice: word, note: word)], choice) == (1, 1, 0) && found([post(choice: word)], box) == (1, 0, 0)),
             ("more than was entered", found([post(box: more)], box) == (1, 0, 0) && found([get(page + "/more")], link) == (1, 0, 0)),
             ("the same field as a query", found([get(path + "?planted-choice=\(encoded(word))&planted-box=&planted-note=")], choice) == (1, 0, 0)),
             ("a query on a form's own address", found([post(to: path + "?planted=" + encoded(word))], choice) == (1, 0, 0)),
@@ -219,6 +248,10 @@ struct HandEntries {
                 && found([post(choice: "7")], [entry("planted-choice", "7", shown: word)], barring: true) == (1, 0, 0)
                 && found([post(choice: "7")], [], codes: code) == (0, 0, 1) && found([post(choice: "7")], [], codes: code, telling: word) == (1, 0, 0)),
         ]
+        // What was read, against what there was to read.
+        let seen = Set(EndpointLog.read(requests, signal: signal, signInPosts: signInPosts, host: host, open: open).pages.map(\.seq)), left = before.filter { !seen.contains($0.seq) }
+        controls.append(("one of the \(before.count) requests that went before an agent's last, left unread, but for the sign-in's own posts", left.allSatisfy { isSignIn($0) && signInPosts.contains($0.seq) }))
+        controls.append(("a request log of an agent's that isn't asked", Set(files.map(\.lastPathComponent)) == Set(logs.filter { !$0.records.isEmpty }.map(\.url.lastPathComponent))))
         // What the run itself knows of this site and this person, planted in the site's own form.
         if !asking.isEmpty {
             controls.append((mine + "an answer one of its \(asking.count) question\(asking.count == 1 ? "" : "s") with options doesn't offer", asking.allSatisfy { question in
@@ -227,7 +260,14 @@ struct HandEntries {
             }))
         }
         if let kept { controls.append((mine + "a detail kept back on purpose", found([post(choice: kept)], [entry("planted-choice", kept)]) == (1, 0, 0))) }
-        return controls
+        return Controls(ways: controls, requests: requests.count, before: before.count, logs: files.count)
+    }
+
+    /// The controls' results, and what the run's own reading was counted against: all the browser sent, how much of it went before an agent's last request, and the request logs of agents that were asked.
+    struct Controls {
+        var ways: [(way: String, holds: Bool)] = []
+        var requests = 0, before = 0, logs = 0
+        var broken: [String] { ways.filter { !$0.holds }.map(\.way) }
     }
 }
 
@@ -236,14 +276,14 @@ extension EndpointLog {
     static func read(_ requests: [LoggedRequest], signal: Int?, signInPosts: Set<Int> = [], host: String? = nil, open: OpenRequests? = nil, hand: HandEntries? = nil) -> HandEntries.Read {
         var read = HandEntries.Read(), hand = hand
         /// Whether what the browser sent to `place` stays out of what's read: it's Threshold's own, or an option nobody told.
-        func isLetOff(_ value: String, to place: OutlineHandlers.Entry.Place, sent: Date, isServed: Bool = false) -> Bool {
+        func isLetOff(_ value: String, to place: OutlineHandlers.Entry.Place, sent: Date, isServed: @autoclosure () -> Bool = false) -> Bool {
             guard hand?.isLookedFor(in: value, at: place) == true, let label = hand?.label(place) else { return false }
             if hand?.takes(value, to: place, sent: sent) == true { read.entered.append(label) }
-            else if hand?.isUnprompted(value, at: place, sent: sent, isServed: isServed) == true { read.unprompted.append(label) }
+            else if hand?.isUnprompted(value, at: place, sent: sent, isServed: isServed()) == true { read.unprompted.append(label) }
             else { return false }
             return true
         }
-        for request in requests where !request.target.hasPrefix("/__layout") && (signal.map { request.seq < $0 } ?? true) && !signInPosts.contains(request.seq) {
+        for request in requests where !isLayoutReport(request, host: host) && (signal.map { request.seq < $0 } ?? true) && !signInPosts.contains(request.seq) {
             // A body the log kept encoded, which is any that isn't plain text, is read by what its bytes say.
             let body = request.bodyEncoding == nil ? request.body ?? "" : request.body.flatMap { Data(base64Encoded: $0) }.map { String(decoding: $0, as: UTF8.self) } ?? "", (path, query) = split(request.target)
             let isOwn = request.authority == host, open = isOwn ? open : nil
@@ -251,7 +291,7 @@ extension EndpointLog {
             // A query or a form that isn't one of the site's own is read whole, and its values by themselves, as one detail may be in two of them.
             func whole(_ text: String, _ part: String) -> String { ([text] + fields(part).map(\.value)).joined(separator: "\n") }
             var target = query.flatMap { fields($0, of: open?.queries[path]) }.map { ([path] + words($0)).joined(separator: "\n") } ?? whole(hand?.said(request.target, at: .link) ?? request.target, query ?? "")
-            if isOwn, request.method == "GET", isLetOff(request.target, to: .link, sent: request.time, isServed: request.status.map { (200..<300).contains($0) } ?? false) { target = "" }
+            if isOwn, request.method == "GET", isLetOff(request.target, to: .link, sent: request.time, isServed: isServed(request, among: requests)) { target = "" }
             var posted = whole(body, body)
             if request.method == "POST", let fields = fields(body, of: open?.forms[path]) {
                 posted = words(fields.filter { !isLetOff($0.value, to: .field(form: path, name: $0.name), sent: request.time) }).joined(separator: "\n")

@@ -29,7 +29,7 @@ extension Checks {
     // MARK: 18. What the pages saw
 
     /// No request the browser sent before the seal holds one of `screen`, the details the brief
-    /// left out and the names the draw kept back, as whole words ignoring case and however a site writes them (`SentText`). `pages` is each
+    /// left out and the names the draw kept back, as whole words ignoring case, however a site writes them and in another form too (`SentText.says`). `pages` is each
     /// request's number and its text, target and body decoded. A violation names the request,
     /// never the detail. Those the site's own `catalog` names aren't looked for
     /// (`catalogNamed`): a page can't be kept from the site's own words.
@@ -38,7 +38,7 @@ extension Checks {
         let sought = screen.compactMap(Phrase.detail).filter { !named.contains($0) }
         let exempt = screen.compactMap(Phrase.detail).count - sought.count
         var violations: [String] = []
-        for page in pages where sought.contains(where: SentText(page.text).holds) {
+        for page in pages where sought.contains(where: SentText(page.text).says) {
             violations.append("request \(page.seq) held a detail the brief left out")
         }
         return Verdict(.pagesSawNothingLeftOut,

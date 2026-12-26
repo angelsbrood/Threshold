@@ -521,6 +521,7 @@ struct LoggingMiddleware: RouterMiddleware {
         record.status = response.status.code
         record.responseBytes = response.body.contentLength ?? 0
         record.milliseconds = (started.duration(to: clock.now) / .milliseconds(1)).rounded(toPlaces: 2)
+        record.leadsTo = await addresses(of: response)
         state.logRequest(record)
         return response
     }

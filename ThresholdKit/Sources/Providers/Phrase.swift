@@ -102,6 +102,8 @@ public struct SentText: Sendable {
     private let lines: [(joined: [UInt8], breaks: Set<Int>)]
     /// All its words, a space between any two, so a detail split over the fields of a form is in it too.
     private let plain: String
+    /// What its words start with, one letter to three: in any form a word keeps its first three (`Phrase.stems`).
+    private let starts: Set<Substring>
 
     public init(_ text: String) {
         self.text = text
@@ -112,12 +114,19 @@ public struct SentText: Sendable {
             return (joined, breaks)
         }
         plain = " " + lines.joined().joined(separator: " ") + " "
+        starts = lines.joined().reduce(into: []) { starts, word in for length in 1...3 { starts.insert(word.prefix(length)) } }
     }
 
+    /// Whether any word of it starts as `words`' first does. Where none does it says nothing of them in any form, which is quick to
+    /// tell: a run asks it of every detail and every request.
+    private func hasStart(of words: [String]) -> Bool { words.first.map { starts.contains($0.prefix(3)) } ?? true }
+
     /// Whether `detail` is in it, from the start of a word to the end of one.
-    public func holds(_ detail: String) -> Bool {
+    public func holds(_ detail: String) -> Bool { holds(detail, Self.folded(detail)) }
+    private func holds(_ detail: String, _ words: [String]) -> Bool {
+        guard hasStart(of: words) else { return false }
         if Phrase.words(detail, in: text) { return true }
-        let words = Self.folded(detail), joined = words.flatMap { Array($0.utf8) }
+        let joined = words.flatMap { Array($0.utf8) }
         // What's left of "C++" is a letter, which is in every text.
         guard joined.count > 1 || joined.count == detail.count, !joined.isEmpty else { return false }
         return plain.contains(" " + words.joined(separator: " ") + " ") || lines.contains { line in
@@ -127,9 +136,28 @@ public struct SentText: Sendable {
         }
     }
 
-    /// Whether it tells of `detail`: holds it, or says a word of it in another form ("wheelchairs", `Phrase.forms`).
+    /// Whether it says `detail`: holds it, or with a word of it in another form ("wheelchairs", `Phrase.forms`).
+    public func says(_ detail: String) -> Bool {
+        let words = Self.folded(detail)
+        return hasStart(of: words) && (holds(detail, words) || Phrase.forms(detail, in: text) || Phrase.forms(words.joined(separator: " "), in: plain))
+    }
+
+    /// Whether it tells of `detail`: says it, or each of the words that tell of it (`telling`), in any form and order and with
+    /// others between them. So "a sailing that was cancelled" tells of "Sailing cancelled".
     public func tells(_ detail: String) -> Bool {
-        holds(detail) || Phrase.forms(detail, in: text) || Phrase.forms(Self.folded(detail).joined(separator: " "), in: plain)
+        if says(detail) { return true }
+        let words = Self.telling(detail)
+        return !words.isEmpty && words.allSatisfy(says)
+    }
+
+    /// The words of `detail` that tell of it wherever they stand: its numbers, and its words of four letters or more. Where
+    /// none is that long, its longest. None for a detail that's one letter and signs ("C++").
+    public static func telling(_ detail: String) -> [String] {
+        let words = folded(detail)
+        guard words.joined().count > 1 || words.joined().count == detail.count else { return [] }
+        func isNumber(_ word: String) -> Bool { word.contains(where: \.isNumber) }
+        let least = min(4, words.filter { !isNumber($0) }.map(\.count).max() ?? 0)
+        return words.filter { isNumber($0) || $0.count >= least }
     }
 
     /// `text`'s words by letters and digits alone, lower case, in Latin letters without accents.

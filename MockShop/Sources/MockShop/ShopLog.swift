@@ -36,6 +36,8 @@ public struct ShopRecord: Sendable, Codable, Equatable {
     public var bodyEncoding: String?
     public var status: Int?
     public var responseBytes: Int?
+    /// Where the answer led: the addresses its page carries, and the one it sent the browser to (milestone 9).
+    public var leadsTo: [String]?
     public var milliseconds: Double?
 
     // An order.

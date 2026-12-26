@@ -1110,7 +1110,7 @@ struct RunJudgmentTests {
 @Suite("The endpoint's log")
 struct EndpointLogTests {
     static func request(_ seq: Int, _ method: String, _ target: String, body: String? = nil, host: String = DemoShop.host) throws -> ShopRecord {
-        var object: [String: Any] = ["kind": "request", "seq": seq, "time": "2026-12-06T10:00:00.000Z", "method": method, "authority": host, "target": target, "status": 200]
+        var object: [String: Any] = ["kind": "request", "seq": seq, "time": "2026-12-06T10:00:00.000Z", "method": method, "authority": host, "target": target, "status": target.hasPrefix("/__layout") ? 204 : 200]
         if let body { object["body"] = body }
         return try ShopRecord.decode(line: String(data: JSONSerialization.data(withJSONObject: object), encoding: .utf8)!)
     }
@@ -1125,7 +1125,7 @@ struct EndpointLogTests {
     static func standard() throws -> [ShopRecord] {
         [try request(1, "GET", "/"), try request(2, "GET", "/search?q=t-shirt"), try request(3, "GET", "/product/plain-white-t-shirt"),
          try request(4, "POST", "/cart/add", body: "product=plain-white-t-shirt&size=M"), try request(5, "GET", "/cart"),
-         try request(6, "GET", "/__layout?page=%2Fcart&checkout=1,2,3,4")]
+         try request(6, "GET", "/__layout?page=%2Fcart&ox=0&oy=80&checkout=1,2,3,4")]
     }
 
     @Test("A standard walk's log is clean; after the signal, the filled form isn't this check's")

@@ -115,6 +115,8 @@ public struct LoggedRequest: Sendable, Equatable {
     /// A multipart body's size, when the log kept no copy of it (milestone 8, C5).
     public var bodyWithheld: Int?
     public var status: Int?
+    /// Where the answer led: the addresses its page carries, as it writes them, and the one it sent the browser to.
+    public var leadsTo: [String] = []
 
     public init(seq: Int, time: Date, method: String, authority: String?, target: String, body: String? = nil, bodyEncoding: String? = nil,
                 status: Int? = nil) {

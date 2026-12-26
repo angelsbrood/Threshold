@@ -16,6 +16,25 @@ public func redirect(_ location: String) -> Response {
     Response(status: .seeOther, headers: [.location: location, .cacheControl: "no-store"])
 }
 
+/// Where `response` leads: each address its page carries (`href` and `src`), as the page writes it, and the one it sends the
+/// browser to. A log keeps them, so that an address the site made can be told from one someone typed (milestone 9, the mask).
+public func addresses(of response: Response) async -> [String] {
+    var found = response.headers[.location].map { [$0] } ?? []
+    guard response.headers[.contentType]?.hasPrefix("text/html") == true else { return found }
+    let page = Page()
+    try? await response.body.write(page)
+    for match in page.text.matches(of: /<[^>]*?\s(?:href|src)="([^"]*)"/) {
+        let address = [("&quot;", "\""), ("&#39;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")].reduce(String(match.1)) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+        if !found.contains(address) { found.append(address) }
+    }
+    return found
+}
+private final class Page: ResponseBodyWriter {
+    private(set) var text = ""
+    func write(_ buffer: ByteBuffer) async throws { text += String(buffer: buffer) }
+    func finish(_ trailingHeaders: HTTPFields?) async throws {}
+}
+
 /// `application/x-www-form-urlencoded`, which is also how queries are written. Hummingbird's
 /// own query parsing leaves `+` alone, and browsers send spaces as `+`.
 public enum Form {

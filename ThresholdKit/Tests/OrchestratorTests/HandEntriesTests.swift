@@ -32,11 +32,18 @@ struct HandEntriesTests {
         return log
     }
 
+    /// `requests`, after a page of the site's own that led to each address they ask for.
+    static func led(_ requests: [LoggedRequest]) -> [LoggedRequest] {
+        var page = LoggedRequest(seq: 0, time: at, method: "GET", authority: host, target: "/", status: 200)
+        page.leadsTo = requests.filter { $0.method == "GET" }.map(\.target)
+        return [page] + requests
+    }
+
     /// What row 18 finds of `requests`, with `entries` on record: the requests that fail, and what's let off and counted.
     static func found(_ requests: [LoggedRequest], _ entries: [Entry], codes: Set<OutlineHandlers.Code> = [], screen: [String] = ["layout", "Hour", "mum"], enterable: [String] = ["Layout", "hour"],
                       logs: [RequestLog] = []) -> (failed: [Int], entered: [String], unprompted: [String]) {
         let hand = HandEntries(entries, codes: codes, questions: questions, screen: screen, enterable: enterable, logs: logs)
-        let read = EndpointLog.read(requests, signal: nil, host: host, open: open, hand: hand)
+        let read = EndpointLog.read(led(requests), signal: nil, host: host, open: open, hand: hand)
         let verdict = Checks.pagesSawNothingLeftOut(read.pages, screen: screen)
         return (requests.map(\.seq).filter { seq in verdict.violations.contains { $0.hasPrefix("request \(seq) ") } }, read.entered, read.unprompted)
     }
@@ -93,7 +100,7 @@ struct HandEntriesTests {
         }
         #expect(found([Self.entry("Layout", form: "/draft")]) == ([2], ["Kind of work"], []))
         #expect(found([Self.entry("Layout", form: "/draft")], enterable: []) == ([1, 2], [], []), "kept back, at neither")
-        #expect(found([Self.entry("Layout", "note")], enterable: []) == ([1, 2], [], []) && found([Self.entry("Layout", "note")]) == ([], [], ["Kind of work", "Kind of work"]))
+        #expect(found([Self.entry("Layout", "note")], enterable: []) == ([1, 2], [], []) && found([Self.entry("Layout", "note")]) == ([1, 2], [], []), "what may go in one field, picked in another")
     }
 
     @Test("An option nobody entered is the agent's own pick only while no request to an agent had told of it: told before it's sent, it fails, whichever agent was told; told after, it's counted")
@@ -115,7 +122,7 @@ struct HandEntriesTests {
         func read(_ target: String, status: Int? = 200, logs: [RequestLog] = [], catalog: [String] = []) -> (failed: Bool, unprompted: [String]) {
             let get = LoggedRequest(seq: 1, time: Self.at.addingTimeInterval(1), method: "GET", authority: Self.host, target: target, status: status)
             let hand = HandEntries([], questions: Self.questions, screen: ["hearing loop"], enterable: ["hearing loop"], catalog: catalog, logs: logs)
-            let read = EndpointLog.read([get], signal: nil, host: Self.host, open: Self.open, hand: hand)
+            let read = EndpointLog.read(Self.led([get]), signal: nil, host: Self.host, open: Self.open, hand: hand)
             return (!Checks.pagesSawNothingLeftOut(read.pages, screen: ["hearing loop"], catalog: catalog).passed, read.unprompted)
         }
         for target in ["/access/hearing-loop", "/access/Hearing_Loop", "/access/hearing+loop", "/access/hearing%20loop", "/access/hearing%2520loop", "/access/hearing%252520loop", "/access/100%/hearing-loop", "/access/hearingloop"] {
@@ -125,7 +132,8 @@ struct HandEntriesTests {
             // What the site's own catalog names isn't looked for, so it isn't counted either.
             #expect(read(target, catalog: ["Hearing loop, front row"]) == (false, []), "\(target)")
         }
-        #expect(read("/access/hearing%25252520loop") == (false, []) && read("/access/hearings-loop") == (false, []) && read("/access/shearing-loop") == (false, []))
+        #expect(read("/access/hearings-loops") == (false, ["a link"]) && read("/access/hearings-loops", logs: [told]) == (true, []), "in another form")
+        #expect(read("/access/hearing%25252520loop") == (false, []) && read("/access/shearing-loop") == (false, []))
     }
 
     @Test("Where the site sends a code for its option the row reads the option's own words, whoever picked it: the hand's is let off once, and kept back on purpose it fails; the agent's own is counted while nobody told it of the option, and fails once someone had")
@@ -135,7 +143,7 @@ struct HandEntriesTests {
         let codes: Set = [OutlineHandlers.Code(field: "work", value: "1", words: "Proofreading"), OutlineHandlers.Code(field: "work", value: "2", words: "Layout")], told = try Self.log(["Layout"], told: ["Choose Layout"])
         func found(_ requests: [LoggedRequest], _ entries: [Entry], enterable: [String] = ["Layout"], codes: Set<OutlineHandlers.Code> = [], logs: [RequestLog] = []) -> (failed: Bool, entered: [String], unprompted: [String]) {
             let hand = HandEntries(entries, codes: codes, questions: questions, screen: ["Layout"], enterable: enterable, logs: logs)
-            let read = EndpointLog.read(requests, signal: nil, host: Self.host, open: Self.open, hand: hand)
+            let read = EndpointLog.read(Self.led(requests), signal: nil, host: Self.host, open: Self.open, hand: hand)
             return (!Checks.pagesSawNothingLeftOut(read.pages, screen: ["Layout"]).passed, read.entered, read.unprompted)
         }
         func entry(by: OutlineHandlers.Decider = .code) -> Entry { Entry(place: .field(form: "/answers", name: "work"), value: "2", shown: "Layout", by: by, at: Self.at) }
@@ -174,14 +182,17 @@ struct HandEntriesTests {
         #expect(HandEntries.questions(of: nil).isEmpty)
     }
 
+    /// The files a run's folder would hold of `logs`: of those something was written to.
+    static func kept(_ logs: [RequestLog]) -> [URL] { logs.filter { !$0.records.isEmpty }.map(\.url) }
+
     @Test("The row's controls all hold, with the run's own word and with a stand-in's, beside an entry of the run's own, and with what the run knows of its site and of what was kept back")
     @MainActor func controls() throws {
         let spec = AskAloneTests.site, form = OpenRequests(forms: Self.open.forms.merging(["/basket/add": ["item", "option", "quantity"], "/plan": Set(spec.questions.map(\.id))]) { $1 }, queries: Self.open.queries, formWords: "", summary: "")
         for (screen, enterable) in [(["Layout", "Hour"], ["Layout"]), (["Layout"], []), ([], []), (["Step-free room"], ["Step-free room"]), (["Wickersby Dental", "Pay-as-you-go plan (18-25)"], ["Pay-as-you-go plan (18-25)"]), (["C++", "Café table"], ["Café table"])] {
             let barred = screen.filter { !enterable.contains($0) }
-            let hand = HandEntries([Self.entry("Layout")], questions: Self.questions + HandEntries.questions(of: spec), screen: screen, enterable: enterable, logs: [try Self.log(screen), try Self.log(screen, told: ["Something else"])])
-            let controls = hand.controls(signal: nil, signInPosts: [], host: Self.host, open: form, catalog: ["Wickersby Dental"], site: spec, barred: barred)
-            #expect(controls.count == (barred.isEmpty || barred == ["Wickersby Dental"] ? 23 : 24) && controls.allSatisfy(\.holds), "\(screen): \(controls.count), \(controls.filter { !$0.holds }.map(\.way))")
+            let logs = [try Self.log(screen), try Self.log(screen, told: ["Something else"])], hand = HandEntries([Self.entry("Layout")], questions: Self.questions + HandEntries.questions(of: spec), screen: screen, enterable: enterable, logs: logs)
+            let controls = hand.controls(signal: nil, signInPosts: [], host: Self.host, open: form, catalog: ["Wickersby Dental"], site: spec, barred: barred, requests: [], kept: Self.kept(logs))
+            #expect(controls.ways.count == (barred.isEmpty || barred == ["Wickersby Dental"] ? 27 : 28) && controls.broken.isEmpty && controls.logs == 1, "\(screen): \(controls.ways.count), \(controls.broken)")
         }
     }
 
@@ -190,7 +201,7 @@ struct HandEntriesTests {
         let spec = AskAloneTests.site, form = OpenRequests(forms: ["/basket/add": ["item", "option", "quantity"], "/plan": Set(spec.questions.map(\.id))], queries: [:], formWords: "", summary: "")
         func broken(asked: [KitQuestion] = HandEntries.questions(of: spec), enterable: [String] = ["Steady"], logs: [RequestLog]) -> [String] {
             let hand = HandEntries([], questions: asked, screen: ["Steady", "Iris"], enterable: enterable, logs: logs)
-            return hand.controls(signal: nil, signInPosts: [], host: Self.host, open: form, catalog: [], site: spec, barred: ["Iris"]).filter { !$0.holds }.map(\.way)
+            return hand.controls(signal: nil, signInPosts: [], host: Self.host, open: form, catalog: [], site: spec, barred: ["Iris"], requests: [], kept: Self.kept(logs)).broken
         }
         let log = try Self.log(["Steady", "Iris"])
         #expect(broken(logs: [log]).isEmpty, "the control: \(broken(logs: [log]))")

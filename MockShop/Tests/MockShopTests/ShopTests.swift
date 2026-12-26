@@ -117,6 +117,21 @@ extension String {
         }
     }
 
+    @Test("The log keeps where each answer led: every address its page carries, as the page writes it, and the one it sends the browser to")
+    func theLogKeepsWhereEachAnswerLed() async throws {
+        func answer(_ body: String, _ headers: HTTPFields = [.contentType: "text/html; charset=utf-8"]) -> Response { Response(status: .ok, headers: headers, body: ResponseBody(byteBuffer: ByteBuffer(string: body))) }
+        let page = #"<a id="a" href="/item/one?by=size&amp;up=1">One</a><a href="/item/one?by=size&amp;up=1">Again</a><img src="/its%20picture.svg"><a class="b" href='/not-ours'>x</a><p title="/none">href="/said"</p>"#
+        let its = await addresses(of: answer(page)), plain = await addresses(of: answer(page, [.contentType: "text/plain"])), sent = await addresses(of: redirect("/cart"))
+        #expect(its == ["/item/one?by=size&up=1", "/its%20picture.svg"] && plain.isEmpty && sent == ["/cart"], "\(its)")
+        let bench = try Bench()
+        try await bench.storefront { client in
+            _ = try await client.get("/search?q=shirt")
+            try await client.addWhiteTee()
+        }
+        let led = bench.records.compactMap(\.loggedRequest).map(\.leadsTo)
+        #expect(led.count == 2 && led[0].contains("/product/plain-white-t-shirt") && led[1] == ["/cart"], "\(led)")
+    }
+
     @Test func searchPageListsMatches() async throws {
         let bench = try Bench()
         try await bench.storefront { client in

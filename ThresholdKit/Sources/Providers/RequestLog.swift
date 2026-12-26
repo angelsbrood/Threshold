@@ -96,8 +96,8 @@ public final class RequestLog: Sendable {
     /// `screenPassed` counts the requests it would have stopped, and the pages are scored instead.
     /// The tripwire always stops.
     ///
-    /// `noting` (milestone 9, the mask): words it stops nothing for, and only remembers from when a request that was
-    /// sent told of each, in whatever form (`told`). In memory, never in the file.
+    /// `noting` (milestone 9, the mask): words it stops nothing for, and only remembers from when the requests that were
+    /// sent told of each, in whatever form and order (`told`). In memory, never in the file.
     public init(url: URL, tripwire: [String] = [], screen: [String] = [], brief: String? = nil,
                 watch: (@Sendable (String) -> [String])? = nil, screenStops: Bool = true, noting: [String] = []) throws {
         lines = try JSONLines(url: url)
@@ -106,17 +106,27 @@ public final class RequestLog: Sendable {
         expected = Mutex(brief)
         self.watch = watch
         self.screenStops = screenStops
-        self.noting = noting.compactMap(Phrase.detail)
+        self.noting = Dictionary(noting.compactMap(Phrase.detail).map { ($0, SentText.telling($0)) }) { first, _ in first }
     }
 
-    private let noting: [String]
+    /// Each detail it notes, with the words that tell of it apart (`SentText.telling`).
+    private let noting: [String: [String]]
+    /// When a request first told of each, and first said each of those words.
     private let noted = Mutex<[String: Date]>([:])
-    /// Of the words it notes, those a request sent by `time` told of: what the agent had been told by then, or had said itself.
-    public func told(by time: Date) -> Set<String> { noted.withLock { Set($0.filter { $0.value <= time }.keys) } }
-    /// Of the words it notes, those `text` tells of. It records nothing: `record` notes them by it, and a report's control asks it.
-    public func notes(in text: String) -> Set<String> {
-        let text = SentText(text)
-        return Set(noting.filter(text.tells))
+    /// Of the details it notes, those the requests sent by `time` told of, in one or over several: what the agent had been
+    /// told by then, or had said itself.
+    public func told(by time: Date) -> Set<String> {
+        let noted = noted.withLock { $0.filter { $0.value <= time } }
+        return Set(noting.filter { detail, words in noted[detail] != nil || (!words.isEmpty && words.allSatisfy { noted[$0] != nil }) }.keys)
+    }
+    /// Of the details it notes, those `text` tells of. It records nothing: a report's control asks it.
+    public func notes(in text: String) -> Set<String> { Set(noting.keys.filter(SentText(text).tells)) }
+    /// Notes what `text` says at `time`, of what no request has said yet.
+    private func note(_ text: String, at time: Date) {
+        let known = noted.withLock { $0 }, new = Set(noting.keys).union(noting.values.joined()).filter { known[$0].map { $0 > time } ?? true }
+        guard !new.isEmpty else { return }
+        let said = new.filter(SentText(text).says)
+        noted.withLock { noted in for word in said { noted[word] = min(noted[word] ?? time, time) } }
     }
 
     private let screenStops: Bool
@@ -157,7 +167,7 @@ public final class RequestLog: Sendable {
         // A request recorded concurrently with `expect(brief:)` is judged against either; the
         // loop changes the brief only between its passes.
         lines.append(record)
-        for word in notes(in: carried + "\n" + text) { noted.withLock { $0[word] = min($0[word] ?? record.time, record.time) } }
+        note(carried + "\n" + text, at: record.time)
         if let found = watch?(text), !found.isEmpty {
             watched.withLock { heard in heard += found.filter { !heard.contains($0) } }
             heardIn.withLock { $0 += 1 }

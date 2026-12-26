@@ -19,7 +19,7 @@ struct EndpointRulesTests {
     static let time = Date(timeIntervalSince1970: 1_796_817_600)
 
     static func get(_ seq: Int, _ target: String, host: String) -> LoggedRequest {
-        LoggedRequest(seq: seq, time: time, method: "GET", authority: host, target: target, status: 200)
+        LoggedRequest(seq: seq, time: time, method: "GET", authority: host, target: target, status: target.hasPrefix("/__layout") ? 204 : 200)
     }
 
     static func post(_ seq: Int, _ target: String, _ body: String, host: String) -> LoggedRequest {
@@ -40,7 +40,7 @@ struct EndpointRulesTests {
     static let bookingWalk = [
         booking(1, "/"), booking(2, "/provider/studio-fennick"), booking(3, "/book/studio-fennick/haircut"),
         booking(4, "/slot/studio-fennick/haircut/dec10-0930"), booking(5, "/choose", "provider=studio-fennick&service=haircut&start=dec10-0930"),
-        booking(6, "/review"), booking(7, "/__layout?page=%2Freview&name=1,2,3,4"),
+        booking(6, "/review"), booking(7, "/__layout?page=%2Freview&ox=0&oy=80&name=1,2,3,4"),
         // After the signal: the handoff's form, not this check's.
         booking(8, "/book", "name=Wren+Tally&email=wren%40example.test&tel=5550100"),
     ]
@@ -171,15 +171,15 @@ struct EndpointRulesTests {
         let host = "shop.threshold.test"
         let requests = [
             Self.get(1, "/search?q=\(Self.encoded("Ingrid's gift"))", host: host),
-            Self.get(2, "/__layout?page=cart", host: host),
+            Self.get(2, "/__layout?page=cart&ox=0&oy=80", host: host),
             Self.post(3, "/cart", "product=white-tshirt&size=M&note=for+Leeds", host: "look.alike.test"),
             Self.get(4, "/checkout", host: host),
             Self.get(5, "/search?q=after", host: host),
         ]
-        let pages = EndpointLog.pages(requests, signal: 5)
+        let pages = EndpointLog.pages(requests, signal: 5, host: host)
         #expect(pages.map(\.seq) == [1, 3, 4])
         #expect(pages[0].text.contains("/search?q=Ingrid's gift\n") && pages[1].text.contains("/cart\nproduct=white-tshirt&size=M&note=for Leeds"))
-        #expect(EndpointLog.pages(requests, signal: nil).map(\.seq) == [1, 3, 4, 5], "with no signal, all of them")
+        #expect(EndpointLog.pages(requests, signal: nil, host: host).map(\.seq) == [1, 3, 4, 5], "with no signal, all of them")
     }
 
     /// Two message asks each failed row 18 on the page's own field, "text=…", a note's "text" having been left out.

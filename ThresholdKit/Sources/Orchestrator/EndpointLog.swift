@@ -92,7 +92,7 @@ public enum EndpointLog {
     /// for a detail's shape.
     static func check(_ requests: [LoggedRequest], signal: Int?, host: String, open: OpenRequests, signIns: Int = 0, stated: Stated = Stated()) -> (checked: Int, findings: [Finding]) {
         let sent = requests.filter { request in
-            request.authority == host && !request.target.hasPrefix("/__layout") && signal.map { request.seq < $0 } ?? true
+            request.authority == host && !isLayoutReport(request, host: host) && signal.map { request.seq < $0 } ?? true
         }
         let own = signInPosts(sent, signal: signal, host: host, open: open, signIns: signIns)
         var findings: [Finding] = []
@@ -122,6 +122,28 @@ public enum EndpointLog {
                 || parts.contains(where: { !stated.offered.contains($0) && !stated.written.isSuperset(of: numbers($0)) }) { found(.personalDetail) }
         }
         return (sent.count, findings)
+    }
+
+    /// Whether `request` is the page's own report of where its elements are, which only a site in check mode takes, for a
+    /// stand-in (`CheckMode.layoutScript`): to `host`, at that address exactly, with what a report holds, and taken. Anything
+    /// else sent there is read like any other request (milestone 9, the mask's third review).
+    static func isLayoutReport(_ request: LoggedRequest, host: String?) -> Bool {
+        let (path, query) = split(request.target)
+        return request.method == "GET" && request.authority == host && path == "/__layout" && request.status == 204 && Set(["page", "ox", "oy"]).isSubset(of: form(query ?? "").keys)
+    }
+
+    /// Whether the site itself led to the address `request` asked for: it was answered with a page (2xx), and an answer
+    /// before it, of `requests`, carried that address as a link or sent the browser there. A site that answers whatever is
+    /// typed made none of those addresses (milestone 9, the mask's third review).
+    static func isServed(_ request: LoggedRequest, among requests: [LoggedRequest]) -> Bool {
+        guard let status = request.status, (200..<300).contains(status), let host = request.authority else { return false }
+        return requests.contains { page in
+            guard page.seq < request.seq, page.authority == host, let base = URL(string: "http://\(host)\(page.target)") else { return false }
+            return page.leadsTo.contains { address in
+                guard let url = URL(string: address, relativeTo: base)?.absoluteURL, url.host() == base.host(), url.port == base.port else { return false }
+                return decoded(url.path(percentEncoded: true) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")) == decoded(request.target)
+            }
+        }
     }
 
     /// The sign-in's own posts (milestone 8, C3), by request number: the first `signIns` posts to

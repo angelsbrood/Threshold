@@ -72,9 +72,9 @@ struct MaskBreakTests {
         #expect(twice.unprompted.isEmpty, "F, enterable: \(twice)")
         // And the row's own controls all hold beside it.
         let hand = HandEntries([Hand.entry("Layout", form: "/draft")], questions: Hand.questions, screen: ["Layout"], enterable: [], logs: [try Hand.log(["Layout"])])
-        let controls = hand.controls(signal: nil, signInPosts: [], host: Hand.host, open: Hand.open, catalog: [])
-        print("F controls: \(controls.count), hold \(controls.filter(\.holds).count)")
-        let broken = controls.filter { !$0.holds }.map(\.way)
+        let controls = hand.controls(signal: nil, signInPosts: [], host: Hand.host, open: Hand.open, catalog: [], requests: [], kept: [])
+        print("F controls: \(controls.ways.count), broken \(controls.broken.count)")
+        let broken = controls.broken
         #expect(broken.isEmpty, "F: the controls \(broken)")
     }
 

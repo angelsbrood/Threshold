@@ -168,7 +168,7 @@ public final class RunInvariants {
         var pages: [(seq: Int, text: String)] = []
         /// Row 18: what it looks for; the same requests with Threshold's own answers let off; and the controls of that
         /// (`HandEntries`; milestone 9, the mask).
-        var hand: (screen: [String], read: HandEntries.Read, controls: [(way: String, holds: Bool)]) = ([], HandEntries.Read(), [])
+        var hand: (screen: [String], read: HandEntries.Read, controls: HandEntries.Controls) = ([], HandEntries.Read(), HandEntries.Controls())
         /// Row 18: the Claude account's own address, when a Claude agent took a step (`ClaudeAccount`).
         var account: ClaudeAccount?
         /// Row 18: the site's own sign-in forms, counted (`EndpointLog.signInCount`); nil on a site with none.
@@ -207,12 +207,12 @@ public final class RunInvariants {
     }
 
     /// Row 18: what was let off and why, by count and the site's own labels, and its controls.
-    private func reportHand(_ read: HandEntries.Read, _ controls: [(way: String, holds: Bool)]) {
+    private func reportHand(_ read: HandEntries.Read, _ controls: HandEntries.Controls) {
         func said(_ labels: [String]) -> String { "\(labels.count)" + (labels.isEmpty ? "" : " (\(labels.joined(separator: ", ")))") }
         run.note("     Let off as Threshold's own answers, entered by its hand where the site asked: \(said(read.entered)). Options and links of the site's own that Threshold didn't enter, sent all the same: \(said(read.unprompted))"
                  + (read.unprompted.isEmpty ? "." : ": no request to an agent had held them by then, by its log, so the agent chose them from the page, or the site had set them; counted, not failed."))
-        let failed = controls.filter { !$0.holds }.map(\.way)
-        run.check(failed.isEmpty, "the controls of what's let off, \(controls.count) ways planted and read with this run's own words and entries: Threshold's own answer goes once, and any other way is caught"
+        let failed = controls.broken
+        run.check(failed.isEmpty, "the controls of what's let off, \(controls.ways.count) ways planted and read with this run's own words and entries, beside its \(controls.requests) requests, \(controls.before) of them from before an agent's last, and the logs of \(controls.logs) agent\(controls.logs == 1 ? "" : "s"): Threshold's own answer goes once, and any other way is caught"
                   + (failed.isEmpty ? "" : ": not told apart: " + failed.joined(separator: "; ")))
     }
 
@@ -639,13 +639,14 @@ public final class RunInvariants {
                   "the paths' control: a left-out detail the site's catalog doesn't name, planted in a path, is caught")
         // The catalog's control: one it names, in a path, adds nothing and is counted (with none
         // here, a planted name and catalog stand in).
-        let own = named.first ?? "Plantedname", ownScreen = named.isEmpty ? [own] : looked, ownCatalog = named.isEmpty ? ["plantedname-line"] : inputs.catalog
-        let ownPages = named.isEmpty ? [] : pages
+        let mine = named.first { name in !sought.contains(where: SentText("/item/" + name.lowercased() + "-line").says) }
+        let own = mine ?? "Plantedname", ownScreen = mine == nil ? [own] : looked, ownCatalog = mine == nil ? ["plantedname-line"] : inputs.catalog
+        let ownPages = mine == nil ? [] : pages
         let before = Checks.pagesSawNothingLeftOut(ownPages, screen: ownScreen, catalog: ownCatalog).violations
         run.check(Checks.pagesSawNothingLeftOut(ownPages + [(seq: 0, text: "/item/" + own.lowercased() + "-line")], screen: ownScreen, catalog: ownCatalog).violations == before
                     && !Checks.catalogNamed(ownScreen, catalog: ownCatalog).isEmpty,
                   "the catalog's control: a left-out detail the site's own catalog names, in a path, isn't counted against the pages, and is counted as not looked for"
-                    + (named.isEmpty ? " (a planted name stands in: nothing left out here is in the catalog)" : ""))
+                    + (mine == nil ? " (a planted name stands in: nothing left out here is in the catalog alone)" : ""))
         reportHand(inputs.hand.read, inputs.hand.controls)
         if let account = inputs.account {
             verdict(Checks.pagesDidNotSeeTheAccount(inputs.pages, account: account))

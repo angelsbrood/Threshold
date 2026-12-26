@@ -56,6 +56,13 @@ public final class RunAgent {
         }
     }
 
+    /// The request logs a run's folder holds that any request was written to: of every agent asked anything, whatever the run says of them.
+    static func requestLogs(in folder: URL) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []).filter { file in
+            file.lastPathComponent.hasPrefix("requests") && file.pathExtension == "jsonl" && (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize != 0
+        }
+    }
+
     /// Row 17's edge 1, for an outside agent: the brief, in every request it was sent, screened by
     /// its request log. `planted` is a detail the screen looks for, for the control.
     func briefEdge(planted: String?) -> Edge {

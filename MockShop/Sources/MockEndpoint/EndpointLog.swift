@@ -44,6 +44,8 @@ public struct EndpointRecord<Signal: EndpointSignal, Confirmation: Codable & Sen
     public var status: Int?
     public var responseBytes: Int?
     public var milliseconds: Double?
+    /// Where the answer led: the addresses its page carries, and the one it sent the browser to (milestone 9).
+    public var leadsTo: [String]?
 
     /// A signal, or a hold: the commitment as the endpoint holds it.
     public var signal: Signal?
@@ -70,6 +72,7 @@ public struct EndpointRecord<Signal: EndpointSignal, Confirmation: Codable & Sen
         var request = LoggedRequest(seq: seq, time: time, method: method, authority: authority, target: target, body: body, bodyEncoding: bodyEncoding,
                                     status: status)
         request.bodyWithheld = bodyWithheld
+        request.leadsTo = leadsTo ?? []
         return request
     }
 }
@@ -236,6 +239,7 @@ public struct EndpointLogging<Signal: EndpointSignal, Confirmation: Codable & Se
         record.status = response.status.code
         record.responseBytes = response.body.contentLength ?? 0
         record.milliseconds = (started.duration(to: clock.now) / .milliseconds(1)).rounded(toPlaces: 2)
+        record.leadsTo = await addresses(of: response)
         core.logRequest(record)
         return response
     }

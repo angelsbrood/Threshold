@@ -36,8 +36,10 @@ extension ShopRecord {
     /// A request's record as a logged request; nil for any other kind.
     public var loggedRequest: LoggedRequest? {
         guard kind == .request, let method, let target else { return nil }
-        return LoggedRequest(seq: seq, time: time, method: method, authority: authority, target: target, body: body, bodyEncoding: bodyEncoding,
-                             status: status)
+        var request = LoggedRequest(seq: seq, time: time, method: method, authority: authority, target: target, body: body, bodyEncoding: bodyEncoding,
+                                    status: status)
+        request.leadsTo = leadsTo ?? []
+        return request
     }
 }
 

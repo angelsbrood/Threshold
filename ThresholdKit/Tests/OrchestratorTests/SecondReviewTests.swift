@@ -92,7 +92,7 @@ struct SecondReviewTests {
     func theAccount() throws {
         let account = try #require(ClaudeAccount(address: "synthetic.person@example.test")), request = Self.get("/access/hearing-loop/synthetic.person@example.test")
         let hand = HandEntries([], questions: Hand.questions, screen: ["hearing loop"], enterable: ["hearing loop"], logs: [])
-        let read = EndpointLog.read([request], signal: nil, host: Hand.host, open: Hand.open, hand: hand)
+        let read = EndpointLog.read(Hand.led([request]), signal: nil, host: Hand.host, open: Hand.open, hand: hand)
         #expect(read.unprompted == ["a link"] && Checks.pagesDidNotSeeTheAccount(read.pages, account: account).passed, "the control: the row's own reading leaves the link out")
         #expect(!Checks.pagesDidNotSeeTheAccount(EndpointLog.pages([request], signal: nil, host: Hand.host, open: Hand.open), account: account).passed)
     }
