@@ -31,6 +31,8 @@ struct PressGate {
         case free
         /// The person said yes to it.
         case approved
+        /// They did, and the page had given up by then.
+        case outlived
     }
 
     enum Way: Equatable { case go, wait }
@@ -112,6 +114,7 @@ struct PressGate {
             guard let sort = request.sort else { return .wait }
             if habits.contains(sort) { return .go }
             return sent.insert(sort).inserted ? .go : .wait
+        case .outlived: return request.isPlainRead || request.sort.map(habits.contains) == true ? .go : .wait
         case .open:
             if pressed == .box, let sort = request.sort, read.contains(sort) { return .go }
             return request.isPlainRead && (pressed == .link || pressed == .box) ? .go : .wait
@@ -136,8 +139,12 @@ struct PressGate {
         sent.formUnion(going.filter { !$0.isPlainRead }.compactMap(\.sort))
     }
 
-    /// The page had given up on `requests` before they could go: none of them has been sent.
-    mutating func gaveUp(_ requests: [WaitingRequest]) { sent.subtract(requests.compactMap(\.sort)) }
+    /// The page had given up on `requests` before they could go: none of them has been sent, and nothing goes by that yes until it's
+    /// known to be the same page.
+    mutating func gaveUp(_ requests: [WaitingRequest]) {
+        sent.subtract(requests.compactMap(\.sort))
+        ruling = .outlived
+    }
 
     /// Of `waiting`, what goes once it may, and what the page has asked for again since: a page that gives up and tries anew has
     /// two of one kind waiting, and both would do it twice.
@@ -192,6 +199,7 @@ final class RunPress {
         case declined = "what the web agent pressed can't be taken back, and the person said no"
         case slept = "the Mac slept while something the web agent pressed was waiting to go"
         case gone = "the page gave up on what was pressed each time before the person had answered"
+        case changed = "what the page's boxes held had changed by the time the person had answered"
         case parted = "what was pressed went in part: the page had given up on the rest"
         case broken = "the way to the browser broke while its requests were held"
         case line = "the page opened a line to its site that nothing sent on can be held"
@@ -405,39 +413,60 @@ final class RunPress {
     }
 
     /// One Face ID for it. Where the page gave up while they looked, it's pressed once more if it's still the page they saw, and
-    /// asked again if it isn't.
+    /// asked again if it says something else. Where a box holds something else the run ends: the person is shown a page's words and
+    /// not what's in its boxes, so a second yes would be for something nobody showed them.
     private func person(_ page: PressedPage?, isAgain: Bool, since before: Duration, _ line: inout Line) async -> String {
         guard let asks = home.asks, var shown = page else { finish(.nobody); return "nobody" }
         var isAgain = isAgain
         for _ in 0..<3 {
             guard (try? await asks(FormPress(shown), isAgain)) == true else { finish(.declined); return "nobody" }
+            let now = await stands()
             guard end == nil else { return "nobody" }
             guard slept() - before < Self.sleep else { finish(.slept); return "nobody" }
             let (goes, stays) = PressGate.last(of: waiting)
-            gate.approve(goes)
+            // What the page sent anew while they looked has what its boxes hold by then.
+            if !stays.isEmpty || goes.filter({ $0.sort == nil && !$0.isPlainRead }).count > 1, now?.holds != shown.holds {
+                // One who writes in a box may not have been done when they were asked.
+                guard gate.pressed == .box, let now else { finish(.changed); return "nobody" }
+                (shown, isAgain) = (now, false)
+                continue
+            }
             waiting = []
-            await refuse(stays)
             // The second time there may be nothing left that waits: then it's to be pressed.
             if !goes.isEmpty {
+                gate.approve(goes)
+                await refuse(stays)
                 var went = 0
                 for request in goes where (try? await self.page.letGo(request)) == true { went += 1 }
                 if went == goes.count { return Self.byThePerson }
                 guard went == 0 else { finish(.parted); return Self.byThePerson }
                 line.gaveUp += 1
                 gate.gaveUp(goes)
+                // Of what's written in a box nothing is pressed: the page sends it anew by itself, or never does.
+                if gate.pressed == .box { return Self.byThePerson }
             }
-            // None of it left, so once more does it once.
-            if await isStill(shown), (try? await self.page.pressAgain()) == true { return Self.byThePerson }
-            guard let now = (try? await self.page.page(box: gate.pressed == .box)) ?? nil else { break }
-            shown = now
-            isAgain = false
+            guard let now = await stands() else { break }
+            if now == shown {
+                // None of it left, so once more does it once: the page's own next try is refused for it.
+                let own = waiting
+                waiting = []
+                await refuse(own)
+                gate.approve([])
+                if (try? await self.page.pressAgain()) == true { return Self.byThePerson }
+                break
+            }
+            guard now.holds == shown.holds else { finish(.changed); return "nobody" }
+            (shown, isAgain) = (now, false)
         }
         finish(.gone)
         return "nobody"
     }
 
-    /// Whether the page is the one that was read or shown, to the letter.
-    private func isStill(_ shown: PressedPage) async -> Bool { ((try? await page.page(box: gate.pressed == .box)) ?? nil) == shown }
+    /// The page as it is by now.
+    private func stands() async -> PressedPage? { (try? await page.page(box: gate.pressed == .box)) ?? nil }
+
+    /// Whether the page is the one that was read or shown, to the letter, and holds the same.
+    private func isStill(_ shown: PressedPage) async -> Bool { await stands() == shown }
 
     /// Lets the last of each kind go and refuses the rest. How many had still been waiting.
     private func send(_ requests: [WaitingRequest]) async -> (went: Int, all: Int) {

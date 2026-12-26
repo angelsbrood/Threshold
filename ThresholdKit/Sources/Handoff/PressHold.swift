@@ -73,8 +73,11 @@ public struct PressedPage: Sendable, Equatable {
     /// Whether its form, or the page where it stands in none, has a box to pay with, and one for a new password.
     public var pays: Bool
     public var opensAccount: Bool
+    /// What all its boxes held together, by a mark that says no more than whether another time it was the same. What it was stays
+    /// in the page.
+    public var holds: String
 
-    public init(origin: String, title: String = "", lines: [Line], isCut: Bool = false, form: Range<Int> = 0..<0, thing: Thing = .button, pays: Bool = false, opensAccount: Bool = false) {
+    public init(origin: String, title: String = "", lines: [Line], isCut: Bool = false, form: Range<Int> = 0..<0, thing: Thing = .button, pays: Bool = false, opensAccount: Bool = false, holds: String = "") {
         self.origin = origin
         self.title = title
         self.lines = lines
@@ -83,6 +86,7 @@ public struct PressedPage: Sendable, Equatable {
         self.thing = thing
         self.pays = pays
         self.opensAccount = opensAccount
+        self.holds = holds
     }
 }
 
@@ -155,9 +159,17 @@ enum PressScript {
             : words(e.innerText) || (e instanceof HTMLInputElement ? words(e.value) || words(e.alt) : '') || said(e) || words(e.getAttribute('title')) || words([...e.querySelectorAll('img[alt]')].map(i => i.alt).join(' '));
           const kindOf = e => e.matches('a[href], area[href], [role=link]') ? 'link' : ['checkbox', 'radio'].includes(e.type) || e.matches('[role=switch], [role=checkbox], [role=radio]') ? 'toggle' : isButton(e) ? 'button' : 'other';
 
+          // Two pages that say the same differ where a box holds something else. The host is told which of all it has held so far
+          // this is, never what, and the mark is this document's own.
+          const stood = [], here = crypto.getRandomValues(new Uint32Array(4)).join('-');
+          const markOf = boxes => {
+            const held = JSON.stringify(boxes.map(e => [e.name, e.value, e.checked, [...(e.selectedOptions ?? [])].map(o => o.value), [...(e.files ?? [])].map(f => [f.name, f.size, f.lastModified])]));
+            if (!stood.includes(held)) stood.push(held);
+            return here + '.' + stood.indexOf(held);
+          };
           // Everything the page shows, in order, with `thing` marked.
           const whole = thing => {
-            const lines = [], groups = new Set(), form = thing.form ?? thing.closest('form');
+            const lines = [], groups = new Set(), every = new Set(), form = thing.form ?? thing.closest('form');
             let line = '', size = 0, first = -1, last = -1, inside = false, isCut = false;
             const add = (it, own) => {
               if (own) { if (first < 0) first = lines.length; last = lines.length; }
@@ -179,6 +191,7 @@ enum PressScript {
               const was = inside;
               if (node === form) { flush(); inside = true; }
               const its = inside || (!!form && node.form === form), isControl = node instanceof HTMLInputElement || node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement;
+              if (isControl) every.add(node);
               if (node === thing) {
                 flush();
                 // A box is pressed as a box: its state is told beside it.
@@ -196,8 +209,10 @@ enum PressScript {
             };
             walk(document.body);
             flush();
+            // What's sent with nothing shown of it counts as well.
+            for (const e of form ? form.elements : document.querySelectorAll('input, select, textarea')) every.add(e);
             const asked = [...(form ? form.elements : document.querySelectorAll('input, select'))].map(e => words(e.getAttribute('autocomplete')).toLowerCase());
-            return {origin: location.origin, title: words(document.title), lines, cut: isCut, form: first < 0 ? null : [first, last + 1], thing: kindOf(thing),
+            return {origin: location.origin, title: words(document.title), lines, cut: isCut, form: first < 0 ? null : [first, last + 1], thing: kindOf(thing), holds: markOf([...every]),
                     pays: asked.some(a => a.split(' ').some(t => t.startsWith('cc-'))), opens: asked.some(a => a.split(' ').includes('new-password'))};
           };
           const announce = (e, what = isPlainLink(e) ? 'link' : 'thing') => {
@@ -263,9 +278,9 @@ enum PressScript {
             } else { return nil }
         }
         let ends = (told["form"]?.array ?? []).compactMap(\.int)
-        // What it didn't say of its length, a payment or an account counts as said.
+        // What it didn't say of its length, a payment or an account counts as said, and what its boxes hold as never the same.
         return PressedPage(origin: origin, title: told["title"]?.string ?? "", lines: read, isCut: told["cut"]?.bool ?? true, form: ends.count == 2 && ends[0] <= ends[1] ? ends[0]..<ends[1] : 0..<0, thing: thing,
-                           pays: told["pays"]?.bool ?? true, opensAccount: told["opens"]?.bool ?? true)
+                           pays: told["pays"]?.bool ?? true, opensAccount: told["opens"]?.bool ?? true, holds: told["holds"]?.string ?? UUID().uuidString)
     }
 
     static func event(_ payload: String) -> PressEvent? {

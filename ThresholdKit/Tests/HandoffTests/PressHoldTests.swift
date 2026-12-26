@@ -122,6 +122,48 @@ struct PressHoldTests {
         #expect(asked?.lines.contains(.box(FormBox("How many people", .number, isRequired: true), .filled)) == true)
     }
 
+    @Test("A box that holds something else makes it another page, though the page says the same, and what it holds is never told; so does one its form sends unshown. Holding the same again, it's the same page")
+    func holds() async throws {
+        let page = try await Pressed(Self.loom + #"<form><input type="hidden" id="unseen" name="kind" value="oak"><input id="day" value="soon"><button id="ask" type="button">Ask</button></form>"#)
+        func now() async throws -> (told: String, page: PressedPage) {
+            let told = try await page.page.hold("hold.page(false)")
+            return (String(decoding: try JSONEncoder().encode(told), as: UTF8.self), try #require(PressScript.page(told)))
+        }
+        try await page.click("ask")
+        guard case .thing(let pressed, _)? = try await page.heard().first else { Issue.record("nothing was told"); return }
+        #expect(try await now().page == pressed)
+        for (set, back) in [("people.value = '6047'", "people.value = '4'"), ("unseen.value = 'ash6047'", "unseen.value = 'oak'"), ("size.options[2].value = 'g6047'", "size.options[2].value = 'f'")] {
+            try await page.page.page(set)
+            let other = try await now()
+            #expect(other.page.lines == pressed.lines && other.page != pressed && !other.told.contains("6047"), "\(set): \(other.told)")
+            try await page.page.page(back)
+            #expect(try await now().page == pressed, "\(back)")
+        }
+        // With no form around the button, any box of the page may go with it.
+        try await page.click("order")
+        guard case .thing(let alone, _)? = try await page.heard().first else { Issue.record("nothing was told"); return }
+        try await page.page.page("unseen.value = 'ash6047'")
+        #expect(try await now().page.lines == alone.lines)
+        #expect(try await now().page != alone)
+        // Another document's marks are its own, whatever it holds.
+        let next = try await Pressed(Self.loom)
+        try await next.click("order")
+        let one = try await Pressed(Self.loom)
+        try await one.click("order")
+        guard case .thing(let first, _)? = try await next.heard().first, case .thing(let second, _)? = try await one.heard().first else { Issue.record("nothing was told"); return }
+        #expect(first.lines == second.lines && first != second)
+    }
+
+    @Test("A box that holds something else by the click is told as the page that says something else is")
+    func holdsByTheClick() async throws {
+        let page = try await Pressed(Self.loom)
+        try await page.page.page("document.getElementById('order').addEventListener('pointerdown', () => { people.value = '60'; })")
+        try await page.click("order")
+        let heard = try await page.heard()
+        guard heard.count == 2, case .thing(let first, isAgain: false) = heard[0], case .thing(let then, isAgain: true) = heard[1] else { Issue.record("\(heard)"); return }
+        #expect(first.lines == then.lines && first != then)
+    }
+
     @Test("A page that says something else between the press and its click tells that too; what its own script presses is no press")
     func changes() async throws {
         let page = try await Pressed(Self.loom)
@@ -258,5 +300,7 @@ struct PressHoldTests {
         #expect(PressScript.event(#"{"what":"thing","page":{"origin":"o","lines":[{"odd":1}],"thing":"button"}}"#) == nil)
         guard case .thing(let bare, _)? = PressScript.event(#"{"what":"thing","page":{"origin":"o","lines":[{"pressed":"Go"}],"thing":"button"}}"#) else { Issue.record("no page"); return }
         #expect(bare.isCut && bare.pays && bare.opensAccount && bare.form.isEmpty)
+        // One that doesn't say what its boxes hold is never the same twice.
+        #expect(PressScript.event(#"{"what":"thing","page":{"origin":"o","lines":[{"pressed":"Go"}],"thing":"button"}}"#) != .thing(bare, isAgain: false))
     }
 }

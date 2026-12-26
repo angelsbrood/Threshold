@@ -17,8 +17,8 @@ import Testing
 struct RunPressTests {
     nonisolated static let site = "http://loom.threshold.test"
 
-    static func page(_ pressed: String, _ more: String = "Loom hall", thing: PressedPage.Thing = .button, isCut: Bool = false, pays: Bool = false, opensAccount: Bool = false) -> PressedPage {
-        PressedPage(origin: site, title: "Loom hall", lines: [.text(more), .pressed(pressed)], isCut: isCut, thing: thing, pays: pays, opensAccount: opensAccount)
+    static func page(_ pressed: String, _ more: String = "Loom hall", thing: PressedPage.Thing = .button, isCut: Bool = false, pays: Bool = false, opensAccount: Bool = false, holds: String = "6") -> PressedPage {
+        PressedPage(origin: site, title: "Loom hall", lines: [.text(more), .pressed(pressed)], isCut: isCut, thing: thing, pays: pays, opensAccount: opensAccount, holds: holds)
     }
     static func request(_ id: String, _ method: String = "POST", _ path: String = "/order", names: Set<String>? = ["people"], type: String = "Fetch", origin: String = site) -> WaitingRequest {
         WaitingRequest(id: id, method: method, type: type, origin: origin, sort: names.map { .init(method, origin, path, names: $0) })
@@ -177,9 +177,12 @@ struct RunPressTests {
         #expect(gate.way(Self.request("c", "GET")) == .go)
         #expect(gate.way(Self.request("d", "POST", "/receipt")) == .go)
         #expect(gate.way(Self.request("e", "POST", "/receipt")) == .wait)
-        // What the page gave up on never left: once more is the first time.
+        // What the page gave up on never left: once more is the first time, but by no yes until it's known to be the same page.
         gate.gaveUp([order])
-        #expect(gate.way(Self.request("f")) == .go)
+        #expect(gate.way(Self.request("f")) == .wait && gate.way(Self.request("h", "POST", "/other")) == .wait)
+        #expect(gate.way(Self.request("i", "GET")) == .go && gate.way(counter) == .go)
+        gate.approve([])
+        #expect(gate.way(Self.request("j")) == .go && gate.way(Self.request("k")) == .wait)
     }
 
     // MARK: Home's question
@@ -285,6 +288,73 @@ struct RunPressTests {
         try await Self.until { run.end != nil || browser.done.contains("left b") }
         #expect(person.shown.count == 2)
         #expect(browser.done == ["pressed again", "left b"])
+    }
+
+    @Test("Given up by a page that says the same and holds something else in a box, a 6 that's a 60 by then: nothing is pressed again, and nobody is asked for what they can't be shown")
+    func another() async throws {
+        let browser = Browser(), person = Person(), run = Self.run(browser, Reader([:]), person)
+        browser.gone = ["a"]
+        browser.again = [Self.request("b")]
+        person.meanwhile = { browser.now = Self.page("Order", holds: "60") }
+        try await run.begins(Self.click)
+        browser.press(Self.page("Order"), Self.request("a"))
+        try await Self.until { run.end != nil || browser.done.contains("left b") }
+        #expect(run.end == .changed && person.shown.count == 1 && browser.done.isEmpty, "\(browser.done)")
+        #expect(run.lines.map(\.by) == ["nobody"])
+    }
+
+    @Test("Sent anew by the page itself while they looked: with a box that holds something else by then neither goes, and the run ends", arguments: [["people"], nil] as [Set<String>?])
+    func anew(_ names: Set<String>?) async throws {
+        let browser = Browser(), person = Person(), run = Self.run(browser, Reader([:]), person)
+        person.meanwhile = {
+            browser.now = Self.page("Order", holds: "60")
+            browser.tell.yield(.waiting(Self.request("b", names: names)))
+        }
+        try await run.begins(Self.click)
+        browser.press(Self.page("Order"), Self.request("a", names: names))
+        try await Self.until { browser.done.count == 2 }
+        #expect(run.end == .changed && Set(browser.done) == ["refused a", "refused b"], "\(browser.done)")
+    }
+
+    @Test("What the page sends anew once it had given up waits for the next yes: on their no nothing has left")
+    func between() async throws {
+        let browser = Browser(), person = Person(), run = Self.run(browser, Reader([:]), person)
+        browser.gone = ["a"]
+        person.meanwhile = {
+            browser.now = Self.page("Order", "Something went wrong. Try again?")
+            person.meanwhile = {
+                browser.tell.yield(.waiting(Self.request("b")))
+                person.says = false
+            }
+        }
+        try await run.begins(Self.click)
+        browser.press(Self.page("Order"), Self.request("a"))
+        try await Self.until { run.end != nil }
+        try await Self.until { browser.done.contains("refused b") }
+        #expect(run.end == .declined && person.shown.count == 2 && !browser.done.contains("left b"), "\(browser.done)")
+    }
+
+    @Test("Of what's written in a box nothing is pressed once more, whatever was pressed on the page before; still written in while they were asked, they're asked about what it holds now")
+    func stillWriting() async throws {
+        for isGone in [true, false] {
+            let browser = Browser(), person = Person(), run = Self.run(browser, Reader([:]), person)
+            browser.gone = isGone ? ["a"] : []
+            browser.again = [Self.request("z", "POST", "/order")]
+            if !isGone {
+                person.meanwhile = {
+                    browser.now = Self.page("How many", holds: "60")
+                    browser.tell.yield(.waiting(Self.request("b", "POST", "/draft")))
+                    person.meanwhile = nil
+                }
+            }
+            try await run.begins(Self.click)
+            browser.now = Self.page("How many")
+            browser.tell.yield(.box)
+            browser.tell.yield(.waiting(Self.request("a", "POST", "/draft")))
+            try await Self.until { run.lines.count == 1 }
+            #expect(run.end == nil && person.shown.count == (isGone ? 1 : 2), "\(person.shown)")
+            #expect(browser.done == (isGone ? [] : ["refused a", "left b"]), "\(browser.done)")
+        }
     }
 
     @Test("Where a part had left and the page gave up on the rest, nothing's pressed again")
