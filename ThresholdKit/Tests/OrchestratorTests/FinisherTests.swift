@@ -96,9 +96,9 @@ struct FinisherTests {
     }
 
     /// The outside agent's deciders and the run's own, for a walk on a household of `entries`.
-    static func deciders(_ entries: [Compartment.Entry] = [], ask: String = "Book me on the ridge walk", asks: [WrittenFact]? = nil, picks: Bool = true) async throws
+    static func deciders(_ entries: [Compartment.Entry] = [], ask: String = "Book me on the ridge walk", asks: [WrittenFact]? = nil, says: [String: WrittenFact] = MaskedRunTests.says, picks: Bool = true) async throws
         -> (its: OutlineHandlers.Deciders, only: BriefOnly, check: OfferedCheck, boxes: PageFacts, brief: RunBrief) {
-        let made = try Asked.made(entries, says: MaskedRunTests.says, alone: true, ask: ask, asks: asks), brief = try await made.brief(alone: true), chooser = RunChooser((ScriptedOptionChooser(), nil))
+        let made = try Asked.made(entries, says: says, alone: true, ask: ask, asks: asks), brief = try await made.brief(alone: true), chooser = RunChooser((ScriptedOptionChooser(), nil))
         let check = OfferedCheck(decided: brief.decidedForPages, pairer: ScriptedPairer(), spec: Asked.site, calendar: KitCalendar(today: RunHomeNotesTests.today, timeZone: .current)), boxes = PageFacts(brief, ask: ask, chooser: chooser), only = BriefOnly()
         var full = OutlineHandlers.Deciders(pick: { _ in OutlineHandlers.Pick(index: 1, by: .person) })
         full.offered = { try await check.check($0) }
@@ -168,7 +168,7 @@ struct FinisherTests {
         #expect(NamesApartTests.place(try await check.check(list)) == nil)
     }
 
-    @Test("A box the brief answers is filled by it, and what filled one fills no other of the page once home goes on")
+    @Test("A box the brief answers is filled by it, one that only home can answer isn't, and what filled one fills no other of the page once home goes on")
     func boxes() async throws {
         let ask = "Book me on the ridge walk for a party of 3", party = WrittenFact(label: "Party", relation: .equal, type: .count, value: "3", source: "ask")
         func box(_ label: String) -> PageElement { PageElement(kind: .field(.number), text: label, value: .text(""), structure: PageStructure(control: "number", form: 0, name: label)) }
@@ -185,6 +185,14 @@ struct FinisherTests {
         let fresh = PageFacts(brief, ask: ask, chooser: RunChooser((ScriptedOptionChooser(), nil)))
         fresh.read(page)
         #expect(try await fresh.taken(by: "How many lunches", field: .number, among: places)?.label == "Party")
+        // A number a note says is home's to fill in: it settles nothing on the outside agent's pages.
+        let noted = try await Self.deciders([Asked.entry(.note, "There are 6 of us.")], says: ["6 of us": WrittenFact(label: "Party", relation: .equal, type: .count, value: "6", source: "")])
+        let named = PageRead(origin: "http://walks.test", path: "/form", elements: [box("Party")])
+        BriefOnly.onRead(nil, noted.only)?(named)
+        noted.boxes.read(named)
+        let its6 = [try #require(noted.boxes.decided.firstIndex { $0.label == "Party" }, "\(noted.brief.decided)")]
+        #expect(try await noted.its.value!(.count, .number, "Party") == nil)
+        #expect(try await noted.boxes.taken(by: "Party", field: .number, among: its6)?.label == "Party", "the control: home's own reading fills it")
     }
 
     @Test("A decided number that can't go in the box settles nothing there, and doesn't end the run: home goes on from it")
