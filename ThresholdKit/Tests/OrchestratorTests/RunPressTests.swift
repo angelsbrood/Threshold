@@ -542,7 +542,7 @@ struct RunPressTests {
             person.says = says
             try await run.begins(Self.click)
             browser.tell.yield(.thing(Self.page("Order"), isAgain: false))
-            try await Task.sleep(for: .milliseconds(20))
+            try await Self.until { run.gate.pressed == .thing }
             if says { try await run.stop() } else { await #expect(throws: RunPress.End.late.stop) { try await run.stop() } }
             #expect(person.shown.map(\.words) == ["Order"] && browser.done.contains("off") == says)
             #expect(run.lines.map(\.by) == (says ? [RunPress.byThePerson] : []) && run.lines.allSatisfy { $0.waited == 0 && $0.press == 1 }, "\(run.lines)")
@@ -592,7 +592,7 @@ struct RunPressTests {
         let made = Browser(), said = RunPress(made, home: .init(readers: [], siteSays: { _ in false }), slept: { .zero }) {}
         try await said.begins(Self.click)
         made.tell.yield(.thing(Self.page("Show more"), isAgain: false))
-        try await Task.sleep(for: .milliseconds(20))
+        try await Self.until { said.gate.pressed == .thing }
         try await said.stop()
         #expect(said.unjudged == 1 && made.done == ["off"])
     }
@@ -643,10 +643,10 @@ struct RunPressTests {
             try await run.begins(Self.click)
             browser.tell.yield(.thing(Self.page(words), isAgain: false))
             // Another press after it, on the same page.
-            try await Task.sleep(for: .milliseconds(20))
+            try await Self.until { run.gate.pressed == .thing }
             try await run.begins(Self.click)
             browser.tell.yield(.thing(Self.page("Search"), isAgain: false))
-            try await Task.sleep(for: .milliseconds(20))
+            try await Self.until { run.gate.pressed == .thing }
             if isLate { await #expect(throws: RunPress.End.late.stop) { try await run.stop() } } else { try await run.stop() }
             #expect(browser.done.contains("off") == !isLate, "\(words)")
             #expect(reader.read.contains { $0.words == words })
@@ -663,7 +663,7 @@ struct RunPressTests {
         try await gone.begins(Self.click)
         other.tell.yield(.thing(Self.page("Order"), isAgain: false))
         other.tell.yield(.opened)
-        try await Task.sleep(for: .milliseconds(20))
+        try await Self.until { gone.gate.pressed == nil }
         try await gone.stop()
         #expect(other.done == ["off"])
     }

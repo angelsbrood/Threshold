@@ -26,7 +26,7 @@ struct JoinedRunTests {
         var record: RunRecord
         /// What the outside agent was sent in each of its requests, and how many the one inside got.
         var outside: [String], inside: Int
-        /// Each form the site was sent, in order.
+        /// Each form the site was sent before the last page's own, in order.
         var forms: [LoggedRequest]
         var committed: [String]?
         var held: [RunHold.Line], presses: [RunPress.Line], yes: [ScenarioPerson.Yes], cards: [ScenarioPerson.Card]
@@ -83,7 +83,7 @@ struct JoinedRunTests {
         }
         let logged = try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil).filter { $0.pathExtension == "jsonl" }.compactMap { try? JSONLines<KitRecord>.read($0) }.joined()
         return Ran(record: record, outside: told, inside: ((try? RequestLog.read(out.appending(path: RunAgent.requestLogName(.finisher)))) ?? []).count,
-                   forms: logged.compactMap(\.loggedRequest).filter { $0.method == "POST" && !$0.path.hasPrefix("/__") }.sorted { $0.seq < $1.seq },
+                   forms: logged.compactMap(\.loggedRequest).filter { $0.method == "POST" && !$0.path.hasPrefix("/__") && $0.path != "/submit" }.sorted { $0.seq < $1.seq },
                    committed: logged.compactMap(\.confirmation).first?.facts.map { "\($0.label): \($0.value.shown)" },
                    held: try read("held-forms.jsonl", RunHold.Line.self), presses: try read("held-presses.jsonl", RunPress.Line.self), yes: try read(ScenarioPerson.yesLog, ScenarioPerson.Yes.self), cards: try read(ScenarioPerson.cardLog, ScenarioPerson.Card.self),
                    approved: phone.stub.approvals.count)

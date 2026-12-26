@@ -38,7 +38,7 @@ final class FakeFormHold: FormHold {
         case .tick: nodes[0].checked = true
         case .text(let text): nodes[0].value = text
         }
-        return FakeBrowser.isValid(nodes[0])
+        return isValid(nodes[0])
     }
 
     func putBack(_ box: HeldBox) async throws {

@@ -212,7 +212,7 @@ final class RunPress {
     /// How long the Mac has slept since it started.
     private let slept: @MainActor () -> Duration
     private let log: URL?
-    private var gate = PressGate()
+    private(set) var gate = PressGate()
     private var waiting: [WaitingRequest] = []
     private var deciding: Task<Void, Never>?
     private var listener: Task<Void, Never>?
