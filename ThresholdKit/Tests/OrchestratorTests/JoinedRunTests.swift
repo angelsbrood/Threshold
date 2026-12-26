@@ -1,3 +1,4 @@
+import AppKit
 import CleanRoom
 import Fields
 import Foundation
@@ -8,6 +9,7 @@ import Loop
 import MockEndpoint
 @testable import MockKit
 @testable import Orchestrator
+import Outline
 import Outlined
 import Providers
 import Testing
@@ -39,7 +41,7 @@ struct JoinedRunTests {
     /// The invoice site with two numbers to type, as a site's own page has them.
     static let site = invoices([])
     /// The same with a line for whatever one likes on its second page.
-    static let remarks = invoices([KitQuestion(id: "note", label: "Anything they should know", style: .text, optional: true)])
+    static let remarks = invoices([KitQuestion(id: "note", label: "Note", style: .text, optional: true)])
     static func invoices(_ more: [KitQuestion]) -> KitSpec {
         Hand.site("pennyquill", "Pennyquill", items: [("bramble-finch", "Bramble & Finch"), ("copperlane-books", "Copperlane Books"), ("wickersby-dental", "Wickersby Dental"), ("wickersby-dental-supplies", "Wickersby Dental Supplies")],
                                 title: "Your clients", in: .rows, item: "Client",
@@ -55,16 +57,20 @@ struct JoinedRunTests {
         return KitMoves.moves(try KitWalk.steps(site, target: target, on: KitCalendar(today: RunHomeNotesTests.today, timeZone: .current)), host: site.host)
     }
 
+    /// How many of them are on the second: a click, all of it marked and the typing for each of two boxes, and the button.
+    static let onTheSecond = 7
+
     static let picks = ["What is it for": BoxPick(words: "layout", answer: 2), "Charged by the": BoxPick(words: "by the day", answer: 1), "Time it took": BoxPick(words: "3 days"), "Time to pay": BoxPick(words: "14 days")]
 
     /// A run on the invoice's own pages, wired as a scenario's pass is. `keeps`: the labels the outside agent isn't told. `record`: what the
     /// scenario's record answers.
-    static func run(_ ask: String = ask, _ facts: [WrittenFact] = asks, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], on site: KitSpec = site, presses: Bool = false,
-                    first: [ScriptedMove], then: [ScriptedMove]) async throws -> Ran {
+    /// `inside`: on an outline, which the outside agent goes by as it can, and then this one.
+    static func run(_ ask: String = ask, _ facts: [WrittenFact] = asks, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], on site: KitSpec = site, presses: Bool = false, inside: (any StepProvider)? = nil,
+                    first: [ScriptedMove] = [], then: [ScriptedMove] = []) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-joined-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: out) }
-        let made = try Hand.Asked.made([], says: Fin.says, alone: false, outlined: false, leaves: keeps, ask: ask, asks: facts, site: site), phone = DroppedFactRunTests.Noting()
+        let made = try Hand.Asked.made([], says: Fin.says, alone: inside != nil, outlined: inside != nil, leaves: keeps, ask: ask, asks: facts, site: site), phone = DroppedFactRunTests.Noting()
         var options = made.options, told: [String] = []
         options.out = out
         options.execution = .claude
@@ -79,7 +85,7 @@ struct JoinedRunTests {
         options.judgedEnded = .askingForMore
         options.finisher = .scripted
         ScenarioPerson(KitTarget(item: "wickersby-dental", answers: answers), on: site, folder: out).answers(for: &options, presses: presses)
-        options.executors = { try $0.engine == .scripted ? Fin.Walking($0.standIn, then) as any StepProvider : Keeping(Fin.Walking($0.standIn, first)) { told.append($0) } }
+        options.executors = { try $0.engine == .scripted ? inside ?? Fin.Walking($0.standIn, then) : Keeping(inside == nil ? Fin.Walking($0.standIn, first) : MaskedRunTests.Going()) { told.append($0) } }
         options.rooms = { FakeRooms(settings: $0) }
         let record = try await Orchestrator.run(options, authorizer: phone)
         func read<Line: Codable & Sendable>(_ name: String, _: Line.Type) throws -> [Line] {
@@ -109,7 +115,7 @@ struct JoinedRunTests {
 
     @Test("Orchestrator: what the outside agent guessed in a held form comes out, its part ends there before the form goes, and the one inside goes on from the next page to the end", arguments: [("Hour", "put right"), ("Day", "right")])
     func aHeldGuess(_ guess: String, _ what: String) async throws {
-        let all = try Self.moves(by: guess), second = try Self.moves(by: "Day").suffix(3)
+        let all = try Self.moves(by: guess), second = try Self.moves(by: "Day").suffix(Self.onTheSecond)
         let ran = try await Self.run(keeps: ["Charged by the"], record: [:], first: all, then: Array(second))
         #expect(ran.committed == Self.all && ran.record.finished?.cause == .question && ran.record.finished?.end == .lastPage, "\(ran.committed ?? [])\n\(ran.report)")
         #expect(ran.ended?.form == 1 && ran.ended?.ended == .open && ran.ended?.boxes.map(\.open) == [nil, true], "\(ran.held)")
@@ -121,12 +127,56 @@ struct JoinedRunTests {
 
     @Test("Orchestrator: what the agent inside types from the ask, which nobody decided the site is to have, never reaches it, unless home's reader gives that box the same (the third review's 28)", arguments: [false, true])
     func anAside(_ isGiven: Bool) async throws {
-        let aside = "I can't do stairs since my operation", label = "Anything they should know"
-        let first = try Self.moves(by: "Hour"), then = try Self.moves(by: "Day", note: aside).suffix(4), picks = Self.picks.merging(isGiven ? [label: BoxPick(words: aside)] : [:]) { $1 }
+        let aside = "I can't do stairs since my operation", label = "Note"
+        let first = try Self.moves(by: "Hour"), then = try Self.moves(by: "Day", note: aside).suffix(Self.onTheSecond + 3), picks = Self.picks.merging(isGiven ? [label: BoxPick(words: aside)] : [:]) { $1 }
         let ran = try await Self.run(Self.ask + " " + aside + ".", keeps: ["Charged by the"], picks: picks, record: [:], on: Self.remarks, first: first, then: Array(then))
         let sent = ran.forms.compactMap(\.body).joined(separator: "\n")
         #expect(ran.inside > 0 && ran.forms.count == 2 && sent.contains("operation") == isGiven, "\(ran.forms.count)\n\(ran.report)")
         #expect(ran.held.last?.boxes.map(\.act) == ["right", "right", isGiven ? "right" : "taken out"], "\(ran.held)")
+        #expect(!ran.outside.contains { $0.contains("operation") } && ran.record.finished?.end == .lastPage, "\(ran.report)")
+        if !isGiven { #expect(ran.committed == Self.all && AgentRunTests.unexpected(ran.report).isEmpty, "\(ran.committed ?? [])\n\(ran.report)") }
+    }
+
+    /// Goes on by an outline's pictures, and types `words` in every box one shows, once a page.
+    final class Typing: StepProvider {
+        let name = "going", words: String
+        private var tried: Set<Int> = [], isFocused = false
+        init(_ words: String) { self.words = words }
+        func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+            func says(_ call: ToolCall) throws -> StepReply {
+                try log.record(provider: name, request: request, body: try ScriptedProvider.body(request))
+                return .toolCall(call)
+            }
+            if isFocused {
+                isFocused = false
+                return try says(ToolCall(name: "type", arguments: ["text": .string(words)]))
+            }
+            let image = try #require(NSBitmapImageRep(data: request.screenshot.png))
+            if let row = Self.boxes(image).first(where: { !tried.contains($0) }) {
+                tried.insert(row)
+                isFocused = true
+                return try says(ToolCall(name: "click", arguments: ["x": .int(OutlineLayout.fieldBoxX + 40), "y": .int(row)]))
+            }
+            tried = []
+            return try await MaskedRunTests.Going().step(request, log: log)
+        }
+
+        /// The middle of each row with a box to type in, by its frame's left edge.
+        static func boxes(_ image: NSBitmapImageRep) -> [Int] {
+            (0..<OutlineLayout.rowsInView).map { OutlineLayout.header + $0 * OutlineLayout.rowHeight + OutlineLayout.rowHeight / 2 }.filter { middle in
+                (OutlineLayout.fieldBoxX - 1...OutlineLayout.fieldBoxX + 1).contains { x in (middle - 8...middle + 8).allSatisfy { (image.colorAt(x: x, y: $0)?.brightnessComponent ?? 1) < 0.7 } }
+            }
+        }
+    }
+
+    @Test("Orchestrator: on an outline too, what the agent inside types from the ask goes in a box only where home's reader gives that box the same", arguments: [false, true])
+    func anAsideOnAnOutline(_ isGiven: Bool) async throws {
+        let aside = "I can't do stairs since my operation", label = "Note", picks = Self.picks.merging(isGiven ? [label: BoxPick(words: aside)] : [:]) { $1 }
+        let ran = try await Self.run(Self.ask + " " + aside + ".", keeps: ["Charged by the"], picks: picks, record: [:], on: Self.remarks, inside: Typing(aside))
+        let sent = ran.forms.compactMap(\.body).joined(separator: "\n")
+        #expect(ran.forms.count == 2 && sent.contains("operation") == isGiven, "\(ran.forms.count)\n\(ran.report)")
+        // It tried the two boxes Threshold fills as well: those take nothing it types.
+        #expect(ran.report.contains("typed at home on the outline: 1 time, \(isGiven ? 1 : 0) as home's reader has it, 0 gave way to that, \(isGiven ? 0 : 1) kept out"), "\(ran.report)")
         #expect(!ran.outside.contains { $0.contains("operation") } && ran.record.finished?.end == .lastPage, "\(ran.report)")
         if !isGiven { #expect(ran.committed == Self.all && AgentRunTests.unexpected(ran.report).isEmpty, "\(ran.committed ?? [])\n\(ran.report)") }
     }
@@ -142,7 +192,7 @@ struct JoinedRunTests {
 
     @Test("Orchestrator: every held press goes by a yes that's noted first, with its time and the page it was shown; what the site says of it stands beside, and decides nothing")
     func aHeldPress() async throws {
-        let all = try Self.moves(by: "Hour"), second = try Self.moves(by: "Day").suffix(3)
+        let all = try Self.moves(by: "Hour"), second = try Self.moves(by: "Day").suffix(Self.onTheSecond)
         let ran = try await Self.run(keeps: ["Charged by the"], record: [:], presses: true, first: all, then: Array(second))
         #expect(ran.committed == Self.all && ran.approved == 1, "\(ran.committed ?? [])\n\(ran.report)")
         let byThem = ran.presses.filter { $0.by == RunPress.byThePerson }
@@ -170,6 +220,45 @@ struct JoinedRunTests {
         let ran = try await Self.run(Self.short, Self.shorter, keeps: [], picks: Self.known, record: [:], first: try Self.moves(by: "Day", due: "30"), then: [])
         #expect(ran.committed == nil && ran.approved == 0 && ran.cards.map(\.known) == [0] && ran.forms.count == 1, "\(ran.cards) \(ran.forms.count)\n\(ran.report)")
         #expect(ran.held.last?.card == .unanswered && ran.held.last?.went == false && ran.record.stop == .numberMissing, "\(ran.held) \(String(describing: ran.record.stop))")
+    }
+
+    // MARK: A box on an outline
+
+    @Test("What an agent inside types on an outline goes in where home's reader gives that box the same, gives way to what it gives, or stays out: a detail, a note in a box the site can do without, and where the reader fails")
+    func typedOnAnOutline() async throws {
+        typealias Hold = RunHoldTests
+        let aside = "I don't mind when", note = BoxPick(words: "the Harrisville one", note: 0)
+        func typed(_ words: String, _ pick: BoxPick?, _ kind: OutlineFieldKind = .text, control: String = "text", required: Bool = false, apart: Bool = false, autocomplete: [String] = [], fails: Bool = false) async throws -> String? {
+            let picker = Hold.Asked(pick.map { ["Note": $0] } ?? [:])
+            picker.fails = fails
+            var home = Hold.home()
+            home.picker = picker
+            let box = PageElement(kind: .field(kind), text: "Note", structure: PageStructure(autocomplete: autocomplete, control: control, required: required, apart: apart))
+            let typing = TypedAtHome(home), page = PageRead(origin: "http://loom.threshold.test", path: "/ask", elements: [PageElement(kind: .heading(level: 1), text: "Ask us"), box])
+            let its = try await typing.reads(words, box, on: page)
+            #expect((typing.right, typing.gaveWay, typing.keptOut) == (its == words ? 1 : 0, its != nil && its != words ? 1 : 0, its == nil ? 1 : 0))
+            #expect(picker.asks.allSatisfy { $0.page == "Ask us" && $0.shown == "Ask us\nNote" })
+            return its
+        }
+        #expect(try await typed(aside, nil) == nil)
+        #expect(try await typed(aside, BoxPick(words: aside)) == aside)
+        #expect(try await typed("whenever", BoxPick(words: aside)) == aside)
+        #expect(try await typed(aside, BoxPick(words: aside), fails: true) == nil)
+        #expect(try await typed("6", BoxPick(words: "6 people"), .number, control: "number") == "6")
+        #expect(try await typed("6", BoxPick(words: "6 people")) == "6", "a box of words that takes a number")
+        #expect(try await typed("5", BoxPick(words: "6 people"), .number, control: "number") == "6")
+        // What the outside agent was told says nothing for this one, but in a search.
+        #expect(try await typed("in the north room", nil) == nil)
+        for (control, apart) in [("search", false), ("text", true)] {
+            #expect(try await typed("in the north room", nil, control: control, apart: apart) == "in the north room")
+            #expect(try await typed(aside, nil, control: control, apart: apart) == nil)
+            #expect(try await typed(aside, BoxPick(words: aside), control: control, apart: apart) == aside)
+            #expect(try await typed("whenever", BoxPick(words: aside), control: control, apart: apart) == nil, "nothing is filled in there")
+        }
+        #expect(try await typed("the Harrisville one", note) == nil)
+        #expect(try await typed("the Harrisville one", note, required: true) == "the Harrisville one")
+        #expect(try await typed(aside, BoxPick(words: aside), control: "email") == nil)
+        #expect(try await typed(aside, BoxPick(words: aside), autocomplete: ["name"]) == nil)
     }
 
     // MARK: The stand-in alone

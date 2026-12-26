@@ -903,7 +903,7 @@ public final class OutlineHandlers {
 
     /// Records what goes to the site with `element`: what's typed in it, what choosing it sends, or where it leads.
     /// One the page gives no name or no form has none, and then nothing lets it off.
-    private func enter(_ element: PageElement, _ words: String? = nil, by: Decider, on page: PageRead) {
+    func enter(_ element: PageElement, _ words: String? = nil, by: Decider, on page: PageRead) {
         let its = element.structure
         if let target = its.target {
             guard let address = Self.address(target, on: page) else { return }

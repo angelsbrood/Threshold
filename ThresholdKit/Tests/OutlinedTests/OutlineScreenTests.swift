@@ -125,6 +125,29 @@ struct OutlineScreenTests {
         #expect(site.calls == ["press Tab", "press shift+Tab"])
     }
 
+    @Test("Once an agent inside has taken over, what it types goes in as home has it for that box: the same, home's own words, which it isn't shown, or nothing, and then nothing reaches the page")
+    func typedAtHome() async throws {
+        let site = FakeSite(), screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        _ = try await screen.screenshot()
+        let reference = try Self.point(screen, 3)
+        try await screen.act(.click(x: reference.x, y: reference.y, button: .left, count: 1))
+        var asked: [String] = [], home: String? = "AB12"
+        screen.reads = { typed, box, page in
+            asked.append("\(typed) in \(box.text) on \(page.path)")
+            return home
+        }
+        try await screen.act(.type(text: "AB12"))
+        #expect(site.fieldValue == "AB12" && screen.typed == ["AB12"] && screen.outline?.elements[3].value == .typed(index: 0))
+        home = "CD34"
+        try await screen.act(.type(text: "AB12"))
+        #expect(site.fieldValue == "CD34" && screen.typed == ["AB12"] && screen.outline?.elements[3].value != .typed(index: 0))
+        home = nil
+        let calls = site.calls
+        await #expect(throws: Door.ActionError.self) { try await screen.act(.type(text: "AB12")) }
+        #expect(site.calls == calls && site.fieldValue == "CD34" && screen.steps.last?.act == .refused)
+        #expect(asked == Array(repeating: "AB12 in Reference on /", count: 3))
+    }
+
     @Test("Typing: only into the focused field whose label is all listed words; the agent's words come back")
     func typing() async throws {
         let site = FakeSite()

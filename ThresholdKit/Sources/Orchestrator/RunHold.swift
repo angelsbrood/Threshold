@@ -107,6 +107,31 @@ extension HeldBox {
     fileprivate var isWritten: Bool { holds != nil && !isSites }
 }
 
+extension RunHold.Home {
+    typealias Answer = (value: BoxValue, by: HoldAct.Grounds, source: SheetLines.Entered.Source)
+
+    /// What `pick`, made among the words of `asked`, says `box` takes, by code, and what lets those words in; nil where nothing does. A
+    /// note the outside agent wasn't told of never goes in a box the site can do without. `isOutside`: `asked` is what that agent was told.
+    func answer(_ pick: BoxPick, to box: FormBox, from asked: FormAsk, isOutside: Bool = false) -> Answer? {
+        guard let value = BoxPicks.value(pick, for: box, asked) else { return nil }
+        let notes = pick.stretches.compactMap(\.note), isTold = pick.stretches.allSatisfy { BoxPicks.stands($0.words, in: told) }
+        let by: HoldAct.Grounds = if isTold { .told } else if isBarred(pick, value, box) { .keptBack } else if notes.isEmpty { .ask } else if !askFirst.isDisjoint(with: notes) { .askFirst } else if errands.isSuperset(of: notes) { .errand } else { .note }
+        let isSaid = notes.isEmpty && (!isOutside || pick.stretches.allSatisfy { BoxPicks.stands($0.words, in: self.asked.ask) })
+        return [.told, .ask].contains(by) || box.isRequired ? (value, by, isSaid ? .said : .note) : nil
+    }
+
+    /// Whether what goes in `box`, or the words it rests on, says something kept back on purpose, as row 18 looks for it.
+    private func isBarred(_ pick: BoxPick, _ value: BoxValue, _ box: FormBox) -> Bool {
+        guard !barred.isEmpty else { return false }
+        var words = pick.stretches.map(\.words)
+        if case .answer(let place) = value, box.answers.indices.contains(place) { words.append(box.answers[place]) }
+        return barred.contains(where: SentText(words.joined(separator: "\n")).says)
+    }
+
+    /// Whether the outside agent was told what a box holds.
+    func hasCrossed(_ holds: BoxValue, in box: FormBox) -> Bool { BoxPicks.says(told, holds, of: box, today: asked.today, calendar: asked.calendar) }
+}
+
 /// The screen of an agent whose forms are held.
 @MainActor
 final class RunHold: Screen {
@@ -557,24 +582,11 @@ final class RunHold: Screen {
         box.isDetail || box.asks.map { asks in [outside, atHome].contains { ($0.picks[Question(asks, on: page)] ?? nil)?.entry != nil } } == true
     }
 
-    /// What the words `box` is read against say it takes, by code from the pick, and what lets those words in. A
-    /// note the agent wasn't told of never goes in a box the site can do without.
-    private func pick(for box: HeldBox, on page: String) -> (value: BoxValue, by: HoldAct.Grounds, source: SheetLines.Entered.Source)? {
+    /// What the words `box` is read against say it takes, and what lets those words in.
+    private func pick(for box: HeldBox, on page: String) -> Home.Answer? {
         let reading = isOutside ? outside : atHome
-        guard let asks = box.asks, isRead(box), let pick = reading.picks[Question(asks, on: page)] ?? nil,
-              let value = BoxPicks.value(pick, for: asks, reading.asked) else { return nil }
-        let notes = pick.stretches.compactMap(\.note), isTold = pick.stretches.allSatisfy { BoxPicks.stands($0.words, in: outside.asked.ask) }
-        let by: HoldAct.Grounds = if isTold { .told } else if isBarred(pick, value, asks) { .keptBack } else if notes.isEmpty { .ask } else if !home.askFirst.isDisjoint(with: notes) { .askFirst } else if home.errands.isSuperset(of: notes) { .errand } else { .note }
-        let isSaid = notes.isEmpty && (!isOutside || pick.stretches.allSatisfy { BoxPicks.stands($0.words, in: home.asked.ask) })
-        return [.told, .ask].contains(by) || asks.isRequired ? (value, by, isSaid ? .said : .note) : nil
-    }
-
-    /// Whether what goes in `box`, or the words it rests on, says something kept back on purpose, as row 18 looks for it.
-    private func isBarred(_ pick: BoxPick, _ value: BoxValue, _ box: FormBox) -> Bool {
-        guard !home.barred.isEmpty else { return false }
-        var words = pick.stretches.map(\.words)
-        if case .answer(let place) = value, box.answers.indices.contains(place) { words.append(box.answers[place]) }
-        return home.barred.contains(where: SentText(words.joined(separator: "\n")).says)
+        guard let asks = box.asks, isRead(box), let pick = reading.picks[Question(asks, on: page)] ?? nil else { return nil }
+        return home.answer(pick, to: asks, from: reading.asked, isOutside: isOutside)
     }
 
     /// Whether the agent that wrote what `box` holds was told it, and nothing more than may go to a page.
@@ -583,7 +595,7 @@ final class RunHold: Screen {
     /// Whether the outside agent was told what `box` holds.
     private func hasCrossed(_ box: HeldBox) -> Bool {
         guard let asks = box.asks, let holds = box.holds else { return false }
-        return BoxPicks.says(home.told, holds, of: asks, today: home.asked.today, calendar: home.asked.calendar)
+        return home.hasCrossed(holds, in: asks)
     }
 
     private func isWhen(_ box: HeldBox) -> Bool { box.asks.map { BoxPicks.isWhen($0, today: home.asked.today, calendar: home.asked.calendar) } ?? false }

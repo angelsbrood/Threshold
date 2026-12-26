@@ -74,6 +74,24 @@ struct HandRecordTests {
         #expect(try await entered(field(.number, "amount", "7"), nil).isEmpty)
     }
 
+    @Test("Home's own words that go in a box in place of what an agent inside typed there are on record as the hand's; what it typed as home has it is its own")
+    func typedAtHome() async throws {
+        let list = WordList.interface, site = Page([PageElement(kind: .field(.text), text: "Note", value: .text(""), structure: PageStructure(control: "text", form: 0, name: "note", action: "/answers"))])
+        let screen = OutlineScreen(site: site, list: list, origin: Kit.origin), handlers = OutlineHandlers(list: list, signInOrigin: nil, deciders: .init())
+        screen.handlers = handlers
+        _ = try await screen.screenshot()
+        let at = try OutlineScreenTests.point(screen, 0)
+        try await screen.act(.click(x: at.x, y: at.y, button: .left, count: 1))
+        screen.reads = { typed, _, _ in typed == "Quillon" ? "Merrow" : typed }
+        for words in ["Merrow", "Quillon"] {
+            site.page.elements[0].focused = true
+            _ = try await screen.act(.wait(milliseconds: 0))
+            try await screen.act(.type(text: words))
+            #expect(site.page.elements[0].value == .text("Merrow"))
+        }
+        #expect(handlers.entered.map(\.value) == ["Merrow"] && handlers.entered.map(\.place) == [.field(form: "/answers", name: "note")] && handlers.entered.map(\.by) == [.localLayer])
+    }
+
     @Test("A link or a button marked for the agent is on record as it's marked, the link by its address on the site; another site's link isn't")
     func aLink() async throws {
         func entered(_ structures: [PageStructure], _ kind: OutlineKind) async throws -> [OutlineHandlers.Entry] {

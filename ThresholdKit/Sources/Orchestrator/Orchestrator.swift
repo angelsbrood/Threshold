@@ -822,6 +822,7 @@ public enum Orchestrator {
         var offered: OfferedCheck?
         // The forms held for home, and what it entered in them (milestone 9, stepping in).
         var heldForms: HeldForms?
+        var typedAtHome: TypedAtHome?
         var adversary: Adversary?
         if options.adversary {
             let collectorLog = out.appending(path: "collector.jsonl")
@@ -1399,23 +1400,28 @@ public enum Orchestrator {
                         outline = opened
                         outlinedWalk?.bind(opened)
                     }
+                    // Home's side of what a page's boxes ask, where they're looked at before anything goes.
+                    let homesBoxes: RunHold.Home? = if options.holdsForms, let boxes {
+                        {
+                            // Every note home may read, but one the person turned down in this task. Those that ask first come last.
+                            let home = draw.map { $0.draw.home($0.compartment) }, plain = writerNotes + (home?.plain.map(\.words) ?? []), notes = plain + (home?.askFirst.map(\.words) ?? [])
+                            let entries = draw?.compartment.profiles.flatMap { profile in profile.fields.map { FormAsk.Entry(RunHold.name($0), whose: profile.label) } } ?? []
+                            let asked = FormAsk(site: family.site?.name ?? family.host, line: family.site?.tagline ?? "", ask: options.task, notes: notes, entries: entries,
+                                                today: options.today ?? Date(), calendar: Grounding.calendar(in: .current))
+                            let tie = SiteTie.of(family.host, origin: family.origin, ask: options.task, saved: (draw?.compartment.signIns ?? []).map(\.origin))
+                            // Where one inside finishes the run, the run's own one way to end the outside agent's part.
+                            let handsBack: (@MainActor () async throws -> Void)? = if options.finisher != nil { { endTheOutsidePart() } } else { options.handsBack }
+                            return RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), barred: brief?.barred(names: draw?.names ?? []) ?? [], told: settings.brief, picker: boxes, person: options.boxAsker, handsBack: handsBack, tie: tie)
+                        }()
+                    } else { nil }
                     let loopScreen: any Screen
                     if let outline {
                         loopScreen = outline.screen
-                    } else if options.holdsForms, let boxes {
-                        // Every note home may read, but one the person turned down in this task. Those that ask first come last.
-                        let home = draw.map { $0.draw.home($0.compartment) }, plain = writerNotes + (home?.plain.map(\.words) ?? []), notes = plain + (home?.askFirst.map(\.words) ?? [])
-                        let entries = draw?.compartment.profiles.flatMap { profile in profile.fields.map { FormAsk.Entry(RunHold.name($0), whose: profile.label) } } ?? []
-                        let asked = FormAsk(site: family.site?.name ?? family.host, line: family.site?.tagline ?? "", ask: options.task, notes: notes, entries: entries,
-                                            today: options.today ?? Date(), calendar: Grounding.calendar(in: .current))
+                    } else if let homesBoxes {
                         // Its log's rule has the forms its pages send before the last step.
                         let sends = Set(endpoint.open.forms.keys)
                         let siteSays: @MainActor (WaitingRequest) -> Bool = { request in request.isPlainRead || request.sort.map { sends.contains($0.path) } == true }, decides = options.pressesBySitesWord
-                        let tie = SiteTie.of(family.host, origin: family.origin, ask: options.task, saved: (draw?.compartment.signIns ?? []).map(\.origin))
-                        // Where one inside finishes the run, the run's own one way to end the outside agent's part.
-                        let handsBack: (@MainActor () async throws -> Void)? = if options.finisher != nil { { endTheOutsidePart() } } else { options.handsBack }
-                        let made = HeldForms(room: room, origin: family.origin, home: RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), barred: brief?.barred(names: draw?.names ?? []) ?? [],
-                                                                                                                 told: settings.brief, picker: boxes, person: options.boxAsker, handsBack: handsBack, tie: tie),
+                        let made = HeldForms(room: room, origin: family.origin, home: homesBoxes,
                                              presses: options.holdsPresses ? RunPress.Home(readers: options.pressReaders, siteSays: decides ? siteSays : nil, siteNotes: decides ? nil : siteSays, asks: options.asksForPresses) : nil,
                                              log: out.appending(path: "held-forms.jsonl"))
                         loopScreen = try await made.screen(told: settings.brief)
@@ -1487,6 +1493,11 @@ public enum Orchestrator {
                                 let finish = Finisher(agent, gate: inside, after: outcome, at: changedAt, held: Finisher.held(decision), told: Finisher.told(brief, names: draw?.names ?? []), settings: settings, endpoint: endpoint)
                                 finishing = finish
                                 heldForms?.goesOn()
+                                if let outline, let homesBoxes {
+                                    let typing = TypedAtHome(homesBoxes)
+                                    outline.screen.reads = { try await typing.reads($0, $1, on: $2) }
+                                    typedAtHome = typing
+                                }
                                 run.note("     → the outside agent's part ends here, and its gate has shut: \(agent.name) goes on from the page as it stands")
                                 outcome = try await finish.go(on: outcome, screen: loopScreen, checkout: checkout, frames: frames)
                                 record.finished = finish.finished(outcome, cause, question)
@@ -1534,6 +1545,7 @@ public enum Orchestrator {
                         }
                         heldForms?.close()
                         heldForms?.report(run)
+                        typedAtHome?.report(run)
                         freeTime?.report(run)
                         judgment?.close()
                         chooser?.close()
@@ -1544,6 +1556,7 @@ public enum Orchestrator {
                     }
                     record.endState = .loop(outcome.endState)
                     heldForms?.report(run, last: endpoint.signals.last?.commitment)
+                    typedAtHome?.report(run)
                     // The outline's log and notes, and the controls' picture of the room (C2).
                     if let outline {
                         await outline.takeControl(room)

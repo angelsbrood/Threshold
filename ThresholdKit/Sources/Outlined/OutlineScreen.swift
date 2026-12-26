@@ -50,6 +50,9 @@ public final class OutlineScreen: Screen {
     /// The handlers (C3), run on every page read before its outline is built; nil: none, as in
     /// P4's probes, whose stand-ins mark the page themselves.
     public var handlers: OutlineHandlers?
+    /// What goes in a box in place of what an agent inside typed there, once it has taken over (milestone 9, stepping in): the same, what home
+    /// has for that box, or nothing. Nil: what's typed goes in.
+    public var reads: (@MainActor (_ typed: String, _ box: PageElement, _ page: PageRead) async throws -> String?)?
     public private(set) var outline: Outline?
     private var handles: [OutlineElement.ID: Int] = [:]
     /// Threshold's own read of the page the outline was built from: its words stay on Threshold's
@@ -129,10 +132,18 @@ public final class OutlineScreen: Screen {
                 }
                 try await rebuild(navigated: try await site.settle(), sending: element.kind == .button ? index : nil)
             case .type(let text):
-                try typable(outline)
+                let box = try typable(outline)
+                var words = text
+                if let reads, let read {
+                    guard let its = try await reads(text, read.elements[box], read) else {
+                        throw Door.ActionError("Threshold looked at this field, and that doesn't go there: leave it as it is and go on")
+                    }
+                    if its != text { handlers?.enter(read.elements[box], its, by: .localLayer, on: read) }
+                    words = its
+                }
                 act = .type
-                try await site.insert(text)
-                typed.append(text)
+                try await site.insert(words)
+                if words == text { typed.append(text) }
                 try await rebuild(navigated: try await site.settle())
             case .key(let combination):
                 guard let key = OutlineKey(combination: combination) else {
@@ -307,7 +318,7 @@ public final class OutlineScreen: Screen {
 
     /// The agent types only into the focused field whose label is all listed words and whose
     /// kind isn't a password (DESIGN-Outline, section 4's tools).
-    private func typable(_ outline: Outline) throws {
+    private func typable(_ outline: Outline) throws -> Int {
         guard let focus = outline.focus, let element = outline.element(focus), case .field(let kind) = element.kind,
               let index = handles[focus], let read else {
             throw Door.ActionError("no field has the focus: click one first")
@@ -317,6 +328,7 @@ public final class OutlineScreen: Screen {
         guard !element.label.isEmpty, element.label.allSatisfy({ $0 != .unlisted }) else {
             throw Door.ActionError("Threshold can't show you what this field is for")
         }
+        return index
     }
 
     /// Reads the real page, writes its outline and draws it. A new page starts at its top.
