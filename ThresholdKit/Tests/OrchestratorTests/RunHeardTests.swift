@@ -157,6 +157,9 @@ struct RunHeardTests {
         let brief = RunBrief(brief: Brief(text: "Find a shirt.", dropped: ["opened", "Tomasz"]), mode: .scripted, writer: "w", took: .zero, task: "t", notes: 0, names: [], unshown: false, register: .general)
         #expect(RunScreen(brief: brief, startURL: nil).leftOut == ["opened", "Tomasz"])
         #expect(RunScreen(brief: brief, startURL: nil, hears: true).leftOut == ["Tomasz"])
+        // The same for the two sentences a run that holds its forms adds: "looked" is theirs alone.
+        let other = RunBrief(brief: Brief(text: "Find a shirt.", dropped: ["looked", "Tomasz"]), mode: .scripted, writer: "w", took: .zero, task: "t", notes: 0, names: [], unshown: false, register: .general)
+        #expect(RunScreen(brief: other, startURL: nil).leftOut == ["looked", "Tomasz"] && RunScreen(brief: other, startURL: nil, holds: true).leftOut == ["Tomasz"])
     }
 
     /// The stand-in's run, whose agent ends its turn with `words` and is judged by `judge`.

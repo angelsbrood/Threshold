@@ -610,6 +610,32 @@ struct RunPressTests {
         #expect(browser.done == ["left a", "left b", "off"])
     }
 
+    @Test("What comes while the end waits starts the wait anew: the stop goes off only after a stretch in which nothing came")
+    func quiet() async throws {
+        let browser = Browser(), run = Self.run(browser, Reader(["Search": .looks]))
+        try await run.begins(Self.click)
+        browser.press(Self.page("Search"), Self.request("a"))
+        try await Self.until { run.lines.count == 1 }
+        let ended = Task { try await run.stop(quiet: .seconds(1)) }
+        // One in the first stretch, one in the second.
+        for (id, after) in [("b", 500), ("c", 900)] {
+            try await Task.sleep(for: .milliseconds(after))
+            browser.tell.yield(.waiting(Self.request(id)))
+        }
+        try await ended.value
+        #expect(browser.done == ["left a", "left b", "left c", "off"])
+    }
+
+    @Test("The hold tells of each of the agent's actions before it's passed on, so what comes next isn't laid to the press before")
+    func toldOfEach() async throws {
+        let browser = Browser(), presses = Self.run(browser, Reader([:])), page = RunHoldTests.Page([])
+        let hold = RunHold(RunHoldTests.Pressing(page), page: page, presses: presses, origin: "http://loom.threshold.test", home: RunHoldTests.home(), patience: .zero)
+        for _ in 0..<2 { try await hold.act(Self.click) }
+        browser.tell.yield(.waiting(Self.request("a")))
+        try await Self.until { presses.lines.count == 1 }
+        #expect(presses.lines.first?.press == 2, "\(presses.lines)")
+    }
+
     @Test("What was pressed and has set nothing off yet is read before the stop is switched off; one that can't be taken back ends the run, and what comes of it then is refused")
     func putOffToTheEnd() async throws {
         for (words, isLate) in [("Search", false), ("Order", true)] {
@@ -676,6 +702,12 @@ struct RunPressTests {
         await #expect(throws: RunPress.End.line.stop) { try await run.stop() }
         #expect(way.isShut)
         #expect(!browser.done.contains("off"))
+        // The run's report says so and fails; a page that opened none passes.
+        for (presses, holds) in [(run, false), (Self.run(Browser(), Reader([:])), true)] {
+            let report = RunHoldTests.check()
+            presses.report(report)
+            #expect(report.failures == (holds ? 0 : 1), "\(report.report)")
+        }
     }
 
     @Test("The log keeps counts and kinds, never a word of the page or a request's address")

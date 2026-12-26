@@ -44,6 +44,7 @@ struct BoxPickerTests {
         #expect(value("on 18 March", .day) == .text("2027-03-18"))
         #expect(value("Friday", .day) == .text("2027-03-05"))
         #expect(value("on Friday or on 18 March", .day) == nil)
+        #expect(value("on 17 March or on 18 March", .day) == nil, "two days are no answer")
         #expect(value("5 March 2029", .day, note: 1) == nil, "another year than the coming one")
         #expect(value("half past two", .day) == nil)
     }

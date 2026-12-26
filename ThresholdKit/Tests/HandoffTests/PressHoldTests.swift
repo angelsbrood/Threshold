@@ -62,7 +62,7 @@ struct PressHoldTests {
         <p>The walnut one<br>stands by the window.</p>
         <label for="people">How many people</label><input id="people" type="number" value="4" required>
         <label for="size">Size</label><select id="size"><option value="">Choose</option><option value="t">Table</option><option value="f" selected>Floor</option></select>
-        <label><input id="gift" type="checkbox"> Wrap it</label>
+        <label id="wrap"><input id="gift" type="checkbox"> <b id="words">Wrap it</b></label>
         <button id="order" type="button">Take <i>this</i> one</button> <button type="button">Later</button>
         <a id="about" href="/about">About us</a> <a id="top" href="#top">To the top</a> <a id="script" href="javascript:void 0">Take it by a link</a>
         <div id="card" style="cursor:pointer"><span id="inside">Oak loom</span></div> <span id="plain">Plain words</span>
@@ -110,6 +110,10 @@ struct PressHoldTests {
         try await page.click("gift")
         guard case .thing(let told, _)? = try await page.heard().first else { Issue.record("nothing was told"); return }
         #expect(told.thing == .toggle && told.lines.contains(.pressed("Wrap it")) && told.lines.contains(.box(FormBox("Wrap it", .tick), .empty)))
+        let other = try await Pressed(Self.loom)
+        try await other.click("words")
+        guard case .thing(let same, _)? = try await other.heard().first else { Issue.record("nothing was told by the label"); return }
+        #expect(same.thing == .toggle && same.lines.contains(.pressed("Wrap it")), "\(same.lines)")
         try await page.click("people")
         // The tick is a change of its own, and no word of the press before.
         #expect(try await page.heard() == [.box])

@@ -469,14 +469,16 @@ struct RunHoldTests {
     func passes() async throws {
         let guess: [HeldBox] = [HeldBox(place: 0, asks: Self.people, holds: .text("2"), isSites: false)], own = "http://loom.threshold.test"
         let page = Page([HeldForm(origin: own, isSearch: true, boxes: guess), HeldForm(origin: own, asksForAPassword: true, boxes: guess),
-                         HeldForm(origin: own, sentTo: "http://other.threshold.test", boxes: guess), HeldForm(origin: "http://other.threshold.test", boxes: guess)])
+                         HeldForm(origin: own, sentTo: "http://other.threshold.test", boxes: guess), HeldForm(origin: "http://other.threshold.test", boxes: guess),
+                         // Another site's page whose form goes to this one.
+                         HeldForm(origin: "http://other.threshold.test", sentTo: own, boxes: guess)])
         let picker = Asked([Self.people.question: BoxPick(words: "6 people")])
         var home = Self.home()
         home.picker = picker
         let hold = Self.hold(page, home)
-        for _ in 0..<4 { try await hold.act(Self.click) }
-        #expect(page.done == ["goes", "goes", "goes", "goes"] && picker.boxes.isEmpty)
-        #expect(hold.lines.map(\.passed) == ["a search", "a sign-in", "another site's", "another site's"])
+        for _ in 0..<5 { try await hold.act(Self.click) }
+        #expect(page.done == ["goes", "goes", "goes", "goes", "goes"] && picker.boxes.isEmpty)
+        #expect(hold.lines.map(\.passed) == ["a search", "a sign-in", "another site's", "another site's", "another site's"])
     }
 
     @Test("The picker is asked of a form's boxes at once and of each box once, and never of one the page doesn't show, a detail's or one of no known kind")
