@@ -23,7 +23,7 @@ import Providers
 /// decided is marked on the approval sheet whoever chose it: the marks are read off the site's own record (`Undecided`).
 ///
 /// What it types is a guess like any other, so it runs only where its forms are held and home's reader of their boxes looks at each
-/// first (`Orchestrator.Options.formsAreHeld`). A run it doesn't bring to the last page ends as it would have without it.
+/// first (`Orchestrator.Options.holdsForms`). A run it doesn't bring to the last page ends as it would have without it.
 @MainActor
 final class Finisher {
     /// The agent inside, with a gate and a request log of its own: the outside one's never open again.

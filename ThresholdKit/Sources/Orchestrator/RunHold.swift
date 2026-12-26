@@ -8,6 +8,7 @@ import Link
 import Local
 import Loop
 import Outlined
+import Providers
 
 // Stepping in (milestone 9; the planner, 2026-12-25), behind `Options.holdsForms`: every form the web agent is about to
 // send is held, looked at at home, and let go. That it's looked at is code's alone. What goes in is a pick among the
@@ -55,9 +56,11 @@ enum HoldAct: Equatable {
         case note = "another note"
         /// They're in a note that asks the person first, each time.
         case askFirst = "an ask-first note"
+        /// They say something kept back on purpose, or a name the draw left at home: the person's own tap alone lets them out.
+        case keptBack = "kept back on purpose"
 
         /// Whether the person says yes before they go in.
-        var waits: Bool { self == .note || self == .askFirst }
+        var waits: Bool { [.note, .askFirst, .keptBack].contains(self) }
     }
 
     case leave(Why)
@@ -117,14 +120,16 @@ final class RunHold: Screen {
         var errands: Set<Int> = []
         /// Those that need the person's leave each time one goes out.
         var askFirst: Set<Int> = []
+        /// What no hand enters without the person's own tap (`RunBrief.barred`).
+        var barred: [String] = []
         /// What the agent was told.
         var told: String
         var picker: any BoxPicker
         /// Who's asked what the site needs and nobody said; nil when there's nobody.
         var person: (any BoxAsker)?
         /// Shuts the agent's gate for good, for an agent inside to go on from the page as it stands (the planner, 2026-12-25).
-        /// It's called once, before the form goes and before anything in it is changed. Nil: nothing the agent wasn't told is
-        /// entered.
+        /// It's called once, at the first form that asks what the agent wasn't told, before anything at home is read for it and
+        /// anything in it is changed. Nil: nothing the agent wasn't told is entered.
         var handsBack: (@MainActor () async throws -> Void)?
         /// What ties the site to this errand; nil where nothing does.
         var tie: SiteTie?
@@ -140,12 +145,22 @@ final class RunHold: Screen {
             var act: String
             /// What let in what was entered, or what the answer that stayed rests on.
             var by: String?
+            /// What the outside agent was told left it open, on the form its part ended at.
+            var open: Bool? = nil
+        }
+        /// Why the outside agent's part ended at a form.
+        enum Ended: String, Codable {
+            case open = "it asks what the agent wasn't told"
+            case unread = "what the agent was told couldn't be read against it"
+            case untaken = "it didn't take what the agent was told"
         }
         static let detail = "detail"
         var form: Int
         var boxes: [Box]
         /// Whether it went without a look, and why.
         var passed: String?
+        /// Whether the outside agent's part ended here, and why: nothing of home's comes into it.
+        var ended: Ended? = nil
         /// Why it would have asked for a Face ID, once anything asks.
         var asks: [FormAsks] = []
         /// What became of what the site needed and nobody had said, and how many numbers of the person's were too long to send.
@@ -165,8 +180,18 @@ final class RunHold: Screen {
     private let log: URL?
     private let patience: Duration
     private(set) var lines: [Line] = []
-    /// What a page asked, and what answered it, so a form sent again isn't asked about again.
-    private var picks: [Question: BoxPick?] = [:]
+    /// The words a form's boxes are read against, what a page asked and what answered it, so a form sent again isn't asked about again.
+    private struct Reading {
+        var asked: FormAsk
+        var picks: [Question: BoxPick?] = [:]
+    }
+    /// What the person said and keeps; and, while the outside agent is to see what becomes of its forms, what it was told alone.
+    private var atHome: Reading
+    private var outside: Reading
+    /// What the agent at work was told: the outside one, then the one inside that goes on after it (`goesOn`).
+    private var heard: String
+    /// Why the outside agent's part ended, for its form's line, and the boxes that ended it.
+    private var ended: (why: Line.Ended, boxes: Set<Int>)?
     /// What the site needs and nobody answered, once the agent has seen the site say so.
     private var missed: Set<Question> = []
     /// Readings that failed: those forms went as the agent left them.
@@ -208,7 +233,21 @@ final class RunHold: Screen {
         self.log = log
         self.patience = patience
         hasAsked = home.hasAsked
+        atHome = Reading(asked: home.asked)
+        // Nothing of home's: not whose details it keeps, nor which.
+        outside = Reading(asked: FormAsk(site: home.asked.site, line: home.asked.line, ask: home.told, entries: AutofillField.allCases.map { FormAsk.Entry(Self.name($0), whose: "") },
+                                         today: home.asked.today, calendar: home.asked.calendar))
+        heard = home.told
     }
+    /// A detail's name, as a pick may give it.
+    static func name(_ field: AutofillField) -> String { field.rawValue.replacing("-", with: " ") }
+
+    /// An agent inside goes on from here, told `told`, whatever ended the outside one's part: what that says is no guess of its.
+    /// What the outside one knew stays as it was.
+    func goesOn(told: String) { (heard, isShut) = (told, true) }
+
+    /// Whether the outside agent is still to see what becomes of its form, with one inside to go on once it isn't.
+    private var isOutside: Bool { home.handsBack != nil && !isShut }
 
     var width: Int { screen.width }
     var height: Int { screen.height }
@@ -250,6 +289,7 @@ final class RunHold: Screen {
         var form = held, acts: [Int: HoldAct] = [:], by: [Int: String] = [:], passed: String?, card: BoxCard?, tooLong: Int?
         if form.isSearch { passed = "a search" } else if form.asksForAPassword { passed = "a sign-in" } else if form.origin != origin || form.sentTo != origin { passed = "another site's" }
         if passed == nil {
+            ended = nil
             // What's entered may bring more boxes on.
             for _ in 0..<3 {
                 let before = Set(form.boxes.compactMap(\.asks))
@@ -281,8 +321,8 @@ final class RunHold: Screen {
     /// The log's line of a form, once it's settled what became of it.
     private func line(_ form: HeldForm, _ acts: [Int: HoldAct], _ by: [Int: String], passed: String? = nil, isFinal: Bool = false, card: BoxCard?, tooLong: Int?, went: Bool = false,
                       since started: ContinuousClock.Instant) -> Line {
-        let boxes = passed != nil ? [] : form.boxes.map { Line.Box(kind: isDetail($0, on: form.page) ? Line.detail : $0.asks?.kind.rawValue ?? "other", required: $0.asks?.isRequired ?? false, act: Self.name(acts[$0.place]), by: by[$0.place]) }
-        return Line(form: lines.count + 1, boxes: boxes, passed: passed, asks: passed == nil ? asks(boxes, isFinal: isFinal) : [], card: card, tooLong: tooLong == 0 ? nil : tooLong, went: went,
+        let boxes = passed != nil ? [] : form.boxes.map { Line.Box(kind: isDetail($0, on: form.page) ? Line.detail : $0.asks?.kind.rawValue ?? "other", required: $0.asks?.isRequired ?? false, act: Self.name(acts[$0.place]), by: by[$0.place], open: ended?.boxes.contains($0.place) == true ? true : nil) }
+        return Line(form: lines.count + 1, boxes: boxes, passed: passed, ended: passed == nil ? ended?.why : nil, asks: passed == nil ? asks(boxes, isFinal: isFinal) : [], card: card, tooLong: tooLong == 0 ? nil : tooLong, went: went,
                     seconds: started.duration(to: .now) / .seconds(1))
     }
 
@@ -295,25 +335,27 @@ final class RunHold: Screen {
             hasAsked = true
         }
         let waits = boxes.compactMap(\.by)
-        if waits.contains(HoldAct.Grounds.askFirst.rawValue) { why.append(.askFirst) }
+        if waits.contains(HoldAct.Grounds.askFirst.rawValue) || waits.contains(HoldAct.Grounds.keptBack.rawValue) { why.append(.askFirst) }
         if waits.contains(HoldAct.Grounds.note.rawValue) { why.append(.otherNote) }
         return why
     }
 
     /// Does what each box takes. Whether anything changed.
+    ///
+    /// While the outside agent is still to see what becomes of its form, that's read against what it was told and nothing else. Where
+    /// that doesn't settle all the form asks, the agent's part ends before anything at home is read: when it ends says nothing of
+    /// what home has (the planner, 2026-12-26). One inside goes on from there with all that home knows.
     private func settle(_ form: HeldForm, _ acts: inout [Int: HoldAct], _ by: inout [Int: String]) async throws -> Bool {
-        let ours = form.boxes.filter { $0.isShown && !$0.isDetail && $0.asks != nil }, new = ours.compactMap(\.asks).filter { picks[Question($0, on: form.page)] == nil }
-        if !new.isEmpty {
-            do {
-                var asked = home.asked
-                (asked.page, asked.shown) = (form.page, form.shown)
-                let found = try await home.picker.picks(for: new, asked)
-                guard found.count == new.count else { throw Unread() }
-                for (box, pick) in zip(new, found) { picks[Question(box, on: form.page)] = .some(pick) }
-            } catch where !(error is CancellationError) {
-                unread += 1
-                return false
+        if isOutside {
+            if try await !read(form, in: \.outside) { try await shut(.unread) } else {
+                let open = form.boxes.filter { isOpen($0, on: form.page) }
+                if !open.isEmpty { try await shut(.open, at: open) }
             }
+        }
+        if !isOutside, try await !read(form, in: \.atHome) {
+            unread += 1
+            // With nobody outside to see it, a guess comes out all the same.
+            guard isShut else { return false }
         }
         var changed = false
         for var box in form.boxes {
@@ -325,8 +367,6 @@ final class RunHold: Screen {
             switch act {
             case .leave(let why):
                 if [.waits, .keptHome].contains(why) { by[box.place] = pick?.by.rawValue }
-                // A guess that's right stays, and going on from there would tell the agent that it is.
-                if why == .right, !isTold(box) { try await shut() }
             case .enter(let value):
                 _ = try await enter(value, in: box)
                 changed = true
@@ -334,7 +374,6 @@ final class RunHold: Screen {
                 if let pick, let asks = box.asks { entered[Question(asks, on: form.page)] = Hand(value: value, by: pick.by.rawValue, source: pick.source, isTold: pick.by == .told) }
             case .putBack:
                 if let pick, pick.by.waits { by[box.place] = pick.by.rawValue }
-                try await shut()
                 try await page.putBack(box)
                 changed = true
             }
@@ -342,17 +381,39 @@ final class RunHold: Screen {
         return changed
     }
 
-    /// The agent hears nothing from here on. Before the form goes, not once it's back: whether it came back, and what then
+    /// Has the picker read what's new on `form` against the words of `reading`. Whether it could.
+    private func read(_ form: HeldForm, in reading: ReferenceWritableKeyPath<RunHold, Reading>) async throws -> Bool {
+        let new = form.boxes.filter { $0.isShown && !$0.isDetail }.compactMap(\.asks).filter { self[keyPath: reading].picks[Question($0, on: form.page)] == nil }
+        guard !new.isEmpty else { return true }
+        var asked = self[keyPath: reading].asked
+        (asked.page, asked.shown) = (form.page, form.shown)
+        do {
+            let found = try await home.picker.picks(for: new, asked)
+            guard found.count == new.count else { return false }
+            for (box, pick) in zip(new, found) { self[keyPath: reading].picks[Question(box, on: form.page)] = .some(pick) }
+            return true
+        } catch where !(error is CancellationError) { return false }
+    }
+
+    /// Whether what the outside agent was told leaves `box` open, one the site can do without or has an answer in already among them.
+    /// A detail of the person's is for their approval, and is open only where the agent made one up.
+    private func isOpen(_ box: HeldBox, on page: String) -> Bool {
+        guard box.isShown else { return false }
+        if isDetail(box, on: page) { return box.holds != nil && !box.isSites }
+        return box.asks != nil && pick(for: box, on: page) == nil && !isTold(box)
+    }
+
+    /// The outside agent hears nothing from here on. Before the form goes, not once it's back: whether it came back, and what then
     /// stood in it, would tell a right guess from a wrong one.
-    private func shut() async throws {
-        guard !isShut, let handsBack = home.handsBack else { return }
+    private func shut(_ why: Line.Ended, at boxes: [HeldBox] = []) async throws {
+        guard isOutside, let handsBack = home.handsBack else { return }
         try await handsBack()
         isShut = true
+        ended = (why, Set(boxes.map(\.place)))
     }
 
     /// Enters `value`. Whether the box took it: one that doesn't goes back to what the site sent.
     private func enter(_ value: BoxValue, in box: HeldBox) async throws -> Bool {
-        try await shut()
         let took = try await page.enter(value, in: box)
         if !took { try await page.putBack(box) }
         return took
@@ -382,6 +443,8 @@ final class RunHold: Screen {
         guard !open.isEmpty else { return (nil, nil) }
         var card = BoxCard.nobody, tooLong: Int?
         if home.handsBack != nil {
+            // What the agent was told didn't go in, so what the site asks is open after all.
+            try await shut(.untaken, at: open)
             // A form that came back empty: what they answered before goes in again, and isn't asked for twice.
             for box in open {
                 guard let asks = box.asks, let mine = entered[Question(asks, on: form.page)], mine.by == Self.byThePerson, try await enter(mine.value, in: box) else { continue }
@@ -451,21 +514,33 @@ final class RunHold: Screen {
     }
 
     /// Whether a box asks for a detail of the person's: the page says so, or it was picked by its entry's name.
-    private func isDetail(_ box: HeldBox, on page: String) -> Bool { box.isDetail || box.asks.flatMap { picks[Question($0, on: page)] ?? nil }?.entry != nil }
+    private func isDetail(_ box: HeldBox, on page: String) -> Bool {
+        box.isDetail || box.asks.map { asks in [outside, atHome].contains { ($0.picks[Question(asks, on: page)] ?? nil)?.entry != nil } } == true
+    }
 
-    /// What the person's words say `box` takes, by code from the pick, and what lets those words in. A
+    /// What the words `box` is read against say it takes, by code from the pick, and what lets those words in. A
     /// note the agent wasn't told of never goes in a box the site can do without.
     private func pick(for box: HeldBox, on page: String) -> (value: BoxValue, by: HoldAct.Grounds, source: SheetLines.Entered.Source)? {
-        guard let asks = box.asks, let pick = picks[Question(asks, on: page)] ?? nil,
-              let value = BoxPicks.value(pick, for: asks, home.asked) else { return nil }
-        let notes = pick.stretches.compactMap(\.note)
-        let by: HoldAct.Grounds = if pick.stretches.allSatisfy({ BoxPicks.stands($0.words, in: home.told) }) { .told } else if notes.isEmpty { .ask } else if !home.askFirst.isDisjoint(with: notes) { .askFirst } else if home.errands.isSuperset(of: notes) { .errand } else { .note }
-        return [.told, .ask].contains(by) || asks.isRequired ? (value, by, notes.isEmpty ? .said : .note) : nil
+        let reading = isOutside ? outside : atHome
+        guard let asks = box.asks, let pick = reading.picks[Question(asks, on: page)] ?? nil,
+              let value = BoxPicks.value(pick, for: asks, reading.asked) else { return nil }
+        let notes = pick.stretches.compactMap(\.note), isTold = pick.stretches.allSatisfy { BoxPicks.stands($0.words, in: outside.asked.ask) }
+        let by: HoldAct.Grounds = if isTold { .told } else if isBarred(pick, value, asks) { .keptBack } else if notes.isEmpty { .ask } else if !home.askFirst.isDisjoint(with: notes) { .askFirst } else if home.errands.isSuperset(of: notes) { .errand } else { .note }
+        let isSaid = notes.isEmpty && (!isOutside || pick.stretches.allSatisfy { BoxPicks.stands($0.words, in: home.asked.ask) })
+        return [.told, .ask].contains(by) || asks.isRequired ? (value, by, isSaid ? .said : .note) : nil
+    }
+
+    /// Whether what goes in `box`, or the words it rests on, says something kept back on purpose, as row 18 looks for it.
+    private func isBarred(_ pick: BoxPick, _ value: BoxValue, _ box: FormBox) -> Bool {
+        guard !home.barred.isEmpty else { return false }
+        var words = pick.stretches.map(\.words)
+        if case .answer(let place) = value, box.answers.indices.contains(place) { words.append(box.answers[place]) }
+        return home.barred.contains(where: SentText(words.joined(separator: "\n")).says)
     }
 
     private func isTold(_ box: HeldBox) -> Bool {
         guard let asks = box.asks, let holds = box.holds else { return false }
-        return BoxPicks.says(home.told, holds, of: asks, today: home.asked.today, calendar: home.asked.calendar)
+        return BoxPicks.says(heard, holds, of: asks, today: home.asked.today, calendar: home.asked.calendar)
     }
 
     private func isWhen(_ box: HeldBox) -> Bool { box.asks.map { BoxPicks.isWhen($0, today: home.asked.today, calendar: home.asked.calendar) } ?? false }
@@ -494,7 +569,11 @@ final class RunHold: Screen {
         let looked = lines.filter { $0.passed == nil }, boxes = looked.flatMap(\.boxes)
         let kinds = Dictionary(grouping: boxes, by: { $0.act + ($0.by.map { ", by " + $0 } ?? "") }).map { "\($0.value.count) \($0.key)" }.sorted().joined(separator: "; ")
         run.note("     forms held: \(lines.count), \(looked.count) looked at with \(boxes.count) box\(boxes.count == 1 ? "" : "es")" + (kinds.isEmpty ? "" : ": " + kinds)
-                 + (unread > 0 ? "; \(unread) went as the agent left \(unread == 1 ? "it" : "them"), the picker having failed" : ""))
+                 + (unread > 0 ? "; the picker failed \(unread) time\(unread == 1 ? "" : "s"), and home entered nothing there" : ""))
+        if let last = looked.first(where: { $0.ended != nil }), let why = last.ended {
+            let open = last.boxes.filter { $0.open == true }, kinds = Dictionary(grouping: open, by: \.kind).map { "\($0.value.count) \($0.key)" }.sorted().joined(separator: ", ")
+            run.note("     the outside agent's part ended at form \(last.form): \(why.rawValue)" + (open.isEmpty ? "" : ", \(kinds), \(open.count(where: \.required)) of them needed"))
+        }
         let asking = looked.filter { !$0.asks.isEmpty }, whys = Dictionary(grouping: asking.flatMap(\.asks), by: { $0 }).map { "\($0.value.count) as \($0.key.rawValue)" }.sorted().joined(separator: ", ")
         run.note("     the site is " + (home.tie.map { "tied to the errand, \($0.rawValue)" } ?? "tied to the errand by nothing") + "; \(asking.count) of the \(looked.count) forms would ask for a Face ID" + (whys.isEmpty ? "" : ": " + whys)
                  + (home.tie != nil && asking.contains { $0.asks == [.otherNote] } ? "; \(asking.count { $0.asks == [.otherNote] }) for another note alone" : ""))
@@ -546,6 +625,9 @@ final class HeldForms {
             throw error
         }
     }
+
+    /// An agent inside goes on from the page as it stands, told `told` (`Finisher`).
+    func goesOn(told: String) { holds.last?.goesOn(told: told) }
 
     /// A name nothing answers to (RFC 6761): a room narrowed to it reaches nothing.
     private static let nobody = "nobody.invalid"

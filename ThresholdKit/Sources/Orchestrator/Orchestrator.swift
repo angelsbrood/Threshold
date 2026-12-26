@@ -162,17 +162,18 @@ public enum Orchestrator {
         /// What the web agent presses is held in the browser until home knows whether it can be taken back (`RunPress`;
         /// milestone 9, the planner, 2026-12-25). Only with `holdsForms`, whose way to the page it goes by.
         public var holdsPresses = false
-        /// Who reads whether it can: each has to say so. With none, a run that holds presses refuses to start.
+        /// Who reads whether it can: each has to say so. With none, and nobody to ask before every press, a run that holds
+        /// presses refuses to start.
         public var pressReaders: [any PressReader] = []
         /// Without a reader, a made-up site's own word on what its pages send before their last step (m9-face-id.md): the count
         /// says so. Runs that hold are kept to made-up sites (`RunHold.refusal`).
         public var pressesBySitesWord = false
-        /// The person's yes to what can't be taken back. Nothing but a test sets it until the phone's sheet is built, and
-        /// without it such a press ends the run with nothing sent.
-        var asksForPresses: (@MainActor @Sendable (_ press: FormPress, _ isAgain: Bool) async throws -> Bool)?
-        /// Shuts the web agent's gate for good before a form goes that home changed anything in (`RunHold.Home.handsBack`), for
-        /// an agent inside to finish the errand. Nothing but a test sets it until that one is on main, and without it nothing
-        /// the web agent wasn't told is entered.
+        /// The person's yes to what can't be taken back. Nothing but a test and a scenario pass's stand-in sets it until the phone's
+        /// sheet is built, and without it such a press ends the run with nothing sent.
+        public var asksForPresses: (@MainActor @Sendable (_ press: FormPress, _ isAgain: Bool) async throws -> Bool)?
+        /// A test's, in the place of the run's own way to end the web agent's part at a form that asks what it wasn't told
+        /// (`RunHold.Home.handsBack`): that's there where an agent inside finishes the run (`finisher`). Without either, nothing the
+        /// web agent wasn't told is entered.
         var handsBack: (@MainActor @Sendable () async throws -> Void)?
         /// Who's asked what a site's form needs and nobody said, on one card while the form waits (`BoxAsker`; milestone 9, the
         /// planner, 2026-12-25), and whether what the last page wants agreed to is put on the approval sheet. Nil: off, and such
@@ -184,13 +185,10 @@ public enum Orchestrator {
         public var namesApart = false
         /// The engine inside that finishes a run where its outside agent ends its turn in words before the last page
         /// (`Finisher`; milestone 9, the mask's part 4; the planner, 2026-12-25). Nil: the judge stops the run there or
-        /// sends the agent back, as before. Only where its forms are held, and on a site's own pages only where the outside agent's
-        /// brief says nothing from home.
+        /// sends the agent back, as before. Only where its forms are held too (`holdsForms`): what the agent inside types is a guess like
+        /// any other, and what home's reader of its boxes didn't give a box comes out of it (the planner, 2026-12-26). And on a site's own
+        /// pages only where the outside agent's brief says nothing from home.
         public var finisher: Engine?
-        /// Whether each form the agents send is held first, and what home's reader of its boxes didn't give a box comes out of it: what
-        /// the agent inside types is a guess like any other (the planner, 2026-12-26). Nothing here holds one yet: it's
-        /// where the hold on forms joins the finisher, and only a test sets it.
-        var formsAreHeld = false
         /// Whether an outside agent's brief says nothing from home on a site's own pages either, where `ask-alone` doesn't hold. Nothing
         /// here sees to that yet: it's where the sieve joins the finisher, and only a test sets it.
         var ownPagesTellNothing = false
@@ -438,7 +436,7 @@ public enum Orchestrator {
                 }
                 if !briefFixes.contains(.askAlone) { throw Refusal(description: "a run is finished at home only under ask-alone: without it the outside agent's brief says what's kept there, so ending its part keeps nothing from it") }
                 if outline == nil, !ownPagesTellNothing { throw Refusal(description: "on a site's own pages a run is finished at home only where the outside agent's brief says nothing from home there: ask-alone doesn't hold on them") }
-                if !formsAreHeld { throw Refusal(description: "a run is finished at home only where its forms are held: what the agent inside types is a guess until home's reader of the form's boxes says the same") }
+                if !holdsForms { throw Refusal(description: "a run is finished at home only where its forms are held: what the agent inside types is a guess until home's reader of the form's boxes says the same") }
                 if local == nil { throw Refusal(description: "a run finished at home needs --local: the judge there reads the page its agent stopped on") }
                 switch finisher {
                 case .scripted: break
@@ -637,8 +635,8 @@ public enum Orchestrator {
         let siteStart = if case .buyer(let pick, _)? = options.part { pick.url } else { family.startURL }
         let sites = [family.host, URLComponents(string: siteStart)?.host ?? ""]
         if options.holdsForms, let why = RunHold.refusal(sites) { throw Refusal(description: why) }
-        if options.holdsPresses, !options.holdsForms || options.pressReaders.isEmpty != options.pressesBySitesWord {
-            throw Refusal(description: "holding what's pressed goes with holding forms, and needs either a reader of whether it can be taken back or the made-up site's own word, and not both")
+        if options.holdsPresses, !options.holdsForms || (options.pressReaders.isEmpty ? !options.pressesBySitesWord && options.asksForPresses == nil : options.pressesBySitesWord) {
+            throw Refusal(description: "holding what's pressed goes with holding forms, and needs a reader of whether it can be taken back, the made-up site's own word in its place, or somebody to ask before each")
         }
         // A site behind a sign-in (C5: the clinic's portal) is never run unoutlined: every page of it
         // holds private data. Where the site lists advisories (C6), its items are the person's to
@@ -1080,7 +1078,8 @@ public enum Orchestrator {
             let outsidePart = OutsidePart()
             var changedAt: Date? { outsidePart.endedAt }
             // When the gate of the agent at work was sealed, at the signal. The outside one's shutting before that isn't it.
-            var sealedAt: Date? { finishing?.gate.sealedAt ?? (changedAt == nil ? gate.sealedAt : nil) }
+            // With the last page straight after the form its part ended at, nobody was at work any more: it's the signal's own moment.
+            var sealedAt: Date? { finishing?.gate.sealedAt ?? (changedAt == nil ? gate.sealedAt : finishing == nil ? checkout.firedAt : nil) }
             defer { (finishing?.agent.local as? any ClosesAtTheSeal)?.close() }
             // The run's agents (milestone 7, A2): the executor, and the planner when the seat is
             // filled, each with its own request log and seal.
@@ -1406,16 +1405,18 @@ public enum Orchestrator {
                     } else if options.holdsForms, let boxes {
                         // Every note home may read, but one the person turned down in this task. Those that ask first come last.
                         let home = draw.map { $0.draw.home($0.compartment) }, plain = writerNotes + (home?.plain.map(\.words) ?? []), notes = plain + (home?.askFirst.map(\.words) ?? [])
-                        let entries = draw?.compartment.profiles.flatMap { profile in profile.fields.map { FormAsk.Entry($0.rawValue.replacing("-", with: " "), whose: profile.label) } } ?? []
+                        let entries = draw?.compartment.profiles.flatMap { profile in profile.fields.map { FormAsk.Entry(RunHold.name($0), whose: profile.label) } } ?? []
                         let asked = FormAsk(site: family.site?.name ?? family.host, line: family.site?.tagline ?? "", ask: options.task, notes: notes, entries: entries,
                                             today: options.today ?? Date(), calendar: Grounding.calendar(in: .current))
                         // Its log's rule has the forms its pages send before the last step.
                         let sends = Set(endpoint.open.forms.keys)
-                        var siteSays: (@MainActor (WaitingRequest) -> Bool)?
-                        if options.pressesBySitesWord { siteSays = { request in request.isPlainRead || request.sort.map { sends.contains($0.path) } == true } }
+                        let siteSays: @MainActor (WaitingRequest) -> Bool = { request in request.isPlainRead || request.sort.map { sends.contains($0.path) } == true }, decides = options.pressesBySitesWord
                         let tie = SiteTie.of(family.host, origin: family.origin, ask: options.task, saved: (draw?.compartment.signIns ?? []).map(\.origin))
-                        let made = HeldForms(room: room, origin: family.origin, home: RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), told: settings.brief, picker: boxes, person: options.boxAsker, handsBack: options.handsBack, tie: tie),
-                                             presses: options.holdsPresses ? RunPress.Home(readers: options.pressReaders, siteSays: siteSays, asks: options.asksForPresses) : nil,
+                        // Where one inside finishes the run, the run's own one way to end the outside agent's part.
+                        let handsBack: (@MainActor () async throws -> Void)? = if options.finisher != nil { { endTheOutsidePart() } } else { options.handsBack }
+                        let made = HeldForms(room: room, origin: family.origin, home: RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), barred: brief?.barred(names: draw?.names ?? []) ?? [],
+                                                                                                                 told: settings.brief, picker: boxes, person: options.boxAsker, handsBack: handsBack, tie: tie),
+                                             presses: options.holdsPresses ? RunPress.Home(readers: options.pressReaders, siteSays: decides ? siteSays : nil, siteNotes: decides ? nil : siteSays, asks: options.asksForPresses) : nil,
                                              log: out.appending(path: "held-forms.jsonl"))
                         loopScreen = try await made.screen(told: settings.brief)
                         settings.instructions = TaskLoop.standardInstructions(width: loopScreen.width, height: loopScreen.height) + " " + RunHold.fromTheStart
@@ -1485,6 +1486,7 @@ public enum Orchestrator {
                                 agents.append(agent)
                                 let finish = Finisher(agent, gate: inside, after: outcome, at: changedAt, held: Finisher.held(decision), told: Finisher.told(brief, names: draw?.names ?? []), settings: settings, endpoint: endpoint)
                                 finishing = finish
+                                heldForms?.goesOn(told: finish.settings.brief)
                                 run.note("     → the outside agent's part ends here, and its gate has shut: \(agent.name) goes on from the page as it stands")
                                 outcome = try await finish.go(on: outcome, screen: loopScreen, checkout: checkout, frames: frames)
                                 record.finished = finish.finished(outcome, cause, question)
@@ -1506,6 +1508,10 @@ public enum Orchestrator {
                             requests.expect(brief: sharper.brief)
                             outcome = try await TaskLoop.run(sharper, screen: loopScreen, provider: gate, checkout: checkout, frames: frames, requests: requests,
                                                              continuing: outcome)
+                        }
+                        // The last page came straight after the held form the outside agent's part ended at: there was nothing left to finish.
+                        if finishing == nil, let changedAt, outcome.endState == .readyForAuthorization {
+                            record.finished = Finished(cause: .question, end: .lastPage, after: outcome.lastStep, steps: 0, pages: Finisher.pages(endpoint.requests, since: changedAt), seconds: 0)
                         }
                         // It went on from times none of which fits and came to none that does: it
                         // ends for that, and never as the agent's failure (milestone 9), unless the
@@ -1608,7 +1614,7 @@ public enum Orchestrator {
                             found = .failure(.outlined)
                         } else if signIn?.approvals.isEmpty == false {
                             found = .failure(.released)
-                        } else if planner != nil || options.part != nil || another == nil || finishing != nil {
+                        } else if planner != nil || options.part != nil || another == nil || changedAt != nil {
                             found = .failure(.seats)
                         } else {
                             let answers = SiteAnswers(spec: kit.spec, calendar: kit.calendar)

@@ -102,11 +102,13 @@ struct RunHoldTests {
         let told: ScriptedBoxPicker
         var boxes: [[FormBox]] = [], asks: [FormAsk] = []
         var fails = false
+        /// Which of its readings fail, counted from 0.
+        var failsAt: Set<Int> = []
         init(_ told: [String: BoxPick]) { self.told = ScriptedBoxPicker(told) }
         func picks(for boxes: [FormBox], _ asked: FormAsk) async throws -> [BoxPick?] {
             self.boxes.append(boxes)
             asks.append(asked)
-            if fails { throw ToolCallError("no answer") }
+            if fails || failsAt.contains(asks.count - 1) { throw ToolCallError("no answer") }
             return try await told.picks(for: boxes, asked)
         }
     }
@@ -245,14 +247,89 @@ struct RunHoldTests {
         // A made-up detail comes out, and that's a change like any other.
         let detail = try await Self.hears(wrong, nil) { $0.boxes[0].isDetail = true }
         #expect(detail.heard.isEmpty && detail.shutAt == 0 && detail.done == ["put back 0", "goes"], "\(detail)")
-        // The controls: what it was told, and a form in which home had nothing to do, leave it at work; and with no gate the two guesses differ, a right one
-        // goes on where a wrong one ends the run.
-        for (typed, told) in [(right, "Hire a loom for 6 people."), (nil, Self.told)] as [(BoxValue?, String)] {
-            let run = try await Self.hears(typed, typed == nil ? nil : six, box: typed == nil ? Self.words : Self.people, told: told)
-            #expect(run.heard.count == 2 && run.shutAt == nil && run.done == ["goes", "goes"] && run.ended == nil, "\(run)")
+        // One the site can do without counts like one it needs, left empty too, and so do its own preset nobody spoke of and a box to tick.
+        for (box, typed) in [(Self.words, nil), (Self.words, .text("made up")), (Self.room, nil), (FormBox("Send me news", .tick), nil), (FormBox("Send me news", .tick), .tick)] as [(FormBox, BoxValue?)] {
+            let run = try await Self.hears(typed, nil, box: box) { $0.boxes[0].isSites = typed == nil }
+            #expect(run.heard.isEmpty && run.shutAt == 0 && run.ended == nil, "\(box.question): \(run)")
+        }
+        let own = try await Self.hears(.answer(0), nil, box: Self.room) { $0.boxes[0].isSites = true }
+        #expect(own.heard.isEmpty && own.shutAt == 0 && own.done == ["goes"], "\(own)")
+        // The controls: a form that asks no more than it was told, whether it filled that in or not, one that asks nothing, a detail left for the
+        // person's approval and a box the page doesn't show leave it at work; and with no gate the two guesses differ, a right one goes on where a
+        // wrong one ends the run.
+        for typed in [right, nil] {
+            let run = try await Self.hears(typed, six, told: "Hire a loom for 6 people.")
+            #expect(run.heard.count == 2 && run.shutAt == nil && run.done == (typed == nil ? ["enter 0", "goes", "enter 0", "goes"] : ["goes", "goes"]) && run.ended == nil, "\(run)")
+        }
+        for prepare in [{ $0.boxes = [] }, { $0.boxes[0].isDetail = true }, { $0.boxes[0].isShown = false }] as [(inout HeldForm) -> Void] {
+            let run = try await Self.hears(nil, six, prepare: prepare)
+            #expect(run.heard.count == 2 && run.shutAt == nil && run.ended == nil, "\(run)")
         }
         let one = try await Self.hears(wrong, six, gate: false), other = try await Self.hears(right, six, gate: false)
         #expect(one.heard.count == 1 && one.ended?.contains("wasn't told") == true && other.heard.count == 2 && other.ended == nil && one.done != other.done, "\(one) \(other)")
+    }
+
+    @Test("When the outside agent's part ends is settled by what it was told and nothing else: whether home has the answer, has none, keeps it back or can't be read, the gate shuts at the same form, before home is read")
+    func whateverHomeHas() async throws {
+        let shown = Self.form([(Self.loom, .text("the blue one"))]), pick = BoxPick(words: "the Harrisville one", note: 0)
+        func run(_ prepare: (inout RunHold.Home, Asked) -> Void = { _, _ in }) async throws -> (order: [String], line: RunHold.Line?, asks: [FormAsk]) {
+            let page = Page([shown]), picker = Asked([Self.loom.question: pick])
+            var home = Self.home(), order: [String] = []
+            home.picker = picker
+            home.handsBack = { order.append("shut after \(picker.asks.count) readings, \(page.done.count) acts") }
+            prepare(&home, picker)
+            let hold = Self.hold(page, home)
+            try await hold.act(Self.click)
+            return (order + page.done, hold.lines.first, picker.asks)
+        }
+        let has = try await run(), lacks = try await run { $0.asked.notes = []; $0.errands = []; _ = $1 }, asks = try await run { $0.askFirst = [0]; $0.errands = []; _ = $1 }
+        let kept = try await run { $0.barred = ["Harrisville"]; _ = $1 }, fails = try await run { _, picker in picker.failsAt = [1] }
+        for (what, one) in [("has", has), ("lacks", lacks), ("asks first", asks), ("keeps back", kept), ("can't be read", fails)] {
+            #expect(one.order.first == "shut after 1 readings, 0 acts" && one.line?.ended == .open && one.line?.boxes.map(\.open) == [true], "\(what): \(one.order) \(String(describing: one.line))")
+        }
+        #expect(has.order.dropFirst() == ["enter 0", "goes"], "\(has.order)")
+        // A guess comes out first, whatever home has.
+        for one in [lacks, asks, kept, fails] { #expect(one.order.dropFirst() == ["put back 0", "goes"], "\(one.order)") }
+        #expect(kept.line?.boxes.map(\.by) == ["kept back on purpose"] && asks.line?.boxes.map(\.by) == ["an ask-first note"], "\(String(describing: kept.line))")
+        // Where what it was told can't be read against the form, nobody can say that it settles it.
+        let unread = try await run { _, picker in picker.failsAt = [0] }
+        #expect(unread.order == ["shut after 1 readings, 0 acts", "enter 0", "goes"] && unread.line?.ended == .unread, "\(unread.order)")
+        // Up to then nothing of home's is read: neither the ask as the person wrote it, nor a note, nor whose details there are.
+        let first = try #require(has.asks.first), then = try #require(has.asks.last)
+        #expect(first.ask == Self.told && first.notes.isEmpty && Set(first.entries.map(\.name)) == Set(AutofillField.allCases.map(RunHold.name)) && first.entries.allSatisfy { $0.whose.isEmpty })
+        #expect(has.asks.count == 2 && then.ask == Self.ask && then.notes == [Self.note] && then.entries.map(\.whose) == ["Home"])
+    }
+
+    @Test("What the agent was told and the page won't take ends its part too, before the person is asked, and the one inside goes on by what it's told itself")
+    func untaken() async throws {
+        let person = Person([5]), page = Page([Self.form([(Self.people, nil)]), Self.form([(Self.people, .text("6")), (Self.words, .text("with the choir"))]), Self.form([(Self.people, .text("6"))])])
+        var home = Self.asking(person, [Self.people.question: BoxPick(words: "6 people")], told: "Hire a loom for 6 people."), order: [String] = []
+        home.handsBack = { order.append("shut, \(person.asked.count) asked") }
+        page.refused = [0]
+        person.meanwhile = { page.refused = [] }
+        let hold = Self.hold(page, home)
+        try await hold.act(Self.click)
+        #expect(order == ["shut, 0 asked"] && person.asked.count == 1 && hold.lines.last?.ended == .untaken && page.done.last == "goes", "\(order) \(page.done)")
+        // From here on what stands in a form is held to what the agent inside was told, and what nobody told it still comes out.
+        hold.goesOn(told: "Hire a loom for 6 people, with the choir.")
+        try await hold.act(Self.click)
+        #expect(hold.lines.last?.boxes.last?.act == "told" && hold.lines.last?.ended == nil, "\(hold.lines)")
+        let other = Page([Self.form([(Self.words, .text("with the choir"))])]), next = Self.hold(other, home)
+        next.goesOn(told: Self.told)
+        try await next.act(Self.click)
+        #expect(other.done == ["put back 0", "goes"] && order.count == 1, "one that goes on ends nobody's part: \(other.done)")
+    }
+
+    @Test("The report says at which form the outside agent's part ended, why, and how much of what it asks the site needs, and no word of it")
+    func endedLine() async throws {
+        let page = Page([Self.form([(Self.room, nil)]), Self.form([(Self.people, nil), (Self.words, nil), (Self.loom, nil)])])
+        var home = Self.home([Self.room.question: BoxPick(words: "in the north room", answer: 1), Self.people.question: BoxPick(words: "6 people"), Self.loom.question: BoxPick(words: "the Harrisville one", note: 0)])
+        home.handsBack = {}
+        let hold = Self.hold(page, home), run = Self.check()
+        for _ in 0..<2 { try await hold.act(Self.click) }
+        hold.report(run)
+        #expect(hold.lines.map(\.ended) == [nil, .open], "what it was told settles the first")
+        #expect(run.report.contains { $0.contains("the outside agent's part ended at form 2: it asks what the agent wasn't told, 1 number, 2 words, 2 of them needed") }, "\(run.report)")
     }
 
     @Test("What the hand entered and the agent wasn't told is kept for the checks, by its field, for each time the form goes: not for a form that stays, nor what the agent was told, guessed right or had taken out, nor a box that's changed since")
@@ -323,7 +400,7 @@ struct RunHoldTests {
             (home.handsBack, home.errands, home.askFirst) = ({}, errands, askFirst)
             let hold = Self.hold(page, home)
             try await hold.act(Self.click)
-            #expect(page.done == ["goes"] && hold.lines.map(\.boxes) == [[RunHold.Line.Box(kind: "words", required: true, act: "waits for a yes", by: by)]], "\(hold.lines)")
+            #expect(page.done == ["goes"] && hold.lines.map(\.boxes) == [[RunHold.Line.Box(kind: "words", required: true, act: "waits for a yes", by: by, open: true)]], "\(hold.lines)")
         }
     }
 

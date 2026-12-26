@@ -163,9 +163,10 @@ struct RunHandoff {
         if let open = seals.first(where: { $0.sealedAt == nil }) {
             return failBeforeFilling(seals.count == 1 ? "the provider wasn't sealed at the signal" : "the \(open.name) agent wasn't sealed at the signal")
         }
-        // Every seal closed together at the signal; the line has the last.
+        // Every seal closed together at the signal; the line has the last. One that had closed before it, where an outside agent's
+        // part ended at the form just sent, was closed at the signal too.
         guard let sealedAt = seals.compactMap(\.sealedAt).max() else { return failBeforeFilling("the provider wasn't sealed at the signal") }
-        log.append(HandoffLog.Entry(stage: .sealed, time: sealedAt))
+        log.append(HandoffLog.Entry(stage: .sealed, time: max(sealedAt, signalled.time)))
         // Nothing is released into a room that can still reach anywhere but the endpoint.
         // The endpoint whose signal it was.
         let signalledBy = checkout.firedBy ?? endpoint.host

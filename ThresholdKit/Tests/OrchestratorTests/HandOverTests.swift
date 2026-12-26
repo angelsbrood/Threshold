@@ -92,8 +92,8 @@ struct HandOverTests {
         options.maxSteps = 60
         options.judgedEnded = ended
         options.finisher = .scripted
-        // Nothing here holds a form or sieves a brief: on a site's own pages these runs show the change alone.
-        (options.formsAreHeld, options.ownPagesTellNothing) = (true, !outlined)
+        // Nothing here sieves a brief: on a site's own pages these runs show the change alone.
+        (options.holdsForms, options.ownPagesTellNothing) = (true, !outlined)
         options.executors = { try $0.engine == .scripted ? then($0.standIn) : first($0.standIn) }
         options.rooms = { FakeRooms(settings: $0) }
         let record = try await Orchestrator.run(options, authorizer: phone)

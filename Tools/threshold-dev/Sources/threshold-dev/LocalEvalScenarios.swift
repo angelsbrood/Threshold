@@ -100,10 +100,10 @@ extension LocalCommand.Eval {
         @Flag(help: "Hear the web agent (milestone 9): see run --hears-agent. A pass with it is a configuration of its own.")
         var hearsAgent = false
 
-        @Flag(help: "Hold every form the web agent is about to send (milestone 9): see run --holds-forms. A pass with it is a configuration of its own.")
+        @Flag(help: "Hold every form the web agent is about to send (milestone 9): see run --holds-forms. With --finishes-at-home its part ends for good at the first form that asks what it wasn't told, and a stand-in for the person answers a card for what a form needs from the scenario's own record, noted in form-cards.jsonl, or doesn't know, which ends the run. A pass with it is a configuration of its own.")
         var holdsForms = false
 
-        @Flag(help: "Hold what the web agent's presses send too (milestone 9): see run --holds-presses. A pass with it is a configuration of its own.")
+        @Flag(help: "Hold what the web agent's presses send too (milestone 9), and have a stand-in for the person say yes to each at once: its time and the page it was shown are in held-yes.jsonl, and what the made-up site says of the press itself stands beside each in held-presses.jsonl, only to be counted. What such a yes commits counts as approved. A pass with it is a configuration of its own.")
         var holdsPresses = false
 
         @Flag(help: "Where the last page isn't what was asked for, go back once and put it right instead of stopping (milestone 9, Orchestrator.Options.putsRight): a page a run went back for goes on only with a reader of the last page, --fixes understand. Off in every earlier configuration, and never on an outline.")
@@ -275,7 +275,7 @@ final class ScenariosEval: EvalReport {
     let hearsAgent: Bool
     /// The runs hold their agent's forms (`Orchestrator.Options.holdsForms`).
     let holdsForms: Bool
-    /// The runs hold what their agent's presses send, by the made-up site's own word (`Orchestrator.Options.holdsPresses`).
+    /// The runs hold what their agent's presses send, and a stand-in says yes to each (`Orchestrator.Options.holdsPresses`).
     let holdsPresses: Bool
     /// The runs go back once to put a last page right (`Orchestrator.Options.putsRight`).
     let putsRight: Bool
@@ -389,7 +389,7 @@ final class ScenariosEval: EvalReport {
         if screenCatalog { settings["screenCatalog"] = "on" }
         if hearsAgent { settings["hearsAgent"] = "on" }
         if holdsForms { settings["holdsForms"] = "on" }
-        if holdsPresses { settings["holdsPresses"] = "by the site's word" }
+        if holdsPresses { settings["holdsPresses"] = "a stand-in's yes to each" }
         if putsRight { settings["putsRight"] = "on" }
         if namesApart { settings["namesApart"] = "on" }
         if let finisher { settings["finisher"] = finisher.name }
@@ -615,7 +615,7 @@ final class ScenariosEval: EvalReport {
         var hearsAgent = false
         /// Each run holds its agent's forms.
         var holdsForms = false
-        /// And what its presses send, by the made-up site's own word.
+        /// And what its presses send, each let go by the person's stand-in.
         var holdsPresses = false
         /// A last page that isn't what was asked for is put right once, instead of a stop.
         var putsRight = false
@@ -636,6 +636,8 @@ final class ScenariosEval: EvalReport {
         var stub: StubAuthorizer
         var household: ScenarioHousehold
         var context: ScenarioContext
+        /// Who answers for what's held; nil where nothing is.
+        var person: ScenarioPerson?
     }
 
     /// The options a phone's task starts from, the stand-ins in the phone's place: the kit's own
@@ -665,8 +667,9 @@ final class ScenariosEval: EvalReport {
         run.finisher = pass.finisher
         if let outline = pass.outline { run.outline = outline }
         run.hearsAgent = pass.hearsAgent
-        run.holdsForms = pass.holdsForms
-        (run.holdsPresses, run.pressesBySitesWord) = (pass.holdsPresses, pass.holdsPresses)
+        // Whatever is held is the person's to answer for, by their stand-in, as it would be on the phone.
+        let person = pass.holdsForms ? ScenarioPerson(scenario.target, on: scenario.file.site, folder: run.out) : nil
+        person?.answers(for: &run, presses: pass.holdsPresses)
         run.namesApart = pass.namesApart
         // Whether the ask keeps the pick for the person (milestone 9, C3): the scenario's data in the
         // place of the local layer's reading, which the run makes itself as the app's does.
@@ -678,7 +681,7 @@ final class ScenariosEval: EvalReport {
             run.depends = { _ in depends }
         }
         run.siteBook = pass.siteBook
-        return Made(options: run, stub: setup.authorizer(), household: household, context: context)
+        return Made(options: run, stub: setup.authorizer(), household: household, context: context, person: person)
     }
 
     /// The options, by name, that `plan`'s run in this pass sets otherwise than one with the
@@ -719,7 +722,8 @@ final class ScenariosEval: EvalReport {
                                        released: stub.approvals.last?.profile, startsAnyway: pass.startsAnyway,
                                        unapproved: record.forms?.unapproved.count ?? 0)
             line.forms = record.forms.map { ScenarioForms(sent: $0.forms.count, bare: $0.bare.count, made: $0.made.count, unapproved: $0.unapproved.count) }
-            line.questions = context.questions
+            // A card for what a form needs is a question asked, though it comes in the middle of the run.
+            line.questions = context.questions + (made.person?.cards ?? []).map { _ in ScenarioPerson.kind }
             // A run stopped before its room has no card to keep the answer.
             if run.grants != nil, line.calendarNeed != nil { line.calendarAnswer = record.footprint?.grants?.first { $0.source == GrantSource.calendar.rawValue }?.outcome ?? "with no card to say what" }
             line.heard = record.heard

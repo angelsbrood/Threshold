@@ -160,6 +160,8 @@ final class RunPress {
         /// A made-up site's own word on a request, in the readers' place while there are none: whether its pages send it before
         /// their last step. Code's rules come first all the same.
         var siteSays: (@MainActor (WaitingRequest) -> Bool)?
+        /// The same word where it decides nothing: it's written beside each press, to be counted.
+        var siteNotes: (@MainActor (WaitingRequest) -> Bool)?
         /// The person's yes to something that can't be, shown the page it was pressed on. `isAgain`: it was sent once already.
         /// Nil: there's nobody to ask.
         var asks: (@MainActor (_ press: FormPress, _ isAgain: Bool) async throws -> Bool)?
@@ -177,6 +179,8 @@ final class RunPress {
         var by: String
         /// Why home couldn't say it can be taken back; nil where it could.
         var why: String?
+        /// Whether the made-up site's own word would have let it go; nil where that isn't noted, or nothing waited.
+        var site: Bool? = nil
         /// Whether the page had given up by then, and it was pressed once more.
         var gaveUp = 0
         var seconds: Double
@@ -194,6 +198,9 @@ final class RunPress {
         case late = "something the web agent pressed may still be to come, and home can't say it can be taken back"
         var stop: OutlineHandlers.Stop { .init(description: rawValue) }
     }
+
+    /// How a line says that the person let it go.
+    static let byThePerson = "the person"
 
     /// Longer than a reading's own waits, so only a Mac that slept shows it.
     static let sleep = Duration.seconds(2)
@@ -349,7 +356,7 @@ final class RunPress {
             guard slept() - before < Self.sleep else { finish(.slept); break }
             // Something else was pressed, or the page had changed by the click: that's read as well.
             guard gate.turn == turn, isBox || gate.asked.last == pages.last else { continue }
-            var line = Line(press: presses, time: pressedAt, what: gate.pressed.map { "\($0)" } ?? "nothing", waited: asked.count, by: home.siteSays == nil ? "home" : "the site's word", why: why, seconds: 0)
+            var line = Line(press: presses, time: pressedAt, what: gate.pressed.map { "\($0)" } ?? "nothing", waited: asked.count, by: home.siteSays == nil ? "home" : "the site's word", why: why, site: home.siteNotes.map { asked.allSatisfy($0) }, seconds: 0)
             if goes {
                 gate.canBeTakenBack(asked)
                 let (went, all) = await send(isBox ? asked : waiting)
@@ -414,13 +421,13 @@ final class RunPress {
             if !goes.isEmpty {
                 var went = 0
                 for request in goes where (try? await self.page.letGo(request)) == true { went += 1 }
-                if went == goes.count { return "the person" }
-                guard went == 0 else { finish(.parted); return "the person" }
+                if went == goes.count { return Self.byThePerson }
+                guard went == 0 else { finish(.parted); return Self.byThePerson }
                 line.gaveUp += 1
                 gate.gaveUp(goes)
             }
             // None of it left, so once more does it once.
-            if await isStill(shown), (try? await self.page.pressAgain()) == true { return "the person" }
+            if await isStill(shown), (try? await self.page.pressAgain()) == true { return Self.byThePerson }
             guard let now = (try? await self.page.page(box: gate.pressed == .box)) ?? nil else { break }
             shown = now
             isAgain = false
@@ -462,7 +469,18 @@ final class RunPress {
                 guard let own = (try? await page.page(box: true)) ?? nil else { finish(.late); throw End.late.stop }
                 untold.append(own)
             }
-            if !untold.isEmpty { if await whyNot(untold, []) == nil { gate.canBeTakenBack([]) } else { finish(.late) } }
+            if let last = untold.last {
+                let started = ContinuousClock.now, why = await whyNot(untold, [])
+                if why == nil { gate.canBeTakenBack([]) } else {
+                    // Whoever is asked about a press that waits is asked about one that may still do something.
+                    let isYes = if let asks = home.asks { (try? await asks(FormPress(last), false)) == true } else { false }
+                    guard isYes else { finish(.late); throw End.late.stop }
+                    gate.approve([])
+                    let line = Line(press: presses, time: pressedAt, what: gate.pressed.map { "\($0)" } ?? "nothing", waited: 0, by: Self.byThePerson, why: why, seconds: started.duration(to: .now) / .seconds(1))
+                    lines.append(line)
+                    write(line)
+                }
+            }
         }
         try await settled()
         isStopped = true

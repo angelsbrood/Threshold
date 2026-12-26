@@ -512,6 +512,43 @@ struct RunPressTests {
         }
     }
 
+    @Test("With nobody to read it, every press that sets something off is the person's to let go; a made-up site's word stands beside each, and decides nothing")
+    func everyPressIsTheirs() async throws {
+        let browser = Browser(), person = Person(), run = RunPress(browser, home: .init(readers: [], siteNotes: { $0.sort?.path == "/basket" }, asks: { try await person.ask($0, $1) }), slept: { .zero }) {}
+        for (place, path) in ["/basket", "/order"].enumerated() {
+            try await run.begins(Self.click)
+            browser.press(Self.page("Go on \(place)"), Self.request("\(place)", "POST", path))
+            try await run.settled(within: .seconds(2))
+        }
+        #expect(browser.done == ["left 0", "left 1"] && person.shown.map(\.words) == ["Go on 0", "Go on 1"])
+        #expect(run.lines.map(\.site) == [true, false] && run.lines.allSatisfy { $0.by == RunPress.byThePerson })
+        person.says = false
+        try await run.begins(Self.click)
+        browser.press(Self.page("Go on"), Self.request("c", "POST", "/basket"))
+        try await Self.until { browser.done.last == "refused c" }
+        #expect(run.lines.last?.site == true && run.end != nil, "the site's word doesn't let it go")
+        // Without a site's word there's nothing beside it.
+        let other = Browser(), plain = Self.run(other, Reader(["Search": .looks]))
+        try await plain.begins(Self.click)
+        other.press(Self.page("Search"), Self.request("a"))
+        try await plain.settled(within: .seconds(2))
+        #expect(plain.lines.map(\.site) == [nil])
+    }
+
+    @Test("What was pressed and has set nothing off by the end is the person's to let go as well, once, with a line of its own; on their no the run ends")
+    func theirsAtTheEnd() async throws {
+        for says in [true, false] {
+            let browser = Browser(), person = Person(), run = RunPress(browser, home: .init(readers: [], asks: { try await person.ask($0, $1) }), slept: { .zero }) {}
+            person.says = says
+            try await run.begins(Self.click)
+            browser.tell.yield(.thing(Self.page("Order"), isAgain: false))
+            try await Task.sleep(for: .milliseconds(20))
+            if says { try await run.stop() } else { await #expect(throws: RunPress.End.late.stop) { try await run.stop() } }
+            #expect(person.shown.map(\.words) == ["Order"] && browser.done.contains("off") == says)
+            #expect(run.lines.map(\.by) == (says ? [RunPress.byThePerson] : []) && run.lines.allSatisfy { $0.waited == 0 && $0.press == 1 }, "\(run.lines)")
+        }
+    }
+
     @Test("Each press that waits says why home couldn't let it go: a reader's no, the same once more, or nobody told what was pressed")
     func why() async throws {
         let browser = Browser(), run = Self.run(browser, Reader(["Search": .looks]), Person())
@@ -732,7 +769,16 @@ struct RunPressTests {
         #expect(!report.contains("was never closed") && record.footprint?.releases.isEmpty ?? true, "\(report)")
     }
 
-    @Test("Orchestrator: holding what's pressed needs the forms held and a reader; without either the run doesn't start")
+    @Test("Orchestrator: with nobody to read a press but somebody to ask before each, the run starts, and nothing goes without their yes")
+    func askedOfEach() async throws {
+        var asked: [String?] = []
+        let run = try await Self.hire(readers: []) { press, _ in asked.append(press.words); return true }
+        #expect(run.report.contains(RunHoldTests.sent) && asked.count == 1 && run.report.contains("1 by the person"), "\(asked) \(run.report)")
+        let none = try await Self.hire(readers: []) { _, _ in false }
+        #expect(!none.report.contains(RunHoldTests.sent) && none.report.contains(RunPress.End.declined.rawValue), "\(none.report)")
+    }
+
+    @Test("Orchestrator: holding what's pressed needs the forms held, and a reader or somebody to ask; without either the run doesn't start")
     func refuses() async throws {
         await #expect(throws: Refusal.self) { _ = try await Self.hire(readers: []) }
         let family = try GroundFamily.kit(GroundKitTests.form, expect: GroundKitTests.expect(GroundKitTests.form, KitTarget(item: "room-hire", answers: ["people": "4"])))
