@@ -1486,7 +1486,7 @@ public enum Orchestrator {
                                 agents.append(agent)
                                 let finish = Finisher(agent, gate: inside, after: outcome, at: changedAt, held: Finisher.held(decision), told: Finisher.told(brief, names: draw?.names ?? []), settings: settings, endpoint: endpoint)
                                 finishing = finish
-                                heldForms?.goesOn(told: finish.settings.brief)
+                                heldForms?.goesOn()
                                 run.note("     → the outside agent's part ends here, and its gate has shut: \(agent.name) goes on from the page as it stands")
                                 outcome = try await finish.go(on: outcome, screen: loopScreen, checkout: checkout, frames: frames)
                                 record.finished = finish.finished(outcome, cause, question)

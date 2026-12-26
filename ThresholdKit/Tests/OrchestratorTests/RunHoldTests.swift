@@ -305,9 +305,9 @@ struct RunHoldTests {
         #expect(has.asks.count == 2 && then.ask == Self.ask && then.notes == [Self.note] && then.entries.map(\.whose) == ["Home"])
     }
 
-    @Test("What the agent was told and the page won't take ends its part too, before the person is asked, and the one inside goes on by what it's told itself")
+    @Test("What the agent was told and the page won't take ends its part too, before the person is asked, and nothing the one inside writes afterwards stands by its own word")
     func untaken() async throws {
-        let person = Person([5]), page = Page([Self.form([(Self.people, nil)]), Self.form([(Self.people, .text("6")), (Self.words, .text("with the choir"))]), Self.form([(Self.people, .text("6"))])])
+        let person = Person([5]), page = Page([Self.form([(Self.people, nil)]), Self.form([(Self.people, .text("6")), (Self.words, .text("with the choir"))]), Self.form([(Self.room, .answer(1))])])
         var home = Self.asking(person, [Self.people.question: BoxPick(words: "6 people")], told: "Hire a loom for 6 people."), order: [String] = []
         home.handsBack = { order.append("shut, \(person.asked.count) asked") }
         page.refused = [0]
@@ -315,14 +315,92 @@ struct RunHoldTests {
         let hold = Self.hold(page, home)
         try await hold.act(Self.click)
         #expect(order == ["shut, 0 asked"] && person.asked.count == 1 && hold.lines.last?.ended == .untaken && page.done.last == "goes", "\(order) \(page.done)")
-        // From here on what stands in a form is held to what the agent inside was told, and what nobody told it still comes out.
-        hold.goesOn(told: "Hire a loom for 6 people, with the choir.")
+        // From here on home's reader has the last word on what stands in a form.
+        hold.goesOn()
+        for _ in 0..<2 { try await hold.act(Self.click) }
+        #expect(hold.lines.suffix(2).map { $0.boxes.map(\.act) } == [["right", "taken out"], ["taken out"]], "\(hold.lines)")
+        #expect(hold.lines.suffix(2).allSatisfy { $0.ended == nil && $0.went } && order.count == 1, "one that goes on ends nobody's part: \(page.done)")
+    }
+
+    /// What becomes of `value`, written in `box` by the agent inside, where home's reader gives `pick` for it.
+    static func inside(_ value: BoxValue, in box: FormBox, _ pick: BoxPick? = nil, goesOn: Bool = true, prepare: (inout HeldForm) -> Void = { _ in }) async throws -> (done: [String], act: String?) {
+        var form = Self.form([(box, value)])
+        prepare(&form)
+        let page = Page([form])
+        var home = Self.home(pick.map { [box.question: $0] } ?? [:])
+        if goesOn { home.handsBack = {} }
+        let hold = Self.hold(page, home)
+        if goesOn { hold.goesOn() }
         try await hold.act(Self.click)
-        #expect(hold.lines.last?.boxes.last?.act == "told" && hold.lines.last?.ended == nil, "\(hold.lines)")
-        let other = Page([Self.form([(Self.words, .text("with the choir"))])]), next = Self.hold(other, home)
-        next.goesOn(told: Self.told)
-        try await next.act(Self.click)
-        #expect(other.done == ["put back 0", "goes"] && order.count == 1, "one that goes on ends nobody's part: \(other.done)")
+        return (page.done, hold.lines.last?.boxes.first?.act)
+    }
+
+    @Test("What the agent inside writes in a box is a guess, though the ask says it word for word and a note too: it stays where home's reader gives that box the same, gives way to what the reader gives, or comes out")
+    func insideGuesses() async throws {
+        let aside = "I don't mind when", out = ["put back 0", "goes"], put = ["enter 0", "goes"]
+        #expect(Self.ask.contains(aside) && !Self.told.contains(aside))
+        // Words the site can do without, on one line or several: nothing goes in an empty one, and what's written there is looked at.
+        for lines in [false, true] {
+            func wrote(_ words: String, _ pick: BoxPick?, _ goesOn: Bool = true) async throws -> [String] { try await Self.inside(.text(words), in: Self.words, pick, goesOn: goesOn) { $0.boxes[0].isLines = lines }.done }
+            #expect(try await wrote(aside, nil) == out)
+            #expect(try await wrote(aside, BoxPick(words: aside)) == ["goes"])
+            #expect(try await wrote("whenever", BoxPick(words: aside)) == put)
+            // What the outside agent was told says nothing for one that knows more.
+            #expect(try await wrote("in the north room", nil) == out)
+            #expect(try await wrote("in the north room", nil, false) == ["goes"], "the control: the outside agent's own")
+            // A note never goes in there, whoever wrote it.
+            #expect(try await wrote(Self.note, BoxPick(words: Self.note, note: 0)) == out)
+        }
+        // Where the site needs it, a note of the errand's may.
+        #expect(try await Self.inside(.text("the Harrisville one"), in: Self.loom, BoxPick(words: "the Harrisville one", note: 0)).done == ["goes"])
+        #expect(try await Self.inside(.text(aside), in: Self.loom, BoxPick(words: "the Harrisville one", note: 0)).done == put)
+        // Of the site's own answers, one of its times stays and is marked; another stands only as home has it.
+        #expect(try await Self.inside(.answer(1), in: Self.start) == (["goes"], "chosen for them"))
+        #expect(try await Self.inside(.answer(0), in: Self.room, BoxPick(words: "in the north room", answer: 1)).done == put)
+        #expect(try await Self.inside(.answer(0), in: Self.room).done == out)
+        // A detail, and a box of a kind nobody reads.
+        #expect(try await Self.inside(.text(""), in: Self.loom) { $0.boxes[0].isDetail = true }.done == out)
+        #expect(try await Self.inside(.text(""), in: Self.words) { $0.boxes[0].asks = nil }.done == out)
+        // The site's own stays, and so does what the page doesn't show: that may be the page's.
+        #expect(try await Self.inside(.text(aside), in: Self.words) { $0.boxes[0].isSites = true }.done == ["goes"])
+        #expect(try await Self.inside(.text(aside), in: Self.words) { $0.boxes[0].isShown = false }.done == ["goes"])
+    }
+
+    @Test("A search, a sign-in or another site's form that the agent inside sends is filled in by nobody, and keeps of what it wrote what home's reader gives the box or the outside agent was told already")
+    func insidePasses() async throws {
+        let aside = "I don't mind when", search = FormBox("Search", .words)
+        for prepare in [{ $0.isSearch = true }, { $0.asksForAPassword = true }, { $0.sentTo = "http://other.threshold.test" }] as [(inout HeldForm) -> Void] {
+            #expect(try await Self.inside(.text(aside), in: search, prepare: prepare) == (["put back 0", "goes"], "taken out"))
+            #expect(try await Self.inside(.text("whenever"), in: search, BoxPick(words: aside), prepare: prepare).done == ["put back 0", "goes"], "nothing goes in")
+            #expect(try await Self.inside(.text(aside), in: search, BoxPick(words: aside), prepare: prepare) == (["goes"], "right"))
+            #expect(try await Self.inside(.text("loom"), in: search, prepare: prepare) == (["goes"], "told"))
+            #expect(try await Self.inside(.text(""), in: search) { $0.boxes[0].isDetail = true; prepare(&$0) }.done == ["put back 0", "goes"])
+            #expect(try await Self.inside(.text(aside), in: search, goesOn: false, prepare: prepare) == (["goes"], nil), "the control: the outside agent's passes as it is")
+        }
+        // The reader isn't asked where nothing was written.
+        let page = Page([HeldForm(origin: "http://loom.threshold.test", isSearch: true, boxes: [HeldBox(place: 0, asks: Self.people)])]), picker = Asked([:])
+        var home = Self.home()
+        (home.picker, home.handsBack) = (picker, {})
+        let hold = Self.hold(page, home)
+        hold.goesOn()
+        try await hold.act(Self.click)
+        #expect(page.done == ["goes"] && picker.boxes.isEmpty && hold.lines.first?.passed == "a search" && hold.lines.first?.boxes.isEmpty == true)
+    }
+
+    @Test("Where home's reader fails, nothing the agent inside wrote goes")
+    func insideUnread() async throws {
+        for isSearch in [false, true] {
+            var form = Self.form([(Self.words, .text("in the north room, I don't mind when"))])
+            form.isSearch = isSearch
+            let page = Page([form]), picker = Asked([Self.words.question: BoxPick(words: "in the north room, I don't mind when")])
+            picker.fails = true
+            var home = Self.home()
+            (home.picker, home.handsBack) = (picker, {})
+            let hold = Self.hold(page, home)
+            hold.goesOn()
+            try await hold.act(Self.click)
+            #expect(page.done == ["put back 0", "goes"] && hold.unread == 1, "\(page.done)")
+        }
     }
 
     @Test("The report says at which form the outside agent's part ended, why, and how much of what it asks the site needs, and no word of it")

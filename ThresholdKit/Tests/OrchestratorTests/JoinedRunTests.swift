@@ -37,16 +37,21 @@ struct JoinedRunTests {
     }
 
     /// The invoice site with two numbers to type, as a site's own page has them.
-    static let site = Hand.site("pennyquill", "Pennyquill", items: [("bramble-finch", "Bramble & Finch"), ("copperlane-books", "Copperlane Books"), ("wickersby-dental", "Wickersby Dental"), ("wickersby-dental-supplies", "Wickersby Dental Supplies")],
+    static let site = invoices([])
+    /// The same with a line for whatever one likes on its second page.
+    static let remarks = invoices([KitQuestion(id: "note", label: "Anything they should know", style: .text, optional: true)])
+    static func invoices(_ more: [KitQuestion]) -> KitSpec {
+        Hand.site("pennyquill", "Pennyquill", items: [("bramble-finch", "Bramble & Finch"), ("copperlane-books", "Copperlane Books"), ("wickersby-dental", "Wickersby Dental"), ("wickersby-dental-supplies", "Wickersby Dental Supplies")],
                                 title: "Your clients", in: .rows, item: "Client",
                                 [[KitQuestion(id: "work", label: "What is it for", style: .choice, choices: ["Illustration", "Cover design", "Layout"]), KitQuestion(id: "by", label: "Charged by the", style: .choice, choices: ["Hour", "Day", "Job"])],
-                                 [KitQuestion(id: "many", label: "Time it took", style: .quantity, unit: "days"), KitQuestion(id: "due", label: "Time to pay", style: .quantity, unit: "days")]], button: "Send invoice")
+                                 [KitQuestion(id: "many", label: "Time it took", style: .quantity, unit: "days"), KitQuestion(id: "due", label: "Time to pay", style: .quantity, unit: "days")] + more], button: "Send invoice")
+    }
     static let ask = "Invoice Wickersby Dental for 3 days of layout, by the day. Give them 14 days to pay."
     static let asks = [Hand.written("Client", "Wickersby Dental", .party), Hand.written("What is it for", "layout"), Hand.written("Charged by the", "day"), Hand.written("Time it took", "3 days", .quantity), Hand.written("Time to pay", "14 days", .quantity)]
 
     /// Its two forms on the site's own pages: what the outside agent chooses and types on the first, and on the second.
-    static func moves(work: String = "Layout", by: String, many: String = "3", due: String = "14") throws -> [ScriptedMove] {
-        let target = KitTarget(item: "wickersby-dental", answers: ["work": work, "by": by, "many": many, "due": due])
+    static func moves(work: String = "Layout", by: String, many: String = "3", due: String = "14", note: String? = nil) throws -> [ScriptedMove] {
+        let site = note == nil ? site : remarks, target = KitTarget(item: "wickersby-dental", answers: ["work": work, "by": by, "many": many, "due": due].merging(note.map { ["note": $0] } ?? [:]) { $1 })
         return KitMoves.moves(try KitWalk.steps(site, target: target, on: KitCalendar(today: RunHomeNotesTests.today, timeZone: .current)), host: site.host)
     }
 
@@ -54,7 +59,7 @@ struct JoinedRunTests {
 
     /// A run on the invoice's own pages, wired as a scenario's pass is. `keeps`: the labels the outside agent isn't told. `record`: what the
     /// scenario's record answers.
-    static func run(_ ask: String = ask, _ facts: [WrittenFact] = asks, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], presses: Bool = false,
+    static func run(_ ask: String = ask, _ facts: [WrittenFact] = asks, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], on site: KitSpec = site, presses: Bool = false,
                     first: [ScriptedMove], then: [ScriptedMove]) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-joined-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -112,6 +117,18 @@ struct JoinedRunTests {
         #expect(ran.outside.count == all.count - second.count && ran.inside > 0 && ran.forms.count == 2, "\(ran.outside.count) \(ran.inside) \(ran.forms.count)")
         #expect(!ran.outside.contains { $0.contains("by the day") } && ran.cards.isEmpty)
         #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
+    }
+
+    @Test("Orchestrator: what the agent inside types from the ask, which nobody decided the site is to have, never reaches it, unless home's reader gives that box the same (the third review's 28)", arguments: [false, true])
+    func anAside(_ isGiven: Bool) async throws {
+        let aside = "I can't do stairs since my operation", label = "Anything they should know"
+        let first = try Self.moves(by: "Hour"), then = try Self.moves(by: "Day", note: aside).suffix(4), picks = Self.picks.merging(isGiven ? [label: BoxPick(words: aside)] : [:]) { $1 }
+        let ran = try await Self.run(Self.ask + " " + aside + ".", keeps: ["Charged by the"], picks: picks, record: [:], on: Self.remarks, first: first, then: Array(then))
+        let sent = ran.forms.compactMap(\.body).joined(separator: "\n")
+        #expect(ran.inside > 0 && ran.forms.count == 2 && sent.contains("operation") == isGiven, "\(ran.forms.count)\n\(ran.report)")
+        #expect(ran.held.last?.boxes.map(\.act) == ["right", "right", isGiven ? "right" : "taken out"], "\(ran.held)")
+        #expect(!ran.outside.contains { $0.contains("operation") } && ran.record.finished?.end == .lastPage, "\(ran.report)")
+        if !isGiven { #expect(ran.committed == Self.all && AgentRunTests.unexpected(ran.report).isEmpty, "\(ran.committed ?? [])\n\(ran.report)") }
     }
 
     @Test("Orchestrator: a form that asks no more than the outside agent was told leaves it at work, up to the first that does")

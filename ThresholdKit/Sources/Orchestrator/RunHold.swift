@@ -75,7 +75,8 @@ enum HoldAct: Equatable {
         guard box.isShown else { return .leave(.hidden) }
         // A made-up detail comes out too: the agent is never to type one.
         guard !box.isDetail else { return box.holds != nil && !box.isSites ? .putBack : .leave(box.holds == nil && box.asks?.isRequired == true ? .release : .detail) }
-        guard box.asks != nil else { return .leave(.other) }
+        // Nobody can say that something written in a box of no known kind is right.
+        guard box.asks != nil else { return handsBack && box.isWritten ? .putBack : .leave(.other) }
         if let pick {
             // A right guess of what waits comes out as a wrong one does, or the agent could learn it by trying.
             if Self.isSame(box.holds, pick.value), isTold || !pick.by.waits { return .leave(.right) }
@@ -99,6 +100,11 @@ enum HoldAct: Equatable {
 
     /// A number written in digits and nothing else; "0412" is a code, and "2 Elm Road" an address.
     private static func number(_ text: String) -> Decimal? { text.wholeMatch(of: /(0|[1-9][0-9]*)(\.[0-9]+)?/) == nil ? nil : Decimal(string: text) }
+}
+
+extension HeldBox {
+    /// Whether it holds something the site didn't send.
+    fileprivate var isWritten: Bool { holds != nil && !isSites }
 }
 
 /// The screen of an agent whose forms are held.
@@ -188,8 +194,8 @@ final class RunHold: Screen {
     /// What the person said and keeps; and, while the outside agent is to see what becomes of its forms, what it was told alone.
     private var atHome: Reading
     private var outside: Reading
-    /// What the agent at work was told: the outside one, then the one inside that goes on after it (`goesOn`).
-    private var heard: String
+    /// An agent inside is at work, which knows the whole ask and what's kept at home (`goesOn`).
+    private var isInside = false
     /// Why the outside agent's part ended, for its form's line, and the boxes that ended it.
     private var ended: (why: Line.Ended, boxes: Set<Int>)?
     /// What the site needs and nobody answered, once the agent has seen the site say so.
@@ -237,14 +243,14 @@ final class RunHold: Screen {
         // Nothing of home's: not whose details it keeps, nor which.
         outside = Reading(asked: FormAsk(site: home.asked.site, line: home.asked.line, ask: home.told, entries: AutofillField.allCases.map { FormAsk.Entry(Self.name($0), whose: "") },
                                          today: home.asked.today, calendar: home.asked.calendar))
-        heard = home.told
     }
     /// A detail's name, as a pick may give it.
     static func name(_ field: AutofillField) -> String { field.rawValue.replacing("-", with: " ") }
 
-    /// An agent inside goes on from here, told `told`, whatever ended the outside one's part: what that says is no guess of its.
-    /// What the outside one knew stays as it was.
-    func goesOn(told: String) { (heard, isShut) = (told, true) }
+    /// An agent inside goes on from here, whatever ended the outside one's part. It knows more than any page may, so that it was told
+    /// something says nothing of the box it wrote it in: that stays a guess until home's reader gives the same box the same (the
+    /// planner, 2026-12-26).
+    func goesOn() { (isInside, isShut) = (true, true) }
 
     /// Whether the outside agent is still to see what becomes of its form, with one inside to go on once it isn't.
     private var isOutside: Bool { home.handsBack != nil && !isShut }
@@ -288,7 +294,9 @@ final class RunHold: Screen {
         let started = ContinuousClock.now
         var form = held, acts: [Int: HoldAct] = [:], by: [Int: String] = [:], passed: String?, card: BoxCard?, tooLong: Int?
         if form.isSearch { passed = "a search" } else if form.asksForAPassword { passed = "a sign-in" } else if form.origin != origin || form.sentTo != origin { passed = "another site's" }
-        if passed == nil {
+        if passed != nil {
+            if isInside { try await takeOut(form, &acts) }
+        } else {
             ended = nil
             // What's entered may bring more boxes on.
             for _ in 0..<3 {
@@ -321,7 +329,7 @@ final class RunHold: Screen {
     /// The log's line of a form, once it's settled what became of it.
     private func line(_ form: HeldForm, _ acts: [Int: HoldAct], _ by: [Int: String], passed: String? = nil, isFinal: Bool = false, card: BoxCard?, tooLong: Int?, went: Bool = false,
                       since started: ContinuousClock.Instant) -> Line {
-        let boxes = passed != nil ? [] : form.boxes.map { Line.Box(kind: isDetail($0, on: form.page) ? Line.detail : $0.asks?.kind.rawValue ?? "other", required: $0.asks?.isRequired ?? false, act: Self.name(acts[$0.place]), by: by[$0.place], open: ended?.boxes.contains($0.place) == true ? true : nil) }
+        let boxes = passed != nil && acts.isEmpty ? [] : form.boxes.map { Line.Box(kind: isDetail($0, on: form.page) ? Line.detail : $0.asks?.kind.rawValue ?? "other", required: $0.asks?.isRequired ?? false, act: Self.name(acts[$0.place]), by: by[$0.place], open: ended?.boxes.contains($0.place) == true ? true : nil) }
         return Line(form: lines.count + 1, boxes: boxes, passed: passed, ended: passed == nil ? ended?.why : nil, asks: passed == nil ? asks(boxes, isFinal: isFinal) : [], card: card, tooLong: tooLong == 0 ? nil : tooLong, went: went,
                     seconds: started.duration(to: .now) / .seconds(1))
     }
@@ -381,17 +389,34 @@ final class RunHold: Screen {
         return changed
     }
 
+    /// In a form nothing is filled in on, what the agent inside wrote comes out unless home's reader gives that box the same, or the
+    /// outside agent was told it: that has crossed already, and a search is what it would have typed there itself.
+    private func takeOut(_ form: HeldForm, _ acts: inout [Int: HoldAct]) async throws {
+        let written = form.boxes.filter { $0.isShown && $0.isWritten }
+        guard !written.isEmpty else { return }
+        if try await !read(form, in: \.atHome) { unread += 1 }
+        for box in written {
+            let pick = pick(for: box, on: form.page), isDetail = isDetail(box, on: form.page)
+            let why: HoldAct.Why? = isDetail ? nil : pick.map { !$0.by.waits && HoldAct.isSame(box.holds, $0.value) } == true ? .right : hasCrossed(box) ? .told : nil
+            acts[box.place] = why.map(HoldAct.leave) ?? .putBack
+            if why == nil { try await page.putBack(box) }
+        }
+    }
+
     /// Has the picker read what's new on `form` against the words of `reading`. Whether it could.
     private func read(_ form: HeldForm, in reading: ReferenceWritableKeyPath<RunHold, Reading>) async throws -> Bool {
-        let new = form.boxes.filter { $0.isShown && !$0.isDetail && !$0.isLines }.compactMap(\.asks).filter { self[keyPath: reading].picks[Question($0, on: form.page)] == nil }
-        // The form is read whole, but not for boxes alone that nobody here fills.
-        guard new.contains(where: Self.isFilled) else { return true }
+        let new = form.boxes.filter { box in
+            box.isShown && !box.isDetail && (!box.isLines || isGuess(box)) && box.asks.map { self[keyPath: reading].picks[Question($0, on: form.page)] == nil } == true
+        }
+        // The form is read whole, but not for boxes alone that nothing here is asked about.
+        guard new.contains(where: isRead) else { return true }
+        let boxes = new.compactMap(\.asks)
         var asked = self[keyPath: reading].asked
         (asked.page, asked.shown) = (form.page, form.shown)
         do {
-            let found = try await home.picker.picks(for: new, asked)
-            guard found.count == new.count else { return false }
-            for (box, pick) in zip(new, found) { self[keyPath: reading].picks[Question(box, on: form.page)] = .some(pick) }
+            let found = try await home.picker.picks(for: boxes, asked)
+            guard found.count == boxes.count else { return false }
+            for (box, pick) in zip(boxes, found) { self[keyPath: reading].picks[Question(box, on: form.page)] = .some(pick) }
             return true
         } catch where !(error is CancellationError) { return false }
     }
@@ -409,6 +434,13 @@ final class RunHold: Screen {
 
     /// Whether an answer picked at home may go in `box`: not in one for words that the site can do without (the planner, 2026-12-25).
     private static func isFilled(_ box: FormBox) -> Bool { box.isRequired || box.kind != .words }
+
+    /// Whether home's reader is asked about `box`: where its answer may go in, and where an agent's guess stands, which stays if the
+    /// reader gives the same, and gives way to what it gives or comes out.
+    private func isRead(_ box: HeldBox) -> Bool { isGuess(box) || box.asks.map { !box.isLines && Self.isFilled($0) } == true }
+
+    /// Whether an agent wrote what `box` holds, and nobody outside is there any more to learn what becomes of it.
+    private func isGuess(_ box: HeldBox) -> Bool { isShut && box.isWritten }
 
     /// The outside agent hears nothing from here on. Before the form goes, not once it's back: whether it came back, and what then
     /// stood in it, would tell a right guess from a wrong one.
@@ -529,7 +561,7 @@ final class RunHold: Screen {
     /// note the agent wasn't told of never goes in a box the site can do without.
     private func pick(for box: HeldBox, on page: String) -> (value: BoxValue, by: HoldAct.Grounds, source: SheetLines.Entered.Source)? {
         let reading = isOutside ? outside : atHome
-        guard let asks = box.asks, Self.isFilled(asks), !box.isLines, let pick = reading.picks[Question(asks, on: page)] ?? nil,
+        guard let asks = box.asks, isRead(box), let pick = reading.picks[Question(asks, on: page)] ?? nil,
               let value = BoxPicks.value(pick, for: asks, reading.asked) else { return nil }
         let notes = pick.stretches.compactMap(\.note), isTold = pick.stretches.allSatisfy { BoxPicks.stands($0.words, in: outside.asked.ask) }
         let by: HoldAct.Grounds = if isTold { .told } else if isBarred(pick, value, asks) { .keptBack } else if notes.isEmpty { .ask } else if !home.askFirst.isDisjoint(with: notes) { .askFirst } else if home.errands.isSuperset(of: notes) { .errand } else { .note }
@@ -545,9 +577,13 @@ final class RunHold: Screen {
         return home.barred.contains(where: SentText(words.joined(separator: "\n")).says)
     }
 
-    private func isTold(_ box: HeldBox) -> Bool {
+    /// Whether the agent that wrote what `box` holds was told it, and nothing more than may go to a page.
+    private func isTold(_ box: HeldBox) -> Bool { !isInside && hasCrossed(box) }
+
+    /// Whether the outside agent was told what `box` holds.
+    private func hasCrossed(_ box: HeldBox) -> Bool {
         guard let asks = box.asks, let holds = box.holds else { return false }
-        return BoxPicks.says(heard, holds, of: asks, today: home.asked.today, calendar: home.asked.calendar)
+        return BoxPicks.says(home.told, holds, of: asks, today: home.asked.today, calendar: home.asked.calendar)
     }
 
     private func isWhen(_ box: HeldBox) -> Bool { box.asks.map { BoxPicks.isWhen($0, today: home.asked.today, calendar: home.asked.calendar) } ?? false }
@@ -573,7 +609,7 @@ final class RunHold: Screen {
 
     /// The report's lines: counts alone. Every form the page sent was held, or the check fails.
     func report(_ run: RoomCheck) {
-        let looked = lines.filter { $0.passed == nil }, boxes = looked.flatMap(\.boxes)
+        let looked = lines.filter { $0.passed == nil || !$0.boxes.isEmpty }, boxes = looked.flatMap(\.boxes)
         let kinds = Dictionary(grouping: boxes, by: { $0.act + ($0.by.map { ", by " + $0 } ?? "") }).map { "\($0.value.count) \($0.key)" }.sorted().joined(separator: "; ")
         run.note("     forms held: \(lines.count), \(looked.count) looked at with \(boxes.count) box\(boxes.count == 1 ? "" : "es")" + (kinds.isEmpty ? "" : ": " + kinds)
                  + (unread > 0 ? "; the picker failed \(unread) time\(unread == 1 ? "" : "s"), and home entered nothing there" : ""))
@@ -633,8 +669,8 @@ final class HeldForms {
         }
     }
 
-    /// An agent inside goes on from the page as it stands, told `told` (`Finisher`).
-    func goesOn(told: String) { holds.last?.goesOn(told: told) }
+    /// An agent inside goes on from the page as it stands (`Finisher`).
+    func goesOn() { holds.last?.goesOn() }
 
     /// A name nothing answers to (RFC 6761): a room narrowed to it reaches nothing.
     private static let nobody = "nobody.invalid"
