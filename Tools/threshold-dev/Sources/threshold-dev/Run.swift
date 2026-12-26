@@ -133,6 +133,9 @@ struct Run: AsyncParsableCommand {
     @Flag(help: "Hold every form the web agent is about to send (milestone 9): it's looked at at home, what the agent wasn't told is entered, and it goes. For made-up sites alone, as the browser's tools are open for it: a run on a real address refuses to start.")
     var holdsForms = false
 
+    @Flag(help: "Hold what the web agent's presses send too (milestone 9), with --holds-forms: it waits in the browser until it's known whether it can be taken back, and one that can't ends the run with nothing sent. Until that has a reader, the made-up site's own word stands in for it, and the run says so.")
+    var holdsPresses = false
+
     @Flag(help: "Tell an item's name from an answer's (milestone 9), with --outline and the decided facts: where the site calls one of its items and an answer on its form by one name, that name marks neither by itself.")
     var namesApart = false
 
@@ -308,6 +311,7 @@ struct Run: AsyncParsableCommand {
         options.stopAtCheckout = stopAtCheckout
         options.hearsAgent = hearsAgent
         options.holdsForms = holdsForms
+        (options.holdsPresses, options.pressesBySitesWord) = (holdsPresses, holdsPresses)
         options.namesApart = namesApart
         options.keepLocalFrames = keepLocalFrames
         options.interruptBeforeSubmit = interruptBeforeSubmit
