@@ -64,6 +64,8 @@ struct HandLine: Equatable {
             let value: String? = switch fact.value {
             case .number(let number): "\(number)"
             case .count(let count): "\(count)"
+            // The box holds the number alone; the page writes what it counts beside it.
+            case .quantity(let number, _): "\(number)"
             case .date(let day): day.description
             default: fact.value.words.map(SheetLines.oneLine)
             }
