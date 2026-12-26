@@ -1,3 +1,4 @@
+import Bench
 import Envelope
 import Facts
 import Foundation
@@ -5,6 +6,7 @@ import Foundation
 import Invariants
 @testable import Local
 @testable import Loop
+import MockKit
 @testable import Orchestrator
 @testable import Providers
 import Testing
@@ -147,5 +149,53 @@ struct LateReplyTests {
         #expect(["step 2's reply came after the seal and was dropped", "the step in flight at the signal was cancelled"].contains { came in report.contains { $0.hasSuffix("readyForAuthorization after 2 requests; \(came), and nothing it asked for was done") } }, "\(report.joined(separator: "\n"))")
         #expect(!report.contains { $0.contains("stopped early") } && report.contains { $0.hasPrefix("PASS all 2 requests went before the seal") }, "\(report.joined(separator: "\n"))")
         if case .completed? = ran.record.endState {} else { Issue.record("\(String(describing: ran.record.endState))\n\(report.joined(separator: "\n"))") }
+    }
+
+    /// Its second step sends the form that brings the last page, and its reply is back at the signal: the seal lets it go, and
+    /// keeps the main actor a moment, so the reply is through the gate before the signal has woken the loop.
+    @MainActor private final class JustAfter: StepProvider, ClosesAtTheSeal {
+        let inner: any StepProvider
+        private(set) var sending: Task<StepReply, any Error>?
+        private var waiting: CheckedContinuation<Void, Never>?
+        init(_ inner: any StepProvider) { self.inner = inner }
+        var name: String { inner.name }
+        func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+            guard request.step == 2 else { return try await inner.step(request, log: log) }
+            sending = Task { [inner] in try await inner.step(request, log: log) }
+            await withCheckedContinuation { waiting = $0 }
+            return .toolCall(ToolCall(name: "wait", arguments: ["seconds": .double(0)]))
+        }
+        func close() {
+            waiting?.resume()
+            waiting = nil
+            DispatchQueue.main.async { Thread.sleep(forTimeInterval: 0.2) }
+        }
+    }
+
+    @Test("Orchestrator: where the last reply comes just after the seal and the signal names nothing to show, the run ends before the phone is asked, says what it dropped and that the agent was gone, and no check fails for it")
+    func orchestratorEndsWithBoth() async throws {
+        let form = WrittenFact(label: "Form", relation: .equal, type: .text, value: "Pause your membership"), months = WrittenFact(label: "Months", relation: .equal, type: .count, value: "3")
+        var agent: JustAfter?
+        let ran = try await BoxFactsRunTests.run("Pause your membership, for 3 months", pages: [[BoxFactsRunTests.number("length", "How long for?")]], facts: [form, months], configure: { options in
+            options.facts = options.facts.map { FactsLayer(decided: $0.decided, chooser: $0.chooser, needs: $0.needs, pairer: ByValue()) }
+            let walks = options.executors
+            options.executors = { request in
+                let made = JustAfter(try #require(try walks?(request)))
+                agent = made
+                return made
+            }
+        }, changing: { file in
+            guard let first = file.site.commitment.first else { return }
+            file.site.commitment.append(KitFactSpec("\u{2060}", from: first.from, origin: .site))
+        })
+        _ = try await agent?.sending?.value
+        let report = ran.record.report, all = report.joined(separator: "\n")
+        #expect(ran.held == [["length": "3"]])
+        #expect(report.contains { $0.hasSuffix("readyForAuthorization after 2 requests; step 2's reply came after the seal and was dropped, and nothing it asked for was done") }, "\(all)")
+        #expect(ran.record.endState == .handoffFailed("the threshold signal named no commitment to show the person"), "\(String(describing: ran.record.endState))")
+        #expect(report.contains { $0.hasPrefix("PASS the handoff log runs signal, seal, provider gone") } && report.contains { $0.hasPrefix("PASS all 2 requests went before the seal") })
+        // Two lines say how the run ended, and no check failed.
+        let failed = AgentRunTests.unexpected(all).filter { !$0.hasPrefix("FAIL end state: handoffFailed (the threshold signal named no commitment") && !$0.hasPrefix("FAIL the run ended as the ") }
+        #expect(failed == [], "\(failed)")
     }
 }

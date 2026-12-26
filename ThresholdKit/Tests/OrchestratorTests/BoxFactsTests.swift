@@ -421,13 +421,14 @@ struct BoxFactsRunTests {
     /// A model's run of `ask` on a gym's form asking `pages`, what was decided and which of it was
     /// left out given; what each page of the form held when it was sent.
     static func run(_ ask: String, pages: [[KitQuestion]], facts: [WrittenFact], leftOut: Set<String> = [],
-                    configure: (inout Orchestrator.Options) -> Void = { _ in }) async throws -> (record: RunRecord, held: [[String: String]]) {
+                    configure: (inout Orchestrator.Options) -> Void = { _ in }, changing: (inout ScenarioFile) -> Void = { _ in }) async throws -> (record: RunRecord, held: [[String: String]]) {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-boxes-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: out) }
         var file = try RunOfferedTests.clinic("quayflex-gyms")
         file.site.pages = file.site.pages.flatMap { page in if case .questions = page { pages.map { KitPage.questions($0) } } else { [page] } }
         file.site.variants = []
+        changing(&file)
         let family = try GroundFamily.kit(file.site, on: file.calendar)
         var options = Orchestrator.Options(task: ask, execution: .claude, out: out, room: RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere")))
         options.ground = Ground.standard.adding(family)
