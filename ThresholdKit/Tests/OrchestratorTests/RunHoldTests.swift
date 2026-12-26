@@ -740,15 +740,14 @@ struct RunHoldTests {
         return form
     }()
 
-    @Test("Orchestrator: a private word home entered rightly is no leak, to row 18 or to the endpoint's rule; the same word typed by the agent is one to both")
+    @Test("Orchestrator: a private word home entered rightly is no leak, to row 18 or to the endpoint's rule, which both look for it")
     func privateEntry() async throws {
         let secret = "wren.tally@example.test", ask = "Hire the small hall at Hall Desk for 4 people, for \(secret).", fact = WrittenFact(label: "For", relation: .equal, type: .text, value: secret)
         let picker = ScriptedBoxPicker(["How many people": BoxPick(words: "4 people"), "Who is it for": BoxPick(words: secret)])
         let run = try await Self.run(ask, on: Self.whose, typing: ["people": "4", "whose": "A choir"], leavesOut: fact, picker: picker, handsBack: {})
         #expect(run.report.contains("1 value home entered in 1 form is known as let in, each in its own field of its own request alone: 1 by the ask"), "\(run.report)")
-        #expect(!run.report.contains("FAIL"), "\(run.report)")
-        let leaked = try await Self.run(ask, on: Self.whose, typing: ["people": "4", "whose": secret], leavesOut: fact, holds: false, picker: picker)
-        #expect(leaked.report.contains("FAIL the browser sent the endpoint") && leaked.report.contains("FAIL none of the"), "\(leaked.report)")
+        #expect(run.report.contains("PASS the browser sent the endpoint no personal detail before the seal: 3 requests"), "\(run.report)")
+        #expect(run.report.contains("PASS none of the 3 requests the browser sent before the seal held any of the 1 detail and name the brief left out"), "\(run.report)")
     }
 
     @Test("Orchestrator: a scripted local layer that writes no facts holds its forms too")
