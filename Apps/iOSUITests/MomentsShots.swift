@@ -1342,9 +1342,19 @@ final class MomentsShots: XCTestCase {
         shoot("116-card-too-long", app)
     }
 
-    /// Finds `element`, above or below where the sheet stands.
+    /// Finds `element` below or above where the sheet stands, clear of the pinned buttons: under their bar a row counts as
+    /// hittable, and a tap on it falls on the bar.
     private func reach(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
-        reveal(element, in: app, seconds: 6) || reveal(element, in: app, seconds: 20, down: true)
+        guard reveal(element, in: app, seconds: 24) || reveal(element, in: app, seconds: 60, down: true) else { return false }
+        func isClear() -> Bool {
+            let pinned = app.descendants(matching: .any).matching(identifier: "pinned.bar").allElementsBoundByIndex.filter(\.isHittable).map(\.frame.minY)
+            return element.isHittable && element.frame.maxY <= pinned.min() ?? app.windows.firstMatch.frame.maxY
+        }
+        for _ in 0..<3 where !isClear() {
+            app.swipeUp(velocity: .slow)
+            _ = wait(seconds: 3, until: isClear())
+        }
+        return isClear()
     }
 
     // MARK: - A choice mid-task (milestone 7, A5)

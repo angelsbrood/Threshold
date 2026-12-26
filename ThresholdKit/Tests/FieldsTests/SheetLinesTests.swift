@@ -44,7 +44,7 @@ struct SheetLinesTests {
     }
 
     @Test("Long words are drawn in pieces that end with a sentence, or a word, and are the words to the letter", arguments: [
-        String(repeating: "Places are held for an hour. Is that all right? It is! ", count: 90), String(repeating: "and the hall may change the room ", count: 60),
+        String(repeating: "Places are held for one hour. Is that all right? It is! ", count: 90), String(repeating: "and the hall may change the room ", count: 60),
         String(repeating: "a", count: 1_501), String(repeating: "\u{3053}\u{308C}\u{306F}\u{898F}\u{7D04}\u{3067}\u{3059}\u{3002}", count: 200), "I agree.", ""])
     func pieces(_ sentence: String) {
         let agreement = SheetLines.Agreement(sentence), pieces = agreement.pieces()
