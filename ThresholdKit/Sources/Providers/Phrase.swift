@@ -197,7 +197,7 @@ public struct ToldText {
     private let text: SentText
     private let telling: Set<String>, small: Set<String>
 
-    init(_ text: String) {
+    public init(_ text: String) {
         self.text = SentText(text)
         (telling, small) = Self.words(text)
     }
@@ -206,7 +206,7 @@ public struct ToldText {
     func says(_ detail: String) -> Bool { text.says(detail) }
     /// Whether it tells of `word`, one of a detail's own (`telling`): it has that number, however it's written, or the word in any
     /// form, unless only as a small one.
-    func tells(_ word: String) -> Bool { telling.contains(word) || (Int(word) == nil && !small.contains(word) && text.says(word)) }
+    public func tells(_ word: String) -> Bool { telling.contains(word) || (Int(word) == nil && !small.contains(word) && text.says(word)) }
 
     /// The words of `detail` that tell of it wherever they stand: those that aren't small in it, nor by themselves. None for a
     /// detail that's one letter and signs.

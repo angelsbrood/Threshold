@@ -71,12 +71,12 @@ final class Finisher {
     }
 
     /// What the agent inside is told: the ask as the person wrote it, the layer's own brief, whatever the outside agent was given
-    /// of it, what was left out of it that Threshold's own hand may enter where a site asks for it, and that the first part is done.
-    /// What was kept back on purpose isn't said here either: it needs the person's own tap. An ask that says some of it, in whatever form,
-    /// stays out, found as row 18 finds a detail (`SentText`).
+    /// of it, what was left out of it that this one may enter where a site asks for it (`RunBrief.placesInside`), and that the
+    /// first part is done. What was kept back on purpose isn't said here either: it needs the person's own tap. An ask that says some
+    /// of it, in whatever form, stays out, found as row 18 finds a detail (`SentText`).
     /// `names`: the draw's.
     static func told(_ brief: RunBrief, names: [String] = []) -> String {
-        let lines = brief.enterablePlaces.map { "- " + FactLines.line(brief.decided[$0]) }
+        let lines = brief.placesInside.map { "- " + FactLines.line(brief.decided[$0]) }
         let known = lines.isEmpty ? [] : ["", alsoKnown] + lines
         let isWhole = !brief.keptBack.contains { brief.decided[$0].source == .ask } && !brief.barred(names: names).contains(where: SentText(brief.task).says)
         return ((isWhole ? [inTheirWords, brief.task, ""] : []) + [brief.brief.text] + known + ["", goingOn]).joined(separator: "\n")

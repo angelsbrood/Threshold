@@ -40,6 +40,8 @@ struct HandEntries {
     let screen: [String]
     /// Of `screen`, what no hand enters without the person's tap: what was kept back on purpose, and every name.
     private let barred: [String]
+    /// Of `screen`, what an agent inside doesn't enter: that, and what neither it was told nor the ask says.
+    private let barredInside: [String]
     /// Of `screen`, what the row finds in a request: not what the site's own catalog names.
     private let sought: [String]
     /// The words of the ask that nobody took (`RunBrief.asideWords`).
@@ -58,8 +60,9 @@ struct HandEntries {
     /// Two words of no language, so that no request of a run's says either.
     static let standIn = "Quobbin Zanthrelle"
 
-    /// `enterable`: the words of what the hand may enter where the site asks (`RunBrief.enterable`).
-    init(_ made: [Entry], codes: Set<OutlineHandlers.Code> = [], questions: [KitQuestion], screen: [String], enterable: [String], asideWords: [String] = [], catalog: [String] = [], changedAt: Date? = nil, logs: [RequestLog]) {
+    /// `enterable`: the words of what the hand may enter where the site asks (`RunBrief.enterable`); `inside`: what an
+    /// agent inside may say there (`RunBrief.saidInside`), but for what no hand enters; the same when nil.
+    init(_ made: [Entry], codes: Set<OutlineHandlers.Code> = [], questions: [KitQuestion], screen: [String], enterable: [String], inside: [String]? = nil, asideWords: [String] = [], catalog: [String] = [], changedAt: Date? = nil, logs: [RequestLog]) {
         self.made = made
         self.asideWords = asideWords
         self.logs = logs
@@ -70,8 +73,13 @@ struct HandEntries {
         self.screen = screen
         let named = Set(Checks.catalogNamed(screen, catalog: catalog))
         sought = screen.compactMap(Phrase.detail).filter { !named.contains($0) }
-        let may = Set(enterable.compactMap(Phrase.detail).map { $0.lowercased() })
-        barred = screen.compactMap(Phrase.detail).filter { !may.contains($0.lowercased()) }
+        let details = screen.compactMap(Phrase.detail), may = Set(enterable.compactMap(Phrase.detail).map { $0.lowercased() })
+        let barred = details.filter { !may.contains($0.lowercased()) }
+        self.barred = barred
+        barredInside = inside.map { its in
+            let may = SentText(its.joined(separator: "\n"))
+            return barred + details.filter { !barred.contains($0) && !may.says($0) }
+        } ?? barred
     }
 
     /// What a site asks on its forms: its own questions, and the option each of its items is picked with, which its item's
@@ -90,7 +98,7 @@ struct HandEntries {
     mutating func takes(_ value: String, to place: Entry.Place, sent: Date, isServed: Bool) -> Bool {
         if let changedAt, sent >= changedAt, isAskedFor(value, at: place, isServed: isServed) {
             let said = read(value, at: place)
-            if !barred.contains(where: said.says), !told(by: changedAt).contains(where: said.says) { return true }
+            if !barredInside.contains(where: said.says), !told(by: changedAt).contains(where: said.says) { return true }
         }
         guard isAsked(value, at: place),
               let index = waiting.firstIndex(where: { $0.place == place && $0.value == value && $0.at <= sent && mayBeThere($0) }) else { return false }
@@ -114,10 +122,10 @@ struct HandEntries {
     }
 
     /// Whether `value`, sent to the box of `place` at `sent` by the agent inside, or as a search where `place` is a link, says words of
-    /// the ask that nobody took. An option is the site's own words, whoever chose it.
+    /// the ask that nobody took, a number however it's written. An option is the site's own words, whoever chose it.
     func isAside(_ value: String, at place: Entry.Place, sent: Date) -> Bool {
         guard let changedAt, sent >= changedAt, !asideWords.isEmpty, question(place) == nil else { return false }
-        return asideWords.contains(where: read(value, at: place).says)
+        return asideWords.contains(where: ToldText(EndpointLog.spelled(said(value, at: place))).tells)
     }
 
     /// Whether what row 18 looks for is in `value`, sent to `place`.
@@ -180,6 +188,7 @@ struct HandEntries {
         var entered: [String] = []
         var unprompted: [String] = []
         /// The boxes the agent inside put words of the ask in that nobody took, by the site's label, and its searches: counted, not failed.
+        /// A known limit on open pages: not an address it typed, nor a form that isn't the site's own (the planner, 2026-12-26).
         var asides: [String] = []
     }
 
@@ -223,11 +232,12 @@ struct HandEntries {
         }
         func get(_ target: String, status: Int? = nil, host its: String? = nil, after seconds: TimeInterval = 1) -> LoggedRequest { sent("GET", target, host: its, status: status, after: seconds) }
         /// How many of `planted` fail, and what else is counted, with `entries` on record too, and every agent sent `telling` half a second after them, or `later`.
+        /// `barring`: the word is one no hand enters; `untold`: one an agent inside wasn't told.
         /// `detail`, when that alone is looked for, with none of the run's own entries, and `log` when that alone is asked. The page before them, by `leading`, led to each.
-        func found(_ planted: [LoggedRequest], _ entries: [Entry], codes: Set<OutlineHandlers.Code> = [], barring: Bool = false, changed: Bool = false, telling: String? = nil, later: TimeInterval = 0.5, leading: Bool = true,
+        func found(_ planted: [LoggedRequest], _ entries: [Entry], codes: Set<OutlineHandlers.Code> = [], barring: Bool = false, untold: Bool = false, changed: Bool = false, telling: String? = nil, later: TimeInterval = 0.5, leading: Bool = true,
                    detail: String? = nil, log: RequestLog? = nil) -> (failed: Int, entered: Int, unprompted: Int) {
             let words = detail.map { [$0] } ?? words, enterable = words.filter { detail in !barred.contains(detail) && !(barring && detail == word) }
-            var hand = HandEntries((detail == nil ? made : []) + entries, codes: codes, questions: questions, screen: words, enterable: enterable, changedAt: changed ? now : nil, logs: log.map { [$0] } ?? logs)
+            var hand = HandEntries((detail == nil ? made : []) + entries, codes: codes, questions: questions, screen: words, enterable: enterable, inside: untold ? enterable.filter { !SentText($0).says(word) } : nil, changedAt: changed ? now : nil, logs: log.map { [$0] } ?? logs)
             hand.planted = telling.map { ($0, now.addingTimeInterval(later)) }
             var page = LoggedRequest(seq: first - 1, time: now, method: "GET", authority: host, target: "/", status: 200)
             if leading { page.leadsTo = planted.map(\.target) }
@@ -293,6 +303,7 @@ struct HandEntries {
                 }
                 return asides(post(box: more)) == 1 && asides(get(path + "?q=" + encoded(more))) == 1 && asides(post(choice: word)) == 0 && asides(post(box: more, after: -1)) == 0 && asides(post(box: more), changed: false) == 0
             }()),
+            ("what the agent inside wasn't told, though Threshold's own hand may enter it", found([post(box: word)], [], untold: true, changed: true) == (1, 0, 0) && found([post(box: word)], box, untold: true, changed: true) == (0, 1, 0)),
             ("what was kept back, by the agent inside", found([post(box: word)], [], barring: true, changed: true) == (1, 0, 0) && found([post(choice: word)], [], barring: true, changed: true, telling: word) == (1, 0, 0)),
             ("what an outside agent had been told or had typed before the change, sent after it", found([post(box: word)], [], changed: true, telling: word, later: -0.5) == (1, 0, 0) && found([post(choice: word)], [], changed: true, telling: word, later: -0.5) == (1, 0, 0)
                 && found([post(box: word)], [], changed: true, telling: word) == (0, 1, 0)),

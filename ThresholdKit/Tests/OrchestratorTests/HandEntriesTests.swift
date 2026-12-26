@@ -194,7 +194,7 @@ struct HandEntriesTests {
             let barred = screen.filter { !enterable.contains($0) }
             let logs = [try Self.log(screen), try Self.log(screen, told: ["Something else"])], hand = HandEntries([Self.entry("Layout")], questions: Self.questions + HandEntries.questions(of: spec), screen: screen, enterable: enterable, logs: logs)
             let controls = hand.controls(signal: nil, signInPosts: [], host: Self.host, open: form, catalog: ["Wickersby Dental"], site: spec, barred: barred, requests: [], kept: Self.kept(logs))
-            #expect(controls.ways.count == (barred.isEmpty || barred == ["Wickersby Dental"] ? 32 : 33) && controls.broken.isEmpty && controls.logs == 1, "\(screen): \(controls.ways.count), \(controls.broken)")
+            #expect(controls.ways.count == (barred.isEmpty || barred == ["Wickersby Dental"] ? 33 : 34) && controls.broken.isEmpty && controls.logs == 1, "\(screen): \(controls.ways.count), \(controls.broken)")
         }
     }
 

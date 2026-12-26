@@ -84,28 +84,34 @@ extension RunBrief {
     var saidPlaces: Set<Int> { !fromFacts ? [] : unsaidPlaces.subtracting(leftOut) }
 
     /// The words of what Threshold's own hand may enter where the site asks for it: all the brief left out, but
-    /// what was kept back on purpose, which needs the person's own tap (the planner, 2026-12-25), and what only a note says
-    /// that this errand was judged not to need, which is told to nobody (2026-12-26). A brief by code left out all
+    /// what was kept back on purpose, which needs the person's own tap (the planner, 2026-12-25). A brief by code left out all
     /// that's decided.
-    var enterable: [String] { enterablePlaces.flatMap { decided[$0].values.compactMap(\.words) } }
+    var enterable: [String] { words(of: Set(enterablePlaces)) }
     /// Their places among the decided facts.
-    var enterablePlaces: [Int] {
-        (saysNothing ? unsaidPlaces : leftOut).subtracting(keptBack).filter { !decided[$0].source.isANote || needs[$0].answered != .left }.sorted()
-    }
+    var enterablePlaces: [Int] { (saysNothing ? unsaidPlaces : leftOut).subtracting(keptBack).sorted() }
 
-    /// The words of the ask that tell of something and that neither a decided fact nor the brief says: what nobody took, such as
-    /// an aside. An agent inside is told them with the whole ask, and row 18 counts each box they went into.
+    /// Of those, what an agent inside is told, which with the ask is all it may type (`saidInside`): not what was kept at home and
+    /// that this errand was judged not to need, which is told to nobody (the planner, 2026-12-26). Only Threshold's own hand enters
+    /// that, where the site's own question turns out to ask for it.
+    var placesInside: [Int] { enterablePlaces.filter { needs[$0].atHome != true || needs[$0].answered != .left } }
+    /// What an agent inside may say where the site asks: the words of what it's told, and the ask, whatever a note says too. An
+    /// aside of the ask's is counted (`asideWords`).
+    var saidInside: [String] { words(of: Set(placesInside)) + [task] }
+    private func words(of places: Set<Int>) -> [String] { places.sorted().flatMap { decided[$0].values.compactMap(\.words) } }
+
+    /// The words of the ask that tell of something and that neither a fact it may enter nor the brief says: what nobody took, such as
+    /// an aside; a number in digits. An agent inside is told them with the whole ask, and row 18 counts each box they went into.
     var asideWords: [String] {
-        let known = SentText((decided.flatMap { $0.values.compactMap(\.words) + [$0.label] } + [providerText]).joined(separator: "\n"))
-        return ToldText.telling(task).filter { !known.says($0) }
+        let facts = Set(decided.indices).subtracting(enterablePlaces).union(placesInside).map { decided[$0] }
+        let known = ToldText((facts.flatMap { $0.values.compactMap(\.words) + [$0.label] } + [providerText]).joined(separator: "\n"))
+        return ToldText.telling(task).filter { !known.tells($0) }
     }
 
     /// For a report's control: words no hand enters without the person's tap. Those of what was kept back on purpose, and of
     /// `names`, the draw's, that nothing else decided says.
     func barred(names: [String]) -> [String] {
-        func words(_ places: Set<Int>) -> [String] { places.sorted().flatMap { decided[$0].values.compactMap(\.words) } }
-        let others = SentText(words(Set(decided.indices).subtracting(keptBack)).joined(separator: "\n"))
-        return (words(keptBack) + names).filter { !others.holds($0) }
+        let others = SentText(words(of: Set(decided.indices).subtracting(keptBack)).joined(separator: "\n"))
+        return (words(of: keptBack) + names).filter { !others.holds($0) }
     }
 
     /// Whether it's the brief by code, one fixed sentence that says none of what's decided (`byCode`).

@@ -1234,7 +1234,7 @@ public enum Orchestrator {
                     // off (`HandEntries`): on every run, with the controls of that beside it (the planner, 2026-12-25).
                     let signInPosts = EndpointLog.signInPosts(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host, open: endpoint.open, signIns: signIn?.pages ?? 0)
                     let handlers = outline?.screen.handlers, asked = endpoint.kit?.spec
-                    let hand = HandEntries(handlers?.entered ?? [], codes: handlers?.codes ?? [], questions: HandEntries.questions(of: asked), screen: runScreen.all + runScreen.onPages, enterable: brief?.enterable ?? [], asideWords: brief?.asideWords ?? [], catalog: family.catalog, changedAt: changedAt,
+                    let hand = HandEntries(handlers?.entered ?? [], codes: handlers?.codes ?? [], questions: HandEntries.questions(of: asked), screen: runScreen.all + runScreen.onPages, enterable: brief?.enterable ?? [], inside: brief?.saidInside, asideWords: brief?.asideWords ?? [], catalog: family.catalog, changedAt: changedAt,
                                            logs: agents.map(\.requests))
                     let saw = EndpointLog.read(endpoint.requests, signal: endpoint.firstSignal, signInPosts: signInPosts, host: endpoint.host, open: endpoint.open, hand: hand)
                     let handControls = hand.controls(signal: endpoint.firstSignal, signInPosts: signInPosts, host: endpoint.host, open: endpoint.open, catalog: family.catalog, site: asked,

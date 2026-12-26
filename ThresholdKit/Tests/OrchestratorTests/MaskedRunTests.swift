@@ -126,7 +126,7 @@ struct MaskedRunTests {
         let on = try await run(alone: true, outlined: false), off = try await run(alone: false, outlined: false), outline = try await run(alone: true, outlined: true)
         #expect(!on.sent.isEmpty && on.sent == off.sent && on.asked == off.asked && on.record.brief == off.record.brief && on.record.brief?.contains("Group: Slow") == true, "\(on.record.brief ?? "")")
         #expect(outline.record.brief?.contains("Slow") == false)
-        #expect([on, off, outline].allSatisfy { $0.record.report.contains { $0.contains(/^PASS the controls of what's let off, 3[12] ways .*, beside its [1-9]\d* requests, \d+ of them from before it sealed its agents, and the logs of 1 agent:/) } }, "row 18's, beside every run")
+        #expect([on, off, outline].allSatisfy { $0.record.report.contains { $0.contains(/^PASS the controls of what's let off, 3[23] ways .*, beside its [1-9]\d* requests, \d+ of them from before it sealed its agents, and the logs of 1 agent:/) } }, "row 18's, beside every run")
         func said(_ ran: Ran) -> [String] { ran.record.report.filter { $0.hasPrefix("`ask-alone`") } }
         #expect(said(on).count == 1 && said(on)[0].contains("doesn't hold") && said(off).isEmpty && said(outline).count == 1 && said(outline)[0].contains("`ask-alone` holds"), "\(said(on)) \(said(outline))")
     }

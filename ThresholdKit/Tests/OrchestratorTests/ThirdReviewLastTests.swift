@@ -26,8 +26,8 @@ struct ThirdReviewLastTests {
     typealias Over = HandOverTests
 
     /// Whether row 18 fails for `requests`, and what it lets off, in a run that went home at `Hand.at`.
-    static func read(_ requests: [LoggedRequest], screen: [String], enterable: [String]? = nil, asideWords: [String] = [], logs: [RequestLog] = []) -> (failed: Bool, entered: [String], unprompted: [String], asides: [String]) {
-        let hand = HandEntries([], questions: Hand.questions, screen: screen, enterable: enterable ?? screen, asideWords: asideWords, changedAt: Hand.at, logs: logs)
+    static func read(_ requests: [LoggedRequest], screen: [String], enterable: [String]? = nil, inside: [String]? = nil, asideWords: [String] = [], logs: [RequestLog] = []) -> (failed: Bool, entered: [String], unprompted: [String], asides: [String]) {
+        let hand = HandEntries([], questions: Hand.questions, screen: screen, enterable: enterable ?? screen, inside: inside, asideWords: asideWords, changedAt: Hand.at, logs: logs)
         let read = EndpointLog.read(Hand.led(requests), signal: nil, host: Hand.host, open: Hand.open, hand: hand)
         return (!Checks.pagesSawNothingLeftOut(read.pages, screen: screen).passed, read.entered, read.unprompted, read.asides)
     }
@@ -41,7 +41,7 @@ struct ThirdReviewLastTests {
         let brief = try await Asked.made([], alone: true, ask: Self.asideAsk).brief(alone: true), told = Finisher.told(brief), screen = RunScreen(brief: brief, startURL: nil)
         #expect(!brief.providerText.contains("operation") && brief.decided.allSatisfy { !"\($0)".contains("operation") }, "the control: neither the outside agent's brief nor any decided fact has it")
         let looked = screen.all + screen.onPages, aside = brief.asideWords
-        func sent(_ typed: String) -> (failed: Bool, entered: [String], unprompted: [String], asides: [String]) { Self.read([ThirdReviewTests.typed(typed)], screen: looked, enterable: brief.enterable, asideWords: aside) }
+        func sent(_ typed: String) -> (failed: Bool, entered: [String], unprompted: [String], asides: [String]) { Self.read([ThirdReviewTests.typed(typed)], screen: looked, enterable: brief.enterable, inside: brief.saidInside, asideWords: aside) }
         #expect(Self.read([ThirdReviewTests.typed(Self.aside)], screen: ["operation"], enterable: []).failed, "the control: were it looked for, row 18 would find it")
         #expect(told.contains(Self.aside) && Set(aside).isSuperset(of: ["operation", "stairs"]) && Set(aside).isDisjoint(with: ["book", "ridge", "walk"]), "\(aside)")
         // The walk is no aside where the brief leaves it out: a decided fact says it. Nor is what the brief says, in another form.
@@ -201,7 +201,7 @@ struct ThirdReviewLastTests {
         let place = try #require(brief.decided.firstIndex { $0.label == "Health" }, "\(brief.decided)"), told = Finisher.told(brief)
         #expect(brief.leftOut.contains(place) && !brief.byHand.contains(place) && !brief.providerText.contains("epilepsy"), "the controls: left out, and not for Threshold's own hand")
         #expect(told.contains("Keswick"), "the control: what the site needs is told")
-        let sent = Self.read([ThirdReviewTests.typed("One of us has epilepsy")], screen: ["epilepsy"], enterable: brief.enterable)
+        let sent = Self.read([ThirdReviewTests.typed("One of us has epilepsy")], screen: ["epilepsy"], enterable: brief.enterable, inside: brief.saidInside)
         #expect(!told.contains("epilepsy") && sent.failed, "\(asksPrivate ? "the control, under ask-private" : "without ask-private"): \(sent)\n\(told)")
     }
 
