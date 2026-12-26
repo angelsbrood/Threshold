@@ -23,6 +23,7 @@ struct PageReadingRunTests {
         let says: [PageReading?]
         let given = Mutex<[PageQuestion]>([])
         init(_ says: PageReading?..., requests: Int = 1) { (self.says, self.requests) = (says, requests) }
+        init(says: [PageReading?]) { (self.says, requests) = (says, 0) }
         func read(_ page: PageQuestion) async throws -> PageReading {
             let nth = given.withLock { $0.append(page); return $0.count - 1 }
             guard let said = says[min(nth, says.count - 1)] else { throw PageReaderFailure.timedOut(.seconds(60)) }
@@ -64,6 +65,13 @@ struct PageReadingRunTests {
     /// A scripted run at a made-up clinic, its ask decided as `facts`, with `reader` (nil: the switch is off),
     /// on a last page whose form already has `set`; `oneTime`, the clinic has a single time open.
     static func run(_ facts: [WrittenFact], ask: String, reader: (any PageReader)?, set: [KitSet] = [], oneTime: Bool = false) async throws -> (record: RunRecord, report: String, lines: [RunJudgment.Line], asked: Int, marked: [[String]]) {
+        let (record, report, out, phone) = try await ran(facts, ask: ask, reader: reader, set: set, oneTime: oneTime)
+        defer { try? FileManager.default.removeItem(at: out) }
+        return (record, report, try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl")), phone.notHeld.count, phone.undecided)
+    }
+
+    /// The same, with its folder left for the caller to read and remove; `notesSwitches`, its switches write their lines.
+    static func ran(_ facts: [WrittenFact], ask: String, reader: (any PageReader)?, set: [KitSet] = [], oneTime: Bool = false, notesSwitches: Bool = false, adding: Set<BriefFix> = []) async throws -> (record: RunRecord, report: String, out: URL, phone: DroppedFactRunTests.Noting) {
         var file = try RunOfferedTests.clinic(clinic)
         if oneTime {
             let day = try #require(Calendar(identifier: .gregorian).dateComponents(in: file.calendar.timeZone, from: file.calendar.day(1)).weekday)
@@ -74,11 +82,11 @@ struct PageReadingRunTests {
         let family = try GroundFamily.kit(file.site, expect: file.site.expected(target, on: file.calendar), on: file.calendar, variant: set.isEmpty ? nil : "already")
         let phone = DroppedFactRunTests.Noting()
         let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: phone) { options in
-            (options.ground, options.family, options.task, options.today) = (Ground.standard.adding(family), family.name, ask, file.calendar.today)
+            (options.ground, options.family, options.task, options.today, options.notesSwitches) = (Ground.standard.adding(family), family.name, ask, file.calendar.today, notesSwitches)
+            options.factsFixes = adding
             options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: "book a check-up", facts: facts)]), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), pages: reader)
         }
-        defer { try? FileManager.default.removeItem(at: out) }
-        return (record, report, try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl")), phone.notHeld.count, phone.undecided)
+        return (record, report, out, phone)
     }
 
     static let ask = "Book me something quick for my teeth at Ferncroft Dental"
@@ -129,6 +137,43 @@ struct PageReadingRunTests {
 
         /// Whether the card names the service: the reader's line, or the rule's where nothing was read of a page it couldn't tell about.
         func stops(_ reason: Judged.Reason?, _ holds: Bool) -> Bool { reason == .notAsAsked || reason == .notJudged && !holds }
+    }
+
+    @Test("Orchestrator: in a run scored by its switches, every last page the reader had is one line: ended where the rule alone couldn't tell, otherwise where the rule alone would have gone on, the same where both go on or both stop; none where code found the page wrong, and no file in a run nobody scores")
+    func orchestratorNotesTheSwitch() async throws {
+        let asked = Self.asked, person = PageReading(answer: .person, question: "zebra crossing?"), different = PageReading(answer: .different, line: "Service", places: [0], instead: "zebra crossing")
+        let exact = try Self.exact(), wrong = exact + [WrittenFact(label: "When", relation: .equal, type: .date, value: "2026-12-11", source: "ask")]
+        typealias Line = (without: SwitchLine.Without, reason: String?)
+        // The checks a run's own report has to fail: the site expects its booking, and a page nobody read is a failure of its own.
+        let ends = "FAIL the run ended as the \(Self.clinic) endpoint expects", unread = "FAIL the local layer read the whole last page beside the whole ask: "
+        func failsOnly(_ expected: [String], _ report: String) -> Bool {
+            let failed = AgentRunTests.unexpected(report)
+            return failed.allSatisfy { fail in expected.contains(where: fail.hasPrefix) } && expected.allSatisfy { start in failed.contains { $0.hasPrefix(start) } }
+        }
+        let cases: [(name: String, ask: String, facts: [WrittenFact], says: [PageReading?], set: [KitSet], lines: [Line], fails: [String])] = [
+            ("holds, asked", Self.plain, exact, [asked], [], [(.same, nil)], []), ("holds, different", Self.plain, exact, [different], [], [(.otherwise, nil)], [ends]),
+            ("holds, the person's", Self.plain, exact, [asked, person], [], [(.otherwise, nil)], [ends]), ("holds, not read", Self.plain, exact, [nil], [], [(.otherwise, nil)], [unread, ends]),
+            ("can't tell, asked", Self.ask, Self.quick, [asked], [], [(.ended, "ruleDidNotHold")], []), ("can't tell, the person's", Self.ask, Self.quick, [person], [], [(.same, nil)], [ends]),
+            ("holds, and once more with what's set", Self.plain, exact, [asked, asked, asked, different], [KitSet(AlreadySetRunTests.extra)], [(.same, nil), (.otherwise, nil)], [ends]),
+            ("code finds it wrong", "\(Self.plain) on 11 December", wrong, [asked], [], [], [ends]),
+        ]
+        for one in cases {
+            let reader = Reader(says: one.says)
+            let ran = try await Self.ran(one.facts, ask: one.ask, reader: reader, set: one.set, notesSwitches: true)
+            defer { try? FileManager.default.removeItem(at: ran.out) }
+            let lines = try SwitchLog.read(ran.out), what = Comment(rawValue: "\(one.name): \(lines)\n\(ran.report)")
+            #expect(lines.map(\.without) == one.lines.map(\.without) && lines.map(\.reason) == one.lines.map(\.reason), what)
+            #expect(lines.allSatisfy { $0.name == .understand && $0.place == "last page" && $0.step != nil }, what)
+            #expect(lines.allSatisfy { ($0.without == .otherwise) == ($0.went != nil && $0.wouldHave != nil && $0.went != $0.wouldHave) }, what)
+            #expect(reader.pages.isEmpty == one.lines.isEmpty && failsOnly(one.fails, ran.report), what)
+        }
+        // Nobody there to read it, though the switch is on: the run stops where the rule alone would have gone on.
+        let nobody = try await Self.ran(exact, ask: Self.plain, reader: nil, notesSwitches: true, adding: [.understand])
+        defer { try? FileManager.default.removeItem(at: nobody.out) }
+        #expect(try SwitchLog.read(nobody.out).map(\.without) == [.otherwise] && nobody.phone.notHeld.isEmpty && failsOnly([unread, ends], nobody.report), "\(nobody.report)")
+        let quiet = try await Self.ran(exact, ask: Self.plain, reader: Reader(asked, requests: 0))
+        defer { try? FileManager.default.removeItem(at: quiet.out) }
+        #expect(!FileManager.default.fileExists(atPath: quiet.out.appending(path: SwitchLog.name).path) && failsOnly([], quiet.report), "\(quiet.report)")
     }
 
     @Test("Orchestrator: where the form already has something set, the page is read twice more with it, whether the rule holds or can't tell, and that's the word that counts: an extra nobody asked for stops the run before the phone is asked", arguments: [true, false])

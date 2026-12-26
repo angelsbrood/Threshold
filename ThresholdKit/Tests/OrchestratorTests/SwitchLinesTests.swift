@@ -18,7 +18,12 @@ struct SwitchLinesTests {
     }
 
     /// One for each place, by the switch's owner.
-    nonisolated static let runs: [Acting] = []
+    nonisolated static let runs: [Acting] = [
+        // A page the rule can't tell of goes on by the reader's word.
+        Acting(name: .understand, place: "last page") {
+            try await PageReadingRunTests.ran(PageReadingRunTests.quick, ask: PageReadingRunTests.ask, reader: PageReadingRunTests.Reader(PageReadingRunTests.asked, requests: 0), notesSwitches: true).out
+        },
+    ]
 
     @Test("The list of switches that write and these runs name the same places")
     func everyPlaceHasItsRun() {

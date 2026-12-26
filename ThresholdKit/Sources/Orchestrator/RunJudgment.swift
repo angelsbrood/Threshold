@@ -340,6 +340,8 @@ final class RunJudgment {
     private(set) var readingRequests = 0
     /// Those made to read the boxes of the forms that were held.
     var formRequests: Int { layer.facts?.boxes?.requests ?? 0 }
+    /// The agent's step at the signal, for a switch's line.
+    private var signalStep: Int?
     /// The line a reading calls off, for going back to put it right (`RunReturn`); nil: none named.
     private(set) var off: OffLine?
     /// With a reader, whether both say so of the page at the signal as it now stands, what its form has set
@@ -696,7 +698,7 @@ final class RunJudgment {
     func atSignal(_ run: RoomCheck, screen: some Screen, frames: FrameLog, step: Int, signal: ThresholdSignal?,
                   settle: Duration = TaskLoop.Settings.defaultSettle, logFrame: Bool = true) async -> Decision {
         // What an earlier page read as says nothing of this one.
-        (reading, off) = (nil, nil)
+        (reading, off, signalStep) = (nil, nil, step)
         let png: Data
         do {
             try await Task.sleep(for: settle)
@@ -788,7 +790,25 @@ final class RunJudgment {
     /// 9, `understand`), a page the rule holds or can't tell about is read too, all of it (`page`, `held`
     /// when nil) beside the whole ask, and goes on only when every reading calls it what was asked for.
     /// Before that reading, the page (`signalled`, how many of it the site's record gave) is held to the limits of the notes kept at home (`RunRule.limits`).
+    ///
+    /// In a run scored by its switches, each page the reader had is a line of its switch's: without it the rule alone decides, so a page
+    /// the rule holds goes on, and any other stops there. One that stops either way is the same.
     private func hold(_ run: RoomCheck, _ held: [Fact], to rule: RunRule, page: [Fact]? = nil, signalled: Int? = nil) async throws -> (check: RuleCheck, limits: Line.Limits?, read: [Line.Reading]?, decision: Decision) {
+        let looked = try await look(run, held, to: rule, page: page, signalled: signalled)
+        guard let switches = layer.switches else { return looked }
+        let stop: Judged.Reason? = if case .stop(let judged) = looked.decision { judged.reason } else { nil }
+        // A page nobody was there to read, though the switch is on, is one it had, too.
+        guard looked.read != nil || stop == .notJudged else { return looked }
+        switch (looked.check.holds, stop) {
+        case (true, let stop?): switches.note(.understand, at: "last page", step: signalStep, without: .otherwise, went: Data(stop.rawValue.utf8), wouldHave: Data("on".utf8))
+        case (false, nil): switches.note(.understand, at: "last page", step: signalStep, without: .ended, reason: Judged.Reason.ruleDidNotHold.rawValue)
+        case (true, nil), (false, _?): switches.note(.understand, at: "last page", step: signalStep, without: .same)
+        }
+        return looked
+    }
+
+    /// `hold`, without its switch's line.
+    private func look(_ run: RoomCheck, _ held: [Fact], to rule: RunRule, page: [Fact]?, signalled: Int?) async throws -> (check: RuleCheck, limits: Line.Limits?, read: [Line.Reading]?, decision: Decision) {
         // The rule's requests, counted for row 14 (milestone 9, C3), whether it holds or fails.
         let counted = CountedPairer(rule.pairer)
         defer { ruleRequests += counted.requests }
