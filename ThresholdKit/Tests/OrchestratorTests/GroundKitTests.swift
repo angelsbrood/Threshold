@@ -148,7 +148,8 @@ struct GroundKitTests {
         #expect(signal.commitment.site == "Tidy Garage" && signal.commitment.action == "Confirm booking")
         #expect(signal.commitment.facts.contains(Fact("Where", .party("North Bay"), origin: .site)) && signal.commitment.facts.heldTime != nil)
         let (checked, findings) = EndpointLog.check(served.site)
-        #expect(checked == 3 && findings.isEmpty, "\(findings)")
+        // The two pages, the time chosen, and the last page's own request, which the signal has the number of.
+        #expect(checked == 4 && findings.isEmpty, "\(checked) \(findings)")
         // A profile value posted before the signal is found.
         var planted = served.site.requests
         planted.insert(LoggedRequest(seq: 0, time: Date(), method: "POST", authority: Self.garage.host, target: "/choose",
