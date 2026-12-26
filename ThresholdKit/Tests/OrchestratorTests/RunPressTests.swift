@@ -648,11 +648,11 @@ struct RunPressTests {
     @Test("Orchestrator: a press that can't be taken back ends the run with nothing sent, and on the person's yes it goes on")
     func cantBeTakenBack() async throws {
         let ended = try await Self.hire(readers: [Every(answer: .done)])
-        #expect(ended.room?.browser.visits.contains { $0.hasPrefix("POST") } == false)
+        #expect(!ended.report.contains(RunHoldTests.sent), "\(ended.report)")
         #expect(ended.report.contains(RunPress.End.nobody.rawValue), "\(ended.report)")
         #expect(ended.record.stop == .pageStopped)
         let asked = try await Self.hire(readers: [Every(answer: .done)]) { _, _ in true }, plain = try await Self.hire(holds: false, readers: [])
-        #expect(asked.room?.browser.visits == plain.room?.browser.visits, "\(asked.report)")
+        #expect(asked.room?.browser.visits == plain.room?.browser.visits && asked.report.contains(RunHoldTests.sent), "\(asked.report)")
     }
 
     @Test("Orchestrator: holding what's pressed needs the forms held and a reader; without either the run doesn't start")

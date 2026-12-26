@@ -640,6 +640,8 @@ struct RunHoldTests {
 
     // MARK: Whole runs
 
+    /// The site's own log of its form, in a run's report: the browser's visits name the page it ends at.
+    nonisolated static let sent = "POST /answers 303"
     nonisolated static let hire = "Hire the small hall at Hall Desk for 4 people."
 
     /// The stand-in's run on a site whose form asks how many people; it types 4.
@@ -758,7 +760,7 @@ struct RunHoldTests {
     @Test("Orchestrator: a number nobody gave comes out before the site has it, and the run ends for it with nothing asked of the phone")
     func guessed() async throws {
         let run = try await Self.run("Hire the small hall at Hall Desk.")
-        #expect(run.report.contains("taken out") && run.room?.browser.visits.contains { $0.contains("/answers") } == false, "\(run.report)")
+        #expect(run.report.contains("taken out") && !run.report.contains(Self.sent), "\(run.report)")
         #expect(run.record.footprint?.releases.isEmpty ?? true)
     }
 
@@ -766,9 +768,9 @@ struct RunHoldTests {
     func answered() async throws {
         let person = Person([4]), run = try await Self.run("Hire the small hall at Hall Desk.", person: person, handsBack: {})
         #expect(person.asked.map { $0.map(\.kind) } == [[.number]], "\(run.report)")
-        #expect(run.report.contains("1 entered, by the person's answer") && run.room?.browser.visits.contains { $0.contains("/answers") } == true, "\(run.report)")
+        #expect(run.report.contains("1 entered, by the person's answer") && run.report.contains(Self.sent), "\(run.report)")
         for request in run.requests { #expect(!request.historyText.contains("person's answer") && !request.instructions.contains("4 people")) }
         let stopped = try await Self.run("Hire the small hall at Hall Desk.", person: Person(), handsBack: {})
-        #expect(stopped.room?.browser.visits.contains { $0.contains("/answers") } == false && stopped.record.footprint?.releases.isEmpty ?? true, "\(stopped.report)")
+        #expect(!stopped.report.contains(Self.sent) && stopped.record.footprint?.releases.isEmpty ?? true, "\(stopped.report)")
     }
 }

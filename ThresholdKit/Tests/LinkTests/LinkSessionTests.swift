@@ -430,7 +430,7 @@ final class IteratorBox: @unchecked Sendable {
             let object = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
             #expect(Set(object.keys).isSubset(of: allowed), "\(object.keys)")
         }
-        let hello = try FrameCodec.encode(LinkWire.Hello(client: canary))
+        let hello = try FrameCodec.encode(LinkWire.Hello(client: canary, boxes: true))
         #expect(fixture.entries(.frame).first.map { $0.type == "hello" && $0.size == hello.count } == true)
     }
 }
