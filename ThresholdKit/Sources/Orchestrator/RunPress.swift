@@ -507,13 +507,14 @@ final class RunPress {
     /// The orderly end, before Threshold's own press, with nothing held from then on. So nothing may be left to come: what
     /// waits is settled first, until the page has been quiet, and what was pressed on it that set nothing off so far is read
     /// now, since a page can put off what a press does. A run that can't end so keeps its stop, and refuses all there is.
-    func stop(quiet: Duration = .milliseconds(200)) async throws {
+    /// `waits` for one such stretch.
+    func stop(waits: @MainActor () async throws -> Void = { try await Task.sleep(for: .milliseconds(200)) }) async throws {
         guard !isStopped else { return }
         var before = -1
         while before != lines.count {
             before = lines.count
             try await settled()
-            try await Task.sleep(for: quiet)
+            try await waits()
         }
         try await settled()
         // On a page with a line of its own nobody can say that nothing went, or still will: with the way out shut nothing does.

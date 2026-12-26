@@ -98,9 +98,9 @@ struct RunPressTests {
 
     static let click = Door.Action.click(x: 200, y: 300, button: .left, count: 1)
 
-    /// Waits for `isSo`, for two seconds at most.
+    /// Waits for `isSo`, for a minute at most: on a busy machine what takes a moment has taken more than two seconds.
     static func until(_ isSo: () -> Bool) async throws {
-        for _ in 0..<200 where !isSo() { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<6000 where !isSo() { try await Task.sleep(for: .milliseconds(10)) }
         #expect(isSo())
     }
 
@@ -647,10 +647,10 @@ struct RunPressTests {
     @Test("Each press that waits says why home couldn't let it go: a reader's no, the same once more, or nobody told what was pressed")
     func why() async throws {
         let browser = Browser(), run = Self.run(browser, Reader(["Search": .looks]), Person())
-        for (words, request) in [("Search", "a"), ("Order", "b")] {
+        for (count, (words, request)) in [("Search", "a"), ("Order", "b")].enumerated() {
             try await run.begins(Self.click)
             browser.press(Self.page(words), Self.request(request))
-            try await run.settled(within: .seconds(2))
+            try await Self.until { run.lines.count == count + 1 }
         }
         browser.tell.yield(.waiting(Self.request("c")))
         try await Self.until { run.lines.count == 3 }
@@ -698,11 +698,13 @@ struct RunPressTests {
         try await run.begins(Self.click)
         browser.press(Self.page("Search"), Self.request("a"))
         try await Self.until { run.lines.count == 1 }
-        // Two seconds to spare on a busy machine.
-        let ended = Task { try await run.stop(quiet: .seconds(2)) }
-        try await Task.sleep(for: .milliseconds(50))
-        browser.tell.yield(.waiting(Self.request("b")))
-        try await ended.value
+        var stretches = 0
+        try await run.stop {
+            stretches += 1
+            guard stretches == 1 else { return }
+            browser.tell.yield(.waiting(Self.request("b")))
+            try await Self.until { browser.done.last == "left b" }
+        }
         #expect(browser.done == ["left a", "left b", "off"])
     }
 
@@ -712,14 +714,17 @@ struct RunPressTests {
         try await run.begins(Self.click)
         browser.press(Self.page("Search"), Self.request("a"))
         try await Self.until { run.lines.count == 1 }
-        let ended = Task { try await run.stop(quiet: .seconds(3)) }
-        // One in the first stretch, one in the second, each with more than a second to spare on a busy machine.
-        for (id, after) in [("b", 1000), ("c", 3000)] {
-            try await Task.sleep(for: .milliseconds(after))
+        // One in the first stretch, one in the second, none in the third.
+        var left = ["b", "c"], stretches = 0
+        try await run.stop {
+            stretches += 1
+            guard let id = left.first else { return }
+            left.removeFirst()
+            let count = run.lines.count + 1
             browser.press(Self.page("Search"), Self.request(id))
+            try await Self.until { run.lines.count == count }
         }
-        try await ended.value
-        #expect(browser.done == ["left a", "left b", "left c", "off"] && run.lines.count == 3)
+        #expect(browser.done == ["left a", "left b", "left c", "off"] && run.lines.count == 3 && stretches == 3)
     }
 
     @Test("The hold tells of each of the agent's actions before it's passed on, so what comes next isn't laid to the press before")
