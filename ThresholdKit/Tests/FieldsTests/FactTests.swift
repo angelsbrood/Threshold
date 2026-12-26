@@ -302,7 +302,7 @@ struct FactTests {
     /// A letter or an emoji keeps the joiner, the non-joiner or the form it's drawn with, to the byte.
     @Test func whatALetterNeedsStays() {
         let whole = [
-            "می\u{200C}خواهم", "ه\u{200D}", "نامه\u{200C}ای", "क्\u{200D}ष", "क्\u{200C}ष", "র\u{200D}\u{9CD}যাব", "ന്\u{200D}", "ශ්\u{200D}රී", "ப்\u{200C}", "ប៊\u{200C}ី", "ᠠ\u{180B}ᠨ",
+            "می\u{200C}خواهم", "ه\u{200D}", "نامه\u{200C}ای", "PDF\u{200C}ها", "क्\u{200D}ष", "क्\u{200C}ष", "র\u{200D}\u{9CD}যাব", "ന്\u{200D}", "ශ්\u{200D}රී", "ப்\u{200C}", "ប៊\u{200C}ី", "ᠠ\u{180B}ᠨ",
             "葛\u{E0100}城", "👩\u{200D}👩\u{200D}👧 ☕\u{FE0F}", "❤\u{FE0F}\u{200D}🔥", "👩🏽\u{200D}🚀", "🏳\u{FE0F}\u{200D}🌈", "5\u{FE0F}\u{20E3}", "☎\u{FE0E}", "🇬🇧",
         ]
         for words in whole {
