@@ -213,8 +213,8 @@ struct RunHoldTests {
     }
 
     /// What an agent outside hears of a form it sends twice, which the site gives back once: every request it gets after its
-    /// first press, while its gate is open, with all it's told and sees.
-    static func hears(_ typed: BoxValue?, _ pick: BoxPick?, box: FormBox = people, told: String = told, gate: Bool = true, prepare: (inout HeldForm) -> Void = { _ in }) async throws -> (heard: [String], done: [String], shutAt: Int?) {
+    /// first press, while its gate is open, with all it's told and sees. `ended`: what the hold ended the run with, after which nothing comes.
+    static func hears(_ typed: BoxValue?, _ pick: BoxPick?, box: FormBox = people, told: String = told, gate: Bool = true, prepare: (inout HeldForm) -> Void = { _ in }) async throws -> (heard: [String], done: [String], shutAt: Int?, ended: String?) {
         var form = Self.form([(box, typed)])
         prepare(&form)
         let page = Page([form, form])
@@ -222,11 +222,11 @@ struct RunHoldTests {
         if gate { home.handsBack = { shutAt = page.done.count; isOpen = false } }
         let hold = Self.hold(page, home)
         for _ in 0..<2 {
-            try await hold.act(Self.click)
+            do { try await hold.act(Self.click) } catch { return (heard, page.done, shutAt, "\(error)") }
             guard isOpen else { break }
             heard.append("\(hold.told ?? "nothing"); \(page.forms.first.map { "\($0.boxes.map(\.holds))" } ?? "no form")")
         }
-        return (heard, page.done, shutAt)
+        return (heard, page.done, shutAt, nil)
     }
 
     @Test("What an agent could learn by guessing: whatever home enters, takes out or finds right, the outside agent hears nothing after it, and its gate is shut before the form goes")
@@ -237,7 +237,7 @@ struct RunHoldTests {
         for (what, typed, pick, box) in [("wrong", wrong, six, Self.people), ("right", right, six, Self.people), ("none", nil, six, Self.people), ("made up", wrong, nil, Self.people),
                                          ("a note's, wrong", .text("the blue one"), mine, Self.loom), ("a note's, right", .text("the Harrisville one"), mine, Self.loom)] as [(String, BoxValue?, BoxPick?, FormBox)] {
             let run = try await Self.hears(typed, pick, box: box)
-            #expect(run.heard.isEmpty && run.shutAt == 0 && run.done.last == "goes", "\(what): \(run)")
+            #expect(run.heard.isEmpty && run.shutAt == 0 && run.done.last == "goes" && run.ended == nil, "\(what): \(run)")
         }
         // The site's own preset, where it's what the person said: going on would tell as much.
         let preset = try await Self.hears(right, six) { $0.boxes[0].isSites = true }
@@ -245,13 +245,14 @@ struct RunHoldTests {
         // A made-up detail comes out, and that's a change like any other.
         let detail = try await Self.hears(wrong, nil) { $0.boxes[0].isDetail = true }
         #expect(detail.heard.isEmpty && detail.shutAt == 0 && detail.done == ["put back 0", "goes"], "\(detail)")
-        // The controls: what it was told, and a form in which home had nothing to do, leave it at work; and with no gate it hears of both guesses, and they differ.
+        // The controls: what it was told, and a form in which home had nothing to do, leave it at work; and with no gate the two guesses differ, a right one
+        // goes on where a wrong one ends the run.
         for (typed, told) in [(right, "Hire a loom for 6 people."), (nil, Self.told)] as [(BoxValue?, String)] {
             let run = try await Self.hears(typed, typed == nil ? nil : six, box: typed == nil ? Self.words : Self.people, told: told)
-            #expect(run.heard.count == 2 && run.shutAt == nil && run.done == ["goes", "goes"], "\(run)")
+            #expect(run.heard.count == 2 && run.shutAt == nil && run.done == ["goes", "goes"] && run.ended == nil, "\(run)")
         }
         let one = try await Self.hears(wrong, six, gate: false), other = try await Self.hears(right, six, gate: false)
-        #expect(one.done != other.done && one.heard.count == 2 && other.heard.count == 2, "\(one) \(other)")
+        #expect(one.heard.count == 1 && one.ended?.contains("wasn't told") == true && other.heard.count == 2 && other.ended == nil && one.done != other.done, "\(one) \(other)")
     }
 
     @Test("What the hand entered and the agent wasn't told is kept for the checks, by its field, for each time the form goes: not for a form that stays, nor what the agent was told, guessed right or had taken out, nor a box that's changed since")

@@ -57,6 +57,7 @@ final class MomentsShots: XCTestCase {
         "82-choice-picked", "83-choice-put-off", "86-choice-card", "88-message-replied", "89-reply-composer",
         "90-health-sheet", "92-card-health", "93-choice-showtimes",
         "96-release-tickets",
+        "111-box-two", "113-release-entered",
     ]
 
     /// The screens gated only at the largest text size: the one-part question sheets, full
@@ -69,6 +70,9 @@ final class MomentsShots: XCTestCase {
         "94-choice-showtimes-why",
         // The site's words under the page's question (question 5): three rows, at medium height.
         "99-choice-site-words",
+        // A site's one question, at the lower height. What the site wants agreed to: with two lines over its button the bar covers
+        // whole rows of the details, which the audit judges by the bar's pixels (light and dark, 2026-12-25); scrolled into view, they pass.
+        "110-box-number", "114-release-agree",
     ]
 
     private static var warmed = false
@@ -1220,8 +1224,10 @@ final class MomentsShots: XCTestCase {
         send.tap()
         XCTAssert(send.exists && app.staticTexts["box.unanswered"].firstMatch.exists, "and they aren't sent")
         XCTAssert(reach(field, in: app))
-        field.tap()
-        field.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue)
+        // At its end, so what's typed goes after what's there: at the largest size the middle can be inside the number.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        for _ in 0..<3 { field.typeText(XCUIKeyboardKey.delete.rawValue) }
+        XCTAssertEqual(field.value as? String, "1", "three digits are gone")
         XCTAssert(wait(until: !app.staticTexts["box.tooLong"].firstMatch.exists), "one digit can be")
         XCTAssert(reveal(send, in: app))
         send.tap()
@@ -1296,6 +1302,8 @@ final class MomentsShots: XCTestCase {
         XCTAssert(reveal(first, in: app, seconds: 30))
         XCTAssertEqual(first.value as? String, "0", "never agreed to beforehand")
         shoot("114-release-agree-first", app)
+        // The audit moves the list, at the largest size far enough that the row is gone.
+        XCTAssert(reach(first, in: app))
         first.switches.firstMatch.exists ? first.switches.firstMatch.tap() : first.tap()
         XCTAssert(wait(until: first.value as? String == "1"))
         let cut = app.descendants(matching: .any).matching(identifier: "release.agreement.1").firstMatch
@@ -1305,6 +1313,7 @@ final class MomentsShots: XCTestCase {
         XCTAssertEqual(second.value as? String, "0")
         shoot("114-release-agree-second", app)
         if approve.exists { XCTAssertFalse(approve.isEnabled, "one of two isn't agreed to: the approval is off") }
+        XCTAssert(reach(second, in: app))
         second.switches.firstMatch.exists ? second.switches.firstMatch.tap() : second.tap()
         XCTAssert(wait(until: second.value as? String == "1"))
         XCTAssert(reveal(approve, in: app, seconds: 30) && wait(until: approve.isEnabled), "both agreed to: the approval is on")
