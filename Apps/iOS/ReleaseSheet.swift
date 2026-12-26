@@ -421,7 +421,7 @@ struct ReleaseSheet: View {
                     if !review.undecided.isEmpty || !review.noted.isEmpty {
                         MarkedRows(commitment: review.ask.commitment, undecided: review.undecided, noted: review.noted, hidden: review.hidesLines)
                     }
-                    if let notHeld = review.ask.notHeld, !notHeld.isEmpty {
+                    if case let notHeld = review.ask.notHeld(beside: link.task(of: review.ask)), !notHeld.isEmpty {
                         NotHeldRows(facts: notHeld)
                     }
                     if let entered = review.ask.beside?.entered, !entered.isEmpty { EnteredRows(lines: entered) }
