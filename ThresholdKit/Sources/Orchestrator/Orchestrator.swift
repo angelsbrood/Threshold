@@ -585,10 +585,10 @@ public enum Orchestrator {
         if family.signsIn || family.listsAdvisories, options.outline == nil { options.outline = OutlineOptions(list: .run, kindChips: true) }
         // The local layer's words: one general register, from the site's own data (A5 part 3).
         let register = family.register
-        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
+        let opened = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
                                              wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts, adding: options.factsFixes, scores: options.scores)
-        defer { layer?.close() }
-        if let words = options.words { layer?.wire?.tell(words) }
+        defer { opened?.close() }
+        if let words = options.words { opened?.wire?.tell(words) }
         // An ask that keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22): the
         // phone's choice is on the outline alone, so its run goes there. The facts layer reads that
         // from the ask alone, with how it says who it's with (B2), before anything else and in the
@@ -599,8 +599,8 @@ public enum Orchestrator {
         var reading: RunReading?
         if family.commits {
             do {
-                if options.part == nil, let facts = layer?.facts {
-                    let read = try await RunReading.run(ask: options.task, reader: facts.asks, wire: layer?.wire)
+                if options.part == nil, let facts = opened?.facts {
+                    let read = try await RunReading.run(ask: options.task, reader: facts.asks, wire: opened?.wire)
                     reading = read
                     record.counterparty = read.reading.counterparty
                     keepsThePick = read.reading.keepsThePick
@@ -621,17 +621,27 @@ public enum Orchestrator {
             options.outline = OutlineOptions(list: .run, kindChips: true)
             outlinedForThePick = true
         }
+        // Whether the agent sees an outline is settled now, and with it whether the brief is the ask's alone.
+        let layer = opened?.forSite(isOutlined: options.outline != nil)
+        if let said = opened?.askAloneSaid(isOutlined: options.outline != nil) { options.notes.append(said) }
         // A site whose page carries the person's own content, on an outline (C5, a visit), chooses
         // its time outside the journal's hours to avoid: asked when the phone offers Health.
         let carriesContent = options.outline != nil && !family.made.isEmpty
         if carriesContent { options.healthHours = true }
+        // A site with a brief by code on an outline (C5–C6: one carrying the person's own content,
+        // or listing advisories) has no run without the local layer, whose absence would send the
+        // ask itself; its brief is one general sentence that says nothing of the ask
+        // (`RunBrief.outlined`, since A5 part 3). So no note can be told by it, and under `ask-alone`
+        // the notes that stay out of a writer's hands are every other brief's.
+        let byCode = carriesContent || (options.outline != nil && family.listsAdvisories) ? RunBrief.outlined : nil
+        let askAlone = byCode == nil && layer?.fixes.brief.isSuperset(of: [.facts, .askAlone]) == true
         let draw: RunDraw?
         if let source = options.context, let context {
             do {
                 draw = options.wholeContext ? try await RunDraw.whole(context, ask: options.task, source: source, authorizer: authorizer)
                     : try await RunDraw.run(context, ask: options.task, layer: layer, source: source, authorizer: authorizer, register: register,
                                             today: options.today ?? Date(), contradictions: options.contradictions,
-                                            choices: layer?.fixes.brief.isSuperset(of: [.homeNotes, .askPrivate]) == true && register.commits ? siteSpec(options, family)?.choices : nil)
+                                            choices: layer?.fixes.brief.isSuperset(of: [.homeNotes, .askPrivate]) == true && register.commits ? siteSpec(options, family)?.choices : nil, askAlone: askAlone)
             } catch { return stopped(error, otherwise: .drawFailed) }
         } else {
             draw = nil
@@ -661,7 +671,8 @@ public enum Orchestrator {
                 if let given = options.depends {
                     read = .given(try await given(options.task))
                 } else if let facts = layer?.facts {
-                    read = try await RunDepends.run(ask: options.task, notes: writerNotes, reader: facts.asks, wire: layer?.wire)
+                    // What stays at home settles a branch as well as what's sent: the run goes on or stops here, and nobody else is told which.
+                    read = try await RunDepends.run(ask: options.task, notes: (draw?.atHome ?? []).map(\.words) + writerNotes, reader: facts.asks, wire: layer?.wire)
                 }
                 if let read {
                     reading?.depends = read
@@ -683,11 +694,6 @@ public enum Orchestrator {
         // An outlined run's brief names no address: Threshold opens the site itself (C2).
         let startURL: String? = options.outline == nil ? siteStart : nil
         let brief: RunBrief?
-        // A site with a brief by code on an outline (C5–C6: one carrying the person's own content,
-        // or listing advisories) has no run without the local layer, whose absence would send the
-        // ask itself; its brief is one general sentence that says nothing of the ask
-        // (`RunBrief.outlined`, since A5 part 3).
-        let byCode = carriesContent || (options.outline != nil && family.listsAdvisories) ? RunBrief.outlined : nil
         if byCode != nil, layer == nil {
             throw Refusal(description: "a site on an outline needs the local layer: its brief is by code and its judge is the layer's")
         }
@@ -701,50 +707,13 @@ public enum Orchestrator {
                 // offers, and each note's vault entry, for the facts' sources. On an outlined site
                 // the brief stays by code, and the decided facts are written all the same, for the
                 // rule at the signal (invariant 13, the planner 2026-12-17).
-                let notes = writerNotes
-                let entries = draw.map { $0.draw.noteEntries($0.compartment) } ?? []
                 // A run given no book, as an eval's whole run, reads its family's own site the same way
                 // (the planner, 2026-12-23: 80 of the bench's briefs had been written without one), so
                 // it needs no folder that lists it. The draw reads the books alone (`drawSite`).
-                let site = siteLine(options, family)
-                let spec = siteSpec(options, family)
-                // The routed place (the planner, 2026-12-17): the party of the site the run is on,
-                // whether routing chose it or the run was started there.
-                let routedPlace = spec?.routedParty
-                // Notes first, then ask (milestone 9, B2), on a site with something to fill in. A run
-                // that keeps the pick asks on the page itself, and a researcher's half asks nothing.
-                let home = layer.fixes.brief.contains(.homeNotes) && register.commits ? spec.flatMap { spec in
-                    draw.map { HomeRead(notes: $0.draw.home($0.compartment), spec: spec, calendar: KitCalendar(today: options.today ?? Date(), timeZone: .current), told: $0.told) }
-                } : nil
-                // Who it's with, where the ask says that only by a role: asked first, on a site that lists
-                // several, unless the person keeps the pick.
-                let who = home != nil && record.counterparty == .role && !keepsThePick ? spec.map { spec in
-                    WhoQuestion(spec: spec, notes: draw.map { $0.draw.naming($0.compartment) } ?? [], chooser: options.chooser)
-                } : nil
-                var written: RunBrief
-                if let byCode {
-                    written = RunBrief.byCode(byCode, layer: layer, task: options.task, register: register)
-                    if let facts = layer.facts {
-                        written.carry(try await RunBrief.decide(facts, task: options.task, notes: notes, entries: entries, site: site, record: spec?.recordLabels ?? [], form: spec?.fields ?? [],
-                                                                choices: spec?.choices ?? [], home: home, who: who, template: spec?.holds, routed: routedPlace, commits: register.commits,
-                                                                today: options.today ?? Date(), zone: .current))
-                    }
-                } else if let facts = layer.facts {
-                    written = try await RunBrief.fromFacts(layer, facts, task: options.task, notes: notes, entries: entries, names: draw?.names ?? [], register: register,
-                                                           site: site, record: spec?.recordLabels ?? [], form: spec?.fields ?? [], choices: spec?.choices ?? [], home: home, who: who, template: spec?.holds,
-                                                           routed: routedPlace, today: options.today ?? Date())
-                } else {
-                    written = try await RunBrief.written(layer, task: options.task, notes: notes, names: draw?.names ?? [], register: register,
-                                                         commits: family.commits)
-                }
-                if let home, let facts = layer.facts, !keepsThePick, options.part != .researcher {
-                    try await written.askOpen(home, facts: facts, chooser: options.chooser)
-                }
-                // The brief stands: only now is what the notes kept from its writer rule out read.
-                if let home, let facts = layer.facts {
-                    try await written.hold(limitsOf: home.kept, facts: facts, site: NeedsSite(line: site, record: spec?.recordLabels ?? [], form: spec?.fields ?? []), choices: spec?.choices ?? [],
-                                           commits: register.commits, today: options.today ?? Date())
-                }
+                let written = try await RunBrief.ofRun(RunBrief.Making(
+                    layer: layer, task: options.task, draw: draw, granted: grants?.notes ?? [], register: register, site: siteLine(options, family), spec: siteSpec(options, family), byCode: byCode,
+                    isByRole: record.counterparty == .role, keepsThePick: keepsThePick, asksOpen: options.part != .researcher, chooser: options.chooser,
+                    today: options.today ?? Date()))
                 record.home = written.home
                 record.who = written.who
                 record.draw?.allowed += written.usedFromHome

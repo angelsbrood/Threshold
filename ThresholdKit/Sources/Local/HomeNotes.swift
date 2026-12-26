@@ -33,9 +33,9 @@ public struct HomeNotes: Sendable, Equatable {
 extension Draw {
     /// The notes left at home a choice may be read against. Never one the person turned down in
     /// this task (an ask-first note they refused, one of two that disagreed), nor one of a kind
-    /// that never goes in a brief as it is.
+    /// that never goes in a brief as it is. Under `ask-alone`, those drawn for the errand are among them.
     public func home(_ compartment: Compartment) -> HomeNotes {
-        let asked = Set(question.sensitive + question.contradictions.flatMap { $0 })
+        let asked = Set(question.sensitive + question.contradictions.flatMap { $0 }).subtracting(atHome)
         let left = compartment.entries.filter { destination($0.id) != .brief && !asked.contains($0.id) && DrawRules.readsAtHome($0.kind) }
         func notes(_ entries: [Compartment.Entry]) -> [HomeNotes.Note] { entries.map { HomeNotes.Note(id: $0.id, words: DrawRules.note($0)) } }
         return HomeNotes(plain: notes(left.filter { !$0.sensitive }), askFirst: notes(left.filter(\.sensitive)))

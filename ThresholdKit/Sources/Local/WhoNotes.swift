@@ -9,7 +9,7 @@ extension Draw {
     /// read only marks a row the person may tap, so no note's words go anywhere. Never a note the
     /// person turned down in this task.
     public func naming(_ compartment: Compartment) -> [HomeNotes.Note] {
-        let asked = Set(question.sensitive + question.contradictions.flatMap { $0 })
+        let asked = Set(question.sensitive + question.contradictions.flatMap { $0 }).subtracting(atHome)
         return compartment.entries.filter { entry in
             (DrawRules.readsAtHome(entry.kind) || entry.kind == .person) && (destination(entry.id) == .brief || !asked.contains(entry.id))
         }.map { HomeNotes.Note(id: $0.id, words: DrawRules.note($0)) }

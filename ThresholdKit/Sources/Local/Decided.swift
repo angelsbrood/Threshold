@@ -107,10 +107,12 @@ public struct OMLXDecidedWriter: DecidedWriter {
     /// Held for as long as the writer is, as the brief writer holds its own.
     private let wire: LocalWire
     private let effort: ContextOptions.ReasoningLevel?
+    private let options: GenerationOptions
 
     public init(models: OMLXModels, key: String, wire: LocalWire, effort: ContextOptions.ReasoningLevel? = .moderate) {
         self.wire = wire
         self.effort = effort
+        options = models.greedyFacts ? GenerationOptions(samplingMode: .greedy) : GenerationOptions()
         name = models.reasoning
         model = OMLXLanguageModel(name: models.reasoning, url: models.endpoint, apiKey: key, additionalHeaders: wire.headers,
                                   structuredOutput: .afterReasoning, urlSessionConfiguration: LocalWire.configuration)
@@ -119,7 +121,7 @@ public struct OMLXDecidedWriter: DecidedWriter {
     public func decide(ask: String, notes: [String], today: Date, site: String?, commits: Bool, calendar: Calendar) async throws -> DecidedTask {
         let session = LanguageModelSession(model: model, instructions: commits ? Spec.decided : Spec.decidedQuestion)
         let prompt = Spec.decidedPrompt(ask: ask, notes: notes, today: today, site: site, calendar: calendar)
-        let answer = try await session.respond(to: prompt, schema: try Self.schema(commits: commits), contextOptions: ContextOptions(reasoningLevel: effort)).content
+        let answer = try await session.respond(to: prompt, schema: try Self.schema(commits: commits), options: options, contextOptions: ContextOptions(reasoningLevel: effort)).content
         let action = commits ? try answer.value(String.self, forProperty: "action") : nil
         let question = commits ? nil : try answer.value(String.self, forProperty: "question")
         return DecidedTask(action: action, question: question, facts: try answer.value([GeneratedContent].self, forProperty: "facts").map { fact in
@@ -136,7 +138,7 @@ public struct OMLXDecidedWriter: DecidedWriter {
             .init(name: "question", description: Spec.DecidedField.question, schema: DynamicGenerationSchema(type: String.self)),
         ]), dependencies: [])
         return try await LanguageModelSession(model: model, instructions: Spec.questionAgain)
-            .respond(to: Spec.questionAgainPrompt(ask: ask, site: site, refused: refused, fault: fault), schema: schema, contextOptions: ContextOptions(reasoningLevel: effort))
+            .respond(to: Spec.questionAgainPrompt(ask: ask, site: site, refused: refused, fault: fault), schema: schema, options: options, contextOptions: ContextOptions(reasoningLevel: effort))
             .content.value(String.self, forProperty: "question")
     }
 

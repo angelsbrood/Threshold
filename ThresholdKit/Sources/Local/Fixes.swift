@@ -100,12 +100,19 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// the lines the brief carries with it, so a name that only points out what a line already gives holds the
     /// question back. A question with no line beside it is judged as before. Only with `facts`. Outside `chosen`.
     case questionBeside = "question-beside"
+    /// Milestone 9's (the mask; the planner, 2026-12-25, after kestrelrow-ballots-a1): the brief's writer
+    /// is given no note, of any kind, so nothing it writes can depend on one: the brief is the ask's. What
+    /// the draw picked is used at home (`Draw.atHome`): in the site's question on the phone, by Threshold's own
+    /// hand on an outlined page, and on the last page, which is held to what the notes say. Only on a site the
+    /// agent sees as an outline (`LocalLayer.forSite`), only with `facts`, and never where the brief is by code,
+    /// which says nothing of a note's anyway. Outside `chosen`.
+    case askAlone = "ask-alone"
 
     /// The fixes that change only the run's check of a brief.
     public static let checks: Set<BriefFix> = [.leftOutForms, .conditionForms]
 
     /// The fixes that act on the brief from facts and after it.
-    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .questionBeside]
+    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .questionBeside, .askAlone]
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown && !Self.afterFacts.contains(self) && !Self.checks.contains(self) }

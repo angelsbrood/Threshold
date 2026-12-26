@@ -481,6 +481,25 @@ struct BoxFactsRunTests {
         #expect(ended.held.isEmpty && ended.record.report.contains { $0.contains("nothing decided a count the agent can't fill") }, "\(ended.record.report.joined(separator: "\n"))")
     }
 
+    /// pennyquill-invoices-a1's row 18, and the box beside it: an option was chosen from a fact the brief left out and
+    /// a box wasn't filled from one (the planner, 2026-12-25).
+    @Test("Orchestrator: under `ask-alone` what the brief left out goes in a box as in an option where the site asks for it, by Threshold's own hand; without it the box ends the run")
+    func orchestratorEntersWhatWasLeftOut() async throws {
+        let ask = "Pause my membership, evenings suit us, my daughter Juno is 6"
+        let evenings = WrittenFact(label: "Best time", relation: .equal, type: .text, value: "evenings"), age = WrittenFact(label: "Daughter's age", relation: .equal, type: .count, value: "6")
+        let choice = KitQuestion(id: "when", label: "Best time", style: .choice, choices: ["Mornings", "Evenings"])
+        func run(_ questions: [KitQuestion], _ fixes: Set<BriefFix>) async throws -> (held: [[String: String]], report: [String]) {
+            let ran = try await Self.run(ask, pages: [questions], facts: [evenings, age], leftOut: ["Best time", "Daughter's age"]) { $0.factsFixes = fixes }
+            #expect(ran.record.brief?.localizedCaseInsensitiveContains("evenings") == false)
+            return (ran.held, ran.record.report)
+        }
+        let after = try await run([choice, Self.number("age", "Daughter's age")], [.askAlone])
+        #expect(after.held == [["when": "Evenings", "age": "6"]], "\(after.report.joined(separator: "\n"))")
+        let before = try await run([choice], []), box = try await run([Self.number("age", "Daughter's age")], [])
+        #expect(before.held == [["when": "Evenings"]])
+        #expect(box.held.isEmpty)
+    }
+
     @Test("Orchestrator: where the person keeps the pick, one decided count is picked in the one group of counts it's about, and the other is asked on the phone")
     func orchestratorPicksACountOnce() async throws {
         func group(_ id: String, _ label: String) -> KitQuestion { KitQuestion(id: id, label: label, style: .choice, choices: ["1", "2", "3"]) }

@@ -16,7 +16,7 @@ extension RunBrief {
 
     /// For the run's report: counts and labels, never a value.
     var limitsSaid: String? {
-        guard limits.requests > 0 else { return nil }
+        guard limits.requests > 0 || !limits.isEmpty else { return nil }
         return "from notes the writer wasn't given, what they rule out or require, held at the last page and in no line of the brief: "
             + (limits.facts.isEmpty ? "none" : "\(limits.facts.count) (\(limits.facts.map(\.label).joined(separator: ", ")))")
             + (limits.lost == 0 ? "" : ", and \(limits.lost) lost, which nothing can check") + "; \(limits.requests) more requests"

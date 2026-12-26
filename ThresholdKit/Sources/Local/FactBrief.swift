@@ -157,13 +157,18 @@ public struct Need: Sendable, Equatable, Codable, ExpressibleByFloatLiteral, Exp
     /// Whether code keeps its line out of the brief, whatever the judge said the agent needs (milestone 9,
     /// F7): the last page is still held to the fact. Nil when it doesn't.
     public var held: Bool?
+    /// Whether the brief never had it to leave out (`ask-alone`): a fact only a note kept at home says, or
+    /// an answer Threshold enters on the page itself. No line says it, and the brief isn't checked for it, or
+    /// what's sent would depend on it; the run's screens look for it, and Threshold's own hand may use it. Nil otherwise.
+    public var atHome: Bool?
 
-    public init(line: Double, carried: Double = 0, tells: Double? = nil, again: Bool? = nil, held: Bool? = nil) {
+    public init(line: Double, carried: Double = 0, tells: Double? = nil, again: Bool? = nil, held: Bool? = nil, atHome: Bool? = nil) {
         self.line = line
         self.carried = carried
         self.tells = tells
         self.again = again
         self.held = held
+        self.atHome = atHome
     }
 
     public init(floatLiteral value: Double) { self.init(line: value) }
@@ -173,7 +178,7 @@ public struct Need: Sendable, Equatable, Codable, ExpressibleByFloatLiteral, Exp
     public var left: Double { max(0, 1 - line - carried) }
 
     /// A line whose detail tells of someone is left out after all.
-    public var answer: Answer { held == true ? .left : answered }
+    public var answer: Answer { held == true || atHome == true ? .left : answered }
 
     /// The same, whatever code keeps out.
     public var answered: Answer {
@@ -377,7 +382,8 @@ public enum FactBrief {
         let facts = zip(facts, needs).map(named)
         let needed = zip(facts, needs).filter { $0.1.answer == .line }.map(\.0)
         let lined = zip(facts, needs).filter { $0.1.answer == .line || $0.1.answer == .tells }.map(\.0)
-        let left = zip(facts, needs).filter { $0.1.answer == .left }
+        // What a note kept at home says was never in the writer's hands, so it's no detail the brief is checked for.
+        let left = zip(facts, needs).filter { $0.1.answer == .left && $0.1.atHome != true }
         var lines: [String] = []
         if let task = taskLine(action, question: question) ?? fixed?.line { lines.append(task) }
         if let site { lines.append(siteLine(site).line) }

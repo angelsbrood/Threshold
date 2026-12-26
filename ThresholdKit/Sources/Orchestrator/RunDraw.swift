@@ -41,6 +41,11 @@ struct RunDraw {
     /// Under `ask-private`, what the drawn health and circumstance notes answer among the site's choices
     /// (`Draw.told`): the person is asked there. Nil without it.
     var told: [SiteChoices.Told]?
+    /// The same under `ask-alone` too, where `told` is empty: what else one of those notes says is held to the last page
+    /// (`HeldLimits`), and no writer is given it.
+    var asksAbout: [SiteChoices.Told]?
+    /// Under `ask-alone`, what the draw picked for the errand, none of which the brief's writer gets; nil without it.
+    var atHome: [HomeNotes.Note]?
 
     /// Why the draw failed its checks before the room. It names a kind, never a text.
     struct Breach: Error, Equatable, CustomStringConvertible {
@@ -53,7 +58,7 @@ struct RunDraw {
     /// the authorizer refuses. With `contradictions`, entries that disagree about the time of
     /// day are asked about too, on any site.
     static func run(_ context: RunContext, ask: String, layer: LocalLayer?, source: any ContextSource, authorizer: any Authorizer,
-                    register: Register = .general, today: Date = Date(), contradictions: Bool = false, choices: [SiteChoice]? = nil) async throws -> RunDraw {
+                    register: Register = .general, today: Date = Date(), contradictions: Bool = false, choices: [SiteChoice]? = nil, askAlone: Bool = false) async throws -> RunDraw {
         let compartment = context.compartment
         let started = ContinuousClock.now
         let before = layer?.wire?.records.count ?? 0
@@ -79,13 +84,20 @@ struct RunDraw {
             draw = draw.applying(answer)
             answering = waited.duration(to: .now)
         }
+        if let reason = draw.breach(compartment, notes: draw.notes(compartment)) { throw Breach(reason: reason) }
+        // From here on, what the draw picked stays at home: no writer's notes are made of it.
+        var atHome: [HomeNotes.Note]?
+        let asksAbout = told
+        if askAlone {
+            (draw, atHome) = draw.keepingHome(compartment)
+            told = told.map { _ in [] }
+        }
         let notes = draw.notes(compartment)
-        if let reason = draw.breach(compartment, notes: notes) { throw Breach(reason: reason) }
         guard let whose = compartment.choices(suggesting: draw.profile) else { throw Breach(reason: "the draw names no profile the person's context holds") }
         try authorizer.choose(whose)
         await source.show(draw.line(compartment))
         return RunDraw(context: context, draw: draw, drawer: layer?.drawer.name, took: took, answering: answering, endedAt: Date(), notes: notes,
-                       names: draw.screen(ask: ask, compartment: compartment), requests: requests, asked: asked, told: told)
+                       names: draw.screen(ask: ask, compartment: compartment), requests: requests, asked: asked, told: told, asksAbout: asksAbout, atHome: atHome)
     }
 
     /// The success comparison's whole-context arm: nothing drawn by a model, the release naming
@@ -156,6 +168,7 @@ struct RunDraw {
             run.note("     asked the person: \(parts.joined(separator: "; ")), answered in \(answering?.brief ?? "-")")
         }
         if draw.followedTheAsk { run.note("     the ask disagreed with a note, and the ask was followed: the card says so") }
+        if let atHome { run.note("     under `ask-alone`, \(atHome.count) the draw picked for the errand stay\(atHome.count == 1 ? "s" : "") at home, for Threshold's own use") }
         run.note("     the writer gets \(notes.count) note\(notes.count == 1 ? "" : "s"); the screen holds \(names.count) name\(names.count == 1 ? "" : "s") from what it never sees")
     }
 

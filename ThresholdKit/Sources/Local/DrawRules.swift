@@ -34,6 +34,8 @@ public struct Draw: Sendable, Equatable {
     public var followedTheAsk: Bool
     /// Occasions in the brief, by the days until their next date: only the window passes.
     public var windows: [UUID: Int]
+    /// Under `ask-alone`, the entries drawn for the errand that no writer is given (`keepingHome`).
+    public var atHome: Set<UUID> = []
 
     public init(destinations: [UUID: Destination], profile: UUID?, source: ProfileSource, question: DrawQuestion = DrawQuestion(),
                 answered: Bool = false, allowed: Set<UUID> = [], followedTheAsk: Bool = false, windows: [UUID: Int] = [:]) {

@@ -116,9 +116,11 @@ extension RunBrief {
     /// What the notes at home point to, then the question (`OpenChoice`), on a brief the check would
     /// send and that lost no written fact: never on a run that's already lost. `chooser` is the phone;
     /// with none the choices are counted, and nothing from a note at home reaches the brief. Throws
-    /// `NoAnswer` when the person stops.
+    /// `NoAnswer` when the person stops. With `byHand`, on an outlined page under `ask-alone`, Threshold enters
+    /// every answer itself, so no line of the brief says one, whether a note pointed to it or not: only some of
+    /// them silent would tell which.
     @MainActor
-    mutating func askOpen(_ home: HomeRead, facts: FactsLayer, chooser: (any Chooser)?) async throws {
+    mutating func askOpen(_ home: HomeRead, facts: FactsLayer, chooser: (any Chooser)?, byHand: Bool = false) async throws {
         guard var made, refusal == nil, droppedFacts.allSatisfy({ $0.answer != nil }) else { return }
         var counts = made.home ?? HomeChoices(), done: Set<String> = []
         // A round for the questions the answers so far bring on, as the site's pages do.
@@ -175,7 +177,7 @@ extension RunBrief {
             guard let answers = try await OpenChoice.ask(open, chooser: chooser, task: task, spec: home.spec) else { throw NoAnswer() }
             for answer in answers {
                 guard let choice = choices.first(where: { $0.label == answer.label }), choice.values.indices.contains(answer.option) else { continue }
-                made.answer(DecidedFact(choice.label, .equal, [choice.values[answer.option]], source: .person), to: choice, among: known, template: home.spec.holds)
+                made.answer(DecidedFact(choice.label, .equal, [choice.values[answer.option]], source: .person), to: choice, among: known, template: home.spec.holds, byHand: byHand)
                 counts.answered.append(answer.label)
                 counts.tookTheMark[answer.label] = made.told.first { $0.label == answer.label && $0.option == choice.options[answer.option] }?.entry ?? marked[answer.label]?.first { $0.option == answer.option }?.entry
             }
@@ -216,14 +218,15 @@ extension RunBrief.Decided {
     /// The person's answer to `choice`, one of the site's `choices`: a fact of its own, which the brief
     /// always carries, in place of what a note said of the same choice, and of every fact that names
     /// one of its options, whoever said it and whatever its label (a note's "not rose" would stop the
-    /// run at the rose they chose). The needs judge never reads it.
-    mutating func answer(_ fact: DecidedFact, to choice: SiteChoice, among choices: [SiteChoice], template: [Fact.Value]?) {
+    /// run at the rose they chose). The needs judge never reads it. With `byHand`, no line says it, and what the ask
+    /// itself said stays: some questions are asked only because of a note, and its line leaving would tell.
+    mutating func answer(_ fact: DecidedFact, to choice: SiteChoice, among choices: [SiteChoice], template: [Fact.Value]?, byHand: Bool = false) {
         leave(notesOn: [fact.label], template: template)
-        leave(template: template) { !SiteChoices.options(of: choice, namedBy: $0, among: choices).isEmpty }
+        leave(template: template) { fact in !(byHand && fact.source == .ask) && !SiteChoices.options(of: choice, namedBy: fact, among: choices).isEmpty }
         // Before the routed place, which is always the last.
         let place = routed ? facts.count - 1 : facts.count
         facts.insert(fact, at: place)
-        needs.insert(1, at: place)
+        needs.insert(byHand ? Need(line: 1, held: true, atHome: true) : 1, at: place)
         picks.facts.append(fact)
         carried = RuleCheck.carried(facts, template: template)
     }

@@ -47,6 +47,10 @@ public struct OMLXModels: Sendable, Equatable {
     /// A3's escalation band: a checkout of two shirts for a brief's one was ready at 0.57), Clef's
     /// cascade only, under the escalation cap. Nil, never; no request carries it.
     public var matchBand: Double?
+    /// Whether Inkling writes the decided facts greedily, at temperature 0 (milestone 9, the mask): `local eval
+    /// swap`'s, so that two briefs differ by what they were written from and not by chance. Off, the request
+    /// names no temperature, a run's byte for byte.
+    public var greedyFacts = false
 
     public init() {}
 
@@ -80,6 +84,7 @@ public struct OMLXModels: Sendable, Equatable {
         if typedLines { identity["typedLines"] = "on" }
         if todayLine { identity["todayLine"] = "on" }
         if let matchBand { identity["matchBand"] = "\(matchBand)" }
+        if greedyFacts { identity["greedyFacts"] = "on" }
         return identity
     }
 }

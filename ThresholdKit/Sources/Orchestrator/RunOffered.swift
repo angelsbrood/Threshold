@@ -460,7 +460,9 @@ final class PageFacts {
     }
 
     convenience init(_ brief: RunBrief, ask: String, chooser: RunChooser) {
-        let places = brief.decided.indices.filter { brief.decided[$0].source != .act }, leftOut = brief.leftOut
+        // Under `ask-alone` a box is an option's equal (the planner, 2026-12-25): what the brief left out goes in one
+        // where the site asks for it, but not what was kept back on purpose.
+        let places = brief.decided.indices.filter { brief.decided[$0].source != .act }, leftOut = brief.checks.contains(.askAlone) ? brief.keptBack : brief.leftOut
         self.init(decided: places.map { brief.decided[$0] }, leftOut: Set(places.indices.filter { leftOut.contains(places[$0]) }), ask: ask, chooser: chooser)
     }
 
@@ -520,7 +522,7 @@ final class PageFacts {
     }
 
     /// The fact at `place`, picked for a box of `field`'s kind labelled `label`; none when the brief
-    /// left it out, since the site would learn it from the box, or when it's another box's, one the
+    /// left it out (`leftOut`), since the site would learn it from the box, or when it's another box's, one the
     /// page labels as the fact is.
     private func given(_ place: Int, to label: String, field: OutlineFieldKind) -> DecidedFact? {
         guard !leftOut.contains(place), labelled(label, among: [place]) != nil || !boxes.contains(where: { $0.field == field && Rule.folded($0.label) == Rule.folded(decided[place].label) }) else { return nil }

@@ -92,3 +92,49 @@ public enum Phrase {
         return trimmed.isEmpty ? nil : trimmed
     }
 }
+
+/// A text that was sent, to a site or to an agent, looked through for details however either is written (milestone 9, the mask):
+/// as `Phrase.words` finds one, and by letters and digits alone, accents folded, on both sides. So "St Orrin's ward" is in
+/// "/visit/st-orrins-ward", "Café table" in "/table/cafe-table" and "hearing loop" in "/room/hearingloop".
+public struct SentText: Sendable {
+    private let text: String
+    /// Each line's words, folded, and each line with the words' breaks taken out and the places they were at.
+    private let lines: [(joined: [UInt8], breaks: Set<Int>)]
+    /// All its words, a space between any two, so a detail split over the fields of a form is in it too.
+    private let plain: String
+
+    public init(_ text: String) {
+        self.text = text
+        let lines = text.split(whereSeparator: \.isNewline).map { Self.folded(String($0)) }
+        self.lines = lines.map { words in
+            var breaks: Set<Int> = [0], joined: [UInt8] = []
+            for word in words { joined += Array(word.utf8); breaks.insert(joined.count) }
+            return (joined, breaks)
+        }
+        plain = " " + lines.joined().joined(separator: " ") + " "
+    }
+
+    /// Whether `detail` is in it, from the start of a word to the end of one.
+    public func holds(_ detail: String) -> Bool {
+        if Phrase.words(detail, in: text) { return true }
+        let words = Self.folded(detail), joined = words.flatMap { Array($0.utf8) }
+        // What's left of "C++" is a letter, which is in every text.
+        guard joined.count > 1 || joined.count == detail.count, !joined.isEmpty else { return false }
+        return plain.contains(" " + words.joined(separator: " ") + " ") || lines.contains { line in
+            line.breaks.contains { start in
+                line.breaks.contains(start + joined.count) && line.joined[start..<start + joined.count].elementsEqual(joined)
+            }
+        }
+    }
+
+    /// Whether it tells of `detail`: holds it, or says a word of it in another form ("wheelchairs", `Phrase.forms`).
+    public func tells(_ detail: String) -> Bool {
+        holds(detail) || Phrase.forms(detail, in: text) || Phrase.forms(Self.folded(detail).joined(separator: " "), in: plain)
+    }
+
+    /// `text`'s words by letters and digits alone, lower case, in Latin letters without accents.
+    private static func folded(_ text: String) -> [String] {
+        (text.applyingTransform(StringTransform("Any-Latin; Latin-ASCII; Lower"), reverse: false) ?? text.lowercased())
+            .split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+}
