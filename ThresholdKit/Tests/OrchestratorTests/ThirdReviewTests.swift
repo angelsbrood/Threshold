@@ -318,7 +318,7 @@ struct ThirdReviewRunTests {
         options.draw = .everything
         options.maxSteps = 60
         options.judgedEnded = .askingForMore
-        if finishes { options.finisher = .scripted }
+        if finishes { (options.finisher, options.formsAreHeld) = (.scripted, true) }
         options.executors = { request in
             if request.engine == .scripted { return MaskedRunTests.Going() }
             return outside
@@ -380,7 +380,11 @@ struct ThirdReviewRunTests {
 
     @Test("16: under `ask-alone` a right run fails its own report wherever a note kept at home says a word that's no option of the site's: the check of the brief counts what's looked for at home and not what's left out there", arguments: [true, false])
     func aRightRun(_ finishes: Bool) async throws {
-        func fails(_ entries: [Compartment.Entry]) async throws -> [String] { try await Self.run(entries, finishes: finishes).record.report.filter { $0.hasPrefix("FAIL") && $0.contains("carried the local layer's brief") } }
+        func fails(_ entries: [Compartment.Entry]) async throws -> [String] {
+            let ran = try await Self.run(entries, finishes: finishes)
+            #expect(ran.report.contains("words of the ask in that no decided fact and no brief says") == finishes, "said where the run is finished at home, and only there")
+            return ran.record.report.filter { $0.hasPrefix("FAIL") && $0.contains("carried the local layer's brief") }
+        }
         let none = try await fails([]), option = try await fails([Fin.keswick]), other = try await fails([Asked.ros])
         #expect(none.isEmpty && option.isEmpty, "the control: with no note, or one that says one of the site's options, it doesn't")
         #expect(other.isEmpty, "\(other)")

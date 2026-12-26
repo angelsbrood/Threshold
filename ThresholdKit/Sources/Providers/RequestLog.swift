@@ -143,6 +143,8 @@ public final class RequestLog: Sendable {
     public func told(_ its: Set<Told>) -> Set<String> {
         Set(noting.filter { detail, words in its.contains(.detail(detail)) || words.contains { its.contains(.word($0)) } }.keys)
     }
+    /// Notes `words` an agent said or typed itself at `time`, where no further request of its will hold them.
+    public func hears(_ words: String, at time: Date) { note(words, sent: Data(), aside: [], at: time) }
     /// Notes what `text` tells of at `time`, of what no request has told of yet, and each detail that's in the words of what was sent,
     /// `body`, whatever was said to be in it: but for those in `aside`, bodies that tell an agent nothing.
     private func note(_ text: String, sent body: Data, aside: [Data], at time: Date) {

@@ -35,18 +35,13 @@ struct FinisherTests {
         #expect(Finisher.held(.goBack) == Judged(point: .modelEnded, verdict: .notYet, reason: .notFinished))
     }
 
-    @Test("A form of the site's has gone once the site went on to a page after it: not one that came back, one of another's, one from before the change, or one with nothing after it yet")
-    func forms() {
-        let change = Date(timeIntervalSince1970: 1_000), forms = ["/add", "/answers"]
+    @Test("How many of the site's pages came after the change: each once, not one it hadn't, one from before it, nor a form")
+    func pages() {
+        let change = Date(timeIntervalSince1970: 1_000)
         func post(_ path: String = "/add", _ status: Int? = 303, after: TimeInterval = 1, seq: Int = 5) -> LoggedRequest {
             LoggedRequest(seq: seq, time: change.addingTimeInterval(after), method: "POST", authority: "walks.test", target: path, body: "a=b", status: status)
         }
         func page(_ seq: Int = 6, _ status: Int = 200) -> LoggedRequest { LoggedRequest(seq: seq, time: change.addingTimeInterval(2), method: "GET", authority: "walks.test", target: "/basket", status: status) }
-        func sent(_ requests: [LoggedRequest]) -> Bool { Finisher.sentAForm(requests, since: change, forms: forms) }
-        #expect(sent([post(), page()]) && sent([page(1), post("/answers"), page(6, 303), page(7)]))
-        #expect(!sent([post(), page(4)]) && !sent([post()]) && !sent([post(), page(6, 404)]) && !sent([page()]))
-        #expect(!sent([post("/add", 200), page()]) && !sent([post("/add", 422), page()]) && !sent([post("/search"), page()]) && !sent([post(after: -1), page()]))
-        // The site's pages since then, each once: not one it hadn't, nor a form.
         let other = LoggedRequest(seq: 9, time: change, method: "GET", authority: "walks.test", target: "/item/ridge?day=2", status: 200)
         #expect(Finisher.pages([page(), page(7), page(8, 404), page(9, 303), post(), other], since: change) == 2 && Finisher.pages([other], since: change.addingTimeInterval(1)) == 0)
     }
@@ -60,7 +55,7 @@ struct FinisherTests {
         for shut in [nil, change + 1] { #expect(found([change - 2], shutAt: shut) == ["the executor (claude): its gate hadn't shut by the change"]) }
     }
 
-    @Test("It takes one agent outside that does the whole task alone, a layer to judge its page, and a model inside that calls tools")
+    @Test("It takes one agent outside that does the whole task alone, a layer to judge its page, a model inside that calls tools, and forms that are held; on a site's own pages a brief that says nothing from home there too")
     func refuses() throws {
         func options(_ arrangement: String = "L·–·C", _ finisher: Engine = .scripted, local: Bool = true) throws -> Orchestrator.Options {
             var options = Orchestrator.Options(task: "Book it", execution: .scripted, out: URL(filePath: "/nowhere"), room: RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere")))
@@ -68,6 +63,8 @@ struct FinisherTests {
             if local { options.local = .scripted; try options.arrange(try Arrangement.parse(arrangement, layer: Engine.localStandIns)) } else { options.execution = .claude }
             options.executors = { $0.standIn }
             options.finisher = finisher
+            options.formsAreHeld = true
+            options.outline = OutlineOptions(list: .run, kindChips: true)
             return options
         }
         for finisher in [Engine.scripted, .local(Engine.inkling)] { try options("L·–·C", finisher).check() }
@@ -86,6 +83,16 @@ struct FinisherTests {
         }
         told.finisher = nil
         try told.check()
+        var loose = try options()
+        loose.formsAreHeld = false
+        #expect(throws: Refusal.self) { try loose.check() }
+        loose.finisher = nil
+        try loose.check()
+        var own = try options()
+        own.outline = nil
+        #expect(throws: Refusal.self) { try own.check() }
+        own.ownPagesTellNothing = true
+        try own.check()
         var heard = try options()
         heard.hearsAgent = true
         #expect(throws: Refusal.self) { try heard.check() }
@@ -277,6 +284,8 @@ struct FinisherTests {
         options.maxSteps = 60
         options.judgedEnded = ended
         if finishes { options.finisher = .scripted }
+        // Nothing here holds a form or sieves a brief: on a site's own pages these runs show the change alone.
+        (options.formsAreHeld, options.ownPagesTellNothing) = (true, !outlined)
         options.executors = { request in
             guard request.engine == .scripted else { return try first(request.standIn) }
             let made = try then(request.standIn)
@@ -312,17 +321,6 @@ struct FinisherTests {
         #expect(judged.reason == .moreThanTheBrief)
     }
 
-    @Test("Orchestrator: it goes no further than the first form another page than the last comes after, since nobody holds its forms, and the run ends as it would have without it")
-    func orchestratorStopsAtAForm() async throws {
-        let cut = try Self.cut()
-        for (ended, reason) in [(Standing.askingForMore, Judged.Reason.moreThanTheBrief), (.notYet, .notFinished)] {
-            let ran = try await Self.run(ended: ended, first: { Walking($0, Array(cut.all.prefix(cut.toTheItem))) }, then: { Walking($0, Array(cut.all.suffix(from: cut.toTheItem))) })
-            #expect(ran.record.finished?.end == .form && ran.committed == 0 && !ran.has("PASS the loop reached"), "\(ran.report)")
-            guard case .judged(let judged)? = ran.record.endState else { Issue.record("\(String(describing: ran.record.endState))\n\(ran.report)"); return }
-            #expect(judged.reason == reason && ran.record.finished?.cause == (ended == .notYet ? .unfinished : .asked))
-        }
-    }
-
     /// Five households and taps that differ in what a question's answer is and in who knows it.
     static func arms(_ question: String, _ one: (String, Compartment.Entry), _ other: (String, Compartment.Entry)) -> [([Compartment.Entry], [String: String])] {
         [([one.1], one.0), ([other.1], other.0), ([one.1], other.0), ([], one.0), ([], other.0)].map { ($0.0, [question: $0.1]) }
@@ -330,15 +328,15 @@ struct FinisherTests {
 
     @Test("Orchestrator: on an outline the outside agent goes no further than the first question its brief doesn't answer: whatever home knows or the person taps, it's given the same, to the byte, and is never asked again")
     func orchestratorShutsAtAQuestion() async throws {
-        // Where that page's form is the last one the agent inside gets to the last page; else it stops at that form, as nobody holds it.
-        for (site, arms, end) in [(Self.oneForm, Self.arms("Start from", ("Keswick", Self.keswick), ("Grange", Self.grange)), Finished.End.lastPage), (Asked.site, Self.arms("Group", ("Slow", Self.slow), ("Steady", Self.steady)), .form)] {
+        // That page's form is the last one, or another comes after it.
+        for (site, arms) in [(Self.oneForm, Self.arms("Start from", ("Keswick", Self.keswick), ("Grange", Self.grange))), (Asked.site, Self.arms("Group", ("Slow", Self.slow), ("Steady", Self.steady)))] {
             var sent: [[String]] = []
             for (entries, taps) in arms {
                 let ran = try await Self.run(entries, outlined: true, taps: taps, site: site, first: { _ in MaskedRunTests.Going() }, then: { _ in MaskedRunTests.Going() })
-                #expect(ran.record.finished?.cause == .question && ran.record.finished?.question?.said == "choice, required" && ran.record.finished?.end == end && !ran.sent.isEmpty && !ran.finishers.isEmpty, "\(ran.report)")
+                #expect(ran.record.finished?.cause == .question && ran.record.finished?.question?.said == "choice, required" && ran.record.finished?.end == .lastPage && !ran.sent.isEmpty && !ran.finishers.isEmpty, "\(ran.report)")
                 #expect(ran.has("PASS the run was finished at home") && ran.has("PASS the change's control") && ran.has("PASS the controls of what's let off"), "\(ran.report)")
                 #expect((ran.record.finished?.pages ?? 0) > 0)
-                if end == .lastPage { #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))") }
+                #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
                 sent.append(ran.sent)
             }
             #expect(Set(sent).count == 1)

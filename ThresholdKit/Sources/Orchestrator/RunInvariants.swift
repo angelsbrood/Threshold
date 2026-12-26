@@ -214,11 +214,13 @@ public final class RunInvariants {
         asked.filter { !AutofillField.isSignIn($0.fields) }.map { DrawRecord.Ask(suggested: $0.profile, takes: !$0.fields.isEmpty || $0.whose != nil) }
     }
 
-    /// Row 18: what was let off and why, by count and the site's own labels, and its controls.
-    private func reportHand(_ read: HandEntries.Read, _ controls: HandEntries.Controls) {
+    /// Row 18: what was let off and why, by count and the site's own labels, and its controls; and in a run `finishedAtHome` where words of
+    /// the ask went that nobody took.
+    private func reportHand(_ read: HandEntries.Read, _ controls: HandEntries.Controls, finishedAtHome: Bool) {
         func said(_ labels: [String]) -> String { "\(labels.count)" + (labels.isEmpty ? "" : " (\(labels.joined(separator: ", ")))") }
         run.note("     Let off as Threshold's own answers, entered by its hand where the site asked: \(said(read.entered)). Options and links of the site's own that Threshold didn't enter, sent all the same: \(said(read.unprompted))"
                  + (read.unprompted.isEmpty ? "." : ": no request to an agent had held them by then, by its log, so the agent chose them from the page, or the site had set them; counted, not failed."))
+        if finishedAtHome { run.note("     Boxes the agent inside put words of the ask in that no decided fact and no brief says: \(said(read.asides)); counted, not failed.") }
         let failed = controls.broken
         run.check(failed.isEmpty, "the controls of what's let off, \(controls.ways.count) ways planted and read with this run's own words and entries, beside its \(controls.requests) requests, \(controls.before) of them from before it sealed its agents, and the logs of \(controls.logs) agent\(controls.logs == 1 ? "" : "s"): Threshold's own answer goes once, and any other way is caught"
                   + (failed.isEmpty ? "" : ": not told apart: " + failed.joined(separator: "; ")))
@@ -665,7 +667,7 @@ public final class RunInvariants {
                     && !Checks.catalogNamed(ownScreen, catalog: ownCatalog).isEmpty,
                   "the catalog's control: a left-out detail the site's own catalog names, in a path, isn't counted against the pages, and is counted as not looked for"
                     + (mine == nil ? " (a planted name stands in: nothing left out here is in the catalog alone)" : ""))
-        reportHand(inputs.hand.read, inputs.hand.controls)
+        reportHand(inputs.hand.read, inputs.hand.controls, finishedAtHome: inputs.changedAt != nil)
         if let account = inputs.account {
             verdict(Checks.pagesDidNotSeeTheAccount(inputs.pages, account: account))
             run.check(!Checks.pagesDidNotSeeTheAccount(inputs.pages + [(seq: 0, text: account.planted(after: "/search?q="))], account: account).violations.isEmpty,

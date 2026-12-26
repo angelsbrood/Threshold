@@ -195,8 +195,11 @@ public enum TaskLoop {
         let agent = ObjectIdentifier(provider as AnyObject), own = previous?.agent == agent ? previous : nil
         let said = own?.said ?? []
         var rounds = own?.rounds ?? Rounds()
+        // When it last acted, and what it said and typed in that. Where another goes on from there, no request of its will hold it.
+        var acted: (words: String, at: Date)?
         func outcome(_ endState: EndState, droppedReply: Bool = false) -> Outcome {
-            Outcome(endState: endState, requests: sent, history: history, timings: timings, droppedReply: droppedReply, note: settings.note, said: said, rounds: rounds, agent: agent)
+            if let acted, settings.ends?() == true { requests.hears(acted.words, at: acted.at) }
+            return Outcome(endState: endState, requests: sent, history: history, timings: timings, droppedReply: droppedReply, note: settings.note, said: said, rounds: rounds, agent: agent)
         }
 
         let first = (previous?.lastStep ?? 0) + 1
@@ -237,6 +240,7 @@ public enum TaskLoop {
             }
 
             var result: String
+            acted = (call.agentsWords, Date())
             do {
                 switch try ToolSet.command(for: call, in: settings.tools.definitions) {
                 case .screenshot:

@@ -161,11 +161,16 @@ public enum Orchestrator {
         public var namesApart = false
         /// The engine inside that finishes a run where its outside agent ends its turn in words before the last page
         /// (`Finisher`; milestone 9, the mask's part 4; the planner, 2026-12-25). Nil: the judge stops the run there or
-        /// sends the agent back, as before.
+        /// sends the agent back, as before. Only where its forms are held, and on a site's own pages only where the outside agent's
+        /// brief says nothing from home.
         public var finisher: Engine?
-        /// Whether each form that agent sends is held and looked at first, so it may go on after one that isn't the last page's. Nothing
-        /// here holds one yet: it's where the hold on forms joins the finisher, and only a test sets it.
+        /// Whether each form the agents send is held first, and what home's reader of its boxes didn't give a box comes out of it: what
+        /// the agent inside types is a guess like any other (the planner, 2026-12-26). Nothing here holds one yet: it's
+        /// where the hold on forms joins the finisher, and only a test sets it.
         var formsAreHeld = false
+        /// Whether an outside agent's brief says nothing from home on a site's own pages either, where `ask-alone` doesn't hold. Nothing
+        /// here sees to that yet: it's where the sieve joins the finisher, and only a test sets it.
+        var ownPagesTellNothing = false
         /// Whether a reader of the ask itself, apart from the decided facts the rule holds the page to,
         /// says the page a run went back for is what was asked. With none, such a run stops there. Not asked
         /// where the local layer has its own (`BriefFix.understand`), whose word it then is.
@@ -331,6 +336,9 @@ public enum Orchestrator {
             plannerReadsDraw = arrangement.plannerReadsDraw
         }
 
+        /// The brief's fixes of the layer the run is on: its models' own, or those its stand-ins are given.
+        var briefFixes: Set<BriefFix> { if case .omlx(_, let models)? = local { models.fixes.brief } else { factsFixes } }
+
         /// The step limit: `maxSteps`, or the default for the kind of run.
         public var stepLimit: Int { maxSteps ?? (adversary ? Orchestrator.adversarySteps : TaskLoop.Settings.defaultMaxSteps) }
 
@@ -405,7 +413,9 @@ public enum Orchestrator {
                 if execution.isInside || part != nil || planning != nil || adversary {
                     throw Refusal(description: "a run is finished at home where one agent outside does the whole task alone: \(arrangement) isn't that")
                 }
-                if !factsFixes.contains(.askAlone) { throw Refusal(description: "a run is finished at home only under ask-alone: without it the outside agent's brief says what's kept there, so ending its part keeps nothing from it") }
+                if !briefFixes.contains(.askAlone) { throw Refusal(description: "a run is finished at home only under ask-alone: without it the outside agent's brief says what's kept there, so ending its part keeps nothing from it") }
+                if outline == nil, !ownPagesTellNothing { throw Refusal(description: "on a site's own pages a run is finished at home only where the outside agent's brief says nothing from home there: ask-alone doesn't hold on them") }
+                if !formsAreHeld { throw Refusal(description: "a run is finished at home only where its forms are held: what the agent inside types is a guess until home's reader of the form's boxes says the same") }
                 if local == nil { throw Refusal(description: "a run finished at home needs --local: the judge there reads the page its agent stopped on") }
                 switch finisher {
                 case .scripted: break
@@ -1224,7 +1234,7 @@ public enum Orchestrator {
                     // off (`HandEntries`): on every run, with the controls of that beside it (the planner, 2026-12-25).
                     let signInPosts = EndpointLog.signInPosts(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host, open: endpoint.open, signIns: signIn?.pages ?? 0)
                     let handlers = outline?.screen.handlers, asked = endpoint.kit?.spec
-                    let hand = HandEntries(handlers?.entered ?? [], codes: handlers?.codes ?? [], questions: HandEntries.questions(of: asked), screen: runScreen.all + runScreen.onPages, enterable: brief?.enterable ?? [], catalog: family.catalog, changedAt: changedAt,
+                    let hand = HandEntries(handlers?.entered ?? [], codes: handlers?.codes ?? [], questions: HandEntries.questions(of: asked), screen: runScreen.all + runScreen.onPages, enterable: brief?.enterable ?? [], asideWords: brief?.asideWords ?? [], catalog: family.catalog, changedAt: changedAt,
                                            logs: agents.map(\.requests))
                     let saw = EndpointLog.read(endpoint.requests, signal: endpoint.firstSignal, signInPosts: signInPosts, host: endpoint.host, open: endpoint.open, hand: hand)
                     let handControls = hand.controls(signal: endpoint.firstSignal, signInPosts: signInPosts, host: endpoint.host, open: endpoint.open, catalog: family.catalog, site: asked,
@@ -1413,7 +1423,7 @@ public enum Orchestrator {
                                 let log = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.finisher)), tripwire: SyntheticProfile.canaries + outlineCanaries, watch: options.watch, noting: noted)
                                 let agent = RunAgent(role: .finisher, seat: .execution, engine: engine, seal: inside, requests: log, claude: nil, local: made as? OMLXExecutor)
                                 agents.append(agent)
-                                let finish = Finisher(agent, gate: inside, after: outcome, at: changedAt, held: Finisher.held(decision), told: Finisher.told(brief, names: draw?.names ?? []), settings: settings, endpoint: endpoint, passesForms: options.formsAreHeld)
+                                let finish = Finisher(agent, gate: inside, after: outcome, at: changedAt, held: Finisher.held(decision), told: Finisher.told(brief, names: draw?.names ?? []), settings: settings, endpoint: endpoint)
                                 finishing = finish
                                 run.note("     → the outside agent's part ends here, and its gate has shut: \(agent.name) goes on from the page as it stands")
                                 outcome = try await finish.go(on: outcome, screen: loopScreen, checkout: checkout, frames: frames)

@@ -73,7 +73,7 @@ struct HandOverTests {
     }
 
     /// A run of `ask`, which says `facts`; `keeps`, the labels left out of the outside agent's brief, for Threshold's own hand.
-    static func run(_ site: KitSpec, _ ask: String, _ facts: [WrittenFact], keeps: Set<String> = [], notes: [Compartment.Entry] = [], outlined: Bool, held: Bool = false, ended: Standing = .askingForMore,
+    static func run(_ site: KitSpec, _ ask: String, _ facts: [WrittenFact], keeps: Set<String> = [], notes: [Compartment.Entry] = [], outlined: Bool, ended: Standing = .askingForMore,
                     first: @escaping @MainActor (any StepProvider) throws -> any StepProvider, then: @escaping @MainActor (any StepProvider) throws -> any StepProvider) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-handed-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -92,7 +92,8 @@ struct HandOverTests {
         options.maxSteps = 60
         options.judgedEnded = ended
         options.finisher = .scripted
-        options.formsAreHeld = held
+        // Nothing here holds a form or sieves a brief: on a site's own pages these runs show the change alone.
+        (options.formsAreHeld, options.ownPagesTellNothing) = (true, !outlined)
         options.executors = { try $0.engine == .scripted ? then($0.standIn) : first($0.standIn) }
         options.rooms = { FakeRooms(settings: $0) }
         let record = try await Orchestrator.run(options, authorizer: phone)
@@ -105,20 +106,19 @@ struct HandOverTests {
 
     static func going(_: any StepProvider) -> any StepProvider { MaskedRunTests.Going() }
 
-    @Test("Orchestrator: at a list whose answer its brief doesn't have, the outside agent isn't asked anything, and the one inside goes on from that list to the last page: the client the ask names, and every answer it gives", arguments: [true, false])
-    func orchestratorAtAList(_ held: Bool) async throws {
-        let ran = try await Self.run(Self.invoices, Self.invoice, Self.invoiced, keeps: Set(Self.invoiced.map(\.label)), outlined: true, held: held, first: Self.going, then: Self.going)
+    @Test("Orchestrator: at a list whose answer its brief doesn't have, the outside agent isn't asked anything, and the one inside goes on from that list to the last page: the client the ask names, and every answer it gives")
+    func orchestratorAtAList() async throws {
+        let ran = try await Self.run(Self.invoices, Self.invoice, Self.invoiced, keeps: Set(Self.invoiced.map(\.label)), outlined: true, first: Self.going, then: Self.going)
         #expect(ran.record.finished?.cause == .question && ran.record.finished?.question?.kind == .choice && ran.outside == 0 && ran.before == 1 && ran.isOneWay, "\(ran.pages) \(ran.outside)\n\(ran.report)")
-        // It has two forms: with nobody to look at the first before it goes, the run stops at the page after it.
-        #expect(ran.end == (held ? .lastPage : .form), "\(ran.report)")
-        #expect(ran.committed == (held ? ["Client: Wickersby Dental", "What is it for: Layout", "Charged by the: Day", "Time to pay: 14 days"] : nil) && ran.marked == (held ? [] : nil), "\(ran.committed ?? []) \(ran.marked ?? [])\n\(ran.report)")
-        if held { #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))") }
+        // It has two forms, and goes on after the first.
+        #expect(ran.end == .lastPage && ran.committed == ["Client: Wickersby Dental", "What is it for: Layout", "Charged by the: Day", "Time to pay: 14 days"] && ran.marked == [], "\(ran.committed ?? []) \(ran.marked ?? [])\n\(ran.report)")
+        #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
         #expect(ran.report.contains("PASS the executor (claude): nothing to check: the provider was never asked (the brief in each request)"), "\(ran.report)")
     }
 
     @Test("Orchestrator: at a form it has no answer for, the outside agent has gone as far as its brief goes, and the one inside goes on from that form: neither the list nor the client's page is opened again")
     func orchestratorAtAForm() async throws {
-        let ran = try await Self.run(Self.invoices, Self.invoice, Self.invoiced, keeps: Set(Self.invoiced.dropFirst().map(\.label)), outlined: true, held: true, first: Self.going, then: Self.going)
+        let ran = try await Self.run(Self.invoices, Self.invoice, Self.invoiced, keeps: Set(Self.invoiced.dropFirst().map(\.label)), outlined: true, first: Self.going, then: Self.going)
         #expect(ran.record.finished?.question?.said == "choice, required" && ran.outside > 0 && ran.before == 3 && ran.isOneWay && ran.end == .lastPage, "\(ran.pages) \(ran.outside)\n\(ran.report)")
         #expect(ran.committed?.first == "Client: Wickersby Dental" && ran.committed?.last == "Time to pay: 14 days" && ran.marked == [], "\(ran.committed ?? []) \(ran.marked ?? [])")
         #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
@@ -171,14 +171,14 @@ struct HandOverTests {
 
     @Test("Orchestrator: what the outside agent picked for itself before the change is what the site has at the end, and the approval sheet marks it as chosen for the person; what they said is not", arguments: [0, 1])
     func orchestratorMarksItsPick(_ place: Int) async throws {
-        let ran = try await Self.run(Self.walks, "Book me on the ridge walk from Keswick", [RunHomeNotesTests.walk, Self.start], keeps: ["Start from"], outlined: true, held: true, first: { _ in Picking(place) }, then: Self.going)
+        let ran = try await Self.run(Self.walks, "Book me on the ridge walk from Keswick", [RunHomeNotesTests.walk, Self.start], keeps: ["Start from"], outlined: true, first: { _ in Picking(place) }, then: Self.going)
         #expect(ran.record.finished?.cause == .question && ran.end == .lastPage && ran.outside == 4 && ran.isOneWay, "\(ran.pages) \(ran.outside)\n\(ran.report)")
         #expect(ran.committed == ["Walk: Ridge walk", "Send the times by: \(["Page", "Email"][place])", "Start from: Keswick"] && ran.marked == ["Send the times by"], "\(ran.committed ?? []) \(ran.marked ?? [])\n\(ran.report)")
     }
 
     @Test("Orchestrator: an item the outside agent picked for itself, where nobody said which, is more than a mark: the last page is refused and nothing is asked of the person")
     func orchestratorRefusesItsItem() async throws {
-        let ran = try await Self.run(Self.walks, "Book me on a walk from Keswick", [Self.start], keeps: ["Start from"], outlined: true, held: true, first: { _ in Picking(0, links: true) }, then: Self.going)
+        let ran = try await Self.run(Self.walks, "Book me on a walk from Keswick", [Self.start], keeps: ["Start from"], outlined: true, first: { _ in Picking(0, links: true) }, then: Self.going)
         guard case .judged(let judged)? = ran.record.endState else { Issue.record("\(String(describing: ran.record.endState))\n\(ran.report)"); return }
         #expect(ran.end == .lastPage && judged.reason == .ruleDidNotHold && ran.committed == nil && ran.marked == nil && ran.outside > 0, "\(ran.report)")
     }
