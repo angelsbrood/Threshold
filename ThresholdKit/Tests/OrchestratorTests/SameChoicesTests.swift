@@ -124,6 +124,7 @@ struct SameChoicesTests {
         func question(_ options: [String], _ legend: String, _ spec: KitSpec) -> String? { OfferedCheck.question(Self.choice(options, legend: legend), spec: spec)?.id }
         #expect(question(["Yes", "No"], "Details", spec) == nil)
         #expect(OfferedCheck.typed(Self.choice(["Yes", "No"], legend: "Details"), spec: spec, calendar: .epoch)?.first?.first?.label == "Details", "the page's words")
+        for (options, legend) in [(["Yes", "\u{200B}"], "Details"), (["Yes", "No"], "\u{2060}")] { #expect(OfferedCheck.typed(Self.choice(options, legend: legend), spec: spec, calendar: .epoch) == nil, "words nobody could see") }
         #expect(question(choices, "Details", spec) == own.id && question(choices, "", spec) == own.id)
         #expect(question(["No", "Yes"], Self.tagged.label, spec) == nil, "their order is the site's")
         // Folded as the site's own names are: case and spacing.

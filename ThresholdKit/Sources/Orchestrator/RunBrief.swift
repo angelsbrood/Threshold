@@ -599,7 +599,7 @@ struct RunBrief {
     /// Nor is anything in `tappedLines`, or a condition's words in `siteLines`, label and all.
     nonisolated static func check(_ brief: Brief, bookLines: [BookLine] = [], siteLines: [BookLine] = [], tappedLines: [BookLine] = [], names: [String], conditions: [String], task: String = "",
                                   fixes: Set<BriefFix> = []) -> (refusal: Refusal, held: [String])? {
-        if brief.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return (.empty, []) }
+        if !brief.text.hasWords { return (.empty, []) }
         let leftOutForms = fixes.contains(.leftOutForms)
         let text = without(tappedLines, apart(from: bookLines, brief.text))
         let held = brief.dropped.compactMap(Phrase.detail).filter { leftOutForms ? Phrase.forms($0, in: text) : Phrase.words($0, in: text) }

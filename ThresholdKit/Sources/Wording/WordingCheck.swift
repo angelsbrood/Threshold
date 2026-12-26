@@ -14,7 +14,7 @@ public struct Wording: Sendable, Equatable, Hashable, Codable {
 
     /// The fallback: `title`, then each fact as "label: value", every one of them, in order.
     public static func fallback(title: String, facts: [ShownFact]) -> Wording {
-        Wording(title: title, lines: facts.map { $0.kind == .yesNo || $0.label.isEmpty ? $0.shown : "\($0.label): \($0.shown)" })
+        Wording(title: title, lines: facts.map { $0.kind == .yesNo || !$0.label.hasWords ? $0.shown : "\($0.label): \($0.shown)" })
     }
 }
 
@@ -72,10 +72,10 @@ public enum WordingCheck {
         var problems: [Problem] = []
         let title = wording.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let lines = wording.lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        if title.isEmpty { problems.append(.shape(.noTitle)) }
+        if !title.hasWords { problems.append(.shape(.noTitle)) }
         if lines.isEmpty { problems.append(.shape(.noLines)) }
         if lines.count > maxLines { problems.append(.shape(.tooManyLines)) }
-        if lines.contains(where: \.isEmpty) { problems.append(.shape(.emptyLine)) }
+        if !lines.allSatisfy(\.hasWords) { problems.append(.shape(.emptyLine)) }
         if title.count > maxTitle || lines.contains(where: { $0.count > maxLine }) { problems.append(.shape(.tooLong)) }
 
         var pieces = ([title] + lines).map(Piece.init)

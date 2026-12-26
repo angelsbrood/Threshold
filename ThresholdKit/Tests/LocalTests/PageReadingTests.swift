@@ -68,8 +68,9 @@ struct PageReadingTests {
         #expect(read(Self.json("different", line: "class", instead: "something short", question: "b")) == PageReading(answer: .different, line: "Class", places: [0], instead: "something short", seconds: 2))
         #expect(read(Self.json("different", line: " Class: Throwing, all morning")) == PageReading(answer: .different, line: "Class", places: [0], seconds: 2))
         #expect(read(Self.json("different", line: "Clay"))?.places == [1, 4])
-        for unnamed in ["", " ", "Teacher", "Clas"] { #expect(read(Self.json("different", line: unnamed)) == PageReading(answer: .different, seconds: 2), "\(unnamed)") }
+        for unnamed in ["", " ", "\u{200B}", "Teacher", "Clas"] { #expect(read(Self.json("different", line: unnamed)) == PageReading(answer: .different, seconds: 2), "\(unnamed)") }
         #expect(read(Self.json("person", line: "Class", instead: "a", question: "How long?")) == PageReading(answer: .person, question: "How long?", seconds: 2))
+        #expect(read(Self.json("person", question: "\u{2060}")) == PageReading(answer: .person, seconds: 2), "a question nobody could read is none")
         #expect(read(Self.json("yes")) == nil && read("") == nil && read("asked") == nil && read(Self.json("Asked, by the person")) == nil)
         #expect(PageReading.answer(Self.json("person")) == .person && PageReading.answer("{}") == nil)
     }

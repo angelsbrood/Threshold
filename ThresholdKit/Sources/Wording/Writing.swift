@@ -45,7 +45,7 @@ public struct WordingRequest: Sendable, Equatable {
 
     /// The facts the check holds the text to: the site first, unless a fact already shows it.
     public var checked: [ShownFact] {
-        guard let site = site?.trimmingCharacters(in: .whitespacesAndNewlines), !site.isEmpty,
+        guard let site = site?.trimmingCharacters(in: .whitespacesAndNewlines), site.hasWords,
               !facts.contains(where: { $0.renderings.contains { WordingCheck.normalized($0).lowercased() == WordingCheck.normalized(site).lowercased() } })
         else { return facts }
         return [ShownFact(label: "", kind: .party, renderings: [site])] + facts
@@ -56,7 +56,7 @@ public struct WordingRequest: Sendable, Equatable {
     public var act: String? {
         guard var act = action else { return nil }
         while let last = act.last, last.isPunctuation || last.isWhitespace { act.removeLast() }
-        return act.isEmpty ? nil : act
+        return act.hasWords ? act : nil
     }
 
     /// Words free to show that aren't facts.

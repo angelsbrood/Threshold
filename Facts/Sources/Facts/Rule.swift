@@ -222,7 +222,7 @@ public enum Rule {
 
     /// Words with case, accents and runs of spacing folded.
     public static func folded(_ words: String) -> String {
-        words.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        words.settled().folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 

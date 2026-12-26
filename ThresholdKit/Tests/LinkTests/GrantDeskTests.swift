@@ -58,7 +58,7 @@ struct GrantDeskTests {
     /// The largest grant: an "about" of 120 four-byte characters, well under the link's cap.
     @Test("The largest grant fits a frame")
     func theLargestGrantFits() throws {
-        let about = String(repeating: "𝄞", count: Grant.longestAbout)
+        let about = String(repeating: "𠮷", count: Grant.longestAbout)
         let grant = Self.find(task: UUID(), about: about)
         #expect(grant.breach == nil)
         let length = try FrameCodec.encode(LinkWire.GrantAsk(grant: grant, expires: .distantFuture)).count - 4

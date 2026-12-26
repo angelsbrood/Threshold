@@ -120,7 +120,7 @@ public final class PhoneAuthorizer: Authorizer {
             throw AuthorizationError.unverified("its fields aren't exactly the ones asked for")
         }
         // The person's own content (C5): exactly the kinds asked for, each once, and words in each.
-        guard answer.content.map(\.kind).sorted() == (sent.content ?? []), answer.content.allSatisfy({ !$0.text.isEmpty }) else {
+        guard answer.content.map(\.kind).sorted() == (sent.content ?? []), answer.content.allSatisfy({ $0.text.hasWords }) else {
             throw AuthorizationError.unverified("its content isn't exactly the kinds asked for")
         }
         guard let releaseKey, ReleaseProof.verify(signature: answer.signature, releaseKey: releaseKey, request: sent.request, profile: terms.profile,

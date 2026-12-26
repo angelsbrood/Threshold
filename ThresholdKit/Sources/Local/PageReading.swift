@@ -179,7 +179,7 @@ extension PageReading {
     init?(json: String, lines: [PageQuestion.Line], seconds: Double) {
         struct Fields: Decodable { var answer: String; var line: String?; var instead: String?; var question: String? }
         guard let fields = try? JSONDecoder().decode(Fields.self, from: Data(json.utf8)), let answer = Answer(rawValue: fields.answer) else { return nil }
-        func said(_ words: String?) -> String? { words.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } }
+        func said(_ words: String?) -> String? { words.flatMap { $0.hasWords ? $0 : nil } }
         func folded(_ words: String) -> String { words.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil).trimmingCharacters(in: .whitespacesAndNewlines) }
         let named = answer == .different ? said(fields.line).map(folded) : nil
         // The label alone, or with its value after it, as the page's line reads.

@@ -43,6 +43,13 @@ struct CommitmentTests {
         #expect(!Commitment(facts: [lot, Fact("Note", .text(" \n"), origin: .entered)]).isShowable, "blank words")
         #expect(!Commitment(facts: [lot, Fact("Seller", .party(""), origin: .site)]).isShowable, "a fact that isn't well formed")
         #expect(!Commitment(facts: [lot, Fact(" ", .count(1), origin: .site)]).isShowable, "no label")
+        // Words that draw nothing are as good as none: the sheet would show a line with no name.
+        for nothing in ["\u{200B}", "\u{2060}", "\u{200C}", "\u{3164}", " \u{FEFF}", "\u{2800}", "★ ★"] {
+            for unseen in [Fact(nothing, .yesNo(true), origin: .site), Fact("Extra", .text(nothing), origin: .site), Fact("Extra", .option(nothing), origin: .chosen)] {
+                #expect(!Commitment(facts: [lot, unseen]).isShowable, "\(unseen)")
+            }
+            #expect(Commitment(site: nothing, action: nothing, facts: [lot]) == Commitment(facts: [lot]))
+        }
         #expect(Commitment(facts: [lot, Fact("Note", .text("Collect Friday"), origin: .entered)]).isShowable)
     }
 
@@ -202,6 +209,7 @@ struct CommitmentTests {
         // A name of nothing but marks is no name.
         let blank = try JSONDecoder().decode(Commitment.self, from: Data(#"{"site":"\u200E","action":"\n","facts":[]}"#.utf8))
         #expect(blank.site == nil && blank.action == nil)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(Commitment.self, from: Data(#"{"facts":[],"made":[{"label":"\u2060","made":"note"}]}"#.utf8)) }
 
         let answer = Answer(host: "help.threshold.test", subject: "Direct\ndebit\u{202E}", facts: [Fact("Day", .text("The 1st\nThe 2nd"), origin: .site)])
         #expect(answer.subject == "Direct debit" && answer.facts == [Fact("Day", .text("The 1st The 2nd"), origin: .site)])

@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 
 /// A grant (milestone 6, DESIGN-Next 3.1 and DESIGN-Moments 7): one narrow capability on a broad
@@ -139,8 +140,7 @@ public struct Grant: Sendable, Equatable, Codable, Identifiable {
         guard lasts == Self.lasts(for: operation) else { return lasts == .standing ? "it outlasts its task" : "it isn't the standing grant's" }
         switch operation {
         case .findEvent(let about):
-            let words = about.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !words.isEmpty else { return "its \"about\" is empty" }
+            guard about.hasWords else { return "its \"about\" is empty" }
             guard about.count <= Self.longestAbout else { return "its \"about\" is longer than \(Self.longestAbout) characters" }
         case .freeTime:
             // Up to three sample times, before the site was open (milestone 6). The person changed

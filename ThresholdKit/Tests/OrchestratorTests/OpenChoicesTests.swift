@@ -61,7 +61,7 @@ struct OpenChoicesTests {
     func staysOpen() async throws {
         let long = String(repeating: "long words ", count: 9)
         let unshowable = [OpenChoice(label: "One", options: ["Only"]), OpenChoice(label: "Many", options: (0...LinkWire.ChoiceAsk.most).map { "Answer \($0)" }),
-                          OpenChoice(label: "Blank", options: ["Small", " "]), OpenChoice(label: "Alike", options: [long + "one", long + "two"])]
+                          OpenChoice(label: "Blank", options: ["Small", " "]), OpenChoice(label: "Unseen", options: ["Small", "\u{200B}"]), OpenChoice(label: "Twice", options: ["Small", "Sma\u{2060}ll"]), OpenChoice(label: "Alike", options: [long + "one", long + "two"])]
         let person = Person([1])
         #expect(try await OpenChoice.ask(unshowable + [Self.size], chooser: person, task: "A task", spec: Self.spec) == [OpenChoice.Answer(label: "Size", option: 1)])
         #expect(person.shown.map(\.question) == ["Size"])

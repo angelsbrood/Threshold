@@ -143,6 +143,7 @@ struct RunBriefTests {
         let canary = try #require(SyntheticProfile.canaries.first { $0.uppercased() != $0 })
         let cases: [(Brief, RunBrief.Refusal)] = [
             (Brief(text: " \n "), .empty),
+            (Brief(text: "\u{200B}\n\u{2060}"), .empty),
             (Brief(text: "Find a plain white t-shirt for TOMASZ, size M, and go to checkout.", dropped: ["Tomasz", "brother", "Leeds"]), .holdsLeftOut(1)),
             (Brief(text: "A tee for my brother in Leeds, size M.", dropped: ["brother", " Leeds. "]), .holdsLeftOut(2)),
             (Brief(text: "Find a plain white t-shirt, size M, for \(canary.uppercased()).", dropped: []), .holdsProfileValue),

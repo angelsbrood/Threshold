@@ -1076,9 +1076,10 @@ struct AlreadySetTests {
         #expect(line("date", "Starts", .holds("2026-12-30"))?.value == CalendarDay("2026-12-30").map(Fact.Value.date))
         #expect(line("text", "Code", .holds("SAVE10")) == Fact("Code", .text("SAVE10"), origin: .site))
         for nameless in [line("checkbox", "", .on), line("checkbox", "\u{202E} ", .on), line("radio", "", .chosen("")), line("select-one", "Plan", .chosen(" ")), line("text", " ", .holds("SAVE10")),
-                         line("email", "Email", .detail)] {
+                         line("email", "Email", .detail), line("checkbox", "\u{2060}", .on), line("checkbox", "\u{2800}", .on), line("select-one", "Plan", .chosen("\u{3164}")), line("text", "\u{200B}", .holds("SAVE10")), line("text", "Code", .holds("\u{200C}"))] {
             #expect(nameless == nil)
         }
+        #expect(line("radio", "\u{200B}", .chosen("Courier, $14")) == Fact("Courier, $14", .yesNo(true), origin: .site))
     }
 
     /// The shop's checkout with `set` on it, and how a handoff that was told of `told` ends on it.

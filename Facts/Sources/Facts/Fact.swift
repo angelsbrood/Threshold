@@ -11,9 +11,9 @@ import Foundation
 /// the error, so a mistyped key never silently drops a fact. `canonicalBytes` is what a release
 /// signs (`ReleaseProof`) and what two facts are compared by.
 ///
-/// A fact never holds a character that moves what's around it on a screen (`String.settled`): a
-/// site's words are settled as the fact is made, in code or from JSON, before anything shows, signs
-/// or compares them.
+/// A fact never holds a character that moves what's around it on a screen, or one nobody could see
+/// (`String.settled`): a site's words are settled as the fact is made, in code or from JSON, before
+/// anything shows, signs or compares them.
 public struct Fact: Sendable, Hashable, Codable, CustomStringConvertible {
     /// The site's own words for it: "Maximum bid", "Lot", "Closes".
     public var label: String
@@ -179,12 +179,12 @@ public struct Fact: Sendable, Hashable, Codable, CustomStringConvertible {
         /// a second, an unknown time zone, a window that ends before it starts, a currency that
         /// isn't three capital letters, a blank unit, party, reference or option.
         public var problem: String? {
-            let blank = { (words: String) in words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             switch self {
             case .text, .number, .yesNo, .date:
                 return nil
             case .quantity(_, let unit):
-                return blank(unit) ? "a quantity with no unit" : nil
+                // A sign can be a unit, "%": beside its number, which says something.
+                return unit.settled().allSatisfy(\.isWhitespace) ? "a quantity with no unit" : nil
             case .money(let money):
                 return money.problem
             case .count(let count):
@@ -197,7 +197,7 @@ public struct Fact: Sendable, Hashable, Codable, CustomStringConvertible {
                 if let problem = Self.problem(from) ?? Self.problem(to) ?? Self.problem(zone: zone) { return problem }
                 return to < from ? "a window that ends before it starts" : nil
             case .party(let words), .reference(let words), .option(let words):
-                return blank(words) ? "a blank \(type.key)" : nil
+                return words.hasWords ? nil : "a blank \(type.key)"
             }
         }
 
@@ -372,7 +372,7 @@ public struct Fact: Sendable, Hashable, Codable, CustomStringConvertible {
     /// Why the fact isn't well formed, or nil: a blank label, a group below 1, or its value's
     /// own problem.
     public var problem: String? {
-        if label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "a fact with no label" }
+        if !label.hasWords { return "a fact with no label" }
         if let group, group < 1 { return "a group below 1" }
         return value.problem
     }
@@ -451,12 +451,26 @@ public struct Fact: Sendable, Hashable, Codable, CustomStringConvertible {
     }
 }
 
+extension StringProtocol {
+    /// Whether it says anything: it has a letter or a number (Unicode's `L` and `N`) that a person can
+    /// see, so none that draws nothing (`Default_Ignorable_Code_Point`: a Hangul filler is a letter). The
+    /// one rule for words of a site's or a model's (milestone 9): a label or a value without any is as if
+    /// it weren't there, so nobody is asked to approve it. A row of signs names nothing, and one of them
+    /// may draw nothing though Unicode doesn't say so, as the blank braille pattern does.
+    public var hasWords: Bool {
+        unicodeScalars.contains { !$0.properties.isDefaultIgnorableCodePoint && $0.properties.generalCategory.isLetterOrNumber }
+    }
+}
+
 extension String {
-    /// The words with nothing in them that moves what's around them on a screen (milestone 9), so a
-    /// site's words can't add a line to the phone's sheet or card, or reorder one: a line break or a
-    /// tab is a space (a run of them one), any other control character is gone, and so is a
-    /// direction mark. Which characters are which is Unicode's own (`Cc`, `Zl`, `Zp` and
-    /// `Bidi_Control`), with no list here. With `breaks`, line breaks stay: a message's.
+    /// The words with nothing in them that a person couldn't see or that moves what's around them on
+    /// a screen (milestone 9), so a site's words can't add a line to the phone's sheet or card, reorder
+    /// one, or hold something nobody was shown: a line break or a tab is a space (a run of them one),
+    /// any other control character is gone, and so is every character that draws nothing, a direction
+    /// mark or a zero-width space. But one that a letter or an emoji beside it needs stays
+    /// (`Unicode.Scalar.isNeeded`). Which characters are which is Unicode's own (`Cc`, `Zl`, `Zp` and
+    /// `Default_Ignorable_Code_Point`), with no list here. With `breaks`, line breaks stay: a message's.
+    /// Settled words settle to themselves.
     ///
     /// The one place it's done is where the words enter a typed value (`Fact`, `DecidedFact`,
     /// `Commitment`, `Answer`, a choice's question), at each end of the link alike. So the words the
@@ -464,8 +478,18 @@ extension String {
     /// are the same, and no view changes them. Settling them where they're drawn would sign marks
     /// nobody saw.
     public func settled(breaks: Bool = false) -> String {
-        var settled = UnicodeScalarView()
-        for scalar in unicodeScalars where !scalar.properties.isBidiControl {
+        var settled = UnicodeScalarView(), next = startIndex, isDropping = false
+        for index in unicodeScalars.indices {
+            let scalar = unicodeScalars[index]
+            if scalar.properties.isDefaultIgnorableCodePoint {
+                // Of a run of these, the first that isn't needed goes, and the rest with it.
+                guard !isDropping else { continue }
+                if next <= index { next = unicodeScalars[index...].firstIndex { !$0.properties.isDefaultIgnorableCodePoint } ?? endIndex }
+                isDropping = !scalar.isNeeded(after: settled, before: next < endIndex ? unicodeScalars[next] : nil)
+                if !isDropping { settled.append(scalar) }
+                continue
+            }
+            isDropping = false
             switch scalar.properties.generalCategory {
             case .control, .lineSeparator, .paragraphSeparator:
                 if breaks, Character(scalar).isNewline {
@@ -478,6 +502,55 @@ extension String {
             }
         }
         return String(settled)
+    }
+}
+
+extension Unicode.GeneralCategory {
+    fileprivate var isLetterOrNumber: Bool {
+        switch self {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber, .letterNumber, .otherNumber: true
+        default: false
+        }
+    }
+}
+
+extension Unicode.Scalar {
+    /// Whether this character, which draws nothing itself, changes how one beside it is drawn: `words`
+    /// is what comes before it, `next` the next character that draws something. By Unicode's
+    /// properties alone:
+    /// - a joiner or a non-joiner (`Join_Control`) beside a letter that joins its neighbours, as in
+    ///   Arabic, Syriac or Mongolian (`Joining_Type`); beside a virama or before a vowel sign, as in the
+    ///   Indic scripts and Khmer; or between two emoji, one picture made of several;
+    /// - the form of the character before it (`Variation_Selector`): an emoji's, a keycap's, an
+    ///   ideograph's in a name, or a joining letter's.
+    ///
+    /// A flag spelled out in tag characters (England's) isn't kept, and shows as a plain one: any
+    /// words could be hidden in such tags.
+    fileprivate func isNeeded(after words: String.UnicodeScalarView, before next: Unicode.Scalar?) -> Bool {
+        guard let last = words.last else { return false }
+        if properties.isVariationSelector {
+            return last.isEmoji || last.properties.isIdeographic || last.joins || (last.properties.isEmoji && next?.properties.generalCategory == .enclosingMark)
+        }
+        guard properties.isJoinControl, !last.properties.isJoinControl else { return false }
+        if let next, next.isEmoji, words.last(where: { !$0.properties.isVariationSelector })?.isEmoji == true { return true }
+        if last.joins || last.isVirama { return true }
+        guard let next else { return false }
+        return next.joins || next.isVirama || next.isVowelSign
+    }
+
+    /// An emoji by itself: a digit is one only in a keycap.
+    private var isEmoji: Bool { properties.isEmoji && !isASCII }
+
+    /// A letter drawn joined to its neighbours, by its `Joining_Type`, which Swift doesn't give but ICU does.
+    private var joins: Bool {
+        !isASCII && String(self).range(of: #"[\p{Joining_Type=Dual_Joining}\p{Joining_Type=Right_Joining}\p{Joining_Type=Left_Joining}]"#, options: .regularExpression) != nil
+    }
+
+    private var isVirama: Bool { properties.canonicalCombiningClass == .virama }
+
+    private var isVowelSign: Bool {
+        let category = properties.generalCategory
+        return properties.isAlphabetic && (category == .nonspacingMark || category == .spacingMark)
     }
 }
 

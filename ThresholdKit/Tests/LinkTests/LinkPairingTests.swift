@@ -459,6 +459,7 @@ func outcome<T>(_ body: () async throws -> T) async -> Result<T, Error> {
         (#"{"addrs":[],"ca":"CA","name":"Threshold","port":1,"sport":2,"token":"TOKEN","v":1}"#, "no address"),
         (#"{"addrs":["mac.local"],"ca":"CA","name":"Threshold","port":1,"sport":2,"token":"TOKEN","v":1}"#, "no address"),
         (#"{"addrs":["192.0.2.7"],"ca":"CA","name":"Threshold","port":0,"sport":2,"token":"TOKEN","v":1}"#, "ports"),
+        (#"{"addrs":["192.0.2.7"],"ca":"CA","name":"\u200B","port":1,"sport":2,"token":"TOKEN","v":1}"#, "name"),
     ])
     func aBadPayloadSaysWhatsWrongAndNeverAValue(text: String, reason: String) {
         let ca = LinkWire.base64url(Data(repeating: 0xFB, count: 32))

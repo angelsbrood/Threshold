@@ -1,3 +1,4 @@
+import Bench
 import CleanRoom
 import Fields
 import Foundation
@@ -46,11 +47,13 @@ struct AlreadySetRunTests {
     nonisolated static let task = "Can you book me a check-up at Ferncroft Dental?"
 
     /// A booking at the dentist's, whose last page has `set`, asked for with `more` beside the check-up.
-    static func run(_ set: [KitSet], ask: String = task, more: [WrittenFact] = []) async throws -> (record: RunRecord, report: String, seen: Seeing, sent: [[Fact]], shown: [[Fact]], checks: [RuleCheck]) {
+    /// `changing` alters the site after what's expected of it was read.
+    static func start(_ set: [KitSet], ask: String = task, more: [WrittenFact] = [], changing: (inout ScenarioFile) -> Void = { _ in }) async throws -> (record: RunRecord, report: String, out: URL, seen: Seeing, site: KitSpec) {
         var file = try RunOfferedTests.clinic("ferncroft-dental")
         if !set.isEmpty { file.site.variants += [KitVariant(name: "already", set: set)] }
         let target = KitTarget(item: file.site.items[0].id, service: file.site.items[0].services?.first?.id), seeing = Seeing()
         let expected = file.site.expected(target, on: file.calendar)
+        changing(&file)
         let family = try GroundFamily.kit(file.site, expect: expected, on: file.calendar, variant: set.isEmpty ? nil : "already")
         let written = [WrittenFact(label: "Service", relation: .equal, type: .text, value: "check-up"), WrittenFact(label: "Where", relation: .equal, type: .party, value: "Ferncroft Dental")]
         let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: seeing) { options in
@@ -59,8 +62,14 @@ struct AlreadySetRunTests {
             options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: "book a check-up", facts: written + more)]), needs: ScriptedFactNeeds(),
                                        pairer: ByValue())
         }
+        return (record, report, out, seeing, file.site)
+    }
+
+    /// The same, with what the site and the judgment logged.
+    static func run(_ set: [KitSet], ask: String = task, more: [WrittenFact] = []) async throws -> (record: RunRecord, report: String, seen: Seeing, sent: [[Fact]], shown: [[Fact]], checks: [RuleCheck]) {
+        let (record, report, out, seeing, spec) = try await start(set, ask: ask, more: more)
         defer { try? FileManager.default.removeItem(at: out) }
-        try LastStepTests.agree(in: out, host: file.site.host, lastStep: file.site.path(.submit))
+        try LastStepTests.agree(in: out, host: spec.host, lastStep: spec.path(.submit))
         // The site's own log: what it was sent beside the fields, and the facts it signalled.
         let site = try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil).filter { $0.pathExtension == "jsonl" }.compactMap { try? JSONLines<KitRecord>.read($0) }.flatMap(\.self)
         let signalled = site.compactMap(\.signal).last?.facts ?? []
@@ -139,11 +148,22 @@ struct AlreadySetRunTests {
         }
     }
 
-    @Test("Orchestrator: something set that the page has no words for ends the run before the phone is asked, and nothing is sent")
-    func orchestratorStopsAtTheNameless() async throws {
-        let ran = try await Self.run([KitSet(Self.extra), KitSet("")])
+    @Test("Orchestrator: something set that the page has no words for, or none a person could see, ends the run before the phone is asked, and nothing is sent", arguments: ["", "\u{2060}", "\u{3164}", "\u{2800}"])
+    func orchestratorStopsAtTheNameless(_ label: String) async throws {
+        let ran = try await Self.run([KitSet(Self.extra), KitSet(label)])
         #expect(ran.seen.requests.isEmpty && ran.sent.isEmpty && ran.record.endState == .handoff(.setUnnamed(1)), "\(ran.report)")
         #expect(ran.record.endState?.stop == .formRefused && ran.record.footprint?.reached == .beforeTheLastStep)
+    }
+
+    @Test("Orchestrator: a fact of the site's record whose name nobody could see ends the run before the phone is asked, and the report says why")
+    func orchestratorStopsAtANamelessFact() async throws {
+        let ran = try await Self.start([]) { $0.site.commitment.append(KitFactSpec("\u{2060}", from: "service.price", origin: .site)) }
+        defer { try? FileManager.default.removeItem(at: ran.out) }
+        #expect(ran.seen.requests.isEmpty && ran.report.contains("named no commitment to show the person"), "\(ran.report)")
+        // The control: the same site without it is asked about.
+        let named = try await Self.start([])
+        defer { try? FileManager.default.removeItem(at: named.out) }
+        #expect(named.seen.requests.count == 1, "\(named.report)")
     }
 
     @Test("Orchestrator: the shop's box for offers, ticked by the shop, is a line of the order the person approves")

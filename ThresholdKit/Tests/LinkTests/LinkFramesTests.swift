@@ -123,6 +123,7 @@ struct LinkFramesTests {
         // One line, single spaces, and past the limit cut, ending in an ellipsis; at the limit, kept.
         #expect(LinkWire.ChoiceAsk.cut("  Where\n would you   like to sit? ") == "Where would you like to sit?")
         #expect(LinkWire.ChoiceAsk.cut("Where \u{202E}would\u{200F} you like to sit?") == "Where would you like to sit?", "no mark reorders it")
+        #expect(LinkWire.ChoiceAsk.cut("Whe\u{200B}re?") == "Where?" && LinkWire.ChoiceAsk.cut("\u{2060} \u{3164}").isEmpty, "nor hides in it")
         let long = String(repeating: "a", count: LinkWire.ChoiceAsk.siteWordsLimit + 5)
         #expect(LinkWire.ChoiceAsk.cut(long) == String(repeating: "a", count: LinkWire.ChoiceAsk.siteWordsLimit - 1) + "…")
         let exact = String(repeating: "b", count: LinkWire.ChoiceAsk.siteWordsLimit)

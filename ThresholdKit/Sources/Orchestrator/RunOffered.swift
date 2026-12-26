@@ -247,7 +247,7 @@ final class OfferedCheck {
         let whole = Self.labels([spec.whole(calendar)])
         let scores = whole.isEmpty ? [] : try await pairer.pair(decided, held: whole)
         let pairs = Self.pairs(decided, held: whole, scores: scores)
-        let boxed = pairs.filter { pair in whole.first { $0.label == pair.label }?.value.words?.allSatisfy(\.isWhitespace) == true }
+        let boxed = pairs.filter { pair in whole.first { $0.label == pair.label }?.value.words?.hasWords == false }
         let message = Set(spec.commitment.filter { $0.sources == ["text"] }.compactMap(\.label))
         let found: Open = pairs.count < decided.count || !boxed.allSatisfy { message.contains($0.label) } ? .more : boxed.isEmpty ? .nothing : .itsMessage
         open = found
@@ -324,7 +324,7 @@ final class OfferedCheck {
     static func fromPage(_ choice: OutlineHandlers.Choice) -> [[Fact]]? {
         let question = choice.heading.trimmingCharacters(in: .whitespacesAndNewlines)
         let options = choice.options.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard choice.kind == .choice, !question.isEmpty, !options.isEmpty, !options.contains(where: \.isEmpty) else { return nil }
+        guard choice.kind == .choice, question.hasWords, !options.isEmpty, options.allSatisfy(\.hasWords) else { return nil }
         return options.map { [Fact(question, .option($0), origin: .site)] }
     }
 
@@ -478,7 +478,7 @@ final class PageFacts {
             // The page's only box of its label is the box that took it, laid out again.
             return filled[taking(place)].map { taker in taker == label && boxes.count { $0.field == field && $0.label == label } == 1 } ?? true
         }
-        guard label.contains(where: { !$0.isWhitespace }), places.contains(where: isOpen) else { return nil }
+        guard label.hasWords, places.contains(where: isOpen) else { return nil }
         var place = labelled(label, among: places)
         if place == nil, let index = try await chooser.answer(to: label, ask: ask, others: others(than: label), facts: places.map { decided[$0] }), places.indices.contains(index) { place = places[index] }
         guard let place, isOpen(place) else { return nil }
@@ -510,7 +510,7 @@ final class PageFacts {
     private func others(than label: String) -> [String] {
         var labels = boxes.map(\.label)
         if let own = labels.firstIndex(of: label) { labels.remove(at: own) }
-        return labels.filter { $0.contains { !$0.isWhitespace } }
+        return labels.filter(\.hasWords)
     }
 
     /// The one of `places` whose fact is labelled as the box is, by its place in `decided`.

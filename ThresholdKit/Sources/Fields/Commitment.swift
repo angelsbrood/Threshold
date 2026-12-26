@@ -40,7 +40,7 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         public init(from decoder: any Decoder) throws {
             let container = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
             self.init(try container.decode(String.self, forKey: AnyKey("label")), try container.decode(ReleaseContentKind.self, forKey: AnyKey("made")))
-            if label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if !label.hasWords {
                 throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "a made thing with no label"))
             }
         }
@@ -50,7 +50,7 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
     /// facts' words are (`String.settled`): one of nothing but such marks is none.
     public init(site: String? = nil, action: String? = nil, facts: [Fact], made: [Made] = []) {
         func named(_ words: String?) -> String? {
-            words.map { $0.settled() }.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }
+            words.flatMap { $0.hasWords ? $0.settled() : nil }
         }
         self.site = named(site)
         self.action = named(action)
@@ -96,14 +96,14 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
 
     /// Whether the phone can show it whole, so the person sees everything the proof signs, read
     /// from its facts alone. It holds a fact, and each is well formed (`Fact.problem`) and renders
-    /// by its type in words that aren't blank (`Fact.Value.shown`, which has a form for every one
-    /// of the 13 types). A commitment with no facts isn't showable, nor one holding a fact the
+    /// by its type in words that say something (`String.hasWords`; `Fact.Value.shown` has a form for every
+    /// one of the 13 types). A commitment with no facts isn't showable, nor one holding a fact the
     /// person couldn't see, since the release signs them all. The Mac asks the phone only with such
     /// a commitment (`PhoneAuthorizer`, `FieldCheck`, `RunHandoff`), and the phone reviews nothing
     /// else (`PhoneLink`).
     public var isShowable: Bool {
         !facts.isEmpty && facts.allSatisfy { fact in
-            fact.problem == nil && !fact.value.shown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            fact.problem == nil && fact.value.shown.hasWords
         }
     }
 

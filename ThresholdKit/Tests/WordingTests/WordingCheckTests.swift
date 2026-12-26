@@ -157,7 +157,10 @@ struct WordingCheckTests {
 
     @Test("The text's shape: a title, and one to four lines")
     func shape() {
-        #expect(Self.problems(Wording(title: " ", lines: Self.good.lines)).contains(.shape(.noTitle)))
+        for nothing in [" ", "\u{200B}", "\u{3164}"] {
+            #expect(Self.problems(Wording(title: nothing, lines: Self.good.lines)).contains(.shape(.noTitle)))
+            #expect(Self.problems(Wording(title: Self.good.title, lines: Self.good.lines + [nothing])).contains(.shape(.emptyLine)))
+        }
         #expect(Self.problems(Wording(title: Self.good.title, lines: [])).contains(.shape(.noLines)))
         let five = Wording(title: "Quillmoor Auctions", lines: ["Lot 14", "Walnut writing desk", "Up to $60.00", "Closes Friday, December 18 at 6:00 PM", "Thanks"])
         #expect(Self.problems(five) == [.shape(.tooManyLines)])
@@ -167,6 +170,8 @@ struct WordingCheckTests {
     func site() {
         let named = WordingRequest(moment: .done, site: "Quillmoor Auctions", facts: [Self.rendering.words("Seller", "Quillmoor Auctions", kind: .party)])
         #expect(named.checked.count == 1)
+        #expect(WordingRequest(moment: .done, site: "\u{2060}", facts: Self.bid).checked.count == Self.bid.count, "a site with a name nobody could see has none")
+        #expect(Wording.fallback(title: "Done", facts: [Self.rendering.words("\u{200B}", "Quillmoor Auctions", kind: .party)]).lines == ["Quillmoor Auctions"])
         #expect(Self.request.checked.count == 5 && Self.request.checked[0].shown == "Quillmoor Auctions")
     }
 
@@ -256,7 +261,7 @@ struct WordingCheckTests {
         #expect(act("Pay now! ") == "Pay now")
         #expect(act("Continue…") == "Continue")
         #expect(act("Pay $20.50") == "Pay $20.50")
-        #expect(act(nil) == nil && act("") == nil && act(" …") == nil)
+        #expect(act(nil) == nil && act("") == nil && act(" …") == nil && act("\u{200B}!") == nil)
     }
 
     @Test("Each of the thirteen value types renders as its own builder does, keeping its label, type and group")

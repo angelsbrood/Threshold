@@ -213,7 +213,7 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
     /// unit, money's in one currency); `oneOf` and `noneOf` one or more of one type. Each value is well formed,
     /// and the label isn't blank.
     public var problem: String? {
-        if label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "a decided fact with no label" }
+        if !label.hasWords { return "a decided fact with no label" }
         if let problem = values.lazy.compactMap(\.problem).first { return problem }
         let keys = Set(values.map(\.key))
         if isEnd, relation != .equal || !keys.isSubset(of: ["date", "time", "clock"]) { return "a period ends on a day or at a time" }

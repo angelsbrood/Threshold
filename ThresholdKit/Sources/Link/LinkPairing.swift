@@ -151,7 +151,7 @@ public struct PairingPayload: Codable, Sendable, Equatable {
         guard !payload.addrs.isEmpty, payload.addrs.allSatisfy({ IPv4Address($0) != nil || IPv6Address($0) != nil }) else {
             throw LinkPairingError.badPayload("it names no address to dial")
         }
-        guard payload.port != 0, payload.sport != 0, !payload.name.isEmpty, payload.name.count <= 64 else {
+        guard payload.port != 0, payload.sport != 0, payload.name.hasWords, payload.name.count <= 64 else {
             throw LinkPairingError.badPayload("its ports or name are out of range")
         }
         return payload

@@ -56,8 +56,10 @@ struct GrantTests {
         grant.givesBack = .firstFree
         #expect(grant.breach == "it gives back other than its operation's answer")
         grant.givesBack = .oneDate
-        grant.operation = .findEvent(about: "  ")
-        #expect(grant.breach == "its \"about\" is empty")
+        for nothing in ["  ", "\u{200B}", " \u{3164}"] {
+            grant.operation = .findEvent(about: nothing)
+            #expect(grant.breach == "its \"about\" is empty")
+        }
         grant.operation = .findEvent(about: String(repeating: "a", count: Grant.longestAbout + 1))
         #expect(grant.breach == "its \"about\" is longer than 120 characters")
 

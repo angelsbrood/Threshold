@@ -47,7 +47,7 @@ public struct AlreadySet: Sendable, Equatable {
         case .on: return line(label, .yesNo(true))
         case .chosen(let entry):
             // Under no heading, the entry says it alone.
-            return Self.isBlank(label) ? line(entry, .yesNo(true)) : line(label, .option(entry))
+            return label.hasWords ? line(label, .option(entry)) : line(entry, .yesNo(true))
         case .holds(let words):
             if ["number", "range"].contains(type), let number = Decimal(string: words, locale: Locale(identifier: "en_US_POSIX")) { return line(label, .number(number)) }
             if type == "date", let day = CalendarDay(words) { return line(label, .date(day)) }
@@ -55,8 +55,6 @@ public struct AlreadySet: Sendable, Equatable {
         case .detail: return nil
         }
     }
-
-    private static func isBlank(_ words: String) -> Bool { words.settled().allSatisfy(\.isWhitespace) }
 }
 
 extension PageForm {

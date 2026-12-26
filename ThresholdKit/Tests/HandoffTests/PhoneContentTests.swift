@@ -68,6 +68,7 @@ struct PhoneContentTests {
         ("only the note", [note], nil),
         ("the note twice", [note, note], nil),
         ("a note with no words", [ReleasedContent(kind: .note, text: ""), summary], nil),
+        ("a note of words nobody could see", [ReleasedContent(kind: .note, text: " \u{200B}"), summary], nil),
         ("signed over the note alone", [note, summary], [ReleaseContentKind.note]),
         ("signed over no content", [note, summary], []),
     ] as [(String, [ReleasedContent], [ReleaseContentKind]?)])

@@ -214,7 +214,7 @@ struct BoxFactsTests {
         #expect(try await [instant(.dateAndTime, .date, "Date of birth"), instant(.dateAndTime, .time, "Call me at")] == [nil, nil])
         // The type alone would fill a box with no words: there's nothing to read the fact against.
         let asked = chooser.asked
-        #expect(try await filled([" "], on: "/last") == [false] && chooser.asked == asked)
+        #expect(try await filled([" ", "\u{200B}"], on: "/last") == [false, false] && chooser.asked == asked)
     }
 
     /// A page of boxes of one kind, each of `labels`, filled in order by `decided`; what each holds, and

@@ -255,6 +255,77 @@ struct FactTests {
         #expect(try JSONDecoder().decode(DecidedFact.self, from: Data(asked.utf8)) == DecidedFact("Note", .equal, [.text("One.\nTwo.")], source: .ask))
     }
 
+    /// Every character Unicode says draws nothing (`Default_Ignorable_Code_Point`), some 4,000.
+    static let unseen = (UInt32(0)...0x10FFFF).compactMap(Unicode.Scalar.init).filter(\.properties.isDefaultIgnorableCodePoint)
+
+    /// Words nobody could see are none (milestone 9): a site can't have a fact, an option or a unit
+    /// set whose name the sheet would show as nothing, made in code or read from JSON.
+    @Test func wordsNobodySeesAreNone() {
+        #expect(Self.unseen.count > 4000 && Self.marks.allSatisfy { Self.unseen.contains($0.unicodeScalars.first!) })
+        for scalar in Self.unseen {
+            let nothing = " \(scalar)\u{7}\(scalar)", hex = String(scalar.value, radix: 16)
+            #expect(!nothing.hasWords && !nothing.settled().hasWords && "\(nothing)a".hasWords, "\(hex)")
+        }
+        for nothing in ["", " \n", "\u{200B}", "\u{200C}", "\u{200D}", "\u{2060}", "\u{FEFF}", "\u{AD}", "\u{3164}", "\u{115F}", "\u{FFA0}", "\u{FE0F}", "\u{E0067}", "\u{200B} \u{2060}", "\u{7}"] {
+            #expect(Fact(nothing, .count(1), origin: .site).problem == "a fact with no label")
+            #expect(DecidedFact(nothing, .equal, [.count(1)], source: .ask).problem == "a decided fact with no label")
+            #expect(Fact("Weight", .quantity(2, unit: nothing), origin: .site).problem == "a quantity with no unit")
+            for held in [Fact.Value.party, Fact.Value.reference, Fact.Value.option] { #expect(Fact("Lot", held(nothing), origin: .chosen).problem != nil) }
+        }
+        #expect(Self.refusal(#"{"label":"\u2060","origin":"site","yesNo":true}"#) != nil && Self.refusal(#"{"label":"Extra","origin":"site","option":"\u3164"}"#) != nil)
+        for words in ["a", "7", "½", "Ⅳ", "日", "ي", "한", "\u{200B}a", "–a–"] { #expect(words.hasWords, "\(words)") }
+        // A row of signs names nothing, and the blank braille pattern draws nothing at all.
+        for signs in ["–", "€", "👍", "★★★", "✓", "…", "\u{301}", "\u{2800}", "\u{2800}\u{200B}", "\u{1D159}", "\u{FFFC}"] {
+            #expect(!signs.hasWords, "\(signs)")
+            #expect(Fact(signs, .yesNo(true), origin: .site).problem == "a fact with no label" && Fact("Ticket", .option(signs), origin: .chosen).problem == "a blank option")
+        }
+        for unit in ["%", "°", "kg", "€/m²"] { #expect(Fact("Weight", .quantity(2, unit: unit), origin: .site).problem == nil, "\(unit)") }
+    }
+
+    /// Of words with something unseen in them, what's compared, shown and signed is what a person sees.
+    @Test func whatNobodySeesIsLeftOut() throws {
+        for scalar in Self.unseen {
+            for (before, after) in [("To", "tal"), ("£1", "5"), ("합", "계"), ("カー", "ド"), ("Доста", "вка"), ("סך", "הכול"), ("ราคา", "รวม")] {
+                #expect("\(before)\(scalar)\(after)".settled() == before + after, "\(before) \(String(scalar.value, radix: 16))")
+            }
+        }
+        let sent = #"{"label":"To\u200Btal","origin":"site","option":"Ex\u2060tra\u200D leg\u00ADroom\uFE0F"}"#
+        let fact = try JSONDecoder().decode(Fact.self, from: Data(sent.utf8))
+        #expect(fact == Fact("Total", .option("Extra legroom"), origin: .site) && fact.canonicalBytes == Fact("Total", .option("Extra legroom"), origin: .site).canonicalBytes)
+        #expect(Rule.check(DecidedFact("Total", .noneOf, [.option("Extra legroom")], source: .ask), against: fact.value) == .fails, "no way past what was refused")
+        #expect(Rule.folded("To\u{200B}tal") == Rule.folded("total"))
+        // A message keeps its line breaks still, and an emoji nothing hidden behind it.
+        #expect(Fact("Message", .text("Late.\n\u{200B}Save"), origin: .entered).value == .text("Late.\nSave"))
+        #expect("🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}".settled() == "🏴")
+    }
+
+    /// A letter or an emoji keeps the joiner, the non-joiner or the form it's drawn with, to the byte.
+    @Test func whatALetterNeedsStays() {
+        let whole = [
+            "می\u{200C}خواهم", "ه\u{200D}", "نامه\u{200C}ای", "क्\u{200D}ष", "क्\u{200C}ष", "র\u{200D}\u{9CD}যাব", "ന്\u{200D}", "ශ්\u{200D}රී", "ப்\u{200C}", "ប៊\u{200C}ី", "ᠠ\u{180B}ᠨ",
+            "葛\u{E0100}城", "👩\u{200D}👩\u{200D}👧 ☕\u{FE0F}", "❤\u{FE0F}\u{200D}🔥", "👩🏽\u{200D}🚀", "🏳\u{FE0F}\u{200D}🌈", "5\u{FE0F}\u{20E3}", "☎\u{FE0E}", "🇬🇧",
+        ]
+        for words in whole {
+            #expect(Data(words.settled().utf8) == Data(words.utf8), "\(words)")
+            #expect(Fact(words, .text(words), origin: .site).canonicalBytes == Data(Self.words(words) + [0, 1, 1] + Self.words(words)), "\(words)")
+            // The same beside something unseen, and settled words settle to themselves: both ends of the link settle them.
+            #expect(Data("\u{200B}\(words) \u{2060}x".settled().utf8) == Data("\(words) x".utf8), "\(words)")
+        }
+        // One is enough: a second of a run does nothing more.
+        for doubled in ["می\u{200C}\u{200C}خواهم", "می\u{200C}\u{200D}خواهم", "می\u{200C}\u{2060}\u{200C}خواهم"] { #expect(Data(doubled.settled().utf8) == Data("می\u{200C}خواهم".utf8)) }
+        let marks = ["\u{200B}", "\u{200C}", "\u{200D}", "\u{FE0F}", "\u{2060}", "\u{7}", "\u{202E}"]
+        for words in whole {
+            for (first, second) in marks.flatMap({ first in marks.map { (first, $0) } }) {
+                for index in words.unicodeScalars.indices {
+                    var odd = words
+                    odd.unicodeScalars.replaceSubrange(index..<index, with: (first + second).unicodeScalars)
+                    let once = odd.settled()
+                    #expect(Data(once.settled().utf8) == Data(once.utf8), "\(words)")
+                }
+            }
+        }
+    }
+
     /// A report quotes a fact's value, but never a text typed into the site.
     @Test func aReportsWords() {
         #expect(Self.bid.description == "Maximum bid: $60.00")
