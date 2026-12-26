@@ -736,6 +736,24 @@ struct RunHoldTests {
         #expect(RunHold.beside([hold], last)?.entered.map(\.question) == ["Your loom", "Which room"])
         #expect(RunHold.beside([], last) == nil)
         #expect(RunHold.beside([hold, hold], nil)?.entered == lines.entered, "one line a question, over both passes")
+        // What an agent wrote there itself has its line once home let it in, and only then: not what came out, nor one of the site's days nobody
+        // gave, and nothing while the outside agent is at work.
+        for goesOn in [true, false] {
+            let page = Page([Self.form([(Self.people, .text("6")), (Self.words, .text("whenever")), (Self.start, .answer(1))])])
+            var home = Self.home([Self.people.question: BoxPick(words: "6 people")])
+            home.handsBack = {}
+            let hold = Self.hold(page, home)
+            if goesOn { hold.goesOn() }
+            try await hold.act(Self.click)
+            #expect(RunHold.beside([hold], nil)?.entered == [SheetLines.Entered("How many people", "6", .said)], "\(goesOn) \(page.done) \(hold.lines)")
+            #expect(hold.entries.isEmpty, "the hand entered none of it")
+        }
+        let its = Page([Self.form([(Self.words, .text("in the north room"))])])
+        var told = Self.home([Self.words.question: BoxPick(words: "in the north room")])
+        told.handsBack = { Issue.record("nothing there is open") }
+        let atWork = Self.hold(its, told)
+        try await atWork.act(Self.click)
+        #expect(its.done == ["goes"] && RunHold.beside([atWork], nil) == nil, "what it was told, while it's at work")
     }
 
     @Test("The log and the report hold kinds and counts, never a word of a form or what went in; a form that wasn't held fails the report's check")

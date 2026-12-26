@@ -36,6 +36,8 @@ struct JoinedRunTests {
         /// Which form the outside agent's part ended at.
         var ended: RunHold.Line? { held.first { $0.ended != nil } }
         var approved: Int
+        /// How often the last page's own form went, and what the approval sheet said beside the site's commitment.
+        var submitted: Int, beside: [SheetLines?]
     }
 
     /// The invoice site with two numbers to type, as a site's own page has them.
@@ -48,6 +50,14 @@ struct JoinedRunTests {
         its.pages = its.pages.map { if case .questions(let asked) = $0, asked.contains(where: { $0.id == "due" }) { .questions(asked + [KitQuestion(id: "note", label: "Note", style: .text, optional: true)]) } else { $0 } }
         return its
     }()
+    /// The same site with a last page that leaves that line out.
+    static func quiet(_ site: KitSpec) -> KitSpec {
+        var its = site
+        its.commitment = its.commitment.flatMap { fact in
+            fact.from != "answers" ? [fact] : its.questions.filter { $0.id != "note" }.map { KitFactSpec($0.label, from: "answer:\($0.id)", origin: .entered) }
+        }
+        return its
+    }
     static func invoices(_ more: [KitQuestion]) -> KitSpec {
         Hand.site("pennyquill", "Pennyquill", items: [("bramble-finch", "Bramble & Finch"), ("copperlane-books", "Copperlane Books"), ("wickersby-dental", "Wickersby Dental"), ("wickersby-dental-supplies", "Wickersby Dental Supplies")],
                                 title: "Your clients", in: .rows, item: "Client",
@@ -71,7 +81,7 @@ struct JoinedRunTests {
     /// A run on the invoice's own pages, wired as a scenario's pass is. `keeps`: the labels the outside agent isn't told. `record`: what the
     /// scenario's record answers.
     /// `inside`: on an outline, which the outside agent goes by as it can, and then this one.
-    static func run(_ ask: String = ask, _ facts: [WrittenFact] = asks, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], on site: KitSpec = site, presses: Bool = false, inside: (any StepProvider)? = nil,
+    static func run(_ ask: String = ask, _ facts: [WrittenFact] = asks, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], on site: KitSpec = site, presses: Bool = false, inside: (any StepProvider)? = nil, declines: Bool = false,
                     first: [ScriptedMove] = [], then: [ScriptedMove] = []) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-joined-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -93,7 +103,7 @@ struct JoinedRunTests {
         ScenarioPerson(KitTarget(item: "wickersby-dental", answers: answers), on: site, folder: out).answers(for: &options, presses: presses)
         options.executors = { try $0.engine == .scripted ? inside ?? Fin.Walking($0.standIn, then) : Keeping(inside == nil ? Fin.Walking($0.standIn, first) : MaskedRunTests.Going()) { told.append($0) } }
         options.rooms = { FakeRooms(settings: $0) }
-        let record = try await Orchestrator.run(options, authorizer: phone)
+        let record = try await Orchestrator.run(options, authorizer: declines ? LastStepTests.Unanswered(.declined("no")) : phone)
         func read<Line: Codable & Sendable>(_ name: String, _: Line.Type) throws -> [Line] {
             let url = out.appending(path: name)
             return FileManager.default.fileExists(atPath: url.path) ? try JSONLines<Line>.read(url) : []
@@ -103,7 +113,7 @@ struct JoinedRunTests {
                    forms: logged.compactMap(\.loggedRequest).filter { $0.method == "POST" && !$0.path.hasPrefix("/__") && $0.path != "/submit" }.sorted { $0.seq < $1.seq },
                    committed: logged.compactMap(\.confirmation).first?.facts.map { "\($0.label): \($0.value.shown)" },
                    held: try read("held-forms.jsonl", RunHold.Line.self), presses: try read("held-presses.jsonl", RunPress.Line.self), yes: try read(ScenarioPerson.yesLog, ScenarioPerson.Yes.self), cards: try read(ScenarioPerson.cardLog, ScenarioPerson.Card.self),
-                   approved: phone.stub.approvals.count)
+                   approved: phone.stub.approvals.count, submitted: logged.compactMap(\.loggedRequest).filter { $0.path == "/submit" }.count, beside: phone.beside)
     }
 
     /// Notes all an agent is sent.
@@ -186,6 +196,31 @@ struct JoinedRunTests {
         if !isGiven { #expect(ran.committed == ["Client: Wickersby Dental", "What is it for: Layout", "Charged by the: Day", "Time to pay: 14 days"] && AgentRunTests.unexpected(ran.report).isEmpty, "\(ran.committed ?? [])\n\(ran.report)") }
     }
 
+    @Test("Orchestrator: what home let in a box is on the approval sheet in the words the site has: on the site's own last page where that says it, else on a line of its own, as the agent inside typed it or as home put it in place of that; on a site's own pages and on an outline", arguments: [true, false], [true, false])
+    func onTheSheet(_ outlined: Bool, _ isRight: Bool) async throws {
+        let aside = "I can't do stairs since my operation", typed = isRight ? aside : "Ring the bell", picks = Self.picks.merging(["Note": BoxPick(words: aside)]) { $1 }
+        for isSaid in [true, false] {
+            let site = outlined ? Self.listed : Self.remarks, ran = if outlined {
+                try await Self.run(Hand.invoice + " " + aside + ".", Hand.invoiced, keeps: Set(Hand.invoiced.dropFirst().map(\.label)), picks: picks, record: [:], on: isSaid ? site : Self.quiet(site), inside: Typing(typed))
+            } else {
+                try await Self.run(Self.ask + " " + aside + ".", keeps: ["Charged by the"], picks: picks, record: [:], on: isSaid ? site : Self.quiet(site),
+                                   first: try Self.moves(by: "Hour"), then: Array(try Self.moves(by: "Day", note: typed).suffix(Self.onTheSecond + 3)))
+            }
+            let sent = ran.forms.compactMap(\.body).joined(separator: "\n")
+            #expect(sent.contains("operation") && !sent.contains("bell") && ran.approved == 1 && ran.committed?.contains("Note: \(aside)") == isSaid, "\(ran.committed ?? [])\n\(ran.report)")
+            #expect(ran.beside.last?.map(\.entered) == (isSaid ? nil : [SheetLines.Entered("Note", aside, .said)]), "\(ran.beside)")
+        }
+    }
+
+    @Test("Orchestrator: on an outline no agent's press commits the run to anything: the site signals its last page as it's served, no agent is asked for a step after that, and the button there is pressed only on the person's yes", arguments: [true, false])
+    func noPressCommits(_ declines: Bool) async throws {
+        // Both stand-ins press the last button of every page they're shown.
+        let ran = try await Self.run(Hand.invoice, Hand.invoiced, keeps: Set(Hand.invoiced.dropFirst().map(\.label)), record: [:], on: Hand.invoices, inside: MaskedRunTests.Going(), declines: declines)
+        #expect(ran.forms.count == 2 && ran.inside > 0 && ran.record.finished?.end == .lastPage && ran.report.contains("all after the outside agent's gate had shut and none after the signal"), "\(ran.report)")
+        #expect(ran.submitted == (declines ? 0 : 1) && (ran.committed == nil) == declines && ran.approved == (declines ? 0 : 1), "\(ran.report)")
+        #expect(ran.record.forms.map { $0.unapproved.isEmpty && $0.made.count == (declines ? 0 : 1) } == true, "\(String(describing: ran.record.forms))")
+    }
+
     @Test("Orchestrator: a form that asks no more than the outside agent was told leaves it at work, up to the first that does")
     func upToTheFirstQuestion() async throws {
         let all = try Self.moves(by: "Day", due: "30"), ran = try await Self.run(keeps: ["Time to pay"], record: [:], first: all, then: [])
@@ -240,7 +275,9 @@ struct JoinedRunTests {
             home.picker = picker
             let box = PageElement(kind: .field(kind), text: "Note", structure: PageStructure(autocomplete: autocomplete, control: control, required: required, apart: apart))
             let typing = TypedAtHome(home), page = PageRead(origin: "http://loom.threshold.test", path: "/ask", elements: [PageElement(kind: .heading(level: 1), text: "Ask us"), box])
-            let its = try await typing.reads(words, box, on: page)
+            let its = try await typing.reads(words, box, on: page), isSearch = apart || control == "search"
+            let lines = typing.beside(nil)?.entered
+            #expect(lines == (its == nil || isSearch ? nil : [SheetLines.Entered("Note", its ?? "", pick?.stretches.contains { $0.note != nil } == true ? .note : .said)]))
             #expect((typing.right, typing.gaveWay, typing.keptOut) == (its == words ? 1 : 0, its != nil && its != words ? 1 : 0, its == nil ? 1 : 0))
             #expect(picker.asks.allSatisfy { $0.page == "Ask us" && $0.shown == "Ask us\nNote" })
             return its
@@ -264,6 +301,13 @@ struct JoinedRunTests {
         #expect(try await typed("the Harrisville one", note, required: true) == "the Harrisville one")
         #expect(try await typed(aside, BoxPick(words: aside), control: "email") == nil)
         #expect(try await typed(aside, BoxPick(words: aside), autocomplete: ["name"]) == nil)
+        // A box filled twice has one line, and two boxes have two.
+        var home = Hold.home()
+        home.picker = Hold.Asked(["Note": BoxPick(words: aside), "Note to us": BoxPick(words: "6 people")])
+        let boxes = ["Note", "Note to us"].map { PageElement(kind: .field(.text), text: $0, structure: PageStructure(control: "text")) }, page = PageRead(origin: "http://loom.threshold.test", path: "/ask", elements: boxes)
+        let typing = TypedAtHome(home)
+        for (words, box) in [("whenever", 0), (aside, 0), ("6 people", 1)] { _ = try await typing.reads(words, boxes[box], on: page) }
+        #expect(typing.beside(nil)?.entered == [SheetLines.Entered("Note", aside, .said), SheetLines.Entered("Note to us", "6 people", .said)])
     }
 
     // MARK: The stand-in alone

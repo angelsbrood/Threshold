@@ -1740,7 +1740,7 @@ public enum Orchestrator {
                         let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: ending, signal: atSignal, endpoint: endpoint,
                                                      claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition,
                                                      notHeld: judgment?.notHeld ?? [], undecided: judgment?.undecided ?? [], noted: judgment?.noted ?? [],
-                                                     beside: heldForms?.beside(atSignal?.commitment), agrees: options.boxAsker?.canAsk == true, alreadySet: alreadySet)
+                                                     beside: heldForms?.beside(atSignal?.commitment) ?? typedAtHome?.beside(atSignal?.commitment), agrees: options.boxAsker?.canAsk == true, alreadySet: alreadySet)
                         handoff = started
                         // The lines the judge was told on the outline, screened against the release
                         // as it's approved (C6): none of its values may be in them.

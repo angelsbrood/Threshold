@@ -236,9 +236,10 @@ final class RunHold: Screen {
         var value: BoxValue
         var by: String
         var source: SheetLines.Entered.Source
+        /// The agent had it itself: it was told it, or wrote it where home's reader has the same.
         var isTold = false
     }
-    /// What it entered in the forms that went, for the approval sheet, in the order it first did; at home alone, never written.
+    /// What it entered in the forms that went, and what an agent wrote there that home let in, for the approval sheet, in the order it first did; at home alone, never written.
     private var handLines: [(question: Question, line: HandLine)] = []
     /// What the hand entered over `holds` that the last page doesn't say itself (`HeldForms.beside(_:)`).
     static func beside(_ holds: [RunHold], _ last: Commitment?) -> SheetLines? {
@@ -400,6 +401,11 @@ final class RunHold: Screen {
             switch act {
             case .leave(let why):
                 if [.waits, .keptHome].contains(why) { by[box.place] = pick?.by.rawValue }
+                // Once nobody outside is there, an agent's right words went in by home's leave: the sheet says them as it says the hand's.
+                if why == .right, isShut, let pick, let asks = box.asks {
+                    let question = Question(asks, on: form.page)
+                    if entered[question].map({ HoldAct.isSame($0.value, pick.value) }) != true { entered[question] = Hand(value: pick.value, by: pick.by.rawValue, source: pick.source, isTold: true) }
+                }
             case .enter(let value):
                 _ = try await enter(value, in: box)
                 changed = true
