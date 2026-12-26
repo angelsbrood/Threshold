@@ -68,7 +68,11 @@ public struct SheetLines: Sendable, Hashable, Codable {
     }
 
     /// Words of a site's or the person's as a sheet shows them: on one line, with no mark that reorders it (`String.settled`).
-    public static func oneLine(_ words: String) -> String { words.settled().split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+    /// Words that draw nothing, by Unicode's own word for each of their letters, are none.
+    public static func oneLine(_ words: String) -> String {
+        let line = words.settled().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return line.unicodeScalars.contains { !$0.properties.isWhitespace && !$0.properties.isDefaultIgnorableCodePoint } ? line : ""
+    }
 
     /// Whether there's nothing to show.
     public var isEmpty: Bool { entered.isEmpty && agreements.isEmpty && !isAgain }
