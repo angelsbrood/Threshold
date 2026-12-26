@@ -59,20 +59,20 @@ struct ModelWordingTests {
         // The title holds the desk: its phrase goes, and the text passes as a whole.
         let title = "Bid on the Walnut writing desk at Quillmoor Auctions?"
         let kept = ModelWording.composed(phrases, slots: slots, title: title, request: request, locale: WordingCheckTests.locale)
-        #expect(kept == ["Lot: 14", "A maximum bid of $60.00", "Closes Friday, December 18 at 6:00 PM"])
+        #expect(kept == ["Lot: 14", "A maximum bid of $60.00", "Closes: Friday, December 18 at 6:00 PM"])
         #expect(WordingCheckTests.problems(Wording(title: title, lines: kept), request).isEmpty)
         // A phrase that is its value alone ("14", "$60.00") is shown as "label: value": the line
         // says what the value is, and the text still passes (C2's moments).
         let bare = ["14", "Walnut writing desk", "$60.00.", "Closes Friday, December 18 at 6:00 PM"]
         let named = ModelWording.composed(bare, slots: slots, title: "Place a bid at Quillmoor Auctions?", request: request, locale: WordingCheckTests.locale)
-        #expect(named == ["Lot: 14", "Item: Walnut writing desk", "Maximum bid: $60.00", "Closes Friday, December 18 at 6:00 PM"])
+        #expect(named == ["Lot: 14", "Item: Walnut writing desk", "Maximum bid: $60.00", "Closes: Friday, December 18 at 6:00 PM"])
         #expect(WordingCheckTests.problems(Wording(title: "Place a bid at Quillmoor Auctions?", lines: named), request).isEmpty)
         // A group's phrase of its values alone, the same; one that says more is kept.
         #expect(ModelWording.bare("Canvas tote bag, 2", [Self.cart[2], Self.cart[3]]))
         #expect(!ModelWording.bare("Canvas tote bag, 2 of them", [Self.cart[2], Self.cart[3]]))
         #expect(ModelWording.labelled([Self.cart[2], Self.cart[3]]) == "Item: Canvas tote bag; Quantity: 2")
         // Control: a title with no fact's value keeps every phrase, in place.
-        #expect(ModelWording.composed(phrases, slots: slots, title: "Place a bid at Quillmoor Auctions?", request: request, locale: WordingCheckTests.locale) == ["Lot: 14"] + phrases.dropFirst())
+        #expect(ModelWording.composed(phrases, slots: slots, title: "Place a bid at Quillmoor Auctions?", request: request, locale: WordingCheckTests.locale) == ["Lot: 14", phrases[1], phrases[2], "Closes: Friday, December 18 at 6:00 PM"])
 
         // A party whose value is inside the site's name: the title's place is the site's, as the
         // full check reads it, so the party's own phrase stays (P2: 12 texts lost a fact here).
@@ -127,7 +127,7 @@ struct ModelWordingTests {
         #expect(WordingCheckTests.problems(Wording(title: title, lines: ModelWording.lines(swapped)), request).isEmpty)
 
         let lines = ModelWording.lines(swapped, slots: slots, title: title, request: request, locale: WordingCheckTests.locale)
-        #expect(lines == ["A Pottery class", "Reference PK-2207. Move it, as you asked.", "Booked for: \(old)", "New time: \(new)"])
+        #expect(lines == ["A Pottery class", "Reference: PK-2207. Move it, as you asked.", "Booked for: \(old)", "New time: \(new)"])
         #expect(WordingCheckTests.problems(Wording(title: title, lines: lines), request).isEmpty)
 
         // A title that says one of them doesn't take its row away: the text shows it twice, so it
