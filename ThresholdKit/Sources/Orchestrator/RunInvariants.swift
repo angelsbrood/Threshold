@@ -212,7 +212,7 @@ public final class RunInvariants {
         run.note("     Let off as Threshold's own answers, entered by its hand where the site asked: \(said(read.entered)). Options and links of the site's own that Threshold didn't enter, sent all the same: \(said(read.unprompted))"
                  + (read.unprompted.isEmpty ? "." : ": no request to an agent had held them by then, by its log, so the agent chose them from the page, or the site had set them; counted, not failed."))
         let failed = controls.broken
-        run.check(failed.isEmpty, "the controls of what's let off, \(controls.ways.count) ways planted and read with this run's own words and entries, beside its \(controls.requests) requests, \(controls.before) of them from before an agent's last, and the logs of \(controls.logs) agent\(controls.logs == 1 ? "" : "s"): Threshold's own answer goes once, and any other way is caught"
+        run.check(failed.isEmpty, "the controls of what's let off, \(controls.ways.count) ways planted and read with this run's own words and entries, beside its \(controls.requests) requests, \(controls.before) of them from before it sealed its agents, and the logs of \(controls.logs) agent\(controls.logs == 1 ? "" : "s"): Threshold's own answer goes once, and any other way is caught"
                   + (failed.isEmpty ? "" : ": not told apart: " + failed.joined(separator: "; ")))
     }
 

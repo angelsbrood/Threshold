@@ -68,7 +68,7 @@ public enum TaskLoop {
             var planned = plan.map { "\(task)\n\n\(Self.planHeading)\n\($0)" } ?? task
             if let note { planned += "\n\n\(Self.noteHeading) \(note)" }
             guard let startURL else { return planned }
-            return "\(planned)\n\nThe browser is already open at \(startURL)."
+            return "\(planned)\n\n\(StepRequest.startsAt) \(startURL)."
         }
 
         /// The line before the plan, in the provider's brief.

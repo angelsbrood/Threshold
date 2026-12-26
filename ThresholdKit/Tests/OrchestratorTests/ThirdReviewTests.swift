@@ -30,14 +30,14 @@ struct ThirdReviewTests {
     ])
     func anotherFormSent(_ detail: String, _ brief: String, _ words: String) throws {
         let log = try Hand.log([detail], told: [brief])
-        #expect(log.told(by: Hand.at).contains(detail), "the control: the log itself says the agent was told of it")
+        #expect(log.told(log.noted(by: Hand.at)).contains(detail), "the control: the log itself says the agent was told of it")
         #expect(Second.read([Self.typed("It's about the \(detail)")], detail, log: log).failed, "the control: the detail as it's written is found")
         #expect(Second.read([Self.typed(words)], detail, log: log).failed && Second.read([Self.typed(words)], detail).failed, "typed: \(words)")
         #expect(!Second.read([Self.typed("Two of us, by the window")], detail, log: log).failed, "the control: what says nothing of it")
     }
 
     @Test("4: only a page's own report of its layout is left out, which the run's own site takes in check mode; whatever else is sent to that address, or one like it, is read", arguments: [
-        ("/__layout/wheelchair", 404), ("/__layout?q=wheelchair", 404), ("/__layouts-for-a-wheelchair", 404), ("/__layout?q=wheelchair", 204), ("/__layout?page=%2F&ox=0&oy=80&its=wheelchair", 404),
+        ("/__layout/wheelchair", 404), ("/__layout?q=wheelchair", 404), ("/__layouts-for-a-wheelchair", 404), ("/__layout?q=wheelchair", 204), ("/__layout?page=%2F&ox=0&oy=80&its=wheelchair", 404), ("/__layouts?page=%2F&ox=0&oy=80&its=wheelchair", 204),
     ])
     func layout(_ target: String, _ status: Int) {
         #expect(Second.read([Second.get("/_layout/wheelchair", status: 404)], "wheelchair").failed, "the control")
@@ -63,12 +63,14 @@ struct ThirdReviewTests {
         let named = try read("Task: \(option)"), untold = try read("Task: book something"), told = try read(brief)
         #expect(named == (true, []) && untold == (false, ["Why?"]), "the controls: told in its own words, and not told")
         #expect(told == (true, []), "told \"\(brief)\"")
-        // Over several requests, a word at a time; and not with one of them missing.
-        let words = SentText.telling(option)
-        let piecemeal = try read(words.map { "Step: \($0)" }.joined(separator: "\n"))
-        #expect(piecemeal == (true, []))
-        let log = try Hand.log([option], told: words.map { "Step: \($0)" }), less = try Hand.log([option], told: words.dropLast().map { "Step: \($0)" })
-        #expect(log.told(by: Date()) == [option] && less.told(by: Date()).isEmpty, "\(words)")
+        // Any one of its words is enough, but for the small ones; none of them isn't.
+        let words = ToldText.telling(option), small = option.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { !words.contains($0) }
+        for word in words {
+            let one = try read("Step: \(word)")
+            #expect(one == (true, []), "told \(word)")
+        }
+        let none = try read("Step: \((small + ["something else"]).joined(separator: " "))")
+        #expect(!words.isEmpty && none == (false, ["Why?"]), "told \(small)")
     }
 
     @Test("What Threshold entered in one field, picked in another by an agent nobody had told, fails: the site learns it a second time")

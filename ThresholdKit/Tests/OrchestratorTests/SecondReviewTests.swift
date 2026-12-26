@@ -31,7 +31,7 @@ struct SecondReviewTests {
         ("hearing loop", "Task: book a room with a hearing-loop", "/search/hearing-loop"), ("Café table", "Task: book one of the cafe tables", "/search/cafe-table"),
     ])
     func toldInAnotherSpelling(_ detail: String, _ brief: String, _ target: String) throws {
-        #expect(Self.read([Self.get(target)], detail, log: try Hand.log([detail], told: ["Task: book a room"])) == (false, [], ["a link"]), "the control: an agent told nothing of it")
+        #expect(Self.read([Self.get(target)], detail, log: try Hand.log([detail], told: ["Task: book a visit"])) == (false, [], ["a link"]), "the control: an agent told nothing of it")
         #expect(Self.read([Self.get(target)], detail, log: try Hand.log([detail], told: [brief])) == (true, [], []))
     }
 
@@ -43,7 +43,7 @@ struct SecondReviewTests {
         // The brief is remembered though it isn't in the text a screen reads.
         let log = try Hand.log(["Layout"])
         try log.record(provider: "test", step: 1, brief: brief, text: "The first step.", frames: [], body: Data())
-        #expect(log.told(by: Date()) == ["Layout"])
+        #expect(log.told(log.noted(by: Date())) == ["Layout"])
     }
 
     @Test("R3: what the hand entered in a form and the site then sends on in an address fails as it does in another form, and isn't called a link nobody told; one sent before it was entered is")

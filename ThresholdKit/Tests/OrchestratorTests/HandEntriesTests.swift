@@ -85,6 +85,8 @@ struct HandEntriesTests {
         #expect(Self.found([Self.post("Layout")], [Self.entry("Layout")], enterable: []) == ([1], [], []))
         #expect(Self.found([Self.post("Layout")], [Self.entry("Layout", by: .localLayer)], enterable: ["Hour"]) == ([1], [], []))
         #expect(Self.found([Self.post("Layout")], [Self.entry("Layout", by: .person)], enterable: []) == ([], ["Kind of work"], []))
+        // In another form it's the same detail.
+        #expect(Self.found([Self.post("Proofreading", note: "Layouts")], [Self.entry("Layouts", "note")]) == ([], ["Anything else?"], []) && Self.found([Self.post("Proofreading", note: "Layouts")], [Self.entry("Layouts", "note")], enterable: []) == ([1], [], []))
         // A word that may be entered carries no other in with it.
         #expect(Self.found([Self.post("Proofreading", note: "Layout for mum")], [Self.entry("Layout for mum", "note")]) == ([1], [], []))
     }

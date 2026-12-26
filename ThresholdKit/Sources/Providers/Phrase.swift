@@ -1,4 +1,6 @@
 import Foundation
+import NaturalLanguage
+import Synchronization
 
 /// Words looked for in text, as whole words, ignoring case: "m" matches "size M." but not "I'm"
 /// or "medium", "Ingrid" matches "Ingrid's", and "wheelchair" matches 'wheelchair' in single
@@ -102,8 +104,8 @@ public struct SentText: Sendable {
     private let lines: [(joined: [UInt8], breaks: Set<Int>)]
     /// All its words, a space between any two, so a detail split over the fields of a form is in it too.
     private let plain: String
-    /// What its words start with, one letter to three: in any form a word keeps its first three (`Phrase.stems`).
-    private let starts: Set<Substring>
+    /// The letters its words start with: in any form a word keeps its first (`Phrase.stems`), and so it does broken in two.
+    private let starts: Set<Character>
 
     public init(_ text: String) {
         self.text = text
@@ -114,12 +116,12 @@ public struct SentText: Sendable {
             return (joined, breaks)
         }
         plain = " " + lines.joined().joined(separator: " ") + " "
-        starts = lines.joined().reduce(into: []) { starts, word in for length in 1...3 { starts.insert(word.prefix(length)) } }
+        starts = Set(lines.joined().compactMap(\.first))
     }
 
-    /// Whether any word of it starts as `words`' first does. Where none does it says nothing of them in any form, which is quick to
-    /// tell: a run asks it of every detail and every request.
-    private func hasStart(of words: [String]) -> Bool { words.first.map { starts.contains($0.prefix(3)) } ?? true }
+    /// Whether any word of it starts with the letter `words` do. Where none does it says nothing of them in any form, which is quick
+    /// to tell: a run asks it of every detail and every request.
+    private func hasStart(of words: [String]) -> Bool { words.first?.first.map(starts.contains) ?? true }
 
     /// Whether `detail` is in it, from the start of a word to the end of one.
     public func holds(_ detail: String) -> Bool { holds(detail, Self.folded(detail)) }
@@ -127,8 +129,7 @@ public struct SentText: Sendable {
         guard hasStart(of: words) else { return false }
         if Phrase.words(detail, in: text) { return true }
         let joined = words.flatMap { Array($0.utf8) }
-        // What's left of "C++" is a letter, which is in every text.
-        guard joined.count > 1 || joined.count == detail.count, !joined.isEmpty else { return false }
+        guard !joined.isEmpty, !Self.isLetterAndSigns(detail, words) else { return false }
         return plain.contains(" " + words.joined(separator: " ") + " ") || lines.contains { line in
             line.breaks.contains { start in
                 line.breaks.contains(start + joined.count) && line.joined[start..<start + joined.count].elementsEqual(joined)
@@ -139,30 +140,86 @@ public struct SentText: Sendable {
     /// Whether it says `detail`: holds it, or with a word of it in another form ("wheelchairs", `Phrase.forms`).
     public func says(_ detail: String) -> Bool {
         let words = Self.folded(detail)
-        return hasStart(of: words) && (holds(detail, words) || Phrase.forms(detail, in: text) || Phrase.forms(words.joined(separator: " "), in: plain))
+        return hasStart(of: words) && (holds(detail, words) || Phrase.forms(detail, in: text)
+            || (!Self.isLetterAndSigns(detail, words) && Phrase.forms(words.joined(separator: " "), in: plain)))
     }
 
-    /// Whether it tells of `detail`: says it, or each of the words that tell of it (`telling`), in any form and order and with
-    /// others between them. So "a sailing that was cancelled" tells of "Sailing cancelled".
-    public func tells(_ detail: String) -> Bool {
-        if says(detail) { return true }
-        let words = Self.telling(detail)
-        return !words.isEmpty && words.allSatisfy(says)
-    }
-
-    /// The words of `detail` that tell of it wherever they stand: its numbers, and its words of four letters or more. Where
-    /// none is that long, its longest. None for a detail that's one letter and signs ("C++").
-    public static func telling(_ detail: String) -> [String] {
-        let words = folded(detail)
-        guard words.joined().count > 1 || words.joined().count == detail.count else { return [] }
-        func isNumber(_ word: String) -> Bool { word.contains(where: \.isNumber) }
-        let least = min(4, words.filter { !isNumber($0) }.map(\.count).max() ?? 0)
-        return words.filter { isNumber($0) || $0.count >= least }
-    }
+    /// Whether `detail` is one letter and signs ("C++", "A+"). By its letter alone it would be in every text.
+    static func isLetterAndSigns(_ detail: String, _ words: [String]? = nil) -> Bool { (words ?? folded(detail)).joined().count == 1 && detail.count > 1 }
 
     /// `text`'s words by letters and digits alone, lower case, in Latin letters without accents.
-    private static func folded(_ text: String) -> [String] {
+    static func folded(_ text: String) -> [String] {
         (text.applyingTransform(StringTransform("Any-Latin; Latin-ASCII; Lower"), reverse: false) ?? text.lowercased())
             .split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
+}
+
+/// What an agent was sent, by the words in it that tell of something wherever they stand (milestone 9, the mask): so "a sailing
+/// that was cancelled" tells of "Sailing cancelled", and "he comes in a wheelchair" of "Wheelchair user".
+///
+/// Its limit: it finds words, and no meaning. Told "she earns less", an agent that then picks "Drop in income" was told, and
+/// nothing here sees it. Row 18 is a net under the sieve: that nobody is told is the sieve's work, not this one's.
+public struct ToldText {
+    private let text: SentText
+    private let telling: Set<String>, small: Set<String>
+
+    init(_ text: String) {
+        self.text = SentText(text)
+        (telling, small) = Self.words(text)
+    }
+
+    /// Whether it says `detail` itself, in any form.
+    func says(_ detail: String) -> Bool { text.says(detail) }
+    /// Whether it tells of `word`, one of a detail's own (`telling`): it has that number, however it's written, or the word in any
+    /// form, unless only as a small one.
+    func tells(_ word: String) -> Bool { telling.contains(word) || (Int(word) == nil && !small.contains(word) && text.says(word)) }
+
+    /// The words of `detail` that tell of it wherever they stand: those that aren't small in it, nor by themselves. None for a
+    /// detail that's one letter and signs.
+    public static func telling(_ detail: String) -> [String] { SentText.isLetterAndSigns(detail) ? [] : words(detail, andAlone: true).telling.sorted() }
+
+    /// `text`'s words, folded: those that tell of something, a number among them in digits however it's written ("two", "30th"), and
+    /// the small ones, which only join, point or stand for another. The system's own word classes say which are which, and what's
+    /// left of a word cut short ("'s", "'ll") is none of its own.
+    private static func words(_ text: String, andAlone: Bool = false) -> (telling: Set<String>, small: Set<String>) {
+        var telling: [String] = [], small: Set<String> = [], last = ""
+        for (word, isSmall) in read(text) {
+            let isSmall = isSmall || (andAlone && read(String(word)).allSatisfy(\.isSmall)), folded = SentText.folded(String(word))
+            // "Twenty-one" is two words to the system, and one number.
+            if let both = number(last + "-" + word.lowercased()), telling.last == number(last) { telling[telling.count - 1] = both }
+            else if isSmall { small.formUnion(folded) }
+            else { telling += folded.map { number($0) ?? $0 } }
+            last = word.lowercased()
+        }
+        return (Set(telling), small.subtracting(telling))
+    }
+
+    private static func read(_ text: String) -> [(word: Substring, isSmall: Bool)] {
+        let tagger = NLTagger(tagSchemes: [.lexicalClass]), all = text.startIndex..<text.endIndex
+        tagger.string = text
+        tagger.setLanguage(.english, range: all)
+        return tagger.tags(in: all, unit: .word, scheme: .lexicalClass, options: [.omitWhitespace, .omitPunctuation]).map { tag, range in
+            (text[range], text[range].first.map { "'\u{2019}".contains($0) } == true || [.determiner, .preposition, .conjunction, .pronoun, .particle].contains(tag))
+        }
+    }
+
+    /// `word` in digits, where it's a number in words or an ordinal; two words with a hyphen only where the system writes the number so.
+    /// Asked of each once.
+    private static func number(_ word: String) -> String? {
+        numbers.withLock { numbers in
+            if let its = numbers.found[word] { return its }
+            var its = numbers.spelled.number(from: word) ?? numbers.ordinal.number(from: word)
+            if let one = its, word.contains("-"), numbers.spelled.string(from: one) != word { its = nil }
+            numbers.found[word] = .some(its.map { "\($0.intValue)" })
+            return its.map { "\($0.intValue)" }
+        }
+    }
+    private struct Numbers {
+        var found: [String: String?] = [:]
+        let spelled = NumberFormatter(), ordinal = NumberFormatter()
+        init() {
+            for (formatter, style) in [(spelled, NumberFormatter.Style.spellOut), (ordinal, .ordinal)] { (formatter.locale, formatter.numberStyle) = (Locale(identifier: "en"), style) }
+        }
+    }
+    private static let numbers = Mutex(Numbers())
 }

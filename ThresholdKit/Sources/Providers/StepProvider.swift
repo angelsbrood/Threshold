@@ -66,6 +66,11 @@ public struct StepRequest: Sendable {
 
     /// The history's line before the first step: Threshold's own words.
     public static let firstStep = "Nothing yet: this is the first step."
+    /// What stands before the address a run starts at, in every run's brief.
+    public static let startsAt = "The browser is already open at"
+    /// The sentences code puts in every run, the same each time: they can't tell an agent anything of the person, so a request
+    /// log doesn't note their words (`RequestLog.notes`). The address after `startsAt` isn't one of them.
+    static let fixed = [startsAt, firstStep]
 
     /// The history as text, one line per step, for a provider that's sent it as text
     /// beside the latest screenshot.
