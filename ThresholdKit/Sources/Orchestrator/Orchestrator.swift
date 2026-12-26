@@ -2142,7 +2142,7 @@ private struct RunReport {
         EndpointLog.report(run, ground: endpoint, stated: EndpointLog.Stated(inBrief, site: endpoint.kit?.spec))
 
         let timings = outcome.timings
-        run.note("per step: provider \(timings.map(\.provider).meanAndP95); action \(timings.compactMap(\.action).nonEmpty?.meanAndP95 ?? "none"); screenshot \(timings.compactMap(\.screenshot).nonEmpty?.meanAndP95 ?? "none")")
+        run.note("per step: provider \(timings.map(\.provider).nonEmpty?.meanAndP95 ?? "none"); action \(timings.compactMap(\.action).nonEmpty?.meanAndP95 ?? "none"); screenshot \(timings.compactMap(\.screenshot).nonEmpty?.meanAndP95 ?? "none")")
     }
 }
 
