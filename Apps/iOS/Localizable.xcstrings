@@ -40,6 +40,9 @@
         }
       }
     },
+    "%@ asks you to agree to this, in its own words." : {
+      "comment" : "The release sheet's header over what the site wants agreed to. The variable is the site's address."
+    },
     "“%@” at %@" : {
       "comment" : "A finished task's line in the list, under the word Done, such as “Place order” at Harbor & Pine. The first variable is the site's own words for what was done, such as its button's; the second its name or address.",
       "localizations" : {
@@ -81,6 +84,20 @@
     },
     "%@ left to answer." : {
       "comment" : "A card whose question was put off. The variable is a countdown, such as 4:12."
+    },
+    "%@ needs %lld answers" : {
+      "comment" : "The title of the sheet with several of a site's questions that its form can't be sent without. The variables are the site's address and how many, two or more.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ needs %2$lld answers"
+          }
+        }
+      }
+    },
+    "%@ needs an answer" : {
+      "comment" : "The title of the sheet with a site's question that its form can't be sent without. The variable is the site's address."
     },
     "%@ never sees these. They go straight to %@ from a fresh browser on your Mac." : {
       "comment" : "Who sees the details. The first variable names the agent, such as Claude; the second is the site's address.",
@@ -299,6 +316,9 @@
     },
     "Answer the note, then send." : {
       "comment" : "After Send is tapped too early: one note has no answer."
+    },
+    "Answer the question, then send." : {
+      "comment" : "After Send is tapped too early: the site's one question has no answer."
     },
     "Apple" : {
       "comment" : "The task's detail: the heading of the block saying what Apple carried (push notifications)."
@@ -668,6 +688,9 @@
     "How this works" : {
       "comment" : "The task's detail: the heading of how the task was run."
     },
+    "I agree to this" : {
+      "comment" : "The switch under what a site wants agreed to, in the site's own words. It's off until the person turns it on."
+    },
     "In reply to “%@”" : {
       "comment" : "Above the composer, after a card's Reply: the next task goes on that task's thread. The variable is that task's words."
     },
@@ -929,6 +952,9 @@
     "Nothing: it stays on your iPhone" : {
       "comment" : "A Health grant's Gives back row, for a trigger check on a choice's options."
     },
+    "Number" : {
+      "comment" : "In the empty field for a number that a site's form needs."
+    },
     "Nothing was sent." : {
       "comment" : "After why a task stopped: the site's log shows that nothing was sent to it."
     },
@@ -972,6 +998,9 @@
           }
         }
       }
+    },
+    "Only a whole number can be sent." : {
+      "comment" : "Under what was typed for a site's form that needs a number, when it has anything but digits."
     },
     "Only the headache journal Threshold keeps in Health, on this iPhone" : {
       "comment" : "The standing Health grant's Looks at row."
@@ -1526,6 +1555,17 @@
     "This is its beginning." : {
       "comment" : "The agent's block: the brief was longer than the card carries."
     },
+    "This is the start of it: %lld of %lld characters. The rest is on the site's page." : {
+      "comment" : "Under the start of what a site wants agreed to, when it's too long for the sheet. The variables are how many characters are shown and how many there are.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This is the start of it: %1$lld of %2$lld characters. The rest is on the site's page."
+          }
+        }
+      }
+    },
     "This needed your headache journal, which is off in Settings." : {
       "comment" : "A card's line: this iPhone answered the ask no by itself, since the headache journal isn't on for Threshold; the person declined nothing."
     },
@@ -1550,11 +1590,17 @@
     "This task only" : {
       "comment" : "The grant's Lasts row."
     },
+    "This was sent once already. This would send it again." : {
+      "comment" : "Above the release sheet's button, when the same form was sent before and nobody knows whether the site took it."
+    },
     "Threshold" : {
       "comment" : "The app's name, the task list's title. Usually not translated."
     },
     "Threshold asks you before it uses an entry marked to ask, such as one about health or money." : {
       "comment" : "Under the vault entry's ask-first switch."
+    },
+    "Threshold can pass on three digits at most. Stop this task to do it yourself on the site." : {
+      "comment" : "Under a number typed for a site's form that is longer than the app sends."
     },
     "Threshold can't do this yet: none of the sites it knows does this, so nothing was sent." : {
       "comment" : "A card's line: the Mac found no site it knows that fits the task, and sent nothing."
@@ -1603,6 +1649,9 @@
     },
     "To approve, change where your details come from." : {
       "comment" : "The release sheet, over its button, which stays off while the one chosen, such as Studio, doesn't have a detail the site needs. The sheet says which above."
+    },
+    "To approve, first agree to what the site asks." : {
+      "comment" : "The release sheet, over its button, which stays off until the person has turned on “I agree to this” for all the site wants agreed to."
     },
     "To approve, first choose where your details come from." : {
       "comment" : "The release sheet, over its button, which stays off until the person has chosen whose details go."
@@ -1733,6 +1782,9 @@
     "You picked one on your iPhone." : {
       "comment" : "A task's detail: the person picked one of the researcher's options."
     },
+    "You said" : {
+      "comment" : "Under a row of the release sheet: an answer the person gave, in their request or to a question of the site's, that the site has and its last page doesn't show."
+    },
     "You sent your details with Face ID." : {
       "comment" : "A task's detail: the release."
     },
@@ -1764,8 +1816,14 @@
         }
       }
     },
+    "Your answer goes to the site." : {
+      "comment" : "Under a site's question on its sheet."
+    },
     "Your answer wasn't sent. Try again." : {
       "comment" : "After an answer that couldn't be sent, for a reason with no message of its own."
+    },
+    "Your answers go to the site." : {
+      "comment" : "Under a site's questions on their sheet."
     },
     "Your approval wasn't sent. Try again." : {
       "comment" : "The release sheet, after an approval that couldn't be sent, for a reason with no message of its own."
