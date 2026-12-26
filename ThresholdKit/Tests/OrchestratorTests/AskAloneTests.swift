@@ -82,11 +82,12 @@ struct AskAloneTests {
         func sent() async throws -> Orchestrator.Sent { try await Orchestrator.sent(options, family: family, layer: layer, authorizer: Choosing()) }
 
         /// The same steps, for the brief itself.
-        func brief(alone: Bool, granted: [String] = []) async throws -> RunBrief {
+        func brief(alone: Bool, granted: [String] = []) async throws -> RunBrief { try await drawn(alone: alone, granted: granted).brief }
+        func drawn(alone: Bool, granted: [String] = [], byCode: String? = nil) async throws -> (brief: RunBrief, draw: RunDraw) {
             let source = options.context!, draw = try await RunDraw.run(try await RunContext.read(source), ask: options.task, layer: layer, source: source, authorizer: Choosing(), register: family.register,
                                                                        today: Kit.today, askAlone: alone)
-            return try await RunBrief.ofRun(RunBrief.Making(layer: layer, task: options.task, draw: draw, granted: granted, register: family.register, site: "Walks: Guided walks", spec: AskAloneTests.site,
-                                                            chooser: options.chooser, today: Kit.today))
+            return (try await RunBrief.ofRun(RunBrief.Making(layer: layer, task: options.task, draw: draw, granted: granted, register: family.register, site: "Walks: Guided walks", spec: AskAloneTests.site,
+                                                             byCode: byCode, chooser: options.chooser, today: Kit.today)), draw)
         }
     }
 
@@ -168,6 +169,15 @@ struct AskAloneTests {
             #expect(its.keptBack == [place] && its.refusal == nil && Set(RunScreen(brief: its, startURL: nil).onPages) == all && Set(its.enterable) == all.subtracting(["Ros"]))
             #expect(its.barred(names: ["Iris", "Ros"]) == ["Ros", "Iris", "Ros"] && coded.barred(names: ["Iris", "Ros"]) == ["Iris"])
         }
+    }
+
+    @Test("A run's brief by code knows the names its draw left at home and the conditions of the notes it picked, which no hand enters without the person's tap")
+    func byCodeOfARun() async throws {
+        let knee = Self.entry(.health, "Ros has a bad knee.")
+        let picked = try await Self.made([Self.ros, knee], says: Self.both, alone: false, outlined: true).drawn(alone: false, byCode: RunBrief.outlined).brief
+        #expect(picked.conditions.contains("ros"), "\(picked.conditions)")
+        let (left, draw) = try await Self.made([Self.ros, knee], alone: false, outlined: true, draws: false).drawn(alone: false, byCode: RunBrief.outlined)
+        #expect(!draw.names.isEmpty && left.names == draw.names, "\(draw.names) \(left.names)")
     }
 
     @Test("The writer is given no note before the brief stands; what a note then says holds the last page, is no detail the brief left out, is Threshold's own to enter, and every request is counted; the run's screens look for it, and no check of the brief")
