@@ -73,6 +73,17 @@ struct OpenFactsTests {
         }
     }
 
+    @Test("What the outside agent's own local layer picks, by its brief alone, the run's own check knows of: home proves no other item by a limit after it")
+    func besideABriefsPick() async throws {
+        let (site, spec, folder) = try Self.rooms()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let choice = ItemPicks.choice(spec), check = Self.check([Self.under(spec)], spec, site), brief = try await AskAloneTests.made([], alone: true, asks: []).brief(alone: true)
+        let its = BriefOnly().deciders(before: OutlineHandlers.Deciders(pick: nil), brief: brief, check: check, boxes: nil, chooser: RunChooser((FinisherTests.Second(), nil)), picks: true, asksFree: false)
+        #expect(try await check.check(choice) == .one(2), "the control: by itself it's proven")
+        #expect(try await its.pick?(choice)?.index == 1)
+        #expect(try await check.check(choice) != .one(2))
+    }
+
     @Test("A box of words says nothing of what goes in it, to code or to the local layer's pick, and one of the form's choices does")
     func boxOfWords() async throws {
         for (style, choices, proven) in [(KitQuestion.Style.text, nil, false), (.choice, ["Blocked drain", "Dripping tap"], true)] as [(KitQuestion.Style, [String]?, Bool)] {

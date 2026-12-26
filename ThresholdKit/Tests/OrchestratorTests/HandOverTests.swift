@@ -61,6 +61,8 @@ struct HandOverTests {
         var record: RunRecord
         /// How many requests went to the outside agent, and to the one inside, and what this one was told.
         var outside: Int, inside: Int
+        /// And to a second agent outside, which only a run that goes back has.
+        var second: Int
         /// Each page the site served, in order, and each form sent to it.
         var pages: [String], forms: [String]
         /// What the site committed to, as "label: words".
@@ -75,8 +77,9 @@ struct HandOverTests {
         var before: Int { pages.count - (record.finished?.pages ?? 0) }
     }
 
-    /// A run of `ask`, which says `facts`; `keeps`, the labels left out of the outside agent's brief, for Threshold's own hand.
-    static func run(_ site: KitSpec, _ ask: String, _ facts: [WrittenFact], keeps: Set<String> = [], notes: [Compartment.Entry] = [], outlined: Bool, picks: [String: BoxPick] = [:], ended: Standing = .askingForMore,
+    /// A run of `ask`, which says `facts`; `keeps`, the labels left out of the outside agent's brief, for Threshold's own hand; `calls`, what
+    /// the site's pages call an option in place of what it sends.
+    static func run(_ site: KitSpec, _ ask: String, _ facts: [WrittenFact], keeps: Set<String> = [], notes: [Compartment.Entry] = [], outlined: Bool, picks: [String: BoxPick] = [:], calls: [String: String] = [:], putsRight: Bool = false, ended: Standing = .askingForMore,
                     first: @escaping @MainActor (any StepProvider) throws -> any StepProvider, then: @escaping @MainActor (any StepProvider) throws -> any StepProvider) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-handed-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -95,15 +98,20 @@ struct HandOverTests {
         options.maxSteps = 60
         options.judgedEnded = ended
         options.finisher = .scripted
+        options.putsRight = putsRight
         // Nothing here sieves a brief: on a site's own pages these runs show the change alone.
         (options.holdsForms, options.ownPagesTellNothing) = (true, !outlined)
         options.executors = { try $0.engine == .scripted ? then($0.standIn) : first($0.standIn) }
-        options.rooms = { FakeRooms(settings: $0) }
+        options.rooms = {
+            let rooms = FakeRooms(settings: $0)
+            rooms.calls = calls
+            return rooms
+        }
         let record = try await Orchestrator.run(options, authorizer: phone)
         func log(_ role: RunAgent.Role) -> Int { ((try? RequestLog.read(out.appending(path: RunAgent.requestLogName(role)))) ?? []).count }
         let logged = try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil).filter { $0.pathExtension == "jsonl" }.compactMap { try? JSONLines<KitRecord>.read($0) }.joined()
         let requests = logged.compactMap(\.loggedRequest).sorted { $0.seq < $1.seq }
-        return Ran(record: record, outside: log(.executor), inside: log(.finisher), pages: requests.filter { $0.method == "GET" && $0.status == 200 && !$0.path.hasPrefix("/__") }.map(\.path),
+        return Ran(record: record, outside: log(.executor), inside: log(.finisher), second: log(.second), pages: requests.filter { $0.method == "GET" && $0.status == 200 && !$0.path.hasPrefix("/__") }.map(\.path),
                    forms: requests.filter { $0.method == "POST" && !$0.path.hasPrefix("/__") }.map(\.path), committed: logged.compactMap(\.confirmation).first?.facts.map { "\($0.label): \($0.value.shown)" }, marked: phone.undecided.last)
     }
 
@@ -126,6 +134,23 @@ struct HandOverTests {
         #expect(ran.committed?.first == "Client: Wickersby Dental" && ran.committed?.last == "Time to pay: 14 days" && ran.marked == [], "\(ran.committed ?? []) \(ran.marked ?? [])")
         #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
         #expect(!ran.report.contains("nothing to check: the provider was never asked"))
+    }
+
+    /// Goes on by an outline's pictures, and leaves nothing of it in its request log.
+    final class Unlogged: StepProvider {
+        let name = "going", going = MaskedRunTests.Going()
+        func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+            let elsewhere = FileManager.default.temporaryDirectory.appending(path: "threshold-unlogged-\(UUID().uuidString).jsonl")
+            defer { try? FileManager.default.removeItem(at: elsewhere) }
+            return try await going.step(request, log: try RequestLog(url: elsewhere))
+        }
+    }
+
+    @Test("Orchestrator: an outside agent that was shown a page before the change, with no request of its on record, isn't one that was never asked: the page alone says so")
+    func orchestratorCountsThePagesItWasShown() async throws {
+        let ran = try await Self.run(Self.invoices, Self.invoice, Self.invoiced, keeps: Set(Self.invoiced.dropFirst().map(\.label)), outlined: true, first: { _ in Unlogged() }, then: Self.going)
+        #expect(ran.outside == 0 && ran.before == 3 && ran.end == .lastPage, "\(ran.pages) \(ran.outside)\n\(ran.report)")
+        #expect(!ran.report.contains("nothing to check: the provider was never asked"), "\(ran.report)")
     }
 
     // MARK: What the outside agent chose by itself
@@ -179,6 +204,20 @@ struct HandOverTests {
         #expect(ran.committed == ["Walk: Ridge walk", "Send the times by: \(["Page", "Email"][place])", "Start from: Keswick"] && ran.marked == ["Send the times by"], "\(ran.committed ?? []) \(ran.marked ?? [])\n\(ran.report)")
     }
 
+    @Test("Orchestrator: where the site sends a code for an option, row 18 reads what the page called it: the agent's own pick of one that says what its brief left out is counted by the question's label, one that doesn't isn't", arguments: [0, 1])
+    func orchestratorReadsACode(_ place: Int) async throws {
+        // Common words, all of them, which an outline draws in clear: so the options are the agent's to pick.
+        var site = Self.walks
+        site.pages = site.pages.map { page in
+            guard case .questions(let questions) = page else { return page }
+            return .questions([questions[0].id == "by" ? KitQuestion(id: "by", label: "Send the times by", style: .choice, choices: ["1", "2"]) : KitQuestion(id: "start", label: "Group", style: .choice, choices: ["Members", "Everyone"])])
+        }
+        let ran = try await Self.run(site, "Book me on the ridge walk with the members", [RunHomeNotesTests.walk, Self.written("Group", "Members")], keeps: ["Group"], outlined: true, calls: ["1": "Page", "2": "Phone for members"],
+                                     first: { _ in Picking(place) }, then: Self.going)
+        #expect(ran.end == .lastPage && ran.committed == ["Walk: Ridge walk", "Send the times by: \(["1", "2"][place])", "Group: Members"], "\(ran.committed ?? [])\n\(ran.report)")
+        #expect(ran.report.contains("that Threshold didn't enter, sent all the same: " + ["0.", "1 (Send the times by):"][place]), "\(ran.report)")
+    }
+
     @Test("Orchestrator: an item the outside agent picked for itself, where nobody said which, is more than a mark: the last page is refused and nothing is asked of the person")
     func orchestratorRefusesItsItem() async throws {
         let ran = try await Self.run(Self.walks, "Book me on a walk from Keswick", [Self.start], keeps: ["Start from"], outlined: true, first: { _ in Picking(0, links: true) }, then: Self.going)
@@ -228,6 +267,16 @@ struct HandOverTests {
             guard case .judged(let judged)? = ran.record.endState else { Issue.record("\(String(describing: ran.record.endState))"); return }
             #expect(judged.reason == .ruleDidNotHold)
         }
+    }
+
+    @Test("Orchestrator: a run finished at home whose last page isn't what was asked for isn't put right by an agent outside, where one that was never finished for would be: it stops, and nobody outside is asked again")
+    func orchestratorDoesntGoBackOutside() async throws {
+        let wrong = try Self.moves("Friday 19 March")
+        let ran = try await Self.run(Self.notices, Self.notice + ", from Friday 12 March", Self.noticed + [Self.written("First paper to print it in", "Friday 12 March")], outlined: false, picks: Self.noticePicks, putsRight: true,
+                                     first: { Fin.Walking($0, Array(wrong.dropLast())) }, then: { Fin.Walking($0, Array(wrong.suffix(1))) })
+        guard case .judged(let judged)? = ran.record.endState else { Issue.record("\(String(describing: ran.record.endState))\n\(ran.report)"); return }
+        #expect(ran.end == .lastPage && judged.reason == .ruleDidNotHold && ran.committed == nil, "\(ran.report)")
+        #expect(ran.record.wentBack == .refused(RunReturn.Refusal.seats.rawValue) && ran.second == 0, "\(ran.record.wentBack as Any) \(ran.second)\n\(ran.report)")
     }
 
     // MARK: What it's told

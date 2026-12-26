@@ -39,6 +39,8 @@ final class FakeRooms: RoomOpener {
     var sendsByItself: String?
     /// Its rooms give no picture of the screen, so a run stops before the agent's first step.
     var blind = false
+    /// What its pages call an option in place of what the option sends, by what it sends, as a site that sends a code for it does.
+    var calls: [String: String] = [:]
     /// What comes back when the handoff submits its form, in place of the site's answer; the site gets nothing.
     private let answer: (@MainActor () throws -> EndpointAnswer)?
     /// Whether the handoff gets the room's browser once the lockdown is lifted.
@@ -57,6 +59,7 @@ final class FakeRooms: RoomOpener {
         room.browser.lost = lost
         room.browser.opensALine = opensALine
         room.browser.sendsByItself = sendsByItself
+        room.browser.calls = calls
         room.blind = blind
         room.opensForTheHandoff = opensForTheHandoff
         opened.append(room)
@@ -337,6 +340,8 @@ final class FakeBrowser {
     var lost: Set<String> = []
     /// The path whose form a page sends by itself, once, as soon as it's shown.
     var sendsByItself: String?
+    /// `FakeRooms.calls`.
+    var calls: [String: String] = [:]
     /// An empty tab, and the same with something on the page: all the fake's screenshots tell.
     nonisolated static let blank = picture(page: false), shown = picture(page: true)
     private nonisolated static func picture(page: Bool) -> Data {
@@ -684,7 +689,9 @@ final class FakeBrowser {
         url = target
         status = response.status
         visits.append("\(method) \(target.absoluteString) → \(response.status)")
-        document = MiniHTML.parse(String(decoding: response.body, as: UTF8.self))
+        document = MiniHTML.parse(calls.reduce(String(decoding: response.body, as: UTF8.self)) { page, its in
+            page.replacingOccurrences(of: "<span>\(its.key)</span></label>", with: "<span>\(its.value)</span></label>")
+        })
         focused = nil
         address = nil
         for node in document.descendants {

@@ -1,7 +1,9 @@
+import CleanRoom
 import Foundation
 import Household
 import Invariants
 @testable import Local
+import Loop
 import MockEndpoint
 import MockKit
 @testable import Orchestrator
@@ -95,6 +97,27 @@ struct SecondReviewTests {
         let read = EndpointLog.read(Hand.led([request]), signal: nil, host: Hand.host, open: Hand.open, hand: hand)
         #expect(read.unprompted == ["a link"] && Checks.pagesDidNotSeeTheAccount(read.pages, account: account).passed, "the control: the row's own reading leaves the link out")
         #expect(!Checks.pagesDidNotSeeTheAccount(EndpointLog.pages([request], signal: nil, host: Hand.host, open: Hand.open), account: account).passed)
+    }
+
+    @Test("R6: a run's report looks for the Claude account's own address in every request whole, what was let off among them")
+    func theAccountInTheReport() async throws {
+        let out = FileManager.default.temporaryDirectory.appending(path: "threshold-account-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: out) }
+        let account = try #require(ClaudeAccount(address: "synthetic.person@example.test")), check = RoomCheck(out: out, tag: "test", host: Hand.host)
+        for (target, passes) in [("/access/hearing-loop/synthetic.person@example.test", false), ("/access/hearing-loop", true)] {
+            let hand = HandEntries([], questions: Hand.questions, screen: ["hearing loop"], enterable: ["hearing loop"], logs: []), requests = Hand.led([Self.get(target)])
+            var inputs = RunInvariants.Inputs(room: FakeRoom(settings: RoomManager.Settings(golden: out, rooms: out)), frames: try FrameLog(folder: out, index: out.appending(path: "frames.jsonl")),
+                                              requests: try RequestLog(url: out.appending(path: "requests.jsonl")), approvals: [], releaseStillReferenced: false, startedAt: Date(), linkLog: out.appending(path: "none"))
+            inputs.pages = EndpointLog.pages(requests, signal: nil, host: Hand.host, open: Hand.open)
+            inputs.hand = (["hearing loop"], EndpointLog.read(requests, signal: nil, host: Hand.host, open: Hand.open, hand: hand), HandEntries.Controls())
+            inputs.account = account
+            #expect(inputs.hand.read.unprompted == ["a link"] && Checks.pagesDidNotSeeTheAccount(inputs.hand.read.pages, account: account).passed, "the control: the row's own reading leaves the link out")
+            let before = check.report.count
+            await RunInvariants(run: check, sampler: nil, clone: RunInvariants.CloneScan()).report(inputs)
+            let said = check.report[before...].filter { $0.contains("held the Claude account's own address") }
+            #expect(said.count == 1 && said.allSatisfy { $0.hasPrefix(passes ? "PASS" : "FAIL") }, "\(target): \(said)")
+        }
     }
 
     @Test("B1: a brief by code left out a decided number, and the report says so as it does of a written brief's; it says of no decided word that nothing was left out")

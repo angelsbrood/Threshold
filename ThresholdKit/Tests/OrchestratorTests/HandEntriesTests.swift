@@ -78,6 +78,11 @@ struct HandEntriesTests {
         #expect(Self.found([query], mine) == ([1], [], []))
         let search = LoggedRequest(seq: 1, time: Self.at.addingTimeInterval(1), method: "GET", authority: Self.host, target: "/search?q=Layout")
         #expect(Self.found([search], mine + [Self.entry("Layout", "q", form: "/search")]) == ([1], [], []), "a search is the agent's to type")
+        // A link it followed is the site's own: the same address of another host's isn't.
+        for (host, failed) in [(Self.host, false), ("look.alike.test", true)] {
+            let link = LoggedRequest(seq: 1, time: Self.at.addingTimeInterval(1), method: "GET", authority: host, target: "/work/layout", status: 200)
+            #expect(Self.found([link], [Entry(place: .link, value: "/work/layout", by: .code, at: Self.at)]) == (failed ? [1] : [], failed ? [] : ["a link"], []), "\(host)")
+        }
     }
 
     @Test("What was kept back on purpose goes only by the person's own tap, wherever the hand puts it")
