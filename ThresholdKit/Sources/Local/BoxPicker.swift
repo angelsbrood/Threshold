@@ -77,8 +77,16 @@ public struct FormAsk: Sendable, Equatable {
 /// looked at is never asked of it.
 public protocol BoxPicker: Sendable {
     var name: String { get }
+    /// The requests it has made of a model so far, for the run's own sum beside the wire's log (row 14). How many a form
+    /// takes depends on what the first reader finds, so the picker counts them.
+    var requests: Int { get }
     /// One pick for each of `boxes`, in their order; nil where nothing the person said answers it.
     func picks(for boxes: [FormBox], _ asked: FormAsk) async throws -> [BoxPick?]
+}
+
+extension BoxPicker {
+    /// A stand-in asks no model.
+    public var requests: Int { 0 }
 }
 
 /// The stand-in: picks by the box's question.

@@ -3,6 +3,7 @@ import Fields
 import Foundation
 import FoundationModels
 import OMLXFoundationModels
+import Synchronization
 
 // Milestone 9, stepping in (the planner, 2026-12-25): which of the person's words answer each box of a site's form,
 // read by a local model with the form whole. It only points: at words of the ask or of a note, at a detail kept at home
@@ -218,9 +219,18 @@ extension FormReader {
     public func picks(for boxes: [FormBox], _ asked: FormAsk) async throws -> [BoxPick?] { try await read(boxes, asked).picks }
 }
 
+/// What a reader has asked its model, answered or not.
+private final class Asked: Sendable {
+    private let made = Mutex(0)
+    var requests: Int { made.withLock { $0 } }
+    func once() { made.withLock { $0 += 1 } }
+}
+
 /// Inkling, through the local layer's wire: one request a form.
 public struct InklingFormReader: FormReader {
     public let name: String
+    public var requests: Int { asked.requests }
+    private let asked = Asked()
     private let model: OMLXLanguageModel
     private let effort: DeliberationEffort?
     /// Held for as long as the reader is.
@@ -235,8 +245,9 @@ public struct InklingFormReader: FormReader {
 
     public func read(_ boxes: [FormBox], _ asked: FormAsk) async throws -> FormReading {
         guard !boxes.isEmpty else { return FormReading(picks: [], refused: []) }
-        let session = LanguageModelSession(model: model, instructions: FormSpec.instructions)
-        let json = try await session.respond(to: FormSpec.text(boxes, asked), schema: try FormSpec.schema(boxes, asked), contextOptions: ContextOptions(reasoningLevel: effort?.level)).content.jsonString
+        let session = LanguageModelSession(model: model, instructions: FormSpec.instructions), schema = try FormSpec.schema(boxes, asked)
+        self.asked.once()
+        let json = try await session.respond(to: FormSpec.text(boxes, asked), schema: schema, contextOptions: ContextOptions(reasoningLevel: effort?.level)).content.jsonString
         let thought = session.transcript.flatMap { entry -> [String] in
             guard case .reasoning(let reasoning) = entry else { return [] }
             return reasoning.segments.compactMap { if case .text(let text) = $0 { text.content } else { nil } }
@@ -249,6 +260,8 @@ public struct InklingFormReader: FormReader {
 /// the same words. It copies nothing, so a pick rests on the whole of its source; the other boxes get none.
 public struct ClefFormReader: FormReader {
     public let name: String
+    public var requests: Int { asked.requests }
+    private let asked = Asked()
     private let clef: SystemOneLanguageModel
     /// Held for as long as the reader is.
     private let wire: LocalWire
@@ -273,6 +286,7 @@ public struct ClefFormReader: FormReader {
             return [.init(name: name, description: FormSpec.settled(box), schema: .choice(named: name + "_choice", options: answers(box))),
                     .init(name: name + "_from", description: FormSpec.source(box), schema: .choice(named: name + "_from_choice", options: sources))]
         }), dependencies: [])
+        self.asked.once()
         let content = try await LanguageModelSession(model: clef, instructions: FormSpec.instructions).respond(to: FormSpec.text(boxes, asked), schema: schema).content
         /// The likeliest of `names`, if it's likely enough.
         func taken(_ property: String, _ names: [String]) throws -> String? {
@@ -296,6 +310,7 @@ public struct ClefFormReader: FormReader {
 /// answer (the planner, 2026-12-25). Where either can't read the form, nothing is picked.
 public struct AgreedFormReader: FormReader {
     public var name: String { every.name + " and " + lists.name }
+    public var requests: Int { every.requests + lists.requests }
     private let every: any FormReader
     private let lists: any FormReader
 

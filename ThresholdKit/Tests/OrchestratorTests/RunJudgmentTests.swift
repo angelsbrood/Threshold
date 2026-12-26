@@ -786,6 +786,24 @@ struct RunJudgmentTests {
         #expect(!text.contains("Tomasz") && !text.contains("t-shirt"))
     }
 
+    @Test("What read a held form's boxes is in row 14's sum, a reading that failed too, and the report says how many; one no component counts still isn't")
+    func boxesAreCounted() async throws {
+        for isCounted in [true, false] {
+            let out = try folder(), (plain, wire) = try Self.omlx(out), reader = InklingFormReader(models: OMLXModels(), key: "k", wire: wire)
+            let layer = LocalLayer(mode: .omlx, briefs: plain.briefs, judge: plain.judge, wire: wire,
+                                   facts: FactsLayer(decided: ScriptedDecidedWriter(), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), boxes: isCounted ? reader : ScriptedBoxPicker()))
+            let judging = try RunJudgment(layer, brief: try await RunBrief.write(plain, task: Self.task).brief, log: out.appending(path: "judgment.jsonl"))
+            // What comes back is a brief and no form's answers.
+            for _ in 1...2 { await #expect(throws: (any Error).self) { try await reader.picks(for: [FormBox("Name on the hull", .words, isRequired: true)], FormAsk(ask: "Paint Pipit on her.", today: Date(timeIntervalSince1970: 1_820_000_000))) } }
+            judging.close()
+            let boundary = judging.boundary(), verdict = Checks.localBoundary(boundary, handoff: nil), run = report(out)
+            judging.noteWire(run)
+            #expect(wire.records.count == 3 && boundary.wire?.made == (isCounted ? 3 : 1))
+            #expect(verdict.violations == (isCounted ? [] : ["the wire's log holds 3 sent requests, against the 1 the layer made"]), "\(verdict.violations)")
+            #expect(run.report.joined().contains("a held form's boxes 2") == isCounted, "\(run.report)")
+        }
+    }
+
     @Test("With oMLX: a done judgment asks no reason, so row 14 counts one frame for it (A5 part 3)")
     func doneAsksNoReason() async throws {
         let out = try folder()

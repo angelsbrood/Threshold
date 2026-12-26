@@ -128,7 +128,13 @@ import Testing
         let body = try #require(try JSONSerialization.jsonObject(with: forwarded.requests.last?.httpBody ?? Data()) as? [String: Any])
         #expect(body["reasoning_effort"] as? String == "medium")
         #expect(try await (reader as any BoxPicker).picks(for: boxes, asked) == reading.picks)
-        #expect(forwarded.requests.count == 2)
+        #expect(forwarded.requests.count == 2 && reader.requests == 2)
+        // The second reader is asked only where the first has a list's answer, and one that can't be read was asked all the same.
+        let both = AgreedFormReader(reader, lists: ClefFormReader(models: models, key: "k", wire: wire))
+        #expect(try await both.read(boxes, FormAsk(ask: "Boats.", today: asked.today)).picks == boxes.map { _ in nil })
+        #expect(both.requests == 3 && forwarded.requests.count == 3)
+        await #expect(throws: (any Error).self) { try await both.read(boxes, asked) }
+        #expect(both.requests == 5 && forwarded.requests.count == 5 && ScriptedBoxPicker().requests == 0)
     }
 
     /// Clef is given the same words and form, asked of the listed box alone, and keeps what's likely enough.
@@ -161,5 +167,7 @@ import Testing
         #expect(try await ClefFormReader(models: models, key: "k", wire: wire).read([boxes[1]], asked).picks == [nil])
         #expect(try await InklingFormReader(models: models, key: "k", wire: wire).read([], asked).picks.isEmpty)
         #expect(forwarded.requests.isEmpty)
+        let both = AgreedFormReader(InklingFormReader(models: models, key: "k", wire: wire), lists: ClefFormReader(models: models, key: "k", wire: wire))
+        #expect(try await both.read([], asked).picks.isEmpty && both.requests == 0)
     }
 }
