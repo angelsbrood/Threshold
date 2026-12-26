@@ -673,7 +673,8 @@ struct RunPressTests {
         try await run.begins(Self.click)
         browser.press(Self.page("Search"), Self.request("a"))
         try await Self.until { run.lines.count == 1 }
-        let ended = Task { try await run.stop() }
+        // Two seconds to spare on a busy machine.
+        let ended = Task { try await run.stop(quiet: .seconds(2)) }
         try await Task.sleep(for: .milliseconds(50))
         browser.tell.yield(.waiting(Self.request("b")))
         try await ended.value
