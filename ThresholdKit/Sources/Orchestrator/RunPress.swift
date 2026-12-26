@@ -11,6 +11,16 @@ import Providers
 // Track A's code and readers answer it (`PressCheck`). Every doubt is a no, a no is the person's to turn into a yes, and
 // with nobody to ask nothing leaves and the run ends.
 
+/// A request that went by the person's yes to a press: when it was let go, and by what the site's own log knows it
+/// (`FormsSent`). At home alone, and never written.
+struct PressYes: Equatable {
+    var id: String
+    var at: Date
+    var method: String
+    /// Nil where the browser couldn't tell all of it.
+    var path: String?
+}
+
 /// What the press so far lets go by itself. It holds no reader and asks nobody, so each rule can be tried alone.
 struct PressGate {
     /// What was pressed.
@@ -53,6 +63,8 @@ struct PressGate {
     private var habits: Set<WaitingRequest.Sort> = []
     /// What went by the person's yes. The same once more would do it twice.
     private var sent: Set<WaitingRequest.Sort> = []
+    /// All that went by a yes of the person's, over every press.
+    private(set) var yeses: [PressYes] = []
 
     /// The agent is about to do something that may press a button, or writes in a box. `isAddress`: it goes to the browser's own bar.
     mutating func begins(canPress: Bool, isAddress: Bool = false) {
@@ -109,12 +121,14 @@ struct PressGate {
         switch ruling {
         case .free: return goes(request)
         case .approved:
-            guard !request.isPlainRead else { return .go }
+            guard !request.isPlainRead else { return goesByYes(request) }
             // One that can't be told from another waits, and so does one that went already, unless the page has always sent it.
             guard let sort = request.sort else { return .wait }
             if habits.contains(sort) { return .go }
-            return sent.insert(sort).inserted ? .go : .wait
-        case .outlived: return request.isPlainRead || request.sort.map(habits.contains) == true ? .go : .wait
+            return sent.insert(sort).inserted ? goesByYes(request) : .wait
+        case .outlived:
+            guard !request.isPlainRead else { return goesByYes(request) }
+            return request.sort.map(habits.contains) == true ? .go : .wait
         case .open:
             if pressed == .box, let sort = request.sort, read.contains(sort) { return .go }
             return request.isPlainRead && (pressed == .link || pressed == .box) ? .go : .wait
@@ -123,6 +137,11 @@ struct PressGate {
 
     private mutating func goes(_ request: WaitingRequest) -> Way {
         if !request.isPlainRead, let sort = request.sort { habits.insert(sort) }
+        return .go
+    }
+
+    private mutating func goesByYes(_ request: WaitingRequest) -> Way {
+        yeses.append(PressYes(id: request.id, at: Date(), method: request.method, path: request.sort?.path))
         return .go
     }
 
@@ -137,12 +156,14 @@ struct PressGate {
         ruling = .approved
         unread = []
         sent.formUnion(going.filter { !$0.isPlainRead }.compactMap(\.sort))
+        for request in going { _ = goesByYes(request) }
     }
 
     /// The page had given up on `requests` before they could go: none of them has been sent, and nothing goes by that yes until it's
     /// known to be the same page.
     mutating func gaveUp(_ requests: [WaitingRequest]) {
         sent.subtract(requests.compactMap(\.sort))
+        yeses.removeAll { yes in requests.contains { $0.id == yes.id } }
         ruling = .outlived
     }
 
@@ -235,6 +256,10 @@ final class RunPress {
     private var pressedAt = Date()
     private(set) var end: End?
     private(set) var lines: [Line] = []
+    /// What went by the person's yes to a press.
+    var yeses: [PressYes] { gate.yeses }
+    /// How often the person said yes: one Face ID each, however much went by it, and though the page had given up by then.
+    private(set) var approvals = 0
     /// Requests that went with nothing asked, and lines the page opened that can't be held.
     private(set) var passed = 0, openLines = 0
     /// Presses that had set nothing off by the end, with the site's word in the readers' place.
@@ -420,6 +445,7 @@ final class RunPress {
         var isAgain = isAgain
         for _ in 0..<3 {
             guard (try? await asks(FormPress(shown), isAgain)) == true else { finish(.declined); return "nobody" }
+            approvals += 1
             let now = await stands()
             guard end == nil else { return "nobody" }
             guard slept() - before < Self.sleep else { finish(.slept); return "nobody" }
@@ -504,6 +530,7 @@ final class RunPress {
                     // Whoever is asked about a press that waits is asked about one that may still do something.
                     let isYes = if let asks = home.asks { (try? await asks(FormPress(last), false)) == true } else { false }
                     guard isYes else { finish(.late); throw End.late.stop }
+                    approvals += 1
                     gate.approve([])
                     let line = Line(press: presses, time: pressedAt, what: gate.pressed.map { "\($0)" } ?? "nothing", waited: 0, by: Self.byThePerson, why: why, seconds: started.duration(to: .now) / .seconds(1))
                     lines.append(line)

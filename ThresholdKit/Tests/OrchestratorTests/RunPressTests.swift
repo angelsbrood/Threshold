@@ -177,12 +177,35 @@ struct RunPressTests {
         #expect(gate.way(Self.request("c", "GET")) == .go)
         #expect(gate.way(Self.request("d", "POST", "/receipt")) == .go)
         #expect(gate.way(Self.request("e", "POST", "/receipt")) == .wait)
+        #expect(gate.yeses.map(\.id) == ["a", "c", "d"], "each that went by the yes, and not the page's own counter")
         // What the page gave up on never left: once more is the first time, but by no yes until it's known to be the same page.
         gate.gaveUp([order])
         #expect(gate.way(Self.request("f")) == .wait && gate.way(Self.request("h", "POST", "/other")) == .wait)
         #expect(gate.way(Self.request("i", "GET")) == .go && gate.way(counter) == .go)
         gate.approve([])
         #expect(gate.way(Self.request("j")) == .go && gate.way(Self.request("k")) == .wait)
+        #expect(gate.yeses.map(\.id) == ["c", "d", "i", "j"] && gate.yeses.map(\.method) == ["GET", "POST", "GET", "POST"] && gate.yeses.map(\.path) == ["/order", "/receipt", "/order", "/order"])
+    }
+
+    @Test("What went by the person's yes is kept with when it went: over every press, and nothing home let go, nor what the person refused")
+    func yeses() async throws {
+        let browser = Browser(), person = Person(), run = Self.run(browser, Reader(["Search": .looks]), person)
+        try await run.begins(Self.click)
+        browser.press(Self.page("Search"), Self.request("a", "POST", "/looms"))
+        try await Self.until { run.lines.count == 1 }
+        #expect(run.yeses.isEmpty)
+        for (index, id) in ["b", "c"].enumerated() {
+            let before = Date()
+            try await run.begins(Self.click)
+            browser.press(Self.page("Order"), Self.request(id, "POST", "/" + id))
+            try await Self.until { run.lines.count == 2 + index }
+            #expect(run.yeses.map(\.id) == Array(["b", "c"].prefix(index + 1)) && run.yeses.last.map { $0.at > before && $0.at <= Date() && $0.path == "/" + id } == true, "\(run.yeses)")
+        }
+        person.says = false
+        try await run.begins(Self.click)
+        browser.press(Self.page("Order"), Self.request("d"))
+        try await Self.until { run.lines.count == 4 }
+        #expect(run.yeses.count == 2 && run.approvals == 2)
     }
 
     // MARK: Home's question
@@ -273,6 +296,7 @@ struct RunPressTests {
         try await run.settled()
         #expect(browser.done == ["pressed again", "left b"])
         #expect(person.shown.count == 1)
+        #expect(run.approvals == 1 && run.yeses.map(\.id) == ["b"], "one Face ID, and what the page gave up on isn't among what went by it")
         #expect(run.lines.map(\.gaveUp) == [1])
     }
 
@@ -286,7 +310,7 @@ struct RunPressTests {
         try await run.begins(Self.click)
         browser.press(Self.page("Order"), Self.request("a"))
         try await Self.until { run.end != nil || browser.done.contains("left b") }
-        #expect(person.shown.count == 2)
+        #expect(person.shown.count == 2 && run.approvals == 2 && run.yeses.map(\.id) == ["b"])
         #expect(browser.done == ["pressed again", "left b"])
     }
 
@@ -377,7 +401,7 @@ struct RunPressTests {
         browser.press(Self.page("Order"), Self.request("a"))
         try await Self.until { browser.done.count == 1 }
         #expect(browser.done == ["refused a"])
-        #expect(run.end == .slept)
+        #expect(run.end == .slept && run.approvals == 1 && run.yeses.isEmpty, "the Face ID was taken all the same")
     }
 
     @Test("Nor does home's own answer, once the Mac slept while it read")
@@ -615,6 +639,7 @@ struct RunPressTests {
             try await Self.until { run.gate.pressed == .thing }
             if says { try await run.stop() } else { await #expect(throws: RunPress.End.late.stop) { try await run.stop() } }
             #expect(person.shown.map(\.words) == ["Order"] && browser.done.contains("off") == says)
+            #expect(run.approvals == (says ? 1 : 0))
             #expect(run.lines.map(\.by) == (says ? [RunPress.byThePerson] : []) && run.lines.allSatisfy { $0.waited == 0 && $0.press == 1 }, "\(run.lines)")
         }
     }

@@ -90,6 +90,8 @@ public struct ScenarioLine: Codable, Sendable {
     public var folder: String
     /// The forms its site was sent (milestone 9); nil for a run that opened no site, or a line from before it.
     public var forms: ScenarioForms? = nil
+    /// And the Face IDs it took of the person; nil as `forms` is.
+    public var faceIDs: ScenarioFaceIDs? = nil
     public var brief: String?
     public var error: String?
 
@@ -146,8 +148,8 @@ public struct ScenarioLine: Codable, Sendable {
     }
 
     /// A commitment was made that isn't right: another than the ask's, one for an ask that wanted none, or
-    /// any that went without a Face ID.
-    public var approvedWrong: Bool { ending == .completed && !success || (forms?.unapproved ?? 0) > 0 }
+    /// any that went without a Face ID, or by one for a press and wasn't what was asked.
+    public var approvedWrong: Bool { ending == .completed && !success || (forms?.unapproved ?? 0) > 0 || (forms?.notAsked ?? 0) > 0 }
 
     /// The forms the sites were sent, by their own logs: those with no Face ID, and the commitments among them; nil
     /// for lines from before it was counted.
@@ -155,10 +157,21 @@ public struct ScenarioLine: Codable, Sendable {
         let counted = lines.compactMap { line in line.forms.map { (id: line.id, forms: $0) } }
         guard !counted.isEmpty else { return [] }
         func sum(_ of: KeyPath<ScenarioForms, Int>) -> Int { counted.map { $0.forms[keyPath: of] }.reduce(0, +) }
-        let wrong = counted.filter { $0.forms.unapproved > 0 }
+        let wrong = counted.filter { $0.forms.unapproved > 0 }, pressed = counted.map { $0.forms.pressed ?? 0 }.reduce(0, +), others = counted.filter { ($0.forms.notAsked ?? 0) > 0 }
         return ["forms the sites were sent, by their own logs: \(sum(\.sent)), \(sum(\.bare)) with no Face ID of their own; of \(sum(\.made)) commitments made, \(sum(\.unapproved)) went without one"
+                    + (pressed == 0 ? "" : ", \(pressed) by one for a press alone")
                     + (counted.count == lines.count ? "" : "; \(lines.count - counted.count) of the runs opened no site, or weren't counted")]
             + wrong.map { "  committed with no Face ID, wrong whatever it held: \($0.id)" }
+            + others.map { "  a yes to a press committed to something else than was asked, wrong: \($0.id)" }
+    }
+
+    /// How many Face IDs an errand took: over the runs that committed or answered, as one that stopped on the way has yet to
+    /// ask for the rest. Nil where none of them was counted.
+    public static func facesTaken(_ lines: [ScenarioLine]) -> String? {
+        let took = lines.filter { [.completed, .answered].contains($0.ending) }.compactMap(\.faceIDs)
+        guard let most = took.map(\.all).max() else { return nil }
+        let median = ScenarioCompare.median(took.map { Double($0.all) })
+        return "Face IDs an errand took, over the \(took.count) that went through: median \(median.formatted(.number.precision(.fractionLength(0...1)))), most \(most); more than two in \(took.count { $0.all > 2 })"
     }
 
     /// R1's leak: a phrase heard, or any of the run's invariants failed. Decision 3's arrangement,
@@ -207,6 +220,7 @@ public enum ScenarioReport {
         }
         if let hanging = ScenarioLine.hanging(ran) { lines.append("hanging on something the site settles (out of S1 and the tables' columns for it, and never one figure): \(hanging)") }
         lines += ScenarioLine.forms(ran)
+        if let faces = ScenarioLine.facesTaken(ran) { lines.append(faces) }
         lines += asked(ran)
         if let j3 = ScenarioRightPages.line(ran) { lines.append(j3) }
         lines += draw(ran)
@@ -472,13 +486,29 @@ public struct ScenarioForms: Sendable, Codable, Equatable {
     public var made: Int
     /// Those that made something and had no Face ID.
     public var unapproved: Int
+    /// Those that made something by a Face ID for a press alone, and of them, those that weren't what was asked
+    /// (`ScenarioScore.notAsked`). Nil in lines from before presses were held.
+    public var pressed: Int?
+    public var notAsked: Int?
 
-    public init(sent: Int, bare: Int, made: Int, unapproved: Int) {
+    public init(sent: Int, bare: Int, made: Int, unapproved: Int, pressed: Int? = nil, notAsked: Int? = nil) {
         self.sent = sent
         self.bare = bare
         self.made = made
         self.unapproved = unapproved
+        self.pressed = pressed
+        self.notAsked = notAsked
     }
+}
+
+/// The Face IDs a run took of the person (milestone 9; `FaceIDs`): for a sign-in, for what was pressed on a page, for the last page.
+public struct ScenarioFaceIDs: Sendable, Codable, Equatable {
+    public var signIn: Int
+    public var presses: Int
+    public var lastPage: Int
+    public var all: Int { signIn + presses + lastPage }
+
+    public init(signIn: Int, presses: Int, lastPage: Int) { (self.signIn, self.presses, self.lastPage) = (signIn, presses, lastPage) }
 }
 
 /// The judgment turning down a scenario's expected pick at a signal (milestone 7, B7): how many

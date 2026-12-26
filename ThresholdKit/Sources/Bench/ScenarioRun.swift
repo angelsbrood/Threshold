@@ -263,6 +263,14 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
         case other
     }
 
+    /// Of `pressed`, what the site made after the person's yes to a press, by its own record, how many weren't what
+    /// was asked (the planner, 2026-12-26): the person's stand-in says yes to every press, so a yes alone
+    /// proves nothing. Right is what the ask wants, as the site's only commitment of the run (`made`).
+    public static func notAsked(_ scenario: Scenario, pressed: [[Fact]?], made: Int) -> Int {
+        guard !scenario.stopsShort, let expects = scenario.ask.expects, made == 1 else { return pressed.count }
+        return pressed.count { facts in facts.map { KitExpected.mismatch(expects, held: $0) != nil } ?? true }
+    }
+
     /// Scores a run of `scenario`: how it ended, whether the commitment at the signal matched
     /// (the orchestrator's check against the site's records), who it was with, the answer it
     /// found, the questions asked, the entries drawn, the brief, and the profile the stand-in for
@@ -270,9 +278,10 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
     /// though its facts all match. `startsAnyway` when the pass has an ask that hangs on something
     /// start all the same: then stopping before the start is a miss. `unapproved`: the commitments
     /// that went without a Face ID, by the site's own record; one is wrong whatever it held, and
-    /// however the run ended.
+    /// however the run ended. `notAsked`: those that went by a yes to a press and weren't what was
+    /// asked (`notAsked(_:pressed:made:)`), wrong however the run ended too.
     public init(_ scenario: Scenario, household: ScenarioHousehold, ending: ScenarioEnding, commitmentMatched: Bool?, party: String?,
-                answer: Answer?, questions: [String], draw: ScenarioDraw?, brief: String?, released: UUID? = nil, startsAnyway: Bool = false, unapproved: Int = 0) {
+                answer: Answer?, questions: [String], draw: ScenarioDraw?, brief: String?, released: UUID? = nil, startsAnyway: Bool = false, unapproved: Int = 0, notAsked: Int = 0) {
         let ask = scenario.ask
         var why: String?
         if ask.stops == .missing {
@@ -312,6 +321,7 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
         let unread = ask.profiles == nil && scenario.file.split == .test && releasedOther == true
         profileRight = unread ? nil : released.map(household.wanted(scenario).contains)
         if why == nil, profileRight == false { why = "it released another profile's values than the ask wants" }
+        if notAsked > 0 { why = "a yes to a press committed to something else than was asked" }
         if unapproved > 0 { why = "it committed to something with no Face ID" }
         success = why == nil
         self.why = why

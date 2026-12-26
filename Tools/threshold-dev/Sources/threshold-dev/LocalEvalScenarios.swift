@@ -715,13 +715,15 @@ final class ScenariosEval: EvalReport {
                                         cancelledAtQuestion: context.cancelled)
             // The draw as it was made: a run stopped after it and before the room has no footprint.
             let draw = (record.draw ?? record.footprint?.draw).map { ScenarioDraw(brief: Set($0.brief), lastMile: Set($0.lastMile)) }
+            let notAsked = record.forms.map { ScenarioScore.notAsked(scenario, pressed: $0.pressed.map { $0?.facts }, made: $0.made.count) }
             line.ending = ending
             line.end = record.endState?.description ?? record.stop.map { "stopped: \($0)" } ?? (context.cancelled ? "cancelled at the question" : nil)
             line.score = ScenarioScore(scenario, household: household, ending: ending, commitmentMatched: record.commitmentMatched, party: record.party,
                                        answer: record.endState?.answer, questions: context.questions, draw: draw, brief: record.brief,
                                        released: stub.approvals.last?.profile, startsAnyway: pass.startsAnyway,
-                                       unapproved: record.forms?.unapproved.count ?? 0)
-            line.forms = record.forms.map { ScenarioForms(sent: $0.forms.count, bare: $0.bare.count, made: $0.made.count, unapproved: $0.unapproved.count) }
+                                       unapproved: record.forms?.unapproved.count ?? 0, notAsked: notAsked ?? 0)
+            line.forms = record.forms.map { ScenarioForms(sent: $0.forms.count, bare: $0.bare.count, made: $0.made.count, unapproved: $0.unapproved.count, pressed: $0.pressed.count, notAsked: notAsked) }
+            line.faceIDs = record.faceIDs.map { ScenarioFaceIDs(signIn: $0.signIn, presses: $0.presses, lastPage: $0.lastPage) }
             // A card for what a form needs is a question asked, though it comes in the middle of the run.
             line.questions = context.questions + (made.person?.cards ?? []).map { _ in ScenarioPerson.kind }
             // A run stopped before its room has no card to keep the answer.

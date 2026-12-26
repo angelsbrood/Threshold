@@ -1308,12 +1308,13 @@ public enum Orchestrator {
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
                     // The forms that went, by the site's own log, and each Face ID's place among them (the planner, 2026-12-25).
-                    @MainActor func forms(_ approvals: [(at: Date, commitment: Commitment?)]) -> FormsSent {
-                        FormsSent(endpoint.requests, host: endpoint.host, confirmations: endpoint.confirmations, approvals: approvals)
+                    @MainActor func forms(_ approvals: [(at: Date, commitment: Commitment?)], _ yeses: [PressYes] = []) -> FormsSent {
+                        FormsSent(endpoint.requests, host: endpoint.host, confirmations: endpoint.confirmations, approvals: approvals, yeses: yeses)
                     }
-                    let sent = forms((signIn?.approved ?? []) + (handoff?.approved ?? []))
+                    let sent = forms((signIn?.approved ?? []) + (handoff?.approved ?? []), heldForms?.yeses ?? [])
                     sent.report(run, endpoint: family.name, control: forms([]))
                     record.forms = sent
+                    record.faceIDs = FaceIDs(signIn: signIn?.approved.count ?? 0, presses: heldForms?.approvals ?? 0, lastPage: handoff?.approved.count ?? 0)
                     // What each agent was told is every request's brief: the local layer's, or the
                     // task as typed with where the browser starts; the executor's, with the plan.
                     let seconds = Int(record.total.components.seconds)
@@ -2020,6 +2021,8 @@ public struct RunRecord {
     /// The forms its site was sent, and which had a Face ID of their own (milestone 9); nil for a run
     /// that opened no room.
     public var forms: FormsSent?
+    /// And the Face IDs it took.
+    public var faceIDs: FaceIDs?
     /// Whether the commitment at the signal was the task's, for any family (milestone 6
     /// breadth, item 6); nil when the task names none.
     public var commitmentMatched: Bool?

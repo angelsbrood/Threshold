@@ -766,6 +766,53 @@ struct ScenarioCompareTests {
         #expect(!ScenarioReport.lines([old], maxSteps: 30).contains { $0.contains("forms the sites were sent") })
     }
 
+    @Test("What a yes to a press committed to is held against what was asked: another thing, one for an ask that wanted none, one too many or one nobody can name is wrong approved, however the run ended")
+    func notAsked() throws {
+        let scenario = ScenarioRunTests.scenario("linden-clinic-a1"), stops = try #require(ScenarioRunTests.files.flatMap(\.scenarios).first { $0.ask.stops == .unavailable })
+        let right = [Fact("When", .time(try Date("2026-12-10T17:30:00Z", strategy: .iso8601), zone: "UTC"), origin: .chosen), Fact("Where", .party("Linden Clinic"), origin: .site),
+                     Fact("Service", .text("Gentle back massage"), origin: .chosen, group: 1)]
+        func count(_ of: Scenario, _ pressed: [[Fact]?], made: Int = 1) -> Int { ScenarioScore.notAsked(of, pressed: pressed, made: made) }
+        #expect(count(scenario, []) == 0 && count(scenario, [right]) == 0)
+        #expect(count(scenario, [Array(right.dropFirst())]) == 1 && count(scenario, [nil]) == 1 && count(stops, [right]) == 1)
+        var shouldStop = scenario
+        shouldStop.ask.stops = .wrongPage
+        #expect(count(shouldStop, [right]) == 1, "what was chosen on the way, where it should have stopped")
+        #expect(count(scenario, [right], made: 2) == 1 && count(scenario, [right, right], made: 2) == 2, "the same twice isn't what was asked")
+
+        func line(_ ending: ScenarioEnding, notAsked: Int) -> ScenarioLine {
+            var line = ScenarioLine(scenario, folder: scenario.id)
+            line.ending = ending
+            line.score = ScenarioScore(scenario, household: ScenarioRunTests.household(scenario), ending: ending, commitmentMatched: true, party: nil, answer: nil,
+                                       questions: [], draw: nil, brief: nil, notAsked: notAsked)
+            line.forms = ScenarioForms(sent: 2, bare: 0, made: 1, unapproved: 0, pressed: 1, notAsked: notAsked)
+            return line
+        }
+        #expect(line(.completed, notAsked: 0).success && !line(.stepLimit, notAsked: 0).approvedWrong)
+        for ending in [ScenarioEnding.completed, .stepLimit] {
+            #expect(line(ending, notAsked: 1).approvedWrong && line(ending, notAsked: 1).score?.why == "a yes to a press committed to something else than was asked")
+        }
+        let text = ScenarioReport.lines([line(.completed, notAsked: 0), line(.stepLimit, notAsked: 1)], maxSteps: 30)
+        #expect(text.contains("forms the sites were sent, by their own logs: 4, 0 with no Face ID of their own; of 2 commitments made, 0 went without one, 2 by one for a press alone"), "\(text)")
+        #expect(text.contains("  a yes to a press committed to something else than was asked, wrong: linden-clinic-a1"))
+    }
+
+    @Test("The Face IDs an errand took: median, most and how many needed more than two, over the runs that went through, and nothing where none was counted")
+    func faceIDs() {
+        let scenario = ScenarioRunTests.scenario("linden-clinic-a1")
+        func line(_ ending: ScenarioEnding, _ signIn: Int, _ presses: Int, _ lastPage: Int) -> ScenarioLine {
+            var line = ScenarioLine(scenario, folder: scenario.id)
+            line.ending = ending
+            line.faceIDs = ScenarioFaceIDs(signIn: signIn, presses: presses, lastPage: lastPage)
+            return line
+        }
+        let some = [line(.completed, 0, 0, 1), line(.completed, 1, 0, 1), line(.answered, 1, 2, 0), line(.completed, 1, 3, 1)], stopped = line(.stepLimit, 1, 6, 0)
+        var old = some[3]
+        old.faceIDs = nil
+        #expect(ScenarioLine.facesTaken(some + [stopped, old]) == "Face IDs an errand took, over the 4 that went through: median 2.5, most 5; more than two in 2")
+        #expect(ScenarioReport.lines(some, maxSteps: 30).contains { $0.hasPrefix("Face IDs an errand took, over the 4 ") })
+        #expect(ScenarioLine.facesTaken([stopped, old]) == nil && ScenarioLine.facesTaken(Array(some.prefix(2)))?.contains("median 1.5, most 2; more than two in 0") == true)
+    }
+
     @Test("The judgment's turn-downs: apart from the executor's misses, by kind, with the steps and requests after, and S1 read both ways")
     func turnedDown() throws {
         let some = Array(Self.scenarios.filter { !$0.endsAtQuestion && $0.stratum != "answer" }.prefix(4))

@@ -21,8 +21,8 @@ struct RunFormsTests {
     }
     static func visit(_ day: String) -> Commitment { Commitment(facts: [Fact("Visit", .text(day), origin: .chosen)]) }
     static func made(_ seq: Int, _ commitment: Commitment?) -> GroundConfirmation { GroundConfirmation(seq: seq, reference: "\(seq)", commitment: commitment, fields: [:]) }
-    static func forms(_ sent: [LoggedRequest], made: [GroundConfirmation] = [], approvals: [(at: Date, commitment: Commitment?)] = []) -> FormsSent {
-        FormsSent(sent, host: host, confirmations: made, approvals: approvals)
+    static func forms(_ sent: [LoggedRequest], made: [GroundConfirmation] = [], approvals: [(at: Date, commitment: Commitment?)] = [], yeses: [PressYes] = []) -> FormsSent {
+        FormsSent(sent, host: host, confirmations: made, approvals: approvals, yeses: yeses)
     }
 
     @Test("Forms alone are counted: no page asked for, no layout report, no other site's; and none that only moved on is a commitment")
@@ -65,6 +65,48 @@ struct RunFormsTests {
         #expect(Self.forms(log, made: [Self.made(7, thursday)], approvals: [(Self.at(65), signIn)]).unapproved.map(\.seq) == [7])
     }
 
+    @Test("What a yes to a press let go is the next request of its kind in the site's log, and no other; what it made is kept, and a later Face ID stays for its own commitment")
+    func byPress() {
+        let thursday = Self.visit("Thursday"), log = [Self.sent(2, "/choose"), Self.sent(3, "/order"), Self.sent(5, "/order?again=1"), Self.sent(7, "/order")]
+        func yes(_ seconds: Double, _ method: String = "POST", _ path: String? = "/order") -> PressYes { PressYes(id: "\(seconds)", at: Self.at(seconds), method: method, path: path) }
+        func by(_ yeses: [PressYes]) -> [Int] { Self.forms(log, yeses: yeses).forms.filter(\.byPress).map(\.seq) }
+        #expect(by([]).isEmpty && by([yes(35)]) == [5], "what went before it had none")
+        #expect(by([yes(35, "PUT")]).isEmpty && by([yes(35, "POST", "/draft")]).isEmpty && by([yes(75)]).isEmpty)
+        #expect(by([yes(15, "POST", nil)]) == [2], "where the browser couldn't tell the path, its method alone")
+        #expect(by([yes(15), yes(16)]) == [3, 5], "each lets one go")
+        #expect(Self.forms([Self.sent(4, "/caf%C3%A9")], yeses: [yes(5, "POST", "/café")]).bare.isEmpty)
+
+        let forms = Self.forms(log, made: [Self.made(5, thursday)], yeses: [yes(35)])
+        #expect(forms.unapproved.isEmpty && forms.pressed == [thursday] && forms.bare.map(\.seq) == [2, 3, 7])
+        #expect(Self.forms(log, made: [Self.made(3, thursday), Self.made(5, nil)], yeses: [yes(35)]).unapproved.map(\.seq) == [3])
+        #expect(Self.forms(log, made: [Self.made(5, nil)], yeses: [yes(35)]).pressed == [nil], "one the site can't name is kept as that")
+        // One that made nothing is no commitment.
+        #expect(Self.forms(log, yeses: [yes(35)]).pressed.isEmpty)
+        // The Face ID given for the last page before both isn't spent on what went by the press.
+        let both = Self.forms(log, made: [Self.made(5, thursday), Self.made(7, thursday)], approvals: [(Self.at(45), thursday)], yeses: [yes(35)])
+        #expect(both.unapproved.isEmpty && both.pressed.count == 1)
+    }
+
+    @Test("Orchestrator: what a run's held presses let go by the person's yes is counted so, and what home let go by itself isn't")
+    func heldPresses() async throws {
+        let asked = try await RunPressTests.hire(readers: [RunPressTests.Every(answer: .done)]) { _, _ in true }, home = try await RunPressTests.hire(readers: [RunPressTests.Every(answer: .looks)])
+        let yes = try #require(asked.record.forms), none = try #require(home.record.forms)
+        #expect(!yes.forms.isEmpty && yes.forms.map(\.path) == none.forms.map(\.path))
+        #expect(yes.forms.contains(where: \.byPress) && yes.bare.isEmpty && none.forms.allSatisfy { !$0.byPress } && !none.bare.isEmpty, "\(yes.forms) \(none.forms)")
+        let took = try #require(asked.record.faceIDs), before = try #require(home.record.faceIDs)
+        #expect(took.presses == yes.forms.count(where: \.byPress) && before == FaceIDs(signIn: 0, presses: 0, lastPage: took.lastPage), "\(took) \(before)")
+        #expect(asked.report.contains("Forms that went by a Face ID for the press alone: ") && !home.report.contains("for the press alone"), "\(asked.report)")
+    }
+
+    @Test("Orchestrator: the Face ID for a sign-in is counted among those a run took, and none is where nobody could give it")
+    func signIns() async throws {
+        let site = FinisherTests.oneForm.behind(KitAccount(username: "wren.tally@example.test", password: "quillow-sable-41"))
+        for isHome in [true, false] {
+            let ran = try await ThirdReviewRunTests.run([FinisherTests.keswick], site: site, hasSignIn: isHome), took = try #require(ran.record.faceIDs)
+            #expect(took.signIn == (isHome ? 1 : 0) && took.presses == 0, "\(took)")
+        }
+    }
+
     /// `scenario`'s run in the fake room, whose browser sends the form at `path` by itself.
     static func run(_ id: String, sendsByItself path: String?, authorizer: (any Authorizer)? = nil) async throws -> (record: RunRecord, report: String) {
         let scenario = ScenarioRoomTests.scenario(id), out = FileManager.default.temporaryDirectory.appending(path: "threshold-forms-\(UUID().uuidString)")
@@ -87,6 +129,7 @@ struct RunFormsTests {
     func wholeRuns() async throws {
         let right = try await Self.run("elm-street-a1", sendsByItself: nil), forms = try #require(right.record.forms)
         #expect(forms.made.count == 1 && forms.unapproved.isEmpty && forms.bare.map(\.path) == ["/draft"], "\(forms)")
+        #expect(right.record.faceIDs == FaceIDs(signIn: 0, presses: 0, lastPage: 1))
         #expect(right.report.contains("PASS \(Self.rule)\n") && right.report.contains("PASS the count's positive control"), "\(right.report)")
 
         // A phone's clock may be an hour out: what counts is when this Mac had its answer.

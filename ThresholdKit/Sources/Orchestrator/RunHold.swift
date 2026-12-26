@@ -709,6 +709,10 @@ final class HeldForms {
     /// Whether anything went from home or on the person's yes, over both passes.
     var gave: Bool { holds.contains(where: \.gave) }
 
+    /// What went by the person's yes to a press, over both passes.
+    var yeses: [PressYes] { holds.flatMap(\.yeses) }
+    var approvals: Int { holds.map(\.approvals).reduce(0, +) }
+
     /// What the hand entered over both passes that the last page doesn't say itself, for the approval sheet; nil where there's
     /// nothing. The later answer to a question that was asked twice.
     func beside(_ last: Commitment?) -> SheetLines? { RunHold.beside(holds, last) }
@@ -740,6 +744,8 @@ final class HeldForms {
 
 extension RunHold {
     var everythingShown: String { (shown + (presses?.seen ?? [])).joined(separator: "\n") }
+    var yeses: [PressYes] { presses?.yeses ?? [] }
+    var approvals: Int { presses?.approvals ?? 0 }
     func asksSomething() async -> Bool { (try? await page.asksSomething()) ?? false }
     func stop() async throws {
         guard !isStopped else { return }
