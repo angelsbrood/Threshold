@@ -337,7 +337,8 @@ public final class DevToolsFormHold: FormHold {
 
     public func ready() async throws {
         // A page of its own that a link opened has no hold on it, and nobody attached to it.
-        guard try await session.targets().filter({ $0.type == "page" }).count == 1 else { throw FillerPageError(description: "the browser has a second page") }
+        let pages = try await session.targets().count { $0.type == "page" }
+        guard pages == 1 else { throw FillerPageError(description: "the browser has \(pages) pages, not one") }
         guard try await evaluate(FormHoldScript.install + "; !!globalThis.hold", within: .seconds(3)).bool == true else { throw FillerPageError(description: "the page doesn't hold its forms") }
     }
 

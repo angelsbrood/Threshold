@@ -217,9 +217,12 @@ public final class DevToolsSession: Sendable {
         }
     }
 
-    /// The browser's targets: pages, workers, DevTools front ends and the rest.
+    /// The browser's targets: pages, workers, DevTools front ends and the rest. The filter is the protocol's own default, said
+    /// each time: where a request says none, Chromium takes the one the session's target discovery was turned on with, and a hold
+    /// that hears of service workers alone listed no page at all (found in whole runs, 2026-12-25).
     public func targets() async throws -> [Target] {
-        let infos = try await send("Target.getTargets")["targetInfos"]?.array ?? []
+        let every: JSONValue = [["type": "browser", "exclude": true], ["type": "tab", "exclude": true], [:]]
+        let infos = try await send("Target.getTargets", ["filter": every])["targetInfos"]?.array ?? []
         return infos.compactMap { info in
             guard let id = info["targetId"]?.string, let type = info["type"]?.string else { return nil }
             return Target(id: id, type: type, url: info["url"]?.string ?? "", title: info["title"]?.string ?? "", attached: info["attached"]?.bool ?? false)

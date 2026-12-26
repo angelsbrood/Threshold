@@ -255,7 +255,8 @@ private let canary = "Ottoline Quaxby 4242424242424242"
         let (session, relay) = pair()
         async let targets = session.targets()
         let sent = try await relay.next()
-        #expect(sent["method"] == "Target.getTargets")
+        // Whatever the session's target discovery was told to leave out, the list says what it wants itself.
+        #expect(sent["method"] == "Target.getTargets" && sent["params"] == ["filter": [["type": "browser", "exclude": true], ["type": "tab", "exclude": true], [:]]])
         try relay.send(["id": sent["id"]!, "result": ["targetInfos": [
             ["targetId": "T1", "type": "page", "url": "http://shop.threshold.test/checkout", "title": "Checkout", "attached": false],
             ["targetId": "T2", "type": "service_worker", "url": "", "title": "", "attached": true],
