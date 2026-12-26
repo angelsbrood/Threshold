@@ -620,10 +620,10 @@ struct RunPressTests {
         // One in the first stretch, one in the second.
         for (id, after) in [("b", 500), ("c", 900)] {
             try await Task.sleep(for: .milliseconds(after))
-            browser.tell.yield(.waiting(Self.request(id)))
+            browser.press(Self.page("Search"), Self.request(id))
         }
         try await ended.value
-        #expect(browser.done == ["left a", "left b", "left c", "off"])
+        #expect(browser.done == ["left a", "left b", "left c", "off"] && run.lines.count == 3)
     }
 
     @Test("The hold tells of each of the agent's actions before it's passed on, so what comes next isn't laid to the press before")

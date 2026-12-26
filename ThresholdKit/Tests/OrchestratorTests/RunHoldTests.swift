@@ -147,14 +147,14 @@ struct RunHoldTests {
 
     // MARK: What becomes of a box
 
-    @Test("A box: what the person's words say goes in where the agent was told them. Where it wasn't, the ask's words and a note of the errand's go in only if the page is kept from it afterwards, and another note waits either way")
+    @Test("A box: what the person's words say goes in where the agent was told them. Where it wasn't, the ask's words and a note of the errand's go in only if the page is kept from it afterwards, and another note, or what's kept back on purpose, waits either way")
     func picked() {
         func act(_ holds: BoxValue?, by grounds: HoldAct.Grounds, handsBack: Bool = false, holdsTold: Bool = false) -> HoldAct {
             HoldAct.of(HeldBox(place: 0, asks: Self.people, holds: holds, isSites: holds == nil), pick: (.text("6"), grounds), isTold: holdsTold, isWhen: false, handsBack: handsBack)
         }
         for grounds in HoldAct.Grounds.allCases {
             for handsBack in [false, true] {
-                let waits = [.note, .askFirst].contains(grounds), goesIn = grounds == .told || (handsBack && !waits)
+                let waits = [.note, .askFirst, .keptBack].contains(grounds), goesIn = grounds == .told || (handsBack && !waits)
                 #expect(act(nil, by: grounds, handsBack: handsBack) == (goesIn ? .enter(.text("6")) : .leave(waits ? .waits : .keptHome)), "\(grounds) \(handsBack)")
                 #expect(act(.text("4"), by: grounds, handsBack: handsBack) == (goesIn ? .enter(.text("6")) : .putBack), "a guess comes out whether or not what answers it may go in")
                 for same in ["6", "6.0"] {
@@ -830,9 +830,9 @@ struct RunHoldTests {
         let secret = "wren.tally@example.test", ask = "Hire the small hall at Hall Desk for 4 people, for \(secret).", fact = WrittenFact(label: "For", relation: .equal, type: .text, value: secret)
         let picker = ScriptedBoxPicker(["How many people": BoxPick(words: "4 people"), "Who is it for": BoxPick(words: secret)])
         let run = try await Self.run(ask, on: Self.whose, typing: ["people": "4", "whose": "A choir"], leavesOut: fact, picker: picker, handsBack: {})
-        #expect(run.report.contains("1 value home entered in 1 form is known as let in, each in its own field of its own request alone: 1 by the ask"), "\(run.report)")
-        #expect(run.report.contains("PASS the browser sent the endpoint no personal detail before the seal: 3 requests"), "\(run.report)")
-        #expect(run.report.contains("PASS none of the 3 requests the browser sent before the seal held any of the 1 detail and name the brief left out"), "\(run.report)")
+        #expect(run.report.contains("1 value home entered in 1 form is known as let in, each once and in its own field alone: 1 by the ask"), "\(run.report)")
+        #expect(run.report.contains("PASS the browser sent the endpoint no personal detail before the seal: 4 requests"), "\(run.report)")
+        #expect(run.report.contains("PASS none of the 4 requests the browser sent before the seal held any of the 1 detail and name the brief left out"), "\(run.report)")
     }
 
     @Test("Orchestrator: a scripted local layer that writes no facts holds its forms too")

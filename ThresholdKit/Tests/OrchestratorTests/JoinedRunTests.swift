@@ -36,31 +36,39 @@ struct JoinedRunTests {
         var approved: Int
     }
 
-    /// The invoice's two forms on the site's own pages: what the outside agent chooses and types on the first, and on the second.
+    /// The invoice site with two numbers to type, as a site's own page has them.
+    static let site = Hand.site("pennyquill", "Pennyquill", items: [("bramble-finch", "Bramble & Finch"), ("copperlane-books", "Copperlane Books"), ("wickersby-dental", "Wickersby Dental"), ("wickersby-dental-supplies", "Wickersby Dental Supplies")],
+                                title: "Your clients", in: .rows, item: "Client",
+                                [[KitQuestion(id: "work", label: "What is it for", style: .choice, choices: ["Illustration", "Cover design", "Layout"]), KitQuestion(id: "by", label: "Charged by the", style: .choice, choices: ["Hour", "Day", "Job"])],
+                                 [KitQuestion(id: "many", label: "Time it took", style: .quantity, unit: "days"), KitQuestion(id: "due", label: "Time to pay", style: .quantity, unit: "days")]], button: "Send invoice")
+    static let ask = "Invoice Wickersby Dental for 3 days of layout, by the day. Give them 14 days to pay."
+    static let asks = [Hand.written("Client", "Wickersby Dental", .party), Hand.written("What is it for", "layout"), Hand.written("Charged by the", "day"), Hand.written("Time it took", "3 days", .quantity), Hand.written("Time to pay", "14 days", .quantity)]
+
+    /// Its two forms on the site's own pages: what the outside agent chooses and types on the first, and on the second.
     static func moves(work: String = "Layout", by: String, many: String = "3", due: String = "14") throws -> [ScriptedMove] {
         let target = KitTarget(item: "wickersby-dental", answers: ["work": work, "by": by, "many": many, "due": due])
-        return KitMoves.moves(try KitWalk.steps(Hand.invoices, target: target, on: KitCalendar(today: RunHomeNotesTests.today, timeZone: .current)), host: Hand.invoices.host)
+        return KitMoves.moves(try KitWalk.steps(site, target: target, on: KitCalendar(today: RunHomeNotesTests.today, timeZone: .current)), host: site.host)
     }
 
-    static let ask = Hand.invoice
     static let picks = ["What is it for": BoxPick(words: "layout", answer: 2), "Charged by the": BoxPick(words: "by the day", answer: 1), "Time it took": BoxPick(words: "3 days"), "Time to pay": BoxPick(words: "14 days")]
 
     /// A run on the invoice's own pages, wired as a scenario's pass is. `keeps`: the labels the outside agent isn't told. `record`: what the
     /// scenario's record answers.
-    static func run(_ ask: String = ask, _ facts: [WrittenFact] = Hand.invoiced, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], presses: Bool = false,
+    static func run(_ ask: String = ask, _ facts: [WrittenFact] = asks, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], presses: Bool = false,
                     first: [ScriptedMove], then: [ScriptedMove]) async throws -> Ran {
-        let out = FileManager.default.temporaryDirectory.appending(path: "threshold-joined-\(UUID().uuidString)"), site = Hand.invoices
+        let out = FileManager.default.temporaryDirectory.appending(path: "threshold-joined-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: out) }
         let made = try Hand.Asked.made([], says: Fin.says, alone: false, outlined: false, leaves: keeps, ask: ask, asks: facts, site: site), phone = DroppedFactRunTests.Noting()
         var options = made.options, told: [String] = []
         options.out = out
         options.execution = .claude
+        options.claudeBudget = try ClaudeBudget(ledger: ClaudeLedger(url: out.appending(path: "use.jsonl")), pass: "p", cap: 60, milestoneCap: 100)
         options.local = .scripted
         options.room = RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere"))
         let layer = try #require(made.layer.facts)
         options.facts = FactsLayer(decided: layer.decided, chooser: layer.chooser, needs: layer.needs, pairer: layer.pairer, boxes: ScriptedBoxPicker(picks))
-        options.factsFixes = [.homeNotes]
+        options.factsFixes = [.homeNotes, .askAlone]
         options.draw = .everything
         options.maxSteps = 60
         options.judgedEnded = .askingForMore
@@ -124,13 +132,13 @@ struct JoinedRunTests {
         #expect(ran.yes.count == 2 && byThem.count == ran.yes.count && ran.forms.count == ran.yes.count, "\(ran.presses) \(ran.yes.count)")
         for (yes, (line, form)) in zip(ran.yes, zip(byThem, ran.forms)) {
             #expect(line.time <= yes.time && yes.time <= form.time && line.site == true && !yes.isAgain, "\(line) \(yes.time) \(form.time)")
-            #expect(yes.shown.site == Hand.invoices.host && !yes.shown.lines.isEmpty, "\(yes.shown)")
+            #expect(yes.shown.site == Self.site.host && !yes.shown.lines.isEmpty, "\(yes.shown)")
         }
         #expect(!ran.presses.contains { $0.by == "nobody" } && AgentRunTests.unexpected(ran.report).isEmpty, "\(ran.presses) \(AgentRunTests.unexpected(ran.report))")
     }
 
     /// The invoice's ask without the days to pay, which the site needs.
-    static let short = "Invoice Wickersby Dental for 3 days of layout, by the day.", shorter = Array(Hand.invoiced.dropLast()), known = picks.filter { $0.key != "Time to pay" }
+    static let short = "Invoice Wickersby Dental for 3 days of layout, by the day.", shorter = Array(asks.dropLast()), known = picks.filter { $0.key != "Time to pay" }
 
     @Test("Orchestrator: what a form needs and nobody said is asked on a card, and answered from the scenario's own record")
     func aCardAnswered() async throws {
@@ -159,9 +167,9 @@ struct JoinedRunTests {
     func answers() async throws {
         let folder = try Self.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let person = ScenarioPerson(KitTarget(item: "wickersby-dental", answers: ["work": "Layout", "by": "Day", "due": "14"]), on: Hand.invoices, folder: folder)
+        let person = ScenarioPerson(KitTarget(item: "wickersby-dental", answers: ["work": "Layout", "by": "Day", "due": "14"]), on: Self.site, folder: folder)
         let by = LinkWire.BoxAsk.Box("Charged by the", .list, answers: ["Hour", "Day", "Job"]), due = LinkWire.BoxAsk.Box("Time to pay", .number), many = LinkWire.BoxAsk.Box("Time it took", .number)
-        func said(_ boxes: LinkWire.BoxAsk.Box...) async throws -> [Int]? { try await person.answers(to: boxes, of: Hand.invoices.host).answers }
+        func said(_ boxes: LinkWire.BoxAsk.Box...) async throws -> [Int]? { try await person.answers(to: boxes, of: Self.site.host).answers }
         #expect(try await said(by, due) == [1, 14])
         #expect(try await said(by, many) == nil, "it doesn't know one of them")
         #expect(try await said(.init("Charged by the", .list, answers: ["Hour", "Job"])) == nil, "an answer the page doesn't have is no answer")
@@ -169,17 +177,17 @@ struct JoinedRunTests {
         #expect(person.cards.map(\.questions) == [2, 2, 1, 1] && person.cards.map(\.known) == [2, 1, 0, 0])
         #expect(try JSONLines<ScenarioPerson.Card>.read(folder.appending(path: ScenarioPerson.cardLog)).count == 4)
         // With no record of answers it knows none.
-        #expect(try await ScenarioPerson(nil, on: Hand.invoices, folder: folder).answers(to: [due], of: "").answers == nil)
+        #expect(try await ScenarioPerson(nil, on: Self.site, folder: folder).answers(to: [due], of: "").answers == nil)
     }
 
     @Test("A yes is noted before it's given, and one that can't be noted isn't given")
     func yes() async throws {
         let folder = try Self.folder(), press = FormPress(RunPressTests.page("Send")), started = Date()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let person = ScenarioPerson(nil, on: Hand.invoices, folder: folder)
+        let person = ScenarioPerson(nil, on: Self.site, folder: folder)
         #expect(try person.approves(press, isAgain: false) && person.approves(press, isAgain: true))
         let noted = try JSONLines<ScenarioPerson.Yes>.read(folder.appending(path: ScenarioPerson.yesLog))
         #expect(noted.map(\.isAgain) == [false, true] && noted.allSatisfy { $0.shown == press && $0.time.timeIntervalSince(started) > -1 })
-        #expect(throws: (any Error).self) { try ScenarioPerson(nil, on: Hand.invoices, folder: folder.appending(path: "nowhere")).approves(press, isAgain: false) }
+        #expect(throws: (any Error).self) { try ScenarioPerson(nil, on: Self.site, folder: folder.appending(path: "nowhere")).approves(press, isAgain: false) }
     }
 }
