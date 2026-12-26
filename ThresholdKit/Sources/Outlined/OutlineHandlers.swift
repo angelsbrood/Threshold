@@ -69,6 +69,45 @@ public final class OutlineHandlers {
         public var source: String { decidedBy == .code ? "code" + (rule.map { ": \($0.rawValue)" } ?? "") : decidedBy.rawValue }
     }
 
+    /// One thing Threshold's own hand entered on a page, for row 18 (milestone 9, the mask; the planner,
+    /// 2026-12-25): where it goes when it's sent, what's sent, who decided it, and when. In memory alone: it can't be
+    /// written to a file, and a report says how many and the site's labels.
+    public struct Entry: Sendable, Equatable {
+        public enum Place: Sendable, Hashable {
+            /// A field, by its form's address and its own name.
+            case field(form: String, name: String)
+            /// A link marked for the agent to follow: its value is the address, path and query.
+            case link
+        }
+
+        public var place: Place
+        public var value: String
+        /// The words the page showed for it, where a site sends a code for an option or leads by one.
+        public var shown: String
+        public var by: Decider
+        public var at: Date
+
+        public init(place: Place, value: String, shown: String? = nil, by: Decider, at: Date) {
+            self.place = place
+            self.value = value
+            self.shown = shown ?? value
+            self.by = by
+            self.at = at
+        }
+    }
+
+    /// What a page calls an option whose form sends something else for it, such as "2" for "Layout", by its field's own name
+    /// (milestone 9, the mask): so row 18 reads the words of one the agent picks. In memory alone, as an entry is.
+    public struct Code: Sendable, Hashable {
+        public var field: String
+        public var value: String
+        public var words: String
+
+        public init(field: String, value: String, words: String) {
+            (self.field, self.value, self.words) = (field, value, words)
+        }
+    }
+
     /// A date or time as a page states it, typed by the facts' own parsers (`CalendarDay`,
     /// `ClockTime`): "2026-12-18", "18:00", "2026-12-18T18:00". Two are the same value when their
     /// types are, whatever their text: "18:00:00" is "18:00" (milestone 9, C3).
@@ -358,6 +397,10 @@ public final class OutlineHandlers {
     public let signInOrigin: String?
     public var deciders: Deciders
     public private(set) var fired: [Firing] = []
+    /// What Threshold's own hand entered, in order (`Entry`).
+    public private(set) var entered: [Entry] = []
+    /// The codes for options on the pages read (`Code`).
+    public private(set) var codes: Set<Code> = []
     /// Each restatement chipped, once an element of a page.
     public private(set) var restated: [Restatement] = []
     /// The values Threshold chose and checked against what the person decided, earlier in the
@@ -812,6 +855,30 @@ public final class OutlineHandlers {
         decided[key] = pick
         made[key] = Made(seen: [(Self.asked(item, on: page), pick.index)], words: words, shown: nil, path: page.path,
                          form: (item.elements + item.options).first.flatMap { page.elements[$0].structure.form })
+        // A link or a button is marked, and the agent presses it: it's entered here. An option is, once it's chosen (`put`).
+        if pick.by != .site, item.options.indices.contains(pick.index), page.elements[item.options[pick.index]].kind != .option {
+            enter(page.elements[item.options[pick.index]], by: pick.by, on: page)
+        }
+    }
+
+    /// Records what `page` calls each option whose form sends something else for it.
+    private func note(codesOn page: PageRead) {
+        for element in page.elements {
+            guard let field = element.structure.name, let value = element.structure.sends, !value.isEmpty, value != element.text else { continue }
+            codes.insert(Code(field: field, value: value, words: element.text))
+        }
+    }
+
+    /// Records what goes to the site with `element`: what's typed in it, what choosing it sends, or where it leads.
+    /// One the page gives no name or no form has none, and then nothing lets it off.
+    private func enter(_ element: PageElement, _ words: String? = nil, by: Decider, on page: PageRead) {
+        let its = element.structure
+        if let target = its.target {
+            guard let address = Self.address(target, on: page) else { return }
+            entered.append(Entry(place: .link, value: address, shown: element.text, by: by, at: Date()))
+        } else if let form = its.action, let name = its.name, let value = words ?? its.sends {
+            entered.append(Entry(place: .field(form: form, name: name), value: value, shown: words ?? element.text, by: by, at: Date()))
+        }
     }
 
     /// Whether the page showed what Threshold put there once and doesn't now. A page that never
@@ -883,6 +950,9 @@ public final class OutlineHandlers {
         let back = made[key]?.shown != nil
         tries.put[key, default: 0] += 1
         guard tries.put[key, default: 0] <= Tries.most else { throw Self.notTaken(kind, back: back) }
+        // Before it's touched: a page may send an answer the moment it has it.
+        let place = entered.count
+        enter(page.elements[element], made[key]?.words, by: decided[key]?.by ?? .site, on: page)
         if let words = made[key]?.words, kind == .dateAndTime {
             // A browser's date box takes no typed text: it's set, as its own calendar sets it.
             guard try await site.set(words, in: element) else { throw Self.notTaken(kind, back: back) }
@@ -896,6 +966,8 @@ public final class OutlineHandlers {
         _ = try await site.settle()
         let again = try await same(page, site)
         try confirm(key, kind, element, back: back, from: page, on: again)
+        // What was typed as the page writes it now, which is what it sends.
+        if entered.indices.contains(place), made[key]?.words != nil, case .text(let now)? = made[key]?.shown { entered[place].value = now }
         return again
     }
 
@@ -998,6 +1070,7 @@ public final class OutlineHandlers {
         let held = Held(on: page)
         var now = page, moved = false, tries = Tries()
         for _ in 0..<Self.mostPasses {
+            note(codesOn: now)
             switch try await pass(on: now, site: site, &tries) {
             case .done(let marks):
                 // The keyboard's focus goes back to where the agent had it, so what it types next

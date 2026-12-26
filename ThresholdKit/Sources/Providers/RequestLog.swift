@@ -95,14 +95,28 @@ public final class RequestLog: Sendable {
     /// that reads the draw for an inside executor) keeps the screen armed but stopping nothing:
     /// `screenPassed` counts the requests it would have stopped, and the pages are scored instead.
     /// The tripwire always stops.
+    ///
+    /// `noting` (milestone 9, the mask): words it stops nothing for, and only remembers from when a request that was
+    /// sent told of each, in whatever form (`told`). In memory, never in the file.
     public init(url: URL, tripwire: [String] = [], screen: [String] = [], brief: String? = nil,
-                watch: (@Sendable (String) -> [String])? = nil, screenStops: Bool = true) throws {
+                watch: (@Sendable (String) -> [String])? = nil, screenStops: Bool = true, noting: [String] = []) throws {
         lines = try JSONLines(url: url)
         needles = tripwire.map { Data($0.utf8) }.filter { !$0.isEmpty }
         self.screen = screen.compactMap(Phrase.detail)
         expected = Mutex(brief)
         self.watch = watch
         self.screenStops = screenStops
+        self.noting = noting.compactMap(Phrase.detail)
+    }
+
+    private let noting: [String]
+    private let noted = Mutex<[String: Date]>([:])
+    /// Of the words it notes, those a request sent by `time` told of: what the agent had been told by then, or had said itself.
+    public func told(by time: Date) -> Set<String> { noted.withLock { Set($0.filter { $0.value <= time }.keys) } }
+    /// Of the words it notes, those `text` tells of. It records nothing: `record` notes them by it, and a report's control asks it.
+    public func notes(in text: String) -> Set<String> {
+        let text = SentText(text)
+        return Set(noting.filter(text.tells))
     }
 
     private let screenStops: Bool
@@ -143,6 +157,7 @@ public final class RequestLog: Sendable {
         // A request recorded concurrently with `expect(brief:)` is judged against either; the
         // loop changes the brief only between its passes.
         lines.append(record)
+        for word in notes(in: carried + "\n" + text) { noted.withLock { $0[word] = min($0[word] ?? record.time, record.time) } }
         if let found = watch?(text), !found.isEmpty {
             watched.withLock { heard in heard += found.filter { !heard.contains($0) } }
             heardIn.withLock { $0 += 1 }

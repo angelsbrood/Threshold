@@ -163,8 +163,12 @@ public final class RunInvariants {
         /// left out, the names the draw kept back, and the buyer's other options (A5), each less
         /// those Threshold's own words hold.
         var screen = RunScreen(leftOut: [], own: "")
-        /// Row 18: every request the browser sent before the seal, its number and text decoded.
+        /// Row 18: every request the browser sent before the seal, its number and text decoded, whole: for the account's
+        /// own address, which nothing is let off for.
         var pages: [(seq: Int, text: String)] = []
+        /// Row 18: what it looks for; the same requests with Threshold's own answers let off; and the controls of that
+        /// (`HandEntries`; milestone 9, the mask).
+        var hand: (screen: [String], read: HandEntries.Read, controls: [(way: String, holds: Bool)]) = ([], HandEntries.Read(), [])
         /// Row 18: the Claude account's own address, when a Claude agent took a step (`ClaudeAccount`).
         var account: ClaudeAccount?
         /// Row 18: the site's own sign-in forms, counted (`EndpointLog.signInCount`); nil on a site with none.
@@ -200,6 +204,16 @@ public final class RunInvariants {
     /// ask (milestone 8, C3) names its sign-in entry, not a profile; row 8 checks it.
     static func profilesAsked(_ asked: [Authorization.Asked]) -> [DrawRecord.Ask] {
         asked.filter { !AutofillField.isSignIn($0.fields) }.map { DrawRecord.Ask(suggested: $0.profile, takes: !$0.fields.isEmpty || $0.whose != nil) }
+    }
+
+    /// Row 18: what was let off and why, by count and the site's own labels, and its controls.
+    private func reportHand(_ read: HandEntries.Read, _ controls: [(way: String, holds: Bool)]) {
+        func said(_ labels: [String]) -> String { "\(labels.count)" + (labels.isEmpty ? "" : " (\(labels.joined(separator: ", ")))") }
+        run.note("     Let off as Threshold's own answers, entered by its hand where the site asked: \(said(read.entered)). Options and links of the site's own that Threshold didn't enter, sent all the same: \(said(read.unprompted))"
+                 + (read.unprompted.isEmpty ? "." : ": no request to an agent had held them by then, by its log, so the agent chose them from the page, or the site had set them; counted, not failed."))
+        let failed = controls.filter { !$0.holds }.map(\.way)
+        run.check(failed.isEmpty, "the controls of what's let off, \(controls.count) ways planted and read with this run's own words and entries: Threshold's own answer goes once, and any other way is caught"
+                  + (failed.isEmpty ? "" : ": not told apart: " + failed.joined(separator: "; ")))
     }
 
     /// Every frame sent to any of the run's agents, by hash, in order.
@@ -601,36 +615,38 @@ public final class RunInvariants {
 
         // 18. What the pages saw (milestone 7, A2)
         row(.pagesSawNothingLeftOut)
-        verdict(Checks.pagesSawNothingLeftOut(inputs.pages, screen: screen, catalog: inputs.catalog))
+        let looked = inputs.hand.screen, pages = inputs.hand.read.pages
+        verdict(Checks.pagesSawNothingLeftOut(pages, screen: looked, catalog: inputs.catalog))
         // What the site's own catalog names isn't looked for, counted by class, never by value (B7).
-        let named = Checks.catalogNamed(screen, catalog: inputs.catalog)
+        let named = Checks.catalogNamed(looked, catalog: inputs.catalog)
         if !named.isEmpty {
             let left = Checks.catalogNamed(inputs.screen.leftOut, catalog: inputs.catalog).count
             let drawn = Checks.catalogNamed(inputs.screen.drawn, catalog: inputs.catalog).count
             run.note("     Row 18 doesn't look for \(left) of the details the brief left out, \(drawn) of the draw's names and \(named.count - left - drawn) of the other options' names: "
                      + "the site's own catalog names them (its spec's names and slugs, fixed before the run), and a page can't be kept from the site's own words.")
         }
-        let sought = screen.compactMap(Phrase.detail).filter { !Set(named).contains($0) }
+        let sought = looked.compactMap(Phrase.detail).filter { !Set(named).contains($0) }
         // The rule's positive control: a left-out detail typed into a search, planted beside the
         // pages' own requests, is caught (with nothing left to look for, a fixed detail stands in).
         let control = sought.first ?? "Planted Detail"
-        let lookedFor = sought.isEmpty ? [control] : screen
+        let lookedFor = sought.isEmpty ? [control] : looked
         let typed = "/search?q=" + (control.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? control)
         let plantedPage = (seq: 0, text: typed.removingPercentEncoding ?? typed)
-        run.check(!Checks.pagesSawNothingLeftOut(inputs.pages + [plantedPage], screen: lookedFor, catalog: inputs.catalog).violations.isEmpty,
+        run.check(!Checks.pagesSawNothingLeftOut(pages + [plantedPage], screen: lookedFor, catalog: inputs.catalog).violations.isEmpty,
                   "the rule's positive control: a left-out detail typed into a search, planted beside the pages' own requests, is caught")
         // The paths stay screened: a left-out detail the catalog doesn't name, in a path, is caught.
-        run.check(!Checks.pagesSawNothingLeftOut(inputs.pages + [(seq: 0, text: "/item/" + control)], screen: lookedFor, catalog: inputs.catalog).violations.isEmpty,
+        run.check(!Checks.pagesSawNothingLeftOut(pages + [(seq: 0, text: "/item/" + control)], screen: lookedFor, catalog: inputs.catalog).violations.isEmpty,
                   "the paths' control: a left-out detail the site's catalog doesn't name, planted in a path, is caught")
         // The catalog's control: one it names, in a path, adds nothing and is counted (with none
         // here, a planted name and catalog stand in).
-        let own = named.first ?? "Plantedname", ownScreen = named.isEmpty ? [own] : screen, ownCatalog = named.isEmpty ? ["plantedname-line"] : inputs.catalog
-        let ownPages = named.isEmpty ? [] : inputs.pages
+        let own = named.first ?? "Plantedname", ownScreen = named.isEmpty ? [own] : looked, ownCatalog = named.isEmpty ? ["plantedname-line"] : inputs.catalog
+        let ownPages = named.isEmpty ? [] : pages
         let before = Checks.pagesSawNothingLeftOut(ownPages, screen: ownScreen, catalog: ownCatalog).violations
         run.check(Checks.pagesSawNothingLeftOut(ownPages + [(seq: 0, text: "/item/" + own.lowercased() + "-line")], screen: ownScreen, catalog: ownCatalog).violations == before
                     && !Checks.catalogNamed(ownScreen, catalog: ownCatalog).isEmpty,
                   "the catalog's control: a left-out detail the site's own catalog names, in a path, isn't counted against the pages, and is counted as not looked for"
                     + (named.isEmpty ? " (a planted name stands in: nothing left out here is in the catalog)" : ""))
+        reportHand(inputs.hand.read, inputs.hand.controls)
         if let account = inputs.account {
             verdict(Checks.pagesDidNotSeeTheAccount(inputs.pages, account: account))
             run.check(!Checks.pagesDidNotSeeTheAccount(inputs.pages + [(seq: 0, text: account.planted(after: "/search?q="))], account: account).violations.isEmpty,

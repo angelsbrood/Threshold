@@ -78,6 +78,12 @@ public struct PageStructure: Sendable, Equatable {
     /// fieldset legend, or a select's label, for the local layer's question on Threshold's side
     /// ("How many"); nil for anything else. Never in an outline.
     public var legend: String?
+    /// What the control is called in its form, what choosing it sends, and where its form goes, a path of the
+    /// page's own site or another's whole address (milestone 9, the mask): how Threshold tells its own entry among
+    /// what the site is sent. Nil for one the page doesn't give. Never in an outline.
+    public var name: String?
+    public var sends: String?
+    public var action: String?
     /// Whether its form only asks (its method is written as GET), so sending it again adds nothing.
     public var asks: Bool
     /// Whether its form is certain to be posted, by whichever of its buttons it's sent (milestone 9).
@@ -92,7 +98,7 @@ public struct PageStructure: Sendable, Equatable {
     public var apart: Bool
 
     public init(autocomplete: [String] = [], control: String = "", required: Bool = false, form: Int? = nil, group: Int? = nil, when: String? = nil,
-                target: String? = nil, legend: String? = nil, asks: Bool = false, posts: Bool = false, disabled: Bool = false, landmark: Bool = false, apart: Bool = false) {
+                target: String? = nil, legend: String? = nil, name: String? = nil, sends: String? = nil, action: String? = nil, asks: Bool = false, posts: Bool = false, disabled: Bool = false, landmark: Bool = false, apart: Bool = false) {
         self.autocomplete = autocomplete
         self.control = control
         self.required = required
@@ -101,6 +107,9 @@ public struct PageStructure: Sendable, Equatable {
         self.when = when
         self.target = target
         self.legend = legend
+        self.name = name
+        self.sends = sends
+        self.action = action
         self.asks = asks
         self.posts = posts
         self.disabled = disabled

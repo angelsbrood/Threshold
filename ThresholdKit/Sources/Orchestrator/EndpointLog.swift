@@ -212,14 +212,7 @@ public enum EndpointLog {
     /// that is one of `open`'s forms or queries, its path and its fields exactly, is read by its values;
     /// any other is read whole.
     static func pages(_ requests: [LoggedRequest], signal: Int?, signInPosts: Set<Int> = [], host: String? = nil, open: OpenRequests? = nil) -> [(seq: Int, text: String)] {
-        requests.filter { request in
-            !request.target.hasPrefix("/__layout") && (signal.map { request.seq < $0 } ?? true) && !signInPosts.contains(request.seq)
-        }.map { request in
-            let body = request.bodyEncoding == nil ? request.body ?? "" : "", (path, query) = split(request.target)
-            let open = request.authority == host ? open : nil
-            let target = query.flatMap { values($0, of: open?.queries[path]) }.map { ([decoded(path)] + $0).joined(separator: "\n") } ?? decoded(request.target)
-            return (request.seq, [target, (request.method == "POST" ? values(body, of: open?.forms[path]) : nil)?.joined(separator: "\n") ?? decoded(body)].joined(separator: "\n"))
-        }
+        read(requests, signal: signal, signInPosts: signInPosts, host: host, open: open).pages
     }
 
     /// An endpoint's requests, by its own rule.
@@ -248,7 +241,7 @@ public enum EndpointLog {
 
     // MARK: - Private
 
-    private static func split(_ target: String) -> (String, String?) {
+    static func split(_ target: String) -> (String, String?) {
         guard let mark = target.firstIndex(of: "?") else { return (target, nil) }
         return (String(target[..<mark]), String(target[target.index(after: mark)...]))
     }
@@ -263,13 +256,21 @@ public enum EndpointLog {
         return fields
     }
 
-    /// The values of a form or a query whose fields are exactly `own`; nil for any other.
-    private static func values(_ text: String, of own: Set<String>?) -> [String]? {
+    /// The fields of a form or a query whose names are exactly `own`, in order; nil for any other.
+    static func fields(_ text: String, of own: Set<String>?) -> [(name: String, value: String)]? {
         guard let own, Set(form(text).keys) == own else { return nil }
-        return text.split(separator: "&").map { pair in decoded(pair.firstIndex(of: "=").map { String(pair[pair.index(after: $0)...]) } ?? "") }
+        return fields(text)
     }
+    /// The same of any text, whether or not the site is known to ask for it.
+    static func fields(_ text: String) -> [(name: String, value: String)] {
+        text.split(separator: "&").map { pair in
+            let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map { decoded(String($0)) }
+            return (parts[0], parts.count > 1 ? parts[1] : "")
+        }
+    }
+    static func values(_ text: String, of own: Set<String>?) -> [String]? { fields(text, of: own)?.map(\.value) }
 
-    private static func decoded(_ text: String) -> String {
+    static func decoded(_ text: String) -> String {
         text.replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? text
     }
 

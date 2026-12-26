@@ -483,11 +483,11 @@ struct BoxFactsRunTests {
 
     /// pennyquill-invoices-a1's row 18, and the box beside it: an option was chosen from a fact the brief left out and
     /// a box wasn't filled from one (the planner, 2026-12-25).
-    @Test("Orchestrator: under `ask-alone` what the brief left out goes in a box as in an option where the site asks for it, by Threshold's own hand; without it the box ends the run")
+    @Test("Orchestrator: under `ask-alone` what the brief left out goes in a box as in an option where the site asks for it, by Threshold's own hand, and row 18 lets it off as that; without it the box ends the run, and row 18 lets the option off all the same")
     func orchestratorEntersWhatWasLeftOut() async throws {
         let ask = "Pause my membership, evenings suit us, my daughter Juno is 6"
         let evenings = WrittenFact(label: "Best time", relation: .equal, type: .text, value: "evenings"), age = WrittenFact(label: "Daughter's age", relation: .equal, type: .count, value: "6")
-        let choice = KitQuestion(id: "when", label: "Best time", style: .choice, choices: ["Mornings", "Evenings"])
+        let choice = KitQuestion(id: "when", label: "Best time", style: .choice, choices: ["Mornings", "Evenings"]), row = "none of the"
         func run(_ questions: [KitQuestion], _ fixes: Set<BriefFix>) async throws -> (held: [[String: String]], report: [String]) {
             let ran = try await Self.run(ask, pages: [questions], facts: [evenings, age], leftOut: ["Best time", "Daughter's age"]) { $0.factsFixes = fixes }
             #expect(ran.record.brief?.localizedCaseInsensitiveContains("evenings") == false)
@@ -495,8 +495,11 @@ struct BoxFactsRunTests {
         }
         let after = try await run([choice, Self.number("age", "Daughter's age")], [.askAlone])
         #expect(after.held == [["when": "Evenings", "age": "6"]], "\(after.report.joined(separator: "\n"))")
+        #expect(after.report.contains { $0.contains("entered by its hand where the site asked: 1 (Best time)") }, "\(after.report.filter { $0.contains("Let off") || $0.contains("Row 18") || $0.contains("held a detail") })")
+        #expect(!after.report.contains { $0.contains("held a detail the brief left out") || $0.contains("not told apart") })
+        #expect(after.report.contains { $0.contains(row) && $0.contains("held any of the 1 detail") })
         let before = try await run([choice], []), box = try await run([Self.number("age", "Daughter's age")], [])
-        #expect(before.held == [["when": "Evenings"]])
+        #expect(before.held == [["when": "Evenings"]] && before.report.contains { $0.contains("entered by its hand where the site asked: 1 (Best time)") } && !before.report.contains { $0.contains("held a detail the brief left out") })
         #expect(box.held.isEmpty)
     }
 

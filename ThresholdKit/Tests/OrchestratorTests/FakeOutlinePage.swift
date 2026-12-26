@@ -100,10 +100,12 @@ final class FakeOutlinePage: OutlinePage {
             } ?? []
             let legend: String? = if type == "radio" { input.ancestor("fieldset")?.descendants.first { $0.name == "legend" }.map { Self.squeezed($0.textContent) } }
                 else { node.ancestor("select").map(label) }
+            let named = node.name == "option" ? node.ancestor("select") : input
             let structure = PageStructure(autocomplete: (input.attributes["autocomplete"] ?? "").lowercased().split(separator: " ").map(String.init), control: control,
                                           required: input.attributes["required"] != nil, form: form.flatMap { form in forms.firstIndex { $0 === form } },
                                           group: group(node), when: Self.isPlain(node) ? nil : when(node), target: node.name == "a" ? node.attributes["href"] : nil, legend: legend,
-                                          posts: !ways.isEmpty && ways.allSatisfy { $0 == .post })
+                                          name: form == nil ? nil : named?.attributes["name"], sends: node.name == "option" ? FakeBrowser.value(ofOption: node) : type == "checkbox" ? input.attributes["value"] ?? "on" : ["radio", "submit"].contains(type) || node.name == "button" ? input.attributes["value"] : nil,
+                                          action: form.map { $0.attributes["action"] ?? browser.url?.path ?? "" }, posts: !ways.isEmpty && ways.allSatisfy { $0 == .post })
             let text = Self.squeezed(node.textContent)
             func made(_ kind: OutlineKind, _ text: String, hint: OutlineFieldHint? = nil, _ value: PageElement.Value = .none, depth: UInt8 = 0) -> PageElement {
                 PageElement(kind: kind, text: text, hint: hint, value: value, depth: depth, focused: input === focused, structure: structure)

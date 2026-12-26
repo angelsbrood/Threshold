@@ -345,12 +345,22 @@ public final class DevToolsOutlineSite: OutlineSite {
             const select = e instanceof HTMLOptionElement ? e.closest('select') : e instanceof HTMLSelectElement ? e : null;
             return select ? (labelOf(select) || null) : null;
           };
+          // Where a form goes: a path of this site's, or another's whole address.
+          const actionOf = form => {
+            try {
+              const to = new URL(form.getAttribute('action') || location.href, location.href);
+              return to.origin === location.origin ? to.pathname : to.href;
+            } catch { return null; }
+          };
           const structureOf = e => {
             const input = inputOf(e) || e;
             const form = input.form || null;
+            const sent = e instanceof HTMLOptionElement ? e.closest('select') : input;
             return {autocomplete: (input.getAttribute('autocomplete') || '').toLowerCase().split(/\\s+/).filter(t => t),
                     control: controlOf(e), required: !!input.required || !!e.closest('[role=radiogroup][aria-required=true],[role=listbox][aria-required=true]'), form: form ? forms.indexOf(form) : null,
                     group: groupOf(e), when: whenOf(e), target: e.tagName === 'A' ? e.getAttribute('href') : null, legend: legendOf(e),
+                    name: form && sent ? (sent.getAttribute('name') || null) : null, action: form ? actionOf(form) : null,
+                    sends: form && (e instanceof HTMLOptionElement || ['radio', 'checkbox'].includes(input.type) || input.tagName === 'BUTTON') ? input.value : null,
                     asks: !!form && (form.getAttribute('method') || '').toLowerCase() === 'get', ways: ways.get(form) || [],
                     disabled: input.matches(':disabled') || e.getAttribute('aria-disabled') === 'true',
                     landmark: isLandmark(e), apart: isBanner(e) || !!e.closest('search,[role=search]')};
@@ -462,7 +472,7 @@ public final class DevToolsOutlineSite: OutlineSite {
         let ways = value["ways"]?.array?.map { FormMethod(stated: $0.string) } ?? []
         return PageStructure(autocomplete: value["autocomplete"]?.array?.compactMap(\.string) ?? [], control: value["control"]?.string ?? "",
                              required: value["required"]?.bool ?? false, form: value["form"]?.int, group: value["group"]?.int, when: value["when"]?.string,
-                             target: value["target"]?.string, legend: value["legend"]?.string, asks: value["asks"]?.bool ?? false,
+                             target: value["target"]?.string, legend: value["legend"]?.string, name: value["name"]?.string, sends: value["sends"]?.string, action: value["action"]?.string, asks: value["asks"]?.bool ?? false,
                              posts: !ways.isEmpty && ways.allSatisfy { $0 == .post },
                              disabled: value["disabled"]?.bool ?? false, landmark: value["landmark"]?.bool ?? false, apart: value["apart"]?.bool ?? false)
     }

@@ -22,20 +22,20 @@ struct PageReaderTests {
         }
     }
 
-    static func read(_ body: String, style: String = "") async throws -> [PageElement] {
-        let view = try await page(body, style: style)
+    static func read(_ body: String, style: String = "", at address: URL? = nil) async throws -> [PageElement] {
+        let view = try await page(body, style: style, at: address)
         let script = "const picked = \(DevToolsOutlineSite.scan); return JSON.stringify((\(DevToolsOutlineSite.describe)).call(picked));"
         let text = try #require(try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) as? String)
         return try #require(try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)).array).map(DevToolsOutlineSite.element)
     }
 
     /// A page of `body`, loaded.
-    static func page(_ body: String, style: String = "") async throws -> WKWebView {
+    static func page(_ body: String, style: String = "", at address: URL? = nil) async throws -> WKWebView {
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 900)), loading = Loading()
         view.navigationDelegate = loading
         try await withCheckedThrowingContinuation { (waiting: CheckedContinuation<Void, any Error>) in
             loading.waiting = waiting
-            view.loadHTMLString("<!doctype html><meta charset=\"utf-8\"><style>\(style)</style><body>\(body)</body>", baseURL: nil)
+            view.loadHTMLString("<!doctype html><meta charset=\"utf-8\"><style>\(style)</style><body>\(body)</body>", baseURL: address)
         }
         return view
     }
@@ -149,5 +149,24 @@ struct PageReaderTests {
             let boxes = try await Self.read(form).filter { if case .field = $0.kind { true } else { false } }
             #expect(boxes.first?.structure.posts == posts, "\(form)")
         }
+    }
+
+    @Test("What a form sends is read as the page gives it: a field's name, what choosing an option, a radio, a tick or a button sends, and where the form goes; nothing for one in no form")
+    func whatAFormSends() async throws {
+        let read = try await Self.read("""
+            <form action="/answers?step=2" method="post">
+            <select name="work"><option value="">Pick</option><option value="w1">Layout</option><option>Proofs</option></select>
+            <label class="choice"><input type="radio" name="by" value="Hour"> By the hour</label>
+            <label class="choice"><input type="checkbox" name="extra" value="x9"> With lunch</label><label>How many <input type="number" name="count"></label>
+            <button name="start" value="0900">Nine</button></form>
+            <form method="post"><input name="action" aria-label="Which"></form>
+            <input name="loose" aria-label="Loose"><a href="/times">Times</a>
+            """, at: URL(string: "http://walks.threshold.test/book/1"))
+        func its(_ text: String) -> PageStructure? { read.first { $0.text == text }?.structure }
+        #expect(["Layout", "Proofs"].map { its($0)?.sends } == ["w1", "Proofs"] && its("Layout")?.name == "work" && its("Layout")?.action == "/answers")
+        #expect(its("By the hour")?.name == "by" && its("By the hour")?.sends == "Hour" && its("Nine")?.name == "start" && its("Nine")?.sends == "0900" && its("With lunch")?.sends == "x9")
+        #expect(its("How many")?.name == "count" && its("How many")?.sends == nil)
+        #expect(its("Which")?.name == "action" && its("Which")?.action == "/book/1", "a field called action doesn't stand in for the form's own")
+        for text in ["Loose", "Times"] { #expect(its(text)?.name == nil && its(text)?.action == nil && its(text)?.sends == nil) }
     }
 }
