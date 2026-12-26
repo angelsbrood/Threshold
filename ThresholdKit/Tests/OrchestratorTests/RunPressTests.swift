@@ -616,9 +616,9 @@ struct RunPressTests {
         try await run.begins(Self.click)
         browser.press(Self.page("Search"), Self.request("a"))
         try await Self.until { run.lines.count == 1 }
-        let ended = Task { try await run.stop(quiet: .seconds(1)) }
-        // One in the first stretch, one in the second.
-        for (id, after) in [("b", 500), ("c", 900)] {
+        let ended = Task { try await run.stop(quiet: .seconds(3)) }
+        // One in the first stretch, one in the second, each with more than a second to spare on a busy machine.
+        for (id, after) in [("b", 1000), ("c", 3000)] {
             try await Task.sleep(for: .milliseconds(after))
             browser.press(Self.page("Search"), Self.request(id))
         }

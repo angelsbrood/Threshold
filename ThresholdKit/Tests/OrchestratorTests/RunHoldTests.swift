@@ -178,7 +178,7 @@ struct RunHoldTests {
         #expect(act(nil, isSites: true) == .leave(.empty) && act(.answer(1), isWhen: true) == .leave(.chosen))
     }
 
-    @Test("A box the page doesn't show is never touched, a detail is never filled and comes out where the agent typed one, and a kind nothing here fills stays")
+    @Test("A box the page doesn't show is never touched, a detail is never filled and comes out where the agent typed one, and what one wrote in a kind nothing here reads comes out once one inside goes on")
     func closed() {
         for (holds, isSites) in [(nil, true), (.text("4"), false)] as [(BoxValue?, Bool)] {
             let hidden = HeldBox(place: 0, asks: Self.people, holds: holds, isSites: isSites, isShown: false)
@@ -187,7 +187,8 @@ struct RunHoldTests {
             #expect(HoldAct.of(needed, pick: nil, isTold: false, isWhen: false, handsBack: true) == (holds == nil ? .leave(.release) : .putBack), "what the site won't do without is a field to release")
             #expect(HoldAct.of(detail, pick: (.text("6"), .told), isTold: true, isWhen: false, handsBack: true) == (holds == nil ? .leave(.detail) : .putBack))
             let other = HeldBox(place: 0, asks: nil, holds: holds, isSites: isSites)
-            #expect(HoldAct.of(other, pick: nil, isTold: false, isWhen: false, handsBack: true) == .leave(.other))
+            #expect(HoldAct.of(other, pick: nil, isTold: false, isWhen: false, handsBack: true) == (holds == nil ? .leave(.other) : .putBack))
+            #expect(HoldAct.of(other, pick: nil, isTold: false, isWhen: false, handsBack: false) == .leave(.other))
         }
     }
 

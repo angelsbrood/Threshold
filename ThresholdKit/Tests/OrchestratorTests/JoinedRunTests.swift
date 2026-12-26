@@ -42,6 +42,12 @@ struct JoinedRunTests {
     static let site = invoices([])
     /// The same with a line for whatever one likes on its second page.
     static let remarks = invoices([KitQuestion(id: "note", label: "Note", style: .text, optional: true)])
+    /// One with nothing but lists, which an outline's stand-in can go by, and that line.
+    static let listed: KitSpec = {
+        var its = Hand.invoices
+        its.pages = its.pages.map { if case .questions(let asked) = $0, asked.contains(where: { $0.id == "due" }) { .questions(asked + [KitQuestion(id: "note", label: "Note", style: .text, optional: true)]) } else { $0 } }
+        return its
+    }()
     static func invoices(_ more: [KitQuestion]) -> KitSpec {
         Hand.site("pennyquill", "Pennyquill", items: [("bramble-finch", "Bramble & Finch"), ("copperlane-books", "Copperlane Books"), ("wickersby-dental", "Wickersby Dental"), ("wickersby-dental-supplies", "Wickersby Dental Supplies")],
                                 title: "Your clients", in: .rows, item: "Client",
@@ -172,13 +178,12 @@ struct JoinedRunTests {
     @Test("Orchestrator: on an outline too, what the agent inside types from the ask goes in a box only where home's reader gives that box the same", arguments: [false, true])
     func anAsideOnAnOutline(_ isGiven: Bool) async throws {
         let aside = "I can't do stairs since my operation", label = "Note", picks = Self.picks.merging(isGiven ? [label: BoxPick(words: aside)] : [:]) { $1 }
-        let ran = try await Self.run(Self.ask + " " + aside + ".", keeps: ["Charged by the"], picks: picks, record: [:], on: Self.remarks, inside: Typing(aside))
+        let ran = try await Self.run(Hand.invoice + " " + aside + ".", Hand.invoiced, keeps: Set(Hand.invoiced.dropFirst().map(\.label)), picks: picks, record: [:], on: Self.listed, inside: Typing(aside))
         let sent = ran.forms.compactMap(\.body).joined(separator: "\n")
         #expect(ran.forms.count == 2 && sent.contains("operation") == isGiven, "\(ran.forms.count)\n\(ran.report)")
-        // It tried the two boxes Threshold fills as well: those take nothing it types.
         #expect(ran.report.contains("typed at home on the outline: 1 time, \(isGiven ? 1 : 0) as home's reader has it, 0 gave way to that, \(isGiven ? 0 : 1) kept out"), "\(ran.report)")
         #expect(!ran.outside.contains { $0.contains("operation") } && ran.record.finished?.end == .lastPage, "\(ran.report)")
-        if !isGiven { #expect(ran.committed == Self.all && AgentRunTests.unexpected(ran.report).isEmpty, "\(ran.committed ?? [])\n\(ran.report)") }
+        if !isGiven { #expect(ran.committed == ["Client: Wickersby Dental", "What is it for: Layout", "Charged by the: Day", "Time to pay: 14 days"] && AgentRunTests.unexpected(ran.report).isEmpty, "\(ran.committed ?? [])\n\(ran.report)") }
     }
 
     @Test("Orchestrator: a form that asks no more than the outside agent was told leaves it at work, up to the first that does")
