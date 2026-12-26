@@ -84,7 +84,7 @@ struct OpenFactsTests {
         #expect(try await check.check(choice) != .one(2))
     }
 
-    @Test("A box of words says nothing of what goes in it, to code or to the local layer's pick, and one of the form's choices does")
+    @Test("A box of words says nothing of what goes in it, to code or to the local layer's pick, and one of the form's choices does; nor does a line of the record with no letter and no number")
     func boxOfWords() async throws {
         for (style, choices, proven) in [(KitQuestion.Style.text, nil, false), (.choice, ["Blocked drain", "Dripping tap"], true)] as [(KitQuestion.Style, [String]?, Bool)] {
             let (site, spec, folder) = try Self.rooms { spec in
@@ -95,6 +95,15 @@ struct OpenFactsTests {
             let check = Self.check([Self.under(spec), Self.tap], spec, site), choice = ItemPicks.choice(spec)
             #expect(try await check.stands(.init(index: 2, by: .localLayer, source: .ask), of: choice) == proven, "\(style)")
             #expect(try await check.check(choice) == (proven ? .one(2) : .narrowed([2], fits: [2])), "\(style)")
+        }
+        // So does a line of the site's own with nothing in it to read: a dash is no answer, and words are one.
+        for (value, stands) in [("—", false), (" \u{200B} ", false), ("Blocked drain", true)] {
+            let (site, spec, folder) = try Self.rooms { spec in
+                for place in spec.items.indices { spec.items[place].facts = (spec.items[place].facts ?? []) + [KitItemFact(key: "problem", label: "Problem", value: .held(.text(value)))] }
+                spec.commitment.append(KitFactSpec("Problem", from: "item.fact:problem", origin: .site))
+            }
+            defer { try? FileManager.default.removeItem(at: folder) }
+            #expect(try await Self.check([Self.under(spec), Self.tap], spec, site).stands(.init(index: 2, by: .localLayer, source: .ask), of: ItemPicks.choice(spec)) == stands, "\(value)")
         }
     }
 
