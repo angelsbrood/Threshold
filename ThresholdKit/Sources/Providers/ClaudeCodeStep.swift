@@ -133,16 +133,27 @@ public enum ClaudeCodeStep {
         let (signals, signal) = AsyncStream<Signal>.makeStream()
 
         let reader = Task {
-            do {
-                for try await line in output.fileHandleForReading.bytes.lines {
-                    log.append(line)
-                    if let event = Self.signal(for: line) { signal.yield(event) }
+            func heard(_ said: Data) {
+                guard !said.isEmpty else { return }
+                let line = String(decoding: said, as: UTF8.self)
+                log.append(line)
+                if let event = Self.signal(for: line) { signal.yield(event) }
+            }
+            var rest = Data()
+            for await piece in Self.pieces(from: output) {
+                rest.append(piece)
+                while let end = rest.firstIndex(of: UInt8(ascii: "\n")) {
+                    heard(rest[..<end])
+                    rest.removeSubrange(...end)
                 }
-            } catch {}
+            }
+            heard(rest)
             signal.yield(.outputClosed)
         }
         let errorReader = Task {
-            String(decoding: (try? errors.fileHandleForReading.readToEnd()) ?? Data(), as: UTF8.self)
+            var said = Data()
+            for await piece in Self.pieces(from: errors) { said.append(piece) }
+            return String(decoding: said, as: UTF8.self)
         }
         let callWatcher = Task {
             for await call in server.calls {
@@ -265,6 +276,22 @@ public enum ClaudeCodeStep {
             guard let left = name.wholeMatch(of: /([0-9]+)-[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}/),
                   let owner = pid_t(left.1), kill(owner, 0) != 0, errno == ESRCH else { continue }
             try? FileManager.default.removeItem(at: requestsFolder.appending(path: name))
+        }
+    }
+
+    /// What comes through `pipe`, as it comes, until nothing holds its other end. It takes no thread
+    /// while nothing comes. `readToEnd` in a task holds one of the few that all tasks share for as
+    /// long as the process runs, so as many steps at once as the Mac has processors stand still; and
+    /// `FileHandle.bytes` reads every pipe through one reader that blocks, so a silent one holds up
+    /// the rest, a step's own among them (milestone 9, 2026-12-25).
+    private static func pieces(from pipe: Pipe) -> AsyncStream<Data> {
+        AsyncStream { pieces in
+            // Holds the pipe too, for as long as anything listens.
+            pieces.onTermination = { _ in pipe.fileHandleForReading.readabilityHandler = nil }
+            pipe.fileHandleForReading.readabilityHandler = { handle in
+                let piece = handle.availableData
+                if piece.isEmpty { pieces.finish() } else { pieces.yield(piece) }
+            }
         }
     }
 

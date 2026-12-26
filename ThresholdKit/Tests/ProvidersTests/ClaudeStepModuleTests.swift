@@ -33,11 +33,11 @@ private struct Bench {
     /// How long a step waits for its word, when a test says nothing of it.
     static let usual: Duration = .seconds(10)
 
-    func run(anyVersion: Bool = false, wordTimeout: Duration = usual, timeout: Duration = .seconds(20)) async throws -> ClaudeCodeStep.Report {
+    func run(anyVersion: Bool = false, wordTimeout: Duration = usual, timeout: Duration = .seconds(20), batches: [String] = ["THE MESSAGE"]) async throws -> ClaudeCodeStep.Report {
         let server = try await InertMCPServer.start(tools: ToolSet.mcpTools)
         let configuration = ClaudeCodeStep.Configuration(executable: executable, configDirectory: configDirectory, systemPrompt: "test",
                                                          timeout: timeout, anyVersion: anyVersion, wordTimeout: wordTimeout)
-        let report = try await ClaudeCodeStep.run(configuration, server: server, batches: [[Data("THE MESSAGE".utf8)]])
+        let report = try await ClaudeCodeStep.run(configuration, server: server, batches: batches.map { [Data($0.utf8)] })
         await server.stop()
         return report
     }
@@ -87,6 +87,54 @@ struct ClaudeStepModuleTests {
         #expect(report.ending == .result)
         #expect(bench.text("early") == nil, "something was handed over before the word")
         #expect(bench.text("got") == "THE MESSAGE")
+    }
+
+    /// Answers, then lives until its input is closed, as Claude Code does, and says nothing of errors.
+    /// Whatever it waits for it gives up by itself, so a standstill ends as a failure.
+    private static let answers = "read -r -t 10 line || exit 1\necho '{\"type\":\"result\"}'\nread -r -t 12 more\n"
+
+    @Test("An answer in words is seen while its process still waits for its input to close, for one step and for more at once than the Mac has processors",
+          arguments: [1, ProcessInfo.processInfo.activeProcessorCount + 4])
+    func answersAtOnce(steps: Int) async throws {
+        let endings = try await withThrowingTaskGroup(of: ClaudeCodeStep.Ending.self) { group in
+            for _ in 0..<steps { group.addTask { try await Bench(speaks + Self.answers).run(timeout: .seconds(8)).ending } }
+            var endings: [ClaudeCodeStep.Ending] = []
+            for try await ending in group { endings.append(ending) }
+            return endings
+        }
+        #expect(endings == Array(repeating: .result, count: steps))
+    }
+
+    @Test("A second batch is written after the first one's answer, and not before")
+    func twoBatches() async throws {
+        let bench = try Bench(speaks + "read -r -t 10 one; if read -r -t 1 early; then printf '%s' \"$early\" > \"$OUT/early\"; fi; echo '{\"type\":\"result\"}'\n"
+                              + "read -r -t 10 two; printf '%s, %s' \"$one\" \"$two\" > \"$OUT/got\"; echo '{\"type\":\"result\"}'; read -r -t 12 more")
+        let report = try await bench.run(timeout: .seconds(8), batches: ["ONE", "TWO"])
+        #expect(report.ending == .result && bench.text("got") == "ONE, TWO" && bench.text("early") == nil)
+        #expect(report.events.count == 2)
+    }
+
+    @Test("What a step says is heard at once beside another step that says nothing at all")
+    func besideASilentStep() async throws {
+        let silent = Task { try await Bench(speaks + "read -r line; exec /bin/sleep 20").run() }
+        try await Task.sleep(for: .seconds(1))
+        #expect(try await Bench(speaks + Self.answers).run(timeout: .seconds(8)).ending == .result)
+        silent.cancel()
+        #expect(try await silent.value.ending == .cancelled)
+    }
+
+    @Test("A line is read whole: one that comes in two pieces, cut inside a character, one with a separator that only a page would break at, and a last one with no end")
+    func wholeLines() async throws {
+        // In octal, the two halves of "é", then U+2028.
+        let bench = try Bench(speaks + "read -r line; printf '{\"type\":\"result\",\"said\":\"caf\\303'; sleep 1; printf '\\251, one\\342\\200\\250line\"}\\n\\nthe last'")
+        let report = try await bench.run()
+        #expect(report.ending == .result && report.events == ["{\"type\":\"result\",\"said\":\"café, one\u{2028}line\"}", "the last"])
+    }
+
+    @Test("What a step says on its error output is kept")
+    func errorsAreKept() async throws {
+        let report = try await Bench(speaks + "read -r line; printf 'caf\\303' >&2; echo '{\"type\":\"result\"}'; sleep 1; printf '\\251\\nand more' >&2").run()
+        #expect(report.ending == .result && report.standardError == "café\nand more")
     }
 
     @Test("With no word, half a word, another module's or an unchecked version's, nothing is sent and the process is stopped", arguments: [
