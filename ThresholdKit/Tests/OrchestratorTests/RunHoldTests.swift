@@ -352,6 +352,21 @@ struct RunHoldTests {
             // A note never goes in there, whoever wrote it.
             #expect(try await wrote(Self.note, BoxPick(words: Self.note, note: 0)) == out)
         }
+        // An empty one takes nothing, though the reader gives it the ask's own words; nor does one of several lines whose words went in once
+        // and that comes back empty.
+        for (lines, held, done) in [(false, [nil], ["goes"]), (true, [nil], ["goes"]), (true, [.text("whenever"), nil], ["enter 0", "goes", "goes"])] as [(Bool, [BoxValue?], [String])] {
+            let page = Page(held.map { value in
+                var form = Self.form([(Self.words, value)])
+                form.boxes[0].isLines = lines
+                return form
+            })
+            var home = Self.home([Self.words.question: BoxPick(words: aside)])
+            home.handsBack = {}
+            let hold = Self.hold(page, home)
+            hold.goesOn()
+            for _ in held { try await hold.act(Self.click) }
+            #expect(page.done == done, "\(page.done)")
+        }
         // Where the site needs it, a note of the errand's may.
         #expect(try await Self.inside(.text("the Harrisville one"), in: Self.loom, BoxPick(words: "the Harrisville one", note: 0)).done == ["goes"])
         #expect(try await Self.inside(.text(aside), in: Self.loom, BoxPick(words: "the Harrisville one", note: 0)).done == put)
@@ -377,6 +392,18 @@ struct RunHoldTests {
             #expect(try await Self.inside(.text("loom"), in: search, prepare: prepare) == (["goes"], "told"))
             #expect(try await Self.inside(.text(""), in: search) { $0.boxes[0].isDetail = true; prepare(&$0) }.done == ["put back 0", "goes"])
             #expect(try await Self.inside(.text(aside), in: search, goesOn: false, prepare: prepare) == (["goes"], nil), "the control: the outside agent's passes as it is")
+        }
+        // Of a note that waits for the person's yes, the right words come out as wrong ones do; the errand's own stays.
+        for (askFirst, errands, stays) in [([], [0], true), ([0], [0], false), ([], [], false)] as [(Set<Int>, Set<Int>, Bool)] {
+            var form = Self.form([(Self.loom, .text("the Harrisville one"))])
+            form.isSearch = true
+            let page = Page([form])
+            var home = Self.home([Self.loom.question: BoxPick(words: "the Harrisville one", note: 0)])
+            (home.handsBack, home.askFirst, home.errands) = ({}, askFirst, errands)
+            let hold = Self.hold(page, home)
+            hold.goesOn()
+            try await hold.act(Self.click)
+            #expect(page.done == (stays ? ["goes"] : ["put back 0", "goes"]), "\(askFirst) \(errands): \(page.done)")
         }
         // The reader isn't asked where nothing was written.
         let page = Page([HeldForm(origin: "http://loom.threshold.test", isSearch: true, boxes: [HeldBox(place: 0, asks: Self.people)])]), picker = Asked([:])

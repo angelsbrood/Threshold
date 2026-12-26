@@ -9,7 +9,7 @@ struct BoxPickerTests {
     /// A Monday.
     private static let today = calendar.date(from: DateComponents(year: 2027, month: 3, day: 1, hour: 9))!
     private static let ask = "Have my loom reeded at the weavers' hall: three hundred and forty ends, on Friday or on 18 March at half past two in the afternoon. My tartan is the Old Kilbrae. My hall card is 0412, and I pay £38 an hour."
-    private static let notes = ["The loom is a countermarch, 120 cm wide.", "Its next service is on 5 March 2029."]
+    private static let notes = ["The loom is a countermarch, 120 cm wide.", "Its next service is on 5 March 2029.", "The hall is free on 17 March and on 18 March, or on the 17th of any month."]
 
     private func value(_ words: String, _ kind: FormBox.Kind, note: Int? = nil, answer: Int? = nil, answers: [String] = []) -> BoxValue? {
         BoxPicks.value(BoxPick(words: words, note: note, answer: answer), for: FormBox("Anything", kind, answers: answers), FormAsk(ask: Self.ask, notes: Self.notes, today: Self.today, calendar: Self.calendar))
@@ -24,7 +24,7 @@ struct BoxPickerTests {
         #expect(value("the New Kilbrae", .words) == nil)
         #expect(value("countermarch", .words) == nil, "it's the note's, not the ask's")
         #expect(value("Old Kilbrae", .words, note: 0) == nil)
-        #expect(value("countermarch", .words, note: 2) == nil, "there's no such note")
+        #expect(value("countermarch", .words, note: 3) == nil, "there's no such note")
         #expect(value("Kilb", .words) == nil, "part of a word")
         #expect(value("", .words) == nil)
         #expect(value("the New Kilbrae", .list, answer: 0, answers: ["Old", "New"]) == nil, "nor do they settle a list")
@@ -44,7 +44,8 @@ struct BoxPickerTests {
         #expect(value("on 18 March", .day) == .text("2027-03-18"))
         #expect(value("Friday", .day) == .text("2027-03-05"))
         #expect(value("on Friday or on 18 March", .day) == nil)
-        #expect(value("on 17 March or on 18 March", .day) == nil, "two days are no answer")
+        #expect(value("on 17 March", .day, note: 2) == .text("2027-03-17"))
+        for words in ["on 17 March and on 18 March", "on the 17th"] { #expect(value(words, .day, note: 2) == nil && value(words, .words, note: 2) != nil, "two days are no answer, nor is one of any month: \(words)") }
         #expect(value("5 March 2029", .day, note: 1) == nil, "another year than the coming one")
         #expect(value("half past two", .day) == nil)
     }

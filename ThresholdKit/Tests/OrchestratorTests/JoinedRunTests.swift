@@ -154,6 +154,15 @@ struct JoinedRunTests {
         if !isGiven { #expect(ran.committed == Self.all && AgentRunTests.unexpected(ran.report).isEmpty, "\(ran.committed ?? [])\n\(ran.report)") }
     }
 
+    @Test("Orchestrator: that the outside agent was told something lets the one inside write it nowhere: in a box home's reader has nothing for it comes out")
+    func whatTheOtherWasTold() async throws {
+        let words = "Wickersby Dental", first = try Self.moves(by: "Hour"), then = try Self.moves(by: "Day", note: words).suffix(Self.onTheSecond + 3)
+        let ran = try await Self.run(keeps: ["Charged by the"], record: [:], on: Self.remarks, first: first, then: Array(then))
+        #expect(ran.outside.contains { $0.contains(words) }, "the control: it was told")
+        #expect(ran.inside > 0 && ran.held.last?.boxes.map(\.act) == ["right", "right", "taken out"], "\(ran.held)")
+        #expect(ran.committed == Self.all && ran.record.finished?.end == .lastPage && AgentRunTests.unexpected(ran.report).isEmpty, "\(ran.committed ?? [])\n\(ran.report)")
+    }
+
     /// Goes on by an outline's pictures, and types `words` in every box one shows, once a page.
     final class Typing: StepProvider {
         let name = "going", words: String
@@ -269,11 +278,12 @@ struct JoinedRunTests {
     func typedOnAnOutline() async throws {
         typealias Hold = RunHoldTests
         let aside = "I don't mind when", note = BoxPick(words: "the Harrisville one", note: 0)
-        func typed(_ words: String, _ pick: BoxPick?, _ kind: OutlineFieldKind = .text, control: String = "text", required: Bool = false, apart: Bool = false, autocomplete: [String] = [], fails: Bool = false) async throws -> String? {
+        func typed(_ words: String, _ pick: BoxPick?, _ kind: OutlineFieldKind = .text, control: String = "text", required: Bool = false, apart: Bool = false, autocomplete: [String] = [], fails: Bool = false, waits: Bool = false) async throws -> String? {
             let picker = Hold.Asked(pick.map { ["Note": $0] } ?? [:])
             picker.fails = fails
             var home = Hold.home()
             home.picker = picker
+            if waits { home.errands = [] }
             let box = PageElement(kind: .field(kind), text: "Note", structure: PageStructure(autocomplete: autocomplete, control: control, required: required, apart: apart))
             let typing = TypedAtHome(home), page = PageRead(origin: "http://loom.threshold.test", path: "/ask", elements: [PageElement(kind: .heading(level: 1), text: "Ask us"), box])
             let its = try await typing.reads(words, box, on: page), isSearch = apart || control == "search"
@@ -300,6 +310,7 @@ struct JoinedRunTests {
         }
         #expect(try await typed("the Harrisville one", note) == nil)
         #expect(try await typed("the Harrisville one", note, required: true) == "the Harrisville one")
+        #expect(try await typed("the Harrisville one", note, required: true, waits: true) == nil, "a note that waits for the person's yes")
         #expect(try await typed(aside, BoxPick(words: aside), control: "email") == nil)
         #expect(try await typed(aside, BoxPick(words: aside), autocomplete: ["name"]) == nil)
         // A box filled twice has one line, and two boxes have two.
