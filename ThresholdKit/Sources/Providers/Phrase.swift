@@ -97,25 +97,32 @@ public enum Phrase {
 
 /// A text that was sent, to a site or to an agent, looked through for details however either is written (milestone 9, the mask):
 /// as `Phrase.words` finds one, and by letters and digits alone, accents folded, on both sides. So "St Orrin's ward" is in
-/// "/visit/st-orrins-ward", "Café table" in "/table/cafe-table" and "hearing loop" in "/room/hearingloop".
+/// "/visit/st-orrins-ward", "Café table" in "/table/cafe-table" and "hearing loop" in "/room/hearingloop". So is one with its words
+/// the other way round, over two fields too ("Holm", "Dana"), one a hyphen breaks at a line's end, and one that writes a small word as
+/// "&" or a "&" as one ("/stay/bed-and-breakfast").
 public struct SentText: Sendable {
     private let text: String
     /// Each line's words, folded, and each line with the words' breaks taken out and the places they were at.
-    private let lines: [(joined: [UInt8], breaks: Set<Int>)]
+    private let lines: [(words: [String], joined: [UInt8], breaks: Set<Int>)]
     /// All its words, a space between any two, so a detail split over the fields of a form is in it too.
     private let plain: String
     /// The letters its words start with: in any form a word keeps its first (`Phrase.stems`), and so it does broken in two.
     private let starts: Set<Character>
+    /// All its words and each "&", as `plain` has the words; nil where it has none.
+    private let signed: String?
 
-    public init(_ text: String) {
+    public init(_ sent: String) {
+        // A word a hyphen breaks at a line's end, as it's written and whole.
+        let whole = sent.replacing(/[-\u{2010}]\s*\R\s*/, with: ""), text = whole == sent ? sent : sent + "\n" + whole
         self.text = text
         let lines = text.split(whereSeparator: \.isNewline).map { Self.folded(String($0)) }
         self.lines = lines.map { words in
             var breaks: Set<Int> = [0], joined: [UInt8] = []
             for word in words { joined += Array(word.utf8); breaks.insert(joined.count) }
-            return (joined, breaks)
+            return (words, joined, breaks)
         }
-        plain = " " + lines.joined().joined(separator: " ") + " "
+        signed = text.contains("&") ? Self.spaced(Self.folded(text, keeping: "&")) : nil
+        plain = Self.spaced(Array(lines.joined()))
         starts = Set(lines.joined().compactMap(\.first))
     }
 
@@ -140,18 +147,45 @@ public struct SentText: Sendable {
     /// Whether it says `detail`: holds it, or with a word of it in another form ("wheelchairs", `Phrase.forms`).
     public func says(_ detail: String) -> Bool {
         let words = Self.folded(detail)
-        return hasStart(of: words) && (holds(detail, words) || Phrase.forms(detail, in: text)
+        return hasStart(of: words) && (holds(detail, words) || Phrase.forms(detail, in: text) || isTurned(words) || isSigned(detail)
             || (!Self.isLetterAndSigns(detail, words) && Phrase.forms(words.joined(separator: " "), in: plain)))
+    }
+
+    /// Whether `words` are there in another order: next to each other ("Holm, Dana"), or over whole lines, as a name is over two fields.
+    private func isTurned(_ words: [String]) -> Bool {
+        let all = lines.flatMap(\.words)
+        guard words.count > 1, Set(words).isSubset(of: all) else { return false }
+        let sorted = words.sorted()
+        if all.indices.dropLast(words.count - 1).contains(where: { all[$0..<$0 + words.count].sorted() == sorted }) { return true }
+        var left = words
+        for line in lines.map(\.words) where !line.isEmpty && words.indices.contains(where: { words[$0...].starts(with: line) }) {
+            for word in line { if let place = left.firstIndex(of: word) { left.remove(at: place) } }
+        }
+        return left.isEmpty
+    }
+
+    /// Whether `detail` is there with a "&" for a small word of its own, or with a small word for a "&": one of three letters at most,
+    /// between two others.
+    private func isSigned(_ detail: String) -> Bool {
+        let words = Self.folded(detail, keeping: "&")
+        guard words.count > 2, signed != nil || words.contains("&") else { return false }
+        let pattern = words.indices.map { place in
+            let word = words[place], isInside = place > 0 && place < words.count - 1, its = NSRegularExpression.escapedPattern(for: word)
+            if word == "&" { return isInside ? "(?: &| \\p{L}{1,3})?" : "" }
+            return isInside && word.count < 4 && word.allSatisfy(\.isLetter) ? "(?: &| \(its))" : " \(its)"
+        }.joined() + " "
+        return (signed ?? plain).range(of: pattern, options: .regularExpression) != nil
     }
 
     /// Whether `detail` is one letter and signs ("C++", "A+"). By its letter alone it would be in every text.
     static func isLetterAndSigns(_ detail: String, _ words: [String]? = nil) -> Bool { (words ?? folded(detail)).joined().count == 1 && detail.count > 1 }
 
-    /// `text`'s words by letters and digits alone, lower case, in Latin letters without accents.
-    static func folded(_ text: String) -> [String] {
-        (text.applyingTransform(StringTransform("Any-Latin; Latin-ASCII; Lower"), reverse: false) ?? text.lowercased())
-            .split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    /// `text`'s words by letters and digits alone, lower case, in Latin letters without accents, and each `sign` as a word of its own.
+    static func folded(_ text: String, keeping sign: Character? = nil) -> [String] {
+        let its = text.applyingTransform(StringTransform("Any-Latin; Latin-ASCII; Lower"), reverse: false) ?? text.lowercased()
+        return (sign.map { its.replacingOccurrences(of: String($0), with: " \($0) ") } ?? its).split { !$0.isLetter && !$0.isNumber && $0 != sign }.map(String.init)
     }
+    private static func spaced(_ words: [String]) -> String { " " + words.joined(separator: " ") + " " }
 }
 
 /// What an agent was sent, by the words in it that tell of something wherever they stand (milestone 9, the mask): so "a sailing

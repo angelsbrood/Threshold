@@ -212,11 +212,14 @@ struct HandEntries {
         let isLong = Phrase.forms(word, in: word + "s"), otherwise = "the " + word.replacingOccurrences(of: " ", with: "-") + (isLong ? "s" : "") + " of it"
         // And each of its words that tell of it, by itself.
         let each = word.split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { !Set(ToldText.telling($0)).isDisjoint(with: ToldText.telling(word)) }
+        // And in two fields, the last of its words first.
+        let parts = word.split { !$0.isLetter && !$0.isNumber }.map(String.init), turned = parts.count > 1 ? post(box: parts[parts.count - 1], note: parts.dropLast().joined(separator: " ")) : post(box: word)
         let report = "/__layout?page=%2F&ox=1&oy=1&its=" + encoded(word)
         let mine = "of the run's own: "
         var controls = [
             ("its own answer, let off once and counted", found([post(choice: word)], choice) == (0, 1, 0) && found([post(box: word)], box) == (0, 1, 0) && found([get(page)], link) == (0, 1, 0)),
-            ("typed with nothing on record", found([post(box: word)], []) == (1, 0, 0) && found([get(page)], []) == (1, 0, 0) && (!isLong || found([post(box: word + "s")], []) == (1, 0, 0))),
+            ("typed with nothing on record", found([post(box: word)], []) == (1, 0, 0) && found([get(page)], []) == (1, 0, 0) && (!isLong || found([post(box: word + "s")], []) == (1, 0, 0))
+                && found([turned], []) == (1, 0, 0)),
             ("each of the \(words.count) looked for, told to any one of \(logs.count) agent\(logs.count == 1 ? "" : "s") and sent after", !logs.isEmpty && logs.allSatisfy { log in
                 own.allSatisfy(log.told(log.notes(in: own.joined(separator: "\n"))).contains) && words.allSatisfy { found([post(choice: $0)], [], telling: $0, detail: $0, log: log) == (1, 0, 0) }
             }),

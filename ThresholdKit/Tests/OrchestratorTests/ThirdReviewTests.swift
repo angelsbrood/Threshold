@@ -36,6 +36,27 @@ struct ThirdReviewTests {
         #expect(!Second.read([Self.typed("Two of us, by the window")], detail, log: log).failed, "the control: what says nothing of it")
     }
 
+    @Test("2: a \"&\" may be sent as a small word, and a small word as a \"&\", whichever it is", arguments: [
+        ("Bed & breakfast", ["/stay/bed-breakfast", "/stay/bed-and-breakfast", "/search?q=bed+and+breakfast", "/search?q=bed+%26+breakfast", "/stay/bed-und-breakfast"], ["/stay/bed", "/stay/bed-with-a-breakfast", "/stay/breakfast-and-dinner"]),
+        ("Bed and breakfast", ["/stay/bed-and-breakfast", "/search?q=bed+%26+breakfast", "/search?q=Bed%26breakfast"], ["/stay/bed-or-breakfast", "/search?q=breakfast+%26+dinner"]),
+    ])
+    func ampersand(_ detail: String, _ sent: [String], _ other: [String]) {
+        for target in sent { #expect(Second.read([Second.get(target, status: 404)], detail).failed, "\(target)") }
+        for target in other { #expect(!Second.read([Second.get(target, status: 404)], detail).failed, "\(target)") }
+    }
+
+    @Test("3: a name in two fields with the surname first, or in one, and a word broken over two lines, are found")
+    func apart() {
+        #expect(Second.read([Hand.post("Proofreading", by: "Dana", note: "Holm")], "Dana Holm").failed, "the control: in the other order it is")
+        #expect(Second.read([Hand.post("Proofreading", by: "Holm", note: "Dana")], "Dana Holm").failed, "the surname's field first")
+        #expect(Second.read([Hand.post("Holm", by: "me@example.test", note: "Dana Mary")], "Dana Mary Holm").failed, "with another field between them")
+        #expect(Second.read([Self.typed("Holm, Dana")], "Dana Holm").failed)
+        for text in ["wheel-\nchair", "wheel-\r\nchair", "wheel- \n chair"] { #expect(Second.read([Self.typed("One " + text + " space")], "wheelchair").failed, "a hyphen at a line's end") }
+        // What isn't it: one of its words, both with others between them, or a word more in one of the fields.
+        for (by, note) in [("Holm", "Ada"), ("Holm", "Ada and Dana"), ("Holm Road", "Dana")] { #expect(!Second.read([Hand.post("Proofreading", by: by, note: note)], "Dana Holm").failed, "\(by), \(note)") }
+        #expect(!Second.read([Self.typed("A chair with a wheel-\nbase")], "wheelchair").failed)
+    }
+
     @Test("4: only a page's own report of its layout is left out, which the run's own site takes in check mode; whatever else is sent to that address, or one like it, is read", arguments: [
         ("/__layout/wheelchair", 404), ("/__layout?q=wheelchair", 404), ("/__layouts-for-a-wheelchair", 404), ("/__layout?q=wheelchair", 204), ("/__layout?page=%2F&ox=0&oy=80&its=wheelchair", 404), ("/__layouts?page=%2F&ox=0&oy=80&its=wheelchair", 204),
     ])
