@@ -1093,18 +1093,21 @@ public enum Orchestrator {
                 // Every last page the rule finds nothing wrong with, read whole beside the whole ask, the notes
                 // the writer had and the limits of those it hadn't, and what the person and their calendar answered by then (milestone 9, the
                 // switch `understand`; the person, 2026-12-24).
-                if let kit = endpoint.kit, let reader = layer.facts?.pages, judgment?.rule != nil {
+                // A site with no record is read, and its sheet marked, from what its signal holds alone.
+                let recorded: (spec: KitSpec, calendar: KitCalendar)? = endpoint.kit.map { ($0.spec, $0.calendar) }
+                    ?? (layer.facts?.pages == nil ? nil : (RunPageCheck.unrecorded(family.host), KitCalendar(today: options.today ?? startedAt, timeZone: .current)))
+                if let recorded, let reader = layer.facts?.pages, judgment?.rule != nil {
                     let notes = (draw.map { RunPageCheck.plain($0.notes, entries: $0.draw.noteEntries($0.compartment), of: $0.compartment) } ?? []) + (grants?.notes ?? []) + brief.limits.lines, decided = brief.decided, day = options.today ?? startedAt
                     judgment?.pageCheck = RunPageCheck(reader: reader) { [showtimes, freeTime, ask = options.task] held in
-                        RunPageCheck.question(ask: ask, notes: notes + [freeTime?.note].compactMap(\.self), decided: decided, today: day, on: kit.spec, calendar: kit.calendar, holding: held, showtimes: showtimes)
+                        RunPageCheck.question(ask: ask, notes: notes + [freeTime?.note].compactMap(\.self), decided: decided, today: day, on: recorded.spec, calendar: recorded.calendar, holding: held, showtimes: showtimes)
                     }
                 }
                 // What nobody decided, for the sheet's marks (milestone 9, C3): from the site's own
                 // record, whatever kind of site it is, and never what the person picked on the phone. An
                 // ask that says who it's with only by a role has that name marked too (B2). What one of
                 // the person's notes decided is marked as from their note.
-                if let kit = endpoint.kit {
-                    judgment?.mark(on: kit.spec, calendar: kit.calendar, byRole: record.counterparty == .role, picked: { [showtimes] in showtimes?.pickedFacts(in: $0) ?? [] },
+                if let recorded {
+                    judgment?.mark(on: recorded.spec, calendar: recorded.calendar, byRole: record.counterparty == .role, picked: { [showtimes] in showtimes?.pickedFacts(in: $0) ?? [] },
                                    fromCalendar: { [freeTime] in freeTime?.places(in: $0) ?? [] })
                 }
                 // On a site that commits to nothing, the page it stops on is held to what was asked

@@ -1068,6 +1068,13 @@ struct RunPageCheck {
         }
     }
 
+    /// A site Threshold holds no record of, as far as reading its page goes: its address for a name, nothing else
+    /// it offers, and nothing it says of what's there. The lines, what they hold and who put it there are the
+    /// signal's, as on any site.
+    static func unrecorded(_ host: String) -> KitSpec {
+        KitSpec(host: host, name: host, tagline: "", description: "", items: [], pages: [], commitment: [], fields: [])
+    }
+
     /// A site's page beside what the person said: `held` in the record's order, each with what the record
     /// says of it and, where the assistant or the person chose or typed it, what else the site offers there:
     /// its other answers (`SiteAnswers`), or for a line naming an item, its other items.

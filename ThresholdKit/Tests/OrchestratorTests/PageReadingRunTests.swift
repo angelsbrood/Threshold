@@ -197,6 +197,32 @@ struct PageReadingRunTests {
         }
     }
 
+    @Test("Orchestrator: a site Threshold holds no record of is read like any other, from its signal: its address for a name, every line with who put it there, and nothing said of what else it offers; only what both readings call asked goes on")
+    func orchestratorReadsWithoutARecord() async throws {
+        for (says, stops) in [(Self.asked, nil), (PageReading(answer: .different, line: DemoShop.sizeLabel, places: [1], instead: "zebra"), .notAsAsked), (nil, .notJudged)] as [(PageReading?, Judged.Reason?)] {
+            let reader = Reader(says, requests: 0), ran = try await Self.unrecorded(deciding: DroppedFactRunTests.written, reader: reader), what = Comment(rawValue: ran.report)
+            #expect(ran.rule?.holds == true && reader.pages.count == (stops == nil ? 2 : 1) && ran.phone.notHeld.count == (stops == nil ? 1 : 0), what)
+            let page = try #require(reader.pages.first, what)
+            #expect(page.site == DemoShop.host && page.ask == AgentRunTests.task && page.text.contains("The last page of the site \"\(DemoShop.host)\", line by line."), what)
+            #expect(page.lines.map(\.label) == ["Item", DemoShop.sizeLabel, "Quantity", "Price each", "Total"] && page.lines.map(\.origin) == [.chosen, .chosen, .chosen, .site, .site], "\(page.lines)")
+            #expect(page.lines.allSatisfy { $0.others.isEmpty && $0.about.isEmpty }, "\(page.lines)")
+            if let stops {
+                guard case .judged(let judged)? = ran.record.endState else { Issue.record(what); continue }
+                #expect(judged.reason == stops && ran.record.footprint?.unconfirmed == (stops == .notAsAsked ? DemoShop.sizeLabel : nil), what)
+            } else {
+                #expect(ran.phone.undecided == [[]] && AgentRunTests.unexpected(ran.report).isEmpty, "\(ran.phone.undecided) \(AgentRunTests.unexpected(ran.report))")
+            }
+        }
+    }
+
+    @Test("Orchestrator: on a site with no record, a time nobody gave is marked on the sheet as chosen for the person when a reader lets the page on, as on any other; without a reader it's as it was", arguments: [true, false])
+    func orchestratorMarksATimeWithoutARecord(reads: Bool) async throws {
+        let facts = [WrittenFact(label: "Service", relation: .equal, type: .text, value: "haircut"), WrittenFact(label: "Where", relation: .equal, type: .party, value: "Studio Fennick")]
+        let ran = try await Self.unrecorded(.booking, ask: "Book me a haircut at Studio Fennick", deciding: facts, reader: reads ? Reader(Self.asked, requests: 0) : nil), what = Comment(rawValue: ran.report)
+        #expect(ran.rule?.holds == true && ran.phone.undecided == [reads ? ["When"] : []] && ran.report.contains(Self.look) == reads, "\(ran.phone.undecided)\n\(what)")
+        #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
+    }
+
     static let look = "PASS every day and time on the last page that nobody gave is marked on the sheet"
     /// Whether the run says its sheet marks the time as nobody's.
     static func marksTheTime(_ report: String) -> Bool {
