@@ -151,8 +151,10 @@ struct ThirdReviewAgainTests {
         #expect(!Second.read([Third.typed(words)], detail).failed)
     }
 
-    @Test("A word that's small by itself and not where the option has it breaks no control of a right run", arguments: ["Pay-as-you-go plan", "Over 60"])
+    @Test("A word that's small by itself and not where the option has it isn't asked for, and breaks no control of a right run", arguments: ["Pay-as-you-go plan", "Over 60"])
     func smallByItself(_ option: String) throws {
+        let small = option.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { ["as", "you", "over"].contains($0) }
+        #expect(!small.isEmpty && Set(ToldText.telling(option)).isDisjoint(with: small), "\(ToldText.telling(option))")
         #expect(Third.broken([option], enterable: [option], logs: [try Hand.log([option])]).isEmpty)
         #expect(!Third.broken([option], enterable: [option], logs: [try Hand.log(["Layout"])]).isEmpty, "the control: a log that doesn't ask for it")
     }
