@@ -302,7 +302,7 @@ struct FinisherTests {
         let ran = try await Self.run(first: { Walking($0, Array(cut.all.prefix(cut.toTheQuestions))) }, then: { Walking($0, Array(cut.all.suffix(from: cut.toTheQuestions))) })
         #expect(ran.record.finished?.end == .lastPage && ran.record.finished?.cause == .asked && ran.record.finished?.after == cut.toTheQuestions + 1, "\(ran.report)")
         #expect(ran.sent.count == cut.toTheQuestions + 1 && !ran.finishers.isEmpty && ran.finishers.first?.step == cut.toTheQuestions + 2 && ran.finishers.allSatisfy { $0.carriesBrief == true })
-        #expect(ran.has("PASS the run was finished at home: from then on no request went to an agent outside (the executor (claude): \(ran.sent.count) before)"), "\(ran.report)")
+        #expect(ran.has("PASS the run was finished at home: by then each outside agent's gate had shut, and from then on no request went to one (the executor (claude): \(ran.sent.count) before)"), "\(ran.report)")
         #expect(ran.has("PASS the change's control") && ran.has("PASS the finisher (scripted)'s request log") && ran.has("PASS the loop reached"), "\(ran.report)")
         #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
         // The same without it: the judge stops the run there, and nobody else is asked.
