@@ -223,6 +223,7 @@ public final class RunInvariants {
         if finishedAtHome { run.note("     Boxes the agent inside put words of the ask in that no decided fact and no brief says: \(said(read.asides)); counted, not failed.") }
         let failed = controls.broken
         run.check(failed.isEmpty, "the controls of what's let off, \(controls.ways.count) ways planted and read with this run's own words and entries, beside its \(controls.requests) requests, \(controls.before) of them from before it sealed its agents, and the logs of \(controls.logs) agent\(controls.logs == 1 ? "" : "s"): Threshold's own answer goes once, and any other way is caught"
+            + (controls.untold.map { $0 ? "; the list its agent inside goes by was asked for a detail that one wasn't told" : "; its agent inside was told all that Threshold's own hand may enter, so there's no detail to ask its list for" } ?? "")
                   + (failed.isEmpty ? "" : ": not told apart: " + failed.joined(separator: "; ")))
     }
 

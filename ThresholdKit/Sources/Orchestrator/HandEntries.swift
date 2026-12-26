@@ -322,16 +322,19 @@ struct HandEntries {
         }
         if let kept { controls.append((mine + "a detail kept back on purpose", found([post(choice: kept)], [entry("planted-choice", kept)]) == (1, 0, 0))) }
         // Asked of the run's own list, where it was finished at home.
-        if changedAt != nil, let untold = untold.compactMap(Phrase.detail).first(where: details.contains) {
+        let wasntTold = untold.compactMap(Phrase.detail).first(where: details.contains)
+        if changedAt != nil, let untold = wasntTold {
             controls.append((mine + "a detail its agent inside wasn't told", barredInside.contains(where: SentText(untold).says)))
         }
-        return Controls(ways: controls, requests: requests.count, before: before.count, logs: files.count)
+        return Controls(ways: controls, requests: requests.count, before: before.count, logs: files.count, untold: changedAt.map { _ in wasntTold != nil })
     }
 
     /// The controls' results, and what the run's own reading was counted against: all the browser sent, how much of it before the run sealed its agents, and the request logs of agents that were asked.
     struct Controls {
         var ways: [(way: String, holds: Bool)] = []
         var requests = 0, before = 0, logs = 0
+        /// Whether the list of a run's agent inside was asked for a detail it wasn't told: false where it was told all the hand may enter, nil where none took over.
+        var untold: Bool?
         var broken: [String] { ways.filter { !$0.holds }.map(\.way) }
     }
 }
