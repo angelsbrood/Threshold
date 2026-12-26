@@ -18,6 +18,9 @@ import Providers
 /// asks nothing. Typed, it fails. So does one the hand did enter when it goes somewhere else too, in another field or as a
 /// site's next form or address can carry it on.
 ///
+/// So is one an agent had been told of, where home had picked that very option from the ask alone and all the agent was told of it was the
+/// ask's own words, by the record of what was sent (`isTheAsks`; the planner, 2026-12-26): it was told on purpose. In doubt it fails.
+///
 /// What it doesn't read: the name of a host the browser asked, only what was asked of it.
 ///
 /// Where a form sends a code for an option, it's read by the option's own words, whoever picked it.
@@ -49,14 +52,17 @@ struct HandEntries {
     private let sought: [String]
     /// The words of the ask that nobody took (`RunBrief.asideWords`).
     private let asideWords: [String]
+    /// The options home picked from the ask alone, and the ask's words as a request log knows them (`RunBrief.asksOwn`).
+    private let asksOwn: AsksOwn
     /// The entries that haven't gone yet.
     private var waiting: [Entry]
     /// Every agent's requests, whose logs note what of `screen` each told of and when (`noting`).
     private let logs: [RequestLog]
     /// When an agent inside took the run over; nil when none did.
     private let changedAt: Date?
-    /// A control's: a request more to each agent, by its text and when it went.
-    private var planted: (text: String, at: Date)?
+    /// A control's: requests more to each agent, by their text, which of its lines are the ask's own, and when each went.
+    private var planted: [Planted] = []
+    private struct Planted { var text: String, lines: [String] = [], at: Date }
 
     /// What a run's request logs are to note for this: what row 18 looks for, and the detail that stands in for it in a control.
     static func noting(_ screen: [String]) -> [String] { screen + [standIn] }
@@ -65,8 +71,9 @@ struct HandEntries {
 
     /// `enterable`: the words of what the hand may enter where the site asks (`RunBrief.enterable`); `inside`: what an
     /// agent inside may say there (`RunBrief.saidInside`), but for what no hand enters; the same when nil.
-    init(_ made: [Entry], codes: Set<OutlineHandlers.Code> = [], questions: [KitQuestion], screen: [String], enterable: [String], inside: [String]? = nil, asideWords: [String] = [], catalog: [String] = [], changedAt: Date? = nil, logs: [RequestLog]) {
+    init(_ made: [Entry], codes: Set<OutlineHandlers.Code> = [], questions: [KitQuestion], screen: [String], enterable: [String], inside: [String]? = nil, asideWords: [String] = [], asksOwn: AsksOwn = AsksOwn(), catalog: [String] = [], changedAt: Date? = nil, logs: [RequestLog]) {
         self.made = made
+        self.asksOwn = asksOwn
         self.asideWords = asideWords
         self.logs = logs
         self.changedAt = changedAt
@@ -118,9 +125,40 @@ struct HandEntries {
         guard !told(by: sent).contains(where: said.says) else { return false }
         if case .link = place { guard isServed, !value.contains("?") else { return false } }
         else if question(place)?.choices?.contains(value) != true { return false }
-        return !made.contains { entry in
+        return !isTheHands(value, at: place, by: sent)
+    }
+
+    /// Whether the hand had entered `value` in the field of `place`, or it was kept back and entered anywhere, or anything entered by `sent` says what it says.
+    private func isTheHands(_ value: String, at place: Entry.Place, by sent: Date) -> Bool {
+        let said = read(value, at: place)
+        return made.contains { entry in
             Self.isOf(entry, value, at: place) || (entry.value == value && !mayBeThere(entry))
                 || (entry.at <= sent && sought.contains { said.says($0) && words(entry).says($0) })
+        }
+    }
+
+    /// The option home picked from the ask alone that `value` is, sent to the field of `place` at `sent` with Threshold never having entered it,
+    /// where the agents had been told of it, and in the ask's own words alone (`RequestLog.isInTheAsksWords`); nil for any other. In a run
+    /// finished at home it's what they'd been told before the change that counts. All that row 18 looks for in it has to be the ask's.
+    func isTheAsks(_ value: String, at place: Entry.Place, sent: Date) -> AsksOwn.Option? {
+        guard case .field(_, let name) = place, question(place)?.choices?.contains(value) == true, !isTheHands(value, at: place, by: sent) else { return nil }
+        let its = sought.filter(read(value, at: place).says), said = Set(said(value, at: place).components(separatedBy: "\n"))
+        guard let option = asksOwn.options.first(where: { $0.field == name && said.contains($0.words) }) else { return nil }
+        let asks = Set((asksOwn.words + [option.words]).compactMap(Phrase.detail).map { $0.lowercased() })
+        guard its.allSatisfy({ asks.contains($0.lowercased()) }) else { return nil }
+        let told = whose.compactMap { log, whose in log.isInTheAsksWords(its, by: min(sent, changedAt ?? sent), of: whose) }
+        return told.contains(true) && !told.contains(false) ? option : nil
+    }
+
+    /// Each agent's log, with what its requests told of by whose words.
+    private var whose: [(log: RequestLog, whose: RequestLog.Whose)] {
+        logs.map { log in
+            var whose = log.whose
+            for its in planted {
+                let read = log.reads([its.text], lines: its.lines)
+                whose.tell(asks: read.asks, others: read.others, at: its.at)
+            }
+            return (log, whose)
         }
     }
 
@@ -152,7 +190,7 @@ struct HandEntries {
     private func told(by time: Date) -> Set<String> {
         let its = logs.reduce(into: Set<RequestLog.Told>()) { its, log in
             its.formUnion(log.noted(by: time))
-            if let planted, planted.at <= time { its.formUnion(log.notes(in: planted.text)) }
+            for planted in planted where planted.at <= time { its.formUnion(log.notes(in: planted.text)) }
         }
         return logs.reduce(into: []) { $0.formUnion($1.told(its)) }
     }
@@ -197,6 +235,8 @@ struct HandEntries {
         /// The answers let off, and the options sent that Threshold didn't enter, by the site's label.
         var entered: [String] = []
         var unprompted: [String] = []
+        /// The options home picked from the ask alone that the agent, told the ask's own words, picked too: counted by name, not failed.
+        var asks: [AsksOwn.Option] = []
         /// The boxes the agent inside put words of the ask in that nobody took, by the site's label, and its searches: counted, not failed.
         /// A known limit on open pages: not an address it typed, nor a form that isn't the site's own (the planner, 2026-12-26).
         var asides: [String] = []
@@ -249,11 +289,20 @@ struct HandEntries {
                    detail: String? = nil, log: RequestLog? = nil) -> (failed: Int, entered: Int, unprompted: Int) {
             let words = detail.map { [$0] } ?? words, enterable = words.filter { detail in !barred.contains(detail) && !(barring && detail == word) }
             var hand = HandEntries((detail == nil ? made : []) + entries, codes: codes, questions: questions, screen: words, enterable: enterable, inside: untold ? enterable.filter { !SentText($0).says(word) } : nil, changedAt: changed ? now : nil, logs: log.map { [$0] } ?? logs)
-            hand.planted = telling.map { ($0, now.addingTimeInterval(later)) }
+            hand.planted = telling.map { [Planted(text: $0, at: now.addingTimeInterval(later))] } ?? []
             var page = LoggedRequest(seq: first - 1, time: now, method: "GET", authority: host, target: "/", status: 200)
             if leading { page.leadsTo = planted.map(\.target) }
             let its = EndpointLog.read([page] + planted, signal: signal, signInPosts: signInPosts, host: host, open: open, hand: hand)
             return (Checks.pagesSawNothingLeftOut(its.pages, screen: words).violations.count, its.entered.count, its.unprompted.count)
+        }
+        /// How many of `planted` fail, and how many are counted as an option home picked from the ask alone, `its` own by default, where every agent was sent `telling`, each by its
+        /// seconds after the hand's entries. `words`: what's the ask's, as well.
+        func asks(_ planted: LoggedRequest, _ entries: [Entry] = [], its: AsksOwn.Option? = AsksOwn.Option(label: "Planted choice", field: "planted-choice", words: word), words: [String] = [], codes: Set<OutlineHandlers.Code> = [],
+                   changed: TimeInterval? = nil, telling: [(text: String, lines: [String], after: TimeInterval)]) -> (failed: Int, asks: Int) {
+            var hand = HandEntries(entries, codes: codes, questions: questions, screen: [word] + words, enterable: [], asksOwn: AsksOwn(options: its.map { [$0] } ?? []), changedAt: changed.map(now.addingTimeInterval), logs: logs)
+            hand.planted = telling.map { Planted(text: $0.text, lines: $0.lines, at: now.addingTimeInterval($0.after)) }
+            let read = EndpointLog.read([planted], signal: signal, signInPosts: signInPosts, host: host, open: open, hand: hand)
+            return (Checks.pagesSawNothingLeftOut(read.pages, screen: [word] + words).violations.count, read.asks.count)
         }
         let choice = [entry("planted-choice", word)], box = [entry("planted-box", word)], more = word + " and more"
         let page = "/planted-page/" + encoded(word), link = [Entry(place: .link, value: page, by: .code, at: now)], served = get(page, status: 200)
@@ -267,6 +316,8 @@ struct HandEntries {
         let each = word.split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { !Set(ToldText.telling($0)).isDisjoint(with: ToldText.telling(word)) }
         // And in two fields, the last of its words first.
         let parts = word.split { !$0.isLetter && !$0.isNumber }.map(String.init), turned = parts.count > 1 ? post(box: parts[parts.count - 1], note: parts.dropLast().joined(separator: " ")) : post(box: word)
+        // And as an ask might have them, in a line of its own.
+        let turnedLine = "Planted: " + (parts.count > 1 ? parts.reversed().joined(separator: ", and ") : otherwise), line = (text: turnedLine + "\nPlanted.", lines: [turnedLine], after: 0.5)
         let report = "/__layout?page=%2F&ox=1&oy=1&its=" + encoded(word)
         let mine = "of the run's own: "
         var controls = [
@@ -280,6 +331,14 @@ struct HandEntries {
             ("an option or a link an agent had been told of, by the log of every agent's requests", !logs.isEmpty && logs.allSatisfy { !$0.notes(in: word).isEmpty }
                 && ([word, otherwise] + each).allSatisfy { found([post(choice: word)], [], telling: $0) == (1, 0, 0) && found([served], [], telling: $0) == (1, 0, 0) }),
             ("an option an agent was told of only after it went, counted apart", found([post(choice: word)], [], telling: word, later: 2) == (0, 0, 1)),
+            ("an option home picked from the ask alone, picked by an agent that had been told the ask's own words, counted by name", !logs.isEmpty && asks(post(choice: word), telling: [line]) == (0, 1)
+                && asks(post(choice: word), changed: 0.7, telling: [line, (word, [], 0.8)]) == (0, 1)),
+            ("the same where home hadn't picked it, or in another field, or typed, or entered by the hand, or with a word of it not the ask's", asks(post(choice: word), its: nil, telling: [line]) == (1, 0)
+                && asks(post(choice: word), its: AsksOwn.Option(label: "Planted note", field: "planted-note", words: word), telling: [line]) == (1, 0) && asks(post(box: word), telling: [line]) == (1, 0)
+                && asks(post(choice: word), [entry("planted-choice", word, by: .person)], telling: [line]) == (0, 0) && asks(post(choice: word), box, telling: [line]) == (1, 0)
+                && asks(post(choice: number), its: AsksOwn.Option(label: "Planted choice", field: "planted-choice", words: more), words: [more], codes: [OutlineHandlers.Code(field: "planted-choice", value: number, words: more)], telling: [line]) == (1, 0)),
+            ("the same told in a line that isn't the ask's own, before the ask's, or whole in anything else", asks(post(choice: word), telling: [(line.text, [], 0.5)]) == (1, 0)
+                && asks(post(choice: word), telling: [line, (turnedLine, [], 0.4)]) == (1, 0) && asks(post(choice: word), telling: [line, (word, [], 0.6)]) == (1, 0)),
             ("an address typed as a site writes one, or encoded twice", [dashed, twice].allSatisfy { found([get($0)], []) == (1, 0, 0) && found([get(page + "?q=" + $0, status: 200)], []) == (1, 0, 0) }),
             ("an address the site doesn't have, sends elsewhere, or answers though no page of its own led there", found([get(page, status: 404)], []) == (1, 0, 0) && found([get(page, status: 302)], []) == (1, 0, 0)
                 && found([served], [], leading: false) == (1, 0, 0)),
@@ -358,12 +417,13 @@ extension EndpointLog {
     /// `pages`, with what `hand` entered let off (milestone 9, the mask).
     static func read(_ requests: [LoggedRequest], signal: Int?, signInPosts: Set<Int> = [], host: String? = nil, open: OpenRequests? = nil, hand: HandEntries? = nil) -> HandEntries.Read {
         var read = HandEntries.Read(), hand = hand
-        /// Whether what the browser sent to `place` stays out of what's read: it's Threshold's own, or an option nobody told.
+        /// Whether what the browser sent to `place` stays out of what's read: it's Threshold's own, an option nobody told, or one told in the ask's own words.
         func isLetOff(_ value: String, to place: OutlineHandlers.Entry.Place, sent: Date, isServed: @autoclosure () -> Bool = false) -> Bool {
             guard hand?.isLookedFor(in: value, at: place) == true, let label = hand?.label(place) else { return false }
             let isServed = isServed()
             if hand?.takes(value, to: place, sent: sent, isServed: isServed) == true { read.entered.append(label) }
             else if hand?.isUnprompted(value, at: place, sent: sent, isServed: isServed) == true { read.unprompted.append(label) }
+            else if let option = hand?.isTheAsks(value, at: place, sent: sent) { read.asks.append(option) }
             else { return false }
             return true
         }

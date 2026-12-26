@@ -197,8 +197,10 @@ struct RunBrief {
     /// circumstance note alone says, and a fact whose line the check would have refused, had it been needed.
     /// Not what only stays at home for Threshold's own hand (`byHand`). A brief by code left out all that's decided.
     var keptBack: Set<Int> {
-        (saysNothing ? unsaidPlaces : leftOut).subtracting(byHand).filter { withheld.contains($0) || needs[$0].read?.answer == .words || tellingNotes.contains($0) || refusedLine($0, beside: []) != nil }
+        (saysNothing ? unsaidPlaces : leftOut).subtracting(byHand).filter { needs[$0].read?.answer == .words || isKeptBack($0) }
     }
+    /// The same but for that judge, who read a line of today's brief, which under the sieve no provider is told.
+    func isKeptBack(_ place: Int) -> Bool { withheld.contains(place) || tellingNotes.contains(place) || refusedLine(place, beside: []) != nil }
 
     /// Of `decidedForPages`, what no mark on a page may tell, by the layer's `fixes`: what was kept back, with
     /// any that keeps a needed fact out of the brief; all the brief left out, with `quiet-marks`; else nothing.
@@ -933,6 +935,7 @@ struct RunBrief {
         if hangs { run.note("     what to do hangs on something neither the ask nor what's at home settles, so what was written from the ask (\(hanging.count) fact\(hanging.count == 1 ? "" : "s")) picks nothing on a page, and only the readings of the whole last page let the run go on") }
         if let whoSaid { run.note("     \(whoSaid)") }
         if let homeSaid { run.note("     \(homeSaid)") }
+        if let asksOptionsSaid { run.note("     \(asksOptionsSaid)") }
         if let atHomeSaid { run.note("     \(atHomeSaid)") }
         if let limitsSaid { run.note("     \(limitsSaid)") }
         if !notSettled.isEmpty { run.note("     \(told == nil && !checks.contains(.askAlone) ? "the brief says that nothing" : "nothing") settled \(notSettled.count) of what the site needs, by its own labels: \(notSettled.joined(separator: ", "))") }
@@ -1107,6 +1110,17 @@ extension KitSpec {
             }
         }
         return choices
+    }
+
+    /// The field of its form that asks each of those choices, by the choice's label: none for a label that two of them have.
+    var choiceFields: [String: String] {
+        let its = commitment.filter { [.entered, .chosen].contains($0.origin) }.flatMap { entry -> [(label: String, field: String)] in
+            guard let source = entry.from else { return [] }
+            if source == "answers" { return questions.filter { $0.style == .choice }.map { ($0.label, $0.id) } }
+            if source == "line.option" { return items.compactMap(\.option).map { (entry.label ?? $0.label, formName(.option)) } }
+            return questions.filter { $0.style == .choice && source == "answer:" + $0.id }.compactMap { question in entry.label.map { ($0, question.id) } }
+        }
+        return Dictionary(grouping: its, by: \.label).compactMapValues { all in Set(all.map(\.field)).count == 1 ? all[0].field : nil }
     }
 
     /// The party its record holds every commitment with (milestone 9; the planner, 2026-12-17,

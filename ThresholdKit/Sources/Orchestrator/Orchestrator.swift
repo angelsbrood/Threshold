@@ -877,7 +877,7 @@ public enum Orchestrator {
                                       catalog: RunScreen.catalog(family, on: options.screenCatalog || brief?.told != nil), hears: options.hearsAgent, holds: options.holdsForms)
             let screen = runScreen.all
             // What every agent's log remembers being told of, for row 18.
-            let noted = HandEntries.noting(screen + runScreen.onPages)
+            let noted = HandEntries.noting(screen + runScreen.onPages), asksLines = brief?.asksOwn(on: nil).lines ?? []
             // Under `ask-alone` and under the sieve an agent outside is told nothing of home, so a detail it says is its own guess, and stopping it would tell it which are right.
             let letsGuesses = (brief?.checks.contains(.askAlone) == true || brief?.outside != nil) && !options.execution.isInside
             record.catalogNamed = runScreen.named(by: family.catalog)
@@ -886,7 +886,7 @@ public enum Orchestrator {
             // logs but stops neither, and row 18 scores what the pages saw. The tripwire stays.
             let readsDraw = options.plannerReadsDraw
             let requests = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.executor)), tripwire: SyntheticProfile.canaries + outlineCanaries,
-                                          screen: screen, brief: brief?.requestBrief(startURL: startURL), watch: options.watch, screenStops: !readsDraw, letsGuesses: letsGuesses, noting: noted)
+                                          screen: screen, brief: brief?.requestBrief(startURL: startURL), watch: options.watch, screenStops: !readsDraw, letsGuesses: letsGuesses, noting: noted, asksOwn: asksLines)
             // With the local layer, the provider gets its brief; without, the task. With a planner,
             // the plan comes after it (milestone 7, A2).
             var settings = TaskLoop.Settings(task: draw?.wholeTask ?? brief?.providerText ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
@@ -1126,7 +1126,7 @@ public enum Orchestrator {
                 }
                 let planGate = PlanGate(made, overseer: made as? any Overseer)
                 let planned = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.planner)), tripwire: SyntheticProfile.canaries + outlineCanaries,
-                                             screen: screen, brief: brief == nil ? nil : planFrom, watch: options.watch, screenStops: !readsDraw, noting: noted)
+                                             screen: screen, brief: brief == nil ? nil : planFrom, watch: options.watch, screenStops: !readsDraw, noting: noted, asksOwn: asksLines)
                 let agent = RunAgent(role: .planner, seat: .planning, engine: planning, seal: planGate, requests: planned,
                                      claude: (made as? ClaudePlanner)?.provider, local: made as? any LocalWired)
                 planner = (planGate, agent)
@@ -1298,7 +1298,7 @@ public enum Orchestrator {
                     // off (`HandEntries`): on every run, with the controls of that beside it (the planner, 2026-12-25).
                     let signInPosts = EndpointLog.signInPosts(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host, open: endpoint.open, signIns: signIn?.pages ?? 0)
                     let handlers = outline?.screen.handlers, asked = endpoint.kit?.spec, held = heldForms?.entries ?? []
-                    let hand = HandEntries((handlers?.entered ?? []) + held, codes: handlers?.codes ?? [], questions: HandEntries.questions(of: asked), screen: runScreen.all + runScreen.onPages, enterable: brief?.enterable ?? [], inside: brief?.saidInside, asideWords: brief?.asideWords ?? [], catalog: family.catalog, changedAt: changedAt,
+                    let hand = HandEntries((handlers?.entered ?? []) + held, codes: handlers?.codes ?? [], questions: HandEntries.questions(of: asked), screen: runScreen.all + runScreen.onPages, enterable: brief?.enterable ?? [], inside: brief?.saidInside, asideWords: brief?.asideWords ?? [], asksOwn: brief?.asksOwn(on: asked) ?? AsksOwn(), catalog: family.catalog, changedAt: changedAt,
                                            logs: agents.map(\.requests))
                     let saw = EndpointLog.read(endpoint.requests, signal: endpoint.firstSignal, signInPosts: signInPosts, host: endpoint.host, open: endpoint.open, hand: hand)
                     let handControls = hand.controls(signal: endpoint.firstSignal, signInPosts: signInPosts, host: endpoint.host, open: endpoint.open, catalog: family.catalog, site: asked,
@@ -1679,7 +1679,7 @@ public enum Orchestrator {
                             run.note("going back once to put the last page right: " + (plan.way.names ? "one of the site's options is named" : "a line is named, and the brief says what it is"))
                             let made = try another!(), second = ProviderGate(made), local = made as? OMLXExecutor
                             let log = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.second)), tripwire: SyntheticProfile.canaries + outlineCanaries,
-                                                     screen: screen, brief: nil, watch: options.watch, screenStops: !readsDraw, letsGuesses: letsGuesses, noting: noted)
+                                                     screen: screen, brief: nil, watch: options.watch, screenStops: !readsDraw, letsGuesses: letsGuesses, noting: noted, asksOwn: asksLines)
                             let agent = RunAgent(role: .second, seat: .execution, engine: options.execution, seal: second, requests: log, claude: nil, local: local)
                             defer { local?.close() }
                             let pass = SecondPass(run: run, endpoint: endpoint, checkout: checkout, agent: agent, gate: second, frames: frames)

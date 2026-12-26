@@ -102,8 +102,11 @@ public final class RequestLog: Sendable {
     ///
     /// `noting` (milestone 9, the mask): words it stops nothing for, and only remembers from when the requests that were
     /// sent told of each, in whatever form and order (`noted`). In memory, never in the file.
+    ///
+    /// `asksOwn` (row 18; the planner, 2026-12-26): the lines the agent is told that are the ask's own, as they're sent: what of
+    /// `noting` was told by those, and what by anything else, is remembered apart (`whose`).
     public init(url: URL, tripwire: [String] = [], screen: [String] = [], brief: String? = nil,
-                watch: (@Sendable (String) -> [String])? = nil, screenStops: Bool = true, letsGuesses: Bool = false, noting: [String] = []) throws {
+                watch: (@Sendable (String) -> [String])? = nil, screenStops: Bool = true, letsGuesses: Bool = false, noting: [String] = [], asksOwn: [String] = []) throws {
         lines = try JSONLines(url: url)
         needles = tripwire.map { Data($0.utf8) }.filter { !$0.isEmpty }
         self.screen = screen.compactMap(Phrase.detail)
@@ -111,6 +114,7 @@ public final class RequestLog: Sendable {
         self.watch = watch
         self.screenStops = screenStops
         self.letsGuesses = letsGuesses
+        self.asksOwn = asksOwn
         self.noting = Dictionary(noting.compactMap(Phrase.detail).map { ($0, ToldText.telling($0)) }) { first, _ in first }
     }
 
@@ -143,20 +147,74 @@ public final class RequestLog: Sendable {
     public func told(_ its: Set<Told>) -> Set<String> {
         Set(noting.filter { detail, words in its.contains(.detail(detail)) || words.contains { its.contains(.word($0)) } }.keys)
     }
-    /// Notes `words` an agent said or typed itself at `time`, where no further request of its will hold them.
-    public func hears(_ words: String, at time: Date) { note(words, sent: Data(), aside: [], at: time) }
-    /// Notes what `text` tells of at `time`, of what no request has told of yet, and each detail that's in the words of what was sent,
-    /// `body`, whatever was said to be in it: but for those in `aside`, bodies that tell an agent nothing.
-    private func note(_ text: String, sent body: Data, aside: [Data], at time: Date) {
-        guard !noting.isEmpty else { return }
-        let known = noted(by: time)
-        var told = notes(in: text, but: known)
-        let rest = noting.keys.filter { !known.union(told).contains(.detail($0)) }
-        if !rest.isEmpty {
-            let sent = SentText(Self.withoutFixed(Self.words(of: body))), found = rest.filter(sent.says)
-            if !found.isEmpty { told.formUnion(found.filter { detail in !aside.contains { SentText(Self.words(of: $0)).says(detail) } }.map(Told.detail)) }
+
+    /// The lines of what the agent is told that are the ask's own.
+    private let asksOwn: [String]
+    /// What requests told of, by whose words it was, each with when they first did: the ask's own lines, or anything else they held.
+    public struct Whose: Sendable, Equatable {
+        public private(set) var asks: [Told: Date] = [:]
+        public private(set) var others: [Told: Date] = [:]
+
+        /// With what one more request told of at `time`.
+        public mutating func tell(asks: Set<Told>, others: Set<Told>, at time: Date) {
+            for its in asks { self.asks[its] = min(self.asks[its] ?? time, time) }
+            for its in others { self.others[its] = min(self.others[its] ?? time, time) }
         }
-        noted.withLock { noted in for its in told { noted[its] = min(noted[its] ?? time, time) } }
+    }
+    private let toldBy = Mutex(Whose())
+    /// Of what it notes, what the requests sent told of, by whose words.
+    public var whose: Whose { toldBy.withLock { $0 } }
+    /// What a request holding `texts` would tell of, by whose words: of `lines`, each one that stands there whole, and all the rest. It
+    /// records nothing: a report's control asks it.
+    public func reads(_ texts: [String], lines: [String]) -> (asks: Set<Told>, others: Set<Told>) {
+        let its = Set(texts.flatMap { $0.components(separatedBy: "\n") }), own = lines.filter(its.contains)
+        return (notes(in: own.joined(separator: "\n")), notes(in: texts.map { Self.without(own, $0) }.joined(separator: "\n")))
+    }
+    /// Whether the requests sent by `time` told of `details` in the ask's own words (row 18; the planner, 2026-12-26): each word of theirs
+    /// that a request held stood in the ask's own lines, no later than anywhere else, and none of them stood whole anywhere else. Nil
+    /// where no request told of them at all.
+    public func isInTheAsksWords(_ details: [String], by time: Date, of whose: Whose) -> Bool? {
+        func first(_ its: Told, _ told: [Told: Date]) -> Date? { told[its].flatMap { $0 <= time ? $0 : nil } }
+        let whole = details.map(Told.detail), words = Set(details.flatMap { noting[$0] ?? [] }).map(Told.word)
+        guard (whole + words).contains(where: { first($0, whose.asks) != nil || first($0, whose.others) != nil }) else { return nil }
+        return whole.allSatisfy { first($0, whose.others) == nil } && words.allSatisfy { word in
+            guard let other = first(word, whose.others) else { return true }
+            return first(word, whose.asks).map { $0 <= other } ?? false
+        }
+    }
+
+    /// Notes `words` an agent said or typed itself at `time`, where no further request of its will hold them.
+    public func hears(_ words: String, at time: Date) { note([words], sent: Data(), aside: [], at: time) }
+    /// Notes what `texts` tell of at `time`, of what no request has told of yet, and each detail that's in the words of what was sent,
+    /// `body`, whatever was said to be in it: but for those in `aside`, bodies that tell an agent nothing.
+    private func note(_ texts: [String], sent body: Data, aside: [Data], at time: Date) {
+        guard !noting.isEmpty else { return }
+        let sent = Self.words(of: body), its = told(in: texts, sent: sent, aside: aside, but: noted(by: time))
+        noted.withLock { noted in for its in its { noted[its] = min(noted[its] ?? time, time) } }
+        guard !asksOwn.isEmpty else { return toldBy.withLock { $0.tell(asks: [], others: its, at: time) } }
+        // The ask's own lines are those that stand in what was sent, not in what was said to be.
+        let lines = Set(sent.components(separatedBy: "\n")), own = asksOwn.filter(lines.contains)
+        let rest = told(in: texts.map { Self.without(own, $0) }, sent: Self.without(own, sent), aside: aside, but: Set(whose.others.keys))
+        let asks = notes(in: own.joined(separator: "\n"))
+        toldBy.withLock { $0.tell(asks: asks, others: rest, at: time) }
+    }
+
+    /// What `texts` tell of but for what's `known`, and each detail that's in `sent`, the words of what was sent.
+    private func told(in texts: [String], sent: String, aside: [Data], but known: Set<Told>) -> Set<Told> {
+        var its = notes(in: texts.joined(separator: "\n"), but: known)
+        let rest = noting.keys.filter { !known.union(its).contains(.detail($0)) }
+        guard !rest.isEmpty else { return its }
+        let words = SentText(Self.withoutFixed(sent)), found = rest.filter(words.says)
+        if !found.isEmpty { its.formUnion(found.filter { detail in !aside.contains { SentText(Self.words(of: $0)).says(detail) } }.map(Told.detail)) }
+        return its
+    }
+
+    /// `text` without, for each of `lines`, the first line equal to it.
+    private static func without(_ lines: [String], _ text: String) -> String {
+        guard !lines.isEmpty else { return text }
+        var its = text.components(separatedBy: "\n")
+        for line in lines { if let place = its.firstIndex(of: line) { its.remove(at: place) } }
+        return its.joined(separator: "\n")
     }
 
     /// `text` with Threshold's own sentences that are in every run the same taken out, each whole.
@@ -223,7 +281,7 @@ public final class RequestLog: Sendable {
         // A request recorded concurrently with `expect(brief:)` is judged against either; the
         // loop changes the brief only between its passes.
         lines.append(record)
-        note(carried + "\n" + text, sent: body, aside: aside, at: record.time)
+        note([carried, text], sent: body, aside: aside, at: record.time)
         if let heard = watch?(text), !heard.isEmpty {
             watched.withLock { all in all += heard.filter { !all.contains($0) } }
             heardIn.withLock { $0 += 1 }
