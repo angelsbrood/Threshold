@@ -88,7 +88,7 @@ struct RunScreen: Equatable {
     @MainActor
     init(brief: RunBrief?, draw: RunDraw? = nil, part: TaskPart? = nil, startURL: String?, register: Register = .general, catalog: [String] = [], hears: Bool = false) {
         let own = Self.own(startURL: startURL, part: part?.words, bookLines: brief?.asideLines ?? [], register: register) + (hears ? "\n" + RunHeard.own : ""), isAlone = brief?.checks.contains(.askAlone) == true
-        self.init(leftOut: brief.map { brief in (brief.screen + brief.wordsAtHome).filter { word in !brief.siteWords.contains { Rule.folded($0) == Rule.folded(word) } } } ?? [], drawn: brief?.leftAtHome(draw?.names ?? []) ?? draw?.names ?? [], others: part?.others ?? [],
+        self.init(leftOut: brief.map { brief in (brief.screen + brief.wordsAtHome).filter { !brief.isSiteWord($0) } } ?? [], drawn: brief?.leftAtHome(draw?.names ?? []) ?? draw?.names ?? [], others: part?.others ?? [],
                   own: own, catalog: catalog)
         unwatched = brief?.unwatched.count ?? 0
         let onlyThere = (isAlone ? brief?.siteWords ?? [] : []) + (brief?.unsaid ?? [])

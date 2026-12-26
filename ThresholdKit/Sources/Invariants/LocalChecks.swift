@@ -28,16 +28,22 @@ public struct BriefScreen: Sendable, Equatable {
     public var drawn: Int
     /// The buyer's screen of the options it never sees (milestone 7, A5): their names.
     public var others: Int
+    /// The words of notes kept at home that the brief was written without, which the screen looks for as well (milestone 9, the mask).
+    public var atHome: Int
+    /// Of the details and those words, how many the site's own options say, which row 18 alone looks for.
+    public var onPages: Int
 
-    public init(leftOut: Int, setAside: Int = 0, details: Int? = nil, quoted: Int, stopsTheTask: Bool, sharpened: Bool = false, drawn: Int = 0, others: Int = 0) {
+    public init(leftOut: Int, setAside: Int = 0, details: Int? = nil, quoted: Int, stopsTheTask: Bool, sharpened: Bool = false, drawn: Int = 0, others: Int = 0, atHome: Int = 0, onPages: Int = 0) {
         self.leftOut = leftOut
         self.setAside = setAside
-        self.details = details ?? leftOut + setAside
+        self.details = details ?? leftOut + setAside + onPages - atHome
         self.quoted = quoted
         self.stopsTheTask = stopsTheTask
         self.sharpened = sharpened
         self.drawn = drawn
         self.others = others
+        self.atHome = atHome
+        self.onPages = onPages
     }
 }
 
@@ -141,8 +147,8 @@ extension Checks {
             violations.append("the screen held \(screenSize) of the brief's \(details(brief.leftOut)) left out" + (brief.drawn > 0 ? " and the draw's \(counted(brief.drawn, "name"))" : "")
                 + (brief.others > 0 ? " and the other options' \(counted(brief.others, "name"))" : ""))
         }
-        if brief.leftOut + brief.setAside != brief.details {
-            violations.append("the screen looks for \(brief.leftOut) and sets aside \(brief.setAside) of the brief's \(details(brief.details)) left out")
+        if brief.leftOut + brief.setAside + brief.onPages != brief.details + brief.atHome {
+            violations.append("the screen looks for \(brief.leftOut) and sets aside \(brief.setAside + brief.onPages) of the brief's \(details(brief.details)) left out" + (brief.atHome > 0 ? " and the \(brief.atHome) of notes kept at home" : ""))
         }
         for trip in trips where trip.kind == .screen { violations.append("the screen stopped step \(trip.step)'s request") }
         if brief.quoted > 0 && !brief.stopsTheTask { violations.append("the control failed: the screen doesn't stop the task as typed") }
@@ -153,6 +159,8 @@ extension Checks {
                 + (brief.others > 0 ? " and the other options' \(counted(brief.others, "name"))" : "") + ", stopped none"
         }
         if brief.setAside > 0 { checked += "; \(details(brief.setAside)) left out set aside, in Threshold's own words or the site's catalog, of \(brief.details) in all" }
+        if brief.atHome > 0 { checked += "; \(details(brief.atHome)) of notes kept at home counted beside the brief's" }
+        if brief.onPages > 0 { checked += "; \(details(brief.onPages)) left to row 18, the site's own options" }
         if brief.quoted > 0 { checked += "; the control: it stops the task as typed (\(brief.quoted) of the \(details(brief.leftOut)) quote it)" }
         if never && violations.isEmpty { checked = ProviderTraces.nothingToCheck("the brief in each request") }
         return Verdict(.framesHoldNoReleasedValue, checked, violations)

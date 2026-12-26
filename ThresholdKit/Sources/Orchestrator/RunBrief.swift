@@ -833,7 +833,8 @@ struct RunBrief {
     /// it stops the task as typed.
     func screening(_ requests: RequestLog, screen: RunScreen) -> BriefScreen {
         BriefScreen(leftOut: screen.leftOut.count, setAside: screen.setAside.leftOut + screen.catalogNamed, details: self.screen.count, quoted: screen.leftOut.filter { Phrase.words($0, in: task) }.count, stopsTheTask: requests.wouldStop(task),
-                    sharpened: requests.brief?.contains(RunJudgment.goOn(register)) == true, drawn: screen.drawn.count, others: screen.others.count)
+                    sharpened: requests.brief?.contains(RunJudgment.goOn(register)) == true, drawn: screen.drawn.count, others: screen.others.count, atHome: wordsAtHome.count,
+                    onPages: checks.contains(.askAlone) ? (self.screen + wordsAtHome).filter(isSiteWord).count : 0)
     }
 
     /// The report of a run stopped before its room, because the brief couldn't be written or

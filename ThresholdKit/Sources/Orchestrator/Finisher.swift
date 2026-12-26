@@ -121,10 +121,17 @@ final class Finisher {
 /// 2026-12-25): a page's options and boxes are decided by what its brief says and nothing else, so no picture it gets can tell it
 /// anything of home. The first question of a page's that this doesn't settle is the finisher's, whether home has the answer or not,
 /// with every page from that one on: the outside agent is asked nothing more.
+///
+/// A sign-in is the one exception (the planner, 2026-12-25): the person's Face ID answers it from home, and the outside agent goes on
+/// past it, or its part would end at the first step wherever a site has one. So it learns that the person has an account with a
+/// site they named, or where the run stops there that they have none or didn't approve, and nothing else: no name, no password, nor whose.
 @MainActor
 final class BriefOnly {
     /// That question; nil as long as there was none.
     private(set) var asked: OutlineHandlers.Unsettled?
+    /// What ends the outside agent's part, at that question and before home hears of it. How long home takes, and whether it
+    /// answers at all, comes after.
+    var ends: @MainActor () -> Void = {}
     private var facts: PageFacts?
     private var reads: (@MainActor (PageRead) -> Void)?
 
@@ -166,6 +173,7 @@ final class BriefOnly {
         }
         its.beyond = { [self] question in
             asked = question
+            ends()
             if let facts { boxes?.goOn(from: facts) }
             return full
         }

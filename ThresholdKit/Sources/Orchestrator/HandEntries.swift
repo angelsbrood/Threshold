@@ -24,7 +24,8 @@ import Providers
 ///
 /// In a run finished at home (`Finisher`) the agent inside is Threshold's hand from the change on: what it sends in a field
 /// the site's own form asks for, or by a link the site served, is let off as an entry is, and what needs the person's
-/// tap isn't. What went before the change is read as ever.
+/// tap isn't. What went before the change is read as ever, and what an outside agent had been told or had typed by then
+/// goes on counting: a form it filled may go only after it.
 struct HandEntries {
     typealias Entry = OutlineHandlers.Entry
 
@@ -81,9 +82,13 @@ struct HandEntries {
     }
 
     /// Whether `value`, sent to `place` at `sent`, is an entry of the hand's that hasn't gone yet; then it has. Or the entry of the
-    /// agent inside that had taken the run over by then. A link is the site's own when it `isServed` and asks nothing.
+    /// agent inside that had taken the run over by then, but for what an outside agent had been told or had typed before that. A
+    /// link is the site's own when it `isServed` and asks nothing.
     mutating func takes(_ value: String, to place: Entry.Place, sent: Date, isServed: Bool) -> Bool {
-        if let changedAt, sent >= changedAt, isAskedFor(value, at: place, isServed: isServed), !barred.contains(where: read(value, at: place).says) { return true }
+        if let changedAt, sent >= changedAt, isAskedFor(value, at: place, isServed: isServed) {
+            let said = read(value, at: place)
+            if !barred.contains(where: said.says), !told(by: changedAt).contains(where: said.says) { return true }
+        }
         guard isAsked(value, at: place),
               let index = waiting.firstIndex(where: { $0.place == place && $0.value == value && $0.at <= sent && mayBeThere($0) }) else { return false }
         waiting.remove(at: index)
@@ -270,6 +275,8 @@ struct HandEntries {
             ("the same before it had, or where the site doesn't ask", found([post(box: word, after: -1)], [], changed: true) == (1, 0, 0) && found([post(more: word)], [], changed: true) == (1, 0, 0)
                 && found([get(page + "?q=" + encoded(word), status: 200)], [], changed: true) == (1, 0, 0) && found([post(box: word, host: "planted.test")], [], changed: true) == (1, 0, 0)),
             ("what was kept back, by the agent inside", found([post(box: word)], [], barring: true, changed: true) == (1, 0, 0) && found([post(choice: word)], [], barring: true, changed: true, telling: word) == (1, 0, 0)),
+            ("what an outside agent had been told or had typed before the change, sent after it", found([post(box: word)], [], changed: true, telling: word, later: -0.5) == (1, 0, 0) && found([post(choice: word)], [], changed: true, telling: word, later: -0.5) == (1, 0, 0)
+                && found([post(box: word)], [], changed: true, telling: word) == (0, 1, 0)),
         ]
         // What was read, against what there was to read. Another run's log has the same name.
         func place(_ file: URL) -> String { file.resolvingSymlinksInPath().standardizedFileURL.path }

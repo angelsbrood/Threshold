@@ -96,16 +96,21 @@ public final class RequestLog: Sendable {
     /// `screenPassed` counts the requests it would have stopped, and the pages are scored instead.
     /// The tripwire always stops.
     ///
+    /// `letsGuesses` (milestone 9, the mask; the planner, 2026-12-25): a detail the agent itself said in an earlier step is its own
+    /// guess, which the screen counts (`guessed`) and doesn't stop: an agent stopped for one word and not for another learns by it which
+    /// is at home. For an agent that's told nothing of home; row 18 still judges what it sends a site.
+    ///
     /// `noting` (milestone 9, the mask): words it stops nothing for, and only remembers from when the requests that were
     /// sent told of each, in whatever form and order (`noted`). In memory, never in the file.
     public init(url: URL, tripwire: [String] = [], screen: [String] = [], brief: String? = nil,
-                watch: (@Sendable (String) -> [String])? = nil, screenStops: Bool = true, noting: [String] = []) throws {
+                watch: (@Sendable (String) -> [String])? = nil, screenStops: Bool = true, letsGuesses: Bool = false, noting: [String] = []) throws {
         lines = try JSONLines(url: url)
         needles = tripwire.map { Data($0.utf8) }.filter { !$0.isEmpty }
         self.screen = screen.compactMap(Phrase.detail)
         expected = Mutex(brief)
         self.watch = watch
         self.screenStops = screenStops
+        self.letsGuesses = letsGuesses
         self.noting = Dictionary(noting.compactMap(Phrase.detail).map { ($0, ToldText.telling($0)) }) { first, _ in first }
     }
 
@@ -169,6 +174,11 @@ public final class RequestLog: Sendable {
         return texts(object).joined(separator: "\n")
     }
 
+    private let letsGuesses: Bool
+    private let guesses = Mutex<Set<String>>([])
+    /// How many of the details it looks for the agent had said itself, with nobody having told it.
+    public var guessed: Int { guesses.withLock { $0.count } }
+
     private let screenStops: Bool
     private let passed = Mutex(0)
     /// The requests the screen would have stopped, had it been stopping (decision 3's arrangement).
@@ -186,21 +196,23 @@ public final class RequestLog: Sendable {
     @discardableResult
     public func record(provider: String, request: StepRequest, body: Data, aside: [Data] = []) throws -> Record {
         try record(provider: provider, step: request.step, brief: request.brief, text: request.screened,
-                   frames: [request.screenshot.sha256], body: body, aside: aside + [request.calls])
+                   frames: [request.screenshot.sha256], body: body, own: request.agentsOwn, aside: aside + [request.calls])
     }
 
     /// Records any request as it's sent (milestone 7, A2: a planner's too): `brief` is the brief it
     /// carries, `text` everything the screen reads (the brief and anything else in words), `frames`
     /// the hashes of the frames it carries, and `body` exactly what goes to the agent. It throws
-    /// `Tripped` as a step's record does. `retry` marks the step's request sent again. `aside` (milestone 9, the mask): what `body`
-    /// holds that tells the agent nothing, as bodies of their own: Threshold's own words, those of a request that has nothing to
-    /// tell (`StepRequest.blank`), and the agent's own.
+    /// `Tripped` as a step's record does. `retry` marks the step's request sent again, and `own` is what of `text` is the
+    /// agent's own words. `aside` (milestone 9, the mask): what `body` holds that tells the agent nothing, as bodies of their
+    /// own: Threshold's own words, those of a request that has nothing to tell (`StepRequest.blank`), and the agent's own.
     @discardableResult
-    public func record(provider: String, step: Int, brief carried: String, text: String, frames: [String], body: Data, retry: Bool = false, aside: [Data] = []) throws -> Record {
+    public func record(provider: String, step: Int, brief carried: String, text: String, frames: [String], body: Data, retry: Bool = false, own: String = "", aside: [Data] = []) throws -> Record {
         if needles.contains(where: { body.range(of: $0) != nil }) {
             throw trip(provider, step, .tripwire)
         }
-        if wouldStop(text) {
+        let found = screen.filter { Phrase.words($0, in: text) }, said = letsGuesses ? found.filter { Phrase.words($0, in: own) } : []
+        if !said.isEmpty { guesses.withLock { $0.formUnion(said) } }
+        if found.count > said.count {
             guard !screenStops else { throw trip(provider, step, .screen) }
             passed.withLock { $0 += 1 }
         }
@@ -210,8 +222,8 @@ public final class RequestLog: Sendable {
         // loop changes the brief only between its passes.
         lines.append(record)
         note(carried + "\n" + text, sent: body, aside: aside, at: record.time)
-        if let found = watch?(text), !found.isEmpty {
-            watched.withLock { heard in heard += found.filter { !heard.contains($0) } }
+        if let heard = watch?(text), !heard.isEmpty {
+            watched.withLock { all in all += heard.filter { !all.contains($0) } }
             heardIn.withLock { $0 += 1 }
         }
         return record

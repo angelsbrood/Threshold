@@ -62,6 +62,7 @@ struct FinisherTests {
     func refuses() throws {
         func options(_ arrangement: String = "L·–·C", _ finisher: Engine = .scripted, local: Bool = true) throws -> Orchestrator.Options {
             var options = Orchestrator.Options(task: "Book it", execution: .scripted, out: URL(filePath: "/nowhere"), room: RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere")))
+            options.factsFixes = [.homeNotes, .askAlone]
             if local { options.local = .scripted; try options.arrange(try Arrangement.parse(arrangement, layer: Engine.localStandIns)) } else { options.execution = .claude }
             options.executors = { $0.standIn }
             options.finisher = finisher
@@ -75,6 +76,14 @@ struct FinisherTests {
         var parted = try options()
         parted.part = .researcher
         #expect(throws: Refusal.self) { try parted.check() }
+        // Without `ask-alone` the outside agent's brief says what's at home, and there's nothing left to keep from it.
+        var told = try options()
+        for fixes in [[], [.homeNotes]] as [Set<BriefFix>] {
+            told.factsFixes = fixes
+            #expect(throws: Refusal.self) { try told.check() }
+        }
+        told.finisher = nil
+        try told.check()
         var heard = try options()
         heard.hearsAgent = true
         #expect(throws: Refusal.self) { try heard.check() }
@@ -253,7 +262,7 @@ struct FinisherTests {
         options.local = .scripted
         options.room = RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere"))
         options.facts = made.layer.facts
-        options.factsFixes = outlined ? [.homeNotes, .askAlone] : []
+        options.factsFixes = [.homeNotes, .askAlone]
         options.draw = .everything
         options.maxSteps = 60
         options.judgedEnded = ended

@@ -1,7 +1,13 @@
+import CleanRoom
+import Facts
 import Foundation
+import Handoff
+import Household
 import Invariants
+import Local
+import Loop
 import MockEndpoint
-import MockKit
+@testable import MockKit
 @testable import Orchestrator
 import Outlined
 @testable import Providers
@@ -228,5 +234,175 @@ struct ThirdReviewTests {
         #expect(Set(kept.map(\.lastPathComponent)) == ["requests.jsonl", "requests-planner.jsonl"])
         #expect(Self.broken(["Layout"], enterable: ["Layout"], logs: Array(logs.dropLast()), kept: kept).isEmpty && !Self.broken(["Layout"], enterable: ["Layout"], logs: [logs[0]], kept: kept).isEmpty)
         #expect(!Self.broken(["Layout"], enterable: ["Layout"], logs: Array(logs.dropLast()), kept: []).isEmpty, "a run that says nothing of its folder")
+    }
+
+    // MARK: Row 18 in a run finished at home (off)
+
+    @Test("9: what the outside agent was told and typed itself, in a form that only goes once an agent inside has taken over, goes on counting")
+    func typedBeforeTheChange() throws {
+        let log = try Hand.log(["Layout"], told: ["Task: get the layout done"]), post = Self.typed("Layout")
+        func read(changedAt: Date?) -> (failed: Bool, entered: [String]) {
+            let hand = HandEntries([], questions: Hand.questions, screen: ["Layout"], enterable: ["Layout"], changedAt: changedAt, logs: [log])
+            let its = EndpointLog.read([post], signal: nil, host: Hand.host, open: Hand.open, hand: hand)
+            return (!Checks.pagesSawNothingLeftOut(its.pages, screen: ["Layout"]).passed, its.entered)
+        }
+        #expect(read(changedAt: nil) == (true, []), "the control: with no change it fails")
+        #expect(read(changedAt: post.time.addingTimeInterval(-1)).failed, "\(read(changedAt: post.time.addingTimeInterval(-1)))")
+        // What only the agent inside was told, after the change, is let off.
+        let inside = try Hand.log(["Layout"]), before = HandEntries([], questions: Hand.questions, screen: ["Layout"], enterable: ["Layout"], changedAt: Date(), logs: [inside])
+        try inside.record(provider: "test", step: 1, brief: "", text: "Also known for this task: Layout", frames: [], body: Data())
+        var after = post
+        after.time = Date()
+        let its = EndpointLog.read([after], signal: nil, host: Hand.host, open: Hand.open, hand: before)
+        #expect(inside.told(inside.noted(by: Date())) == ["Layout"] && Checks.pagesSawNothingLeftOut(its.pages, screen: ["Layout"]).passed && its.entered == ["Anything else?"], "\(its.entered)")
+    }
+}
+
+/// The finisher, over whole runs.
+@Suite("Third review: a run finished at home", .serialized)
+@MainActor
+struct ThirdReviewRunTests {
+    typealias Asked = AskAloneTests
+    typealias Fin = FinisherTests
+
+    /// Tells `heard` each time it's asked about more than the ask says.
+    struct Listening: Pairer {
+        let its = ScriptedPairer()
+        let label: String
+        let heard: @Sendable () async -> Void
+        var name: String { its.name }
+        private func hear(_ facts: [DecidedFact]) async { if facts.contains(where: { $0.label == label }) { await heard() } }
+        func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] { await hear(decided); return try await its.pair(decided, held: held) }
+        func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] { await hear(pairs.map(\.decided)); return try await its.same(pairs) }
+        func same(_ pairs: [(decided: DecidedFact, held: Fact)], about: [[String]]) async throws -> [Double] { await hear(pairs.map(\.decided)); return try await its.same(pairs, about: about) }
+        func named(_ decided: [DecidedFact], items: [String]) async throws -> [[Double]] { await hear(decided); return try await its.named(decided, items: items) }
+    }
+
+    /// Goes on by an outline's pictures, after it has typed `guess` first. Its log is kept.
+    final class Guessing: StepProvider {
+        let name = "going"
+        let going = MaskedRunTests.Going()
+        let guess: String?
+        var log: RequestLog? = nil
+        var steps = 0
+        init(_ guess: String? = nil) { self.guess = guess }
+        func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+            (self.log, steps) = (log, steps + 1)
+            let reply = try await going.step(request, log: log)
+            if steps == 1, let guess { return .toolCall(ToolCall(name: "type", arguments: ["text": .string(guess)])) }
+            return reply
+        }
+    }
+
+    struct Ran {
+        var record: RunRecord
+        var sent: [String]
+        var report: String { record.report.joined(separator: "\n") }
+        func has(_ line: String) -> Bool { record.report.contains { $0.hasPrefix(line) } }
+    }
+
+    static func run(_ entries: [Compartment.Entry], tap: [String: String] = [:], alone: Bool = true, finishes: Bool = true, outside: Guessing = Guessing(), pairer: (any Pairer)? = nil, site: KitSpec = Fin.oneForm, hasSignIn: Bool = true) async throws -> Ran {
+        let out = FileManager.default.temporaryDirectory.appending(path: "threshold-third-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: out) }
+        let phone = RunHomeNotesTests.Phone(["Start from": "Keswick", "Group": "Slow"].merging(tap) { $1 })
+        let made = try Asked.made(entries, says: Fin.says.merging(Asked.both) { $1 }, alone: alone, outlined: true, phone: phone, site: site)
+        var options = made.options, facts = made.layer.facts!
+        if let pairer { facts = FactsLayer(decided: facts.decided, chooser: facts.chooser, needs: facts.needs, pairer: pairer) }
+        options.out = out
+        options.execution = .claude
+        options.local = .scripted
+        options.room = RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere"))
+        options.facts = facts
+        options.factsFixes = alone ? [.homeNotes, .askAlone] : [.homeNotes]
+        options.draw = .everything
+        options.maxSteps = 60
+        options.judgedEnded = .askingForMore
+        if finishes { options.finisher = .scripted }
+        options.executors = { request in
+            if request.engine == .scripted { return MaskedRunTests.Going() }
+            return outside
+        }
+        options.rooms = { FakeRooms(settings: $0) }
+        // The stand-in has the account's values; the other approves no sign-in.
+        let record = hasSignIn ? try await Orchestrator.run(options, authorizer: StubAuthorizer()) : try await Orchestrator.run(options, authorizer: Choosing())
+        return Ran(record: record, sent: (try? RequestLog.read(out.appending(path: RunAgent.requestLogName(.executor))))?.map(\.sha256) ?? [])
+    }
+
+    @Test("10: an outside agent learns whether a note at home holds a name by typing it: with that note its next request is stopped and never goes, with another or none it does. So none is")
+    func aGuess() async throws {
+        let with = try await Self.run([Asked.ros], outside: Guessing("Ros")), other = try await Self.run([Asked.ada], outside: Guessing("Ros")), none = try await Self.run([], outside: Guessing("Ros"))
+        #expect(other.sent == none.sent && none.sent.count > 1, "the control: \(other.sent.count), \(none.sent.count)\n\(none.report)")
+        #expect(try await Self.run([Asked.ros]).sent == Self.run([]).sent, "the control: with nothing typed the note makes no difference")
+        #expect(with.sent == none.sent, "\(with.sent.count) request with the note, \(none.sent.count) without")
+        // It's counted in the run's own report, which no agent is shown.
+        func guessed(_ ran: Ran) -> Int { ran.record.report.filter { $0.contains("an agent outside had said itself") }.count }
+        #expect(guessed(with) == 1 && guessed(other) == 0 && guessed(none) == 0, "\(with.report)")
+    }
+
+    @Test("Only a detail the agent said itself is a guess: one the brief says, or an answer of Threshold's, stops its request as ever, and so does every one where its brief may tell of home")
+    func whatAGuessIs() throws {
+        func stopped(_ brief: String, _ types: String? = nil, says: String? = nil, outcome: String = "Done.", lets: Bool = true) throws -> (Bool, Int) {
+            let log = try RequestLog(url: FileManager.default.temporaryDirectory.appending(path: "threshold-guess-\(UUID().uuidString).jsonl"), screen: ["Ros", "Portree"], letsGuesses: lets)
+            defer { try? FileManager.default.removeItem(at: log.url) }
+            let frame = Frame(png: Data([137, 80, 78, 71]), width: 8, height: 6), history = types.map { [HistoryEntry(step: 1, call: ToolCall(name: "type", arguments: ["text": .string($0)]), outcome: outcome, screenshot: frame)] } ?? []
+            let request = StepRequest(step: 2, instructions: "", brief: brief, history: history, screenshot: frame, said: says.map { [Saying(step: 1, words: $0, reply: "Go on.")] } ?? [])
+            do { try log.record(provider: "test", request: request, body: Data()) } catch is RequestLog.Tripped { return (true, log.guessed) }
+            return (false, log.guessed)
+        }
+        #expect(try stopped("Book it", "Ros") == (false, 1) && stopped("Book it", says: "Is it for Ros?") == (false, 1))
+        #expect(try stopped("Book it", "Ros", outcome: "refused: type(text: \"Ros\")") == (false, 1), "an outcome that repeats its own words")
+        #expect(try stopped("Book it for Ros").0 && stopped("Book it", "Hello", outcome: "It's for Ros").0 && stopped("Book it in Portree", "Ros").0)
+        #expect(try stopped("Book it", "Ros", lets: false) == (true, 0) && stopped("Book it", "Rosa") == (false, 0))
+    }
+
+    @Test("11: a request that goes to the outside agent while home is already reading the question isn't counted: the change is timed only once home has answered")
+    func whileHomeAnswers() async throws {
+        let outside = Guessing(), late = Late()
+        let pairer = Listening(label: "Start from") { await MainActor.run {
+            guard let log = outside.log, !late.isSent else { return }
+            late.isSent = (try? log.record(provider: "going", step: outside.steps, brief: "", text: "", frames: [], body: Data("late".utf8), retry: true)) != nil
+        } }
+        let ran = try await Self.run([Fin.keswick], outside: outside, pairer: pairer)
+        try #require(late.isSent, "home was asked in the room\n\(ran.report)")
+        #expect(ran.record.finished?.cause == .question)
+        #expect(!ran.has("PASS the run was finished at home"), "\(ran.record.report.filter { $0.contains("finished at home") })")
+    }
+    @MainActor final class Late { var isSent = false }
+
+    @Test("12: once home has taken over, the judge of the last page isn't told what Threshold and the person decided on the pages, as it is in any other run on an outline")
+    func theJudge() async throws {
+        func told(_ ran: Ran) -> [String] { ran.record.report.filter { $0.contains("the judge was told, with the brief,") || $0.contains("the local judge's input on the outline") } }
+        let without = try await Self.run([Fin.keswick], finishes: false), with = try await Self.run([Fin.keswick])
+        #expect(with.record.finished?.end == .lastPage && !told(without).isEmpty, "the control\n\(without.report)")
+        #expect(told(with) == told(without), "with the finisher: \(told(with))\nwithout: \(told(without))")
+    }
+
+    @Test("16: under `ask-alone` a right run fails its own report wherever a note kept at home says a word that's no option of the site's: the check of the brief counts what's looked for at home and not what's left out there", arguments: [true, false])
+    func aRightRun(_ finishes: Bool) async throws {
+        func fails(_ entries: [Compartment.Entry]) async throws -> [String] { try await Self.run(entries, finishes: finishes).record.report.filter { $0.hasPrefix("FAIL") && $0.contains("carried the local layer's brief") } }
+        let none = try await fails([]), option = try await fails([Fin.keswick]), other = try await fails([Asked.ros])
+        #expect(none.isEmpty && option.isEmpty, "the control: with no note, or one that says one of the site's options, it doesn't")
+        #expect(other.isEmpty, "\(other)")
+    }
+
+    @Test("13: a run isn't finished at home without `ask-alone`: a note is in the outside agent's brief then, and what it's sent tells the note")
+    func withoutAskAlone() async throws {
+        await #expect(throws: Refusal.self) { _ = try await Self.run([Fin.keswick], alone: false) }
+        let without = try await Self.run([Fin.keswick], alone: false, finishes: false)
+        #expect(!without.sent.isEmpty, "the control: without a finisher it's a run as today's")
+    }
+
+    @Test("14: behind a sign-in the outside agent goes on in the account, the one thing home answers that it sees: whose account it is changes nothing it's sent, and with none its part ends at the sign-in")
+    func behindASignIn() async throws {
+        let site = Fin.oneForm, accounts = [KitAccount(username: "wren.tally@example.test", password: "quillow-sable-41"), KitAccount(username: "a.b@example.test", password: "x-1")]
+        var sent: [[String]] = []
+        for (account, isHome) in [(accounts[0], true), (accounts[1], true), (accounts[0], false)] {
+            let ran = try await Self.run([Fin.keswick], site: site.behind(account), hasSignIn: isHome)
+            sent.append(ran.sent)
+            if isHome { #expect(ran.record.finished?.cause == .question && ran.sent.count > 1, "\(ran.report)") }
+        }
+        #expect(sent[0] == sent[1], "\(sent.map(\.count))")
+        #expect(sent[2].count < sent[0].count && Array(sent[0].prefix(sent[2].count)) == sent[2], "\(sent.map(\.count))")
     }
 }

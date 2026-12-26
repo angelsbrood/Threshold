@@ -84,6 +84,16 @@ public struct StepRequest: Sendable {
         lines { "\($0.call.agentsWords) → \($0.outcome)" } said: { "\($1) → \($2)" }
     }
 
+    /// Of what a screen reads of the history, the agent's own words alone: neither the outcomes, nor Threshold's replies.
+    public var agentsOwn: String {
+        turns.map { turn in
+            switch turn {
+            case .acted(let entry): entry.call.agentsWords
+            case .said(_, let words, _): words
+            }
+        }.joined(separator: "\n")
+    }
+
     private func lines(_ acted: (HistoryEntry) -> String, said: (_ step: Int, _ words: String, _ reply: String) -> String) -> String {
         let turns = turns
         guard !turns.isEmpty else { return Self.firstStep }

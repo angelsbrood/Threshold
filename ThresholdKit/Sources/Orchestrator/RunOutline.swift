@@ -781,6 +781,8 @@ extension OutlineHandlers.Deciders {
                 handedOff(kind, field)
             }
         }
+        // Those that take over at a question these don't settle tell it too.
+        if let beyond { deciders.beyond = { beyond($0).reportingDecisions(typed: typed, handedOff: handedOff, to: decided) } }
         if let pick {
             deciders.pick = { choice in
                 let made = try await pick(choice)

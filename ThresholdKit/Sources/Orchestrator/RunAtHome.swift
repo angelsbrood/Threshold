@@ -73,6 +73,9 @@ extension RunBrief {
         zip(decided, needs).filter { $0.1.atHome == true }.flatMap { $0.0.values.compactMap(\.words) }.compactMap(Phrase.detail).filter { !Phrase.words($0, in: providerText) }
     }
 
+    /// Whether `word` is one of the site's own options, which no request can be kept from (`siteWords`).
+    func isSiteWord(_ word: String) -> Bool { siteWords.contains { Rule.folded($0) == Rule.folded(word) } }
+
     /// Whether something the ask itself said was lost, whatever a note read at home did.
     var lostOfTheAsk: Bool { droppedFacts.count > droppedAtHome }
 

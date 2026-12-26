@@ -332,6 +332,10 @@ public final class RunInvariants {
                 verdict(Checks.briefOnly(inputs.requests.records, trips: inputs.requests.trips, screenSize: inputs.requests.screenSize, brief: screening, traces: inputs.traces),
                         agent: several ? agents?.first : nil)
             }
+            let guessed = (agents ?? []).filter { !$0.isInside }.map(\.requests.guessed).reduce(0, +)
+            if guessed > 0 {
+                run.note("     \(guessed) of the details the brief left out an agent outside had said itself, with nobody having told it: counted, and no request was stopped for \(guessed == 1 ? "it" : "them"), which would have told it that it's right. Row 18 judges what a site was sent of \(guessed == 1 ? "it" : "them").")
+            }
             if screening.leftOut == 0 {
                 run.note("     The screen had nothing to hold: \(brief.screenHeldNothing(details: screening.details, setAside: screening.setAside)).")
             } else if screening.quoted == 0 {
