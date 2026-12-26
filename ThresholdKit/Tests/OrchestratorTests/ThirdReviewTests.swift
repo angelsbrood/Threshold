@@ -203,9 +203,9 @@ struct ThirdReviewTests {
             let hand = HandEntries([], questions: Hand.questions, screen: screen, enterable: screen, logs: [log])
             #expect(EndpointLog.read(sent, signal: nil, host: Hand.host, open: Hand.open, hand: hand).pages.count == 1, "the control")
             #expect(EndpointLog.read(sent, signal: signal, signInPosts: posts, host: Hand.host, open: Hand.open, hand: hand).pages.isEmpty)
-            #expect(!Self.broken(screen, enterable: screen, logs: [log], signal: signal, signInPosts: posts).isEmpty, "\(way), and no control fails")
+            #expect(!Self.broken(screen, enterable: screen, logs: [log], signal: signal, signInPosts: posts, requests: sent).isEmpty, "\(way), and no control fails")
         }
-        // Beside a run's own requests, an agent asked last after all but the sixth: a sign-in's posts and what the signal's request started may stay unread, and nothing else.
+        // Beside a run's own requests, an agent asked last after all but the sixth: a sign-in's posts may stay unread, and nothing else.
         var open = Hand.open
         (open.forms["/sign-in"], open.signIn) = (["name"], ["/sign-in"])
         let asked = try Hand.log(screen, told: ["Task: book a room"]), start = Date().addingTimeInterval(-60)

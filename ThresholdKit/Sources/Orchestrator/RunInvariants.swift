@@ -108,6 +108,12 @@ public final class RunInvariants {
         self.clone = clone.result
     }
 
+    /// Of the details the site's catalog names, one the catalog's control can plant in a path: with none of those looked for in it, in
+    /// any form, or the control would fail in a right run.
+    nonisolated static func planted(of named: [String], beside sought: [String]) -> String? {
+        named.first { name in !sought.contains(where: SentText("/item/" + name.lowercased() + "-line").says) }
+    }
+
     struct Inputs {
         var room: any RunRoom
         var frames: FrameLog
@@ -639,7 +645,7 @@ public final class RunInvariants {
                   "the paths' control: a left-out detail the site's catalog doesn't name, planted in a path, is caught")
         // The catalog's control: one it names, in a path, adds nothing and is counted (with none
         // here, a planted name and catalog stand in).
-        let mine = named.first { name in !sought.contains(where: SentText("/item/" + name.lowercased() + "-line").says) }
+        let mine = Self.planted(of: named, beside: sought)
         let own = mine ?? "Plantedname", ownScreen = mine == nil ? [own] : looked, ownCatalog = mine == nil ? ["plantedname-line"] : inputs.catalog
         let ownPages = mine == nil ? [] : pages
         let before = Checks.pagesSawNothingLeftOut(ownPages, screen: ownScreen, catalog: ownCatalog).violations

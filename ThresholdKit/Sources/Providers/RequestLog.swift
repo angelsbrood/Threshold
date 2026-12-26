@@ -125,7 +125,7 @@ public final class RequestLog: Sendable {
     public func notes(in text: String, but known: Set<Told> = []) -> Set<Told> {
         let its = Set(noting.keys.map(Told.detail) + noting.values.joined().map(Told.word)).subtracting(known)
         guard !its.isEmpty else { return [] }
-        let text = ToldText(StepRequest.fixed.reduce(text) { $0.replacingOccurrences(of: $1, with: "\n") })
+        let text = ToldText(Self.withoutFixed(text))
         return its.filter { its in
             switch its {
             case .detail(let detail): text.says(detail)
@@ -138,10 +138,35 @@ public final class RequestLog: Sendable {
     public func told(_ its: Set<Told>) -> Set<String> {
         Set(noting.filter { detail, words in its.contains(.detail(detail)) || words.contains { its.contains(.word($0)) } }.keys)
     }
-    /// Notes what `text` tells of at `time`, of what no request has told of yet.
-    private func note(_ text: String, at time: Date) {
-        let told = notes(in: text, but: noted(by: time))
+    /// Notes what `text` tells of at `time`, of what no request has told of yet, and each detail that's in the words of what was sent,
+    /// `body`, whatever was said to be in it: but for those in `aside`, bodies that tell an agent nothing.
+    private func note(_ text: String, sent body: Data, aside: [Data], at time: Date) {
+        guard !noting.isEmpty else { return }
+        let known = noted(by: time)
+        var told = notes(in: text, but: known)
+        let rest = noting.keys.filter { !known.union(told).contains(.detail($0)) }
+        if !rest.isEmpty {
+            let sent = SentText(Self.withoutFixed(Self.words(of: body))), found = rest.filter(sent.says)
+            if !found.isEmpty { told.formUnion(found.filter { detail in !aside.contains { SentText(Self.words(of: $0)).says(detail) } }.map(Told.detail)) }
+        }
         noted.withLock { noted in for its in told { noted[its] = min(noted[its] ?? time, time) } }
+    }
+
+    /// `text` with Threshold's own sentences that are in every run the same taken out, each whole.
+    private static func withoutFixed(_ text: String) -> String { StepRequest.fixed.reduce(text) { $0.replacingOccurrences(of: $1, with: "\n") } }
+
+    /// The words of a request's bytes: each text its JSON holds, but for a picture's; the bytes themselves where they're none.
+    private static func words(of body: Data) -> String {
+        guard let object = try? JSONSerialization.jsonObject(with: body) else { return String(decoding: body, as: UTF8.self) }
+        func texts(_ value: Any) -> [String] {
+            switch value {
+            case let text as String: text.utf8.count > 2000 && !text.utf8.contains(UInt8(ascii: " ")) ? [] : [text]
+            case let list as [Any]: list.flatMap(texts)
+            case let its as [String: Any]: its.sorted { $0.key < $1.key }.flatMap { texts($0.value) }
+            default: []
+            }
+        }
+        return texts(object).joined(separator: "\n")
     }
 
     private let screenStops: Bool
@@ -159,17 +184,19 @@ public final class RequestLog: Sendable {
     /// it. Call it before sending, because it throws `Tripped` if the tripwire finds a value in
     /// `body`, or the screen a detail in the request's brief or history.
     @discardableResult
-    public func record(provider: String, request: StepRequest, body: Data) throws -> Record {
+    public func record(provider: String, request: StepRequest, body: Data, aside: [Data] = []) throws -> Record {
         try record(provider: provider, step: request.step, brief: request.brief, text: request.screened,
-                   frames: [request.screenshot.sha256], body: body)
+                   frames: [request.screenshot.sha256], body: body, aside: aside + [request.calls])
     }
 
     /// Records any request as it's sent (milestone 7, A2: a planner's too): `brief` is the brief it
     /// carries, `text` everything the screen reads (the brief and anything else in words), `frames`
     /// the hashes of the frames it carries, and `body` exactly what goes to the agent. It throws
-    /// `Tripped` as a step's record does. `retry` marks the step's request sent again.
+    /// `Tripped` as a step's record does. `retry` marks the step's request sent again. `aside` (milestone 9, the mask): what `body`
+    /// holds that tells the agent nothing, as bodies of their own: Threshold's own words, those of a request that has nothing to
+    /// tell (`StepRequest.blank`), and the agent's own.
     @discardableResult
-    public func record(provider: String, step: Int, brief carried: String, text: String, frames: [String], body: Data, retry: Bool = false) throws -> Record {
+    public func record(provider: String, step: Int, brief carried: String, text: String, frames: [String], body: Data, retry: Bool = false, aside: [Data] = []) throws -> Record {
         if needles.contains(where: { body.range(of: $0) != nil }) {
             throw trip(provider, step, .tripwire)
         }
@@ -182,7 +209,7 @@ public final class RequestLog: Sendable {
         // A request recorded concurrently with `expect(brief:)` is judged against either; the
         // loop changes the brief only between its passes.
         lines.append(record)
-        note(carried + "\n" + text, at: record.time)
+        note(carried + "\n" + text, sent: body, aside: aside, at: record.time)
         if let found = watch?(text), !found.isEmpty {
             watched.withLock { heard in heard += found.filter { !heard.contains($0) } }
             heardIn.withLock { $0 += 1 }

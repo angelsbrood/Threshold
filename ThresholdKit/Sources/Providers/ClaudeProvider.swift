@@ -89,7 +89,7 @@ public final class ClaudeProvider: StepProvider {
         let started = ContinuousClock.now
         let report: ClaudeCodeStep.Report
         do {
-            try log.record(provider: name, request: request, body: line)
+            try log.record(provider: name, request: request, body: line, aside: [try Self.message(for: request.blank)])
             report = account.masked(try await ClaudeCodeStep.run(configuration, server: server, batches: [[line]]))
         } catch {
             await server.stop()
@@ -284,7 +284,7 @@ public final class ClaudeProvider: StepProvider {
         if let why = settings.budget?.stop() { throw ClaudeStepError.stopped(why) }
         let account = try await knownAccount()
         let line = try Self.answerLine(text: text, png: frame?.png)
-        try log.record(provider: name, step: step, brief: brief, text: text, frames: frame.map { [$0.sha256] } ?? [], body: line)
+        try log.record(provider: name, step: step, brief: brief, text: text, frames: frame.map { [$0.sha256] } ?? [], body: line, aside: [try Self.answerLine(text: "", png: frame.map { _ in Data() })])
         let server = try await InertMCPServer.start(tools: [tool])
         let configuration = ClaudeCodeStep.Configuration(executable: settings.executable, configDirectory: settings.configDirectory,
                                                          model: settings.model, systemPrompt: systemPrompt, timeout: settings.timeout)

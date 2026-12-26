@@ -43,7 +43,7 @@ enum RunDisclosure {
         // Each host by its own pages: product pages by id, and the checkout path's (on the shop,
         // its cart and checkout; anywhere, a page after the signal) apart.
         var hosts: [String: DisclosureParty] = [:]
-        for request in requests where request.method == "GET" && !Proposals.browsersOwn(request.target) {
+        for request in requests where request.method == "GET" && !Proposals.browsersOwn(request, host: host) {
             let name = request.authority ?? host
             var party = hosts[name] ?? DisclosureParty(kind: .host, name: name, roles: ["endpoint"])
             party.pages += 1

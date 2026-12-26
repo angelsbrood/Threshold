@@ -275,7 +275,7 @@ public final class OutlinedWalk: StepProvider {
 
     nonisolated public func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
         // Recorded as the stand-in records its own: the request log's rows read every step.
-        try log.record(provider: name, request: request, body: try ScriptedProvider.body(request))
+        try log.record(provider: name, request: request, body: try ScriptedProvider.body(request), aside: [try ScriptedProvider.body(request.blank)])
         return try await reply(request)
     }
 

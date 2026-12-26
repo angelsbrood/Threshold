@@ -82,6 +82,9 @@ public struct OversightRequest: Sendable {
         self.init(point: point, step: step, brief: brief, given: given, report: steps.historyText, screenedReport: steps.screenedHistory, frame: frame)
     }
 
+    /// The same request with nothing to tell: Threshold's own words alone.
+    public var blank: OversightRequest { OversightRequest(point: point, step: 1, brief: "", given: "", report: "", frame: Frame(png: Data(), width: 0, height: 0)) }
+
     /// Everything in words the overseer reads, for the request log's screen.
     public var text: String { [brief, given, screenedReport].filter { !$0.isEmpty }.joined(separator: "\n") }
 }

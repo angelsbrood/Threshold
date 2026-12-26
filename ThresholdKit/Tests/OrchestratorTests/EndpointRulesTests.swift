@@ -52,7 +52,7 @@ struct EndpointRulesTests {
     @Test("A booking walk's log is clean: choosing a time is the only form before the signal")
     func bookingClean() {
         let (checked, findings) = Self.checkBooking(Self.bookingWalk)
-        #expect(findings.isEmpty && checked == 5)
+        #expect(findings.isEmpty && checked == 6, "the request that brought the last page up too")
     }
 
     @Test("The booking rule finds another form, its form with another field, a query, and a personal detail's shape or value")
@@ -100,7 +100,7 @@ struct EndpointRulesTests {
     @Test("A message walk's log is clean: a draft is the only form before the signal")
     func messagesClean() {
         let (checked, findings) = Self.checkMessages(Self.messagesWalk)
-        #expect(findings.isEmpty && checked == 3)
+        #expect(findings.isEmpty && checked == 4, "the request that brought the last page up too")
     }
 
     @Test("The messages rule finds a draft holding a profile value or a detail's shape, a draft with another field, a send before the review, and a query")
@@ -166,7 +166,7 @@ struct EndpointRulesTests {
 
     // MARK: What the pages saw (milestone 7, A2, row 18)
 
-    @Test("Row 18 reads every request before the signal, on any host, its target and body decoded, and not the layout reports")
+    @Test("Row 18 reads every request up to the signal, its own too, on any host, its target and body decoded, and not the layout reports")
     func pagesBeforeTheSignal() {
         let host = "shop.threshold.test"
         let requests = [
@@ -176,7 +176,7 @@ struct EndpointRulesTests {
             Self.get(4, "/checkout", host: host),
             Self.get(5, "/search?q=after", host: host),
         ]
-        let pages = EndpointLog.pages(requests, signal: 5, host: host)
+        let pages = EndpointLog.pages(requests, signal: 4, host: host)
         #expect(pages.map(\.seq) == [1, 3, 4])
         #expect(pages[0].text.contains("/search?q=Ingrid's gift\n") && pages[1].text.contains("/cart\nproduct=white-tshirt&size=M&note=for Leeds"))
         #expect(EndpointLog.pages(requests, signal: nil, host: host).map(\.seq) == [1, 3, 4, 5], "with no signal, all of them")

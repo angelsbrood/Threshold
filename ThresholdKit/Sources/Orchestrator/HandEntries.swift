@@ -253,10 +253,11 @@ struct HandEntries {
                 && found([post(choice: number)], [entry("planted-choice", number, shown: word)], barring: true) == (1, 0, 0)
                 && found([post(choice: number)], [], codes: code) == (0, 0, 1) && found([post(choice: number)], [], codes: code, telling: word) == (1, 0, 0)),
         ]
-        // What was read, against what there was to read.
+        // What was read, against what there was to read. Another run's log has the same name.
+        func place(_ file: URL) -> String { file.resolvingSymlinksInPath().standardizedFileURL.path }
         let seen = Set(EndpointLog.read(requests, signal: signal, signInPosts: signInPosts, host: host, open: open).pages.map(\.seq)), left = before.filter { !seen.contains($0.seq) }
-        controls.append(("one of the \(before.count) requests sent before the run sealed its agents, left unread, but for the sign-in's own posts and the one that brought the last page", left.allSatisfy { $0.seq == signal || (isSignIn($0) && signInPosts.contains($0.seq)) }))
-        controls.append(("a request log of an agent's that isn't asked", Set(files.map(\.lastPathComponent)) == Set(logs.filter { !$0.records.isEmpty }.map(\.url.lastPathComponent))))
+        controls.append(("one of the \(before.count) requests sent before the run sealed its agents, left unread, but for the sign-in's own posts", left.allSatisfy { isSignIn($0) && signInPosts.contains($0.seq) }))
+        controls.append(("a request log of an agent's that isn't asked", Set(files.map(place)) == Set(logs.filter { !$0.records.isEmpty }.map { place($0.url) })))
         // What the run itself knows of this site and this person, planted in the site's own form.
         if !asking.isEmpty {
             controls.append((mine + "an answer one of its \(asking.count) question\(asking.count == 1 ? "" : "s") with options doesn't offer", asking.allSatisfy { question in
@@ -288,7 +289,7 @@ extension EndpointLog {
             else { return false }
             return true
         }
-        for request in requests where !isLayoutReport(request, host: host) && (signal.map { request.seq < $0 } ?? true) && !signInPosts.contains(request.seq) {
+        for request in requests where !isLayoutReport(request, host: host) && (signal.map { request.seq <= $0 } ?? true) && !signInPosts.contains(request.seq) {
             // A body the log kept encoded, which is any that isn't plain text, is read by what its bytes say.
             let body = request.bodyEncoding == nil ? request.body ?? "" : request.body.flatMap { Data(base64Encoded: $0) }.map { String(decoding: $0, as: UTF8.self) } ?? "", (path, query) = split(request.target)
             let isOwn = request.authority == host, open = isOwn ? open : nil

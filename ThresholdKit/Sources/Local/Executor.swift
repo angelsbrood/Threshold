@@ -135,10 +135,11 @@ public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
         let carried = Self.carried(request, screens: settings.screens)
         var messages = Self.messages(request, turns: turns, screens: settings.screens)
         var retry = false
+        let aside = [try Self.body(messages: Self.messages(request.blank, turns: [:], screens: settings.screens), settings: settings), try JSONSerialization.data(withJSONObject: Array(turns.values))]
         while true {
             let body = try Self.body(messages: messages, settings: settings)
             try log.record(provider: name, step: request.step, brief: request.brief, text: request.screened,
-                           frames: carried.map(\.sha256), body: body, retry: retry)
+                           frames: carried.map(\.sha256), body: body, retry: retry, aside: aside)
             let before = wire.records.count
             let (data, status) = try await send(body, within: settings.timeout - started.duration(to: .now))
             // The wire's own retry, when oMLX refused the step for memory: the first answer's status first.

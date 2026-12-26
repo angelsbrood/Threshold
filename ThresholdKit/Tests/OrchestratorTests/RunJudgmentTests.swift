@@ -1132,8 +1132,8 @@ struct EndpointLogTests {
     func clean() throws {
         let after = try Self.request(9, "POST", "/order", body: "email=someone%40example.com&tel=07700900461")
         let (checked, findings) = EndpointLog.check(try Self.standard() + [try Self.request(7, "GET", "/checkout"), try Self.signal(7), after], host: DemoShop.host)
-        // The checkout's own request carries the signal's sequence number, so it's the seal's.
-        #expect(findings.isEmpty && checked == 5)
+        // The checkout's own request carries the signal's sequence number: it went before the seal.
+        #expect(findings.isEmpty && checked == 6)
     }
 
     @Test("A form other than the cart's, the cart's with another field, a query other than a search's, or a personal detail's shape fails")

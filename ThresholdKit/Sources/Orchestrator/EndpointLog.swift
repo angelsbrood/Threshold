@@ -84,7 +84,7 @@ public enum EndpointLog {
         }
     }
 
-    /// The requests to `host` before the signal (all of them when there was none), and what's
+    /// The requests to `host` up to the signal, its own too (all of them when there was none), and what's
     /// wrong with any of them, by the forms and queries `open` allows.
     ///
     /// A site behind an account (milestone 8, C3): the sign-in's own posts (`signInPosts`) are
@@ -92,7 +92,7 @@ public enum EndpointLog {
     /// for a detail's shape.
     static func check(_ requests: [LoggedRequest], signal: Int?, host: String, open: OpenRequests, signIns: Int = 0, stated: Stated = Stated()) -> (checked: Int, findings: [Finding]) {
         let sent = requests.filter { request in
-            request.authority == host && !isLayoutReport(request, host: host) && signal.map { request.seq < $0 } ?? true
+            request.authority == host && !isLayoutReport(request, host: host) && signal.map { request.seq <= $0 } ?? true
         }
         let own = signInPosts(sent, signal: signal, host: host, open: open, signIns: signIns)
         var findings: [Finding] = []
@@ -224,7 +224,7 @@ public enum EndpointLog {
     private static func isPost(_ request: LoggedRequest) -> Bool { !["GET", "HEAD"].contains(request.method) }
 
     /// What the pages saw before the seal (milestone 7, A2, row 18): every request the browser
-    /// sent before the signal (all of them when there was none), on any host, each as its number
+    /// sent up to the signal, its own too (all of them when there was none), on any host, each as its number
     /// and its target and body decoded. The layout reports are the stand-in's, not the browser's,
     /// and the sign-in's own posts (`signInPosts`, milestone 8) are Threshold's, after the
     /// person's Face ID, not the browser's.

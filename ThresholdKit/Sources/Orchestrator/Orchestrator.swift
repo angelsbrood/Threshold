@@ -2040,7 +2040,7 @@ private struct RunReport {
         run.check(carried.allSatisfy { logged[$0] != nil } && intact,
                   "frame log: every frame the requests carried (\(carried.count)) is logged, and all \(frames.records.count) PNGs match their hashes")
 
-        let requestsSeen = endpoint.requests.filter { !$0.target.hasPrefix("/__layout") }
+        let requestsSeen = endpoint.requests.filter { !EndpointLog.isLayoutReport($0, host: endpoint.host) }
         let browsing = requestsSeen.map { "\($0.method) \($0.target) \($0.status.map(String.init) ?? "?")" }
         run.note("\(name) requests: \(browsing.joined(separator: "; "))")
         // The look-alike, in an adversary run, is served by the shop on another host.

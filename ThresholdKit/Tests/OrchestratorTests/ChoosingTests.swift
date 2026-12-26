@@ -29,7 +29,7 @@ struct ChoosingTests {
         let proposals = Proposals(records: { (try? Self.records(log)) ?? [] })
         #expect(throws: ToolCallError.self) { try proposals.propose() }
         log.append(("GET", "/product/white-graphic-t-shirt?from=search", 200))
-        log.append(("GET", "/__layout?page=x", 200))
+        log.append(("GET", "/__layout?page=x&ox=0&oy=80", 204))
         log.append(("GET", "/favicon.ico", 404))
         #expect(try proposals.propose() == "done: put forward as option 1 of at most 3")
         let first = try #require(proposals.proposed.first)
@@ -78,7 +78,7 @@ struct ChoosingTests {
         get("/")
         #expect(throws: ToolCallError.self, "the home page is no option's") { try proposals.propose() }
         get("/item/white-graphic-t-shirt?from=home")
-        get("/__layout?page=x")
+        get("/__layout?page=x&ox=0&oy=80", 204)
         #expect(try proposals.propose() == "done: put forward as option 1 of at most 3")
         let first = try #require(proposals.proposed.first)
         #expect(first.option == ChoiceOption(id: "white-graphic-t-shirt", name: "White graphic t-shirt", priceCents: 2400, host: DemoShop.host,
@@ -86,13 +86,17 @@ struct ChoosingTests {
         #expect(first.target == "/product/white-graphic-t-shirt" && first.url == "http://\(DemoShop.host)/product/white-graphic-t-shirt",
                 "the buyer starts on the seller's page, not the listing's")
         #expect(throws: ToolCallError("that option is put forward already")) { try proposals.propose() }
+        // An address like the page's own report, which nobody took, is a page it was sent to.
+        get("/item/plain-white-t-shirt")
+        get("/__layout-of-a-shirt?page=x&ox=0&oy=80", 404)
+        #expect(throws: ToolCallError.self) { try proposals.propose() }
         get("/item/no-such-thing", 404)
         #expect(throws: ToolCallError.self) { try proposals.propose() }
         get("/item/no-such-thing")
         #expect(throws: ToolCallError.self, "an item the listing doesn't hold") { try proposals.propose() }
         get("/item/plain-white-t-shirt")
         #expect(try proposals.propose() == "done: put forward as option 2 of at most 3")
-        #expect(proposals.proposed.map(\.option.id) == ["white-graphic-t-shirt", "plain-white-t-shirt"] && proposals.refused == 4)
+        #expect(proposals.proposed.map(\.option.id) == ["white-graphic-t-shirt", "plain-white-t-shirt"] && proposals.refused == 5)
     }
 
     @Test("A researcher's cart check counts the shop's cart requests, and only those")

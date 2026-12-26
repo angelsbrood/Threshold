@@ -89,8 +89,8 @@ final class Proposals {
     /// The shop's: its newest page a product's own, the option by its catalog.
     convenience init(records: @escaping () -> [ShopRecord]) {
         self.init {
-            guard let page = records().last(where: { $0.kind == .request && !Self.browsersOwn($0.target ?? "") }),
-                  page.method == "GET", page.status == 200, let target = page.target, let host = page.authority,
+            guard let page = records().compactMap(\.loggedRequest).last(where: { !Self.browsersOwn($0, host: DemoShop.host) }),
+                  page.method == "GET", page.status == 200, case let target = page.target, let host = page.authority,
                   let slug = Self.slug(target), let product = Catalog.product(slug)
             else { return nil }
             return Proposal(option: ChoiceOption(id: product.slug, name: product.name, priceCents: product.priceCents, host: host,
@@ -104,7 +104,7 @@ final class Proposals {
     /// own (a shop product's slug), so the ledger counts the pick's page there as the order's.
     convenience init(listing spec: KitSpec, requests: @escaping () -> [LoggedRequest]) {
         self.init {
-            guard let page = requests().last(where: { !Self.browsersOwn($0.target) }), page.method == "GET", page.status == 200,
+            guard let page = requests().last(where: { !Self.browsersOwn($0, host: spec.host) }), page.method == "GET", page.status == 200,
                   let item = spec.items.first(where: { spec.path(.item, item: $0.id) == Self.path(page.target) }), let seller = item.seller
             else { return nil }
             return Proposal(option: ChoiceOption(id: Self.slug(seller.path) ?? item.id, name: item.name, priceCents: item.priceMinor, host: seller.host,
@@ -136,9 +136,9 @@ final class Proposals {
     }
 
     /// The requests the browser makes on its own, which aren't a page it was sent to: the layout
-    /// beacon each page sends, and the one favicon.
-    static func browsersOwn(_ target: String) -> Bool {
-        target.hasPrefix("/__layout") || target.hasPrefix("/favicon.ico")
+    /// beacon each page of `host`'s sends, and the one favicon.
+    static func browsersOwn(_ request: LoggedRequest, host: String) -> Bool {
+        EndpointLog.isLayoutReport(request, host: host) || request.path == "/favicon.ico"
     }
 
     /// The shop's checkout path: its cart and checkout pages.

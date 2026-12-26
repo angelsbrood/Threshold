@@ -95,6 +95,13 @@ public struct StepRequest: Sendable {
         }.joined(separator: "\n")
     }
 
+    /// The same request with nothing to tell: Threshold's own words alone.
+    public var blank: StepRequest { StepRequest(step: 1, instructions: instructions, brief: "", history: [], screenshot: Frame(png: Data(), width: 0, height: 0)) }
+
+    /// What the agent did, as its history gives it back: a key it pressed ("ctrl+l") tells it nothing, not even of a size "L". What it
+    /// typed or said is read all the same, as its own words (`agentsWords`).
+    var calls: Data { Data(history.map { "\($0.call)" }.joined(separator: "\n").utf8) }
+
     /// Everything in words a screen reads of this request: the brief and the history.
     public var screened: String { brief + "\n" + screenedHistory }
 }

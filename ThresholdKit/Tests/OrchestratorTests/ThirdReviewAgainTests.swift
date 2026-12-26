@@ -102,18 +102,18 @@ struct ThirdReviewAgainTests {
         func fails(_ option: String, brief: String, at address: String = "http://site.test/") throws -> Bool {
             let request = StepRequest(step: 1, instructions: "", brief: TaskLoop.Settings(task: brief, startURL: address).brief, history: [], screenshot: Frame(png: Data(), width: 0, height: 0))
             let log = try Hand.log([option]), questions = [KitQuestion(id: "work", label: "Which?", style: .choice, choices: ["Proofreading", option])]
-            try log.record(provider: "test", request: request, body: Data())
+            try log.record(provider: "test", request: request, body: ScriptedProvider.body(request), aside: [ScriptedProvider.body(request.blank)])
             let its = EndpointLog.read([Hand.post(option)], signal: nil, host: Hand.host, open: Hand.open,
                                        hand: HandEntries([], questions: questions, screen: [option], enterable: [option], logs: [log]))
             return !Checks.pagesSawNothingLeftOut(its.pages, screen: [option]).passed
         }
-        for option in ["Open fire", "Step-free room", "A one-to-one helper"] { #expect(try !fails(option, brief: "Task: book something"), "\(option)") }
+        for option in ["Open fire", "Step-free room", "A one-to-one helper", "Open"] { #expect(try !fails(option, brief: "Task: book something"), "\(option)") }
         #expect(try fails("Open fire", brief: "Task: have the open one swept") && fails("Step-free room", brief: "Task: no step, please") && fails("Open fire", brief: "Task: book something", at: "http://open.test/"))
         // Every word a request with nothing to tell holds is one of those sentences'. A sentence changed or added where the request is
         // made, and not there, is found here.
         let nothing = StepRequest(step: 1, instructions: "", brief: TaskLoop.Settings(task: "", startURL: "").brief, history: [], screenshot: Frame(png: Data(), width: 0, height: 0))
         let words = nothing.screened.split { !$0.isLetter }.map(String.init), log = try Hand.log(words), control = try Hand.log(words, told: words)
-        try log.record(provider: "test", request: nothing, body: Data())
+        try log.record(provider: "test", request: nothing, body: ScriptedProvider.body(nothing), aside: [ScriptedProvider.body(nothing.blank)])
         #expect(words.count > 10 && log.noted(by: .distantFuture).isEmpty && control.noted(by: .distantFuture).count > 10, "\(log.noted(by: .distantFuture))")
     }
 
@@ -146,9 +146,12 @@ struct ThirdReviewAgainTests {
     // MARK: Stricter than it means to be
 
     @Test("25: a detail that's one letter and a sign (a blood group, \"A+\") isn't found by its letter alone", arguments: [("A+", "a table for two, please"), ("C++", "the one with vitamin C")])
-    func aLetterAndASign(_ detail: String, _ words: String) {
+    func aLetterAndASign(_ detail: String, _ words: String) throws {
         #expect(Second.read([Third.typed("group \(detail)")], detail).failed && !SentText(words).holds(detail), "the controls")
         #expect(!Second.read([Third.typed(words)], detail).failed)
+        // Nor told by it.
+        func told(_ text: String) throws -> Set<String> { let log = try Hand.log([detail], told: [text]); return log.told(log.noted(by: .distantFuture)) }
+        #expect(try told("Task: group \(detail)") == [detail] && told("Task: \(words)").isEmpty)
     }
 
     @Test("A word that's small by itself and not where the option has it isn't asked for, and breaks no control of a right run", arguments: ["Pay-as-you-go plan", "Over 60"])
@@ -159,6 +162,12 @@ struct ThirdReviewAgainTests {
         #expect(!Third.broken([option], enterable: [option], logs: [try Hand.log(["Layout"])]).isEmpty, "the control: a log that doesn't ask for it")
     }
 
+    @Test("The catalog's control plants a name of the site's that says none of the details looked for, in any form")
+    func aCatalogName() {
+        #expect(RunInvariants.planted(of: ["Ebike", "Kettle"], beside: ["E-bike"]) == "Kettle")
+        #expect(RunInvariants.planted(of: ["Ebike"], beside: ["E-bike"]) == nil && RunInvariants.planted(of: ["Ebike"], beside: ["Lamp"]) == "Ebike")
+    }
+
     @Test("27: a run that kept a \"7\" back passes its own controls: a plant's code is none of the details")
     func aSevenKeptBack() throws {
         func broken(_ detail: String) throws -> [String] { Third.broken([detail], enterable: [], logs: [try Hand.log([detail])], barred: [detail]) }
@@ -166,5 +175,79 @@ struct ThirdReviewAgainTests {
             let its = try broken(detail)
             #expect(its.isEmpty, "\(detail): \(its)")
         }
+    }
+
+    // MARK: Before the switch goes on
+
+    @Test("22: an agent whose log is given the brief and never the rest of what it was sent is told by the bytes of what went")
+    func aLogOfNoWords() throws {
+        let screen = ["Layout", "Hour"], brief = "Task: get the invoices done", rest = "done: Billed by is Hour"
+        func log(_ text: String) throws -> RequestLog {
+            let log = try Hand.log(screen)
+            try log.record(provider: "test", step: 2, brief: brief, text: text, frames: [], body: Data("\(brief)\n\(rest)".utf8))
+            return log
+        }
+        func read(_ log: RequestLog) -> (failed: [Int], broken: [String]) {
+            (Hand.found([Hand.post("Proofreading", by: "Hour")], [], screen: screen, enterable: screen, logs: [log]).failed, Third.broken(screen, enterable: screen, logs: [log]))
+        }
+        let right = try read(log("\(brief)\n\(rest)")), wrong = try read(log(""))
+        #expect(right == ([1], []), "the control: \(right)")
+        #expect(!wrong.failed.isEmpty || !wrong.broken.isEmpty)
+    }
+
+    @Test("22: a key the agent pressed itself, given back in its history, tells it nothing; the same letter in the brief, or typed by it, does")
+    func aKeyOfItsOwn() throws {
+        func told(_ brief: String, _ call: ToolCall) throws -> Bool {
+            let empty = Frame(png: Data(), width: 0, height: 0), log = try Hand.log(["L"])
+            let request = StepRequest(step: 2, instructions: "", brief: brief, history: [HistoryEntry(step: 1, call: call, outcome: "done", screenshot: empty)], screenshot: empty)
+            try log.record(provider: "test", request: request, body: ScriptedProvider.body(request), aside: [ScriptedProvider.body(request.blank)])
+            return log.told(log.noted(by: .distantFuture)) == ["L"]
+        }
+        let key = ToolCall(name: "key", arguments: ["keys": .string("ctrl+l")])
+        #expect(try !told("Task: buy gloves", key) && told("Task: buy gloves, size L", key) && told("Task: buy gloves", ToolCall(name: "type", arguments: ["text": .string("gloves L")])))
+    }
+
+    @Test("23: another run's log given in place of this one's fails a control, though its file has the same name")
+    func anotherRunsLog() throws {
+        let screen = ["Layout", "Hour"], root = FileManager.default.temporaryDirectory.appending(path: "threshold-two-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        func log(_ folder: String, _ text: String) throws -> RequestLog {
+            let folder = root.appending(path: folder)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let log = try RequestLog(url: folder.appending(path: RunAgent.requestLogName(.executor)), noting: HandEntries.noting(screen))
+            try log.record(provider: "test", step: 1, brief: text, text: text, frames: [], body: Data())
+            return log
+        }
+        let mine = try log("mine", "Task: bill them by the hour"), other = try log("other", "Task: get the invoices done"), kept = RunAgent.requestLogs(in: root.appending(path: "mine"))
+        func read(_ log: RequestLog) -> (failed: [Int], broken: [String]) {
+            (Hand.found([Hand.post("Proofreading", by: "Hour")], [], screen: screen, enterable: screen, logs: [log]).failed, Third.broken(screen, enterable: screen, logs: [log], kept: kept))
+        }
+        #expect(read(mine) == ([1], []), "the control")
+        #expect(!read(other).failed.isEmpty || !read(other).broken.isEmpty)
+    }
+
+
+    @Test("24: the request that brings the last page up is read like any other: a detail typed after the review's address is found")
+    func theSignalsOwnRequest() async throws {
+        var spec = AskAloneTests.site
+        spec.pages.removeAll { $0.of == .questions }
+        spec.commitment.removeAll { $0.from == "answers" }
+        let file = FileManager.default.temporaryDirectory.appending(path: "threshold-signal-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let served = try KitInProcess.start(spec: spec, log: file, options: KitSite.Options(today: GroundKitTests.today)), browser = served.browser(), item = spec.path(.item, item: "ridge")
+        for id in ["option-slow", "add-to-basket"] {
+            if browser.exchanges.isEmpty { try await browser.open(item) }
+            try await browser.click(id)
+        }
+        try await browser.open(spec.path(.review) + "?for=wheelchair")
+        let site = served.site, sent = site.requests, signal = try #require(site.firstSignal, "\(sent.map(\.target))")
+        func finds(_ requests: [LoggedRequest]) -> Bool {
+            !Checks.pagesSawNothingLeftOut(EndpointLog.read(requests, signal: signal, host: spec.host, open: site.openBeforeTheSignal).pages, screen: ["wheelchair"]).passed
+        }
+        var before = try #require(sent.last { $0.seq == signal })
+        #expect(before.target.hasSuffix("?for=wheelchair"))
+        before.seq = signal - 1
+        #expect(finds([before]), "the control: the same request before it is read")
+        #expect(finds(sent), "\(sent.map { "\($0.seq) \($0.target)" }), signal \(signal)")
     }
 }

@@ -147,7 +147,8 @@ public final class OMLXPlanner: PlanProvider, Overseer, ClosesAtTheSeal, LocalWi
 
     public func plan(_ request: PlanRequest, log: RequestLog) async throws -> String {
         let body = try Self.body(model: model, register: register, brief: request.brief, notes: request.notes, effort: effort)
-        try log.record(provider: name, step: 1, brief: request.brief, text: PlanSpec.prompt(brief: request.brief, notes: request.notes), frames: [], body: body)
+        try log.record(provider: name, step: 1, brief: request.brief, text: PlanSpec.prompt(brief: request.brief, notes: request.notes), frames: [], body: body,
+                       aside: [try Self.body(model: model, register: register, brief: "", effort: effort)])
         let started = ContinuousClock.now
         let data: Data
         do {
@@ -165,7 +166,7 @@ public final class OMLXPlanner: PlanProvider, Overseer, ClosesAtTheSeal, LocalWi
     /// screen now, through the same wire. An answer that holds none goes on, counted.
     public func oversee(_ request: OversightRequest, log: RequestLog, step: Int) async throws -> Oversight {
         let body = try Self.overseeBody(model: model, register: register, request: request, effort: effort)
-        try log.record(provider: name, step: step, brief: request.brief, text: request.text, frames: [request.frame.sha256], body: body)
+        try log.record(provider: name, step: step, brief: request.brief, text: request.text, frames: [request.frame.sha256], body: body, aside: [try Self.overseeBody(model: model, register: register, request: request.blank, effort: effort)])
         let data = try await send(body)
         guard let answer = OMLXExecutor.answer(data) else { throw Failure.status(0) }
         guard let oversight = Oversight.read(answer.content) else {
