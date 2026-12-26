@@ -30,7 +30,10 @@ private struct Bench {
 
     func text(_ name: String) -> String? { try? String(contentsOf: folder.appending(path: name), encoding: .utf8) }
 
-    func run(anyVersion: Bool = false, wordTimeout: Duration = .seconds(10), timeout: Duration = .seconds(20)) async throws -> ClaudeCodeStep.Report {
+    /// How long a step waits for its word, when a test says nothing of it.
+    static let usual: Duration = .seconds(10)
+
+    func run(anyVersion: Bool = false, wordTimeout: Duration = usual, timeout: Duration = .seconds(20)) async throws -> ClaudeCodeStep.Report {
         let server = try await InertMCPServer.start(tools: ToolSet.mcpTools)
         let configuration = ClaudeCodeStep.Configuration(executable: executable, configDirectory: configDirectory, systemPrompt: "test",
                                                          timeout: timeout, anyVersion: anyVersion, wordTimeout: wordTimeout)
@@ -87,15 +90,16 @@ struct ClaudeStepModuleTests {
     }
 
     @Test("With no word, half a word, another module's or an unchecked version's, nothing is sent and the process is stopped", arguments: [
-        ("", "its module didn't say it was in place within 0.5 seconds"),
-        ("printf '{\"module\"' > in-place\n", "its module didn't say it was in place within 0.5 seconds"),
-        ("printf '{\"module\":\"0\",\"claude\":\"2.1.334\"}' > in-place\n", "its module is version 0, not \(ClaudeStepModule.version)"),
+        ("", .milliseconds(500), "its module didn't say it was in place within 0.5 seconds"),
+        ("printf '{\"module\"' > in-place\n", .milliseconds(500), "its module didn't say it was in place within 0.5 seconds"),
+        // These say a whole word, so they get the usual time to say it: a busy Mac can take longer than half a second to start a script.
+        ("printf '{\"module\":\"0\",\"claude\":\"2.1.334\"}' > in-place\n", Bench.usual, "its module is version 0, not \(ClaudeStepModule.version)"),
         ("printf '{\"module\":\"\(ClaudeStepModule.version)\",\"claude\":\"2.1.335\"}' > in-place\n",
-         "what Claude Code 2.1.335 adds to a step hasn't been checked: run `threshold-dev probe claude-adds`"),
-    ])
-    func nothingWithoutTheWord(says: String, why: String) async throws {
+         Bench.usual, "what Claude Code 2.1.335 adds to a step hasn't been checked: run `threshold-dev probe claude-adds`"),
+    ] as [(String, Duration, String)])
+    func nothingWithoutTheWord(says: String, limit: Duration, why: String) async throws {
         let bench = try Bench(says + "if read -r -t 20 line; then printf '%s' \"$line\" > \"$OUT/got\"; fi")
-        let report = try await bench.run(wordTimeout: .milliseconds(500))
+        let report = try await bench.run(wordTimeout: limit)
         #expect(report.ending == .heldBack(why))
         #expect(bench.text("got") == nil, "the message was handed over")
         #expect(kill(report.pid, 0) != 0 && report.survivors.isEmpty)
