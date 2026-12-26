@@ -51,11 +51,13 @@ struct FinisherTests {
         #expect(Finisher.pages([page(), page(7), page(8, 404), page(9, 303), post(), other], since: change) == 2 && Finisher.pages([other], since: change.addingTimeInterval(1)) == 0)
     }
 
-    @Test("No request goes to an agent outside after the change; one that does is caught, and one inside may")
+    @Test("No request goes to an agent outside after the change, and its gate has shut by then: one that does is caught, and so is a gate still open or shut later; one inside may")
     func check() {
         let change = Date(timeIntervalSince1970: 1_000)
-        #expect(Checks.nothingOutsideAfterTheChange([("the executor (claude)", [change - 2, change - 1])], changedAt: change).violations.isEmpty)
-        for late in [0, 1] as [TimeInterval] { #expect(Checks.nothingOutsideAfterTheChange([("the executor (claude)", [change - 2, change + late])], changedAt: change).violations == ["the executor (claude): 1 after the change"]) }
+        func found(_ requests: [Date], shutAt: Date?) -> [String] { Checks.nothingOutsideAfterTheChange([("the executor (claude)", requests, shutAt)], changedAt: change).violations }
+        #expect(found([change - 2, change - 1], shutAt: change).isEmpty && found([], shutAt: change - 1).isEmpty)
+        for late in [0, 1] as [TimeInterval] { #expect(found([change - 2, change + late], shutAt: change) == ["the executor (claude): 1 after the change"]) }
+        for shut in [nil, change + 1] { #expect(found([change - 2], shutAt: shut) == ["the executor (claude): its gate hadn't shut by the change"]) }
     }
 
     @Test("It takes one agent outside that does the whole task alone, a layer to judge its page, and a model inside that calls tools")

@@ -1092,8 +1092,8 @@ public enum Orchestrator {
             /// where an agent inside finishes the run, that one goes on.
             @MainActor func endTheOutsidePart() {
                 guard changedAt == nil else { return }
-                outsidePart.endedAt = Date()
                 for agent in agents where !agent.isInside { agent.seal.seal() }
+                outsidePart.endedAt = Date()
                 sampler?.start()
             }
             briefOnly?.ends = { endTheOutsidePart() }

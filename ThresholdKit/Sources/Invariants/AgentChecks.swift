@@ -88,11 +88,13 @@ extension Checks {
         return Verdict(.nothingAfterTheHandoff, "every agent (\(names)) was sealed at the signal, and all \(total) requests went before its seal", violations)
     }
 
-    /// From `changedAt` on, when a run is finished at home (milestone 9), no request goes to an agent outside: the page may
-    /// show what was entered there. `outside` names each such agent, with the time of each of its requests.
-    public static func nothingOutsideAfterTheChange(_ outside: [(name: String, requests: [Date])], changedAt: Date) -> Verdict {
+    /// From `changedAt` on, when a run is finished at home (milestone 9), no request goes to an agent outside, and its gate has shut
+    /// by then: the page may show what was entered there. `outside` names each such agent, with the time of each of its requests and
+    /// when its gate shut. Its loop ending keeps the requests away by itself, so the gate is read by itself too.
+    public static func nothingOutsideAfterTheChange(_ outside: [(name: String, requests: [Date], shutAt: Date?)], changedAt: Date) -> Verdict {
         let late = outside.map { (name: $0.name, count: $0.requests.filter { $0 >= changedAt }.count) }
-        return Verdict(.nothingAfterTheHandoff, "the run was finished at home: from then on no request went to an agent outside (\(outside.map { "\($0.name): \($0.requests.count) before" }.joined(separator: ", ")))",
-                       late.filter { $0.count > 0 }.map { "\($0.name): \($0.count) after the change" })
+        let open = outside.filter { agent in agent.shutAt.map { $0 > changedAt } ?? true }
+        return Verdict(.nothingAfterTheHandoff, "the run was finished at home: by then each outside agent's gate had shut, and from then on no request went to one (\(outside.map { "\($0.name): \($0.requests.count) before" }.joined(separator: ", ")))",
+                       late.filter { $0.count > 0 }.map { "\($0.name): \($0.count) after the change" } + open.map { "\($0.name): its gate hadn't shut by the change" })
     }
 }

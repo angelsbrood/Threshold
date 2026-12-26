@@ -353,10 +353,10 @@ public final class RunInvariants {
             verdict(Checks.requestsPrecedeTheSeal(inputs.requests.records, sealedAt: inputs.sealedAt, stoppedAt: inputs.stoppedAt, stop: inputs.stop))
         }
         if let changedAt = inputs.changedAt, let agents {
-            let outside = agents.filter { !$0.isInside }.map { (name: $0.name, requests: $0.requests.records.map(\.time)) }
+            let outside = agents.filter { !$0.isInside }.map { (name: $0.name, requests: $0.requests.records.map(\.time), shutAt: $0.seal.sealedAt) }
             verdict(Checks.nothingOutsideAfterTheChange(outside, changedAt: changedAt))
-            let planted = outside.map { (name: $0.name, requests: $0.requests + [changedAt]) }
-            run.check(!planted.isEmpty && Checks.nothingOutsideAfterTheChange(planted, changedAt: changedAt).violations.count == planted.count, "the change's control: one request more to each agent outside, planted at the change, is caught")
+            let planted = outside.map { (name: $0.name, requests: $0.requests + [changedAt], shutAt: $0.shutAt) } + outside.map { (name: $0.name, requests: $0.requests, shutAt: nil) }
+            run.check(!planted.isEmpty && Checks.nothingOutsideAfterTheChange(planted, changedAt: changedAt).violations.count == planted.count, "the change's control: one request more to each agent outside, planted at the change, is caught, and so is a gate left open")
         }
         if inputs.handoff != nil {
             verdict(Checks.handoffOrder(handoff))
