@@ -472,6 +472,17 @@ struct PhoneAuthorizerTests {
         #expect(authorizer.asked.isEmpty)
     }
 
+    /// The same for what else the sheet shows (milestone 9, stepping in): a line it couldn't show whole isn't asked over.
+    @Test func itNeverAsksWithLinesThePhoneCantShow() async throws {
+        let (authorizer, asks) = authorizer { Self.answer([.name]) }
+        for bad in [SheetLines(entered: [.init("How many people", "", .said)]), SheetLines(agreements: (0...SheetLines.mostAgreements).map { .init("I agree to \($0)") })] {
+            await #expect(throws: AuthorizationError.noCommitment) {
+                try await authorizer.authorize(AuthorizationRequest(endpoint: Self.endpoint, fields: [.name], commitment: .shirt, beside: bad))
+            }
+        }
+        #expect(asks.count.withLock { $0 } == 0 && authorizer.asked.isEmpty)
+    }
+
     /// The positive control for the case above: the same request with the shirt's order asks,
     /// with that order.
     @Test func itAsksWithTheRequestsOrder() async throws {

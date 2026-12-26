@@ -362,17 +362,17 @@ struct InvariantsTests {
 
         init(nonce: Data = Data(repeating: 7, count: 32), signer: P256.Signing.PrivateKey? = nil, signedFields: [AutofillField] = fields,
              profile: UUID = studio, fromDefault: [AutofillField] = [.email], signedProfile: UUID? = nil, signedOrder: Commitment? = nil,
-             undecided: [Int]? = nil, signedUndecided: [Int]? = nil, noted: [Int]? = nil, signedNoted: [Int]? = nil) {
+             undecided: [Int]? = nil, signedUndecided: [Int]? = nil, noted: [Int]? = nil, signedNoted: [Int]? = nil, beside: Data? = nil, showsBeside: Bool = true) {
             let request = UUID()
             asked = Authorization.Asked(request: request, nonce: nonce, endpoint: "http://shop.threshold.test", fields: fields,
-                                        profile: profile, fromDefault: fromDefault, commitment: .shirt, undecided: undecided, noted: noted)
+                                        profile: profile, fromDefault: fromDefault, commitment: .shirt, undecided: undecided, noted: noted, beside: beside)
             let message = ReleaseProof.message(request: request, profile: signedProfile ?? profile, nonce: nonce, endpoint: asked.endpoint,
                                                fields: signedFields, fromDefault: fromDefault, commitment: signedOrder ?? .shirt,
-                                               undecided: signedUndecided ?? undecided ?? [], noted: signedNoted ?? noted ?? [], approvedAt: at(745))
+                                               undecided: signedUndecided ?? undecided ?? [], noted: signedNoted ?? noted ?? [], beside: showsBeside ? beside : nil, approvedAt: at(745))
             let signature = (try? (signer ?? key).signature(for: message).derRepresentation) ?? Data()
             approval = Authorization(endpoint: asked.endpoint, fields: fields, profile: profile, fromDefault: fromDefault, commitment: .shirt,
                                      approvedAt: at(745), method: .faceID, proof: Authorization.Proof(request: request, nonce: nonce, signature: signature),
-                                     undecided: undecided, noted: noted)
+                                     undecided: undecided, noted: noted, beside: beside)
         }
 
         var pub: Data { key.publicKey.x963Representation }
@@ -502,6 +502,14 @@ struct InvariantsTests {
         let askedNoted = Authorization.Asked(request: good.asked.request, nonce: good.asked.nonce, endpoint: good.asked.endpoint, fields: fields,
                                              profile: FaceID.studio, fromDefault: [.email], commitment: .shirt, noted: [0])
         #expect(violations(good.approval, askedNoted, good.pub).count == 1)
+        // What else the sheet showed, by its digest alone: the same.
+        let lines = SheetLines(entered: [.init("How many people", "4", .said)]).digest
+        let shown = FaceID(beside: lines), without = FaceID(beside: lines, showsBeside: false)
+        #expect(violations(shown.approval, shown.asked, shown.pub) == [])
+        #expect(violations(without.approval, without.asked, without.pub) == ["Face ID approval 1's signature isn't the paired release key's over its ask"])
+        let askedLines = Authorization.Asked(request: good.asked.request, nonce: good.asked.nonce, endpoint: good.asked.endpoint, fields: fields,
+                                             profile: FaceID.studio, fromDefault: [.email], commitment: .shirt, beside: lines)
+        #expect(violations(good.approval, askedLines, good.pub).count == 1)
     }
 
     /// The order (2026-12-08): the approval's must be its ask's and its log line's, and the

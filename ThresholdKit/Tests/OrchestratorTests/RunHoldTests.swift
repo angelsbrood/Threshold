@@ -415,6 +415,12 @@ struct RunHoldTests {
         #expect(page.done == ["enter 3", "enter 0", "enter 1", "goes"])
         #expect(hold.lines[0].card == .answered && hold.lines[0].tooLong == nil && hold.lines[0].boxes.map(\.by) == ["the person's answer", "the person's answer", nil, hold.lines[0].boxes[3].by])
         #expect(hold.entries.goings.flatMap(\.fields).filter { $0.by == "the person's answer" }.map(\.value) == ["v1", "4"])
+        // The page is taken from the agent before the first answer goes in.
+        var taken: [[String]] = [], keeps = Self.asking(Person([4]))
+        let kept = Page([Self.form([(Self.people, nil)])])
+        keeps.handsBack = { taken.append(kept.done) }
+        try await Self.hold(kept, keeps).act(Self.click)
+        #expect(taken == [[]] && kept.done == ["enter 0", "goes"])
         // The page would be the agent's to see: nobody's asked, and nothing's entered.
         let seen = Page([Self.form(boxes)])
         var home = Self.asking(person, picks)
@@ -468,6 +474,14 @@ struct RunHoldTests {
             try await hold.act(Self.click)
             #expect(person.asked.isEmpty && page.done == ["stays"] && hold.lines[0].card == card, "\(boxes.map(\.question)): \(String(describing: hold.lines[0].card))")
         }
+        // What's a detail's is a release's, and a box the page doesn't show is nobody's to answer: neither is asked, and the site says what it lacks.
+        for change in [{ $0.isDetail = true }, { $0.isShown = false }] as [(inout HeldBox) -> Void] {
+            var form = Self.form([(Self.people, nil)])
+            change(&form.boxes[0])
+            let page = Page([form]), person = Person([1]), hold = Self.hold(page, Self.asking(person))
+            try await hold.act(Self.click)
+            #expect(person.asked.isEmpty && page.done == ["goes"] && hold.lines[0].card == nil)
+        }
         // The control: three that read apart are.
         let person = Person([1, 2, 3]), page = Page([Self.form(many(3).map { ($0, nil) })])
         try await Self.hold(page, Self.asking(person)).act(Self.click)
@@ -505,6 +519,7 @@ struct RunHoldTests {
         let last = Commitment(facts: [Fact("How many people", .count(4), origin: .site), Fact("Room", .text("North room"), origin: .site), Fact("Your loom", .text("the other one"), origin: .site)])
         #expect(RunHold.beside([hold], last)?.entered.map(\.question) == ["Your loom", "Which room"])
         #expect(RunHold.beside([], last) == nil)
+        #expect(RunHold.beside([hold, hold], nil)?.entered == lines.entered, "one line a question, over both passes")
     }
 
     @Test("The log and the report hold kinds and counts, never a word of a form or what went in; a form that wasn't held fails the report's check")
