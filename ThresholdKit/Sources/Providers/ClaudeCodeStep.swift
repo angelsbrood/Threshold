@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 
 /// One step through Claude Code, on the person's own Claude plan.
 ///
@@ -164,6 +165,7 @@ public enum ClaudeCodeStep {
                 break
             }
         }
+        let limit = ContinuousClock.now + configuration.timeout
         let timer = Task {
             try? await Task.sleep(for: configuration.timeout)
             if !Task.isCancelled { signal.yield(.timedOut) }
@@ -182,21 +184,21 @@ public enum ClaudeCodeStep {
             descendants = Self.descendants(of: pid)
             kill(pid, SIGTERM)
         }
-        func writeNextBatch() {
-            do {
-                for line in batches[nextBatch] { try input.fileHandleForWriting.write(contentsOf: line + Data("\n".utf8)) }
-            } catch {
-                // Nobody has the whole message, so whatever the process still says answers something else.
-                stop(nextBatch == 0 ? .heldBack("Claude Code ended, or closed its input, before it was handed its message") : .exited)
+        // What the process says meanwhile waits in `signals`, and is heard only once it has the whole message.
+        func writeNextBatch() async {
+            switch await Self.write(batches[nextBatch].reduce(into: Data()) { $0 += $1 + Data("\n".utf8) }, to: input, until: limit) {
+            case .whole: nextBatch += 1
+            case .unread: stop(nextBatch == 0 ? .heldBack("Claude Code ended, or closed its input, before it was handed its message") : .exited)
+            case .late: stop(.timedOut)
+            case .cancelled: stop(.cancelled)
             }
-            nextBatch += 1
         }
 
         var steering = Steering(batches: batches.count)
         var callArrived: ContinuousClock.Instant?
         var grace: Task<Void, Never>?
         switch await word(in: workingDirectory, of: process, configuration) {
-        case .inPlace: writeNextBatch()
+        case .inPlace: await writeNextBatch()
         case .problem(let why): stop(.heldBack(why))
         // Cancelled while it waited: stopped below.
         case .notYet: break
@@ -208,7 +210,7 @@ public enum ClaudeCodeStep {
             case .wait:
                 continue
             case .writeNextBatch:
-                writeNextBatch()
+                await writeNextBatch()
             case .holdCall:
                 grace = Task {
                     try? await Task.sleep(for: rateLimitGrace)
@@ -299,6 +301,45 @@ public enum ClaudeCodeStep {
                 if piece.isEmpty { pieces.finish() } else { pieces.yield(piece) }
             }
         }
+    }
+
+    private enum Written { case whole, unread, late, cancelled }
+
+    /// Hands `message` over as fast as the process reads it, and takes no thread while it doesn't: a pipe
+    /// holds 64 KB, a message with a screenshot is longer, and a write that waited for a process that
+    /// never reads would keep the step from its limit and from being cancelled (milestone 9, 2026-12-25).
+    /// `.unread` when the process ended or closed its input first; `.late` at `limit`.
+    private static func write(_ message: Data, to pipe: Pipe, until limit: ContinuousClock.Instant) async -> Written {
+        let handle = pipe.fileHandleForWriting, descriptor = handle.fileDescriptor
+        _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK)
+        let (outcomes, outcome) = AsyncStream<Written>.makeStream()
+        let rest = Mutex(message)
+        handle.writeabilityHandler = { _ in
+            let written: Written? = rest.withLock { rest in
+                while !rest.isEmpty {
+                    let count = rest.withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }
+                    // Full for now: called again once the process has read some.
+                    if count < 0 { return errno == EAGAIN || errno == EINTR ? nil : .unread }
+                    rest = rest.dropFirst(count)
+                }
+                return .whole
+            }
+            guard let written else { return }
+            handle.writeabilityHandler = nil
+            outcome.yield(written)
+        }
+        let timer = Task {
+            try await Task.sleep(until: limit, clock: .continuous)
+            outcome.yield(.late)
+        }
+        defer {
+            timer.cancel()
+            handle.writeabilityHandler = nil
+            // Nothing more goes out, even from a call under way: the descriptor may be another's soon.
+            rest.withLock { $0 = Data() }
+        }
+        for await written in outcomes { return written }
+        return .cancelled
     }
 
     /// Sleeps even when the step's task is cancelled, as a plain `Task.sleep` wouldn't,

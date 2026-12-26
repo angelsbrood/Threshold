@@ -147,6 +147,70 @@ struct ClaudeStepModuleTests {
         }
     }
 
+    /// A message no pipe holds whole: 300 KB, each part of it different.
+    private static let long = String((0..<50_000).map { String($0) }.joined(separator: " ").prefix(300_000))
+    /// Says its word and that it's done, and never reads. It gives up by itself, so a step that waits for it ends as a failure.
+    private static let neverReads = speaks + "echo '{\"type\":\"result\"}'; exec /bin/sleep 12"
+
+    @Test("A process that never reads its message is stopped at the step's limit, and what it says meanwhile is no answer, whether or not another message would follow",
+          arguments: [[long], [long, "TWO"]])
+    func neverReadToTheLimit(messages: [String]) async throws {
+        let began = ContinuousClock.now
+        let report = try await Bench(Self.neverReads).run(timeout: .seconds(3), batches: messages)
+        #expect(report.ending == .timedOut && report.terminatedBySignal && report.terminationStatus == SIGTERM)
+        #expect(kill(report.pid, 0) != 0 && report.survivors.isEmpty && began.duration(to: .now) < .seconds(8))
+    }
+
+    @Test("A step cancelled while its message is being written stops its process at once")
+    func cancelledWhileWriting() async throws {
+        let bench = try Bench(Self.neverReads)
+        let step = Task { try await bench.run(batches: [Self.long]) }
+        try await Task.sleep(for: .seconds(2))
+        let cancelling = ContinuousClock.now
+        step.cancel()
+        let report = try await step.value
+        #expect(report.ending == .cancelled && report.terminatedBySignal && report.terminationStatus == SIGTERM)
+        #expect(kill(report.pid, 0) != 0 && report.survivors.isEmpty && cancelling.duration(to: .now) < .seconds(4))
+    }
+
+    @Test("A process that reads slowly gets every byte, in order, and only then the next message")
+    func readSlowly() async throws {
+        let bench = try Bench(speaks + """
+            exec /usr/bin/perl -e 'open(OUT, ">", $ARGV[0]); $| = 1; my $lines = 0;
+            while (sysread(STDIN, my $part, 9000)) { syswrite(OUT, $part); if ($part =~ /\\n$/) { print "{\\"type\\":\\"result\\"}\\n"; last if ++$lines == 2 } select(undef, undef, undef, 0.02) }' "$OUT/got"
+            """)
+        let report = try await bench.run(batches: [Self.long, "TWO " + Self.long])
+        #expect(report.ending == .result && report.events.count == 2)
+        #expect(bench.text("got") == Self.long + "\nTWO " + Self.long + "\n")
+    }
+
+    @Test("A process that ends halfway through its message ends the step as that, whatever it said")
+    func endsHalfway() async {
+        await #expect(processExitsWith: .success) {
+            signal(SIGPIPE, SIG_DFL)
+            let report = try await Bench(speaks + "/usr/bin/head -c 100000 > /dev/null; echo '{\"type\":\"result\"}'; exit 3").run(batches: [Self.long, "TWO"])
+            #expect(report.ending == .heldBack("Claude Code ended, or closed its input, before it was handed its message") && report.terminationStatus == 3)
+        }
+    }
+
+    @Test("More steps at once than the Mac has processors, whose processes never read, leave another its usual time")
+    func besideThoseThatNeverRead() async throws {
+        let stuck = Task {
+            try await withThrowingTaskGroup(of: ClaudeCodeStep.Ending.self) { group in
+                for _ in 0..<ProcessInfo.processInfo.activeProcessorCount + 4 { group.addTask { try await Bench(Self.neverReads).run(batches: [Self.long]).ending } }
+                var endings: [ClaudeCodeStep.Ending] = []
+                for try await ending in group { endings.append(ending) }
+                return endings
+            }
+        }
+        try await Task.sleep(for: .seconds(2))
+        let began = ContinuousClock.now
+        #expect(try await Bench(speaks + Self.answers).run(timeout: .seconds(8)).ending == .result)
+        #expect(began.duration(to: .now) < .seconds(4))
+        stuck.cancel()
+        #expect(try await stuck.value.allSatisfy { $0 == .cancelled })
+    }
+
     @Test("What a step says is heard at once beside another step that says nothing at all")
     func besideASilentStep() async throws {
         let silent = Task { try await Bench(speaks + "read -r line; exec /bin/sleep 20").run() }
