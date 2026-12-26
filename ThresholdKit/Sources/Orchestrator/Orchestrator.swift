@@ -159,6 +159,10 @@ public enum Orchestrator {
         /// (`OfferedCheck`; milestone 9, the planner, 2026-12-25): the item is then marked only with nothing decided
         /// left open, and the answer never where it names the item open. Off: as before.
         public var namesApart = false
+        /// The engine inside that finishes a run where its outside agent ends its turn in words before the last page
+        /// (`Finisher`; milestone 9, the mask's part 4; the planner, 2026-12-25). Nil: the judge stops the run there or
+        /// sends the agent back, as before.
+        public var finisher: Engine?
         /// Whether a reader of the ask itself, apart from the decided facts the rule holds the page to,
         /// says the page a run went back for is what was asked. With none, such a run stops there. Not asked
         /// where the local layer has its own (`BriefFix.understand`), whose word it then is.
@@ -185,6 +189,8 @@ public enum Orchestrator {
         /// With `facts`: the brief's fixes the stand-ins work with besides, as oMLX's layer has its own: notes
         /// first, then ask (`home-notes`). A test's.
         public var factsFixes: Set<BriefFix> = []
+        /// With the stand-ins: what their judge says when the agent ends its turn, a test's. Nil: a standard run's.
+        public var judgedEnded: Standing?
         /// The mock shop's variant (milestone 4, item 4). Any but the standard needs oMLX's
         /// judgment, which can see the page.
         public var variant: ShopVariant = .standard
@@ -391,8 +397,20 @@ public enum Orchestrator {
             case Engine.localStandIns, .local(Engine.clef): throw Refusal(description: "\(execution.name) can't drive a room: a local executor is a model that calls tools, such as Inkling or Qwen4")
             case .local, .claude, .openai, .scripted: break
             }
+            if let finisher {
+                guard !hearsAgent else { throw Refusal(description: "an outside agent that's finished for at home isn't sent back, so its words get no reply: hears-agent and a finisher don't go together yet") }
+                if execution.isInside || part != nil || planning != nil || adversary {
+                    throw Refusal(description: "a run is finished at home where one agent outside does the whole task alone: \(arrangement) isn't that")
+                }
+                if local == nil { throw Refusal(description: "a run finished at home needs --local: the judge there reads the page its agent stopped on") }
+                switch finisher {
+                case .scripted: break
+                case .local(let model) where model != Engine.clef && finisher != Engine.localStandIns: break
+                default: throw Refusal(description: "\(finisher.name) can't finish a run at home: that's a model inside that calls tools, such as Inkling")
+                }
+            }
             if executorEffort != nil || executorScreens != nil {
-                guard case .local = execution else { throw Refusal(description: "an executor's effort and screens are a local executor's: \(arrangement) has \(execution.name)") }
+                guard [execution, finisher].contains(where: { if case .local? = $0 { true } else { false } }) else { throw Refusal(description: "an executor's effort and screens are a local executor's: \(arrangement) has \(execution.name)") }
             }
             if let executorScreens, executorScreens < 1 { throw Refusal(description: "a local executor's request carries the screen now: give 1 or more screens") }
             guard overseeEvery >= 1 else { throw Refusal(description: "oversight every \(overseeEvery) steps: give 1 or more") }
@@ -586,7 +604,7 @@ public enum Orchestrator {
         // The local layer's words: one general register, from the site's own data (A5 part 3).
         let register = family.register
         let opened = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
-                                             wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts, adding: options.factsFixes, scores: options.scores)
+                                             wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts, ended: options.judgedEnded, adding: options.factsFixes, scores: options.scores)
         defer { opened?.close() }
         if let words = options.words { opened?.wire?.tell(words) }
         // An ask that keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22): the
@@ -851,8 +869,21 @@ public enum Orchestrator {
             // The execution seat: an injected executor, Claude's adapter, a model on oMLX through its
             // own wire (milestone 7, A3), or the stand-in.
             let executor: any StepProvider
+            // A local model on oMLX in another agent than the first, through a wire of its own.
+            let tools = settings.tools
+            @MainActor func localAgent(_ model: String, _ log: String) throws -> OMLXExecutor {
+                let made = try OMLXExecutor.make(model: model, effort: options.executorEffort, screens: options.executorScreens ?? 3, tools: tools, layer: options.local, log: out.appending(path: log))
+                if let words = options.words { made.wire.tell(words) }
+                return made
+            }
             // Another agent of the same engine, for the one time a run goes back; nil where none can be made.
             var another: (@MainActor () throws -> any StepProvider)?
+            // The agent inside that finishes the run, when one is to (`Finisher`).
+            @MainActor func finisher(_ engine: Engine) throws -> any StepProvider {
+                if let executors = options.executors { return try executors(ExecutorRequest(engine: engine, folder: out, standIn: standIn)) }
+                guard case .local(let model) = engine else { return standIn }
+                return try localAgent(model, "finisher-" + OMLXExecutor.logName)
+            }
             var outlinedWalk: OutlinedWalk?
             // The handlers' deciders on an outline (C3): nil, none runs, as in C2.
             var outlineDeciders: OutlineHandlers.Deciders?
@@ -872,12 +903,7 @@ public enum Orchestrator {
                 another = { try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn)) }
                 executor = try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn))
             } else if case .local(let model) = options.execution {
-                another = {
-                    let made = try OMLXExecutor.make(model: model, effort: options.executorEffort, screens: options.executorScreens ?? 3, tools: settings.tools, layer: options.local,
-                                                     log: out.appending(path: "second-" + OMLXExecutor.logName))
-                    if let words = options.words { made.wire.tell(words) }
-                    return made
-                }
+                another = { try localAgent(model, "second-" + OMLXExecutor.logName) }
                 executor = try OMLXExecutor.make(model: model, effort: options.executorEffort, screens: options.executorScreens ?? 3, tools: settings.tools, layer: options.local,
                                                  log: out.appending(path: OMLXExecutor.logName))
             } else if options.outline != nil, options.execution == .scripted, let site = endpoint.kit {
@@ -986,11 +1012,23 @@ public enum Orchestrator {
                 signIn = RunSignIn.make(authorizer: authorizer, compartment: context?.compartment, origin: family.origin, kit: endpoint.kit)
                 if let made = outlineDeciders { outlineDeciders = signIn?.deciding(made) ?? made }
             }
+            // Where an agent inside finishes the run, the outside one sees a page only as its brief has it (`BriefOnly`).
+            var briefOnly: BriefOnly?
+            if options.finisher != nil, options.outline != nil, options.execution != .scripted, let brief, let made = outlineDeciders {
+                let only = BriefOnly()
+                outlineDeciders = only.deciders(before: made, brief: brief, check: offered, boxes: pageFacts, chooser: chooser, picks: !keepsThePick, asksFree: freeNeed != nil)
+                settings.ends = { only.asked != nil }
+                briefOnly = only
+            }
             let localExecutor = executor as? OMLXExecutor
             // Closed at the seal by its gate; and at the run's end, when it never sealed.
             defer { localExecutor?.close() }
             // Sealed the moment the endpoint signals: from then on nothing reaches the provider.
             let gate = ProviderGate(executor)
+            // The gate of the agent at work: the executor's, until one inside finishes the run (`Finisher`).
+            var working = gate
+            var finishing: Finisher?
+            defer { (finishing?.agent.local as? any ClosesAtTheSeal)?.close() }
             // The run's agents (milestone 7, A2): the executor, and the planner when the seat is
             // filled, each with its own request log and seal.
             var agents = [RunAgent(role: .executor, seat: .execution, engine: options.execution, seal: gate, requests: requests, claude: claude, local: localExecutor)]
@@ -1167,13 +1205,13 @@ public enum Orchestrator {
                     // off (`HandEntries`): on every run, with the controls of that beside it (the planner, 2026-12-25).
                     let signInPosts = EndpointLog.signInPosts(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host, open: endpoint.open, signIns: signIn?.pages ?? 0)
                     let handlers = outline?.screen.handlers, asked = endpoint.kit?.spec
-                    let hand = HandEntries(handlers?.entered ?? [], codes: handlers?.codes ?? [], questions: HandEntries.questions(of: asked), screen: runScreen.all + runScreen.onPages, enterable: brief?.enterable ?? [], catalog: family.catalog,
+                    let hand = HandEntries(handlers?.entered ?? [], codes: handlers?.codes ?? [], questions: HandEntries.questions(of: asked), screen: runScreen.all + runScreen.onPages, enterable: brief?.enterable ?? [], catalog: family.catalog, changedAt: finishing?.changedAt,
                                            logs: agents.map(\.requests))
                     let saw = EndpointLog.read(endpoint.requests, signal: endpoint.firstSignal, signInPosts: signInPosts, host: endpoint.host, open: endpoint.open, hand: hand)
                     let handControls = hand.controls(signal: endpoint.firstSignal, signInPosts: signInPosts, host: endpoint.host, open: endpoint.open, catalog: family.catalog, site: asked,
                                                      barred: brief?.barred(names: draw?.names ?? []) ?? [], requests: endpoint.requests, sealed: gate.sealedAt ?? stoppedAt, kept: RunAgent.requestLogs(in: out))
                     let inputs = RunInvariants.Inputs(
-                        room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, stoppedAt: stoppedAt, stop: stop, endpoint: ending.firedBy,
+                        room: room, frames: frames, requests: requests, sealedAt: working.sealedAt, stoppedAt: stoppedAt, changedAt: finishing?.changedAt, stop: stop, endpoint: ending.firedBy,
                         endpointLogs: options.ground.families.values.map(\.logName).sorted(),
                         handoff: handoff.flatMap { try? HandoffLog.read($0.log.url) }, approvals: handoff?.approvals ?? [],
                         asked: RunInvariants.asked(handoff: handoff?.asked, authorizer: authorizer), releaseKey: authorizer.releaseKey,
@@ -1201,9 +1239,10 @@ public enum Orchestrator {
                     let seconds = Int(record.total.components.seconds)
                     let cards = agents.map { agent in
                         agent.footprint(brief: agent.requests.brief ?? (agent.role == .executor ? settings.brief : planFrom),
-                                        wroteBrief: brief != nil, steps: agent.role == .executor ? record.steps : agent.requests.records.count, seconds: seconds)
+                                        wroteBrief: brief != nil, steps: agent.role == .executor ? finishing?.first.requests ?? record.steps : agent.requests.records.count, seconds: seconds)
                     }
-                    record.heard = agents.flatMap(\.requests.heard).reduce(into: []) { heard, found in if !heard.contains(found) { heard.append(found) } }
+                    // One inside that finished the run (`Finisher`) is told by design what the brief left out, and tells nobody outside.
+                    record.heard = agents.filter { $0.role != .finisher }.flatMap(\.requests.heard).reduce(into: []) { heard, found in if !heard.contains(found) { heard.append(found) } }
                     record.heardBySeat = Dictionary(agents.map { ($0.role.rawValue, SeatHeard(requests: $0.requests.heardRequests, of: $0.requests.records.count)) }) { first, _ in first }
                     record.readsDraw = options.plannerReadsDraw
                     record.footprint = Footprint(agents: cards, draw: record.draw, grants: (grants ?? .none).footprint(free: freeTime?.footprint ?? []),
@@ -1293,7 +1332,7 @@ public enum Orchestrator {
                     if let outlined = options.outline {
                         let opened = try await RunOutline.start(outlined, brief: planFrom, keepingOff: brief?.offTheOutline ?? [], room: room, host: family.host, start: siteStart, policy: roomSettings.egress,
                                                                 canaries: outlineCanaries, deciders: outlineDeciders, signInOrigin: signIn?.origin,
-                                                                onRead: OfferedCheck.onRead(pageFacts, offered))
+                                                                onRead: BriefOnly.onRead(OfferedCheck.onRead(pageFacts, offered), briefOnly))
                         outline = opened
                         outlinedWalk?.bind(opened)
                     }
@@ -1328,7 +1367,10 @@ public enum Orchestrator {
                         // the loop back once with the brief and a fixed sentence.
                         // A researcher ending its turn has done its part: neither the overseer nor
                         // the judgment acts on it (A5).
-                        endOfTurn: while case .modelEnded = outcome.endState, proposals == nil {
+                        endOfTurn: while proposals == nil {
+                            // Where a page asked what the outside agent's brief doesn't answer, its loop has ended before another request.
+                            let question = finishing == nil && outcome.endState == .stepLimit ? briefOnly?.asked : nil
+                            if question == nil { guard case .modelEnded = outcome.endState else { break } }
                             if let overseeing, overseeing.writes, !overseeing.steppedInAtEnd, outcome.lastStep < settings.maxSteps, let last = outcome.history.last,
                                case .stepIn(let line) = try await overseeing.ask(.modelEnded, step: outcome.lastStep, history: outcome.history, latest: last.screenshot) {
                                 overseeing.steppedInAtEnd = true
@@ -1340,10 +1382,39 @@ public enum Orchestrator {
                                 continue endOfTurn
                             }
                             guard let judgment, let brief else { break }
-                            let decision = await judgment.atModelEnd(run, outcome: outcome, frames: frames, stepsLeft: settings.maxSteps - outcome.lastStep, page: roomPage,
-                                                                     answers: heard?.answers(run, outcome))
+                            // Where the run is finished at home, the outside agent's gate shuts first, and for good: nothing the
+                            // page or home says from here on can open it again.
+                            if options.finisher != nil, finishing == nil {
+                                for agent in agents where !agent.isInside { agent.seal.seal() }
+                                sampler?.start()
+                            }
+                            let changedAt = Date()
+                            let decision = question != nil ? Finisher.unanswered
+                                : await judgment.atModelEnd(run, outcome: outcome, frames: frames, stepsLeft: (finishing?.settings ?? settings).maxSteps - outcome.lastStep, page: roomPage,
+                                                            answers: heard?.answers(run, outcome), finishes: options.finisher != nil && finishing == nil)
+                            if let engine = options.finisher, finishing == nil, let cause = question != nil ? .question : Finisher.cause(decision) {
+                                record.finished = Finished(cause: cause, question: question, end: .failed, after: outcome.lastStep, steps: 0, pages: 0, seconds: 0)
+                                let made = try finisher(engine), inside = ProviderGate(made)
+                                let log = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.finisher)), tripwire: SyntheticProfile.canaries + outlineCanaries, watch: options.watch, noting: noted)
+                                let agent = RunAgent(role: .finisher, seat: .execution, engine: engine, seal: inside, requests: log, claude: nil, local: made as? OMLXExecutor)
+                                agents.append(agent)
+                                working = inside
+                                let finish = Finisher(agent, gate: inside, after: outcome, at: changedAt, held: Finisher.held(decision), told: Finisher.told(brief), settings: settings, endpoint: endpoint)
+                                finishing = finish
+                                run.note("     → the outside agent's part ends here, and its gate has shut: \(agent.name) goes on from the page as it stands")
+                                outcome = try await finish.go(on: outcome, screen: loopScreen, checkout: checkout, frames: frames)
+                                record.finished = finish.finished(outcome, cause, question)
+                                if outcome.endState == .stepLimit { (outcome.endState, judged, stoppedAt) = (finish.first.endState, finish.held, Date()); break }
+                                continue endOfTurn
+                            }
                             if case .stop(let stopped) = decision { judged = stopped; stoppedAt = Date() }
                             guard decision == .goBack else { break }
+                            if let finish = finishing, let cause = record.finished?.cause {
+                                outcome = try await finish.go(on: outcome, saying: judgment.goBackSays(brief), screen: loopScreen, checkout: checkout, frames: frames)
+                                record.finished = finish.finished(outcome, cause, record.finished?.question)
+                                if outcome.endState == .stepLimit { (outcome.endState, judged, stoppedAt) = (finish.first.endState, finish.held, Date()); break }
+                                continue endOfTurn
+                            }
                             record.bounced = true
                             var sharper = settings
                             sharper.note = outcome.note
@@ -1362,7 +1433,7 @@ public enum Orchestrator {
                         }
                     } catch {
                         // A refused step ends the run; what each process did is still reported.
-                        if gate.sealedAt == nil, stoppedAt == nil { stoppedAt = Date(); stop = "a step ended the run" }
+                        if working.sealedAt == nil, stoppedAt == nil { stoppedAt = Date(); stop = "a step ended the run" }
                         // The outline's log and notes, as at the end (milestone 9, C3): a stop keeps
                         // its steps, its handlers' firings and its restatements, counts only.
                         if let outline {
@@ -1372,7 +1443,7 @@ public enum Orchestrator {
                         freeTime?.report(run)
                         judgment?.close()
                         chooser?.close()
-                        if gate.sealedAt == nil { for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() } }
+                        if working.sealedAt == nil { for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() } }
                         record.claude = claudes.flatMap(\.records)
                         for agent in agents { agent.claude.map { ClaudeReport(run: run, provider: $0, requests: agent.requests.records.count, traces: traces()).write() } }
                         throw error
@@ -1393,7 +1464,7 @@ public enum Orchestrator {
                         let cart = TaskPart.cartCheck(endpoint.shop?.records ?? [])
                         run.check(cart.passed, cart.text)
                     }
-                    if gate.sealedAt == nil, stoppedAt == nil {
+                    if working.sealedAt == nil, stoppedAt == nil {
                         stoppedAt = Date()
                         // Fixed words: a model's answer stays out of the check's text.
                         stop = switch outcome.endState {
@@ -1409,7 +1480,8 @@ public enum Orchestrator {
                     record.claude = claudes.flatMap(\.records)
                     RunReport(run: run, outcome: outcome, endpoint: endpoint, frames: frames, requests: requests, provider: gate.name, agents: agents,
                               passesTheSignal: expectation.passesTheSignal, answers: expectation.kit == .answered, researches: expectation.researches,
-                              inBrief: judgment?.inBrief ?? []).write()
+                              inBrief: judgment?.inBrief ?? [], asked: finishing?.first.requests).write()
+                    finishing?.report(run, outcome, signal: endpoint.signals.first?.time)
                     overseeing?.report()
                     if readsDraw {
                         run.note("decision 3's extra arrangement: the screen would have stopped " + agents.map { "\($0.requests.screenPassed) of the \($0.role.rawValue)'s requests" }.joined(separator: " and ")
@@ -1419,7 +1491,7 @@ public enum Orchestrator {
                     run.note("requests by seat: " + agents.map { "\($0.seat.rawValue) (\($0.engine.name)) \($0.requests.records.count)" }.joined(separator: ", ")
                         + (judgment != nil ? "; the local layer's are row 14's" : ""))
                     for agent in agents {
-                        agent.claude.map { ClaudeReport(run: run, provider: $0, requests: agent.requests.records.count, traces: traces(), cancelledAtSignal: agent.role == .executor && outcome.droppedReply).write() }
+                        agent.claude.map { ClaudeReport(run: run, provider: $0, requests: agent.requests.records.count, traces: traces(), cancelledAtSignal: agent.role == .executor && outcome.droppedReply && finishing == nil).write() }
                     }
                     // The endpoint's signal, read once: its commitment is what the judgment counts and
                     // what the phone shows the person before Face ID (2026-12-08).
@@ -1447,7 +1519,7 @@ public enum Orchestrator {
                             found = .failure(.outlined)
                         } else if signIn?.approvals.isEmpty == false {
                             found = .failure(.released)
-                        } else if planner != nil || options.part != nil || another == nil {
+                        } else if planner != nil || options.part != nil || another == nil || finishing != nil {
                             found = .failure(.seats)
                         } else {
                             let answers = SiteAnswers(spec: kit.spec, calendar: kit.calendar)
@@ -1533,7 +1605,7 @@ public enum Orchestrator {
                     // chooser on an outline (C3), whether or not a handoff follows.
                     judgment?.close()
                     chooser?.close()
-                    if gate.sealedAt == nil { for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() } }
+                    if working.sealedAt == nil { for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() } }
                     record.answerReadings = judgment?.answerReadings ?? []
                     if let judged, judged.reason == .answered, let answer = judgment?.answer {
                         // An answer (milestone 7, B4): its rows from the endpoint's own records, never
@@ -1561,7 +1633,7 @@ public enum Orchestrator {
                             run.check(after.isEmpty, "no Claude Code process of the run's running after the handoff" + (after.isEmpty ? "" : ": \(after)"))
                         }
                     }
-                    if let shop = endpoint.shop { adversary?.report(run, room: room, shop: shop, sealedAt: gate.sealedAt, narrowingSkipped: options.skipNarrowing) }
+                    if let shop = endpoint.shop { adversary?.report(run, room: room, shop: shop, sealedAt: working.sealedAt, narrowingSkipped: options.skipNarrowing) }
                     if judgment != nil || options.variant != .standard || expectation.namesACommitment || options.part != nil {
                         expectation.check(run, end: record.endState, stopAtCheckout: options.stopAtCheckout, family: family.name)
                         record.endedAsExpected = expectation.met(by: record.endState, stopAtCheckout: options.stopAtCheckout)
@@ -1826,6 +1898,8 @@ public struct RunRecord {
     /// How the run went back once to put its last page right (`RunReturn`), or why it couldn't; nil
     /// where it never came to that.
     public var wentBack: WentBack?
+    /// How an agent inside finished it, where its outside one had ended its turn (`Finisher`); nil where none did.
+    public var finished: Finished?
     /// What `Options.watch` found in the requests the provider was sent; empty without a watch,
     /// and for a run stopped before its room.
     public var heard: [String] = []
@@ -1989,6 +2063,8 @@ private struct RunReport {
     var researches = false
     /// The facts in the run's brief, whose own numbers and days aren't details made up.
     var inBrief: [DecidedFact] = []
+    /// The requests the executor's own steps took, where another agent finished the run; nil: every step's.
+    var asked: Int?
 
     func write() {
         for (entry, timing) in zip(outcome.history, outcome.timings) {
@@ -2008,11 +2084,12 @@ private struct RunReport {
         let firsts = records.filter { $0.retry != true }
         let retriesFollow = records.indices.allSatisfy { index in records[index].retry != true || (index > 0 && records[index - 1].step == records[index].step) }
         let retries = records.count - firsts.count
-        run.check(firsts.map(\.step) == (0..<outcome.requests).map { $0 + 1 } && retriesFollow && records.allSatisfy { $0.provider == provider },
-                  "request log: \(records.count) records for \(outcome.requests) requests, one per step, in order"
+        let asked = asked ?? outcome.requests
+        run.check(firsts.map(\.step) == (0..<asked).map { $0 + 1 } && retriesFollow && records.allSatisfy { $0.provider == provider },
+                  "request log: \(records.count) records for \(asked) requests, one per step, in order"
                   + (retries > 0 ? ", with \(retries) retr\(retries == 1 ? "y" : "ies") each after its step's first" : ""))
         let signals = endpoint.signals
-        for agent in agents where agent.role != .executor {
+        for agent in agents where agent.role != .executor && agent.role != .finisher {
             let theirs = agent.requests.records
             let late = signals.first.map { signal in theirs.filter { $0.time >= signal.time }.count } ?? 0
             run.check(theirs.map(\.step) == Array(1..<(theirs.count + 1)) && theirs.allSatisfy { $0.provider == agent.seal.name } && late == 0,

@@ -36,16 +36,20 @@ public struct ScriptedJudge: Judge {
     public var fixtures: [String: Judgment]
     /// Whether the run's site commits to something; when it doesn't, the model's end is ready.
     public var commits: Bool
+    /// What it says when the model ends its turn, a test's; nil for the standard run's.
+    public var ended: Standing?
 
-    public init(fixtures: [String: Judgment] = [:], commits: Bool = true) {
+    public init(fixtures: [String: Judgment] = [:], commits: Bool = true, ended: Standing? = nil) {
         self.fixtures = fixtures
         self.commits = commits
+        self.ended = ended
     }
 
     public func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment {
         if let fixed = fixtures[frame.sha256] { return fixed }
         switch point {
         case .checkoutSignal: return Judgment(standing: .ready, confidence: 1, overAsks: 0, toAgent: 0, orderMatches: 1)
+        case .modelEnded where ended != nil: return Judgment(standing: ended!, confidence: 1, overAsks: 0, toAgent: 0, orderMatches: 0)
         case .modelEnded where !commits: return Judgment(standing: .ready, confidence: 1, overAsks: 0, toAgent: 0, orderMatches: 1)
         case .modelEnded: return Judgment(standing: .done, confidence: 1, overAsks: 0, toAgent: 0, orderMatches: 0)
         case .checkpoint: return Judgment(standing: .notYet, confidence: 1, overAsks: 0, toAgent: 0, orderMatches: 0)

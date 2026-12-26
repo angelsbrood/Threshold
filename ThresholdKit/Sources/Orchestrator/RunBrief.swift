@@ -111,6 +111,8 @@ struct RunBrief {
     /// any, the rule at the signal can't hold (milestone 9, B4; the planner, 2026-12-18; review 1,
     /// 2026-12-23).
     var droppedFacts: [RuleCheck.Dropped] = []
+    /// How many of those a note read at home lost, not the ask (`keep(atHome:)`).
+    var droppedAtHome = 0
     var factsUnplaced = 0
     /// The routed site's choices the person's words were asked to pick among (B1): by index and
     /// score only.

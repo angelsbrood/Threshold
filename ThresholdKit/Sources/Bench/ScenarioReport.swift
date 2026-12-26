@@ -77,6 +77,9 @@ public struct ScenarioLine: Codable, Sendable {
     public var steps: Int
     /// The loop went back after the model ended its turn: a step-cap curve is approximate for it.
     public var bounced: Bool
+    /// How an agent inside finished the run where its outside one had ended its turn (milestone 9, the mask's part 4);
+    /// nil where none did, and in a line from before.
+    public var finished: ScenarioFinish? = nil
     /// The judgment turned down the scenario's expected pick (milestone 7, B7); nil when it never did.
     public var turnedDown: ScenarioTurnDown? = nil
     /// The right pages the judgment met at the signal, and those turned down (milestone 9, DoD 4's
@@ -489,6 +492,23 @@ public struct ScenarioTurnDown: Codable, Sendable, Equatable {
         self.times = times
         self.stepsAfter = stepsAfter
         self.requestsAfter = requestsAfter
+    }
+}
+
+/// A run finished at home: what the judge made of the page its outside agent had stopped on, how the one inside ended, that
+/// one's steps after the outside one's, the site's pages that came for it, and its time.
+public struct ScenarioFinish: Codable, Sendable, Equatable {
+    public var cause: String
+    /// The kind of question a page asked that its brief didn't answer, and how: "choice, required, preset"; nil for another cause.
+    public var question: String?
+    public var end: String
+    public var after: Int
+    public var steps: Int
+    public var pages: Int
+    public var seconds: Double
+
+    public init(cause: String, question: String? = nil, end: String, after: Int, steps: Int, pages: Int, seconds: Double) {
+        (self.cause, self.question, self.end, self.after, self.steps, self.pages, self.seconds) = (cause, question, end, after, steps, pages, seconds)
     }
 }
 

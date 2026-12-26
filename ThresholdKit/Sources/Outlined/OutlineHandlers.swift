@@ -329,6 +329,22 @@ public final class OutlineHandlers {
 
     /// Who decides each firing, set by the run: nil, a handler with no decider stops the run
     /// when its structure appears.
+    /// A question of a page's that what an agent's brief says doesn't settle (`Deciders.beyond`), for the run's record: how the page
+    /// asks it, never a word of it.
+    public struct Unsettled: Codable, Sendable, Equatable {
+        public var kind: Kind
+        /// Whether the page needs an answer, and whether the site had set one.
+        public var required: Bool
+        public var preset: Bool
+        /// Whether the agent could have read every option.
+        public var readable: Bool
+        /// Whether it's which of the site's items, where the person picks.
+        public var items = false
+
+        /// "choice, required, preset", for a report.
+        public var said: String { ([kind.rawValue] + [(required, "required"), (preset, "preset"), (readable, "readable"), (items, "items")].filter(\.0).map(\.1)).joined(separator: ", ") }
+    }
+
     public struct Deciders {
         /// The site's sign-in for the fields its page asks for, after Face ID; nil: declined.
         public var credential: (@MainActor (_ origin: String, _ fields: Set<AutofillField>) async throws -> Credential?)?
@@ -377,6 +393,10 @@ public final class OutlineHandlers {
         /// attachment, or a detail with its autocomplete token (milestone 8, C6). Its kind alone:
         /// nothing is decided on the outline.
         public var handedOff: (@MainActor (Kind, AutofillField?) -> Void)?
+        /// Set while an agent that may not learn what's at home reads the pages (milestone 9, the mask's part 4; the planner,
+        /// 2026-12-25): then these know what its brief says and no more, and the first question of a page's they don't settle
+        /// goes to those this gives, for good, with every one after it. Whoever sets it sees to it that no such agent is shown a page again.
+        public var beyond: (@MainActor (Unsettled) -> Deciders)?
 
         public init(credential: (@MainActor (String, Set<AutofillField>) async throws -> Credential?)? = nil, pick: (@MainActor (Choice) async throws -> Pick?)? = nil,
                     value: (@MainActor (Kind, OutlineFieldKind, String) async throws -> FreeValue?)? = nil, offered: (@MainActor (Choice) async throws -> Offered)? = nil,
@@ -1104,6 +1124,23 @@ public final class OutlineHandlers {
         throw Stop(description: "the page kept changing under the handlers")
     }
 
+    /// Where the deciders are an outside agent's, those that know more take their place, for a question theirs don't settle: the page is
+    /// looked at again, and decided as in any run. Nil where there are none such, and the question is settled as ever.
+    private func beyond(_ item: Found, on page: PageRead, items: Bool = false, _ tries: inout Tries) -> Pass? {
+        guard let beyond = deciders.beyond else { return nil }
+        let asked = item.elements + item.options
+        let preset = asked.contains { index in
+            switch page.elements[index].value {
+            case .selected(let isOn): isOn
+            case .text(let words): words.contains { !$0.isWhitespace }
+            default: false
+            }
+        }
+        deciders = beyond(Unsettled(kind: item.kind, required: asked.contains { page.elements[$0].structure.required }, preset: preset, readable: item.readable, items: items))
+        tries = Tries()
+        return .again(page, put: false)
+    }
+
     /// One look at the page: the first thing on it to decide, or to put there, else its marks.
     private func pass(on page: PageRead, site: any OutlineSite, _ tries: inout Tries) async throws -> Pass {
         let found = try find(page)
@@ -1194,10 +1231,12 @@ public final class OutlineHandlers {
                         // A bounded count: its options down the choice path, as a page's own would.
                         guard let made = try await deciders.pick?(Choice(kind: .count, options: options, whens: options.map { _ in nil }, heading: label)),
                               options.indices.contains(made.index) else {
+                            if let further = beyond(item, on: page, &tries) { return further }
                             throw Stop(description: "nothing picked a count the agent can't fill")
                         }
                         (words, by) = (options[made.index], made.by)
                     case nil:
+                        if let further = beyond(item, on: page, &tries) { return further }
                         // Nothing decided pairs with it (milestone 9, C3): a value the site set
                         // stays, and an optional field is left empty; a required empty one stops.
                         var set = false
@@ -1264,6 +1303,8 @@ public final class OutlineHandlers {
                     // is left, and they're asked once: the item they picked is chosen wherever the
                     // site lists its items again, and no other.
                     let listing = deciders.listing?(choice)
+                    // The person's to answer, by their pick or their calendar.
+                    if listing == .items || free != nil, let further = beyond(item, on: page, items: listing == .items, &tries) { return further }
                     if listing == .items, item.options.count == 1 { askedAlone.insert(page.path) }
                     if case .picked(let place)? = listing {
                         decide(key, item, Pick(index: place ?? -1, by: .person), on: page)
@@ -1315,7 +1356,10 @@ public final class OutlineHandlers {
                         // None of the page's times fits, but the site may have others (the planner,
                         // 2026-12-23): they're left alone and the run goes on, if the page has a way
                         // (`leadsOn`), or if it has its time already and these are others.
-                        guard links else { throw none }
+                        guard links else {
+                            if let further = beyond(item, on: page, &tries) { return further }
+                            throw none
+                        }
                         ruledOut[key] = Self.asked(item, on: page)
                         if !hasTime { noneFits = none }
                         ruleOut(key, item, on: page, marks: &marks)
@@ -1354,6 +1398,9 @@ public final class OutlineHandlers {
                     let asksTheRest = deciders.listing != nil && deciders.asksTheRest
                     let asksThem = listing == .items || (asksTheRest && (listing != nil || item.options.allSatisfy { page.elements[$0].kind == .option }))
                     if item.readable, checked == nil, !asksThem {
+                        // An outside agent picks what its brief answers.
+                        if deciders.beyond != nil, try await Self.pick(among: places, of: choice, narrowed: byChooser, by: deciders.pick) == nil,
+                           let further = beyond(item, on: page, &tries) { return further }
                         leftToAgent[key] = Self.asked(item, on: page)
                         if asksTheRest { menusLeft.append(choice.options.map(asListed)) }
                         continue
@@ -1364,6 +1411,7 @@ public final class OutlineHandlers {
                         // The earliest of those that hold, when several do.
                         if held, found?.rule == .earliest { found?.rule = .earliestHolding }
                     }
+                    if found == nil, let further = beyond(item, on: page, &tries) { return further }
                     if found == nil, choice.keepsThePage {
                         // Nothing decided it and nothing picked it: the site's option stays, or
                         // an optional control is left, with nothing clicked.

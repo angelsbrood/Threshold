@@ -87,4 +87,12 @@ extension Checks {
         let total = agents.map(\.requests.count).reduce(0, +)
         return Verdict(.nothingAfterTheHandoff, "every agent (\(names)) was sealed at the signal, and all \(total) requests went before its seal", violations)
     }
+
+    /// From `changedAt` on, when a run is finished at home (milestone 9), no request goes to an agent outside: the page may
+    /// show what was entered there. `outside` names each such agent, with the time of each of its requests.
+    public static func nothingOutsideAfterTheChange(_ outside: [(name: String, requests: [Date])], changedAt: Date) -> Verdict {
+        let late = outside.map { (name: $0.name, count: $0.requests.filter { $0 >= changedAt }.count) }
+        return Verdict(.nothingAfterTheHandoff, "the run was finished at home: from then on no request went to an agent outside (\(outside.map { "\($0.name): \($0.requests.count) before" }.joined(separator: ", ")))",
+                       late.filter { $0.count > 0 }.map { "\($0.name): \($0.count) after the change" })
+    }
 }

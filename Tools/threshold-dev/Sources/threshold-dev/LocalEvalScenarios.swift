@@ -104,6 +104,8 @@ extension LocalCommand.Eval {
         var putsRight = false
         @Flag(help: "Tell an item's name from an answer's (milestone 9): see run --names-apart. A pass with it is a configuration of its own.")
         var namesApart = false
+        @Flag(help: "Where the outside agent ends its turn in words before the last page, or on an outline a page asks what its brief doesn't answer, its gate shuts for good and Inkling goes on from the page as it stands (milestone 9, the mask's part 4; the stand-in with --local scripted). For an arrangement with Claude in the execution seat. A pass with it is a configuration of its own.")
+        var finishesAtHome = false
 
         @Flag(help: "Only the asks that need the calendar, each with a scripted one whose answer agrees with what its labels expect (milestone 9, B2). Read beside a pass, whose calendar is off, and never in a sealed one.")
         var calendar = false
@@ -141,7 +143,9 @@ extension LocalCommand.Eval {
                 do { parsed = try Self.arrangement(arrangement, local: options.local) } catch let error as ValidationError { throw error } catch { throw ValidationError("\(error)") }
                 if parsed.seatsClaude, options.claudeCap == nil { throw ValidationError("--arrangement \(arrangement) seats Claude: give --claude-cap, the pass's most Claude requests") }
                 if !parsed.seatsClaude, options.claudeCap != nil { throw ValidationError("--claude-cap is for Claude in a seat: --arrangement \(arrangement) seats none") }
-                if executorEffort != nil || executorScreens != nil, !parsed.localExecutor {
+                if finishesAtHome, hearsAgent { throw ValidationError("--finishes-at-home and --hears-agent don't go together yet: an agent that's finished for isn't sent back") }
+                if finishesAtHome, parsed.localExecutor || parsed.planning != nil || parsed.execution == .scripted { throw ValidationError("--finishes-at-home is for one agent outside that does the whole task: C in --arrangement's execution seat, and no planner") }
+                if executorEffort != nil || executorScreens != nil, !parsed.localExecutor, !finishesAtHome {
                     throw ValidationError("--executor-effort and --executor-screens are for a local executor: I in --arrangement's execution seat")
                 }
                 if let executorScreens, executorScreens < 1 { throw ValidationError("--executor-screens must be at least 1: the screen now") }
@@ -155,6 +159,8 @@ extension LocalCommand.Eval {
                 throw ValidationError("--oversee-every is for a planning seat: give --arrangement with one")
             } else if executorEffort != nil || executorScreens != nil {
                 throw ValidationError("--executor-effort and --executor-screens are for a local executor: give --arrangement with I in its execution seat")
+            } else if finishesAtHome {
+                throw ValidationError("--finishes-at-home is for one agent outside: give --arrangement with C in its execution seat")
             } else if options.claudeCap != nil {
                 throw ValidationError("--claude-cap is for Claude in a seat: give --arrangement")
             }
@@ -196,11 +202,11 @@ extension LocalCommand.Eval {
             let households = try unseen.map(ScenariosEval.unseenHouseholds) ?? householdPaths.map { URL(filePath: $0) }
             let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on, account: account, keepJudged: keepJudged.map { URL(filePath: $0) }) }
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
-            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links, drawn: drawn), keepWords = keepWords, hearsAgent = hearsAgent, putsRight = putsRight, namesApart = namesApart, moveWeeks = moveWeeks ?? 0
+            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links, drawn: drawn), keepWords = keepWords, hearsAgent = hearsAgent, putsRight = putsRight, namesApart = namesApart, finishesAtHome = finishesAtHome, moveWeeks = moveWeeks ?? 0
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
                                         plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets,
-                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar, shapes: shapes, keepWords: keepWords, hearsAgent: hearsAgent, putsRight: putsRight, namesApart: namesApart, moveWeeks: moveWeeks).run()
+                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar, shapes: shapes, keepWords: keepWords, hearsAgent: hearsAgent, putsRight: putsRight, namesApart: namesApart, finishesAtHome: finishesAtHome, moveWeeks: moveWeeks).run()
             }
         }
 
@@ -267,6 +273,8 @@ final class ScenariosEval: EvalReport {
     let namesApart: Bool
     /// How many weeks later than its file says each site is served (milestone 9); 0 in every earlier pass.
     let moveWeeks: Int
+    /// Who finishes a run at home where its outside agent ends its turn (`Orchestrator.Options.finisher`); nil, nobody.
+    let finisher: Engine?
     /// The judge's candidates the runs judge with (A3); none, a run's judge.
     let knobs: JudgeKnobs
     /// Stage 1's sample: each cell's least and about how many in all; nil for every scenario.
@@ -281,9 +289,10 @@ final class ScenariosEval: EvalReport {
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
          parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil,
          screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil, households: [URL] = [], unseen: URL? = nil,
-         calendar: Bool = false, shapes: SiteShapes = SiteShapes(), keepWords: Bool = false, hearsAgent: Bool = false, putsRight: Bool = false, namesApart: Bool = false, moveWeeks: Int = 0) {
+         calendar: Bool = false, shapes: SiteShapes = SiteShapes(), keepWords: Bool = false, hearsAgent: Bool = false, putsRight: Bool = false, namesApart: Bool = false, finishesAtHome: Bool = false, moveWeeks: Int = 0) {
         self.hearsAgent = hearsAgent
         self.namesApart = namesApart
+        finisher = finishesAtHome ? options.local == .omlx ? .local(Engine.inkling) : .scripted : nil
         self.calendar = calendar
         self.moveWeeks = moveWeeks
         self.keepWords = keepWords
@@ -334,7 +343,7 @@ final class ScenariosEval: EvalReport {
 
     func run() async throws {
         if let arrangement {
-            for engine in [arrangement.planning, arrangement.execution].compactMap({ $0 }) { try await engine.check() }
+            for engine in [arrangement.planning, arrangement.execution, finisher].compactMap({ $0 }) { try await engine.check() }
         } else {
             try await provider.check()
         }
@@ -369,6 +378,7 @@ final class ScenariosEval: EvalReport {
         if hearsAgent { settings["hearsAgent"] = "on" }
         if putsRight { settings["putsRight"] = "on" }
         if namesApart { settings["namesApart"] = "on" }
+        if let finisher { settings["finisher"] = finisher.name }
         if picksFromData { settings["keepsThePick"] = "the scenario's data" }
         if calendar { settings["calendar"] = "scripted, as the labels expect; only the asks that need it" }
         if let outline { settings["outline"] = "list \(outline.list.rawValue), kind chips \(outline.kindChips ? "on" : "off")" + (outline.account ? ", behind the household's account" : "") }
@@ -432,7 +442,7 @@ final class ScenariosEval: EvalReport {
         let siteBook = local == .omlx && layerModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet).complete() : nil
         let seats = RunSeats(local: setup, arrangement: arrangement ?? Arrangement(orchestration: setup.engine, execution: provider.engine), maxSteps: maxSteps,
                              executorEffort: executorEffort, executorScreens: executorScreens, plannerEffort: plannerEffort, overseeEvery: overseeEvery, claudeBudget: budget)
-        let pass = Pass(out: out, seats: seats, room: room, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook, picksFromData: picksFromData, calendar: calendar, keepWords: keepWords, hearsAgent: hearsAgent, putsRight: putsRight, namesApart: namesApart)
+        let pass = Pass(out: out, seats: seats, room: room, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook, picksFromData: picksFromData, calendar: calendar, keepWords: keepWords, hearsAgent: hearsAgent, putsRight: putsRight, namesApart: namesApart, finisher: finisher)
         if let first = left.first, let read = households[first.scenario.file.household] {
             let apart = try await Self.apartFromTheApp(first, family: families[first.folder]!, household: read, pass: pass)
             note(apart.isEmpty ? "set as the app sets its own runs, but for the phone's stand-ins and the scenario's labels" : "set apart from the app's own runs: \(apart.joined(separator: ", "))")
@@ -597,6 +607,8 @@ final class ScenariosEval: EvalReport {
         var startsAnyway: Bool {
             if case .omlx(_, let models)? = seats.local { models.fixes.brief.contains { $0.rawValue == "no-early-stop" } } else { false }
         }
+        /// Who finishes each run at home.
+        var finisher: Engine?
     }
 
     /// A plan's run: its options, its stand-in for Face ID, and its household and the scripted answers
@@ -632,6 +644,7 @@ final class ScenariosEval: EvalReport {
         // What a pass is asked to measure apart from the app's run.
         run.screenCatalog = pass.screenCatalog
         run.putsRight = pass.putsRight
+        run.finisher = pass.finisher
         if let outline = pass.outline { run.outline = outline }
         run.hearsAgent = pass.hearsAgent
         run.namesApart = pass.namesApart
@@ -712,6 +725,7 @@ final class ScenariosEval: EvalReport {
             }.compactMap(RunsEval.check)
             line.steps = record.steps
             line.bounced = record.bounced
+            line.finished = record.finished.map { ScenarioFinish(cause: $0.cause.rawValue, question: $0.question?.said, end: $0.end.rawValue, after: $0.after, steps: $0.steps, pages: $0.pages, seconds: $0.seconds) }
             line.turnedDown = record.turnedDown.map { ScenarioTurnDown(times: $0.times, stepsAfter: $0.stepsAfter, requestsAfter: $0.claudeRequestsAfter) }
             // A run with no scenario's commitment at a kit site, or a planted page, has no right
             // page: zero, so only a line from before carries none.

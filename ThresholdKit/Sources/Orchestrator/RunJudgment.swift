@@ -520,8 +520,10 @@ final class RunJudgment {
     /// even where the screen doesn't look finished, and the screen may be another page. That only picks the
     /// reply: whatever the page's reader says, the run goes on and stops as it would have, and no card shows
     /// the page for it. The reader never sees those words.
+    /// `finishes`: whether an agent inside goes on from a page the run would have stopped on or gone back from
+    /// (`Finisher`), which the report then says in the run's own words.
     func atModelEnd(_ run: RoomCheck, outcome: TaskLoop.Outcome, frames: FrameLog, stepsLeft: Int,
-                    page: (@MainActor () async throws -> Data)? = nil, answers: (@MainActor () async -> Bool)? = nil) async -> Decision {
+                    page: (@MainActor () async throws -> Data)? = nil, answers: (@MainActor () async -> Bool)? = nil, finishes: Bool = false) async -> Decision {
         let last: (Data, String)? = if let page { (try? await page()).map { ($0, "a picture of the real page in Threshold's room") } }
             else { Self.lastFrame(outcome, frames: frames) }
         guard let (png, which) = last else {
@@ -561,7 +563,7 @@ final class RunJudgment {
             }
         }
         record(judgment, png: png, frames: frames, at: .modelEnded, signal: nil, orderCount: nil, decision: decision, seconds: seconds, answer: answered, given: given)
-        report(run, decision, overAnswer: answered != nil)
+        if !finishes || Finisher.cause(decision) == nil { report(run, decision, overAnswer: answered != nil) }
         return decision
     }
 
@@ -648,13 +650,18 @@ final class RunJudgment {
         return stayed ? text + " " + Self.nothingMoved : text
     }
 
+    /// The same sentences alone, for an agent inside, whose brief is its own (`Finisher.told`).
+    func goBackSays(_ brief: RunBrief) -> String {
+        let text = commits && lines.last?.answer == nil ? Self.goOn(brief.register) : Self.notTheAnswer
+        return stayed ? text + " " + Self.nothingMoved : text
+    }
+
     /// Added once the model has ended its turn again on the same screen: fixed, with nothing of the page.
     static let nothingMoved = "You have since ended your turn again with nothing on the screen changed: take a step on the site now, or say why you can't."
 
     /// The brief, then one fixed sentence: nothing from the page, and none of its scores.
-    static func toTheAnswer(_ brief: String) -> String {
-        brief + "\n\n" + "The page you stopped on doesn't answer what you were asked to find out. Go on from the screen as it is now to the page that does, or say in one sentence why it can't be found here."
-    }
+    static func toTheAnswer(_ brief: String) -> String { brief + "\n\n" + notTheAnswer }
+    static let notTheAnswer = "The page you stopped on doesn't answer what you were asked to find out. Go on from the screen as it is now to the page that does, or say in one sentence why it can't be found here."
 
     /// At the threshold signal: judges a fresh frame of the commitment's page, taken after
     /// `settle` and logged in the frame log as step `step`, and holds the commitment to what was

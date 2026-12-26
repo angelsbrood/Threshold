@@ -371,13 +371,14 @@ public struct LocalLayer: Sendable {
         /// site commits to something, from the register. `facts`: the stand-ins' facts layer, a test's
         /// (milestone 9, B4), so a scripted run decides facts and the rule acts at the signal; nil,
         /// none. `scores`: what the stand-ins' draw gives an ask it knows, a test's too, for a draw
-        /// `draw` can't make, as one that isn't sure whose details to use. `adding`: the fixes of the brief that layer works with besides (`BriefFix.homeNotes`).
-        /// oMLX's layer makes its own from its fixes and ignores both.
+        /// `draw` can't make, as one that isn't sure whose details to use. `ended`: what their judge says when the model
+        /// ends its turn, a test's too. `adding`: the fixes of the brief that layer works with besides (`BriefFix.homeNotes`).
+        /// oMLX's layer makes its own from its fixes and ignores all three.
         public func layer(log: URL, draw: ScriptedDrawer.Mode = .words, register: Register = .general, wire: LocalWire? = nil,
-                          site: SiteDescriptor? = nil, facts: FactsLayer? = nil, adding: Set<BriefFix> = [],
+                          site: SiteDescriptor? = nil, facts: FactsLayer? = nil, ended: Standing? = nil, adding: Set<BriefFix> = [],
                           scores: [String: DrawScores] = [:]) throws -> LocalLayer {
             switch self {
-            case .scripted: .scripted(judge: ScriptedJudge(commits: register.commits), drawer: ScriptedDrawer(draw, fixtures: scores), facts: facts, adding: adding)
+            case .scripted: .scripted(judge: ScriptedJudge(commits: register.commits, ended: ended), drawer: ScriptedDrawer(draw, fixtures: scores), facts: facts, adding: adding)
             case .omlx(let key, let models): try .omlx(key: key, log: log, models: models, register: register, wire: wire, site: site)
             }
         }

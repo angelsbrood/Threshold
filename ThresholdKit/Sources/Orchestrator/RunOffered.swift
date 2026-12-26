@@ -77,7 +77,7 @@ final class OfferedCheck {
     /// Whether a name that's both one of the site's items and an answer on its form proves neither by itself
     /// (`Orchestrator.Options.namesApart`; milestone 9, the planner, 2026-12-25): the shift a person gives is
     /// not the one they take, though the site calls both by one name.
-    private let namesApart: Bool
+    let namesApart: Bool
     /// The item open, as the pages' own addresses say; kept over a page that names none, as a form's second.
     private(set) var opened: KitItem?
     /// The questions one of whose answers was left unmarked for naming the item open.
@@ -467,6 +467,15 @@ final class PageFacts {
     }
 
     func read(_ page: PageRead) { self.page = page }
+
+    /// Goes on from the boxes `others` filled on the run's pages, so no fact fills another of the same page.
+    func goOn(from others: PageFacts) {
+        page = others.page
+        for (taking, label) in others.filled {
+            guard let fact = decided.firstIndex(of: others.decided[taking.fact]) else { continue }
+            filled[Taking(path: taking.path, field: taking.field, fact: fact)] = label
+        }
+    }
 
     /// The fact a box of `field`'s kind labelled `label` takes, of those at `places`, which fit it. None
     /// when it has no label to read, or asks for none of them or for one it can't have: one that

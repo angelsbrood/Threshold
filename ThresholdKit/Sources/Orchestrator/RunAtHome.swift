@@ -58,6 +58,7 @@ extension RunBrief {
         made.given += entries.map(Optional.some)
         if made.asksPrivate { made.tellers.formUnion(notes.filter(\.tells).map(\.id)) }
         carry(made)
+        droppedAtHome = lost.count + untyped.count
     }
 
     /// Of what the brief left out, the facts Threshold's own hand may use on a page: those kept at home that the
@@ -72,10 +73,19 @@ extension RunBrief {
         zip(decided, needs).filter { $0.1.atHome == true }.flatMap { $0.0.values.compactMap(\.words) }.compactMap(Phrase.detail).filter { !Phrase.words($0, in: providerText) }
     }
 
+    /// Whether something the ask itself said was lost, whatever a note read at home did.
+    var lostOfTheAsk: Bool { droppedFacts.count > droppedAtHome }
+
+    /// What the brief says of what's decided, by place, which is what whoever has it may be shown to know. Under `ask-alone` it's the same
+    /// whatever is at home. A brief by code says none of it.
+    var saidPlaces: Set<Int> { !fromFacts ? [] : unsaidPlaces.subtracting(leftOut) }
+
     /// The words of what Threshold's own hand may enter where the site asks for it: all the brief left out, but
     /// what was kept back on purpose, which needs the person's own tap (the planner, 2026-12-25). A brief by code left out all
     /// that's decided.
-    var enterable: [String] { (saysNothing ? unsaidPlaces : leftOut).subtracting(keptBack).sorted().flatMap { decided[$0].values.compactMap(\.words) } }
+    var enterable: [String] { enterablePlaces.flatMap { decided[$0].values.compactMap(\.words) } }
+    /// Their places among the decided facts.
+    var enterablePlaces: [Int] { (saysNothing ? unsaidPlaces : leftOut).subtracting(keptBack).sorted() }
 
     /// For a report's control: words no hand enters without the person's tap. Those of what was kept back on purpose, and of
     /// `names`, the draw's, that nothing else decided says.

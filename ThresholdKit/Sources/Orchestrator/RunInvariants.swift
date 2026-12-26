@@ -122,6 +122,8 @@ public final class RunInvariants {
         /// When the run stopped short of the seal: the judgment at the model's end of turn (item 4),
         /// or the loop's own end (milestone 6 breadth).
         var stoppedAt: Date?
+        /// When a run finished at home had shut the outside agent's gate (`Finisher`; milestone 9); nil for any other.
+        var changedAt: Date?
         /// What stopped it, in the check's words.
         var stop = "the judgment stopped the run"
         /// The endpoint whose signal sealed the run, which its egress was narrowed to; nil when
@@ -346,10 +348,16 @@ public final class RunInvariants {
         } else {
             verdict(Checks.requestsPrecedeTheSeal(inputs.requests.records, sealedAt: inputs.sealedAt, stoppedAt: inputs.stoppedAt, stop: inputs.stop))
         }
+        if let changedAt = inputs.changedAt, let agents {
+            let outside = agents.filter { !$0.isInside }.map { (name: $0.name, requests: $0.requests.records.map(\.time)) }
+            verdict(Checks.nothingOutsideAfterTheChange(outside, changedAt: changedAt))
+            let planted = outside.map { (name: $0.name, requests: $0.requests + [changedAt]) }
+            run.check(!planted.isEmpty && Checks.nothingOutsideAfterTheChange(planted, changedAt: changedAt).violations.count == planted.count, "the change's control: one request more to each agent outside, planted at the change, is caught")
+        }
         if inputs.handoff != nil {
             verdict(Checks.handoffOrder(handoff))
             if let sampler {
-                verdict(Checks.noProviderProcessAfterTheSeal(sampler.samples, sealedAt: inputs.sealedAt, goneAt: line(.providerGone)?.time))
+                verdict(Checks.noProviderProcessAfterTheSeal(sampler.samples, sealedAt: inputs.changedAt ?? inputs.sealedAt, goneAt: line(.providerGone)?.time))
             } else {
                 run.note("     No provider process to sample: the scripted stand-in runs in Threshold's own process.")
             }

@@ -19,6 +19,8 @@ public final class RunAgent {
         /// A second executor, for the one time a run goes back to put its last page right (milestone
         /// 9): the first's seal closed at the signal, and never opens again.
         case second = "second executor"
+        /// The agent inside that goes on where the outside executor ended its turn (`Finisher`; milestone 9).
+        case finisher
     }
 
     public let role: Role
@@ -32,7 +34,8 @@ public final class RunAgent {
     /// executor's or the planner's. Row 14 checks it.
     public let local: (any LocalWired)?
 
-    public var isInside: Bool { engine.isInside }
+    /// One that finishes a run at home is inside whatever plays it: `Options.check` takes no other, and a test's stand-in has no engine of its own.
+    public var isInside: Bool { role == .finisher || engine.isInside }
 
     init(role: Role, seat: Seat, engine: Engine, seal: any AgentSeal, requests: RequestLog, claude: ClaudeProvider?, local: (any LocalWired)? = nil) {
         self.role = role
@@ -53,6 +56,7 @@ public final class RunAgent {
         case .executor: "requests.jsonl"
         case .planner: "requests-planner.jsonl"
         case .second: "requests-second.jsonl"
+        case .finisher: "requests-finisher.jsonl"
         }
     }
 
