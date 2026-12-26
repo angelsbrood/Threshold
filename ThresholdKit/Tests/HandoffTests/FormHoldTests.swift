@@ -132,6 +132,7 @@ struct FormHoldTests {
         #expect(form.path == "/ask" && form.method == "POST" && form.boxes.map(\.field) == ["people", "room", "loom", "day", "at", "yarn", "more", "mail", "who"])
         #expect(form.boxes.map(\.sends) == ["4", "n", nil, nil, "10:00", nil, nil, nil, nil], "what the form sends, and of a detail nothing: \(form.boxes.map(\.sends))")
         #expect(form.boxes.map(\.isDetail) == [false, false, false, false, false, false, false, true, true] && form.boxes.allSatisfy(\.isShown))
+        #expect(form.boxes.filter(\.isLines).map(\.field) == ["more"], "the one box of several lines")
     }
 
     @Test("Where a held form goes and how is the browser's own word: its button's before the form's, the page's address where neither says, and never a box that's named as the form's own part", .timeLimit(.minutes(1)), arguments: [

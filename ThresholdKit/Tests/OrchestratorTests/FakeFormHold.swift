@@ -114,7 +114,7 @@ final class FakeFormHold: FormHold {
         default: node.value
         }
         return HeldBox(place: place, asks: kind.map { FormBox(question, $0, answers: answers, isRequired: required) }, holds: holds, isSites: isSites,
-                       isShown: nodes.allSatisfy(FakeBrowser.isShown), isDetail: isDetail, field: node.attributes["name"] ?? "", sends: isDetail || holds == nil ? nil : sends)
+                       isShown: nodes.allSatisfy(FakeBrowser.isShown), isDetail: isDetail, isLines: type == "textarea", field: node.attributes["name"] ?? "", sends: isDetail || holds == nil ? nil : sends)
     }
 
     private func words(_ node: Node?) -> String { (node?.textContent ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ") }

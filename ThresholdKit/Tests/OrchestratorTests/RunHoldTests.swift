@@ -247,21 +247,26 @@ struct RunHoldTests {
         // A made-up detail comes out, and that's a change like any other.
         let detail = try await Self.hears(wrong, nil) { $0.boxes[0].isDetail = true }
         #expect(detail.heard.isEmpty && detail.shutAt == 0 && detail.done == ["put back 0", "goes"], "\(detail)")
-        // One the site can do without counts like one it needs, left empty too, and so do its own preset nobody spoke of and a box to tick.
-        for (box, typed) in [(Self.words, nil), (Self.words, .text("made up")), (Self.room, nil), (FormBox("Send me news", .tick), nil), (FormBox("Send me news", .tick), .tick)] as [(FormBox, BoxValue?)] {
+        // One the site can do without counts like one it needs, left empty too, and so do its own preset nobody spoke of, a box to tick, one of
+        // several lines and one of a kind nothing here reads.
+        for (box, typed) in [(Self.words, .text("made up")), (Self.room, nil), (FormBox("Send me news", .tick), nil), (FormBox("Send me news", .tick), .tick)] as [(FormBox, BoxValue?)] {
             let run = try await Self.hears(typed, nil, box: box) { $0.boxes[0].isSites = typed == nil }
             #expect(run.heard.isEmpty && run.shutAt == 0 && run.ended == nil, "\(box.question): \(run)")
         }
         let own = try await Self.hears(.answer(0), nil, box: Self.room) { $0.boxes[0].isSites = true }
         #expect(own.heard.isEmpty && own.shutAt == 0 && own.done == ["goes"], "\(own)")
-        // The controls: a form that asks no more than it was told, whether it filled that in or not, one that asks nothing, a detail left for the
-        // person's approval and a box the page doesn't show leave it at work; and with no gate the two guesses differ, a right one goes on where a
+        for prepare in [{ $0.boxes[0].isLines = true }, { $0.boxes[0].asks = nil }] as [(inout HeldForm) -> Void] {
+            let run = try await Self.hears(nil, six, told: "Hire a loom for 6 people.", prepare: prepare)
+            #expect(run.heard.isEmpty && run.shutAt == 0 && run.done == ["goes"], "\(run)")
+        }
+        // The controls: a form that asks no more than it was told, whether it filled that in or not, one that asks nothing, words
+        // the site can do without left empty, which nobody enters whatever they know, a detail left for the person's approval and a box the page doesn't show leave it at work; and with no gate the two guesses differ, a right one goes on where a
         // wrong one ends the run.
         for typed in [right, nil] {
             let run = try await Self.hears(typed, six, told: "Hire a loom for 6 people.")
             #expect(run.heard.count == 2 && run.shutAt == nil && run.done == (typed == nil ? ["enter 0", "goes", "enter 0", "goes"] : ["goes", "goes"]) && run.ended == nil, "\(run)")
         }
-        for prepare in [{ $0.boxes = [] }, { $0.boxes[0].isDetail = true }, { $0.boxes[0].isShown = false }] as [(inout HeldForm) -> Void] {
+        for prepare in [{ $0.boxes = [] }, { $0.boxes[0].asks = Self.words }, { $0.boxes[0].isDetail = true }, { $0.boxes[0].isShown = false }] as [(inout HeldForm) -> Void] {
             let run = try await Self.hears(nil, six, prepare: prepare)
             #expect(run.heard.count == 2 && run.shutAt == nil && run.ended == nil, "\(run)")
         }
@@ -329,7 +334,7 @@ struct RunHoldTests {
         for _ in 0..<2 { try await hold.act(Self.click) }
         hold.report(run)
         #expect(hold.lines.map(\.ended) == [nil, .open], "what it was told settles the first")
-        #expect(run.report.contains { $0.contains("the outside agent's part ended at form 2: it asks what the agent wasn't told, 1 number, 2 words, 2 of them needed") }, "\(run.report)")
+        #expect(run.report.contains { $0.contains("the outside agent's part ended at form 2: it asks what the agent wasn't told, 1 number, 1 words, 2 of them needed") }, "\(run.report)")
     }
 
     @Test("What the hand entered and the agent wasn't told is kept for the checks, by its field, for each time the form goes: not for a form that stays, nor what the agent was told, guessed right or had taken out, nor a box that's changed since")

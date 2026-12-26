@@ -22,17 +22,20 @@ public struct HeldBox: Sendable, Equatable {
     public var isShown: Bool
     /// Whether it asks for a detail of the person's, by its token or its type: theirs to release and never filled here.
     public var isDetail: Bool
+    /// Whether it takes several lines: a text to write, which no answer picked among the person's words is (the planner, 2026-12-25).
+    public var isLines: Bool
     /// The field it's sent as, and what the form would send in it now; nil for one it doesn't send, and for a detail, which is never read.
     public var field: String
     public var sends: String?
 
-    public init(place: Int, asks: FormBox?, holds: BoxValue? = nil, isSites: Bool = true, isShown: Bool = true, isDetail: Bool = false, field: String = "", sends: String? = nil) {
+    public init(place: Int, asks: FormBox?, holds: BoxValue? = nil, isSites: Bool = true, isShown: Bool = true, isDetail: Bool = false, isLines: Bool = false, field: String = "", sends: String? = nil) {
         self.place = place
         self.asks = asks
         self.holds = holds
         self.isSites = isSites
         self.isShown = isShown
         self.isDetail = isDetail
+        self.isLines = isLines
         self.field = field
         self.sends = sends
     }
@@ -183,7 +186,7 @@ enum FormHoldScript {
             }
             // What a detail's box holds is never read.
             const holds = words(e.value) !== '';
-            return {...box, kind: kind(e), question, text: box.detail || !(type in kinds) ? (holds ? '' : null) : holds ? e.value : null, sends: box.detail || !(type in kinds) || !holds ? null : e.value,
+            return {...box, kind: kind(e), lines: e.type === 'textarea', question, text: box.detail || !(type in kinds) ? (holds ? '' : null) : holds ? e.value : null, sends: box.detail || !(type in kinds) || !holds ? null : e.value,
                     sites: e.value === e.defaultValue, shown: isSeen(e)};
           };
           const set = (e, value) => {
@@ -281,7 +284,7 @@ enum FormHoldScript {
             }
             return HeldBox(place: place, asks: kind.map { FormBox(box["question"]?.string ?? "", $0, answers: (box["answers"]?.array ?? []).map { $0.string ?? "" }, isRequired: box["required"]?.bool ?? false) },
                            // What the read didn't give counts as touched, as not shown and as a detail.
-                           holds: holds, isSites: box["sites"]?.bool ?? false, isShown: box["shown"]?.bool ?? false, isDetail: box["detail"]?.bool ?? true, field: box["name"]?.string ?? "", sends: box["sends"]?.string)
+                           holds: holds, isSites: box["sites"]?.bool ?? false, isShown: box["shown"]?.bool ?? false, isDetail: box["detail"]?.bool ?? true, isLines: box["lines"]?.bool ?? false, field: box["name"]?.string ?? "", sends: box["sends"]?.string)
         })
     }
 

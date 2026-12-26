@@ -383,8 +383,9 @@ final class RunHold: Screen {
 
     /// Has the picker read what's new on `form` against the words of `reading`. Whether it could.
     private func read(_ form: HeldForm, in reading: ReferenceWritableKeyPath<RunHold, Reading>) async throws -> Bool {
-        let new = form.boxes.filter { $0.isShown && !$0.isDetail }.compactMap(\.asks).filter { self[keyPath: reading].picks[Question($0, on: form.page)] == nil }
-        guard !new.isEmpty else { return true }
+        let new = form.boxes.filter { $0.isShown && !$0.isDetail && !$0.isLines }.compactMap(\.asks).filter { self[keyPath: reading].picks[Question($0, on: form.page)] == nil }
+        // The form is read whole, but not for boxes alone that nobody here fills.
+        guard new.contains(where: Self.isFilled) else { return true }
         var asked = self[keyPath: reading].asked
         (asked.page, asked.shown) = (form.page, form.shown)
         do {
@@ -396,12 +397,18 @@ final class RunHold: Screen {
     }
 
     /// Whether what the outside agent was told leaves `box` open, one the site can do without or has an answer in already among them.
-    /// A detail of the person's is for their approval, and is open only where the agent made one up.
+    /// A detail of the person's is for their approval, and is open only where the agent made one up; so are words the site can do
+    /// without, which nobody here enters whatever they know. What can't be read is open: nobody can say that it's settled.
     private func isOpen(_ box: HeldBox, on page: String) -> Bool {
         guard box.isShown else { return false }
-        if isDetail(box, on: page) { return box.holds != nil && !box.isSites }
-        return box.asks != nil && pick(for: box, on: page) == nil && !isTold(box)
+        let isMadeUp = box.holds != nil && !box.isSites && !isTold(box)
+        if isDetail(box, on: page) { return isMadeUp }
+        guard let asks = box.asks else { return true }
+        return Self.isFilled(asks) ? pick(for: box, on: page) == nil && !isTold(box) : isMadeUp
     }
+
+    /// Whether an answer picked at home may go in `box`: not in one for words that the site can do without (the planner, 2026-12-25).
+    private static func isFilled(_ box: FormBox) -> Bool { box.isRequired || box.kind != .words }
 
     /// The outside agent hears nothing from here on. Before the form goes, not once it's back: whether it came back, and what then
     /// stood in it, would tell a right guess from a wrong one.
@@ -522,7 +529,7 @@ final class RunHold: Screen {
     /// note the agent wasn't told of never goes in a box the site can do without.
     private func pick(for box: HeldBox, on page: String) -> (value: BoxValue, by: HoldAct.Grounds, source: SheetLines.Entered.Source)? {
         let reading = isOutside ? outside : atHome
-        guard let asks = box.asks, let pick = reading.picks[Question(asks, on: page)] ?? nil,
+        guard let asks = box.asks, Self.isFilled(asks), !box.isLines, let pick = reading.picks[Question(asks, on: page)] ?? nil,
               let value = BoxPicks.value(pick, for: asks, reading.asked) else { return nil }
         let notes = pick.stretches.compactMap(\.note), isTold = pick.stretches.allSatisfy { BoxPicks.stands($0.words, in: outside.asked.ask) }
         let by: HoldAct.Grounds = if isTold { .told } else if isBarred(pick, value, asks) { .keptBack } else if notes.isEmpty { .ask } else if !home.askFirst.isDisjoint(with: notes) { .askFirst } else if home.errands.isSuperset(of: notes) { .errand } else { .note }
