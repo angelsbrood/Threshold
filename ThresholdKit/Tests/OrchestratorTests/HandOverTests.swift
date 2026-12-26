@@ -50,6 +50,9 @@ struct HandOverTests {
     static let notice = "Put an anniversary notice in the Courier, two weeks running: Congratulations from all of us"
     static let noticed = [written("Notice", "anniversary notice"), written("What the notice should say", "Congratulations from all of us"), written("How many weeks to print it", "2 weeks", .quantity)]
 
+    /// What home's reader finds in the ask for its boxes; for the paper nothing.
+    static let noticePicks = ["What the notice should say": BoxPick(words: "Congratulations from all of us"), "How many weeks to print it": BoxPick(words: "two weeks")]
+
     static func written(_ label: String, _ value: String, _ type: WrittenFact.ValueType = .text) -> WrittenFact { WrittenFact(label: label, relation: .equal, type: type, value: value, source: "ask") }
 
     // MARK: Whole runs
@@ -73,7 +76,7 @@ struct HandOverTests {
     }
 
     /// A run of `ask`, which says `facts`; `keeps`, the labels left out of the outside agent's brief, for Threshold's own hand.
-    static func run(_ site: KitSpec, _ ask: String, _ facts: [WrittenFact], keeps: Set<String> = [], notes: [Compartment.Entry] = [], outlined: Bool, ended: Standing = .askingForMore,
+    static func run(_ site: KitSpec, _ ask: String, _ facts: [WrittenFact], keeps: Set<String> = [], notes: [Compartment.Entry] = [], outlined: Bool, picks: [String: BoxPick] = [:], ended: Standing = .askingForMore,
                     first: @escaping @MainActor (any StepProvider) throws -> any StepProvider, then: @escaping @MainActor (any StepProvider) throws -> any StepProvider) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-handed-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -86,7 +89,7 @@ struct HandOverTests {
         options.claudeBudget = try ClaudeBudget(ledger: ClaudeLedger(url: out.appending(path: "use.jsonl")), pass: "p", cap: 60, milestoneCap: 100)
         options.local = .scripted
         options.room = RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere"))
-        options.facts = made.layer.facts
+        options.facts = Fin.reads(picks, by: try #require(made.layer.facts))
         options.factsFixes = [.homeNotes, .askAlone]
         options.draw = .everything
         options.maxSteps = 60
@@ -195,7 +198,7 @@ struct HandOverTests {
     @Test("Orchestrator: on a site's own pages the outside agent asks which kind of notice it is, and the one inside goes on from that list to the last page")
     func orchestratorAsksAtAList() async throws {
         let all = try Self.moves("Friday 12 March")
-        let ran = try await Self.run(Self.notices, Self.notice, Self.noticed, outlined: false, first: { Fin.Walking($0, []) }, then: { Fin.Walking($0, all) })
+        let ran = try await Self.run(Self.notices, Self.notice, Self.noticed, outlined: false, picks: Self.noticePicks, first: { Fin.Walking($0, []) }, then: { Fin.Walking($0, all) })
         #expect(ran.record.finished?.cause == .asked && ran.outside == 1 && ran.end == .lastPage, "\(ran.pages)\n\(ran.report)")
         #expect(ran.committed == ["Notice: Anniversary notice", "What the notice should say: Congratulations from all of us", "First paper to print it in: Friday 12 March", "How many weeks to print it: 2 weeks"], "\(ran.committed ?? [])")
         #expect(ran.marked == ["First paper to print it in"], "\(ran.marked ?? [])")
@@ -204,7 +207,7 @@ struct HandOverTests {
     @Test("Orchestrator: on a site's own pages what the outside agent chose and typed in a form is there still when the one inside sends it, and what nobody decided of it is marked")
     func orchestratorGoesOnFromAHalfFilledForm() async throws {
         let all = try Self.moves("Friday 19 March")
-        let ran = try await Self.run(Self.notices, Self.notice, Self.noticed, outlined: false, first: { Fin.Walking($0, Array(all.dropLast())) }, then: { Fin.Walking($0, Array(all.suffix(1))) })
+        let ran = try await Self.run(Self.notices, Self.notice, Self.noticed, outlined: false, picks: Self.noticePicks, first: { Fin.Walking($0, Array(all.dropLast())) }, then: { Fin.Walking($0, Array(all.suffix(1))) })
         #expect(ran.end == .lastPage && ran.inside == 1 && ran.before == 2 && ran.isOneWay && ran.forms.count == 2, "\(ran.pages) \(ran.forms)\n\(ran.report)")
         #expect(ran.committed == ["Notice: Anniversary notice", "What the notice should say: Congratulations from all of us", "First paper to print it in: Friday 19 March", "How many weeks to print it: 2 weeks"], "\(ran.committed ?? [])")
         #expect(ran.marked == ["First paper to print it in"], "\(ran.marked ?? [])")
@@ -216,7 +219,7 @@ struct HandOverTests {
         // The one step the two ways differ in: the paper's.
         let its = try zip(Self.steps("Friday 19 March"), Self.steps("Friday 12 March")).filter { $0 != $1 }.map(\.1), option = KitMoves.moves(its, host: Self.notices.host)
         try #require(its.count == 1 && option.count == 1, "\(its)")
-        let ran = try await Self.run(Self.notices, Self.notice + ", from Friday 12 March", Self.noticed + [Self.written("First paper to print it in", "Friday 12 March")], outlined: false,
+        let ran = try await Self.run(Self.notices, Self.notice + ", from Friday 12 March", Self.noticed + [Self.written("First paper to print it in", "Friday 12 March")], outlined: false, picks: Self.noticePicks,
                                      first: { Fin.Walking($0, Array(wrong.dropLast())) }, then: { Fin.Walking($0, (changes ? option : []) + right.suffix(1)) })
         #expect(ran.end == .lastPage && (ran.committed != nil) == changes, "\(ran.report)")
         if changes {

@@ -63,7 +63,7 @@ struct FinisherTests {
             if local { options.local = .scripted; try options.arrange(try Arrangement.parse(arrangement, layer: Engine.localStandIns)) } else { options.execution = .claude }
             options.executors = { $0.standIn }
             options.finisher = finisher
-            options.formsAreHeld = true
+            options.holdsForms = true
             options.outline = OutlineOptions(list: .run, kindChips: true)
             return options
         }
@@ -84,7 +84,7 @@ struct FinisherTests {
         told.finisher = nil
         try told.check()
         var loose = try options()
-        loose.formsAreHeld = false
+        loose.holdsForms = false
         #expect(throws: Refusal.self) { try loose.check() }
         loose.finisher = nil
         try loose.check()
@@ -267,7 +267,7 @@ struct FinisherTests {
         return KitMoves.moves(try KitWalk.steps(Asked.site, target: target, on: KitCalendar(today: RunHomeNotesTests.today, timeZone: .current)), host: Asked.site.host)
     }
 
-    static func run(_ entries: [Compartment.Entry] = [], outlined: Bool = false, taps: [String: String] = [:], site: KitSpec = Asked.site, ask: String = "Book me on the ridge walk", asks: [WrittenFact]? = nil, finishes: Bool = true, ended: Standing = .askingForMore, first: @escaping @MainActor (any StepProvider) throws -> any StepProvider,
+    static func run(_ entries: [Compartment.Entry] = [], outlined: Bool = false, taps: [String: String] = [:], site: KitSpec = Asked.site, ask: String = "Book me on the ridge walk", asks: [WrittenFact]? = nil, picks: [String: BoxPick] = [:], finishes: Bool = true, ended: Standing = .askingForMore, first: @escaping @MainActor (any StepProvider) throws -> any StepProvider,
                     then: @escaping @MainActor (any StepProvider) throws -> any StepProvider = { Walking($0, []) }) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-finished-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -278,14 +278,14 @@ struct FinisherTests {
         options.execution = .claude
         options.local = .scripted
         options.room = RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere"))
-        options.facts = made.layer.facts
+        options.facts = Self.reads(picks, by: made.layer.facts!)
         options.factsFixes = [.homeNotes, .askAlone]
         options.draw = .everything
         options.maxSteps = 60
         options.judgedEnded = ended
         if finishes { options.finisher = .scripted }
-        // Nothing here holds a form or sieves a brief: on a site's own pages these runs show the change alone.
-        (options.formsAreHeld, options.ownPagesTellNothing) = (true, !outlined)
+        // Nothing here sieves a brief: on a site's own pages these runs show the change alone.
+        (options.holdsForms, options.ownPagesTellNothing) = (true, !outlined)
         options.executors = { request in
             guard request.engine == .scripted else { return try first(request.standIn) }
             let made = try then(request.standIn)
@@ -299,6 +299,20 @@ struct FinisherTests {
         return Ran(record: record, sent: log(.executor).map(\.sha256), finishers: log(.finisher), committed: committed, told: inside?.told ?? [])
     }
 
+    /// `layer`, whose reader of a held form's boxes gives `picks`.
+    static func reads(_ picks: [String: BoxPick], by layer: FactsLayer) -> FactsLayer {
+        FactsLayer(decided: layer.decided, chooser: layer.chooser, needs: layer.needs, pairer: layer.pairer, boxes: ScriptedBoxPicker(picks))
+    }
+
+    /// The walks' ask that says both their questions' answers, so that no form of theirs ends the outside agent's part.
+    static let whole = "Book me on the ridge walk with the Slow group from Keswick"
+    static let wholeSays = [RunHomeNotesTests.walk, Asked.says("Group", "Slow"), Asked.says("Start from", "Keswick")].map { fact in
+        var fact = fact
+        fact.source = "ask"
+        return fact
+    }
+    static let wholePicks = ["Group": BoxPick(words: "Slow", answer: 0), "Start from": BoxPick(words: "Keswick", answer: 0)]
+
     /// The moves before and from the last page of questions, and from the item's own page.
     static func cut() throws -> (toTheItem: Int, toTheQuestions: Int, all: [ScriptedMove]) {
         let all = try moves(), add = try #require(all.firstIndex { $0.page == "/items/ridge" || $0.page?.contains("ridge") == true })
@@ -308,14 +322,14 @@ struct FinisherTests {
     @Test("Orchestrator: where the outside agent stops at the last questions, an agent inside answers them and the last page is reached; nothing more went outside, and the control finds a planted request")
     func orchestratorFinishes() async throws {
         let cut = try Self.cut()
-        let ran = try await Self.run(first: { Walking($0, Array(cut.all.prefix(cut.toTheQuestions))) }, then: { Walking($0, Array(cut.all.suffix(from: cut.toTheQuestions))) })
+        let ran = try await Self.run(ask: Self.whole, asks: Self.wholeSays, picks: Self.wholePicks, first: { Walking($0, Array(cut.all.prefix(cut.toTheQuestions))) }, then: { Walking($0, Array(cut.all.suffix(from: cut.toTheQuestions))) })
         #expect(ran.record.finished?.end == .lastPage && ran.record.finished?.cause == .asked && ran.record.finished?.after == cut.toTheQuestions + 1, "\(ran.report)")
         #expect(ran.sent.count == cut.toTheQuestions + 1 && !ran.finishers.isEmpty && ran.finishers.first?.step == cut.toTheQuestions + 2 && ran.finishers.allSatisfy { $0.carriesBrief == true })
         #expect(ran.has("PASS the run was finished at home: by then each outside agent's gate had shut, and from then on no request went to one (the executor (claude): \(ran.sent.count) before)"), "\(ran.report)")
         #expect(ran.has("PASS the change's control") && ran.has("PASS the finisher (scripted)'s request log") && ran.has("PASS the loop reached"), "\(ran.report)")
         #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
         // The same without it: the judge stops the run there, and nobody else is asked.
-        let without = try await Self.run(finishes: false, first: { Walking($0, Array(cut.all.prefix(cut.toTheQuestions))) })
+        let without = try await Self.run(ask: Self.whole, asks: Self.wholeSays, picks: Self.wholePicks, finishes: false, first: { Walking($0, Array(cut.all.prefix(cut.toTheQuestions))) })
         #expect(without.record.finished == nil && without.finishers.isEmpty && without.sent == ran.sent && !without.has("PASS the loop reached"))
         guard case .judged(let judged)? = without.record.endState else { Issue.record("\(String(describing: without.record.endState))"); return }
         #expect(judged.reason == .moreThanTheBrief)
@@ -348,20 +362,15 @@ struct FinisherTests {
 
     @Test("Orchestrator: what the brief does answer is decided on the way, and the outside agent goes on past it")
     func orchestratorGoesOnByItsBrief() async throws {
-        let said = [RunHomeNotesTests.walk, Asked.says("Group", "Slow"), Asked.says("Start from", "Keswick")].map { fact in
-            var fact = fact
-            fact.source = "ask"
-            return fact
-        }
         let short = try await Self.run([], outlined: true, first: { _ in MaskedRunTests.Going() }, then: { _ in MaskedRunTests.Going() })
-        let long = try await Self.run([], outlined: true, ask: "Book me on the ridge walk with the Slow group from Keswick", asks: said, first: { _ in MaskedRunTests.Going() }, then: { _ in MaskedRunTests.Going() })
+        let long = try await Self.run([], outlined: true, ask: Self.whole, asks: Self.wholeSays, first: { _ in MaskedRunTests.Going() }, then: { _ in MaskedRunTests.Going() })
         #expect(long.record.brief?.contains("Slow") == true && long.sent.count > short.sent.count && long.record.finished == nil && long.has("PASS the loop reached"), "\(long.report)")
     }
 
     @Test("Orchestrator: one that ends its own turn is judged as an agent is; done, the run says it can't be done here")
     func orchestratorEndsItsTurn() async throws {
         let cut = try Self.cut()
-        let ran = try await Self.run(first: { Walking($0, Array(cut.all.prefix(cut.toTheQuestions))) })
+        let ran = try await Self.run(ask: Self.whole, asks: Self.wholeSays, picks: Self.wholePicks, first: { Walking($0, Array(cut.all.prefix(cut.toTheQuestions))) })
         #expect(ran.record.finished?.end == .turn && ran.finishers.count == 1 && ran.sent.count == cut.toTheQuestions + 1, "\(ran.report)")
         guard case .judged(let judged)? = ran.record.endState else { Issue.record("\(String(describing: ran.record.endState))"); return }
         #expect(judged.reason == .moreThanTheBrief)

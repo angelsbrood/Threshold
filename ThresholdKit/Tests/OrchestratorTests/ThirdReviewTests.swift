@@ -318,7 +318,7 @@ struct ThirdReviewRunTests {
         options.draw = .everything
         options.maxSteps = 60
         options.judgedEnded = .askingForMore
-        if finishes { (options.finisher, options.formsAreHeld) = (.scripted, true) }
+        if finishes { (options.finisher, options.holdsForms) = (.scripted, true) }
         options.executors = { request in
             if request.engine == .scripted { return MaskedRunTests.Going() }
             return outside

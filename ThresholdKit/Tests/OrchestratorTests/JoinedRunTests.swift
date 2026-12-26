@@ -99,7 +99,8 @@ struct JoinedRunTests {
         options.draw = .everything
         options.maxSteps = 60
         options.judgedEnded = .askingForMore
-        options.finisher = .scripted
+        // Nothing here sieves a brief on a site's own pages: `keeps` is all the outside agent isn't told.
+        (options.finisher, options.ownPagesTellNothing) = (.scripted, inside == nil)
         ScenarioPerson(KitTarget(item: "wickersby-dental", answers: answers), on: site, folder: out).answers(for: &options, presses: presses)
         options.executors = { try $0.engine == .scripted ? inside ?? Fin.Walking($0.standIn, then) : Keeping(inside == nil ? Fin.Walking($0.standIn, first) : MaskedRunTests.Going()) { told.append($0) } }
         options.rooms = { FakeRooms(settings: $0) }

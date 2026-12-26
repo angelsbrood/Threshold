@@ -41,7 +41,7 @@ struct ThirdReviewMendsTests {
         options.draw = .everything
         options.maxSteps = 60
         options.judgedEnded = .askingForMore
-        if finishes { (options.finisher, options.formsAreHeld) = (.scripted, true) }
+        if finishes { (options.finisher, options.holdsForms) = (.scripted, true) }
         options.executors = { _ in MaskedRunTests.Going() }
         options.rooms = { FakeRooms(settings: $0) }
         return try await Orchestrator.run(options, authorizer: StubAuthorizer())
