@@ -18,8 +18,12 @@ import Providers
 /// What sets it off is the page's question, or that the agent ended its turn and what the judge makes of the page: never whether
 /// home has an answer, which would tell it that there is one. The gate shuts before either is read.
 ///
-/// Nobody looks at the forms it sends unless they're held (`RunHold`), so without that it ends at the first form another page
-/// than the last one comes after. A run it doesn't bring to the last page ends as it would have without it.
+/// It begins nothing again: the page is as the outside agent left it, with what's chosen and filled in there, and so are the site's
+/// other pages. What was chosen for the outside agent it may change (`OutlineHandlers.Deciders.beyond`), and whatever nobody
+/// decided is marked on the approval sheet whoever chose it: the marks are read off the site's own record (`Undecided`).
+///
+/// Nobody looks at the forms it sends unless they're held (`Orchestrator.Options.formsAreHeld`), so without that it ends at the
+/// first form another page than the last one comes after. A run it doesn't bring to the last page ends as it would have without it.
 @MainActor
 final class Finisher {
     /// The agent inside, with a gate and a request log of its own: the outside one's never open again.
@@ -36,8 +40,8 @@ final class Finisher {
     private let sentAForm: @MainActor @Sendable () -> Bool
     private let pages: @MainActor () -> Int
 
-    /// `settings` are the outside agent's, and `told` what this one is told instead.
-    init(_ agent: RunAgent, gate: ProviderGate, after first: TaskLoop.Outcome, at changedAt: Date, held: Judged, told: String, settings: TaskLoop.Settings, endpoint: GroundEndpoint) {
+    /// `settings` are the outside agent's, and `told` what this one is told instead. `passesForms`: its forms are held, so it goes on after one.
+    init(_ agent: RunAgent, gate: ProviderGate, after first: TaskLoop.Outcome, at changedAt: Date, held: Judged, told: String, settings: TaskLoop.Settings, endpoint: GroundEndpoint, passesForms: Bool = false) {
         (self.agent, self.gate, self.first, self.changedAt, self.held) = (agent, gate, first, changedAt, held)
         var its = settings
         // The outside agent's plan, notes and overseer aren't this one's.
@@ -46,7 +50,7 @@ final class Finisher {
         its.until = .now + RunReturn.time
         // The signal is read last: a last page that's logged has its signal logged too.
         sentAForm = { [endpoint] in Self.sentAForm(endpoint.requests, since: changedAt, forms: endpoint.open.forms.keys) && endpoint.firstSignal == nil }
-        its.ends = sentAForm
+        its.ends = passesForms ? nil : sentAForm
         pages = { [endpoint] in Self.pages(endpoint.requests, since: changedAt) }
         self.settings = its
     }
@@ -70,13 +74,20 @@ final class Finisher {
         if case .stop(let judged) = decision { judged } else { Judged(point: .modelEnded, verdict: .notYet, reason: .notFinished) }
     }
 
-    /// What the agent inside is told: the brief, and what was left out of it that Threshold's own hand may enter where a
-    /// site asks for it. What was kept back on purpose isn't said here either: it needs the person's own tap.
-    static func told(_ brief: RunBrief) -> String {
+    /// What the agent inside is told: the ask as the person wrote it, the layer's own brief, whatever the outside agent was given
+    /// of it, what was left out of it that Threshold's own hand may enter where a site asks for it, and that the first part is done.
+    /// What was kept back on purpose isn't said here either: it needs the person's own tap. An ask that says some of it stays out.
+    /// `names`: the draw's.
+    static func told(_ brief: RunBrief, names: [String] = []) -> String {
         let lines = brief.enterablePlaces.map { "- " + FactLines.line(brief.decided[$0]) }
-        return lines.isEmpty ? brief.providerText : ([brief.providerText, "", alsoKnown] + lines).joined(separator: "\n")
+        let known = lines.isEmpty ? [] : ["", alsoKnown] + lines
+        let isWhole = !brief.keptBack.contains { brief.decided[$0].source == .ask } && !brief.barred(names: names).contains { Phrase.words($0, in: brief.task) }
+        return ((isWhole ? [inTheirWords, brief.task, ""] : []) + [brief.brief.text] + known + ["", goingOn]).joined(separator: "\n")
     }
+    static let inTheirWords = "What the person asked for, in their own words:"
     static let alsoKnown = "Also known for this task. Use one only where a page asks for it:"
+    /// Whoever did the first part was told less than this one is.
+    static let goingOn = "The first part of this is done already: go on from the page as it stands, and don't begin again. Change what's chosen or filled in there only where it isn't what the person asked for."
 
     /// Whether one of the site's own `forms` went since `changedAt` and the site went on to a page after it. One that came back,
     /// for something it lacks, hasn't gone.
@@ -115,6 +126,12 @@ final class Finisher {
         let inTime = records.allSatisfy { record in record.time >= changedAt && signal.map { record.time < $0 } ?? true }
         run.check(inOrder && inTime && records.allSatisfy { $0.provider == gate.name }, "\(agent.name)'s request log: \(records.count) record\(records.count == 1 ? "" : "s"), one per step, in order, all after the outside agent's gate had shut and none after the signal")
     }
+}
+
+/// When the outside agent's part of a run ended, for good; nil while it goes on.
+@MainActor
+final class OutsidePart {
+    var endedAt: Date?
 }
 
 /// What an outside agent is shown of an outlined site, where the run is finished at home (milestone 9, the mask's part 4; the planner,
@@ -166,8 +183,9 @@ final class BriefOnly {
                         guard choice.kind != .dateAndTime, let pick = try await chooser.pick(ask: text, decided: said, choice), try await own.stands(pick, of: choice) else { return nil }
                         return pick
                     }
-                    // The run's own check is to know of it too: what it proves later is never beside another.
-                    its.pick = check.remembering(own.remembering(pick))
+                    // The run's own check is to know of it too: what it proves later is never beside another, unless the person
+                    // named it, who may have said more than the brief does.
+                    its.pick = check.remembering(own.remembering(pick), byABrief: true)
                 }
             }
         }
@@ -195,7 +213,7 @@ public struct Finished: Codable, Sendable, Equatable {
     }
 
     public var cause: Cause
-    /// How the page asked that question; nil for the other causes.
+    /// How the page asked that question; nil for the other causes, and where a held form asked it.
     public var question: OutlineHandlers.Unsettled? = nil
     public var end: End
     /// The outside agent's steps before it, and its own.

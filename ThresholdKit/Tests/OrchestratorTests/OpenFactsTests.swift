@@ -60,6 +60,19 @@ struct OpenFactsTests {
         #expect(try await Self.check([under, Self.tap], spec, site).check(lone) == .narrowed([0], fits: [0]))
     }
 
+    @Test("Beside an item an outside agent's brief picked, the one the person named still stands and nothing else does; beside one picked by the run's own layer or the person, nothing does")
+    func besideAPick() async throws {
+        let (site, spec, folder) = try Self.rooms()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let choice = ItemPicks.choice(spec)
+        for (decided, byABrief, stands) in [(Self.named(2), true, true), (Self.under(spec), true, false), (Self.named(2), false, false), (Self.under(spec), false, false)] {
+            let check = Self.check([decided], spec, site)
+            #expect(try await check.check(choice) == .one(2), "the control: by itself it's proven")
+            #expect(try await check.remembering({ _ in .init(index: 1, by: .localLayer, source: .ask) }, byABrief: byABrief)(choice)?.index == 1)
+            #expect((try await check.check(choice) == .one(2)) == stands, "\(decided.label) \(byABrief)")
+        }
+    }
+
     @Test("A box of words says nothing of what goes in it, to code or to the local layer's pick, and one of the form's choices does")
     func boxOfWords() async throws {
         for (style, choices, proven) in [(KitQuestion.Style.text, nil, false), (.choice, ["Blocked drain", "Dripping tap"], true)] as [(KitQuestion.Style, [String]?, Bool)] {

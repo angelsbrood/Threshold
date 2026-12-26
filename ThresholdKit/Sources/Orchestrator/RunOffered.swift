@@ -74,6 +74,9 @@ final class OfferedCheck {
     private(set) var leftOpen = 0
     /// The site's items picked so far, the person's pick or the local layer's, by id.
     private var picked: Set<String> = []
+    /// Those picked by what an outside agent's brief says (`BriefOnly`), which may say less than the person did: one they
+    /// named stands beside them.
+    private var pickedByABrief: Set<String> = []
     /// Whether a name that's both one of the site's items and an answer on its form proves neither by itself
     /// (`Orchestrator.Options.namesApart`; milestone 9, the planner, 2026-12-25): the shift a person gives is
     /// not the one they take, though the site calls both by one name.
@@ -212,15 +215,19 @@ final class OfferedCheck {
     private func proves(_ item: KitItem) async throws -> Bool {
         guard picked.isEmpty || picked.contains(item.id) else { return false }
         if named == [item.id] { return true }
+        guard pickedByABrief.isEmpty || pickedByABrief.contains(item.id) else { return false }
         if spec.holdsLines { return false }
         return try await !leavesOpen(but: .nothing)
     }
 
-    /// `pick`, with the items it picks remembered: code proves no other after it.
-    func remembering(_ pick: @escaping @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?) -> @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? {
+    /// `pick`, with the items it picks remembered: code proves no other after it, but where it's by a brief (`byABrief`) one the
+    /// person named.
+    func remembering(_ pick: @escaping @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?, byABrief: Bool = false) -> @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? {
         { [self] choice in
             let made = try await pick(choice)
-            if let made, let item = item(choice, at: made.index) { picked.insert(item.id) }
+            if let made, let item = item(choice, at: made.index) {
+                if byABrief { pickedByABrief.insert(item.id) } else { picked.insert(item.id) }
+            }
             return made
         }
     }

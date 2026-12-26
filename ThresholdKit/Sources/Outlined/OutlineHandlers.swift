@@ -488,12 +488,17 @@ public final class OutlineHandlers {
         var path: String
         var form: Int?
         var sent = false
+        /// Decided for an agent that knew less than those who decide now (`Deciders.beyond`): it stands as it is on the
+        /// page until its question is met again, and then is decided again.
+        var isOpen = false
     }
     /// The groups the agent can read that the offered options' check left to it, by the same
     /// key, each with its question and options as the page wrote them, so a page read again isn't
     /// checked again and another question at the same place is (review 3, finding 4: a form whose
     /// steps share one address).
     private var leftToAgent: [String: Choice] = [:]
+    /// Those of them left to an agent that picks by what its brief says (`Deciders.beyond`).
+    private var leftByItsBrief: Set<String> = []
     /// Pages whose one item was put to the person: there it stays their choice once they've picked
     /// it, and isn't the way back to it.
     private var askedAlone: Set<String> = []
@@ -824,7 +829,7 @@ public final class OutlineHandlers {
     /// its words, its time and its address together. Anything else at that place is another
     /// question, or an option that's gone: it's decided afresh, and never by its place alone.
     private func earlier(_ key: String, _ item: Found, on page: PageRead) -> Pick? {
-        guard var pick = decided[key], made[key] != nil else { return nil }
+        guard var pick = decided[key], let known = made[key], !known.isOpen else { return nil }
         guard let place = place(of: key, item, on: page) else {
             decided[key] = nil
             made[key] = nil
@@ -872,8 +877,10 @@ public final class OutlineHandlers {
 
     /// Keeps a decision with the question it answers.
     private func decide(_ key: String, _ item: Found, _ pick: Pick, words: String? = nil, on page: PageRead) {
+        // Decided again, and the same: it's on the page as it was put there.
+        let before = made[key].flatMap { known in known.isOpen && known.words == words && place(of: key, item, on: page) == pick.index ? known : nil }
         decided[key] = pick
-        made[key] = Made(seen: [(Self.asked(item, on: page), pick.index)], words: words, shown: nil, path: page.path,
+        made[key] = Made(seen: [(Self.asked(item, on: page), pick.index)], words: words, isPut: before?.isPut ?? false, shown: before?.shown, path: page.path,
                          form: (item.elements + item.options).first.flatMap { page.elements[$0].structure.form })
         // A link or a button is marked, and the agent presses it: it's entered here. An option is, once it's chosen (`put`).
         if pick.by != .site, item.options.indices.contains(pick.index), page.elements[item.options[pick.index]].kind != .option {
@@ -1136,9 +1143,20 @@ public final class OutlineHandlers {
             default: false
             }
         }
+        reopen()
         deciders = beyond(Unsettled(kind: item.kind, required: asked.contains { page.elements[$0].structure.required }, preset: preset, readable: item.readable, items: items))
         tries = Tries()
         return .again(page, put: false)
+    }
+
+    /// Whoever takes over may know better what was decided for an agent that knew less, or picked by it (the planner, 2026-12-26): each
+    /// such question is decided again where a page asks it again, this one now. Till then all of it stays as it is on the site's
+    /// pages, and one decided the same isn't put there twice. What the person decided stays decided, and so does what's
+    /// on a form that has gone.
+    private func reopen() {
+        for (key, pick) in decided where pick.by != .person && made[key]?.sent == false { made[key]?.isOpen = true }
+        for key in leftByItsBrief { leftToAgent[key] = nil }
+        leftByItsBrief = []
     }
 
     /// One look at the page: the first thing on it to decide, or to put there, else its marks.
@@ -1401,6 +1419,7 @@ public final class OutlineHandlers {
                         // An outside agent picks what its brief answers.
                         if deciders.beyond != nil, try await Self.pick(among: places, of: choice, narrowed: byChooser, by: deciders.pick) == nil,
                            let further = beyond(item, on: page, &tries) { return further }
+                        if deciders.beyond != nil { leftByItsBrief.insert(key) }
                         leftToAgent[key] = Self.asked(item, on: page)
                         if asksTheRest { menusLeft.append(choice.options.map(asListed)) }
                         continue
@@ -1412,6 +1431,11 @@ public final class OutlineHandlers {
                         if held, found?.rule == .earliest { found?.rule = .earliestHolding }
                     }
                     if found == nil, let further = beyond(item, on: page, &tries) { return further }
+                    // Whoever took over knows no better than what was chosen before: it stays.
+                    if found == nil, self.made[key]?.isOpen == true, var before = decided[key], let place = place(of: key, item, on: page), places.contains(place) {
+                        before.index = place
+                        found = before
+                    }
                     if found == nil, choice.keepsThePage {
                         // Nothing decided it and nothing picked it: the site's option stays, or
                         // an optional control is left, with nothing clicked.

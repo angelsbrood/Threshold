@@ -142,7 +142,7 @@ struct FinisherTests {
         }
     }
 
-    @Test("An outside agent's pages tell an item's name from an answer's as the run's own do, and nothing is proven beside an item already picked, there or once home goes on")
+    @Test("An outside agent's pages tell an item's name from an answer's as the run's own do, and nothing is proven there beside an item already picked; once home goes on, the one the person named is")
     func onTodaysMain() async throws {
         let says = [WrittenFact(label: "What you're doing", relation: .equal, type: .text, value: "Take back the offer", source: "ask"), WrittenFact(label: "You give", relation: .equal, type: .text, value: "Sunday early", source: "ask")]
         let back = try await Asked.made([], alone: true, ask: "Take back the offer for my Sunday early shift", asks: says).brief(alone: true), file = try NamesApartTests.rota()
@@ -165,7 +165,7 @@ struct FinisherTests {
         #expect(NamesApartTests.place(try await check.check(list)) == 0)
         #expect(try await its.pick!(list)?.index == 1)
         #expect(NamesApartTests.place(try await its.offered!(list)) == nil)
-        #expect(NamesApartTests.place(try await check.check(list)) == nil)
+        #expect(NamesApartTests.place(try await check.check(list)) == 0)
     }
 
     @Test("A box the brief answers is filled by it, one that only home can answer isn't, and what filled one fills no other of the page once home goes on")

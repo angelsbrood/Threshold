@@ -163,6 +163,9 @@ public enum Orchestrator {
         /// (`Finisher`; milestone 9, the mask's part 4; the planner, 2026-12-25). Nil: the judge stops the run there or
         /// sends the agent back, as before.
         public var finisher: Engine?
+        /// Whether each form that agent sends is held and looked at first, so it may go on after one that isn't the last page's. Nothing
+        /// here holds one yet: it's where the hold on forms joins the finisher, and only a test sets it.
+        var formsAreHeld = false
         /// Whether a reader of the ask itself, apart from the decided facts the rule holds the page to,
         /// says the page a run went back for is what was asked. With none, such a run stops there. Not asked
         /// where the local layer has its own (`BriefFix.understand`), whose word it then is.
@@ -1020,7 +1023,6 @@ public enum Orchestrator {
             if options.finisher != nil, options.outline != nil, options.execution != .scripted, let brief, let made = outlineDeciders {
                 let only = BriefOnly()
                 outlineDeciders = only.deciders(before: made, brief: brief, check: offered, boxes: pageFacts, chooser: chooser, picks: !keepsThePick, asksFree: freeNeed != nil)
-                settings.ends = { only.asked != nil }
                 briefOnly = only
             }
             let localExecutor = executor as? OMLXExecutor
@@ -1030,7 +1032,8 @@ public enum Orchestrator {
             let gate = ProviderGate(executor)
             var finishing: Finisher?
             // When the outside agent's part ended, where one inside is to finish the run: its gate shut for good at that moment.
-            var changedAt: Date?
+            let outsidePart = OutsidePart()
+            var changedAt: Date? { outsidePart.endedAt }
             // When the gate of the agent at work was sealed, at the signal. The outside one's shutting before that isn't it.
             var sealedAt: Date? { finishing?.gate.sealedAt ?? (changedAt == nil ? gate.sealedAt : nil) }
             defer { (finishing?.agent.local as? any ClosesAtTheSeal)?.close() }
@@ -1077,21 +1080,24 @@ public enum Orchestrator {
                     ? EdgeScreen(from: "the executor", to: "the overseer", kind: .frames, screen: screen) : nil
             }
             let claudes = agents.compactMap(\.claude)
-            // What's kept of them, read when a check needs it: whether any was ever asked (milestone 9).
+            // What's kept of them, read when a check needs it: whether any was ever asked (milestone 9). One inside that finishes the
+            // run isn't among them, and neither are its requests, nor the frames logged since the change.
             let traces = { @MainActor in
-                ProviderTraces(claudes: claudes, budget: options.claudeBudget, requests: agents.map(\.requests.records.count).reduce(0, +),
-                               frames: frames.records.count, since: startedAt)
+                ProviderTraces(claudes: claudes, budget: options.claudeBudget, requests: agents.filter { $0.role != .finisher }.map(\.requests.records.count).reduce(0, +),
+                               frames: frames.records.filter { frame in changedAt.map { frame.time < $0 } ?? true }.count, since: startedAt)
             }
             // Claude Code's processes, each step's own, sampled from the seal to the end of the run.
             let sampler = claudes.isEmpty ? nil : ProcessSampler(claudes: claudes)
-            /// Ends the outside agent's part, once: its gate shuts for good, and from this moment on nothing goes to it.
+            /// Ends the outside agent's part, once, whoever calls it: its gate shuts for good, its loop asks it nothing more, and
+            /// where an agent inside finishes the run, that one goes on.
             @MainActor func endTheOutsidePart() {
                 guard changedAt == nil else { return }
-                changedAt = Date()
+                outsidePart.endedAt = Date()
                 for agent in agents where !agent.isInside { agent.seal.seal() }
                 sampler?.start()
             }
             briefOnly?.ends = { endTheOutsidePart() }
+            if options.finisher != nil { settings.ends = { outsidePart.endedAt != nil } }
             let sealOnlyTheExecutor = options.sealOnlyTheExecutor
             checkout.whenFired {
                 for agent in agents where !sealOnlyTheExecutor || agent.role == .executor { agent.seal.seal() }
@@ -1381,9 +1387,9 @@ public enum Orchestrator {
                         // A researcher ending its turn has done its part: neither the overseer nor
                         // the judgment acts on it (A5).
                         endOfTurn: while proposals == nil {
-                            // Where a page asked what the outside agent's brief doesn't answer, its loop has ended before another request.
-                            let question = finishing == nil && outcome.endState == .stepLimit ? briefOnly?.asked : nil
-                            if question == nil { guard case .modelEnded = outcome.endState else { break } }
+                            // Where a page asked what the outside agent wasn't told, its loop has ended before another request.
+                            let isAtAQuestion = finishing == nil && changedAt != nil && outcome.endState == .stepLimit, question = isAtAQuestion ? briefOnly?.asked : nil
+                            if !isAtAQuestion { guard case .modelEnded = outcome.endState else { break } }
                             if let overseeing, overseeing.writes, !overseeing.steppedInAtEnd, outcome.lastStep < settings.maxSteps, let last = outcome.history.last,
                                case .stepIn(let line) = try await overseeing.ask(.modelEnded, step: outcome.lastStep, history: outcome.history, latest: last.screenshot) {
                                 overseeing.steppedInAtEnd = true
@@ -1398,16 +1404,16 @@ public enum Orchestrator {
                             // Where the run is finished at home, the outside agent's gate shuts first, and for good: nothing the
                             // page or home says from here on can open it again. At a page's question it has shut already.
                             if options.finisher != nil { endTheOutsidePart() }
-                            let decision = question != nil ? Finisher.unanswered
+                            let decision = isAtAQuestion ? Finisher.unanswered
                                 : await judgment.atModelEnd(run, outcome: outcome, frames: frames, stepsLeft: (finishing?.settings ?? settings).maxSteps - outcome.lastStep, page: roomPage,
                                                             answers: heard?.answers(run, outcome), finishes: options.finisher != nil && finishing == nil)
-                            if let engine = options.finisher, finishing == nil, let changedAt, let cause = question != nil ? .question : Finisher.cause(decision) {
+                            if let engine = options.finisher, finishing == nil, let changedAt, let cause = isAtAQuestion ? .question : Finisher.cause(decision) {
                                 record.finished = Finished(cause: cause, question: question, end: .failed, after: outcome.lastStep, steps: 0, pages: 0, seconds: 0)
                                 let made = try finisher(engine), inside = ProviderGate(made)
                                 let log = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.finisher)), tripwire: SyntheticProfile.canaries + outlineCanaries, watch: options.watch, noting: noted)
                                 let agent = RunAgent(role: .finisher, seat: .execution, engine: engine, seal: inside, requests: log, claude: nil, local: made as? OMLXExecutor)
                                 agents.append(agent)
-                                let finish = Finisher(agent, gate: inside, after: outcome, at: changedAt, held: Finisher.held(decision), told: Finisher.told(brief), settings: settings, endpoint: endpoint)
+                                let finish = Finisher(agent, gate: inside, after: outcome, at: changedAt, held: Finisher.held(decision), told: Finisher.told(brief, names: draw?.names ?? []), settings: settings, endpoint: endpoint, passesForms: options.formsAreHeld)
                                 finishing = finish
                                 run.note("     → the outside agent's part ends here, and its gate has shut: \(agent.name) goes on from the page as it stands")
                                 outcome = try await finish.go(on: outcome, screen: loopScreen, checkout: checkout, frames: frames)

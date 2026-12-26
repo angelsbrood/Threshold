@@ -115,13 +115,13 @@ struct BeyondTests {
         #expect(ruled == [.ruledOut, .ruledOut, nil] && none.questions.isEmpty && none.further == 0)
     }
 
-    @Test("From that question on every other one is theirs, on that page and the next, and it's told of once")
+    @Test("From that question on every other one is theirs, on that page and the next, and it's told of once: what the brief had settled there is decided again (the planner, 2026-12-26)")
     func forGood() async throws {
         let asked = Asked()
         let first = Asked(), page = Self.box() + Self.options()
-        #expect(try await Self.run(page, Self.deciders(.one(0)), first) == [.filledByThreshold, .chosenByThreshold, .handledElsewhere], "what the brief had settled there stands")
-        #expect(first.further == 1, "\(first.further)")
+        #expect(try await Self.run(page, Self.deciders(.one(0)), first) == [.filledByThreshold, .handledElsewhere, .chosenByYou])
+        #expect(first.further == 2, "\(first.further)")
         let marks = try await Self.run(page, Self.deciders(.one(0)), asked, again: Self.options(["Sable", "Tarn"]))
-        #expect(marks == [.handledElsewhere, .chosenByYou] && asked.questions.map(\.kind) == [.count] && asked.further == 2, "\(asked.further)")
+        #expect(marks == [.handledElsewhere, .chosenByYou] && asked.questions.map(\.kind) == [.count] && asked.further == 3, "\(asked.further)")
     }
 }
