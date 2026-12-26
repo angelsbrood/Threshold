@@ -160,6 +160,10 @@ struct InvariantsTests {
         var unsealed = goodLog()
         unsealed.remove(at: 1)
         #expect(Checks.handoffOrder(unsealed).violations == ["no sealed line"])
+        // However far the run got: to the fill, or to an end before anything was asked.
+        for log in [goodLog(), Array(goodLog().prefix(3)) + [line(.end, 750) { $0.release = "never released" }]] {
+            #expect(Checks.handoffOrder(log).passed && Checks.handoffOrder(log.filter { $0.stage != .providerGone }).violations == ["no providerGone line"])
+        }
 
         var early = goodLog()
         early[7].approvedAt = at(600)

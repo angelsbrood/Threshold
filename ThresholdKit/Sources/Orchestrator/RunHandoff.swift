@@ -173,16 +173,16 @@ struct RunHandoff {
         guard options.skipNarrowing || room.egressNarrowing?.endpoint == EgressPolicy.normalized(signalledBy) else {
             return failBeforeFilling("the room's egress wasn't narrowed to \(signalledBy) at the signal")
         }
-        // Nothing is asked of the person without the commitment it's for.
-        guard let signal, let commitment, commitment.isShowable else {
-            return failBeforeFilling("the threshold signal named no commitment to show the person")
-        }
-
+        // Whatever the signal names, the log says the provider is gone: row 2 asks that of every run that got here.
         let left = try await Self.providerProcesses(claudes)
         var gone = HandoffLog.Entry(stage: .providerGone, time: Date())
         gone.processes = left.count
         log.append(gone)
         guard left.isEmpty else { return failBeforeFilling("Claude Code processes outlived the seal: \(left)") }
+        // Nothing is asked of the person without the commitment it's for.
+        guard let signal, let commitment, commitment.isShowable else {
+            return failBeforeFilling("the threshold signal named no commitment to show the person")
+        }
 
         // Before anything is lifted or released, so no release waits on Vision's models.
         let waiting = ContinuousClock.now

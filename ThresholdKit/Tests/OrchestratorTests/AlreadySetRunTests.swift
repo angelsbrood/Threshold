@@ -4,6 +4,7 @@ import Fields
 import Foundation
 import Handoff
 import Household
+import Invariants
 import Link
 import Local
 import MockKit
@@ -160,6 +161,10 @@ struct AlreadySetRunTests {
         let ran = try await Self.start([]) { $0.site.commitment.append(KitFactSpec("\u{2060}", from: "service.price", origin: .site)) }
         defer { try? FileManager.default.removeItem(at: ran.out) }
         #expect(ran.seen.requests.isEmpty && ran.report.contains("named no commitment to show the person"), "\(ran.report)")
+        // It stopped as it should, so no check fails for it: the provider was gone by then, and the log says so.
+        let log = try HandoffLog.read(ran.out.appending(path: "handoff.jsonl"))
+        #expect(log.map(\.stage) == [.signal, .sealed, .providerGone, .end] && Checks.handoffOrder(log).passed)
+        #expect(!AgentRunTests.unexpected(ran.report).contains { $0.contains("the handoff log runs") }, "\(AgentRunTests.unexpected(ran.report))")
         // The control: the same site without it is asked about.
         let named = try await Self.start([])
         defer { try? FileManager.default.removeItem(at: named.out) }
