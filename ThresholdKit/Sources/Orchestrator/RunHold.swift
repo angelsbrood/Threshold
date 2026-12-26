@@ -392,8 +392,13 @@ final class RunHold: Screen {
             (card, tooLong) = try await ask(open, of: form, &acts, &by)
             if card == .answered { return (card, tooLong) }
         }
+        // Two of the form's own that read the same are both missing for the first time.
+        let before = missed
         for box in open {
-            guard let asks = box.asks, card == .unanswered || !missed.insert(Question(asks, on: form.page)).inserted else { continue }
+            guard let asks = box.asks, card == .unanswered || before.contains(Question(asks, on: form.page)) else {
+                if let asks = box.asks { missed.insert(Question(asks, on: form.page)) }
+                continue
+            }
             // One the person gave and the agent wasn't told isn't missing: the card mustn't say so.
             let isHome = pick(for: box, on: form.page).map { $0.by != .told } ?? false
             throw Unanswered(card: card, tooLong: tooLong, stop: isHome ? OutlineHandlers.Stop(description: "the site's form needs an answer the web agent wasn't told")
