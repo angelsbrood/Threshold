@@ -294,5 +294,31 @@ struct HandOverTests {
         let walk = try #require(back.decided.firstIndex { $0.label == "Walk" })
         (back.withheld, back.needed) = ([walk], back.needed.subtracting([walk]))
         #expect(back.keptBack == [walk] && !Finisher.told(back).contains(ask))
+        // One the ask says in words of its own, which none of the text's readings find; a note's isn't in the ask at all.
+        for (source, isTold) in [(DecidedFact.Source.ask, false), (.entry(Fin.slow.id), true)] {
+            back.decided[walk] = DecidedFact("Walk", .equal, [.text("the high one")], source: source)
+            #expect(back.keptBack == [walk] && Finisher.told(back).contains(ask) == isTold, "\(source)")
+        }
+    }
+
+    /// Goes on by an outline's pictures, and keeps what it's told.
+    final class Told: StepProvider {
+        let name = "going", going = MaskedRunTests.Going()
+        var briefs: Set<String> = []
+        func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+            briefs.insert(request.brief)
+            return try await going.step(request, log: log)
+        }
+    }
+
+    @Test("Orchestrator: an ask that says a name the draw kept back, in another form than the note's, isn't told the agent inside; with no such note it is")
+    func orchestratorTellsNoNameKeptBack() async throws {
+        let ask = "Book me on the ridge walk from Keswick with the Penhallows"
+        for (notes, isTold) in [([], true), ([Asked.entry(.person, "Lorna Penhallow lives next door.")], false)] {
+            let agent = Told()
+            let ran = try await Self.run(Self.walks, ask, [RunHomeNotesTests.walk, Self.start], keeps: ["Start from"], notes: notes, outlined: true, first: { _ in Picking(0) }, then: { _ in agent })
+            #expect(ran.end == .lastPage && !agent.briefs.isEmpty, "\(ran.report)")
+            #expect(agent.briefs.allSatisfy { $0.contains(ask) == isTold && $0.contains("Start from: Keswick") }, "\(agent.briefs)")
+        }
     }
 }

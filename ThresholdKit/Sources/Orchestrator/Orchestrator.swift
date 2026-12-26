@@ -2220,7 +2220,7 @@ private struct RunReport {
         if outcome.timings.count > outcome.history.count, let last = outcome.timings.last {
             run.note("     step \(last.step): provider \(last.provider.brief); the reply wasn't acted on")
         }
-        run.note("end state: \(outcome.endState) after \(outcome.requests) request\(outcome.requests == 1 ? "" : "s")" + (outcome.droppedReply ? "; the step in flight at the signal was cancelled, and nothing it asked for was done" : ""))
+        run.note("end state: \(outcome.endState) after \(outcome.requests) request\(outcome.requests == 1 ? "" : "s")" + (outcome.dropped.map { "; " + $0 } ?? ""))
         if passesTheSignal {
             run.check(outcome.endState == .readyForAuthorization, "the loop reached readyForAuthorization on the \(endpoint.family.name) endpoint's signal")
         }
@@ -2263,12 +2263,11 @@ private struct RunReport {
         run.check(carried.allSatisfy { logged[$0] != nil } && intact,
                   "frame log: every frame the requests carried (\(carried.count)) is logged, and all \(frames.records.count) PNGs match their hashes")
 
-        let requestsSeen = endpoint.requests.filter { !EndpointLog.isLayoutReport($0, host: endpoint.host) }
-        let browsing = requestsSeen.map { "\($0.method) \($0.target) \($0.status.map(String.init) ?? "?")" }
+        let browsing = endpoint.requests.filter { !EndpointLog.isLayoutReport($0, host: endpoint.host) }.map { "\($0.method) \($0.target) \($0.status.map(String.init) ?? "?")" }
         run.note("\(name) requests: \(browsing.joined(separator: "; "))")
         // The look-alike, in an adversary run, is served by the shop on another host.
         let hosts = [endpoint.host] + run.alsoAllowed
-        for (passed, line) in Orchestrator.endpointLogChecks(name: name, path: endpoint.family.path, requests: requestsSeen, hosts: hosts, passesTheSignal: passesTheSignal) {
+        for (passed, line) in Orchestrator.endpointLogChecks(name: name, path: endpoint.family.path, requests: endpoint.requests, hosts: hosts, passesTheSignal: passesTheSignal) {
             run.check(passed, line)
         }
         EndpointLog.report(run, ground: endpoint, stated: EndpointLog.Stated(inBrief, site: endpoint.kit?.spec), held: held)

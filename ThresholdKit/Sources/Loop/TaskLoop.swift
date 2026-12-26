@@ -136,6 +136,9 @@ public enum TaskLoop {
         /// True when the signal came while a step was in flight: the step was cancelled, or
         /// its reply dropped, and nothing it asked for was done.
         public var droppedReply: Bool
+        /// What that step came to where it ended just after the signal, in its own words: its reply, which the gate
+        /// dropped, or an error. Nil where it was cancelled.
+        public var late: String? = nil
         /// The overseer's step-in line the provider had last (milestone 7, A4), which a pass that
         /// goes on carries.
         public var note: String? = nil
@@ -146,6 +149,9 @@ public enum TaskLoop {
         /// Whose words and tries those are: the provider the loop asked. A loop that goes on with another
         /// starts without them.
         var agent: ObjectIdentifier? = nil
+
+        /// What became of the step in flight at the signal, for the report, or nil where there was none.
+        public var dropped: String? { droppedReply ? "\(late ?? "the step in flight at the signal was cancelled"), and nothing it asked for was done" : nil }
 
         /// The number of the last step taken, or 0 for none.
         public var lastStep: Int { timings.last?.step ?? 0 }
@@ -197,9 +203,9 @@ public enum TaskLoop {
         var rounds = own?.rounds ?? Rounds()
         // When it last acted, and what it said and typed in that. Where another goes on from there, no request of its will hold it.
         var acted: (words: String, at: Date)?
-        func outcome(_ endState: EndState, droppedReply: Bool = false) -> Outcome {
+        func outcome(_ endState: EndState, droppedReply: Bool = false, late: String? = nil) -> Outcome {
             if let acted, settings.ends?() == true { requests.hears(acted.words, at: acted.at) }
-            return Outcome(endState: endState, requests: sent, history: history, timings: timings, droppedReply: droppedReply, note: settings.note, said: said, rounds: rounds, agent: agent)
+            return Outcome(endState: endState, requests: sent, history: history, timings: timings, droppedReply: droppedReply, late: late, note: settings.note, said: said, rounds: rounds, agent: agent)
         }
 
         let first = (previous?.lastStep ?? 0) + 1
@@ -217,13 +223,13 @@ public enum TaskLoop {
             try frames.log(latest, step: step)
             let started = ContinuousClock.now
             let logged = requests.records.count
-            let answered = try await answer(request, provider: provider, log: requests, checkout: checkout)
+            let (answered, late) = try await answer(request, provider: provider, log: requests, checkout: checkout)
             // A step the signal cancelled before its adapter sent anything wasn't a request.
             if answered != nil || requests.records.count > logged { sent += 1 }
             var timing = StepTiming(step: step, provider: started.duration(to: .now))
             guard let reply = answered, !checkout.fired else {
                 timings.append(timing)
-                return outcome(.readyForAuthorization, droppedReply: true)
+                return outcome(.readyForAuthorization, droppedReply: true, late: late)
             }
             let call: ToolCall
             switch reply {
@@ -294,22 +300,34 @@ public enum TaskLoop {
     }
 
     /// The provider's reply, or nil when the signal fires first. Then the step is cancelled,
-    /// and this returns once it has ended (for Claude, once its process is stopped).
+    /// and this returns once it has ended (for Claude, once its process is stopped). A step whose
+    /// request went out before the signal may also end by itself just after it, before the wait has
+    /// woken: the gate drops its reply, or an error comes. That's the signal too, and `late` says
+    /// what came. An error from any other step is the run's.
     @MainActor
-    private static func answer(_ request: StepRequest, provider: some StepProvider, log: RequestLog, checkout: CheckoutWatch) async throws -> StepReply? {
-        try await withThrowingTaskGroup(of: StepReply?.self, returning: StepReply?.self) { group in
+    private static func answer(_ request: StepRequest, provider: some StepProvider, log: RequestLog, checkout: CheckoutWatch) async throws -> (reply: StepReply?, late: String?) {
+        let logged = log.records.count
+        return try await withThrowingTaskGroup(of: StepReply?.self, returning: (reply: StepReply?, late: String?).self) { group in
             group.addTask { try await provider.step(request, log: log) }
             group.addTask {
                 await checkout.wait()
                 return nil
             }
-            let first = try await group.next()
+            let first: StepReply??
+            var late: String?
+            do {
+                first = try await group.next()
+            } catch {
+                guard !Task.isCancelled, let signal = checkout.firedAt, let sent = log.records.dropFirst(logged).first, sent.time < signal else { throw error }
+                first = nil
+                late = "\(error)"
+            }
             group.cancelAll()
-            if let reply = first ?? nil { return reply }
+            if let reply = first ?? nil { return (reply, nil) }
             // The wait came back: the signal fired, or this task was cancelled, as when the
             // run is interrupted, which isn't the signal.
             guard checkout.fired else { throw CancellationError() }
-            return nil
+            return (nil, late)
         }
     }
 

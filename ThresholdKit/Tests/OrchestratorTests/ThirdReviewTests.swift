@@ -220,7 +220,7 @@ struct ThirdReviewTests {
                    at(Hand.post("Proofreading", seq: 4), 3), at(Second.get("/rooms", seq: 5), 4), at(Second.get("/review", seq: 6), 90)]
         func broken(signal: Int?, _ posts: Set<Int>) -> [String] { Self.broken(screen, enterable: screen, logs: [asked], signal: signal, signInPosts: posts, open: open, requests: own) }
         #expect(broken(signal: 6, [3]).isEmpty && broken(signal: nil, []).isEmpty, "the control: \(broken(signal: 6, [3]))")
-        for (signal, posts) in [(5, [3]), (4, [3]), (1, []), (6, [3, 4]), (6, [5])] as [(Int, Set<Int>)] { #expect(!broken(signal: signal, posts).isEmpty, "signal \(signal), sign-in \(posts)") }
+        for (signal, posts) in [(5, [3]), (4, [3]), (1, []), (6, [3, 4]), (6, [5]), (6, [3, 6])] as [(Int, Set<Int>)] { #expect(!broken(signal: signal, posts).isEmpty, "signal \(signal), sign-in \(posts)") }
     }
 
     @Test("A request log the run's folder holds and the row isn't given fails a control; an empty one, of an agent never asked, isn't one")
@@ -301,12 +301,12 @@ struct ThirdReviewRunTests {
         func has(_ line: String) -> Bool { record.report.contains { $0.hasPrefix(line) } }
     }
 
-    static func run(_ entries: [Compartment.Entry], tap: [String: String] = [:], alone: Bool = true, finishes: Bool = true, outside: Guessing = Guessing(), pairer: (any Pairer)? = nil, site: KitSpec = Fin.oneForm, hasSignIn: Bool = true) async throws -> Ran {
+    static func run(_ entries: [Compartment.Entry], tap: [String: String] = [:], alone: Bool = true, finishes: Bool = true, outside: Guessing = Guessing(), pairer: (any Pairer)? = nil, site: KitSpec = Fin.oneForm, hasSignIn: Bool = true, leaves: Set<String> = []) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-third-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: out) }
         let phone = RunHomeNotesTests.Phone(["Start from": "Keswick", "Group": "Slow"].merging(tap) { $1 })
-        let made = try Asked.made(entries, says: Fin.says.merging(Asked.both) { $1 }, alone: alone, outlined: true, phone: phone, site: site)
+        let made = try Asked.made(entries, says: Fin.says.merging(Asked.both) { $1 }, alone: alone, outlined: true, phone: phone, leaves: leaves, site: site)
         var options = made.options, facts = made.layer.facts!
         if let pairer { facts = FactsLayer(decided: facts.decided, chooser: facts.chooser, needs: facts.needs, pairer: pairer) }
         options.out = out
@@ -395,6 +395,10 @@ struct ThirdReviewRunTests {
         await #expect(throws: Refusal.self) { _ = try await Self.run([Fin.keswick], alone: false) }
         let without = try await Self.run([Fin.keswick], alone: false, finishes: false)
         #expect(!without.sent.isEmpty, "the control: without a finisher it's a run as today's")
+        // Its brief may tell of home, so what it left out stops a request there though the agent said it itself.
+        func typing(_ guess: String) async throws -> Ran { try await Self.run([Asked.ros], alone: false, finishes: false, outside: Guessing(guess), leaves: ["With"]) }
+        let left = try await typing("Ros"), other = try await typing("Ada")
+        #expect(other.sent.count > 1 && left.sent == Array(other.sent.prefix(1)), "\(left.sent.count), \(other.sent.count)\n\(left.report)")
     }
 
     @Test("14: behind a sign-in the outside agent goes on in the account, the one thing home answers that it sees: whose account it is changes nothing it's sent, and with none its part ends at the sign-in")
