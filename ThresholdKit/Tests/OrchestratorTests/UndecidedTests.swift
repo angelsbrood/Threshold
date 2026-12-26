@@ -418,6 +418,40 @@ struct UndecidedTests {
         #expect(times > 100, "\(times)")
     }
 
+    @Test("With a reader, a time said only in words is marked while the site has another the rest allows, met by the judgment of meaning or not; an hour the words name gives it")
+    func aTimeSaidInWords() throws {
+        let (held, site, day) = try Self.appointment("spokesmith-cycles", at: "09:00"), when = try #require(held.firstIndex { $0.label == "When" })
+        let weekday = site.calendar.calendar.component(.weekday, from: site.calendar.day(day)), monday = day - (weekday + 5) % 7
+        let week = Self.ask("When", .within, Self.day(site, monday), Self.day(site, monday + 6)), first = "first thing, before work"
+        // The service was asked for by name, so only the time can be left open.
+        let asked = [(fact: Self.ask(held[0].label, .equal, .held(held[0].value)), place: 0), (fact: week, place: when)]
+        for source in [DecidedFact.Source.ask, .entry(UUID())] {
+            for same in [0.2, 0.42, 0.52, 0.9] {
+                let marks = Self.marks(held, asked + [(Self.ask("Drop-off", .equal, .held(.text(first)), source: source), when)], same: same, site)
+                #expect(marks.undecided == [when] && marks.noted == [], "\(source) \(same): \(marks)")
+            }
+        }
+        // The look behind the marks finds one lost where nothing else is said of it; a time the words name is given by them, or left to what else was said.
+        func looked(_ words: String) -> [Int] {
+            let paired = [(fact: Self.ask("Drop-off", .equal, .held(.text(words))), place: when)]
+            return Undecided.unmarkedTimes(in: held, pairs: Self.pairs(held, paired, same: 0.9), decided: paired.map(\.fact), marks: [], spec: site.spec)
+        }
+        #expect(looked(first) == [when] && looked("some time that suits a baker") == [when])
+        for words in ["Monday at nine in the morning", "9 am on Monday", "half past ten", "from nine to twelve"] {
+            #expect(Self.marks(held, asked + [(Self.ask("Drop-off", .equal, .held(.text(words))), when)], same: 0.9, site).undecided == [], "\(words)")
+            #expect(looked(words) == [], "\(words)")
+        }
+        // A day is given by the words that name it, and by no others.
+        let back = [Fact("Back by", .date(CalendarDay(year: 2027, month: 1, day: 21)!), origin: .entered)]
+        for (words, open) in [("in good time for the wedding", true), ("Thursday 21 January", false), ("the 21st of January", false)] {
+            let said = [(fact: Self.ask("Return", .equal, .held(.text(words))), place: 0)]
+            #expect(Self.marks(back, said, same: 0.9, site).undecided == (open ? [0] : []), "\(words)")
+            #expect(Undecided.unmarkedTimes(in: back, pairs: Self.pairs(back, said, same: 0.9), decided: said.map(\.fact), marks: [], spec: site.spec) == (open ? [0] : []), "\(words)")
+        }
+        // Without a reader as before: words judged to be met decide the time whole.
+        #expect(Self.marks(held, asked + [(Self.ask("Drop-off", .equal, .held(.text(first))), when)], reader: false, same: 0.9, site).undecided == [])
+    }
+
     @Test("What was said once holds for each line of its kind: one with the same value is as the first, one with another by code alone; a line with something of its own, another value or a day stays as it was")
     func saidOnce() throws {
         let site = try Self.site("hollin-wren")

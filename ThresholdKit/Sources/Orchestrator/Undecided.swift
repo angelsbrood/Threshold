@@ -50,11 +50,12 @@ public enum Undecided {
     /// With a reader a page goes on that the rule can't tell about, and "chosen for you" has to be true there
     /// too (the planner, 2026-12-25): what a decided fact is paired with, where the rule can't tell whether
     /// it's met, isn't marked. "Four balls" beside the page's 4 is the person's own. A day or a time is, all
-    /// the same, and words that name one: whatever was said of it, nobody gave the very one.
+    /// the same, and words that name one: whatever was said of it, nobody gave the very one. So is a day or a
+    /// time that words were judged to mean and that they don't name (`isOpen`): "first thing" beside 09:00.
     public static func places(in held: [Fact], pairs: [RuleCheck.Pair], act: RuleCheck.Act? = nil, decided: [DecidedFact], picked: Set<Int> = [], byRole: Bool = false,
                               timesGiven: Set<Int>? = nil, spec: KitSpec, calendar: KitCalendar) -> [Int] {
         let unclear = timesGiven == nil ? [] : Self.unclear(pairs, decided: decided)
-        let pairs = pairs.filter { $0.held != nil && $0.stands && decided.indices.contains($0.decided) && decided[$0.decided].source != .act }
+        let pairs = pairs.filter { $0.held != nil && $0.stands && decided.indices.contains($0.decided) && decided[$0.decided].source != .act && !(timesGiven != nil && isOpen($0, held: held, decided: decided)) }
         let record = SiteAnswers(spec: spec, calendar: calendar)
         // What the record takes from the item, the site or the action, which are no answer of a form.
         let given = given(spec), action = spec.actionHeld(in: held)?.held
@@ -104,7 +105,7 @@ public enum Undecided {
         return held.indices.filter { place in
             let fact = held[place]
             guard isWhen(fact), fact.origin == .chosen || fact.origin == .entered, !theirs.contains(place), !marks.contains(place), !given.contains(fact.label) else { return false }
-            return !pairs.contains { $0.held == place && $0.stands && !$0.excludes && decided.indices.contains($0.decided) && decided[$0.decided].source != .act }
+            return !pairs.contains { $0.held == place && $0.stands && !$0.excludes && decided.indices.contains($0.decided) && decided[$0.decided].source != .act && !isOpen($0, held: held, decided: decided) }
         }
     }
 
@@ -162,6 +163,13 @@ public enum Undecided {
                 return same
             }
         }
+    }
+
+    /// Whether a pair leaves the day or the time it's paired with open: words the judgment of meaning matched
+    /// to it, which name no such day or hour themselves.
+    private static func isOpen(_ pair: RuleCheck.Pair, held: [Fact], decided: [DecidedFact]) -> Bool {
+        guard pair.outcome == .textDiffers, let place = pair.held, isWhen(held[place]) else { return false }
+        return !decided[pair.decided].names(held[place].value)
     }
 
     /// Whether it's a day or a time, an appointment's window among them.

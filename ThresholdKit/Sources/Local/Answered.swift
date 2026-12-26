@@ -48,6 +48,19 @@ extension Fact {
     public var saysWhen: Bool { value.saysWhen { Grounding.saysWhen($0, today: Date(timeIntervalSinceReferenceDate: 0), calendar: Grounding.calendar) } }
 }
 
+extension DecidedFact {
+    /// Whether it gives the very day or time `held` holds: a typed value does what its relation says, and words
+    /// do only where they name one, an hour for a time and a day for a day. "First thing, before work" names no hour.
+    public func names(_ held: Fact.Value) -> Bool {
+        let today = Date(timeIntervalSinceReferenceDate: 0)
+        return values.contains { value in
+            guard case .held(let value) = value, let words = value.words else { return true }
+            guard case .date = held else { return !Said(words, today: today, calendar: Grounding.calendar).times.isEmpty }
+            return Grounding.saysWhen(words, today: today, calendar: Grounding.calendar)
+        }
+    }
+}
+
 private extension DecidedFact.Value {
     func saysWhen(_ says: (String) -> Bool) -> Bool {
         switch self {
