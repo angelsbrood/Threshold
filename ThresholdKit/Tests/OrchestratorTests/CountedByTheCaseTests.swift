@@ -73,4 +73,13 @@ struct CountedByTheCaseTests {
         guard case .judged(let judged)? = ran.record.endState else { Issue.record(what); return }
         #expect(judged.reason == .notAsAsked && ran.record.footprint?.unconfirmed == "Unit", what)
     }
+
+    @Test("With the page reader on and no answer from it, the first time or the second, the same page stops as not judged and the phone isn't asked: 6 being 6 doesn't stand in for it", arguments: [true, false])
+    func stopsUnread(first: Bool) async throws {
+        let reader = first ? PageReadingRunTests.Reader(nil, requests: 0) : PageReadingRunTests.Reader(PageReadingRunTests.asked, nil, requests: 0)
+        let ran = try await Self.run("site", reader: reader), what = Comment(rawValue: ran.report)
+        #expect(ran.rule?.holds == true && ran.requests.isEmpty && reader.pages.count == (first ? 1 : 2), what)
+        guard case .judged(let judged)? = ran.record.endState else { Issue.record(what); return }
+        #expect(judged.reason == .notJudged, what)
+    }
 }
