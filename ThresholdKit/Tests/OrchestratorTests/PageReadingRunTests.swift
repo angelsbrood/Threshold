@@ -172,6 +172,31 @@ struct PageReadingRunTests {
         #expect(picked.report.contains(Self.look) && !Self.marksTheTime(picked.report), "\(picked.report)")
     }
 
+    /// A scripted run on one of the sites Threshold holds no record of, `family`.
+    static func unrecorded(_ family: GroundFamily = .shop, ask: String = AgentRunTests.task, deciding facts: [WrittenFact], reader: Reader?, adding: Set<BriefFix> = []) async throws -> (record: RunRecord, report: String, rule: RuleCheck?, phone: DroppedFactRunTests.Noting) {
+        let phone = DroppedFactRunTests.Noting()
+        let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: phone) { options in
+            // Drawing nothing, so a site's name that shares a word with a profile's label picks nobody else's details.
+            (options.family, options.task, options.factsFixes, options.draw) = (family.name, ask, adding, .nothing)
+            options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: "do it", facts: facts)]), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), pages: reader)
+        }
+        defer { try? FileManager.default.removeItem(at: out) }
+        let lines = try? JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl"))
+        return (record, report, lines?.compactMap(\.rule).last, phone)
+    }
+
+    @Test("Orchestrator: with the switch on and nobody there to read the page, one the rule holds stops as not judged and the phone isn't asked; with it off, it goes on as before", arguments: [true, false])
+    func orchestratorStopsWhatNobodyReads(on: Bool) async throws {
+        let ran = try await Self.unrecorded(deciding: DroppedFactRunTests.written, reader: nil, adding: on ? [.understand] : []), what = Comment(rawValue: ran.report)
+        #expect(ran.rule?.holds == true && ran.phone.notHeld.count == (on ? 0 : 1), what)
+        if on {
+            guard case .judged(let judged)? = ran.record.endState else { Issue.record(what); return }
+            #expect(judged.reason == .notJudged && ran.report.contains("FAIL the local layer read the whole last page beside the whole ask: nobody was asked to"), what)
+        } else {
+            #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
+        }
+    }
+
     static let look = "PASS every day and time on the last page that nobody gave is marked on the sheet"
     /// Whether the run says its sheet marks the time as nobody's.
     static func marksTheTime(_ report: String) -> Bool {

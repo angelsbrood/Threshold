@@ -318,8 +318,11 @@ final class RunJudgment {
     private(set) var noted: [Int] = []
     /// Who reads the whole last page beside the whole ask (milestone 9, the switch `understand`), and what
     /// they're given: every last page code finds nothing wrong with, which then goes on only when each
-    /// reading of it says it's what was asked for. Nil: the rule alone decides, as without the switch.
+    /// reading of it says it's what was asked for. Nil without the switch, where the rule alone decides.
     var pageCheck: RunPageCheck?
+    /// Whether every last page is to be read, by the layer's own switch and not by who's there to read it: a page
+    /// that then wasn't, whatever kept it from it, doesn't go on by the rule alone.
+    private var mustRead: Bool { layer.fixes.brief.contains(.understand) }
     /// The most careful thing the readings of the page at the signal said; nil where nothing read it, or a
     /// reading failed. Its `instead` and `question` are a model's words: in memory alone.
     private(set) var reading: PageReading?
@@ -768,6 +771,10 @@ final class RunJudgment {
         }
         var read: [Line.Reading]?
         if canGoOn, let pageCheck { read = await readPage(run, pageCheck, held: page ?? held) }
+        if canGoOn, mustRead, read == nil {
+            run.fail("the local layer read the whole last page beside the whole ask: nobody was asked to")
+            return (check, limits, nil, .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged)))
+        }
         let goesOn = read == nil ? check.holds : reading?.answer == .asked
         notHeld = rule.notHeld(check, readAsAsked: goesOn && !check.holds)
         if goesOn, let marks = findsMarks?(check, rule.decided, held) { (undecided, noted) = marks }
