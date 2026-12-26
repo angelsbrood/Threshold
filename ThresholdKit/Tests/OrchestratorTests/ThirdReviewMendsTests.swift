@@ -120,8 +120,11 @@ struct ThirdReviewMendsTests {
     func saidTwice() async throws {
         func its(_ entries: [Compartment.Entry]) async throws -> (told: Bool, failed: Bool, counted: Bool) {
             let brief = try await Asked.made(entries, says: ["epilepsy": Asked.says("Health", "epilepsy")], alone: true, leaves: ["Health"], ask: "Book me on the ridge walk. I have epilepsy.").brief(alone: true), screen = RunScreen(brief: brief, startURL: nil)
-            let read = Last.read([ThirdReviewTests.typed("I have epilepsy")], screen: screen.all + screen.onPages, enterable: brief.enterable, inside: brief.saidInside, asideWords: brief.asideWords)
-            return (Finisher.told(brief).contains("epilepsy"), read.failed, !read.asides.isEmpty)
+            func read(_ typed: String) -> (failed: Bool, entered: [String], unprompted: [String], asides: [String]) {
+                Last.read([ThirdReviewTests.typed(typed)], screen: screen.all + screen.onPages, enterable: brief.enterable, inside: brief.saidInside, asideWords: brief.asideWords)
+            }
+            // Counted for that word itself, not for another of the sentence's.
+            return (Finisher.told(brief).contains("epilepsy"), read("I have epilepsy").failed, !read("Epilepsy").asides.isEmpty)
         }
         let alone = try await its([])
         #expect(alone.told && !alone.failed && alone.counted, "the control: with no such note it's told, and counted")
