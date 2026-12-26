@@ -229,8 +229,19 @@ struct EndpointRulesTests {
         #expect(found([post(1, "ada.moss@example.test")], once).rule == [1], "another value")
         #expect(found([own, post(2, secret, on: "other.threshold.test")], once).row18 == [2], "on another host")
         #expect(found([post(1, "ada.moss@example.test")], once).missing == 1 && found([], once).missing == 1 && found([get(1, "/ask")], once).missing == 1, "an entry no request held")
-        // Entered twice, it goes twice.
-        let twice = once + [entry(secret, at: at + 3)]
+        // What isn't that form's own request holds nothing of its entry, also where it's the first to come: another form, another host, the same form
+        // asked for by its address, and the value in another field.
+        for (name, request, rule) in [
+            ("another form", post(1, secret, to: "/again"), [1]), ("another host", post(1, secret, on: "other.threshold.test"), []),
+            ("sent another way", get(1, "/ask?loom=" + Self.encoded(secret)), [1, 1]), ("another field", post(1, "x", secret), [1]),
+        ] as [(String, LoggedRequest, [Int])] {
+            let alone = found([request], once), first = found([request, post(2, secret, after: 5)], once)
+            #expect(alone == ([1], rule, 1), "\(name): \(alone)")
+            #expect(first == ([1], rule, 0), "\(name) before its own: \(first)")
+        }
+        // Entered twice, it goes twice, also when both were let go before either came.
+        let both = once + [entry(secret, at: at + 0.5)], twice = once + [entry(secret, at: at + 3)]
+        #expect(found([own, post(2, secret, after: 5)], both) == ([], [], 0))
         #expect(found([own, post(2, secret, after: 5)], twice) == ([], [], 0) && found([own, post(2, secret, after: 5), post(3, secret, after: 6)], twice).rule == [3])
         #expect(found([own], twice).missing == 1)
         // A form that asks by its address, and lines as a form sends them.

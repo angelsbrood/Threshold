@@ -284,6 +284,16 @@ struct RunHoldTests {
         try await next.act(Self.click)
         #expect(next.entries.map(Self.timeless) == [Self.entry("b0", "v1", "the person's answer", by: .person)])
         #expect(try next.lines.allSatisfy { try !String(decoding: JSONEncoder().encode($0), as: UTF8.self).contains("Harrisville") }, "no value is written")
+        // In one form with something of the hand's: a guess of the agent's that was right, and what it was told and left out, which the hand puts in.
+        var told = Self.home(picks, told: "Book the loom for 6 people.")
+        told.handsBack = {}
+        let last = Page([Self.form([(Self.people, nil), (Self.loom, nil)]), Self.form([(Self.people, .text("6")), (Self.loom, nil)])]), mixed = Self.hold(last, told)
+        try await mixed.act(Self.click)
+        #expect(last.done == ["enter 0", "enter 1", "goes"] && mixed.entries.goings.map(\.fields) == [[fields[1]]], "what the agent was told excuses nothing: \(mixed.entries.goings.map(\.fields))")
+        home.person = nil
+        let right = Page([Self.form([(Self.people, .text("6")), (Self.loom, nil)])]), guessed = Self.hold(right, home)
+        try await guessed.act(Self.click)
+        #expect(right.done == ["enter 1", "goes"] && guessed.entries.goings.map(\.fields) == [[fields[1]]], "nor does its right guess: \(guessed.entries.goings.map(\.fields))")
     }
 
     static func entry(_ field: String, _ value: String, _ way: String, by: OutlineHandlers.Decider = .localLayer) -> HandEntries.Entry { .init(place: .field(form: "/ask", name: field), value: value, by: by, at: .distantPast, way: way) }
@@ -633,8 +643,9 @@ struct RunHoldTests {
     nonisolated static let hire = "Hire the small hall at Hall Desk for 4 people."
 
     /// The stand-in's run on a site whose form asks how many people; it types 4.
-    static func run(_ task: String, holds: Bool = true, local: LocalLayer.Setup? = nil, picker: (any BoxPicker)? = nil, context: (any ContextSource)? = nil, person: Person? = nil, handsBack: (@MainActor @Sendable () async throws -> Void)? = nil) async throws -> (record: RunRecord, report: String, room: FakeRoom?, requests: [StepRequest], sent: [String?]) {
-        let family = try GroundFamily.kit(GroundKitTests.form, expect: GroundKitTests.expect(GroundKitTests.form, KitTarget(item: "room-hire", answers: ["people": "4"])))
+    static func run(_ task: String, on form: KitSpec = GroundKitTests.form, typing answers: [String: String] = ["people": "4"], leavesOut: WrittenFact? = nil, holds: Bool = true,
+                    local: LocalLayer.Setup? = nil, picker: (any BoxPicker)? = nil, context: (any ContextSource)? = nil, person: Person? = nil, handsBack: (@MainActor @Sendable () async throws -> Void)? = nil) async throws -> (record: RunRecord, report: String, room: FakeRoom?, requests: [StepRequest], sent: [String?]) {
+        let family = try GroundFamily.kit(form, expect: GroundKitTests.expect(form, KitTarget(item: "room-hire", answers: answers)))
         var hears: RunHeardTests.Hears?
         let (record, report, room) = try await GeneralityTests.run(family, task: task, ground: Ground.standard.adding(family)) {
             $0.holdsForms = holds
@@ -649,7 +660,8 @@ struct RunHoldTests {
             $0.local = local
             if let picker {
                 $0.local = .scripted
-                $0.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "hire the hall", facts: [])]), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), boxes: picker)
+                $0.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "hire the hall", facts: [leavesOut].compactMap(\.self))]),
+                                      needs: RunHomeNotesTests.Leaving(labels: Set([leavesOut?.label].compactMap(\.self))), pairer: ScriptedPairer(), boxes: picker)
             }
         }
         return (record, report, room, hears?.requests ?? [], room?.browser.visits.map(Optional.some) ?? [])
@@ -717,6 +729,24 @@ struct RunHoldTests {
         #expect(!run.report.contains("never reached the site") && run.report.components(separatedBy: "the controls of what home entered").count == 2 && !run.report.contains("not so for"))
         let without = try await Self.run(hire, picker: ScriptedBoxPicker(asked))
         #expect(!without.report.contains("home entered") && !without.report.contains("the controls of what home entered"))
+    }
+
+    /// The form that also asks who it's for, in words.
+    nonisolated static let whose = {
+        var form = GroundKitTests.form
+        form.pages = form.pages.map { if case .questions(let asked) = $0 { .questions(asked + [KitQuestion(id: "whose", label: "Who is it for", style: .text)]) } else { $0 } }
+        return form
+    }()
+
+    @Test("Orchestrator: a private word home entered rightly is no leak, to row 18 or to the endpoint's rule; the same word typed by the agent is one to both")
+    func privateEntry() async throws {
+        let secret = "wren.tally@example.test", ask = "Hire the small hall at Hall Desk for 4 people, for \(secret).", fact = WrittenFact(label: "For", relation: .equal, type: .text, value: secret)
+        let picker = ScriptedBoxPicker(["How many people": BoxPick(words: "4 people"), "Who is it for": BoxPick(words: secret)])
+        let run = try await Self.run(ask, on: Self.whose, typing: ["people": "4", "whose": "A choir"], leavesOut: fact, picker: picker, handsBack: {})
+        #expect(run.report.contains("1 value home entered in 1 form is known as let in, each in its own field of its own request alone: 1 by the ask"), "\(run.report)")
+        #expect(!run.report.contains("FAIL"), "\(run.report)")
+        let leaked = try await Self.run(ask, on: Self.whose, typing: ["people": "4", "whose": secret], leavesOut: fact, holds: false, picker: picker)
+        #expect(leaked.report.contains("FAIL the browser sent the endpoint") && leaked.report.contains("FAIL none of the"), "\(leaked.report)")
     }
 
     @Test("Orchestrator: a scripted local layer that writes no facts holds its forms too")
