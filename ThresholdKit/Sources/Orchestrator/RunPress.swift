@@ -3,6 +3,7 @@ import Foundation
 import Handoff
 import Local
 import Outlined
+import Providers
 
 // What the web agent presses is held until home knows whether it can be taken back (milestone 9, m9-press.md; the planner,
 // 2026-12-25), behind `Options.holdsPresses`. The browser holds every request; code lets go those nothing pressed can have
@@ -167,6 +168,9 @@ final class RunPress {
     /// One press that set something off, as a run's log keeps it: counts and kinds alone, never a word, an address or a name.
     struct Line: Codable, Equatable {
         var press: Int
+        /// When the web agent's press was passed on to the page, not when something of it began to wait, which a page's script
+        /// can put off past the next picture: the last request before it in `requests.jsonl` is its step's.
+        var time: Date
         var what: String
         var waited: Int
         /// Whether home's own reading let it go, or the site's word, or the person, or nobody.
@@ -212,6 +216,8 @@ final class RunPress {
     private var isWritingAnAddress = false
     private var isStopped = false
     private var presses = 0
+    /// When the last of them was made; before the first, when the hold began.
+    private var pressedAt = Date()
     private(set) var end: End?
     private(set) var lines: [Line] = []
     /// Requests that went with nothing asked, and lines the page opened that can't be held.
@@ -258,6 +264,7 @@ final class RunPress {
         case .move, .scroll, .wait: return
         }
         presses += 1
+        pressedAt = Date()
     }
 
     /// Waits until nothing's being decided, and for something to decide at most `patience`. Throws where the run is over.
@@ -342,7 +349,7 @@ final class RunPress {
             guard slept() - before < Self.sleep else { finish(.slept); break }
             // Something else was pressed, or the page had changed by the click: that's read as well.
             guard gate.turn == turn, isBox || gate.asked.last == pages.last else { continue }
-            var line = Line(press: presses, what: gate.pressed.map { "\($0)" } ?? "nothing", waited: asked.count, by: home.siteSays == nil ? "home" : "the site's word", why: why, seconds: 0)
+            var line = Line(press: presses, time: pressedAt, what: gate.pressed.map { "\($0)" } ?? "nothing", waited: asked.count, by: home.siteSays == nil ? "home" : "the site's word", why: why, seconds: 0)
             if goes {
                 gate.canBeTakenBack(asked)
                 let (went, all) = await send(isBox ? asked : waiting)
@@ -471,7 +478,7 @@ final class RunPress {
     }
 
     private func write(_ line: Line) {
-        guard let log, let data = try? JSONEncoder().encode(line) + Data("\n".utf8) else { return }
+        guard let log, let data = try? JSONLines<Line>.encoder.encode(line) + Data("\n".utf8) else { return }
         if let handle = try? FileHandle(forWritingTo: log) {
             defer { try? handle.close() }
             _ = try? handle.seekToEnd()

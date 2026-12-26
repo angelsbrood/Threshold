@@ -296,7 +296,8 @@ public final class JSONLines<Record: Codable & Sendable>: Sendable {
         try? timeFormat.parse(date.formatted(timeFormat))
     }
 
-    private static var encoder: JSONEncoder {
+    /// How a line is written, for a log that more than one hand adds to.
+    public static var encoder: JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .custom { date, encoder in

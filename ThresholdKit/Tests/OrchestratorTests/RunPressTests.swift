@@ -195,7 +195,7 @@ struct RunPressTests {
         browser.tell.yield(.waiting(Self.request("b", "POST", "/seen")))
         try await Self.until { browser.done.count == 2 }
         #expect(reader.read.map(\.text) == [FormPress(site: "loom.threshold.test", title: "Loom hall", lines: [.text("Which loom?"), .pressed("Search")]).text])
-        #expect(run.lines == [RunPress.Line(press: 1, what: "thing", waited: 1, by: "home", seconds: run.lines[0].seconds)])
+        #expect(run.lines == [RunPress.Line(press: 1, time: run.lines[0].time, what: "thing", waited: 1, by: "home", seconds: run.lines[0].seconds)])
         try await run.begins(Self.click)
         browser.press(Self.page("Search again"), Self.request("c", "GET"))
         try await Self.until { run.end != nil }
@@ -653,6 +653,23 @@ struct RunPressTests {
         #expect(written.contains("\"by\":\"the person\""))
         #expect(!written.localizedCaseInsensitiveContains("walnut"))
         #expect(!written.contains("threshold.test"))
+        let read = try JSONLines<RunPress.Line>.read(log)
+        #expect(read.map(\.time) == run.lines.map { JSONLines<RunPress.Line>.kept($0.time) }, "its time as the run's other logs write theirs")
+    }
+
+    @Test("A line's time is the press's own: what a page's script sends later still has it, and the next press has another")
+    func times() async throws {
+        let browser = Browser(), run = Self.run(browser, Reader([:]), Person()), start = Date()
+        try await run.begins(Self.click)
+        let made = Date()
+        try await Task.sleep(for: .milliseconds(20))
+        browser.press(Self.page("Order"), Self.request("a"))
+        try await Self.until { run.lines.count == 1 }
+        try await run.begins(Self.click)
+        browser.press(Self.page("Order"), Self.request("b"))
+        try await Self.until { run.lines.count == 2 }
+        let times = run.lines.map(\.time)
+        #expect(start <= times[0] && times[0] <= made && made < times[1] && run.lines.map(\.press) == [1, 2])
     }
 
     // MARK: Whole runs
