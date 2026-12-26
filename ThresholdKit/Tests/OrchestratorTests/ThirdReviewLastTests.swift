@@ -58,19 +58,22 @@ struct ThirdReviewLastTests {
         return KitMoves.moves(try KitWalk.steps(walks, target: target, on: KitCalendar(today: RunHomeNotesTests.today, timeZone: .current)), host: walks.host)
     }
 
-    @Test("28: a whole run: the agent inside types the person's aside in the site's box, and the run's report counts and names the box; the control types nothing of it. Keeping it out is the hold's")
+    @Test("28: a whole run: the agent inside types the person's aside in the site's box, which home's reader gives it too, and the run's report counts and names the box; the control types nothing of it, and where the reader has nothing for that box the form stays")
     func theAsideInARun() async throws {
-        func ran(_ note: String, _ facts: [WrittenFact] = [RunHomeNotesTests.walk]) async throws -> Over.Ran {
-            let all = try Self.moves(note)
-            return try await Over.run(Self.walks, Self.asideAsk, facts, outlined: false, first: { Fin.Walking($0, []) }, then: { Fin.Walking($0, all) })
+        let label = "Anything we should know", start = Asked.says("Start from", "Keswick")
+        func ran(_ note: String, isGiven: Bool = true) async throws -> Over.Ran {
+            let all = try Self.moves(note), picks = ["Start from": BoxPick(words: "Keswick", answer: 0)].merging(isGiven ? [label: BoxPick(words: note)] : [:]) { $1 }
+            return try await Over.run(Self.walks, "Book me on the ridge walk from Keswick. \(Self.aside).", [RunHomeNotesTests.walk, start], outlined: false, picks: picks, first: { Fin.Walking($0, []) }, then: { Fin.Walking($0, all) })
         }
         func counted(_ ran: Over.Ran) -> String? { ran.record.report.first { $0.contains("words of the ask in that no decided fact and no brief says") } }
         let aside = try await ran(Self.aside)
         #expect(aside.outside == 1 && aside.inside > 0 && aside.forms.contains { $0.contains("answers") || $0.contains("questions") }, "the control: the agent inside sent the form: \(aside.forms)")
         #expect(aside.record.brief?.contains("operation") != true, "the control: the brief hasn't it")
-        #expect(counted(aside)?.contains(": 1 (Anything we should know)") == true, "\(aside.report)")
-        let plain = try await ran("The ridge walk")
-        #expect(counted(plain)?.contains("says: 0;") == true, "\(plain.report)")
+        #expect(counted(aside)?.contains(": 1 (\(label))") == true, "\(aside.report)")
+        let plain = try await ran("the ridge walk")
+        #expect(!plain.forms.isEmpty && counted(plain)?.contains("says: 0;") == true, "\(plain.report)")
+        let kept = try await ran(Self.aside, isGiven: false)
+        #expect(kept.inside > 0 && !kept.forms.contains { $0.contains("answers") || $0.contains("questions") } && counted(kept)?.contains("says: 0;") == true, "\(kept.forms)\n\(kept.report)")
     }
 
     /// The brief of a run on `entries`, with `ask-private` or without, drawn as a run draws it.
