@@ -344,7 +344,8 @@ public struct LocalLayer: Sendable {
                                            asks: OMLXAskReader(models: models, key: key, wire: wire),
                                            answers: OMLXAnswerReader(models: models, key: key, wire: wire), periods: OMLXPeriodReader(models: models, key: key, wire: wire),
                                            words: OMLXWordsReader(models: models, key: key, wire: wire),
-                                           pages: models.fixes.brief.contains(.understand) ? OMLXPageReader(models: models, key: key, wire: wire) : nil)
+                                           pages: models.fixes.brief.contains(.understand) ? OMLXPageReader(models: models, key: key, wire: wire) : nil,
+                                           boxes: AgreedFormReader(InklingFormReader(models: models, key: key, wire: wire), lists: ClefFormReader(models: models, key: key, wire: wire)))
                               : nil)
     }
 

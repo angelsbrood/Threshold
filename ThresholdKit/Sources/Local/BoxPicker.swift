@@ -153,7 +153,8 @@ public enum BoxPicks {
         }
     }
 
-    /// The person's own stretch that `copied` is a copy of, in their spelling, from whole word to whole word.
+    /// The person's own stretch that `copied` is a copy of, in their spelling, from whole word to whole word, with the marks
+    /// both have at its ends: a question keeps its question mark, a sum its currency. Quotation marks and commas stay out.
     static func stretch(_ copied: String, of source: String) -> String? {
         let sought = Grounding.words(copied)
         guard !sought.isEmpty else { return nil }
@@ -167,7 +168,22 @@ public enum BoxPicks {
         guard sought.count <= words.count else { return nil }
         let said = words.map { Grounding.folded(String(source[$0])) }
         guard let first = (0...(said.count - sought.count)).first(where: { Array(said[$0..<$0 + sought.count]) == sought }) else { return nil }
-        return String(source[words[first].lowerBound..<words[first + sought.count - 1].upperBound])
+        var from = words[first].lowerBound, to = words[first + sought.count - 1].upperBound
+        func isWord(_ mark: Character) -> Bool { mark.isLetter || mark.isNumber }
+        for mark in copied.prefix(while: { !isWord($0) }).reversed() {
+            guard from > source.startIndex, source[source.index(before: from)] == mark, belongs(mark) else { break }
+            from = source.index(before: from)
+        }
+        for mark in copied.reversed().prefix(while: { !isWord($0) }).reversed() {
+            guard to < source.endIndex, source[to] == mark, belongs(mark) else { break }
+            to = source.index(after: to)
+        }
+        return String(source[from..<to])
+    }
+
+    /// Whether a mark at the end of a stretch is part of what it says, by what kind of mark it is.
+    private static func belongs(_ mark: Character) -> Bool {
+        !mark.isWhitespace && mark.unicodeScalars.allSatisfy { !$0.properties.isQuotationMark && (!$0.properties.isTerminalPunctuation || $0.properties.isSentenceTerminal) }
     }
 
     /// The text less what's written with a nought before it: "0412" is a card's or a room's, and no four hundred and twelve.

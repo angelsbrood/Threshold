@@ -101,4 +101,14 @@ struct BoxPickerTests {
         #expect(!BoxPicks.stands("", in: Self.ask))
         #expect(!BoxPicks.stands("ends", in: ""))
     }
+
+    @Test("What goes in keeps the marks both the copy and the person's words have at its ends, but for quotation marks and commas")
+    func theMarksAtTheEnds() {
+        let box = FormBox("What to say", .words), ask = FormAsk(ask: "Tell Wren \"Are you in at 6?\", then send £20, please.", today: Date(timeIntervalSince1970: 1_820_000_000))
+        func value(_ words: String) -> BoxValue? { BoxPicks.value(BoxPick(words: words), for: box, ask) }
+        #expect(value("Are you in at 6?") == .text("Are you in at 6?") && value("Are you in at 6") == .text("Are you in at 6"))
+        #expect(value("\"Are you in at 6?\",") == .text("Are you in at 6?"))
+        #expect(value("£20,") == .text("£20") && value("20") == .text("20") && value("$20") == .text("20"))
+        #expect(value("please!") == .text("please") && value("please.") == .text("please."))
+    }
 }
