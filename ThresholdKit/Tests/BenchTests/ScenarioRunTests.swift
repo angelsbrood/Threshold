@@ -444,6 +444,7 @@ struct ScenarioRunTests {
         #expect(ScenarioEnding(completed: false, answered: false, stop: .judged, cancelledAtQuestion: false) == .judged)
         #expect(ScenarioEnding(completed: false, answered: false, stop: .formRefused, cancelledAtQuestion: false) == .refused)
         #expect(ScenarioEnding(completed: false, answered: false, stop: .detailMissing, cancelledAtQuestion: false) == .refused)
+        #expect(ScenarioEnding(completed: false, answered: false, stop: .agreementTooLong, cancelledAtQuestion: false) == .refused)
         #expect(ScenarioEnding(completed: false, answered: false, stop: .stepLimit, cancelledAtQuestion: false) == .stepLimit)
         #expect(ScenarioEnding(completed: false, answered: false, stop: nil, cancelledAtQuestion: false) == .other)
         // A stop with an end of its own name is that end, so one added to both is never counted as any other.

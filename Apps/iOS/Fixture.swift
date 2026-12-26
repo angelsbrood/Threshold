@@ -80,10 +80,11 @@ import Phases
 ///   With "a time", a time past one ask's rows; with "seating", a choice nothing decided and no
 ///   record types, in the site's own words under the page's question (the person's review,
 ///   question 5).
+/// - "endless terms": stopped on a last page that wants more agreed to than the approval sheet can show whole.
 /// - "workshop": what a site's form needs and nobody said (milestone 9, stepping in): how many are coming and a time from the
 ///   site's list; with "one answer", the number alone. The answers end it; Stop This Task stops it. With "checkout" too, the
 ///   approval sheet has what went into the site's forms on the way, and with "terms" a sentence to agree to; with "long
-///   terms" one longer than the sheet shows, too, and with "again" that it was sent once already.
+///   terms" one of some length, too ("very long terms": the longest there may be), and with "again" that it was sent once already.
 /// - anything else: completed, order 1000.
 ///
 /// `unreachable` never connects. `-ThresholdFixtureTask <field>` starts the input with a task
@@ -389,6 +390,12 @@ final class Fixture {
             footprint.reached = text.contains("and address") ? .pages : .beforeTheLastStep
             await run.update(footprint: footprint)
             await run.update(.refused, detail: "required controls ask for what the profile doesn't have", reason: .detailMissing)
+        } else if text.contains("endless terms") {
+            // Stopped on a last page that wants more agreed to than a sheet can show (the planner, 2026-12-25).
+            var footprint = Self.footprint(Self.brief(for: text), draw: drawn, releases: [], checksPassed: false)
+            footprint.reached = .beforeTheLastStep
+            await run.update(footprint: footprint)
+            await run.update(.refused, detail: "the site wants more agreed to than the approval sheet can show whole", reason: .agreementTooLong)
         } else if text.contains("couldn't confirm") {
             // Stopped on a decided fact the Mac had no way to confirm (the planner, 2026-12-23).
             var footprint = Self.footprint(Self.brief(for: text), draw: drawn, releases: [], checksPassed: false)
@@ -839,9 +846,15 @@ final class Fixture {
     nonisolated static func beside(for text: String) -> SheetLines? {
         guard text.contains("workshop") else { return nil }
         let terms = ["I'll be there ten minutes before the start and leave the loom as I found it."]
-            + (text.contains("long terms") ? [String(repeating: "I understand that places are held for one hour and that the hall may change the room on the day. ", count: 13)] : [])
+            + (text.contains("long terms") ? [longTerms(text.contains("very long") ? SheetLines.longestAgreed - 77 : 1_260)] : [])
         return SheetLines(entered: [.init("How many people are coming?", "4", .said), .init("Anything your host should know?", "We can't manage stairs.", .note)],
                           agreements: text.contains("terms") ? terms.map(SheetLines.Agreement.init) : [], isAgain: text.contains("again"))
+    }
+
+    /// A hall's terms in whole sentences, at most `length` characters, the last one its own.
+    nonisolated static func longTerms(_ length: Int) -> String {
+        let more = "I understand that places are held for one hour and that the hall may change the room on the day. ", last = "That's all of the hall's terms."
+        return String(repeating: more, count: (length - last.count) / more.count) + last
     }
 
     /// The places in `commitment` of what nobody decided, for the asks that say so (milestone 9, C3):

@@ -1291,8 +1291,8 @@ final class MomentsShots: XCTestCase {
         shoot("113-release-entered-end", app)
     }
 
-    /// What the site wants agreed to: off when the sheet opens, the approval off until each is on, the start of a long one
-    /// saying how much of it is shown; and a form that was sent once already says so over the button.
+    /// What the site wants agreed to: off when the sheet opens, the approval off until each is on, a long one there to its
+    /// last sentence before its switch; and a form that was sent once already says so over the button.
     func test114ReleaseAgree() {
         let app = launch(.linked, extra: household)
         toRelease("Book a weaving workshop for the studio, long terms, again, checkout", in: app)
@@ -1306,9 +1306,9 @@ final class MomentsShots: XCTestCase {
         XCTAssert(reach(first, in: app))
         first.switches.firstMatch.exists ? first.switches.firstMatch.tap() : first.tap()
         XCTAssert(wait(until: first.value as? String == "1"))
-        let cut = app.descendants(matching: .any).matching(identifier: "release.agreement.1").firstMatch
-        XCTAssert(reveal(cut, in: app, seconds: 30))
-        XCTAssert(cut.label.contains("This is the start of it: 600 of"), "the start of a long one says so")
+        let end = app.descendants(matching: .any).matching(identifier: "release.agreement.1.end").firstMatch
+        XCTAssert(reveal(end, in: app, seconds: 60))
+        XCTAssert(end.label.hasSuffix("That's all of the hall's terms.”"), "a long one is there to its end")
         XCTAssert(reveal(second, in: app, seconds: 30))
         XCTAssertEqual(second.value as? String, "0")
         shoot("114-release-agree-second", app)
@@ -1319,6 +1319,27 @@ final class MomentsShots: XCTestCase {
         XCTAssert(reveal(approve, in: app, seconds: 30) && wait(until: approve.isEnabled), "both agreed to: the approval is on")
         XCTAssert(app.staticTexts["release.again"].firstMatch.exists, "and it was sent once already")
         shoot("114-release-agree-end", app)
+    }
+
+    /// The longest there may be to agree to, drawn to its last word: at the usual size, since it's a hundred screens at the largest.
+    func test115ReleaseAgreeLongest() throws {
+        try XCTSkipIf(largest, "a hundred screens")
+        let app = launch(.linked, extra: household)
+        toRelease("Book a weaving workshop for the studio, very long terms, checkout", in: app)
+        XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
+        let end = app.descendants(matching: .any).matching(identifier: "release.agreement.1.end").firstMatch
+        XCTAssert(reveal(end, in: app, seconds: 90))
+        XCTAssert(end.label.hasSuffix("That's all of the hall's terms.”"))
+        shoot("115-release-agree-longest", app)
+    }
+
+    /// More to agree to than a sheet can show whole: nobody's asked, and the card says why and how far it got.
+    func test116AgreementTooLong() {
+        let app = launch(.linked, extra: household)
+        send("Rent a loom that has endless terms", in: app)
+        let loom = card("loom", in: app)
+        XCTAssert(wait(until: loom.label.contains("The site asks you to agree to something too long to show you here. The last step wasn't taken.")), loom.label)
+        shoot("116-card-too-long", app)
     }
 
     /// Finds `element`, above or below where the sheet stands.

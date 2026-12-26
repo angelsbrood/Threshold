@@ -2,8 +2,7 @@ import Fields
 import Foundation
 import Testing
 
-/// What the approval sheet shows beside the commitment (milestone 9, stepping in): shown whole or said to be a part, and signed
-/// by a digest that every bit of it changes.
+/// What the approval sheet shows beside the commitment (milestone 9, stepping in): shown whole, and signed by a digest that every bit of it changes.
 struct SheetLinesTests {
     static let said = SheetLines.Entered("How many people", "4", .said)
     static let agreed = SheetLines.Agreement("I agree to the hall's terms.")
@@ -23,7 +22,6 @@ struct SheetLinesTests {
         change("a line more") { $0.entered.append(Self.said) }
         change("a line fewer") { $0.entered = [] }
         change("a sentence") { $0.agreements[0].words = "I agree to the hall's term." }
-        change("how long it is") { $0.agreements[0].length += 1 }
         change("a sentence fewer") { $0.agreements = [] }
         change("sent before") { $0.isAgain = true }
         change("where a question ends") { ($0.entered[0].question, $0.entered[0].answer) = ("How many people4", "") }
@@ -33,23 +31,38 @@ struct SheetLinesTests {
         #expect(read == base && read.digest == base.digest, "the iPhone makes the same from what it's sent")
     }
 
-    @Test("A sentence longer than the sheet shows says how long it is, and never looks whole")
+    @Test("What's to be agreed to is there whole, up to what a page may hold in all its boxes together; past that, or too heavy for the link, none of it can be asked for")
     func agreements() {
-        let exact = SheetLines.Agreement(String(repeating: "a", count: SheetLines.Agreement.most)), long = SheetLines.Agreement(String(repeating: "a", count: SheetLines.Agreement.most + 1))
-        #expect(exact.isWhole && !long.isWhole && long.words.count == SheetLines.Agreement.most && long.length == SheetLines.Agreement.most + 1)
         #expect(SheetLines.Agreement("  I agree\n to  this ").words == "I agree to this")
-        #expect(SheetLines(agreements: [exact]).isShowable && SheetLines(agreements: [long]).isShowable)
+        let most = SheetLines.longestAgreed, wide = "\u{20BB7}", family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}"
+        func shows(_ sentences: String...) -> Bool { SheetLines(agreements: sentences.map(SheetLines.Agreement.init)).isShowable }
+        #expect(shows(String(repeating: "a", count: most)) && !shows(String(repeating: "a", count: most + 1)))
+        #expect(shows(String(repeating: "a", count: most - 5), "agree") && !shows(String(repeating: "a", count: most - 4), "agree"))
+        #expect(shows(String(repeating: wide, count: most)), "letters of four bytes each still fit")
+        #expect(!shows(String(repeating: family, count: most)), "signs of many letters don't")
+    }
+
+    @Test("Long words are drawn in pieces that end with a sentence, or a word, and are the words to the letter", arguments: [
+        String(repeating: "Places are held for an hour. Is that all right? It is! ", count: 90), String(repeating: "and the hall may change the room ", count: 60),
+        String(repeating: "a", count: 1_501), String(repeating: "\u{3053}\u{308C}\u{306F}\u{898F}\u{7D04}\u{3067}\u{3059}\u{3002}", count: 200), "I agree.", ""])
+    func pieces(_ sentence: String) {
+        let agreement = SheetLines.Agreement(sentence), pieces = agreement.pieces()
+        #expect(pieces.joined() == agreement.words && pieces.allSatisfy { $0.count <= 500 } && (pieces.count == 1 || pieces.allSatisfy { !$0.isEmpty }))
+        #expect(pieces.count <= agreement.words.count / 250 + 1, "and no more of them than it takes")
+        let ends = pieces.dropLast().compactMap(\.last)
+        if sentence.contains("?") { #expect(!ends.isEmpty && pieces.dropLast().allSatisfy { ".?!".contains($0.trimmingCharacters(in: .whitespaces).last!) }) }
+        if sentence.contains("room") { #expect(!ends.isEmpty && ends.allSatisfy { $0 == " " }, "a word is never cut") }
     }
 
     @Test("Nothing that can't be shown whole, or that says less than it is, is asked for")
     func showable() {
         #expect(SheetLines(entered: [Self.said], agreements: [Self.agreed], isAgain: true).isShowable && SheetLines(isAgain: true).isShowable)
         #expect(!SheetLines().isShowable && SheetLines().isEmpty)
-        var short = Self.agreed
-        short.words = "I agree"
+        var loose = Self.agreed
+        loose.words = "I agree  to this"
         var reordered = Self.said
         reordered.answer = "4\u{202E}0"
-        var bad: [SheetLines] = [SheetLines(agreements: [short]), SheetLines(entered: [reordered]), SheetLines(entered: [.init("", "4", .said)]), SheetLines(entered: [.init("How many", " ", .said)]),
+        var bad: [SheetLines] = [SheetLines(agreements: [loose]), SheetLines(entered: [reordered]), SheetLines(entered: [.init("", "4", .said)]), SheetLines(entered: [.init("How many", " ", .said)]),
                                  SheetLines(entered: [.init("How many", String(repeating: "4", count: SheetLines.longest + 1), .said)]), SheetLines(agreements: [.init(" ")])]
         bad.append(SheetLines(entered: Array(repeating: Self.said, count: SheetLines.mostEntered + 1)))
         bad.append(SheetLines(agreements: Array(repeating: Self.agreed, count: SheetLines.mostAgreements + 1)))

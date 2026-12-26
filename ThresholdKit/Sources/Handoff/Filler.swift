@@ -254,6 +254,8 @@ public final class Filler {
         /// What the form has set isn't what it had: since the page was judged, or, `approved`, since
         /// the person approved it. It wasn't sent.
         case setChanged(approved: Bool)
+        /// The site wants more agreed to than the approval sheet can show whole.
+        case agreementTooLong
         /// What the site wants agreed to doesn't say what the person agreed to any more, or its box doesn't stay ticked. Nothing
         /// of theirs was put in the page.
         case agreementChanged
@@ -276,6 +278,7 @@ public final class Filler {
             case .notAuthorized(_, let stop): stop
             case .commitmentChanged, .setChanged(approved: true), .agreementChanged: .commitmentChanged
             case .lacking: .detailMissing
+            case .agreementTooLong: .agreementTooLong
             default: .formRefused
             }
         }
@@ -300,6 +303,7 @@ public final class Filler {
             case .setUnnamed(let count): "\(count) of the form's controls \(count == 1 ? "is" : "are") already set, with no words to show the person"
             case .setDetails(let count): "\(count) of the form's boxes already \(count == 1 ? "holds" : "hold") a detail of the person's that isn't filled over"
             case .setChanged: "the page changed what its form has set"
+            case .agreementTooLong: "the site wants more agreed to than the approval sheet can show whole"
             case .agreementChanged: "the page changed what it wants agreed to"
             case .password: "the form asks for a password"
             case .outsideFulfilment(let fields): "required controls ask for more than the commitment needs: \(fields.map(\.rawValue).joined(separator: ", "))"
@@ -520,6 +524,7 @@ public final class Filler {
         guard let sent = form.sent else { return form.posting.isEmpty ? .notPosted : .buttons(form.posting.count) }
         // Its button may post it elsewhere, while what's sent to the commitment's address states no method.
         guard sent.address == address else { return .notPosted }
+        guard !plan.asksTooMuch else { return .agreementTooLong }
         guard plan.canSubmit else { return plan.lacking.map(Refusal.lacking) ?? .cannotSubmit(plan.blocking.map(Self.describe)) }
         guard !plan.entries.isEmpty || fulfilment.isEmpty else { return .nothingToFill }
         let left = form.left(by: plan, content: content), details = left.filter { $0.state == .detail }.count

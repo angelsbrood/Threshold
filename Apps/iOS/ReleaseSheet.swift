@@ -930,8 +930,8 @@ struct EnteredRows: View {
     }
 }
 
-/// What the site wants agreed to, in its own words, each with a switch that's off until the person agrees: Face ID waits for
-/// them all. One longer than the sheet shows says how much of it is here, so a start never looks like the whole.
+/// What the site wants agreed to, in its own words and whole, each over a switch that's off until the person agrees: Face ID
+/// waits for them all. Long words are in pieces, a row each, since the list draws a row at a time and one row could be too tall.
 struct AgreementRows: View {
     let review: ReleaseReview
     let agreements: [SheetLines.Agreement]
@@ -939,20 +939,15 @@ struct AgreementRows: View {
     var body: some View {
         Section {
             ForEach(Array(agreements.enumerated()), id: \.offset) { place, agreement in
-                VStack(alignment: .leading, spacing: 6) {
-                    // No closing mark where the site's sentence goes on.
-                    Text(verbatim: agreement.isWhole ? "“\(agreement.words)”" : "“\(agreement.words)…")
-                    if !agreement.isWhole {
-                        Text("This is the start of it: \(agreement.words.count) of \(agreement.length) characters. The rest is on the site's page.",
-                             comment: "Under the start of what a site wants agreed to, when it's too long for the sheet. The variables are how many characters are shown and how many there are.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("release.agreement.cut")
-                    }
+                let pieces = agreement.pieces()
+                ForEach(Array(pieces.enumerated()), id: \.offset) { part, words in
+                    let isLast = part == pieces.count - 1
+                    // The marks stand where the site's words start and where they end.
+                    Text(verbatim: "\(part == 0 ? "“" : "")\(words)\(isLast ? "”" : "")")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .listRowSeparator(isLast ? .automatic : .hidden, edges: .bottom)
+                        .accessibilityIdentifier("release.agreement.\(place).\(isLast ? "end" : "\(part)")")
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("release.agreement.\(place)")
                 Toggle(isOn: Binding(get: { review.agreed.contains(place) }, set: { review.agree($0, to: place) })) {
                     Text("I agree to this", comment: "The switch under what a site wants agreed to, in the site's own words. It's off until the person turns it on.")
                 }

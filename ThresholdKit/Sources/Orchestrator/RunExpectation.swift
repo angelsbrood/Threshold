@@ -138,9 +138,9 @@ public struct RunExpectation: Equatable, Sendable {
     /// the judgment's, and the filler's refusal.
     static let decisions: [StopReason] = [.providerStopped, .judged] + refusals
 
-    /// The filler's refusals of a form before the ask: one it won't fill, and one that requires what
-    /// the profile doesn't have.
-    static let refusals: [StopReason] = [.formRefused, .detailMissing]
+    /// The filler's refusals of a form before the ask: one it won't fill, one that requires what the profile doesn't have, and
+    /// one that wants more agreed to than a sheet can show.
+    static let refusals: [StopReason] = [.formRefused, .detailMissing, .agreementTooLong]
 
     /// Whether the run was refused at the form as expected: the field check's stop, or a kit
     /// scenario's stop met there (a sign-in wall's password, an over-asking field).

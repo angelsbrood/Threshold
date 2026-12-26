@@ -1396,6 +1396,9 @@
     "The sign-in your Mac asked for doesn't match one on this iPhone." : {
       "comment" : "A card's line: this iPhone answered the ask no by itself: it has no such sign-in, or one for another site or without a detail asked for; the person declined nothing."
     },
+    "The site asks you to agree to something too long to show you here." : {
+      "comment" : "A card's line: the site's last page has a box the person must tick to agree to its terms, and the words are more than the approval sheet can show whole, so the person wasn't asked. After it comes how far the task got with the site."
+    },
     "The site didn't confirm this, so it may or may not have gone through. Check with the site before you ask again." : {
       "comment" : "A card's line: the last button on the site, such as Place Order, was pressed, and no confirmation came."
     },
@@ -1554,17 +1557,6 @@
     },
     "This is its beginning." : {
       "comment" : "The agent's block: the brief was longer than the card carries."
-    },
-    "This is the start of it: %lld of %lld characters. The rest is on the site's page." : {
-      "comment" : "Under the start of what a site wants agreed to, when it's too long for the sheet. The variables are how many characters are shown and how many there are.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "This is the start of it: %1$lld of %2$lld characters. The rest is on the site's page."
-          }
-        }
-      }
     },
     "This needed your headache journal, which is off in Settings." : {
       "comment" : "A card's line: this iPhone answered the ask no by itself, since the headache journal isn't on for Threshold; the person declined nothing."

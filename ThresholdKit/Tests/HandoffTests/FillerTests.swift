@@ -1020,18 +1020,26 @@ struct FillerTests {
         #expect(plain.requests.map(\.beside) == [nil])
     }
 
-    @Test("A sentence that changed after the approval, or a box that doesn't stay ticked: nothing is filled or sent. One with no words, or more than a sheet can show: the form can't be sent, and nobody's asked")
+    @Test("A sentence that changed after the approval, or a box that doesn't stay ticked: nothing is filled or sent. One with no words, or more than a sheet can show whole: the form can't be sent, nobody's asked, and the end says which it was")
     func agreementsThatChange() async throws {
         let changed = FakePage(forms: [Self.checkout(extra: [Self.box("c-terms", Self.terms)])])
         changed.sentences["c-terms"] = "I agree to anything."
         let (filler, log) = try filler(agrees: true)
         #expect(try await filler.run(shop(changed)) == .refused(.agreementChanged))
         #expect(changed.filled.isEmpty && changed.submitted.isEmpty && changed.ticked.isEmpty && log.entries.last?.release == "cleared")
-        for extra in [[Self.box("c-terms", nil)], (0...SheetLines.mostAgreements).map { Self.box("c-\($0)", "\(Self.terms) \($0)") }] {
-            let recording = Recording(), page = FakePage(forms: [Self.checkout(extra: extra)])
-            _ = try await self.filler(recording, agrees: true).0.run(shop(page))
+        let long = String(repeating: "a", count: SheetLines.longestAgreed)
+        for (extra, isLong) in [([Self.box("c-terms", nil)], false), ([Self.box("c-terms", " \u{200B} ")], false), ([Self.box("c-terms", long)], nil), ([Self.box("c-terms", long + "a")], true),
+                                ((0...SheetLines.mostAgreements).map { Self.box("c-\($0)", "\(Self.terms) \($0)") }, true)] as [([FormControl], Bool?)] {
+            let recording = Recording(), page = FakePage(forms: [Self.checkout(extra: extra)]), filler = try self.filler(recording, agrees: true).0
+            let before = try await filler.precheck(shop(page)), outcome = try await filler.run(shop(page))
+            guard let isLong else {
+                #expect(recording.requests.first?.beside?.agreements.map(\.words) == [long] && page.submitted == ["form-1"], "as long as it may be: whole on the ask")
+                continue
+            }
             #expect(recording.requests.isEmpty && page.filled.isEmpty && page.submitted.isEmpty, "\(extra.count)")
+            #expect((outcome == .refused(.agreementTooLong)) == isLong && (before == .agreementTooLong) == isLong && before != nil, "\(outcome)")
         }
+        #expect(Filler.Refusal.agreementTooLong.stop == .agreementTooLong)
     }
 
     @Test("What the hand entered on the way goes to the iPhone with the ask and is signed by its digest, which is all the log keeps; an iPhone that doesn't show it can't approve it")

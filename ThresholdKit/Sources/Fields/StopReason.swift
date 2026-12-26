@@ -67,6 +67,9 @@ public enum StopReason: String, Sendable, Codable, CaseIterable {
     /// profile doesn't have (the planner, 2026-12-24): nothing was filled, and the card names them
     /// (`Footprint.lacking`). A phone from before it reads `other`.
     case detailMissing = "detail-missing"
+    /// The site wants more agreed to than the approval sheet can show whole, so nobody was asked to (the planner, 2026-12-25).
+    /// A phone from before it reads `other`.
+    case agreementTooLong = "agreement-too-long"
     /// A release came, and failed the Mac's check: nothing of it was used.
     case releaseCheckFailed = "release-check-failed"
     /// The endpoint's commitment, held after the approval, wasn't the one approved (for an

@@ -28,22 +28,25 @@ public struct SheetLines: Sendable, Hashable, Codable {
         }
     }
 
-    /// What the site wants agreed to, in its own words: never agreed to beforehand.
+    /// What the site wants agreed to, in its own words and whole: never agreed to beforehand.
     public struct Agreement: Sendable, Hashable, Codable {
-        /// The site's sentence, whole, or its start where it's longer than a sheet can show.
         public var words: String
-        /// How many characters it has on the site's page.
-        public var length: Int
-        /// The most of it a sheet shows.
-        public static let most = 600
 
-        public init(_ sentence: String) {
-            let line = SheetLines.oneLine(sentence)
-            (words, length) = (String(line.prefix(Self.most)), line.count)
+        public init(_ sentence: String) { words = SheetLines.oneLine(sentence) }
+
+        /// Its words in pieces a screen can draw, however many there are: each ends with a sentence, or with a word where a
+        /// sentence is longer than `most` characters. One after the other they're the words, to the letter.
+        public func pieces(of most: Int = 500) -> [String] {
+            var ends: [String.Index] = []
+            words.enumerateSubstrings(in: words.startIndex..., options: [.bySentences, .substringNotRequired]) { _, _, whole, _ in ends.append(whole.upperBound) }
+            var pieces: [String] = [], start = words.startIndex
+            while let limit = words.index(start, offsetBy: most, limitedBy: words.endIndex), limit < words.endIndex {
+                let end = ends.last { $0 > start && $0 <= limit } ?? words[start..<limit].lastIndex(of: " ").map(words.index(after:)) ?? limit
+                pieces.append(String(words[start..<end]))
+                start = end
+            }
+            return pieces + [String(words[start...])]
         }
-
-        /// Whether the sheet shows all of it. Where it doesn't, the sheet says how much it does.
-        public var isWhole: Bool { words.count == length }
     }
 
     public var entered: [Entered]
@@ -54,6 +57,10 @@ public struct SheetLines: Sendable, Hashable, Codable {
 
     /// The most lines of each kind, and the longest a line's question or answer may be: shown whole or not asked for at all.
     public static let mostEntered = 20, mostAgreements = 3, longest = 300
+    /// The most characters there may be to agree to, in all: what a page may hold that home reads. Nobody's asked to agree to more.
+    public static let longestAgreed = 12_000
+    /// The most the lines may weigh as they're sent, so an ask with them always fits a frame of the link's, whatever the letters.
+    static let heaviest = 48 * 1024
 
     public init(entered: [Entered] = [], agreements: [Agreement] = [], isAgain: Bool = false) {
         (self.entered, self.agreements, self.isAgain) = (entered, agreements, isAgain)
@@ -66,11 +73,12 @@ public struct SheetLines: Sendable, Hashable, Codable {
     /// Whether there's nothing to show.
     public var isEmpty: Bool { entered.isEmpty && agreements.isEmpty && !isAgain }
 
-    /// Whether a sheet can show all of it, each line whole or saying how much of it there is.
+    /// Whether a sheet can show all of it, each line whole.
     public var isShowable: Bool {
         !isEmpty && salt.count == 32 && entered.count <= Self.mostEntered && agreements.count <= Self.mostAgreements
             && entered.allSatisfy { line in [line.question, line.answer].allSatisfy { !$0.isEmpty && $0.count <= Self.longest && $0 == Self.oneLine($0) } }
-            && agreements.allSatisfy { !$0.words.allSatisfy(\.isWhitespace) && $0.words == $0.words.settled() && $0.words.count == min($0.length, Agreement.most) }
+            && agreements.allSatisfy { !$0.words.isEmpty && $0.words == Self.oneLine($0.words) } && agreements.map(\.words.count).reduce(0, +) <= Self.longestAgreed
+            && (try? JSONEncoder().encode(self).count).map { $0 <= Self.heaviest } == true
     }
 
     /// What the release signs of it: over the salt, then each line in order, each list after its count and each text after
@@ -84,7 +92,7 @@ public struct SheetLines: Sendable, Hashable, Codable {
         number(entered.count)
         for line in entered { [line.question, line.answer, line.source.rawValue].forEach(text) }
         number(agreements.count)
-        for agreement in agreements { text(agreement.words); number(agreement.length) }
+        for agreement in agreements { text(agreement.words) }
         bytes.append(isAgain ? 1 : 0)
         return Data(SHA256.hash(data: bytes))
     }

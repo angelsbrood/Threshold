@@ -93,6 +93,8 @@ public struct FieldPlan: Sendable, Equatable {
     /// The boxes the site wants ticked before it takes the form: the person's to agree to on the approval sheet, and ticked
     /// after their Face ID. Empty unless the run puts them there; then a form that needs one can't be sent.
     public let agreements: [FormControl]
+    /// The site wants more agreed to than a sheet can show whole: nobody's asked to, and the form can't be sent.
+    public let asksTooMuch: Bool
 
     /// Builds the plan for `controls`, given the fields a release could hold and the fields the
     /// site's page may be filled with (`FieldCheck.fulfilment(asked:)`, milestone 9, A5: the
@@ -100,8 +102,9 @@ public struct FieldPlan: Sendable, Equatable {
     public init(controls: [FormControl], answerable: Set<AutofillField>, fulfilment: Set<AutofillField>, agreeing: Bool = false) {
         var entries: [Entry] = []
         var skipped: [Skip] = []
-        let asked = agreeing ? controls.filter { $0.agreement != nil } : []
-        agreements = asked.isEmpty || SheetLines(agreements: asked.compactMap(\.agreement).map(SheetLines.Agreement.init)).isShowable ? asked : []
+        let asked = agreeing ? controls.filter { $0.agreement.map { !SheetLines.oneLine($0).isEmpty } == true } : []
+        asksTooMuch = !asked.isEmpty && !SheetLines(agreements: asked.compactMap(\.agreement).map(SheetLines.Agreement.init)).isShowable
+        agreements = asksTooMuch ? [] : asked
         for control in controls where !agreements.contains(where: { $0.id == control.id }) {
             if control.type == "hidden" {
                 skipped.append(Skip(control: control, reason: .hidden))
