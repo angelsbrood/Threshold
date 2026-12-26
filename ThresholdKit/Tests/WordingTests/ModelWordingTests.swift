@@ -59,7 +59,7 @@ struct ModelWordingTests {
         // The title holds the desk: its phrase goes, and the text passes as a whole.
         let title = "Bid on the Walnut writing desk at Quillmoor Auctions?"
         let kept = ModelWording.composed(phrases, slots: slots, title: title, request: request, locale: WordingCheckTests.locale)
-        #expect(kept == ["Lot 14", "A maximum bid of $60.00", "Closes Friday, December 18 at 6:00 PM"])
+        #expect(kept == ["Lot: 14", "A maximum bid of $60.00", "Closes Friday, December 18 at 6:00 PM"])
         #expect(WordingCheckTests.problems(Wording(title: title, lines: kept), request).isEmpty)
         // A phrase that is its value alone ("14", "$60.00") is shown as "label: value": the line
         // says what the value is, and the text still passes (C2's moments).
@@ -71,15 +71,15 @@ struct ModelWordingTests {
         #expect(ModelWording.bare("Canvas tote bag, 2", [Self.cart[2], Self.cart[3]]))
         #expect(!ModelWording.bare("Canvas tote bag, 2 of them", [Self.cart[2], Self.cart[3]]))
         #expect(ModelWording.labelled([Self.cart[2], Self.cart[3]]) == "Item: Canvas tote bag; Quantity: 2")
-        // Control: a title with no fact's value keeps every phrase.
-        #expect(ModelWording.composed(phrases, slots: slots, title: "Place a bid at Quillmoor Auctions?", request: request, locale: WordingCheckTests.locale) == phrases)
+        // Control: a title with no fact's value keeps every phrase, in place.
+        #expect(ModelWording.composed(phrases, slots: slots, title: "Place a bid at Quillmoor Auctions?", request: request, locale: WordingCheckTests.locale) == ["Lot: 14"] + phrases.dropFirst())
 
         // A party whose value is inside the site's name: the title's place is the site's, as the
         // full check reads it, so the party's own phrase stays (P2: 12 texts lost a fact here).
         let clinic = WordingRequest(moment: .approve, site: "Ferncroft Dental", facts: [Self.rendering.words("With", "Ferncroft", kind: .party)])
         let held = ModelWording.composed(["With Ferncroft"], slots: ModelWording.slots(clinic.facts), title: "Book at Ferncroft Dental?",
                                          request: clinic, locale: WordingCheckTests.locale)
-        #expect(held == ["With Ferncroft"])
+        #expect(held == ["With: Ferncroft"])
 
         // A group's phrase stays even when the title names one of its values: the check then
         // finds it shown again, and the fallback is shown.
@@ -89,6 +89,18 @@ struct ModelWordingTests {
         let cartLines = ModelWording.composed(cartPhrases, slots: ModelWording.slots(cart.facts), title: cartTitle, request: cart, locale: WordingCheckTests.locale)
         #expect(cartLines == cartPhrases)
         #expect(WordingCheckTests.problems(Wording(title: cartTitle, lines: cartLines), cart).contains(.shownAgain(fact: 1)))
+    }
+
+    @Test("A phrase that says no more than the site's label and the value has the colon, as code's own lines do; one that says more, or whose label has its own mark, stays as it's written")
+    func colons() {
+        func shown(_ phrase: String, _ label: String, _ value: String, kind: ShownFact.Kind = .text) -> String {
+            let request = WordingRequest(moment: .approve, site: "Loom Hall", facts: [Self.rendering.words(label, value, kind: kind)])
+            return ModelWording.composed([phrase], slots: ModelWording.slots(request.facts), title: "Book places?", request: request, locale: WordingCheckTests.locale)[0]
+        }
+        #expect(shown("Start noon", "Start", "noon") == "Start: noon" && shown("start: noon.", "Start", "noon") == "Start: noon")
+        #expect(shown("Starts at noon", "Start", "noon") == "Starts at noon" && shown("4 people", "People", "4") == "4 people")
+        #expect(shown("How many people? 4", "How many people?", "4") == "How many people? 4")
+        #expect(shown("Walnut desk", "Walnut", "Walnut desk") == "Walnut: Walnut desk", "a value that starts as its label does is found whole")
     }
 
     /// A change as a site holds it: what it was booked for, a time, and the new one, a window. Only

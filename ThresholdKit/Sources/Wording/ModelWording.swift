@@ -105,8 +105,8 @@ public struct ModelWording: WordingWriter {
 
     /// The phrases the lines hold: each slot's, but a lone fact's when the title already shows
     /// its value, as the check finds it there among all the facts it checks (the site's name
-    /// included), so it isn't shown twice; and a phrase that is its values alone, or one of two of a
-    /// kind (`byCode`), as "label: value". One of two stays when the title shows it too, so the check
+    /// included), so it isn't shown twice; and a phrase that is its values alone, or its label and value
+    /// with nothing said of them, or one of two of a kind (`byCode`), as "label: value". One of two stays when the title shows it too, so the check
     /// finds it twice and the text isn't shown. The model wrote every other word; code
     /// leaves a phrase out or names its values with the site's own labels, and the whole text is
     /// checked after.
@@ -128,9 +128,17 @@ public struct ModelWording: WordingWriter {
 
     /// Whether `phrase` holds nothing but its slot's values, with no word saying what they are
     /// ("14", "$60.00"): each value taken out once, by its renderings as the check reads it, and
-    /// nothing left but spaces and punctuation (a sign such as "×" says something, and stays).
+    /// nothing left but spaces and punctuation (a sign such as "×" says something, and stays). A lone
+    /// value after the site's own label is one too ("Start Saturday"), so one sheet doesn't have the
+    /// colon where the next has none; a label that ends in a mark of its own ("How many?") needs none.
     static func bare(_ phrase: String, _ slot: [ShownFact]) -> Bool {
-        var rest = WordingCheck.normalized(phrase).lowercased()
+        let words = WordingCheck.normalized(phrase).lowercased(), label = slot.count == 1 ? WordingCheck.normalized(slot[0].label).lowercased() : ""
+        if let mark = label.last, !mark.isPunctuation, words.hasPrefix(label), isBare(String(words.dropFirst(label.count)), slot) { return true }
+        return isBare(words, slot)
+    }
+
+    private static func isBare(_ words: String, _ slot: [ShownFact]) -> Bool {
+        var rest = words
         for fact in slot {
             // The longest rendering first, so a whole time goes before a shorter form inside it.
             let forms = fact.renderings.map { WordingCheck.normalized($0).lowercased() }.sorted { $0.count > $1.count }
