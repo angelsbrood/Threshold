@@ -160,6 +160,18 @@ import Testing
         #expect(sent.questions["b1"]?.criteria["o02"] == "Stern" && sent.questions["b1"]?.criteria["none"] == FormSpec.none)
     }
 
+    /// The wire's log holds a request whatever comes of it, so the readers' own count does too.
+    @Test func whatNothingReadableAnsweredIsCounted() async throws {
+        let forwarded = Forwarded { _ in (Data("busy".utf8), "text/plain") }
+        let models = OMLXModels(), wire = try LocalWire(endpoint: models.endpoint, log: try temporaryLog("forms.jsonl"), transport: forwarded.transport)
+        defer { wire.close() }
+        for reader in [InklingFormReader(models: models, key: "k", wire: wire), ClefFormReader(models: models, key: "k", wire: wire)] as [any FormReader] {
+            let before = forwarded.requests.count
+            await #expect(throws: (any Error).self) { try await reader.read(boxes, asked) }
+            #expect(reader.requests == 1 && forwarded.requests.count == before + 1, "\(reader.name)")
+        }
+    }
+
     @Test func aFormWithNothingToReadAsksNoModel() async throws {
         let forwarded = Forwarded { _ in (Data(), "application/json") }
         let models = OMLXModels(), wire = try LocalWire(endpoint: models.endpoint, log: try temporaryLog("forms.jsonl"), transport: forwarded.transport)
