@@ -253,6 +253,16 @@ struct EndpointRulesTests {
         #expect(EndpointLog.without(once, in: [post(1, secret, "a b")], host: host).requests[0].body == "loom=&more=" + Self.encoded("a b"), "the rest stays as it was sent")
     }
 
+    @Test("What the hand entered in a search is known in its own box alone, and what an agent inside looks up is no entry of the hand's, as what it answers a form is")
+    func lookedUp() {
+        let at = Date(timeIntervalSince1970: 1000), box = HandEntries.Entry.Place.query(form: "/find", name: "q")
+        let hand = HandEntries([.init(place: box, value: "7", shown: "wheelchair", by: .localLayer, at: at, way: "the ask")], questions: [], screen: ["wheelchair"], enterable: ["wheelchair"], logs: [])
+        #expect(hand.isLookedFor(in: "7", at: box) && !hand.isLookedFor(in: "7", at: .query(form: "/find", name: "more")))
+        var inside = HandEntries([], questions: [], screen: ["wheelchair"], enterable: ["wheelchair"], changedAt: at, logs: [])
+        let answers = inside.takes("wheelchair", to: .field(form: "/ask", name: "loom"), sent: at + 1, isServed: false), looks = inside.takes("wheelchair", to: box, sent: at + 1, isServed: false)
+        #expect(answers && !looks, "the control is the answer")
+    }
+
     @Test("What was kept back on purpose is let off in a held form only where the person said yes to it, whichever way the hand had it from")
     func keptBackAtAHold() {
         let host = "loom.threshold.test", at = Date(timeIntervalSince1970: 1000), open = OpenRequests(forms: ["/ask": ["loom"]], formWords: "the studio's", summary: "forms only the studio's")
