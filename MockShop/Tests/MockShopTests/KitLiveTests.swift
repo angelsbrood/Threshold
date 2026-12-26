@@ -3,6 +3,7 @@ import Facts
 import Foundation
 import MockEndpoint
 @testable import MockKit
+import Synchronization
 import Testing
 
 /// A site that behaves as many real ones do (milestone 9; the planner, 2026-12-25): its pages ask and send while somebody
@@ -330,17 +331,32 @@ struct KitLiveTests {
     func listener() async throws {
         let log = FileManager.default.temporaryDirectory.appending(path: "Kit Live \(UUID().uuidString).jsonl")
         let site = try await KitSite.start(spec: try Self.last().site, log: log, options: KitSite.Options(variant: "by-socket", today: KitSpecs.today, timeZone: KitSpecs.utc))
-        let slow = try Line(port: site.port), silent = try Line(port: site.port), plain = try Line(port: site.port)
-        defer { for line in [slow, silent, plain] { close(line.file) } }
+        let slow = try Line(port: site.port), silent = try Line(port: site.port), plain = try Line(port: site.port), opening = try Line(port: site.port)
+        defer { for line in [slow, silent, plain, opening] { close(line.file) } }
         slow.say("GET / HT")
         try await Task.sleep(for: .milliseconds(50))
         slow.say("TP/1.1\r\nHost: \(site.host)\r\n\r\n")
         #expect(slow.hear().hasPrefix("HTTP/1.1 200"))
         plain.say("GET /socket HTTP/1.1\r\nHost: \(site.host)\r\n\r\n")
         #expect(plain.hear().hasPrefix("HTTP/1.1 426"))
-        let stopped = ContinuousClock.now
-        await site.stop()
-        #expect(ContinuousClock.now - stopped < .seconds(2))
+        // What asks for the WebSocket may come in pieces too, its Upgrade in the second.
+        opening.say("GET /socket HTTP/1.1\r\nHost: \(site.host)\r\nConnection: Upgrade\r\n")
+        try await Task.sleep(for: .milliseconds(50))
+        opening.say("Upgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n")
+        // The code that answers its key, which only one that speaks WebSocket sends: the site's own word for it is a 101 too.
+        let opened = opening.hear()
+        #expect(opened.hasPrefix("HTTP/1.1 101") && opened.contains("s3pPLMBiTxaQ9kYGzzhZRbK+xOo="), "\(opened)")
+        #expect(try await Self.stops(site))
+    }
+
+    /// Whether `site` stops within two seconds. It's asked from outside, so one that never does fails its test and doesn't
+    /// hold up the others.
+    static func stops(_ site: KitSite) async throws -> Bool {
+        let stopped = Mutex(false)
+        let stopping = Task { await site.stop(); stopped.withLock { $0 = true } }
+        defer { stopping.cancel() }
+        for _ in 0..<200 where !stopped.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
+        return stopped.withLock { $0 }
     }
 
     // MARK: Any site
