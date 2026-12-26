@@ -290,11 +290,11 @@ struct RunHoldTests {
         told.handsBack = {}
         let last = Page([Self.form([(Self.people, nil), (Self.loom, nil)]), Self.form([(Self.people, .text("6")), (Self.loom, nil)])]), mixed = Self.hold(last, told)
         try await mixed.act(Self.click)
-        #expect(last.done == ["enter 0", "enter 1", "goes"] && mixed.entries.goings.map(\.fields) == [[fields[1]]], "what the agent was told excuses nothing: \(mixed.entries.goings.map(\.fields))")
+        #expect(last.done == ["enter 0", "enter 1", "goes"] && mixed.entries.map(Self.timeless) == [fields[1]], "what the agent was told excuses nothing: \(mixed.entries)")
         home.person = nil
         let right = Page([Self.form([(Self.people, .text("6")), (Self.loom, nil)])]), guessed = Self.hold(right, home)
         try await guessed.act(Self.click)
-        #expect(right.done == ["enter 1", "goes"] && guessed.entries.goings.map(\.fields) == [[fields[1]]], "nor does its right guess: \(guessed.entries.goings.map(\.fields))")
+        #expect(right.done == ["enter 1", "goes"] && guessed.entries.map(Self.timeless) == [fields[1]], "nor does its right guess: \(guessed.entries)")
     }
 
     static func entry(_ field: String, _ value: String, _ way: String, by: OutlineHandlers.Decider = .localLayer) -> HandEntries.Entry { .init(place: .field(form: "/ask", name: field), value: value, by: by, at: .distantPast, way: way) }
@@ -467,7 +467,7 @@ struct RunHoldTests {
         #expect(person.asked == [[.init("Start", .list, answers: ["09:00", "14:00"]), .init("How many people", .number)]] && person.sites == ["loom.threshold.test"])
         #expect(page.done == ["enter 3", "enter 0", "enter 1", "goes"])
         #expect(hold.lines[0].card == .answered && hold.lines[0].tooLong == nil && hold.lines[0].boxes.map(\.by) == ["the person's answer", "the person's answer", nil, hold.lines[0].boxes[3].by])
-        #expect(hold.entries.goings.flatMap(\.fields).filter { $0.by == "the person's answer" }.map(\.value) == ["v1", "4"])
+        #expect(hold.entries.filter { $0.way == "the person's answer" && $0.by == .person }.map(\.value) == ["v1", "4"])
         // The page is taken from the agent before the first answer goes in.
         var taken: [[String]] = [], keeps = Self.asking(Person([4]))
         let kept = Page([Self.form([(Self.people, nil)])])
