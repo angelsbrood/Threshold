@@ -170,12 +170,13 @@ public enum Orchestrator {
         /// The person's yes to what can't be taken back. Nothing but a test sets it until the phone's sheet is built, and
         /// without it such a press ends the run with nothing sent.
         var asksForPresses: (@MainActor @Sendable (_ press: FormPress, _ isAgain: Bool) async throws -> Bool)?
-        /// Keeps the page from the web agent once home has entered what it wasn't told (`RunHold.Home.handsBack`). Nothing
-        /// but a test sets it until that's built, and without it nothing like that is entered.
+        /// Shuts the web agent's gate for good before a form goes that home changed anything in (`RunHold.Home.handsBack`), for
+        /// an agent inside to finish the errand. Nothing but a test sets it until that one is on main, and without it nothing
+        /// the web agent wasn't told is entered.
         var handsBack: (@MainActor @Sendable () async throws -> Void)?
         /// Who's asked what a site's form needs and nobody said, on one card while the form waits (`BoxAsker`; milestone 9, the
         /// planner, 2026-12-25), and whether what the last page wants agreed to is put on the approval sheet. Nil: off, and such
-        /// a form ends the run as before. Nobody is asked before a page can be kept from the agent (`handsBack`).
+        /// a form ends the run as before. Nobody is asked where the agent would see the answer's page (`handsBack`).
         public var boxAsker: (any BoxAsker)?
         /// Whether a name that's both one of the site's items and an answer on its form proves neither by itself
         /// (`OfferedCheck`; milestone 9, the planner, 2026-12-25): the item is then marked only with nothing decided

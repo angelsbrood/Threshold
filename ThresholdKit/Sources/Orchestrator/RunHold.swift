@@ -66,8 +66,8 @@ enum HoldAct: Equatable {
     case putBack
 
     /// What becomes of `box`. `pick` is what the person's words say it takes, and what lets those words in; `isTold`,
-    /// whether the agent was told what the box holds. `handsBack`: whether the page is kept from the agent once
-    /// something it wasn't told is entered.
+    /// whether the agent was told what the box holds. `handsBack`: whether the agent's gate shuts before something it
+    /// wasn't told is entered.
     static func of(_ box: HeldBox, pick: (value: BoxValue, by: Grounds)?, isTold: Bool, isWhen: Bool, handsBack: Bool) -> HoldAct {
         guard box.isShown else { return .leave(.hidden) }
         // A made-up detail comes out too: the agent is never to type one.
@@ -122,7 +122,9 @@ final class RunHold: Screen {
         var picker: any BoxPicker
         /// Who's asked what the site needs and nobody said; nil when there's nobody.
         var person: (any BoxAsker)?
-        /// Keeps the page from the agent, once something it wasn't told is in it. Nil: nothing like that is entered.
+        /// Shuts the agent's gate for good, for an agent inside to go on from the page as it stands (the planner, 2026-12-25).
+        /// It's called once, before the form goes and before anything in it is changed. Nil: nothing the agent wasn't told is
+        /// entered.
         var handsBack: (@MainActor () async throws -> Void)?
         /// What ties the site to this errand; nil where nothing does.
         var tie: SiteTie?
@@ -190,6 +192,8 @@ final class RunHold: Screen {
         return lines.isEmpty ? nil : lines
     }
     private var isStopped = false
+    /// The agent's gate is shut: whatever home does with a form tells it nothing any more.
+    private(set) var isShut = false
     /// The first form that asked for a detail of the person's, and what every page had shown by then. At home alone, never written.
     private(set) var firstDetail: (form: Int, seen: String)?
     private var shown: [String] = []
@@ -319,14 +323,18 @@ final class RunHold: Screen {
             if case .enter = acts[box.place], act == .leave(.right) { continue }
             acts[box.place] = act
             switch act {
-            case .leave(let why): if [.waits, .keptHome].contains(why) { by[box.place] = pick?.by.rawValue }
+            case .leave(let why):
+                if [.waits, .keptHome].contains(why) { by[box.place] = pick?.by.rawValue }
+                // A guess that's right stays, and going on from there would tell the agent that it is.
+                if why == .right, !isTold(box) { try await shut() }
             case .enter(let value):
-                _ = try await enter(value, in: box, isTold: pick?.by == .told)
+                _ = try await enter(value, in: box)
                 changed = true
                 by[box.place] = pick?.by.rawValue
                 if let pick, let asks = box.asks { entered[Question(asks, on: form.page)] = Hand(value: value, by: pick.by.rawValue, source: pick.source, isTold: pick.by == .told) }
             case .putBack:
                 if let pick, pick.by.waits { by[box.place] = pick.by.rawValue }
+                try await shut()
                 try await page.putBack(box)
                 changed = true
             }
@@ -334,9 +342,17 @@ final class RunHold: Screen {
         return changed
     }
 
+    /// The agent hears nothing from here on. Before the form goes, not once it's back: whether it came back, and what then
+    /// stood in it, would tell a right guess from a wrong one.
+    private func shut() async throws {
+        guard !isShut, let handsBack = home.handsBack else { return }
+        try await handsBack()
+        isShut = true
+    }
+
     /// Enters `value`. Whether the box took it: one that doesn't goes back to what the site sent.
-    private func enter(_ value: BoxValue, in box: HeldBox, isTold: Bool) async throws -> Bool {
-        if !isTold { try await home.handsBack?() }
+    private func enter(_ value: BoxValue, in box: HeldBox) async throws -> Bool {
+        try await shut()
         let took = try await page.enter(value, in: box)
         if !took { try await page.putBack(box) }
         return took
@@ -368,7 +384,7 @@ final class RunHold: Screen {
         if home.handsBack != nil {
             // A form that came back empty: what they answered before goes in again, and isn't asked for twice.
             for box in open {
-                guard let asks = box.asks, let mine = entered[Question(asks, on: form.page)], mine.by == Self.byThePerson, try await enter(mine.value, in: box, isTold: false) else { continue }
+                guard let asks = box.asks, let mine = entered[Question(asks, on: form.page)], mine.by == Self.byThePerson, try await enter(mine.value, in: box) else { continue }
                 (acts[box.place], by[box.place]) = (.enter(mine.value), mine.by)
                 open.removeAll { $0.place == box.place }
             }
@@ -405,7 +421,7 @@ final class RunHold: Screen {
                 throw OutlineHandlers.Stop(description: "the site's page moved on while the person was asked")
             }
             let value: BoxValue = asks.kind == .list ? .answer(answer) : .text("\(answer)")
-            guard try await enter(value, in: same, isTold: false) else { throw OutlineHandlers.Stop(description: "the site's form didn't take the answer the person gave") }
+            guard try await enter(value, in: same) else { throw OutlineHandlers.Stop(description: "the site's form didn't take the answer the person gave") }
             (acts[box.place], by[box.place]) = (.enter(value), Self.byThePerson)
             entered[Question(asks, on: form.page)] = Hand(value: value, by: Self.byThePerson, source: .said)
         }
