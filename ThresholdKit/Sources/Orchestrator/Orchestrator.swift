@@ -1820,7 +1820,7 @@ public enum Orchestrator {
                                     record.timings = outcome.timings
                                 } else { left = false }
                             } catch where !(error is CancellationError) {
-                                run.note("a step ended home's way back: \(String(describing: type(of: error)))")
+                                run.note("a step ended home's way back: \((error as? OutlineHandlers.Stop)?.description ?? String(describing: type(of: error)))")
                             }
                             // Its page lets go in its turn, before anything of Threshold's own reads or presses there.
                             do { try await heldForms?.stop() } catch {

@@ -2096,7 +2096,7 @@ public final class OutlineHandlers {
         var made: Made
         var pick: Pick
     }
-    /// `isAnother`: the one put right is what an item's own list leads to, and it's been picked anew: what comes after is another item's.
+    /// `isAnother`: the one put right is a thing of a list that leads to it, and it's been picked anew: what comes after is another thing's.
     private var goingBack: (right: PutRight, before: [Known], isAnother: Bool)?
 
     /// Home goes back once from the site's last page, with one question to answer another way: each question of a page's that was decided
@@ -2141,7 +2141,8 @@ public final class OutlineHandlers {
         }
         let isRight = item.lone ? right.shown.key == nil && right.shown.address == page.address : right.shown.key == key
         if isRight, let place = only(right.place, of: right.shown.asked) {
-            if right.shown.key == nil { self.goingBack?.isAnother = true }
+            // A list whose things are links leads to one of them; an answer on a form leads nowhere.
+            if right.shown.asked.targets.allSatisfy({ $0 != nil }) { self.goingBack?.isAnother = true }
             // Whoever picked that very one before, it's still theirs.
             let its = known.first { answer($0) == place }?.pick
             return (Pick(index: place, by: its?.by ?? .localLayer, rule: its?.rule, source: its?.source), nil)

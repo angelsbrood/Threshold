@@ -71,8 +71,8 @@ struct GoingBackTests {
         var filled = Self.form()
         for index in filled.indices where ["Sabran", "Merrin"].contains(filled[index].text) { filled[index].value = .selected(true) }
         #expect(try await back(filled) == ["click Ilvane", "click Merrin"])
-        // The same question on a page of another address is of another form, which never went.
-        #expect(try await back(Self.form(), path: "/another") == ["click Ilvane", "click Merrin"])
+        // The same questions on a page of another address are of another form, which never went; what was put right was the first one's.
+        #expect(try await back(Self.form(), path: "/another") == ["click Sabran", "click Merrin"])
         #expect(try await back(Self.form(posts: false), posts: false) == ["click Ilvane", "click Merrin"])
     }
 
@@ -116,8 +116,11 @@ struct GoingBackTests {
 
     @Test("Another item's form is empty because it never went, though its page has the address the first one's had; without the item picked anew it ends the run")
     func anotherItem() async throws {
-        func list() -> [PageElement] { ["Ferrowyn", "Ilvane"].map { PageElement(kind: .link, text: $0, structure: PageStructure(target: "/to/\($0)", beside: "$3")) } }
-        for goesThere in [true, false] {
+        // As links of their own, and as one group of them.
+        for (group, goesThere) in [(nil, true), (nil, false), (4, true), (4, false)] as [(Int?, Bool)] {
+            func list() -> [PageElement] {
+                ["Ferrowyn", "Ilvane"].map { PageElement(kind: .link, text: $0, structure: PageStructure(group: group, target: "/to/\($0)", beside: group == nil ? "$3" : nil)) }
+            }
             let asked = Reopened.Asked(), site = Reopened.Site(list(), path: "/")
             let handlers = try OutlineHandlersTests.handlers(deciders: .init(pick: { choice in
                 asked.choices.append(choice)
