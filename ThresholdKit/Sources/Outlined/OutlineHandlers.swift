@@ -1825,6 +1825,22 @@ public final class OutlineHandlers {
         tries.put[key] = nil
     }
 
+    /// The things of one list, among the links a page has each by itself (milestone 9; track C, 2026-12-25): those in a row of like parts,
+    /// two of them or more, each to a page a record of the site's names, where they're known, and never those beside one such thing on its
+    /// own page. `things` has each once, `links` every link to one of them; nil: there's no such list.
+    func things(_ lone: [(key: String, item: Found)], on page: PageRead) -> (things: [(key: String, item: Found)], links: [(key: String, item: Found)])? {
+        guard deciders.names?(page.path) != true else { return nil }
+        var things: [(key: String, item: Found)] = [], links = things, targets = Set<String>()
+        for one in lone {
+            let its = page.elements[one.item.options[0]].structure
+            guard its.beside != nil, its.when == nil, let target = its.target, deciders.names?(Self.path(target, on: page)) ?? true else { continue }
+            links.append(one)
+            if targets.insert(target).inserted { things.append(one) }
+        }
+        guard things.count > 1 else { return nil }
+        return (things, links)
+    }
+
     /// Lone links (milestone 9, C3; the planner's (i), 2026-12-17): each a group of one for the
     /// offered options' check, when it leads to a page the run hasn't been on, so never back the
     /// way it came (a list's link back to its item, a time's link to other times). Marked chosen

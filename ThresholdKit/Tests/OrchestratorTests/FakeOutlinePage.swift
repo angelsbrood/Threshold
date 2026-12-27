@@ -68,6 +68,20 @@ final class FakeOutlinePage: OutlinePage {
         return its.map { Self.squeezed($0.textContent) }.flatMap { $0.isEmpty ? nil : $0 } ?? node.attributes["aria-label"] ?? node.attributes["placeholder"] ?? ""
     }
 
+    /// The words beside a link in its own part of a row of like parts, outside the site's banner, menu and footer.
+    private static func beside(_ node: Node) -> String? {
+        guard node.name == "a", ["nav", "footer", "header"].compactMap(node.ancestor).isEmpty else { return nil }
+        var part: Node? = node
+        while let its = part, its.name != "body", let parent = its.parent {
+            let like = parent.children.filter { other in
+                other.name == its.name && other.attributes["class"] == its.attributes["class"] && (other.name == "a" || other.descendants.contains { $0.name == "a" })
+            }
+            if like.count > 1 { return its === node ? "" : squeezed(its.descendants.filter { $0.name == "#text" && $0.ancestor("a") == nil && $0.ancestor("button") == nil }.map(\.text).joined(separator: " ")) }
+            part = parent
+        }
+        return nil
+    }
+
     private func when(_ node: Node) -> String? {
         if let time = ([node] + node.descendants).first(where: { $0.name == "time" && $0.attributes["datetime"] != nil }) { return time.attributes["datetime"] }
         let input = Self.input(of: node)
@@ -105,7 +119,7 @@ final class FakeOutlinePage: OutlinePage {
                                           required: input.attributes["required"] != nil, form: form.flatMap { form in forms.firstIndex { $0 === form } },
                                           group: group(node), when: Self.isPlain(node) ? nil : when(node), target: node.name == "a" ? node.attributes["href"] : nil, legend: legend,
                                           name: form == nil ? nil : named?.attributes["name"], sends: node.name == "option" ? FakeBrowser.value(ofOption: node) : type == "checkbox" ? input.attributes["value"] ?? "on" : ["radio", "submit"].contains(type) || node.name == "button" ? input.attributes["value"] : nil,
-                                          action: form.map { $0.attributes["action"] ?? browser.url?.path ?? "" }, posts: !ways.isEmpty && ways.allSatisfy { $0 == .post })
+                                          action: form.map { $0.attributes["action"] ?? browser.url?.path ?? "" }, posts: !ways.isEmpty && ways.allSatisfy { $0 == .post }, beside: group(node) == nil ? Self.beside(node) : nil)
             let text = Self.squeezed(node.textContent)
             func made(_ kind: OutlineKind, _ text: String, hint: OutlineFieldHint? = nil, _ value: PageElement.Value = .none, depth: UInt8 = 0) -> PageElement {
                 PageElement(kind: kind, text: text, hint: hint, value: value, depth: depth, focused: input === focused, structure: structure)

@@ -370,6 +370,24 @@ public final class DevToolsOutlineSite: OutlineSite {
               return to.origin === location.origin ? to.pathname : to.href;
             } catch { return null; }
           };
+          // The part a link is in, where it's one of a row of like parts that each hold a link, and the words shown beside the link there.
+          const partOf = e => {
+            for (let part = e; part.parentElement && part !== document.body; part = part.parentElement) {
+              const like = Array.from(part.parentElement.children).filter(s => s.tagName === part.tagName && s.className === part.className && (s.matches('a[href]') || s.querySelector('a[href]')));
+              if (like.length > 1) return part;
+            }
+            return null;
+          };
+          const besideOf = e => {
+            const part = e.tagName === 'A' && groupOf(e) === null && !isLandmark(e) && !isBanner(e) ? partOf(e) : null;
+            if (!part) return null;
+            const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT), words = [];
+            while (walker.nextNode()) {
+              const holder = walker.currentNode.parentElement;
+              if (!holder.closest(controls + ',option,script,style,noscript,template,svg,[aria-hidden=true]') && shown(holder)) words.push(walker.currentNode.data);
+            }
+            return squeezed(words.join(' ')).slice(0, 300);
+          };
           const structureOf = e => {
             const input = inputOf(e) || e;
             const form = input.form || null;
@@ -381,7 +399,7 @@ public final class DevToolsOutlineSite: OutlineSite {
                     sends: form && (e instanceof HTMLOptionElement || ['radio', 'checkbox'].includes(input.type) || input.tagName === 'BUTTON') ? input.value : null,
                     asks: !!form && (form.getAttribute('method') || '').toLowerCase() === 'get', ways: ways.get(form) || [],
                     disabled: input.matches(':disabled') || e.getAttribute('aria-disabled') === 'true',
-                    landmark: isLandmark(e), apart: isBanner(e) || !!e.closest('search,[role=search]')};
+                    landmark: isLandmark(e), apart: isBanner(e) || !!e.closest('search,[role=search]'), beside: besideOf(e)};
           };
           const plain = runs();
           return this.map(e => {
@@ -492,7 +510,7 @@ public final class DevToolsOutlineSite: OutlineSite {
                              required: value["required"]?.bool ?? false, form: value["form"]?.int, group: value["group"]?.int, when: value["when"]?.string,
                              target: value["target"]?.string, legend: value["legend"]?.string, name: value["name"]?.string, sends: value["sends"]?.string, action: value["action"]?.string, asks: value["asks"]?.bool ?? false,
                              posts: !ways.isEmpty && ways.allSatisfy { $0 == .post },
-                             disabled: value["disabled"]?.bool ?? false, landmark: value["landmark"]?.bool ?? false, apart: value["apart"]?.bool ?? false)
+                             disabled: value["disabled"]?.bool ?? false, landmark: value["landmark"]?.bool ?? false, apart: value["apart"]?.bool ?? false, beside: value["beside"]?.string)
     }
 
     static func kindOf(_ described: JSONValue) -> PageElement {

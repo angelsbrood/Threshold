@@ -96,9 +96,13 @@ public struct PageStructure: Sendable, Equatable {
     public var landmark: Bool
     /// Whether it's in the site's own banner or a part of the page written as a search.
     public var apart: Bool
+    /// A link in no group that's in one of a row of like parts (a card among cards): the words the page writes
+    /// beside it there, in no control (milestone 9), for the local layer on Threshold's side; nil for anything
+    /// else. Never in an outline.
+    public var beside: String?
 
     public init(autocomplete: [String] = [], control: String = "", required: Bool = false, form: Int? = nil, group: Int? = nil, when: String? = nil,
-                target: String? = nil, legend: String? = nil, name: String? = nil, sends: String? = nil, action: String? = nil, asks: Bool = false, posts: Bool = false, disabled: Bool = false, landmark: Bool = false, apart: Bool = false) {
+                target: String? = nil, legend: String? = nil, name: String? = nil, sends: String? = nil, action: String? = nil, asks: Bool = false, posts: Bool = false, disabled: Bool = false, landmark: Bool = false, apart: Bool = false, beside: String? = nil) {
         self.autocomplete = autocomplete
         self.control = control
         self.required = required
@@ -115,6 +119,7 @@ public struct PageStructure: Sendable, Equatable {
         self.disabled = disabled
         self.landmark = landmark
         self.apart = apart
+        self.beside = beside
     }
 }
 
