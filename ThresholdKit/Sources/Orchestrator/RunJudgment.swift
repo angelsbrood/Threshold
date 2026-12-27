@@ -1171,7 +1171,7 @@ struct RunPageCheck {
         let offers = SiteAnswers(spec: spec, calendar: calendar).offers(in: held)
         let items = spec.items.map { spec.offered(.item($0), calendar: calendar) }
         func said(_ held: [Fact]) -> [String] { RunRule.about(held, on: spec, calendar: calendar, showtimes: showtimes).map { $0.joined(separator: " · ") } }
-        let about = said(held), picked = showtimes?.pickedFacts(in: held) ?? []
+        let about = said(held), picked = (showtimes?.pickedFacts(in: held) ?? []).union(answered(decided, in: held))
         let lines = held.indices.map { place -> PageQuestion.Line in
             let fact = held[place]
             var values = offers[place], seen = Set([fact.value.spelled])

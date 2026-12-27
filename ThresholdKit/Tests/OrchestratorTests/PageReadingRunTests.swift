@@ -45,11 +45,12 @@ struct PageReadingRunTests {
         let page = RunPageCheck.question(ask: "Book me on the ridge walk", notes: ["[note] a"], decided: decided, today: RunHomeNotesTests.today, on: Self.spec, calendar: KitCalendar(today: RunHomeNotesTests.today, timeZone: .gmt), holding: held, showtimes: nil)
         #expect(page.ask == "Book me on the ridge walk" && page.notes == ["[note] a"] && page.answered == ["Group: Slow"] && page.site == "Walks" && page.timeZone == .gmt)
         #expect(page.lines.map(\.label) == ["Walk", "Group", "Start from"] && page.lines.map(\.value) == ["Ridge walk", "Slow", "Grange"])
-        #expect(page.lines.map(\.origin) == [.chosen, .chosen, .chosen])
+        // The group is what the person answered before the start, whoever's hand entered it.
+        #expect(page.lines.map(\.origin) == [.chosen, .picked, .chosen])
         #expect(page.lines.map { $0.others.map(\.value) } == [["Shore walk"], ["Steady"], ["Keswick"]])
     }
 
-    @Test("A line is said to be the person's only where it holds, by code, their own answer to that very question, in the one line of its label")
+    @Test("A line is said to be the person's only where it holds, by code, their own answer to that very question, in the one line of its label; nothing else of the page's text changes")
     func theirOwnAnswers() throws {
         func decided(_ label: String, _ value: Fact.Value, _ relation: DecidedFact.Relation = .equal, _ source: DecidedFact.Source = .person) -> DecidedFact { DecidedFact(label, relation, [value], source: source) }
         let day = CalendarDay("2026-12-10")!, slow = decided("Group", .option("Slow"))
@@ -65,6 +66,20 @@ struct PageReadingRunTests {
         for (what, fact, places) in theirs { #expect(RunPageCheck.answered([fact], in: held) == places, "\(what)") }
         // Two walks of one party: which group they answered for can't be told.
         #expect(RunPageCheck.answered([slow], in: held + [Fact("Walk", .text("Shore walk"), origin: .chosen, group: 2), Fact("Group", .option("Slow"), origin: .chosen, group: 2)]).isEmpty)
+        func text(_ decided: [DecidedFact]) -> [String] {
+            RunPageCheck.question(ask: "Book me on the ridge walk", notes: [], decided: decided, today: RunHomeNotesTests.today, on: Self.spec, calendar: KitCalendar(today: RunHomeNotesTests.today, timeZone: .gmt), holding: held, showtimes: nil).text.components(separatedBy: "\n")
+        }
+        let plain = text([]), answered = text([slow]), said = ["", "What the person answered when asked:", "- Group: Slow"]
+        #expect(answered.filter { !plain.contains($0) } == said.dropFirst() + ["- Group: \"Slow\" (chosen by the person)"] && plain.filter { !answered.contains($0) } == ["- Group: \"Slow\" (chosen by the assistant)"])
+        #expect(text([decided("Group", .option("Slow"), .equal, .ask)]) == plain && !plain.contains { $0.contains("by the person") })
+    }
+
+    @Test("Orchestrator: what the person answered before the start stands on the reader's page as theirs, and every other line as whoever's it is")
+    func orchestratorTellsWhoAnswered() async throws {
+        let reader = Reader(Self.asked, requests: 0), ran = try await HeldLimitsRunTests.run(reader: reader)
+        #expect(ran.questions == ["Service"] && ran.approvals == 1 && AgentRunTests.unexpected(ran.report).isEmpty, "\(ran.report)")
+        #expect(reader.pages.count == 2 && reader.pages.allSatisfy { page in page.lines.filter { $0.origin == .picked }.map(\.label) == ["Service"] && page.answered.contains { $0.hasPrefix("Service: ") } }, "\(reader.pages.map(\.lines))")
+        #expect(reader.pages.allSatisfy { $0.lines.contains { $0.origin == .chosen || $0.origin == .entered } })
     }
 
     @Test("The reader's notes are the person's own words, an occasion as itself; a note with no entry of the vault's stays as it is")
