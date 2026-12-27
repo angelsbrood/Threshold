@@ -60,6 +60,7 @@ struct PageReadingTests {
         hangs.shown = []
         #expect(hangs.text.contains("(nothing could be read)"))
         #expect(PageQuestion.shown([(0..<400).map { "\($0)" }]) == (100..<400).map { "\($0)" }, "the newest")
+        #expect(PageQuestion.shown([["Closed today", "Home"], ["Closed today"]]) == ["Home", "Closed today"], "shown again, a line is as new as its last time")
     }
 
     @Test("Where what to do hangs on something, asked stands only with the numbers of what the site showed that says which way it is: with none, too many or one that isn't there, it's the person's to say")

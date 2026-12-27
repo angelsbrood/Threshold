@@ -71,6 +71,18 @@ struct RunWhoTests {
         #expect(none.reader.requests.first?.options == ["Reading", "Writing", "Sums", "Shapes"])
     }
 
+    @Test("Under the sieve a lesson only another tutor gives is the site's word all the same: its pages say it, so it's row 18's and no screen's")
+    func anotherOnesOption() async throws {
+        let lesson = WrittenFact(label: "Lesson", relation: .equal, type: .text, value: "reading", source: "ask")
+        var made = try await Self.made(Phone(["Tutor": "Bo Quist"]), [Self.role, lesson], ask: "Book me an hour of reading with my tutor").brief
+        #expect(made.decided.contains { $0.label == "Lesson" && $0.values.first?.words == "reading" } && made.made?.toldChoices.flatMap(\.options) == ["Sums", "Shapes"], "\(made.decided)")
+        #expect(!made.siteWords.contains("reading"))
+        made.told = Told(line: "Task: book.", site: nil, closing: "Go on.")
+        #expect(made.siteWords == ["reading"], "\(made.siteWords)")
+        let screen = RunScreen(brief: made, startURL: nil)
+        #expect(!screen.leftOut.contains("reading") && screen.onPages == ["reading"], "\(screen.leftOut), \(screen.onPages)")
+    }
+
     @Test("A note that points to a name marks its row and goes nowhere; tapped or not, the answer is the person's")
     func marked() async throws {
         let person = Self.note("[person] Bo Quist, on Tuesdays, is patient with me."), other = Self.note("[note] The library shuts at six.")

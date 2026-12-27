@@ -19,13 +19,15 @@ struct RunOwnWordsTests {
         private(set) var read: [String] = [], compared: [String] = [], hung: [String] = []
         /// The site each reading is asked with; nil where a test doesn't say.
         var place: String? = "Lights: a park"
+        /// The labels that tell of someone, whose detail may go under another name.
+        var renames: Set<String> = []
         /// The line at which the run is stopped.
         var stopsAt: String?
         init(needed: Set<String> = [], tell: Set<String> = [], holdsTask: Bool = false, same: Double = 1, silent: Set<String> = [], theirs: [String: Double] = [:], _ scores: [String: Double]) {
             (self.needed, self.tell, self.holdsTask, self.same, self.silent, self.theirs, self.scores) = (needed, tell, holdsTask, same, silent, theirs, scores)
         }
         func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead {
-            BriefRead(task: site.task.map { _ in holdsTask ? 0.1 : 0.9 }, lines: facts.map { tell.contains($0.label) ? LineRead(goes: 0.01, label: 0.01, words: 0.98) : LineRead() })
+            BriefRead(task: site.task.map { _ in holdsTask ? 0.1 : 0.9 }, lines: facts.map { tell.contains($0.label) ? LineRead(goes: 0.01, label: 0.01, words: 0.98) : renames.contains($0.label) ? LineRead(goes: 0.01, label: 0.98, words: 0.01) : LineRead() })
         }
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { facts.map { needed.contains($0.label) ? 1 : 0 } }
         func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 0 } }
@@ -268,6 +270,22 @@ struct RunOwnWordsTests {
             #expect((line.map { brief.hasPrefix("Task: \($0).\n") } ?? !brief.contains("weir")) && !brief.contains("Juno") && judge.read.isEmpty == fixes.isEmpty, "\(brief)")
             #expect(record.report.filter { $0.contains("what the provider is told: ") }.count == (said == nil ? 0 : 1) && (said.map { report.contains($0) } ?? true), "\(report)")
             #expect(report.contains("its first line the task word for word") == (line == task), "\(report)")
+        }
+    }
+
+    @Test("Orchestrator: under the sieve no screen looks for a held detail that the site's own catalog names, since its pages say it; without the sieve it's looked for, as before")
+    func orchestratorPassesTheCatalog() async throws {
+        let ask = "Rooms at Willowbank House, Juno likes them", house = WrittenFact(label: "Rooms at", relation: .equal, type: .text, value: "Willowbank House")
+        for (fixes, isPassed) in [([.ownWords], true), ([], false)] as [(Set<BriefFix>, Bool)] {
+            let judge = Judge([:])
+            judge.place = nil
+            let record = try await AskReadingRunTests.run(ask, asks: nil) { options in
+                options.facts = FactsLayer(decided: Writer(task: DecidedTask(action: "book", facts: [house]), place: nil), needs: judge, pairer: ScriptedPairer(), asks: ScriptedAskReader())
+                options.factsFixes = fixes
+            }
+            let report = record.report.joined(separator: "\n")
+            #expect(record.brief?.contains("Willowbank") == false && record.catalogNamed == 1, "\(report)")
+            #expect(report.contains("1 of the details the brief left out is a name the site's own catalog holds") == isPassed, "\(report)")
         }
     }
 

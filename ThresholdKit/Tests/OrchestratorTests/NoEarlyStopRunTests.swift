@@ -333,13 +333,17 @@ struct NoEarlyStopRunTests {
         let away = Away(), made = try await Self.walk(away)
         #expect(away.asked == ["Group"] && made.notSettled == ["Group", "Start from"] && made.home?.unanswered == true && made.home?.answered == [] && made.refusal == nil)
         #expect(made.providerText.contains("\n\nNot settled yet: Group; Start from. Don't guess them.") && !made.brief.text.contains("Not settled"))
-        #expect(made.homeSaid?.contains("no answer came in time") == true && !RunScreen(brief: made, startURL: nil).leftOut.contains { "Group; Start from".contains($0) })
+        #expect(made.homeSaid?.contains("no answer came in time") == true)
         let half = Away(["Group": "Slow"]), some = try await Self.walk(half)
         #expect(half.asked == ["Group", "Start from"] && some.notSettled == ["Start from"] && some.decided.contains { $0.label == "Group" && $0.source == .person } && some.providerText.contains("Group: Slow"))
         // As with no phone at all; everything answered, nothing is said.
         #expect(try await Self.walk(nil).notSettled == ["Group", "Start from"])
         let all = try await Self.walk(Away(["Group": "Slow", "Start from": "Keswick"]))
         #expect(all.notSettled.isEmpty && !all.providerText.contains("Not settled") && all.home?.unanswered == nil)
+        // That line is Threshold's own, so no screen looks for a word of it. The control: where it isn't there one does.
+        for (brief, looked) in [(made, ["slate"]), (all, ["not settled yet", "slate"])] {
+            #expect(RunScreen(leftOut: ["not settled yet", "slate"], own: RunScreen.own(startURL: nil, part: nil, bookLines: brief.asideLines, register: brief.register)).leftOut == looked)
+        }
         // Off, and with a no, it stops as it did.
         await #expect(throws: NoAnswer.self) { _ = try await Self.walk(Away(), goesOn: false) }
         await #expect(throws: NoAnswer.self) { _ = try await Self.walk(Walks.Phone([:])) }
@@ -350,6 +354,32 @@ struct NoEarlyStopRunTests {
             if fix == .ownWords { held.told = Told(line: "Task: walk.", site: nil, closing: "Go on.") } else { held.checks.insert(fix) }
             #expect(!held.providerText.contains("Not settled") && held.homeText.contains("Not settled yet: Group; Start from.") && !held.asideLines.contains { $0.label == "Not settled yet:" })
         }
+    }
+
+    @Test("Once a question passed its time nobody is asked another, though an answer given before it brings one on; the brief names both")
+    func asksNoMore() async throws {
+        var spec = RunHomeNotesTests.steps
+        guard case .questions(let first) = spec.pages[1] else { Issue.record("the site has another shape"); return }
+        spec.pages[1] = .questions(first + [KitQuestion(id: "start", label: "Start from", style: .choice, choices: ["Keswick", "Grange"])])
+        let away = Away(["What you're doing": "Swap"]), made = try await Self.walk(away, spec: spec)
+        #expect(away.asked == ["What you're doing", "Start from"] && made.home?.answered == ["What you're doing"] && made.home?.unanswered == true)
+        #expect(made.notSettled == ["Start from", "You give"], "\(made.notSettled)")
+        // The control: with an answer to both, that one is asked.
+        let there = Away(["What you're doing": "Swap", "Start from": "Grange", "You give": "Sunday"])
+        _ = try await Self.walk(there, spec: spec)
+        #expect(there.asked.contains("You give"))
+    }
+
+    @Test("Nobody saying who it's with in its time leaves that open and the run goes on; the person's no, and without the switch, stop it as they did")
+    func nobodySaysWho() async throws {
+        func settle(_ phone: any Chooser, goesOn: Bool) async throws -> WhoQuestion.Settled? {
+            try await WhoQuestion(spec: RunWhoTests.spec, chooser: phone, goesOn: goesOn).settle(RunWhoTests.ask, decided: [], reader: RunHomeNotesTests.Reading())
+        }
+        let away = Away(), went = try await settle(away, goesOn: true)
+        #expect(away.asked == ["Tutor"] && went?.asked.how == .unasked && went?.item == nil && went?.fact == nil)
+        await #expect(throws: NoAnswer.self) { _ = try await settle(Away(), goesOn: false) }
+        await #expect(throws: NoAnswer.self) { _ = try await settle(Walks.Phone([:]), goesOn: true) }
+        #expect(try await settle(Away(["Tutor": "Bo Quist"]), goesOn: true)?.item?.name == "Bo Quist")
     }
 
     @Test("What the brief says isn't settled follows from the site and the ask alone: a question the site lets be left, open only because a note at home answers it, isn't named")
@@ -431,7 +461,7 @@ extension RunJudgmentTests {
         }
         // What the site showed, by the places both readings name: the site's words, in its order, and only when they stand.
         let mondays = PageReading(answer: .asked, showed: [2]), both = PageReading(answer: .asked, showed: [0, 2, 7])
-        for (says, showed) in [([mondays, both], ["Closed on", "Mondays"]), ([both, PageReading(answer: .person, showed: [0])], [])] {
+        for (says, showed) in [([mondays, both], ["Closed on", "Mondays"]), ([both, mondays], ["Closed on", "Mondays"]), ([both, PageReading(answer: .person, showed: [0])], [])] {
             let out = try folder(), run = report(out), judging = try judging(Reader(says[0], says[1]), judged: Self.judgment(.done), in: out)
             judging.hanging = [0]
             judging.pageCheck?.shown = { ["Closed on", "Home", "Mondays"] }

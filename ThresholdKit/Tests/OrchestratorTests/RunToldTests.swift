@@ -231,6 +231,14 @@ struct RunToldTests {
         #expect(dictated.asideLines.contains(line))
         line.text = "loud halls"
         #expect(!dictated.asideLines.contains(line))
+        // By the name it's told under, too, where the writer's own tells of someone.
+        let teller = Self.fact("Gift for Juno", "ten pounds"), renames = Judge(needed: ["Gift for Juno"], [Self.held: 1, "Amount: ten pounds": 1, "Text: ten pounds": 1, "Detail: ten pounds": 1])
+        renames.renames = ["Gift for Juno"]
+        var plain = try await Self.made(renames, [teller])
+        let name = FactLines.plain(plain.decided[0])
+        #expect(plain.toldLabels == [name] && plain.providerText.contains("\n\(name): ten pounds\n"), "\(name): \(plain.providerText)")
+        plain.outside?.dictated.facts = [0]
+        #expect(plain.asideLines.contains(BookLine(label: "\(name):", text: "ten pounds")) && !plain.asideLines.contains { $0.line.contains("Juno") })
     }
 
     @Test("A question that's held goes with the site alone, whatever the writer made of it; the ask's own details beside it still go by the judge, and a task's line still goes")
@@ -242,10 +250,13 @@ struct RunToldTests {
             let judge = Judge(needed: ["Amount"], ["What to find out: \(bent).": 1, "Amount: ten pounds": 1]), told = try await made(judge, commits: false, notes: notes)
             #expect(told.told?.first == .site && told.told?.wrote == nil && !judge.read.contains { $0.contains("Juno first") } && !told.providerText.contains("Juno"))
             #expect(told.providerText.hasPrefix("What to find out: \(Spec.Told.siteAnswers)") && told.providerText.contains("\nAmount: ten pounds\n") && told.forPicks()?.contains("Juno") == false)
+            #expect(told.ownSaid?.contains("no line of it may go") == true && told.ownSaid?.contains("the writer's") == false, "no line was read, so the report says none was")
         }
         // The control: the same words as a task's, which the judge lets go.
         let task = try await made(Judge(needed: ["Amount"], ["Task: \(bent).": 1]), commits: true)
         #expect(task.told?.first == .line && task.providerText.hasPrefix("Task: \(bent)."))
+        let held = try await made(Judge(needed: ["Amount"], [:]), commits: true)
+        #expect(held.told?.first == .site && held.ownSaid?.contains("no line of it may go (the writer's, from the ask alone, 0.10)") == true, "\(held.ownSaid ?? "")")
     }
 
     @Test("A yes or a no never goes, nor is it asked about, written or an option of the site's")
@@ -273,6 +284,14 @@ struct RunToldTests {
             #expect(!Self.without(made).providerText.contains("ask which"))
             // Its words, and the fixed first line's, are Threshold's: no screen looks for them.
             #expect(RunScreen(leftOut: ["short sentence", "slate"], own: RunScreen.own(startURL: nil, part: nil, bookLines: made.asideLines, register: made.register)).leftOut == ["slate"])
+        }
+        // Nor, where it says that the ask hangs on something, for the sentence that does. The control: without it both are looked for.
+        var hangs = cases[0]
+        hangs.told?.depends = 1
+        hangs.outside?.told?.depends = 1
+        #expect(hangs.providerText.contains(FactBrief.hangs.line) && !cases[0].providerText.contains(FactBrief.hangs.line))
+        for (made, looked) in [(hangs, ["slate"]), (cases[0], ["look for that first", "slate"])] {
+            #expect(RunScreen(leftOut: ["look for that first", "slate"], own: RunScreen.own(startURL: nil, part: nil, bookLines: made.asideLines, register: made.register)).leftOut == looked)
         }
         #expect(Spec.Told.words == ["on this site, do what it's for.", "something this site tells.", sentence, FactBrief.hangs.line])
     }
@@ -436,6 +455,11 @@ struct RunToldTests {
         // A number or a day alone is none a screen can look for: the report names it by its label.
         let day = try await Self.made(Judge(needed: ["Day"], [Self.held: 1]), [Self.fact("Day", "2027-01-01", "ask", .date)])
         #expect(day.unwatched == ["Day"] && Self.without(day).unwatched.isEmpty)
+        // Told all the same where the ask goes whole, which says it in the person's words; and a detail in them where it goes shortened.
+        let left = try await Self.made(Judge([Self.ask: 1]), [Self.fact("Day", "2027-01-01", "ask", .date), Self.fact("Amount", "ten pounds")])
+        #expect(left.told?.first == .whole && left.told?.went == [] && left.toldPlaces == [0, 1] && left.untold == [] && left.unwatched.isEmpty)
+        let cut = try await RunOwnWordsTests.made(Judge([RunOwnWordsTests.short: 1]), ask: RunOwnWordsTests.telling, cut: RunOwnWordsTests.short, more: [Self.fact("Amount", "ten pounds"), RunOwnWordsTests.juno])
+        #expect(cut.told?.first == .cut && cut.told?.went == [] && cut.toldPlaces == [0] && cut.untold == [1])
         // Nor is a yes or a no: the agent's own sentences may hold one. The report counts it with those.
         for word in ["no", "Yes"] {
             let bare = try await Self.made(Judge(needed: ["Bonus"], [Self.held: 1]), ask: Self.ask + ". A bonus? " + word, [Self.fact("Bonus", word)]), screen = RunScreen(brief: bare, startURL: nil)
