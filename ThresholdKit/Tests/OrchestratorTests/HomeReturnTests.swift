@@ -295,7 +295,9 @@ struct HomeReturnTests {
         #expect(ran.pages.count == 3 && Set(ran.pages.map(\.ask)).count == 1 && Set(ran.pages.map(\.notes)).count == 1 && ran.read("Client") == ["Wickersby Dental Supplies", "Wickersby Dental", "Wickersby Dental"])
         // The outside agent gets the same without it, word for word.
         let without = try await Self.run([Self.different], outlined: true, on: false, then: Self.going)
-        #expect(!ran.outside.isEmpty && without.outside == ran.outside && without.record.wentBack == nil && without.inside.count == 1 && without.approved == 0)
+        let differs = zip(without.outside, ran.outside).first { $0 != $1 }.map { one, other in zip(one.split(separator: "\n"), other.split(separator: "\n")).first { $0 != $1 }.map { "\($0) | \($1)" } ?? "one is longer" }
+        #expect(!ran.outside.isEmpty && without.outside == ran.outside, "\(without.outside.count) \(ran.outside.count) \(differs ?? "")")
+        #expect(without.record.wentBack == nil && without.inside.count == 1 && without.approved == 0, "\(without.record.wentBack as Any) \(without.inside.count) \(without.approved)")
         guard case .judged(let judged)? = without.record.endState else { Issue.record("\(without.report)"); return }
         #expect(judged.reason == .notAsAsked)
     }
@@ -311,14 +313,14 @@ struct HomeReturnTests {
         #expect(ran.pages.count == 3 && !ran.outside.isEmpty && without.outside == ran.outside && without.inside.isEmpty && ran.report.contains("1 line of the site's own changed"), "\(ran.report)")
     }
 
-    @Test("Orchestrator: an answer on a held form that home's reader had wrong itself is put right by code at that form, whatever the reader says there again")
+    @Test("Orchestrator: an answer on a form that went already isn't put right where the site shows that form blank again: nothing goes twice, and the run ends as it did")
     func orchestratorAtAForm() async throws {
         let wrong = Self.picks.merging(["Time to pay": BoxPick(words: "a fortnight", answer: 0)]) { $1 }, late = try Self.moves("wickersby-dental", due: "7 days")
         let named = PageReading(answer: .different, line: "Time to pay", places: [3], instead: "14 days")
         // The rule hears nothing of it, in words that are no option of the site's: with the line decided, it would end the run before anybody reads the page.
         let ran = try await Self.run([named, Self.asked, Self.asked], "Invoice Wickersby Dental for layout, by the day. They have a fortnight to pay.", Self.asks.filter { $0.value != "14 days" }, outlined: false, picks: wrong, first: late) { _, standIn in Fin.Walking(standIn, late) }
-        #expect(ran.record.wentBack == .confirmed && ran.committed == Self.right && ran.read("Time to pay") == ["7 days", "14 days", "14 days"], "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("Time to pay"))\n\(ran.report)")
-        #expect(ran.beside.last??.entered.contains { $0.source == .changed } != true, "nothing of the site's own changed: \(ran.beside)")
+        #expect(ran.record.wentBack == .short && ran.committed == nil && ran.approved == 0 && ran.read("Time to pay") == ["7 days"], "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("Time to pay"))\n\(ran.report)")
+        #expect(ran.report.contains("a form that went already came back empty") && !ran.beside.contains { $0 != nil }, "\(ran.beside)")
     }
 
     @Test("Orchestrator: what the site had set on the last page comes out there after home went back too, and the page still goes on: the comparison is of the pages as they came")
