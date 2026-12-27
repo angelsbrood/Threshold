@@ -1396,9 +1396,16 @@ public final class OutlineHandlers {
             tries.open[key] = stop
             asking.append((key, item, stop))
         }
+        try meetsAgain(Self.keyed(found, on: page), on: page)
         for (key, item) in Self.keyed(found, on: page) {
             if item.lone {
                 lone.append((key, item))
+                continue
+            }
+            // A form that goes a second time gets nothing that isn't on record, from anybody.
+            if goingBack?.again.contains(page.path) == true, [.choice, .dateAndTime, .count].contains(item.kind), Self.isPosted(item, on: page), earlier(key, item, on: page) == nil,
+               try chosenBefore(item, key, on: page) == nil {
+                for index in item.elements + item.options { marks[index] = .handledElsewhere }
                 continue
             }
             if let handedOn, handedOn.key != key, !isSettled(key, item, on: page) {
@@ -2086,8 +2093,11 @@ public final class OutlineHandlers {
     public struct PutRight: Sendable, Equatable {
         public var shown: Shown
         public var place: Int
+        /// What Threshold's hand entered in the forms that went, all that anybody did, where the site's last page says all of it: one that comes
+        /// back empty then goes once more, with that and this one question answered anew. Nil where it doesn't: such a form ends the run.
+        public var record: [Entry]?
 
-        public init(_ shown: Shown, place: Int) { (self.shown, self.place) = (shown, place) }
+        public init(_ shown: Shown, place: Int, record: [Entry]? = nil) { (self.shown, self.place, self.record) = (shown, place, record) }
     }
 
     /// What was decided before home went back.
@@ -2097,7 +2107,10 @@ public final class OutlineHandlers {
         var pick: Pick
     }
     /// `isAnother`: the one put right is a thing of a list that leads to it, and it's been picked anew: what comes after is another thing's.
-    private var goingBack: (right: PutRight, before: [Known], isAnother: Bool)?
+    /// `again`: the pages whose form went and came back empty. `since`: how much was on record of the hand's before home went back.
+    private var goingBack: (right: PutRight, before: [Known], isAnother: Bool, again: Set<String>, since: Int)?
+    /// Whether a form that came back empty is filled anew, to go a second time.
+    public var sendsAgain: Bool { goingBack?.again.isEmpty == false }
 
     /// Home goes back once from the site's last page, with one question to answer another way: each question of a page's that was decided
     /// before is answered the same again where the page still offers it, that one as `right` says, and any other as those that know most
@@ -2109,7 +2122,7 @@ public final class OutlineHandlers {
             // What stood as the site had it was nobody's choice, and is looked at anew.
             guard pick.by != .site, pick.by != .handoff, let its = made[key] else { return nil }
             return Known(key: key, made: its, pick: pick)
-        }, false)
+        }, false, [], entered.count)
         // A sign-in that's done, and what the handoff fills, have nothing on a page to go over.
         for key in made.keys { decided[key] = nil }
         (made, leftToAgent, leftByItsBrief, askedAlone) = ([:], [:], [], [])
@@ -2121,8 +2134,6 @@ public final class OutlineHandlers {
     /// What `item` is answered with where home has gone back: the one question as it was put right, and any other as it was answered before,
     /// by the page's own question and the option's own words and time. Nil: neither, and it's decided as on any page.
     ///
-    /// A form that went already is gone over only where the site shows what went: one that comes back empty on the page it went from may
-    /// have gone for good, and ends the run. The same questions on another page, or once another item is picked, are of a form that never went.
     private func chosenBefore(_ item: Found, _ key: String, on page: PageRead) throws -> (pick: Pick, words: String?)? {
         guard let goingBack else { return nil }
         let asked = Self.asked(item, on: page), right = goingBack.right
@@ -2134,7 +2145,6 @@ public final class OutlineHandlers {
         }
         let same = goingBack.before.filter { $0.key == key }
         let known = same.isEmpty ? goingBack.before.filter { known in known.made.seen.last.map { $0.asked.kind == asked.kind && $0.asked.heading == asked.heading } == true } : same
-        if !goingBack.isAnother, same.contains(where: { $0.made.sent && $0.made.path == page.path }), Self.isEmpty(item, on: page), (item.elements + item.options).contains(where: { page.elements[$0].structure.posts }) { throw Stop(description: "a form that went already came back empty, and isn't sent again") }
         func answer(_ known: Known) -> Int? {
             guard let last = known.made.seen.last else { return nil }
             return item.options.isEmpty ? (known.made.words == nil ? nil : 0) : only(last.place, of: last.asked)
@@ -2155,6 +2165,38 @@ public final class OutlineHandlers {
         pick.index = first.place
         return (pick, first.known.made.words)
     }
+
+    /// Whether a form of this page's went already and comes back empty, as `found` has its questions. It may have gone for good, and ends the run
+    /// unless the site's last page says all that was sent (`PutRight.record`; the planner, 2026-12-27). The same questions on another page, or
+    /// once another item is picked, are of a form that never went.
+    private func meetsAgain(_ found: [(key: String, item: Found)], on page: PageRead) throws {
+        guard let goingBack, !goingBack.isAnother, !goingBack.again.contains(page.path) else { return }
+        let isEmpty = found.contains { key, item in
+            goingBack.before.contains { $0.key == key && $0.made.sent && $0.made.path == page.path } && Self.isEmpty(item, on: page) && Self.isPosted(item, on: page)
+        }
+        guard isEmpty else { return }
+        guard goingBack.right.record != nil else { throw Stop(description: Self.notSaid) }
+        self.goingBack?.again.insert(page.path)
+    }
+    private static func isPosted(_ item: Found, on page: PageRead) -> Bool { (item.elements + item.options).contains { page.elements[$0].structure.posts } }
+
+    /// Before `button` sends a form that went already: it goes only with what it went with, but for the one question put right, whose answer
+    /// alone may be another. Nobody can have entered more: what isn't on record there is no agent's to act on.
+    func goesAgain(by button: PageElement, on page: PageRead) throws {
+        guard let goingBack, goingBack.again.contains(page.path), button.kind == .button, let form = button.structure.form else { return }
+        let its = page.elements.filter { $0.structure.form == form && $0.kind != .button }
+        // One that asks nothing sends nothing that was entered.
+        guard its.contains(where: \.structure.posts) else { return }
+        guard let action = its.lazy.compactMap(\.structure.action).first else { throw Stop(description: Self.notAsItWas) }
+        func sent(_ entries: some Sequence<Entry>) -> Set<[String]> {
+            Set(entries.compactMap { entry in if case .field(form: action, let name) = entry.place { [name, entry.value] } else { nil } })
+        }
+        let before = sent(goingBack.right.record ?? []), now = sent(entered.dropFirst(goingBack.since)), gone = before.subtracting(now), come = now.subtracting(before)
+        let isRight = goingBack.right.shown.address == page.address && gone.count == 1 && come.count == 1 && gone.first?.first == come.first?.first
+        guard gone.isEmpty && come.isEmpty || isRight else { throw Stop(description: Self.notAsItWas) }
+    }
+    nonisolated public static let notAsItWas = "a form that went already came back empty, and it can't be filled as it was"
+    nonisolated public static let notSaid = "a form that went already came back empty, and the last page didn't say all that was sent"
 
     /// Whether nothing stands in a form's own boxes that `item` asks with. Links and buttons hold nothing, and are never empty.
     private static func isEmpty(_ item: Found, on page: PageRead) -> Bool {

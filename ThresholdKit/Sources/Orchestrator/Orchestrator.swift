@@ -1804,13 +1804,14 @@ public enum Orchestrator {
                                 if options.doubles { its.instructions = outlined }
                                 let went = try await pass.go(its, told: { Finisher.told(brief, names: names, decided: judgment.decidedLines, began: isThere) + "\n\n" + said }, after: outcome,
                                                              history: outline?.screen.looked?.before(outcome.history, upTo: lookedUpTo) ?? outcome.history) { left in
-                                    if let outline, let right = plan.putRight {
+                                    if let outline, var right = plan.putRight {
+                                        right.record = typedAtHome?.record(of: outline.screen.handlers?.entered ?? [], by: signal.commitment)
                                         try await outline.screen.goBack(putting: right, left: left)
                                         return outline.screen
                                     }
                                     guard let start = settings.startURL, let heldForms, try await LeavingThePage.leave(room, settle: settings.settle) else { return nil }
                                     left()
-                                    let screen = try await heldForms.screen(puttingRight: plan.label, plan.words)
+                                    let screen = try await heldForms.screen(puttingRight: plan.label, plan.words, last: signal.commitment)
                                     try await TaskLoop.open(start, screen: screen, settle: settings.settle)
                                     return screen
                                 }
@@ -1842,7 +1843,7 @@ public enum Orchestrator {
                             } else if let signal = endpoint.signals.last {
                                 // The new last page is judged from the start, once code finds nothing else of it another.
                                 (atSignal, cameBack, putRight) = (signal, true, (plan, held, signal.commitment.facts, first))
-                                if case .failure(let why) = HomeReturn.changes(plan, from: held, to: signal.commitment.facts) {
+                                if case .failure(let why) = HomeReturn.changes(plan, from: held, to: signal.commitment.facts, sentAgain: HomeReturn.sentAgain(heldForms, outline?.screen.handlers)) {
                                     run.note("     the page home came to doesn't go on: \(why.rawValue)")
                                 } else {
                                     let screen: any Screen = if let outline { outline.judgeScreen(room) } else { room }
@@ -1949,7 +1950,7 @@ public enum Orchestrator {
                         // Home's own way back: the page as it stands by now is held to the first once more, and each reading of it has to call it
                         // what was asked for. Else the run ends for what was wrong with the first.
                         if judged == nil {
-                            if case .success(let changed) = HomeReturn.changes(putRight.plan, from: putRight.first, to: putRight.second, last: signal.commitment.facts), judgment?.isAskedEachTime == true {
+                            if case .success(let changed) = HomeReturn.changes(putRight.plan, from: putRight.first, to: putRight.second, last: signal.commitment.facts, sentAgain: HomeReturn.sentAgain(heldForms, outline?.screen.handlers)), judgment?.isAskedEachTime == true {
                                 (record.wentBack, changedBySite) = (.confirmed, changed)
                                 run.note("     the page home came to goes on: the line says what was picked, everything else chosen is as it was, \(changed.count) line\(changed.count == 1 ? "" : "s") of the site's own changed, and each reading calls it what was asked for")
                             } else { (record.wentBack, judged) = (.held, putRight.judged) }

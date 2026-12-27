@@ -152,7 +152,7 @@ struct HomeReturnTests {
     // MARK: At a held form
 
     @Test("At a held form the question that's put right gets the site's own answer by code; a form that went with something in it and comes back empty isn't sent again")
-    func atAHeldForm() {
+    func atAHeldForm() throws {
         var home = RunHold.Home(asked: FormAsk(ask: "", today: Self.calendar.today), told: "", picker: ScriptedBoxPicker())
         let paper = FormBox("First paper to print it in", .list, answers: ["Friday 12 March", "Friday 19 March"])
         #expect(home.putRight(in: paper) == nil)
@@ -165,42 +165,94 @@ struct HomeReturnTests {
         func form(_ page: String = "Notice", set: Bool, path: String = "/answers") -> HeldForm {
             HeldForm(page: page, origin: "https://a.test", path: path, method: "POST", boxes: [HeldBox(place: 0, asks: paper, holds: .answer(0), isSites: set, wasSet: set, field: "first")])
         }
-        home.sent = [.init(page: "Notice", path: "/answers", filled: [form(set: true).boxes[0].key])]
-        #expect(home.isGoneForGood(form(set: false)) && !home.isGoneForGood(form(set: true)) && !home.isGoneForGood(form("Another", set: false)) && !home.isGoneForGood(form(set: false, path: "/other")))
-        home.sent = [.init(page: "Notice", path: "/answers", filled: [])]
-        #expect(!home.isGoneForGood(form(set: false)))
+        // One that came back empty is known by its page and its path; without the last page's word for all of it, it ends the run.
+        home.sent = [.init(form: form(set: false))]
+        #expect(throws: OutlineHandlers.Stop(description: OutlineHandlers.notSaid)) { try home.before(form(set: false)) }
+        for other in [form(set: true), form("Another", set: false), form(set: false, path: "/other")] { #expect(try home.before(other) == nil) }
+        home.isListed = true
+        #expect(try home.before(form(set: false))?.form == form(set: false))
+        #expect(try home.before(form(set: true)) == nil)
+        // One that only had what the site set in it had nothing of anybody's.
+        (home.sent, home.isListed) = ([.init(form: form(set: true))], false)
+        #expect(try home.before(form(set: false)) == nil)
     }
 
-    @Test("A held form that comes back empty ends the run before anything on it is read or sent; one that shows what went goes with the line put right on it")
+    @Test("A held form that shows what went goes with the line put right on it; one that comes back empty goes once more where the last page said all of it, with what it had and that one answer, and else ends the run before anything of it goes")
     func atAHeldPage() async throws {
         typealias Hold = RunHoldTests
-        func held(_ holds: BoxValue?) -> HeldForm {
-            var form = Hold.form([(Hold.start, holds), (Hold.people, holds == nil ? nil : .text("6"))], sites: true)
+        /// Its two boxes with `start` and `people` in them, by somebody or, `sites`, as the page itself shows them.
+        func held(_ start: BoxValue?, _ people: BoxValue?, sites: Bool = false) -> HeldForm {
+            var form = Hold.form([(Hold.start, start), (Hold.people, people)], sites: sites)
             form.page = "Loom"
             return form
         }
-        func home(_ right: String?) -> RunHold.Home {
-            var home = Hold.home([Hold.people.question: BoxPick(words: "6 people")])
-            home.right = right.map { (Hold.start.question, $0) }
-            return home
-        }
-        let first = Hold.Page([held(.answer(0))]), went = Hold.hold(first, home(nil))
+        // What went is kept as it went, with whose each answer was.
+        let first = Hold.Page([held(nil, nil)]), went = Hold.hold(first, Hold.home([Hold.people.question: BoxPick(words: "6 people")]))
         went.goesOn()
         _ = try await went.act(Hold.click)
-        #expect(first.done.last == "goes" && went.sent == [RunHold.SentForm(page: "Loom", path: "/ask", filled: Set(held(.answer(0)).boxes.map(\.key)))])
-        for (holds, goes) in [(BoxValue.answer(0), true), (nil, false)] as [(BoxValue?, Bool)] {
-            var its = home("14:00")
-            its.sent = went.sent
-            let page = Hold.Page([held(holds)]), hold = Hold.hold(page, its)
+        #expect(first.done.last == "goes" && went.sent.count == 1 && went.sent[0].form.boxes.map(\.holds) == [nil, .text("6")] && went.sent[0].answers.values.map(\.by) == [.told] && went.sentAgain == 0)
+
+        /// What comes of `form` with "14:00" to be put right, and of the one after it. Nobody reads anything of home's there.
+        func back(_ forms: [HeldForm], isListed: Bool = true, before: HeldForm? = nil, _ answers: [String: (by: HoldAct.Grounds?, source: SheetLines.Entered.Source)] = [:], changes: ((inout HeldForm) -> Void)? = nil) async -> (done: [String], sent: [[BoxValue?]], again: Int, stop: String?) {
+            var home = Hold.home()
+            (home.right, home.isListed) = ((Hold.start.question, "14:00"), isListed)
+            home.sent = [.init(form: before ?? held(.answer(0), .text("6")), answers: answers)]
+            let page = Hold.Page(forms), hold = Hold.hold(page, home)
+            page.changes = changes
             hold.goesOn()
-            if goes {
-                _ = try await hold.act(Hold.click)
-                #expect(page.done.contains("enter 0") && page.done.last == "goes" && hold.sent.count == 1, "\(page.done)")
-            } else {
-                await #expect(throws: OutlineHandlers.Stop.self) { try await hold.act(Hold.click) }
-                #expect(!page.done.contains("goes") && !page.done.contains { $0.hasPrefix("enter") }, "\(page.done)")
-            }
+            var stop: String?
+            do { for _ in forms { _ = try await hold.act(Hold.click) } } catch { stop = (error as? OutlineHandlers.Stop)?.description ?? "\(error)" }
+            return (page.done, hold.sent.map { $0.form.boxes.map(\.holds) }, hold.sentAgain, stop)
         }
+        let shows = await back([held(.answer(0), .text("6"), sites: true)], isListed: false)
+        #expect(shows.sent == [[.answer(1), .text("6")]] && shows.done == ["enter 0", "goes"] && shows.again == 0 && shows.stop == nil, "\(shows)")
+        let blank = held(nil, nil), again = await back([blank])
+        #expect(again.sent == [[.answer(1), .text("6")]] && again.done == ["enter 0", "enter 1", "goes"] && again.again == 1 && again.stop == nil, "\(again)")
+        let unsaid = await back([blank], isListed: false)
+        #expect(unsaid.done.isEmpty && unsaid.stop == OutlineHandlers.notSaid, "\(unsaid)")
+        let third = await back([blank, blank])
+        #expect(third.done == ["enter 0", "enter 1", "goes"] && third.again == 1 && third.stop?.contains("isn't sent a third") == true, "\(third)")
+        // An answer that waited for the person's yes, one that was the person's own word, a box that's new, one with something of its own in it now.
+        var more = held(.answer(0), .text("6"))
+        more.boxes.append(HeldBox(place: 2, asks: Hold.words, holds: .text("Merrow"), isSites: false, field: "b2"))
+        let key = blank.boxes[1].key
+        for (name, run) in [("waited", await back([blank], [key: (.note, .note)])), ("the person's", await back([blank], [key: (nil, .said)])), ("a box more", await back([blank], changes: { form in if form.boxes.count == 2 { form.boxes.append(HeldBox(place: 2, asks: Hold.words, field: "b2")) } })),
+                            ("a box less", await back([blank], before: more)), ("another answer", await back([blank], changes: { $0.boxes[1].holds = .text("7") }))] {
+            #expect(!run.done.contains("goes") && run.sent.isEmpty && run.again == 0 && run.stop == OutlineHandlers.notAsItWas, "\(name): \(run)")
+        }
+    }
+
+    @Test("The last page says all that went only where each answer somebody gave stands on it; what the site had set needn't, and a detail or a box with no words never does")
+    func listed() {
+        typealias Hold = RunHoldTests
+        func form(_ people: String = "6", _ extra: HeldBox? = nil) -> HeldForm {
+            var form = Hold.form([(Hold.start, .answer(0)), (Hold.people, .text(people))])
+            form.boxes += extra.map { [$0] } ?? []
+            return form
+        }
+        let last = Commitment(facts: [Fact("Start", .text("09:00"), origin: .chosen), Fact("How many people", .count(6), origin: .entered)])
+        #expect(RunHold.isListed([form()], by: last) && RunHold.isListed([], by: last) && !RunHold.isListed([form("7")], by: last) && !RunHold.isListed([form(), form("7")], by: last) && !RunHold.isListed([form()], by: nil))
+        #expect(!RunHold.isListed([form()], by: Commitment(facts: [last.facts[0]])))
+        #expect(RunHold.isListed([form("6", HeldBox(place: 2, asks: Hold.words, holds: .text("Merrow"), field: "b2"))], by: last), "the site's own")
+        for box in [HeldBox(place: 2, asks: Hold.words, holds: .text("Merrow"), isSites: false, field: "b2"), HeldBox(place: 2, asks: Hold.words, holds: .text(""), isSites: false, isDetail: true, field: "b2"), HeldBox(place: 2, asks: nil, holds: .tick, isSites: false, field: "b2")] {
+            #expect(!RunHold.isListed([form("6", box)], by: last), "\(box)")
+        }
+        var drawn = form()
+        drawn.drawn = [HeldBox(place: 2, asks: nil, onSheet: FormBox("Gift wrap", .tick), holds: .tick, isSites: false)]
+        #expect(!RunHold.isListed([drawn], by: last))
+        // It's the page home left that says it.
+        var home = Hold.home()
+        home.goesBack(for: Hold.start.question, "14:00", after: [.init(form: form())], last)
+        #expect(home.isListed && home.sent.count == 1 && home.right?.words == "14:00")
+        home.goesBack(for: Hold.start.question, "14:00", after: [.init(form: form("7"))], last)
+        #expect(!home.isListed)
+        // On an outline each has to be on record of Threshold's own hand as well, as it was sent.
+        var went = form()
+        for (place, value) in [(0, "v0"), (1, "6")] { went.boxes[place].sends = value }
+        func entry(_ name: String, _ value: String, _ path: String = "/ask") -> OutlineHandlers.Entry { .init(place: .field(form: path, name: name), value: value, by: .localLayer, at: Date()) }
+        let both = [entry("b0", "v1"), entry("b0", "v0"), entry("b1", "6"), entry("b1", "6", "/other")]
+        #expect(TypedAtHome.record(of: both, in: [went], by: last)?.map(\.value) == ["v0", "6"] && TypedAtHome.record(of: both, in: [], by: last) == [])
+        for (entries, page) in [(Array(both.prefix(2)), last), ([entry("b0", "v0"), entry("b1", "7")], last), (both, Commitment(facts: [last.facts[0]]))] { #expect(TypedAtHome.record(of: entries, in: [went], by: page) == nil) }
     }
 
     // MARK: Whole runs
@@ -293,10 +345,9 @@ struct HomeReturnTests {
         #expect(ran.report.contains("PASS the second finisher (scripted)'s request log") && ran.report.contains("PASS the run was finished at home"), "\(ran.report)")
         // The page is read as the first was, and nothing says that anybody went back.
         #expect(ran.pages.count == 3 && Set(ran.pages.map(\.ask)).count == 1 && Set(ran.pages.map(\.notes)).count == 1 && ran.read("Client") == ["Wickersby Dental Supplies", "Wickersby Dental", "Wickersby Dental"])
-        // The outside agent gets the same without it, word for word.
+        // With the ask read at home alone nobody outside is asked anything there, with it or without; where one is, `orchestratorOnOpenPages` compares.
         let without = try await Self.run([Self.different], outlined: true, on: false, then: Self.going)
-        let differs = zip(without.outside, ran.outside).first { $0 != $1 }.map { one, other in zip(one.split(separator: "\n"), other.split(separator: "\n")).first { $0 != $1 }.map { "\($0) | \($1)" } ?? "one is longer" }
-        #expect(!ran.outside.isEmpty && without.outside == ran.outside, "\(without.outside.count) \(ran.outside.count) \(differs ?? "")")
+        #expect(ran.outside.isEmpty && without.outside.isEmpty)
         #expect(without.record.wentBack == nil && without.inside.count == 1 && without.approved == 0, "\(without.record.wentBack as Any) \(without.inside.count) \(without.approved)")
         guard case .judged(let judged)? = without.record.endState else { Issue.record("\(without.report)"); return }
         #expect(judged.reason == .notAsAsked)
@@ -313,14 +364,26 @@ struct HomeReturnTests {
         #expect(ran.pages.count == 3 && !ran.outside.isEmpty && without.outside == ran.outside && without.inside.isEmpty && ran.report.contains("1 line of the site's own changed"), "\(ran.report)")
     }
 
-    @Test("Orchestrator: an answer on a form that went already isn't put right where the site shows that form blank again: nothing goes twice, and the run ends as it did")
+    @Test("Orchestrator: an answer on a held form is put right though the site shows its form blank again: it goes once more with all it had, since the last page said it")
     func orchestratorAtAForm() async throws {
         let wrong = Self.picks.merging(["Time to pay": BoxPick(words: "a fortnight", answer: 0)]) { $1 }, late = try Self.moves("wickersby-dental", due: "7 days")
-        let named = PageReading(answer: .different, line: "Time to pay", places: [3], instead: "14 days")
+        let named = PageReading(answer: .different, line: "Time to pay", places: [3], instead: "14 days"), ask = "Invoice Wickersby Dental for layout, by the day. They have a fortnight to pay."
         // The rule hears nothing of it, in words that are no option of the site's: with the line decided, it would end the run before anybody reads the page.
-        let ran = try await Self.run([named, Self.asked, Self.asked], "Invoice Wickersby Dental for layout, by the day. They have a fortnight to pay.", Self.asks.filter { $0.value != "14 days" }, outlined: false, picks: wrong, first: late) { _, standIn in Fin.Walking(standIn, late) }
-        #expect(ran.record.wentBack == .short && ran.committed == nil && ran.approved == 0 && ran.read("Time to pay") == ["7 days"], "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("Time to pay"))\n\(ran.report)")
-        #expect(ran.report.contains("a form that went already came back empty") && !ran.beside.contains { $0 != nil }, "\(ran.beside)")
+        let asks = Self.asks.filter { $0.value != "14 days" }
+        let ran = try await Self.run([named, Self.asked, Self.asked], ask, asks, outlined: false, picks: wrong, first: late) { _, standIn in Fin.Walking(standIn, late) }
+        #expect(ran.record.wentBack == .confirmed && ran.committed == Self.right && ran.read("Time to pay") == ["7 days", "14 days", "14 days"], "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("Time to pay"))\n\(ran.report)")
+        #expect(ran.beside.last??.entered.contains { $0.source == .changed } != true && ran.approved == 1, "nothing of the site's own changed: \(ran.beside)")
+        #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
+    }
+
+    @Test("Orchestrator: on an outline too an answer is put right though its form comes back blank, and it goes once more as it was but for that")
+    func orchestratorAtAFormOutlined() async throws {
+        let named = PageReading(answer: .different, line: "Time to pay", places: [3], instead: "14 days")
+        // The stand-in that chooses takes the option whose words the ask has.
+        let ask = "Invoice Wickersby Dental for layout, by the day. They have a fortnight to pay, and not 7 days.", asks = [Over.written("Client", "Wickersby Dental", .party)] + Self.asks.dropFirst().filter { $0.value != "14 days" }
+        let ran = try await Self.run([named, Self.asked, Self.asked], ask, asks, outlined: true, then: Self.going)
+        #expect(ran.record.wentBack == .confirmed && ran.committed == Self.right && ran.read("Time to pay") == ["7 days", "14 days", "14 days"] && ran.approved == 1, "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("Time to pay"))\n\(ran.report)")
+        #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
     }
 
     @Test("Orchestrator: what the site had set on the last page comes out there after home went back too, and the page still goes on: the comparison is of the pages as they came")

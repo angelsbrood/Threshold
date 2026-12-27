@@ -249,6 +249,7 @@ public final class OutlineScreen: Screen {
     /// A handler's element isn't the agent's to act on, but for a link or button Threshold chose,
     /// which the agent clicks to go on (DESIGN-Outline, section 6).
     private func clickable(_ element: PageElement?) throws {
+        if let element, let read { try handlers?.goesAgain(by: element, on: read) }
         switch element?.handled {
         case nil: return
         // A link or button chosen for the agent to follow: by Threshold, or by the person on the

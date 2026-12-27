@@ -144,11 +144,22 @@ extension RunHold.Home {
         guard question == its || HomeReturn.begins(question, with: its), let place = HomeReturn.place(of: right.words, in: box.answers) else { return nil }
         return (.answer(place), .told, .chosen)
     }
-    /// Whether `form` went before home went back and comes empty now: it may have gone for good, and nothing on it says that it can still be changed.
-    func isGoneForGood(_ form: HeldForm) -> Bool {
-        sent.contains { before in
-            before.page == form.page && before.path == form.path && !before.filled.isEmpty && !form.boxes.contains { before.filled.contains($0.key) && $0.wasSet }
-        }
+    /// Home goes back to have `question` answered with `words`, once the forms in `sent` went and `last`, the last page, still waits for its yes.
+    mutating func goesBack(for question: String, _ words: String, after sent: [RunHold.SentForm], _ last: Commitment?) {
+        (right, self.sent, isListed) = ((question, words), sent, RunHold.isListed(sent.map(\.form), by: last))
+    }
+
+    /// What `form` went with before home went back, where the page has it empty again; nil where it never went, or the page still has all that
+    /// was entered there, which can be changed.
+    ///
+    /// An empty one goes once more only where the last page, which still waited for its yes, said all that had been entered on the way: so
+    /// nothing of it had gone for good (the planner, 2026-12-27). Else it may have, and the run ends.
+    func before(_ form: HeldForm) throws -> RunHold.SentForm? {
+        guard let before = sent.last(where: { $0.form.page == form.page && $0.form.path == form.path }) else { return nil }
+        let ours = before.form.boxes.filter(\.isWritten).map(\.key), drawn = before.form.drawn.filter(\.isWritten).map(\.onSheet)
+        guard !Set(ours).isSubset(of: form.boxes.filter(\.wasSet).map(\.key)) || drawn.contains(where: { one in !form.drawn.contains { $0.onSheet == one && $0.wasSet } }) else { return nil }
+        guard isListed else { throw OutlineHandlers.Stop(description: OutlineHandlers.notSaid) }
+        return before
     }
     /// What home's reader is handed: with what the person answered as theirs, for a box under a name that isn't their question's.
     var askedOfHome: FormAsk {
@@ -231,10 +242,23 @@ final class RunHold: Screen {
         var hasAsked = false
         /// Where home went back to put one line right (`HomeReturn`): the site's question, and its own words for the answer there.
         var right: (question: String, words: String)?
-        /// The forms that went before it did, but searches: each by its page and its path, with the boxes that had something in them.
+        /// The forms that went before it did, but searches, and whether the last page says all that somebody entered in them (`RunHold.isListed`).
         var sent: [SentForm] = []
+        var isListed = false
     }
-    struct SentForm: Equatable { var page: String, path: String, filled: Set<String> }
+    /// A form as it went, and for each answer of home's in it what let it in, nil where that was the person's own word, and whose it is.
+    struct SentForm {
+        var form: HeldForm
+        var answers: [String: (by: HoldAct.Grounds?, source: SheetLines.Entered.Source)] = [:]
+    }
+    /// Whether `last` says all that somebody entered in the forms that went. A detail of the person's is never read, and so never said.
+    nonisolated static func isListed(_ sent: [HeldForm], by last: Commitment?) -> Bool {
+        sent.allSatisfy { form in (form.boxes + form.drawn).filter(\.isWritten).allSatisfy { isListed($0, of: form, by: last) } }
+    }
+    nonisolated static func isListed(_ box: HeldBox, of form: HeldForm, by last: Commitment?) -> Bool {
+        guard let last, !box.isDetail, let holds = box.holds, let asks = box.asks ?? box.onSheet else { return false }
+        return HandLine(asks, row: box.onSheet, under: box.heading, on: form.page, holds, .said).isSaid(by: last)
+    }
 
     /// One held form, as a run's log keeps it: counts and the kinds of its boxes, never a word or a value.
     struct Line: Codable, Equatable {
@@ -326,6 +350,9 @@ final class RunHold: Screen {
     private var gone: [[Sent]] = []
     /// The forms that went through this hold, for `Home.sent` where home goes back.
     private(set) var sent: [SentForm] = []
+    /// How the form at hand went before home went back, where it came back empty (`Home.before`), and how many went once more.
+    private var again: SentForm?
+    private(set) var sentAgain = 0
     struct Sent {
         var question: Question
         /// Which of the form's boxes it was, where several ask the same.
@@ -449,7 +476,8 @@ final class RunHold: Screen {
 
     /// Looks at a held form and lets it go. Whether it went: a page's own check may keep it, and then the agent sees why.
     private func look(_ held: HeldForm) async throws -> Bool {
-        if home.isGoneForGood(held) { throw OutlineHandlers.Stop(description: "a form that went already came back empty, and isn't sent again") }
+        again = try home.before(held)
+        if again != nil, sent.contains(where: { $0.form.page == held.page && $0.form.path == held.path }) { throw OutlineHandlers.Stop(description: "a form came back empty for the second time, and isn't sent a third") }
         let started = ContinuousClock.now
         (emptied, written) = ([], [])
         var form = held, acts: [Int: HoldAct] = [:], by: [Int: String] = [:], passed: String?, card: BoxCard?, tooLong: Int?
@@ -506,6 +534,7 @@ final class RunHold: Screen {
             try write()
             throw stop(for: left, on: now.page)
         }
+        if let again, passed == nil, now.map({ isAsBefore($0, again) }) != true { throw OutlineHandlers.Stop(description: OutlineHandlers.notAsItWas) }
         let ours = passed == nil ? now.map(handed) ?? [] : []
         shown.append(form.page + "\n" + form.shown)
         if firstDetail == nil, form.boxes.contains(where: { $0.isShown && isDetail($0, on: form.page) }) { firstDetail = (lines.count + 1, (shown + (presses?.seen ?? [])).joined(separator: "\n")) }
@@ -513,7 +542,11 @@ final class RunHold: Screen {
         if went { try await presses?.settled(within: patience) }
         for var one in ours.compactMap(\.entry) where went { one.at = at; entries.append(one) }
         if went, let now {
-            if passed == nil { sent.append(SentForm(page: now.page, path: now.path, filled: Set(now.boxes.filter { $0.holds != nil }.map(\.key)))) }
+            if passed == nil {
+                let mine = now.boxes.compactMap { box in box.asks.flatMap { entered[Question($0, on: now.page)] }.map { (box.key, (by: $0.isTold ? .told : HoldAct.Grounds(rawValue: $0.by), source: $0.source)) } }
+                sent.append(SentForm(form: now, answers: Dictionary(mine, uniquingKeysWith: { $1 })))
+                if again != nil { sentAgain += 1 }
+            }
             // What the site had set goes on any form but a search, which sends no order: one that makes an account can have an extra ticked too.
             gone.append((now.boxes + now.drawn).compactMap { box in
                 guard let question = Self.question(box, on: now.page) else { return nil }
@@ -845,7 +878,23 @@ final class RunHold: Screen {
     }
 
     /// What the person answered before the start to what `box` asks.
-    private func given(to box: HeldBox) -> Home.Answer? { box.asks.flatMap { home.given(to: $0) ?? home.putRight(in: $0) } }
+    private func given(to box: HeldBox) -> Home.Answer? { box.asks.flatMap { home.given(to: $0) ?? home.putRight(in: $0) } ?? onRecord(box) }
+
+    /// What `box` of a form that came back empty had when it went, the same answers offered; what waited for the person's yes isn't given again.
+    private func onRecord(_ box: HeldBox) -> Home.Answer? {
+        guard let before = again?.form.boxes.first(where: { $0.key == box.key }), before.isWritten, let holds = before.holds, let asks = box.asks, asks.answers == before.asks?.answers else { return nil }
+        let its = again?.answers[box.key] ?? (.told, .said)
+        return its.by.flatMap { $0.waits ? nil : (holds, $0, its.source) }
+    }
+
+    /// Whether `form` goes with what it went with before, box by box, but for the one home went back to put right.
+    private func isAsBefore(_ form: HeldForm, _ again: SentForm) -> Bool {
+        let before = Dictionary(again.form.boxes.map { ($0.key, $0.holds) }, uniquingKeysWith: { $1 }), drawn = [again.form, form].map { $0.drawn.map { [$0.onSheet: $0.holds] } }
+        return drawn[0] == drawn[1] && Set(form.boxes.map(\.key)) == Set(before.keys) && form.boxes.allSatisfy { box in
+            let wanted = box.asks.flatMap(home.putRight)?.value ?? before[box.key] ?? nil
+            return wanted.map { HoldAct.isSame(box.holds, $0) } ?? (box.holds == nil)
+        }
+    }
 
     /// What the person answered to what `box` asks; else what the words it's read against say it takes; and what lets that in.
     private func pick(for box: HeldBox, on page: String) -> Home.Answer? {
@@ -953,8 +1002,9 @@ final class HeldForms {
     func goesOn() { holds.last?.goesOn() }
 
     /// The page held anew for an agent inside alone, once home goes back to put one line right: the site's `question` is answered with `words`.
-    func screen(puttingRight question: String, _ words: String) async throws -> any Screen {
-        (home.right, home.sent) = ((question, words), holds.flatMap(\.sent))
+    /// `last`: the last page as it waits for its yes.
+    func screen(puttingRight question: String, _ words: String, last: Commitment?) async throws -> any Screen {
+        home.goesBack(for: question, words, after: holds.flatMap(\.sent), last)
         let screen = try await screen(told: home.told)
         goesOn()
         return screen
@@ -980,6 +1030,8 @@ final class HeldForms {
     /// What went by the person's yes to a press, over both passes.
     var yeses: [PressYes] { holds.flatMap(\.yeses) }
     var approvals: Int { holds.map(\.approvals).reduce(0, +) }
+    /// How many forms went a second time, where home went back.
+    var sentAgain: Int { holds.map(\.sentAgain).reduce(0, +) }
 
     /// What the hand entered over both passes that the last page doesn't say itself, for the approval sheet; nil where there's
     /// nothing. The later answer to a question that was asked twice.

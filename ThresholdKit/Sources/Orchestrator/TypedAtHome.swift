@@ -188,6 +188,20 @@ final class TypedAtHome {
         return (by == .localLayer || by == .code) && home.asked.notes.contains(where: says) ? .note : .chosen
     }
 
+    /// What Threshold's hand entered in the forms that went, where nobody else entered anything there and `last`, the last page as it waits for
+    /// its yes, says all of it: what a form that comes back empty once home went back may go with again (`OutlineHandlers.PutRight.record`).
+    func record(of entered: [OutlineHandlers.Entry], by last: Commitment?) -> [OutlineHandlers.Entry]? { forms.flatMap { Self.record(of: entered, in: $0.sent, by: last) } }
+    static func record(of entered: [OutlineHandlers.Entry], in sent: [HeldForm], by last: Commitment?) -> [OutlineHandlers.Entry]? {
+        var record: [OutlineHandlers.Entry] = []
+        for form in sent where !form.isSearch && !form.asksForAPassword {
+            for box in form.boxes + form.drawn where box.isWritten {
+                guard let its = entered.last(where: { Self.isAt($0.place, box, of: form) && $0.value == box.sends }), RunHold.isListed(box, of: form, by: last) else { return nil }
+                record.append(its)
+            }
+        }
+        return record
+    }
+
     /// Who decided what `box` of `form` went with, where Threshold's own hand put it there last.
     private static func hand(_ entered: [OutlineHandlers.Entry], in box: HeldBox, of form: HeldForm) -> OutlineHandlers.Decider? {
         guard let its = entered.last(where: { isAt($0.place, box, of: form) }), its.value == box.sends else { return nil }
