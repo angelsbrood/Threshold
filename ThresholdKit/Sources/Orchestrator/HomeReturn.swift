@@ -62,6 +62,42 @@ struct HomeReturn {
     /// the person's, a form or a press, which can't be taken back.
     static func refusal(outsideHasShut: Bool, yeses: Int) -> Refusal? { !outsideHasShut ? .notShut : yeses > 0 ? .gone : nil }
 
+    /// A pick of home's own that it takes back, for the run's record: the last page's line, who picked first and what that's taken back for, and
+    /// both options by their place among the site's own, as home listed them. Never a word of either.
+    struct TakenBack: Sendable, Equatable, Codable {
+        var line: String
+        var first: Int
+        var by = "the local layer, from the ask"
+        var because = "the page's reader called the line another"
+        var second: Int
+        var options: Int
+
+        init(_ plan: Plan) {
+            (line, second, options) = (plan.label, plan.place, plan.says.count)
+            first = HomeReturn.place(of: plan.was, in: plan.says) ?? 0
+        }
+
+        var said: String {
+            "home's own pick is taken back: \"\(line)\", option \(first + 1) of \(options), picked by \(by); \(because); option \(second + 1) picked instead"
+        }
+    }
+
+    /// The options in `picks` that a model of home's took for `line` from the ask, unless code finds the option's own words in `ask`, as
+    /// row 18 finds a detail: then it's what the person said, and like what they answered, tapped or wrote in a note it's never taken back.
+    static func own(_ line: Fact, picks: SiteChoices.Decided, ask: String) -> Set<DecidedFact> {
+        Set(zip(picks.facts, picks.options).compactMap { fact, option in
+            guard fact.source == .ask, Rule.folded(fact.label) == Rule.folded(line.label), picks.chosen.contains(where: { $0.label == fact.label && $0.from == "ask" }),
+                  !isSaid(option.words, in: ask) else { return nil }
+            return fact
+        })
+    }
+
+    /// Whether the ask says an option's words, or those before what the option says of itself after a mark, as its price.
+    static func isSaid(_ option: String, in ask: String) -> Bool {
+        let ask = SentText(ask), name = option.indices.dropFirst().first { option[$0...].dropFirst().first?.isWhitespace == true && !option[$0].isLetter && !option[$0].isNumber && !option[$0].isWhitespace }
+        return ask.says(option) || name.map { ask.says(String(option[..<$0])) } == true
+    }
+
     let answers: SiteAnswers
     /// Which of a line's options some words name, by their place: the words, the line's label, and its options.
     let named: @MainActor (_ words: String, _ label: String, _ options: [String]) async throws -> Int?
@@ -234,6 +270,14 @@ extension RunJudgment {
                     && (line.question.isEmpty || Rule.folded(line.question) == Rule.folded(held[place].label) || held.count { HomeReturn.place(of: $0.value.shown, in: [line.answer]) != nil } == 1)
             }
         })
+    }
+
+    /// Whether the line that says `line` was picked on an outline by home's local layer from the ask, whose words don't say it (`HomeReturn.own`).
+    func isOwn(_ line: Fact, ask: String) -> Bool {
+        decidedLines.contains { its in
+            its.isFromAsk && HomeReturn.place(of: line.value.shown, in: [its.answer]) != nil && !HomeReturn.isSaid(its.answer, in: ask)
+                && (its.question.isEmpty || Rule.folded(its.question) == Rule.folded(line.label))
+        }
     }
 
     /// Whether the page at the signal goes on as it now stands and each reading of it calls it what was asked for: what a page that home

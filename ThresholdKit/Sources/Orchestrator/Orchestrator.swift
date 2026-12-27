@@ -1783,6 +1783,8 @@ public enum Orchestrator {
                             run.note("the last page isn't put right at home: \(why.rawValue)")
                         case .success(let plan):
                             run.note("     → home goes back once to put one line of the last page right: every agent outside has shut")
+                            // What home itself picked there from the ask is no more than a guess: found before anything on the page is picked again.
+                            let own = HomeReturn.own(held[off.held], picks: brief.made?.picks ?? .init(), ask: options.task).intersection(rule.decided), isOwn = !own.isEmpty || judgment.isOwn(held[off.held], ask: options.task)
                             let made = try finisher(engine, as: "returner-"), inside = ProviderGate(made), local = made as? OMLXExecutor
                             defer { local?.close() }
                             let log = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.returner)), tripwire: SyntheticProfile.canaries + outlineCanaries, watch: options.watch, noting: noted)
@@ -1842,9 +1844,15 @@ public enum Orchestrator {
                             } else if let signal = endpoint.signals.last {
                                 // The new last page is judged from the start, once code finds nothing else of it another.
                                 (atSignal, cameBack, putRight) = (signal, true, (plan, held, signal.commitment.facts, first))
+                                if isOwn {
+                                    let back = HomeReturn.TakenBack(plan)
+                                    record.tookBack = back
+                                    run.note("     " + back.said)
+                                }
                                 if case .failure(let why) = HomeReturn.changes(plan, from: held, to: signal.commitment.facts) {
                                     run.note("     the page home came to doesn't go on: \(why.rawValue)")
                                 } else {
+                                    if isOwn { judgment.takeBack(own, for: held[off.held]) }
                                     let screen: any Screen = if let outline { outline.judgeScreen(room) } else { room }
                                     let decision = await judgment.atSignal(run, screen: screen, frames: frames, step: outcome.lastStep + 1, signal: signal, logFrame: outline == nil)
                                     if case .goOn = decision { judged = nil }
@@ -2284,6 +2292,8 @@ public struct RunRecord {
     /// How the run went back once to put its last page right (`RunReturn`), or why it couldn't; nil
     /// where it never came to that.
     public var wentBack: WentBack?
+    /// The pick of home's own that it took back on the way, for another; nil where there was none.
+    var tookBack: HomeReturn.TakenBack?
     /// How an agent inside finished it, where its outside one had ended its turn (`Finisher`); nil where none did.
     public var finished: Finished?
     /// The pages' questions an outside agent's brief didn't settle, and which of the person's answers it was told (`ChosenTold`); nil where

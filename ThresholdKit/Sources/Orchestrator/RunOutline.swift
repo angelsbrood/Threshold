@@ -682,6 +682,8 @@ public struct DecidedLine: Sendable, Equatable {
     public var count: Int?
     /// Who picked it; nil for what Threshold filled in a field.
     public var by: OutlineHandlers.Decider?
+    /// Whether home's local layer picked it from the ask, and from nothing that was decided.
+    var isFromAsk = false
 
     public init(kind: OutlineHandlers.Kind, question: String, answer: String, count: Int? = nil, by: OutlineHandlers.Decider? = nil) {
         self.kind = kind
@@ -815,7 +817,9 @@ extension OutlineHandlers.Deciders {
             deciders.pick = { choice in
                 let made = try await pick(choice)
                 if let made, choice.options.indices.contains(made.index) {
-                    decided(DecidedLine(choice, made.index, typed: choice.kind == .choice ? typed(choice, made.index) : nil, by: made.by))
+                    var line = DecidedLine(choice, made.index, typed: choice.kind == .choice ? typed(choice, made.index) : nil, by: made.by)
+                    line.isFromAsk = made.by == .localLayer && made.source == .ask
+                    decided(line)
                 }
                 return made
             }

@@ -479,6 +479,18 @@ final class RunJudgment {
         return all.indices.filter { !all.indices.contains($0 + 1) || all[$0 + 1].alreadySet == nil }.map { all[$0] }
     }
 
+    /// Home took back `picks` of its own for `line` and picked another (`RunRule.takingBack`): what the page at the next signal is held to.
+    func takeBack(_ picks: Set<DecidedFact>, for line: Fact) {
+        guard let whole = wholeRule ?? rule else { return }
+        if let was = hanging {
+            let kept = whole.decided.indices.filter { !picks.contains(whole.decided[$0]) }
+            hanging = Set(kept.indices.filter { was.contains(kept[$0]) })
+        }
+        let its = whole.takingBack(picks, for: line)
+        rule = its
+        if wholeRule != nil { wholeRule = its }
+    }
+
     /// A line Threshold's handler decided on an outlined page; for the same question, the latest
     /// stands. The same answer read off a later page is still whoever's it was first.
     func decide(_ line: DecidedLine) {
@@ -788,7 +800,7 @@ final class RunJudgment {
                      + (ruled.notOnPage.map { marked in ", \(marked.count) " + (ruled.onlyPicks == true ? "the page didn't meet, where the pick alone accounts for an item or a line" : "needed and not on the site's page")
                          + (ruled.excused.map { ", \($0.count) of them about what the person picked" } ?? "") + " ("
                          + marked.map { index in "\"\(rule.flatMap { $0.decided.indices.contains(index) ? $0.decided[index].label : nil } ?? "")\"" }.joined(separator: ", ") + ")" } ?? "") + "; "
-                     + (ruled.failure.map(RunRule.said) ?? "it holds")
+                     + (rule?.said(of: ruled) ?? "it holds")
                      + (ruled.several == nil ? "" : ", where code can't tell that everything asked for is there, and no more")
                      + (ruled.pairs.contains { $0.overTotal != nil } ? ", where the page's total is over a limit no single amount breaks" : "")
                      + (ruled.act.map { "; what was asked for names " + ($0.isHeld ? "the action on the page" : $0.isAnother ? "another of the site's actions than the page's" : "none of the site's actions alone") } ?? "")
@@ -915,6 +927,10 @@ final class RunJudgment {
         // The person sees what it hung on in their own words, beside the page, before they approve.
         if hanging != nil { notHeld.insert(DecidedFact("What you asked", .equal, [.text(rule.ask)], source: .ask), at: 0) }
         if goesOn, let marks = findsMarks?(check, rule.decided, held) { (undecided, noted) = marks }
+        if goesOn, let line = rule.takenBack {
+            let its = held.indices.filter { Rule.folded(held[$0].label) == Rule.folded(line) }
+            (undecided, noted) = (Set(undecided + its).sorted(), noted.filter { !its.contains($0) })
+        }
         func stop(_ reason: Judged.Reason, _ failed: String? = nil, unconfirmed: Bool = false) -> Decision {
             .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: reason, failed: failed, unconfirmed: unconfirmed))
         }
@@ -951,7 +967,7 @@ final class RunJudgment {
             if case .goOn = decision, let holdsPicks, !holdsPicks(signal.commitment.facts) {
                 decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: Self.pickedOnPhone))
             }
-            run.note("     the rule once more, with \(lines.count == 1 ? "it" : "them"): " + (check.failure.map(RunRule.said) ?? "it holds"))
+            run.note("     the rule once more, with \(lines.count == 1 ? "it" : "them"): " + (rule.said(of: check) ?? "it holds"))
             if let limits { run.note("     " + limits.said) }
             if let read { run.note("     the whole page read again as it now stands: " + RunPageCheck.said(read)) }
             if var line = self.lines.last(where: { $0.point == .checkoutSignal }) {
@@ -1329,14 +1345,35 @@ struct RunRule {
     /// The decided facts that what the commitment holds answers by more than the page's words: "a time
     /// I'm free", by the iPhone's own answer (milestone 9). None by default.
     var answered: @MainActor ([Fact]) -> Set<Int> = { _ in [] }
+    /// The label of the line whose pick home took back for another of its own: nobody but home chose it, so the sheet marks it.
+    var takenBack: String?
 
     /// The rule without the decided facts at `answered`, which nothing on the page is read against: as if
     /// they hadn't been said, but never with nothing needed left.
     func without(_ answered: Set<Int>) -> RunRule {
         guard !answered.isEmpty, !needed.isSubset(of: answered) else { return self }
-        let kept = decided.indices.filter { !answered.contains($0) }
+        return keeping(decided.indices.filter { !answered.contains($0) })
+    }
+
+    /// The rule once home has taken back a pick of its own for `line` (`HomeReturn.own`), and picked another: neither is held against the
+    /// page. Nothing else says what belongs there, so the rule can't tell of that line, and never holds.
+    func takingBack(_ picks: Set<DecidedFact>, for line: Fact) -> RunRule {
+        var rule = keeping(decided.indices.filter { !picks.contains(decided[$0]) })
+        rule.dropped.append(RuleCheck.Dropped(label: line.label, type: line.value.type.key))
+        rule.takenBack = line.label
+        return rule
+    }
+
+    /// The rule with the decided facts at `kept` alone, and what it knows of each by its place there.
+    private func keeping(_ kept: [Int]) -> RunRule {
         func moved(_ places: Set<Int>) -> Set<Int> { Set(kept.indices.filter { places.contains(kept[$0]) }) }
         var rule = self
+        rule.dropped = dropped.map { lost in
+            var lost = lost
+            lost.answer = lost.answer.flatMap(kept.firstIndex)
+            return lost
+        }
+        rule.answered = { [answered] in moved(answered($0)) }
         rule.decided = kept.map { decided[$0] }
         (rule.needed, rule.carried, rule.either, rule.telling) = (moved(needed), moved(carried), moved(either), moved(telling))
         rule.withheld = moved(withheld)
@@ -1449,6 +1486,12 @@ struct RunRule {
     static func about(_ held: [Fact], on spec: KitSpec, calendar: KitCalendar, showtimes: RunShowtimes?) -> [[String]] {
         let picked = showtimes.map { [$0.pick].compactMap(\.self) + $0.otherPicks + $0.sourcedPicks.compactMap(\.id) } ?? []
         return spec.about(held, calendar: calendar, picked: Set(picked))
+    }
+
+    /// Why `check` didn't hold, in the report's words; nil where it did.
+    func said(of check: RuleCheck) -> String? {
+        if let takenBack, case .dropped(takenBack, _)? = check.failure { return "it can't tell of \"\(takenBack)\", which home itself picked twice" }
+        return check.failure.map(Self.said)
     }
 
     /// Why it didn't hold, in the report's words: a label and a relation (the plan's B4), never a

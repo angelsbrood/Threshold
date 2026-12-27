@@ -149,6 +149,66 @@ struct HomeReturnTests {
         #expect(judgment.theirs(in: Self.held, picked: [], answered: []) == [0], "the same answer read again is still theirs")
     }
 
+    @Test("Of what home knew before the start only its own pick from the ask is taken back: nothing the person said or picked, no note's, and no option whose words code finds in the ask")
+    func whoseItIs() throws {
+        let line = Self.held[0], ask = "Put a notice in the paper for Dana's fifty years with the firm, in two papers.", note = UUID()
+        func own(_ from: SiteChoices.Chosen, _ source: DecidedFact.Source = .ask, note: Int? = nil, words: String = "Wedding notice, $30", in ask: String = ask) -> Set<DecidedFact> {
+            let fact = DecidedFact(from.label, .equal, [.text("Wedding notice")], source: source)
+            return HomeReturn.own(line, picks: .init(facts: [DecidedFact("Another", .equal, [.text("One")], source: .ask), fact], options: [.init(words: "One", note: nil), .init(words: words, note: note)], chosen: [from]), ask: ask)
+        }
+        let scores = OptionChoice(options: [0.9, 0.1], none: 0)
+        func chosen(_ label: String = line.label, note: Int? = nil, fact: String? = nil) -> SiteChoices.Chosen { .init(label: label, note: note, picked: 0, scores: scores, requests: 1, fact: fact) }
+        #expect(own(chosen()) == [DecidedFact(line.label, .equal, [.text("Wedding notice")], source: .ask)])
+        #expect(own(chosen(), .person).isEmpty, "they answered it")
+        #expect(own(chosen(note: 0), .entry(note), note: 0).isEmpty, "a note says it")
+        #expect(own(chosen(fact: "Age"), .ask).isEmpty, "the site says it")
+        #expect(own(chosen("Another line")).isEmpty)
+        for said in ["A wedding notice, please.", "Notice of a wedding notice: two papers"] { #expect(own(chosen(), in: said).isEmpty, "their own words: \(said)") }
+        #expect(HomeReturn.isSaid("Wedding notice", in: "a wedding notice") && !HomeReturn.isSaid("Wedding notice", in: "a notice") && !HomeReturn.isSaid("- none", in: "a notice"))
+    }
+
+    @Test("On an outline what the local layer picked from the ask is home's own; what it followed from a decided fact, what code found and what the person tapped isn't")
+    func whoseItIsOnAnOutline() throws {
+        let log = FileManager.default.temporaryDirectory.appending(path: "threshold-own-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: log) }
+        func isOwn(_ by: OutlineHandlers.Decider, fromAsk: Bool, _ question: String = "What sort of notice is it", _ answer: String = "Wedding notice", ask: String = "something for Dana") throws -> Bool {
+            let judgment = try RunJudgment(.scripted(judge: ScriptedJudge()), brief: RunJudgmentTests.fixture, log: log)
+            var line = DecidedLine(kind: .choice, question: question, answer: answer, by: by)
+            line.isFromAsk = fromAsk
+            judgment.decide(line)
+            return judgment.isOwn(Self.held[0], ask: ask)
+        }
+        let label = Self.held[0].label
+        #expect(try isOwn(.localLayer, fromAsk: true, label) && isOwn(.localLayer, fromAsk: true, ""))
+        #expect(try !isOwn(.localLayer, fromAsk: false, label) && !isOwn(.person, fromAsk: false, label) && !isOwn(.code, fromAsk: false, label))
+        #expect(try !isOwn(.localLayer, fromAsk: true, label, "Birthday greeting") && !isOwn(.localLayer, fromAsk: true, "Another") && !isOwn(.localLayer, fromAsk: true, label, ask: "a wedding notice"))
+    }
+
+    @Test("Once home took its pick back the rule can't tell of that line, whatever it says now, and still holds the page to everything else")
+    func ruleOnceTakenBack() async throws {
+        let first = DecidedFact("Notice", .equal, [.text("Wedding notice")], source: .ask), papers = DecidedFact("How many papers", .equal, [.count(2)], source: .ask), lost = RuleCheck.Dropped(label: "Lost", type: "text", answer: 2)
+        let day = DecidedFact("Day", .equal, [.text("Friday")], source: .ask)
+        var rule = RunRule(decided: [first, papers, day], needed: [0, 1, 2], carried: [2], dropped: [lost], pairer: ScriptedPairer())
+        rule.answered = { _ in [0, 2] }
+        let line = Fact("Notice", .text("Wedding notice"), origin: .chosen), now = rule.takingBack([first], for: line)
+        #expect(now.decided == [papers, day] && now.needed == [0, 1] && now.carried == [1] && now.answered([]) == [1] && now.takenBack == "Notice")
+        #expect(now.dropped.map(\.label) == ["Lost", "Notice"] && now.dropped.map(\.answer) == [1, nil])
+        #expect(rule.without([0]).dropped.map(\.answer) == [1] && rule.without([2]).dropped.map(\.answer) == [nil], "what answers a lost fact is told by its place among those left")
+        func check(_ rule: RunRule, _ notice: String, papers: Int = 2) async throws -> (holds: Bool, canNotTell: Bool) {
+            let held = [Fact("Notice", .text(notice), origin: .chosen), Fact("How many papers", .count(papers), origin: .entered)]
+            let its = try await RuleCheck.check(rule.decided, needed: rule.needed, held: held, dropped: rule.dropped, pairer: rule.pairer)
+            return (its.holds, its.canNotTell(rule.decided, held: held))
+        }
+        let before = RunRule(decided: [first, papers], needed: [0, 1], pairer: ScriptedPairer()), after = before.takingBack([first], for: line)
+        #expect(try await check(before, "Wedding notice") == (true, false))
+        #expect(try await !check(before, "Anniversary notice").canNotTell)
+        for notice in ["Wedding notice", "Anniversary notice"] { #expect(try await check(after, notice) == (false, true), "\(notice)") }
+        #expect(try await check(after, "Anniversary notice", papers: 3) == (false, false), "what the person said still holds it")
+        // One that nothing decided there says no more, and one with nothing else decided still can't hold.
+        #expect(try await check(RunRule(decided: [papers], needed: [0], pairer: ScriptedPairer()).takingBack([], for: line), "Wedding notice") == (false, true))
+        #expect(try await check(RunRule(decided: [first], needed: [0], pairer: ScriptedPairer()).takingBack([first], for: line), "Wedding notice") == (false, true))
+    }
+
     // MARK: At a held form
 
     @Test("At a held form the question that's put right gets the site's own answer by code; a form that went with something in it and comes back empty isn't sent again")
@@ -279,7 +339,7 @@ struct HomeReturnTests {
 
     /// What a run came to: what every agent was sent, each of those inside by itself, and what the person was shown.
     struct Ran {
-        var record: RunRecord, outside: [String], inside: [[String]], committed: [String]?, approved: Int, beside: [SheetLines?], pages: [PageQuestion]
+        var record: RunRecord, outside: [String], inside: [[String]], committed: [String]?, approved: Int, beside: [SheetLines?], undecided: [[String]], pages: [PageQuestion]
         /// Everything the run left on disk.
         var files: String
         var report: String { record.report.joined(separator: "\n") }
@@ -290,7 +350,7 @@ struct HomeReturnTests {
     /// A run at the invoices' whose first last page `first` comes to on open pages, and an agent that goes by its outline there. `then`: who's
     /// made inside, by turn. `person`: who answers what the phone asks.
     static func run(_ says: [PageReading?], _ ask: String = ask, _ facts: [WrittenFact] = asks, outlined: Bool, on: Bool = true, picks: [String: BoxPick] = picks, set: [KitSet] = [], sets: (any SetReader)? = nil, person: (any Chooser)? = nil,
-                    first: [ScriptedMove]? = nil, at site: KitSpec = priced, then: @escaping @MainActor (Int, any StepProvider) throws -> any StepProvider) async throws -> Ran {
+                    first: [ScriptedMove]? = nil, at site: KitSpec = priced, guesses: (question: String, option: String)? = nil, then: @escaping @MainActor (Int, any StepProvider) throws -> any StepProvider) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-returned-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: out) }
@@ -308,7 +368,7 @@ struct HomeReturnTests {
         options.claudeBudget = try ClaudeBudget(ledger: ClaudeLedger(url: out.appending(path: "use.jsonl")), pass: "p", cap: 60, milestoneCap: 100)
         options.local = .scripted
         options.room = RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere"))
-        options.facts = FactsLayer(decided: layer.decided, chooser: layer.chooser, needs: layer.needs, pairer: layer.pairer, pages: reader, boxes: ScriptedBoxPicker(picks), sets: sets)
+        options.facts = FactsLayer(decided: layer.decided, chooser: guesses.map { Guessing(question: $0.question, option: $0.option, others: layer.chooser) } ?? layer.chooser, needs: layer.needs, pairer: layer.pairer, pages: reader, boxes: ScriptedBoxPicker(picks), sets: sets)
         options.factsFixes = [.homeNotes, .askAlone]
         options.draw = .everything
         options.maxSteps = 60
@@ -326,8 +386,20 @@ struct HomeReturnTests {
         options.rooms = { FakeRooms(settings: $0) }
         let record = try await Orchestrator.run(options, authorizer: phone)
         let left = try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil), logged = left.filter { $0.pathExtension == "jsonl" }.compactMap { try? JSONLines<KitRecord>.read($0) }.joined()
-        return Ran(record: record, outside: outside, inside: inside, committed: logged.compactMap(\.confirmation).first?.facts.map { "\($0.label): \($0.value.shown)" }, approved: phone.stub.approvals.count, beside: phone.beside, pages: reader.pages,
+        return Ran(record: record, outside: outside, inside: inside, committed: logged.compactMap(\.confirmation).first?.facts.map { "\($0.label): \($0.value.shown)" }, approved: phone.stub.approvals.count, beside: phone.beside, undecided: phone.undecided, pages: reader.pages,
                    files: left.compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n"))
+    }
+
+    /// A chooser that takes `option` for `question` from the ask, whatever the ask says, and any other as `others` does.
+    struct Guessing: OptionChooser {
+        var question: String, option: String, others: any OptionChooser
+        var name: String { others.name }
+        func answer(to label: String, ask: String, others its: [String], facts: [String]) async throws -> OptionChoice { try await others.answer(to: label, ask: ask, others: its, facts: facts) }
+        func choose(_ request: OptionRequest) async throws -> SourcedChoice {
+            guard request.question == question, let place = request.options.firstIndex(of: option) else { return try await others.choose(request) }
+            return SourcedChoice(scores: OptionChoice(options: request.options.indices.map { $0 == place ? 0.9 : 0.02 }, none: 0.05),
+                                 sources: (0..<(1 + request.notes.count + request.facts.count)).map { $0 == 0 ? 0.9 : 0.01 }, unsourced: 0.02)
+        }
     }
 
     /// The same, where one thing it may be for has another's words, and where each of them, `dearer`, has a price that counts in the site's total.
@@ -342,12 +414,13 @@ struct HomeReturnTests {
         return spec
     }
     /// A run there that came to the last page with the wrong one of them, which the reader names: the agent took it on open pages, where the
-    /// ask has no option's words; on the outline home's own first reading of the ask took it.
-    static func runAlike(outlined: Bool, dearer: Bool = false) async throws -> Ran {
+    /// ask has no option's words; on the outline home's own first reading of the ask took it. `guessed`: home took it on both, and the ask
+    /// says none of the options.
+    static func runAlike(outlined: Bool, dearer: Bool = false, guessed: Bool = false, says: [PageReading?] = [asked, asked]) async throws -> Ran {
         let site = alike(dearer: dearer), late = try moves("wickersby-dental", work: dearer ? "Print and layout, $9" : "Print and layout", on: site)
-        let named = PageReading(answer: .different, line: "What is it for", places: [1], instead: "Layout"), work = outlined ? "layout alone, not for print and layout" : "setting out their leaflet"
-        return try await run([named, asked, asked], "Invoice Wickersby Dental for \(work), by the day. Give them 14 days to pay.", [Over.written("Client", outlined ? "Wickersby Dental" : "Wickersby", .party)] + asks.dropFirst().filter { $0.label != "What is it for" }, outlined: outlined,
-                             picks: picks.merging(["What is it for": BoxPick(words: "setting out", answer: 1)]) { $1 }, first: late, at: site) { _, standIn in if outlined { MaskedRunTests.Going() } else { Fin.Walking(standIn, late) } }
+        let named = PageReading(answer: .different, line: "What is it for", places: [1], instead: "Layout"), work = outlined && !guessed ? "layout alone, not for print and layout" : "setting out their leaflet"
+        return try await run([named] + says, "Invoice Wickersby Dental for \(work), by the day. Give them 14 days to pay.", [Over.written("Client", outlined ? "Wickersby Dental" : "Wickersby", .party)] + asks.dropFirst().filter { $0.label != "What is it for" }, outlined: outlined,
+                             picks: picks.merging(["What is it for": BoxPick(words: "setting out", answer: 1)]) { $1 }, first: late, at: site, guesses: guessed ? ("What is it for", dearer ? "Print and layout, $9" : "Print and layout") : nil) { _, standIn in if outlined { MaskedRunTests.Going() } else { Fin.Walking(standIn, late) } }
     }
 
     static let going: @MainActor (Int, any StepProvider) throws -> any StepProvider = { _, _ in MaskedRunTests.Going() }
@@ -393,10 +466,24 @@ struct HomeReturnTests {
         #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
     }
 
-    @Test("Orchestrator: on an outline the form goes once more too; where home's own reading of the ask took the wrong answer the rule still holds the page to it, so the run ends as it did")
+    @Test("Orchestrator: on an outline the form goes once more too; where the ask has the words of the wrong answer nothing is taken back and the rule still holds the page to it, so the run ends as it did")
     func orchestratorAtAFormOutlined() async throws {
         let ran = try await Self.runAlike(outlined: true)
-        #expect(ran.record.wentBack == .stopped && ran.committed == nil && ran.approved == 0 && ran.read("What is it for") == ["Print and layout"] && ran.report.contains("ruleDidNotHold (What is it for"), "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("What is it for"))\n\(ran.report)")
+        #expect(ran.record.wentBack == .stopped && ran.committed == nil && ran.approved == 0 && ran.read("What is it for") == ["Print and layout"] && ran.report.contains("ruleDidNotHold (What is it for") && ran.record.tookBack == nil, "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("What is it for"))\n\(ran.report)")
+    }
+
+    @Test("Orchestrator: where home itself took the wrong answer from the ask, that pick is taken back and is on record; the rule can't tell of the new one, so it goes on by both readings alone and stands on the sheet as chosen for the person", arguments: [true, false])
+    func orchestratorTakesItsPickBack(outlined: Bool) async throws {
+        let ran = try await Self.runAlike(outlined: outlined, guessed: true)
+        #expect(ran.record.wentBack == .confirmed && ran.committed == Self.right && ran.approved == 1 && ran.read("What is it for") == ["Print and layout", "Layout", "Layout"], "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("What is it for"))\n\(ran.report)")
+        let back = try #require(ran.record.tookBack, "\(ran.report)")
+        #expect(back.line == "What is it for" && back.options == 3 && back.first != back.second && ran.report.contains(back.said), "\(back)")
+        #expect(ran.report.contains("it can't tell of \"What is it for\", which home itself picked twice"), "\(ran.report)")
+        #expect(ran.undecided.last?.contains("What is it for") == true, "\(ran.undecided)")
+        #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
+        // One reading that doesn't call it what was asked for, and the run ends as it would have.
+        let second = try await Self.runAlike(outlined: outlined, guessed: true, says: [Self.asked, PageReading(answer: .different, line: "What is it for", places: [1], instead: "Illustration")])
+        #expect(second.record.wentBack == .stopped && second.committed == nil && second.approved == 0 && second.record.tookBack == back, "\(second.record.wentBack as Any)\n\(second.report)")
     }
 
     @Test("Orchestrator: where the site's total is another once the form went a second time, the sheet says so first, with what it was")
