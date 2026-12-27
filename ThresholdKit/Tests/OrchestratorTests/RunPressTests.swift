@@ -612,7 +612,7 @@ struct RunPressTests {
         for (place, path) in ["/basket", "/order"].enumerated() {
             try await run.begins(Self.click)
             browser.press(Self.page("Go on \(place)"), Self.request("\(place)", "POST", path))
-            try await run.settled(within: .seconds(2))
+            try await Self.until { run.lines.count == place + 1 }
         }
         #expect(browser.done == ["left 0", "left 1"] && person.shown.map(\.words) == ["Go on 0", "Go on 1"])
         #expect(run.lines.map(\.site) == [true, false] && run.lines.allSatisfy { $0.by == RunPress.byThePerson })
@@ -625,7 +625,7 @@ struct RunPressTests {
         let other = Browser(), plain = Self.run(other, Reader(["Search": .looks]))
         try await plain.begins(Self.click)
         other.press(Self.page("Search"), Self.request("a"))
-        try await plain.settled(within: .seconds(2))
+        try await Self.until { plain.lines.count == 1 }
         #expect(plain.lines.map(\.site) == [nil])
     }
 
