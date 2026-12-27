@@ -490,7 +490,8 @@ struct ChosenToldTests {
     func orchestratorLastPageStillShown() async throws {
         var site = HandOverTests.site("perran", "Perran Accounts", items: HandOverTests.invoices.items.map { ($0.id, $0.name) }, title: "Your clients", in: .rows, item: "Client",
                                       [[KitQuestion(id: "copies", label: "Quantity", style: .count, optional: true)]], button: "Send it")
-        site.variants = [KitVariant(name: "already", set: [KitSet("Send me news"), KitSet("Send it by", choices: ["Post", "Email"])])]
+        // A box it can read, all of whose words are on its list. A choice would be a question its brief doesn't settle, and end the look.
+        site.variants = [KitVariant(name: "already", set: [KitSet("Email me about it")])]
         let family = try GroundFamily.kit(site, variant: "already"), inside = Doubled.Filling()
         let ran = try await HandOverTests.run(site, "Invoice Wickersby Dental", [HandOverTests.written("Client", "Wickersby Dental", .party)], outlined: true, with: { options in
             Doubled.sets(&options, 0)
