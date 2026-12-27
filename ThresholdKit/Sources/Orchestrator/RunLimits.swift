@@ -33,8 +33,8 @@ extension Orchestrator {
     /// `held`, a last page of `spec`'s site, read whole beside `ask` and `limits` as a run's page is with no other
     /// note and nothing answered, for measuring: each reading, in order.
     @MainActor
-    public static func readings(of held: [Fact], ask: String, limits: HeldLimits, in compartment: Compartment, spec: KitSpec, reader: any PageReader, today: Date, zone: TimeZone = .current) async throws -> [PageReading] {
-        let page = RunPageCheck.question(ask: ask, notes: limits.said(of: compartment), decided: [], today: today, on: spec, calendar: KitCalendar(today: today, timeZone: zone), holding: held, showtimes: nil)
+    public static func readings(of held: [Fact], ask: String, limits: HeldLimits, whole: Bool = false, in compartment: Compartment, spec: KitSpec, reader: any PageReader, today: Date, zone: TimeZone = .current) async throws -> [PageReading] {
+        let page = RunPageCheck.question(ask: ask, notes: limits.said(of: compartment, whole: whole), decided: [], today: today, on: spec, calendar: KitCalendar(today: today, timeZone: zone), holding: held, showtimes: nil)
         var readings: [PageReading] = []
         while readings.count < PageSpec.readings, readings.last?.answer != .different { readings.append(try await reader.read(page)) }
         return readings
@@ -43,9 +43,11 @@ extension Orchestrator {
 
 extension HeldLimits {
     /// For the last page's reader, on this Mac: each limit, and a note a limit of which was lost as the person
-    /// wrote it in `compartment`.
-    func said(of compartment: Compartment?) -> [String] {
-        lines + (compartment.map { RunPageCheck.plain(unread.map(\.words), entries: unread.map(\.id), of: $0) } ?? unread.map(\.words))
+    /// wrote it in `compartment`. `whole`, the switch `whole-notes`: every note read for them so, and no limit's line, which leaves out why
+    /// the person has it.
+    func said(of compartment: Compartment?, whole: Bool = false) -> [String] {
+        let notes = whole ? notes : unread
+        return (whole ? [] : lines) + (compartment.map { RunPageCheck.plain(notes.map(\.words), entries: notes.map(\.id), of: $0) } ?? notes.map(\.words))
     }
 }
 

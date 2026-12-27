@@ -60,6 +60,8 @@ struct SwitchLinesTests {
         Acting(name: .longReading, place: "last page") {
             try await PageReadingRunTests.ran(PageReadingRunTests.exact(), ask: PageReadingRunTests.plain, reader: ObjectionRunTests.Looking([PageReading(answer: .asked, seconds: 61)]), notesSwitches: true, adding: [.longReading]).out
         },
+        // The reader has the note itself, not its limit's line.
+        Acting(name: .wholeNotes, place: "last page") { try await ObjectionRunTests.noted(ObjectionRunTests.Looking([PageReadingRunTests.asked]), adding: [.wholeNotes]).out },
     ]
 
     static func hanging() async throws -> URL {

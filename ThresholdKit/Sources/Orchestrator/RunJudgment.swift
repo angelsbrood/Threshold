@@ -847,12 +847,20 @@ final class RunJudgment {
     /// - `settled-apart`: without it every line is among those to judge, so the text is another where the person settled one.
     /// - `objection-alone`, where the rule held: without it the first objection ends the run.
     /// - `long-reading`: without it a reading that takes longer than `PageSpec.limit` is none, and the run stops.
+    /// - `whole-notes`: without it a note the writer wasn't given is its limits' lines, so the text is another where one was read.
     private func noteReader(_ looked: (check: RuleCheck, limits: Line.Limits?, read: [Line.Reading]?, decision: Decision), _ stop: Judged.Reason?, held: [Fact], _ switches: SwitchLog) {
         guard let pageCheck, let read = looked.read, !read.isEmpty else { return }
         let on = layer.fixes.brief
         if on.contains(.settledApart) {
             let page = pageCheck.question(held), told = Data(page.text.utf8), whole = Data(page.whole.text.utf8)
             switches.note(.settledApart, at: "last page", step: signalStep, without: told == whole ? .same : .otherwise, went: told == whole ? nil : told, wouldHave: told == whole ? nil : whole)
+        }
+        if let limitsAlone = pageCheck.limitsAlone {
+            let page = pageCheck.question(held)
+            var briefly = page
+            briefly.notes = limitsAlone()
+            switches.note(.wholeNotes, at: "last page", step: signalStep, without: briefly == page ? .same : .otherwise,
+                          went: briefly == page ? nil : Data(page.text.utf8), wouldHave: briefly == page ? nil : Data(briefly.text.utf8))
         }
         if looksAgain, looked.check.holds {
             let fell = stop == nil ? read.first { $0.alone == .falls } : nil
@@ -881,7 +889,7 @@ final class RunJudgment {
         }
         var read: [Line.Reading]?
         // Where a note's limit was lost code hasn't held the page to it, so nothing the reader says is taken back.
-        if canGoOn, let pageCheck { read = await readPage(run, pageCheck, held: page ?? held, holds: check.holds && limits?.lost == 0) }
+        if canGoOn, let pageCheck { read = await readPage(run, pageCheck, held: page ?? held, holds: check.holds && (limits?.lost ?? 0) == 0) }
         if canGoOn, mustRead, read == nil {
             run.fail("the local layer read the whole last page beside the whole ask: nobody was asked to")
             return (check, limits, nil, .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged)))
@@ -1181,6 +1189,8 @@ struct RunPageCheck {
     var question: @MainActor ([Fact]) -> PageQuestion
     /// The words the site's pages showed on the way (`PageQuestion.shown`), asked only where what to do hangs on something.
     var shown: @MainActor () async -> [String] = { [] }
+    /// The notes as the reader would have them without the switch `whole-notes`, for its line; nil where it's off.
+    var limitsAlone: (@MainActor () -> [String])?
 
     /// Each of the writer's notes as the person wrote it: without the kind the vault files it under, and an
     /// occasion as itself, not the days it was made into for the writer. The reader's answer stays on this Mac.

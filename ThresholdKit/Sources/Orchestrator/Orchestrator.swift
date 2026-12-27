@@ -1241,12 +1241,14 @@ public enum Orchestrator {
                 let recorded: (spec: KitSpec, calendar: KitCalendar)? = endpoint.kit.map { ($0.spec, $0.calendar) }
                     ?? (layer.facts?.pages == nil ? nil : (RunPageCheck.unrecorded(family.host), KitCalendar(today: options.today ?? startedAt, timeZone: .current)))
                 if let recorded, let reader = layer.facts?.pages, judgment?.rule != nil {
-                    let notes = (draw.map { RunPageCheck.plain($0.notes, entries: $0.draw.noteEntries($0.compartment), of: $0.compartment) } ?? []) + (grants?.notes ?? []) + brief.limits.said(of: draw?.compartment), decided = brief.decided, day = options.today ?? startedAt
+                    let notes = (draw.map { RunPageCheck.plain($0.notes, entries: $0.draw.noteEntries($0.compartment), of: $0.compartment) } ?? []) + (grants?.notes ?? []), decided = brief.decided, day = options.today ?? startedAt
+                    let whole = layer.fixes.brief.contains(.wholeNotes), kept = brief.limits.said(of: draw?.compartment, whole: whole), limits = brief.limits.said(of: draw?.compartment)
                     let apart = layer.fixes.brief.contains(.settledApart)
                     judgment?.pageCheck = RunPageCheck(reader: reader) { [showtimes, freeTime, ask = options.task] held in
-                        RunPageCheck.question(ask: ask, notes: notes + [freeTime?.note].compactMap(\.self), decided: decided, today: day, on: recorded.spec, calendar: recorded.calendar, holding: held, showtimes: showtimes, apart: apart)
+                        RunPageCheck.question(ask: ask, notes: notes + kept + [freeTime?.note].compactMap(\.self), decided: decided, today: day, on: recorded.spec, calendar: recorded.calendar, holding: held, showtimes: showtimes, apart: apart)
                     }
                     judgment?.pageCheck?.shown = { await RunPageCheck.shown(frames) }
+                    if whole { judgment?.pageCheck?.limitsAlone = { [freeTime] in notes + limits + [freeTime?.note].compactMap(\.self) } }
                 }
                 // What nobody decided, for the sheet's marks (milestone 9, C3): from the site's own
                 // record, whatever kind of site it is, and never what the person picked on the phone. An

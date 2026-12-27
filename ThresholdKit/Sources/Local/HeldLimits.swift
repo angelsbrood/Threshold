@@ -20,11 +20,13 @@ public struct HeldLimits: Sendable, Equatable {
     /// The notes those came from, as they stand, for that reader alone. It's on this Mac, and nothing else is
     /// given one.
     public var unread: [HomeNotes.Note]
+    /// Every note that was read for them, as they stand, whether it gave a limit or not: for the same reader, with the switch `whole-notes`.
+    public var notes: [HomeNotes.Note]
     /// The requests reading them made (section 6's row 14).
     public var requests: Int
 
-    public init(facts: [DecidedFact] = [], lost: Int = 0, unread: [HomeNotes.Note] = [], requests: Int = 0) {
-        (self.facts, self.lost, self.unread, self.requests) = (facts, lost, unread, requests)
+    public init(facts: [DecidedFact] = [], lost: Int = 0, unread: [HomeNotes.Note] = [], notes: [HomeNotes.Note] = [], requests: Int = 0) {
+        (self.facts, self.lost, self.unread, self.notes, self.requests) = (facts, lost, unread, notes, requests)
     }
 
     public var isEmpty: Bool { facts.isEmpty && lost == 0 }
@@ -39,7 +41,7 @@ public struct HeldLimits: Sendable, Equatable {
     public static func read(_ notes: [HomeNotes.Note], ask: String, site: NeedsSite, choices: [SiteChoice], facts layer: FactsLayer, today: Date, zone: TimeZone = .current) async throws -> HeldLimits {
         guard !notes.isEmpty else { return HeldLimits() }
         let first = try await drawn(notes, ask: ask, site: site, choices: choices, facts: layer, today: today, zone: zone)
-        guard !first.lost.isEmpty else { return HeldLimits(facts: first.facts, requests: first.requests) }
+        guard !first.lost.isEmpty else { return HeldLimits(facts: first.facts, notes: notes, requests: first.requests) }
         let again = try await drawn(notes, ask: ask, site: site, choices: choices, facts: layer, today: today, zone: zone)
         var facts = first.facts, unread: [HomeNotes.Note] = [], places: Set<Int?> = [nil]
         // A limit that names no note of these can't be laid to one, so each of them may be its own.
@@ -51,7 +53,7 @@ public struct HeldLimits: Sendable, Equatable {
             unread.append(note)
             places.insert(place)
         }
-        return HeldLimits(facts: facts, lost: unread.isEmpty ? 0 : first.lost.count(where: places.contains), unread: unread, requests: first.requests + again.requests)
+        return HeldLimits(facts: facts, lost: unread.isEmpty ? 0 : first.lost.count(where: places.contains), unread: unread, notes: notes, requests: first.requests + again.requests)
     }
 
     /// One reading of the notes: the limits held, and for each one lost, the place of the note it names.

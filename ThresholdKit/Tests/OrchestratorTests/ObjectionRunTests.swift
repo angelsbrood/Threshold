@@ -89,14 +89,14 @@ struct ObjectionRunTests {
     }
 
     /// `HeldLimitsRunTests`' run, whose person is asked which service: they answer the first, and the site's walk books the one at `books`.
-    static func run(books: Int = 0, reader: any PageReader, adding: Set<BriefFix>) async throws -> (record: RunRecord, report: String, lines: [RunJudgment.Line], switches: [SwitchLine], approvals: Int, out: URL) {
+    static func run(books: Int = 0, reader: any PageReader, limits: [WrittenFact] = [], adding: Set<BriefFix>) async throws -> (record: RunRecord, report: String, lines: [RunJudgment.Line], switches: [SwitchLine], approvals: Int, out: URL) {
         var file = try RunOfferedTests.clinic("ferncroft-dental")
         let check = try #require(file.site.items[0].services?.first)
         file.site.items[0].services = [("gentle", "Gentle polish"), ("bright", "Whitening finish")].map { id, name in var service = check; (service.id, service.name) = (id, name); return service }
         file.site.items[1].services = file.site.items[0].services
         let target = KitTarget(item: file.site.items[0].id, service: file.site.items[0].services?[books].id), phone = RunHomeNotesTests.Phone(["Service": "Gentle polish"]), stub = DroppedFactRunTests.Noting()
         let family = try GroundFamily.kit(file.site, expect: file.site.expected(target, on: file.calendar), on: file.calendar), answering = try Answering()
-        let writer = HeldLimitsRunTests.Writer(asks: [WrittenFact(label: "Where", relation: .equal, type: .party, value: "Ferncroft Dental", source: "ask")], notes: [], about: "whitening")
+        let writer = HeldLimitsRunTests.Writer(asks: [WrittenFact(label: "Where", relation: .equal, type: .party, value: "Ferncroft Dental", source: "ask")], notes: limits, about: "whitening")
         let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: stub) { options in
             (options.ground, options.family, options.task, options.today, options.notesSwitches) = (Ground.standard.adding(family), family.name, HeldLimitsRunTests.ask, file.calendar.today, true)
             (options.context, options.chooser, options.factsFixes) = (HeldLimitsRunTests.Person(answering: answering, text: HeldLimitsRunTests.words), phone, adding.union([.homeNotes, .askPrivate, .mendLines]))
@@ -163,6 +163,31 @@ struct ObjectionRunTests {
         #expect(off.pages.count == 1 && off.objections.isEmpty && ran.phone.notHeld.isEmpty, "\(ran.report)")
     }
 
+    // MARK: - A note as the person wrote it
+
+    /// `HeldLimitsRunTests`' run, with a note that rules something out, or gives no limit at all.
+    static func noted(_ reader: Looking, limits: [WrittenFact] = [HeldLimitsRunTests.limit], adding: Set<BriefFix>) async throws -> (report: String, lines: [RunJudgment.Line], switches: [SwitchLine], approvals: Int, out: URL) {
+        let ran = try await run(reader: reader, limits: limits, adding: adding)
+        return (ran.report, ran.lines, ran.switches, ran.approvals, ran.out)
+    }
+
+    @Test("Orchestrator: with the switch the page's reader has the note as the person wrote it, whether it gave a limit or not, and code holds the page to its limits all the same; without it, only the limit's line. Nothing of the note is in the report, the record or the switch's line")
+    func wholeNotes() async throws {
+        for (name, limits, held) in [("a limit", [HeldLimitsRunTests.limit], 1), ("none", [], 0)] {
+            for on in [true, false] {
+                let reader = Looking([PageReadingRunTests.asked]), ran = try await Self.noted(reader, limits: limits, adding: on ? [.wholeNotes] : [])
+                defer { try? FileManager.default.removeItem(at: ran.out) }
+                let line = on ? nil : limits.first.map { _ in "whitening" }
+                #expect(ran.approvals == 1 && reader.pages.count == 2 && AgentRunTests.unexpected(ran.report).isEmpty, "\(name) \(on)\n\(ran.report)")
+                #expect(reader.pages.allSatisfy { page in on ? page.notes == [HeldLimitsRunTests.words] : page.notes.count == held && page.notes.allSatisfy { $0.contains(line ?? "-") && !$0.contains("gums") } }, "\(name) \(on): \(reader.pages.map(\.notes))")
+                #expect(ran.lines.last { $0.point == .checkoutSignal }?.limits == (held == 0 ? nil : .init(held: held, lost: 0, against: [])), "\(name) \(on)")
+                #expect(ran.switches.filter { $0.name == .wholeNotes }.map(\.without) == (on ? [.otherwise] : []), "\(ran.switches)")
+                let kept = String(decoding: try JSONEncoder().encode(ran.lines) + JSONEncoder().encode(ran.switches), as: UTF8.self)
+                #expect(!kept.contains("gums") && !ran.report.contains("gums"), "\(name) \(on)")
+            }
+        }
+    }
+
     @Test("A reading longer than the old limit is one the switch won: its line says the run would have ended")
     func longReading() async throws {
         for (seconds, acted) in [(61.0, true), (59.0, false)] {
@@ -178,13 +203,15 @@ extension RunJudgmentTests {
     @Test("At the signal: no look where what to do hangs on something, though the rule holds; each look is a request more for row 14; and row 13 lets an objection fall only where the rule held")
     func looksAtTheSignal() async throws {
         let person = PageReading(answer: .person, question: "zebra?")
-        for (hangs, held, on, looks) in [(false, Self.right, true, 2), (true, Self.right, true, 0), (false, Self.repair(), true, 0), (false, Self.right, false, 0)] {
+        for (hangs, held, on, looks, lost) in [(false, Self.right, true, 2, 0), (true, Self.right, true, 0, 0), (false, Self.repair(), true, 0, 0), (false, Self.right, false, 0, 0), (false, Self.right, true, 0, 1)] {
             let out = try folder(), reader = ObjectionRunTests.Looking([person], looks: [.falls])
             let judging = try RunJudgment(LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: Fixed(Self.judgment(.ready)), wire: nil, fixes: LocalFixes(brief: on ? [.facts, .understand, .objectionAlone] : [.facts, .understand])),
                                           brief: Brief(text: Self.fixture.text, count: nil), log: out.appending(path: "judgment.jsonl"))
             judging.rule = RunRule(decided: Self.wish, needed: [0, 1, 2], pairer: ScriptedPairer())
             judging.pageCheck = RunPageCheck(reader: reader) { held in PageQuestion(ask: "a", today: Date(timeIntervalSince1970: 0), timeZone: .gmt, site: "s", lines: held.map { PageQuestion.Line(label: $0.label, value: $0.value.shown, origin: $0.origin) }) }
             if hangs { judging.hanging = [] }
+            // Nor where a note's limit was lost: only the reader can tell there.
+            judging.rule?.limits = HeldLimits(lost: lost)
             let decision = try await signal(judging, held, in: out)
             #expect(reader.objections.count == looks && judging.readingRequests == 2 + looks && (decision == .goOn) == (looks > 0), "\(hangs) \(on)")
             #expect(judging.judged.last?.readings == [looks > 0, looks > 0] && judging.judged.last?.objectionsGone == looks)

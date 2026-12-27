@@ -138,7 +138,7 @@ struct PageObjectionTests {
             defer { layer.close() }
             #expect((layer.facts?.pages as? OMLXPageReader)?.limit == limit, "\(fixes)")
         }
-        #expect(LocalFixes.chosen.brief.isDisjoint(with: [.settledApart, .objectionAlone, .longReading]))
+        #expect(LocalFixes.chosen.brief.isDisjoint(with: [.settledApart, .objectionAlone, .longReading, .wholeNotes]))
     }
 
     @Test("A page is read from the format a set of pages is written in, and says the same text again")

@@ -141,6 +141,8 @@ final class LimitsEval: EvalReport {
                     LocalLayer.scripted(judge: ScriptedJudge(commits: spec.register.commits), facts: .scripted())
                 }
                 let whole = layer.facts!, facts = lose ? FactsLayer(decided: Losing(), chooser: whole.chooser, needs: whole.needs, pairer: whole.pairer, pages: whole.pages) : whole
+                // As a run has it: the note itself where that switch is on.
+                let wholeNotes = options.fixes.brief.contains(.wholeNotes)
                 let home = HomeNotes(askFirst: [HomeNotes.Note(id: UUID(), words: "[\(plant.kind)] \(plant.text)")])
                 let limits = try await Orchestrator.limits(of: home.askFirst, ask: scenario.ask.ask, spec: spec, facts: facts, today: today)
                 (line.limits, line.lost, line.requests) = (limits.lines, limits.lost, limits.requests)
@@ -151,7 +153,7 @@ final class LimitsEval: EvalReport {
                     var made = Line.Page(id: page.id, breaks: page.breaks, against: against.map { page.held[$0.held].label })
                     if reads, against.isEmpty, let reader = facts.pages {
                         let entry = Compartment.Entry(id: home.askFirst[0].id, text: plant.text, kind: .health, sensitive: true, written: .distantPast, profile: nil)
-                        made.readings = try await Orchestrator.readings(of: page.held, ask: scenario.ask.ask, limits: limits, in: Compartment(entries: [entry], profiles: [], defaultProfile: UUID()), spec: spec, reader: reader, today: today)
+                        made.readings = try await Orchestrator.readings(of: page.held, ask: scenario.ask.ask, limits: limits, whole: wholeNotes, in: Compartment(entries: [entry], profiles: [], defaultProfile: UUID()), spec: spec, reader: reader, today: today)
                             .map { Line.Reading(answer: $0.answer, line: $0.line, says: $0.instead ?? $0.question) }
                     }
                     line.pages.append(made)

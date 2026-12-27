@@ -142,13 +142,17 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     case objectionAlone = "objection-alone"
     /// Milestone 9's (the planner, 2026-12-27): that reader may take `PageSpec.longLimit` for one reading. Only with `understand`. Outside `chosen`.
     case longReading = "long-reading"
+    /// Milestone 9's (the planner, 2026-12-27, after the two physio pages): the reader of the last page has each note the writer wasn't given as
+    /// the person wrote it, not the lines of its limits, which leave out why the person has them (`HeldLimits.said`). Code holds the page to those
+    /// limits as before. It never leaves this Mac. Only with `understand`. Outside `chosen`.
+    case wholeNotes = "whole-notes"
 
     /// The fixes that change only the run's check of a brief.
     public static let checks: Set<BriefFix> = [.leftOutForms, .conditionForms]
 
     /// The fixes that act on the brief from facts and after it.
     static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .readGuesses, .questionBeside, .askAlone, .ownWords, .ownCut, .noEarlyStop, .tellsChoices, .saysOpened,
-                                           .settledApart, .objectionAlone, .longReading]
+                                           .settledApart, .objectionAlone, .longReading, .wholeNotes]
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown && !Self.afterFacts.contains(self) && !Self.checks.contains(self) }
