@@ -543,6 +543,14 @@ struct JoinedRunTests {
         #expect(try await said(.init("Charged by", .list, answers: ["Hour", "Day", "Job"])) == nil, "nor is another question's")
         #expect(person.cards.map(\.questions) == [2, 2, 1, 1] && person.cards.map(\.known) == [2, 1, 0, 0])
         #expect(try JSONLines<ScenarioPerson.Card>.read(folder.appending(path: ScenarioPerson.cardLog)).count == 4)
+        // An amount's record may have a point: a whole one is given as the person would type it, and one they can't type isn't given.
+        for (record, typed) in [("25.00", 25), ("280.0", 280), ("0", 0), ("25.50", nil), ("25.", nil), (".00", nil), ("1,250", nil), ("1250.00", nil), ("-5", nil), ("25.00 a day", nil), ("", nil)] as [(String, Int?)] {
+            let its = ScenarioPerson(KitTarget(item: "wickersby-dental", answers: ["by": "Day", "due": record]), on: Self.site, folder: folder)
+            #expect(try await its.answers(to: [due], of: Self.site.host).answers == typed.map { [$0] }, "\(record)")
+            // The card says how many numbers the person gave, which only one that went back whole did.
+            #expect(try await its.answers(to: [by, due], of: Self.site.host).answers == typed.map { [1, $0] } && its.cards.map(\.numbers) == (typed == nil ? [0, 0] : [1, 1]), "\(record)")
+        }
+        #expect(try await said(by) == [1] && person.cards.last?.numbers == 0, "a list's answer is no number")
         // With no record of answers it knows none.
         #expect(try await ScenarioPerson(nil, on: Self.site, folder: folder).answers(to: [due], of: "").answers == nil)
     }
