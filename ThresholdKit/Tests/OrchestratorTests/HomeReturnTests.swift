@@ -315,7 +315,8 @@ struct HomeReturnTests {
     func orchestratorAtAForm() async throws {
         let wrong = Self.picks.merging(["Time to pay": BoxPick(words: "14 days", answer: 0)]) { $1 }, late = try Self.moves("wickersby-dental", due: "7 days")
         let named = PageReading(answer: .different, line: "Time to pay", places: [3], instead: "14 days")
-        let ran = try await Self.run([named, Self.asked, Self.asked], outlined: false, picks: wrong, first: late) { _, standIn in Fin.Walking(standIn, late) }
+        // The rule hears nothing of it: with the line decided, it would end the run before anybody reads the page.
+        let ran = try await Self.run([named, Self.asked, Self.asked], Self.ask, Self.asks.filter { $0.value != "14 days" }, outlined: false, picks: wrong, first: late) { _, standIn in Fin.Walking(standIn, late) }
         #expect(ran.record.wentBack == .confirmed && ran.committed == Self.right && ran.read("Time to pay") == ["7 days", "14 days", "14 days"], "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("Time to pay"))\n\(ran.report)")
         #expect(ran.beside.last??.entered.contains { $0.source == .changed } != true, "nothing of the site's own changed: \(ran.beside)")
     }
@@ -332,8 +333,8 @@ struct HomeReturnTests {
 
     @Test("Orchestrator: a line the person picked themself is never changed: the run stops as it did")
     func orchestratorLeavesTheirs() async throws {
-        let person = Fin.Tapping(["wickersby-dental-supplies"])
-        let ran = try await Self.run([Self.different, Self.asked, Self.asked], "Invoice my client for layout, by the day. Give them 14 days to pay.", Array(Self.asks.dropFirst()), outlined: true, person: person, then: Self.going)
+        let person = Fin.Tapping(["7 days"]), late = PageReading(answer: .different, line: "Time to pay", places: [3], instead: "14 days")
+        let ran = try await Self.run([late, Self.asked, Self.asked], "Invoice Wickersby Dental for layout, by the day.", Self.asks.filter { $0.value != "14 days" }, outlined: true, person: person, then: Self.going)
         #expect(!person.asked.isEmpty && ran.record.wentBack == .refused(Why.theirs.rawValue) && ran.pages.count == 1 && ran.approved == 0, "\(person.asked) \(ran.record.wentBack as Any)\n\(ran.report)")
     }
 

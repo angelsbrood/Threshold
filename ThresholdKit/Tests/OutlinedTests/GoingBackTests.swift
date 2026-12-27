@@ -57,12 +57,12 @@ struct GoingBackTests {
 
     @Test("A form that went and comes back empty ends the run, since it may have gone for good; one that shows what went is gone over, and so is one that only looks something up")
     func sentAlready() async throws {
-        func back(_ page: [PageElement], posts: Bool = true) async throws -> [String] {
+        func back(_ page: [PageElement], posts: Bool = true, path: String = "/item") async throws -> [String] {
             let (handlers, site, _) = try await Self.chose(["Sabran", "Merrin"], on: Self.form(posts: posts))
             site.open([PageElement(kind: .heading(level: 1), text: "Check it")], path: "/check")
             _ = try await handlers.run(on: site.page, site: site, sent: .init(path: "/item", form: 0))
             handlers.goBack(putting: .init(try #require(handlers.shown.first), place: 2))
-            site.open(page)
+            site.open(page, path: path)
             site.calls = []
             _ = try await handlers.run(on: site.page, site: site)
             return site.calls
@@ -70,8 +70,9 @@ struct GoingBackTests {
         await #expect(throws: Handlers.Stop(description: "a form that went already came back empty, and isn't sent again")) { try await back(Self.form()) }
         var filled = Self.form()
         for index in filled.indices where ["Sabran", "Merrin"].contains(filled[index].text) { filled[index].value = .selected(true) }
-        let again = try await back(filled)
-        #expect(again == ["click Ilvane"], "\(again)")
+        #expect(try await back(filled) == ["click Ilvane", "click Merrin"])
+        // The same question on a page of another address is of another form, which never went.
+        #expect(try await back(Self.form(), path: "/another") == ["click Ilvane", "click Merrin"])
         #expect(try await back(Self.form(posts: false), posts: false) == ["click Ilvane", "click Merrin"])
     }
 
@@ -90,6 +91,58 @@ struct GoingBackTests {
         site.open(list(["Sabran", "Ilvane", "Ferrowyn"]), path: "/")
         let after = try await handlers.run(on: site.page, site: site)
         #expect(after.elements.filter { OutlineScreen.isChosen($0.handled) }.map(\.text) == ["Sabran"] && asked.choices.count == before && site.calls.isEmpty)
+    }
+
+    @Test("An answer put right on one form makes no later one another item's: one that went from there and comes back empty still ends the run")
+    func laterForm() async throws {
+        let (handlers, site, _) = try await Self.chose(["Sabran", "Merrin", "Corvanne"], on: Self.form())
+        let later = Reopened.options(["Tallow", "Corvanne"], legend: "Orrel").map { element in
+            var element = element
+            element.structure.posts = true
+            return element
+        }
+        site.open(later, path: "/step/2")
+        _ = try await handlers.run(on: site.page, site: site)
+        site.open([PageElement(kind: .heading(level: 1), text: "Check it")], path: "/check")
+        _ = try await handlers.run(on: site.page, site: site, sent: .init(path: "/step/2", form: 0))
+        handlers.goBack(putting: .init(try #require(handlers.shown.first), place: 2))
+        site.open(Self.form())
+        _ = try await handlers.run(on: site.page, site: site)
+        site.open(later, path: "/step/2")
+        site.calls = []
+        await #expect(throws: Handlers.Stop.self) { _ = try await handlers.run(on: site.page, site: site) }
+        #expect(site.calls.isEmpty)
+    }
+
+    @Test("Another item's form is empty because it never went, though its page has the address the first one's had; without the item picked anew it ends the run")
+    func anotherItem() async throws {
+        func list() -> [PageElement] { ["Ferrowyn", "Ilvane"].map { PageElement(kind: .link, text: $0, structure: PageStructure(target: "/to/\($0)", beside: "$3")) } }
+        for goesThere in [true, false] {
+            let asked = Reopened.Asked(), site = Reopened.Site(list(), path: "/")
+            let handlers = try OutlineHandlersTests.handlers(deciders: .init(pick: { choice in
+                asked.choices.append(choice)
+                return choice.options.firstIndex(where: ["Sabran", "Merrin"].contains).map { Handlers.Pick(index: $0, by: .localLayer) }
+            }, offered: { _ in .unchecked }))
+            _ = try await handlers.run(on: site.page, site: site)
+            site.open(Self.form(), path: "/step/2")
+            _ = try await handlers.run(on: site.page, site: site)
+            site.open([PageElement(kind: .heading(level: 1), text: "Check it")], path: "/check")
+            _ = try await handlers.run(on: site.page, site: site, sent: .init(path: "/step/2", form: 0))
+            handlers.goBack(putting: .init(try #require(handlers.shown.first), place: 1))
+            if goesThere {
+                site.open(list(), path: "/")
+                _ = try await handlers.run(on: site.page, site: site)
+            }
+            site.open(Self.form(), path: "/step/2")
+            site.calls = []
+            if goesThere {
+                _ = try await handlers.run(on: site.page, site: site)
+                #expect(site.calls == ["click Sabran", "click Merrin"])
+            } else {
+                await #expect(throws: Handlers.Stop.self) { _ = try await handlers.run(on: site.page, site: site) }
+                #expect(site.calls.isEmpty)
+            }
+        }
     }
 
     @Test("Where an outside agent's brief alone decided the pages, home does from there on, though no page had asked anything else")

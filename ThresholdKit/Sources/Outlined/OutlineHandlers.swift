@@ -2096,7 +2096,8 @@ public final class OutlineHandlers {
         var made: Made
         var pick: Pick
     }
-    private var goingBack: (right: PutRight, before: [Known])?
+    /// `isAnother`: the one put right is what an item's own list leads to, and it's been picked anew: what comes after is another item's.
+    private var goingBack: (right: PutRight, before: [Known], isAnother: Bool)?
 
     /// Home goes back once from the site's last page, with one question to answer another way: each question of a page's that was decided
     /// before is answered the same again where the page still offers it, that one as `right` says, and any other as those that know most
@@ -2108,7 +2109,7 @@ public final class OutlineHandlers {
             // What stood as the site had it was nobody's choice, and is looked at anew.
             guard pick.by != .site, pick.by != .handoff, let its = made[key] else { return nil }
             return Known(key: key, made: its, pick: pick)
-        })
+        }, false)
         // A sign-in that's done, and what the handoff fills, have nothing on a page to go over.
         for key in made.keys { decided[key] = nil }
         (made, leftToAgent, leftByItsBrief, askedAlone) = ([:], [:], [], [])
@@ -2120,8 +2121,8 @@ public final class OutlineHandlers {
     /// What `item` is answered with where home has gone back: the one question as it was put right, and any other as it was answered before,
     /// by the page's own question and the option's own words and time. Nil: neither, and it's decided as on any page.
     ///
-    /// A form that went already is gone over only where the site shows what went: one that comes back empty may have gone for good, and
-    /// ends the run.
+    /// A form that went already is gone over only where the site shows what went: one that comes back empty on the page it went from may
+    /// have gone for good, and ends the run. The same questions on another page, or once another item is picked, are of a form that never went.
     private func chosenBefore(_ item: Found, _ key: String, on page: PageRead) throws -> (pick: Pick, words: String?)? {
         guard let goingBack else { return nil }
         let asked = Self.asked(item, on: page), right = goingBack.right
@@ -2133,13 +2134,14 @@ public final class OutlineHandlers {
         }
         let same = goingBack.before.filter { $0.key == key }
         let known = same.isEmpty ? goingBack.before.filter { known in known.made.seen.last.map { $0.asked.kind == asked.kind && $0.asked.heading == asked.heading } == true } : same
-        if same.contains(where: \.made.sent), Self.isEmpty(item, on: page), (item.elements + item.options).contains(where: { page.elements[$0].structure.posts }) { throw Stop(description: "a form that went already came back empty, and isn't sent again") }
+        if !goingBack.isAnother, same.contains(where: { $0.made.sent && $0.made.path == page.path }), Self.isEmpty(item, on: page), (item.elements + item.options).contains(where: { page.elements[$0].structure.posts }) { throw Stop(description: "a form that went already came back empty, and isn't sent again") }
         func answer(_ known: Known) -> Int? {
             guard let last = known.made.seen.last else { return nil }
             return item.options.isEmpty ? (known.made.words == nil ? nil : 0) : only(last.place, of: last.asked)
         }
         let isRight = item.lone ? right.shown.key == nil && right.shown.address == page.address : right.shown.key == key
         if isRight, let place = only(right.place, of: right.shown.asked) {
+            if right.shown.key == nil { self.goingBack?.isAnother = true }
             // Whoever picked that very one before, it's still theirs.
             let its = known.first { answer($0) == place }?.pick
             return (Pick(index: place, by: its?.by ?? .localLayer, rule: its?.rule, source: its?.source), nil)
