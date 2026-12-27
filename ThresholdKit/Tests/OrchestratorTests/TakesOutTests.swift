@@ -63,6 +63,19 @@ struct TakesOutTests {
         return Ran(done: page.done, lines: RunHold.beside([hold], last)?.entered, asked: reader.asked, log: hold.lines, shut: shut)
     }
 
+    @Test("Where the words of its line may be another box's too, a box is read by its own label alone, and what's written on the sheet has them all")
+    func readAlone() async throws {
+        let line = FormBox("Cover (Cover $9 Robe)", .tick)
+        var shared = Self.box(Self.cover, row: line)
+        shared.alone = Self.cover
+        for (one, read) in [(shared, Self.cover), (Self.box(Self.cover, row: Self.priced), Self.priced)] {
+            let ran = try await Self.ran([Self.form([one])], [read.question: .unasked(instead: nil)])
+            #expect(ran.asked.map(\.box) == [read] && ran.lines?.map(\.question) == [one.onSheet!.question], "\(ran.asked) \(ran.lines ?? [])")
+        }
+        shared.asks = nil
+        #expect(try await Self.ran([Self.form([], drawn: [shared])]).asked.map(\.box) == [Self.cover])
+    }
+
     @Test("What nobody asked for comes out before the form goes, a tick or an answer, and stands on the sheet as one line with what the site had; what was asked for or makes no difference stays, as the site's own")
     func comesOut() async throws {
         let out = try await Self.ran([Self.form([Self.box(Self.cover, row: Self.priced)])], ["Cover, $9": .unasked(instead: nil)])

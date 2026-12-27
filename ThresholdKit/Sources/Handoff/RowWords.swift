@@ -15,11 +15,16 @@ enum RowWords {
     /// `rowsOf(form)(e, said, isTold)`: `said`, the words `e` is called by, with those of its row. Nothing is added to a box with
     /// no words of its own: nobody could tell what those beside it say of it. `isTold` when `said` has what describes the
     /// box (`aria-describedby`) in it already. The page is read at the first one asked for. Needs `words`.
+    /// `isShared(e)`: whether code can't tell which of the words beside `e` are its own and which another box's.
     /// Without `isOn`, a box is called what it says and nothing more, as before.
     static func script(_ isOn: Bool = true) -> String { isOn ? reading : "const rowsOf = form => (e, said) => said;" }
 
     private static let reading = """
-        const rowsOf = form => { let its = null; return (e, said, isTold) => said ? (its ??= readRows(form))(e, said, isTold) : said; };
+        const rowsOf = form => {
+          let its = null;
+          const read = () => its ??= readRows(form), rows = (e, said, isTold) => said ? read()(e, said, isTold) : said;
+          return Object.assign(rows, {isShared: e => read().isShared(e)});
+        };
         const readRows = form => {
           // A box can be a form's without standing in it.
           const root = [...form.elements].every(e => form.contains(e)) ? form : document.body;
@@ -78,16 +83,19 @@ enum RowWords {
             return [...all].every(b => [...whose.values()].includes(b) || texts.some(t => t.told.includes(b))) ? whose : null;
           };
           const joined = list => words(list.map(t => t.text).join(' '));
-          return (e, said, isTold) => {
+          const rowOf = (e, isTold) => {
             const isRow = joined(loose.filter(t => t.own === e)).length <= \(longest);
             const all = texts.filter(t => t.on.includes(e) || (isRow && loose.includes(t) && t.own === e) || (!isTold && t.told.includes(e)));
             const whose = all.some(t => t.on.some(b => b !== e)) ? cut(e) : null, its = whose ? all.filter(t => (whose.get(t) ?? e) === e) : all;
             const others = new Set(whose ? [] : its.flatMap(t => t.on).filter(b => b !== e)), isOf = b => b === e || others.has(b);
-            const row = joined(others.size ? texts.filter(t => its.includes(t) || t.on.some(isOf) || t.named.some(isOf)) : its);
-            if (!row || said.includes(row)) return said;
-            if (others.size) return said + ' (' + row + ')';
-            return row.includes(said) ? row : said + (/\\p{P}$/u.test(said) ? ' ' : ', ') + row;
+            return {row: joined(others.size ? texts.filter(t => its.includes(t) || t.on.some(isOf) || t.named.some(isOf)) : its), isShared: others.size > 0};
           };
+          return Object.assign((e, said, isTold) => {
+            const {row, isShared} = rowOf(e, isTold);
+            if (!row || said.includes(row)) return said;
+            if (isShared) return said + ' (' + row + ')';
+            return row.includes(said) ? row : said + (/\\p{P}$/u.test(said) ? ' ' : ', ') + row;
+          }, {isShared: e => rowOf(e, true).isShared});
         };
         """
 }

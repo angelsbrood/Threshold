@@ -17,6 +17,9 @@ public struct HeldBox: Sendable, Equatable {
     /// The same with the words of its row, as the approval sheet shows it (`RowWords`): what it costs, say. Nil where they add nothing.
     /// For a kind nothing here can fill it's the site's words for it.
     public var onSheet: FormBox?
+    /// What it's called by itself, where its row's words may be another box's as well (`RowWords`): what a reader of what it has set is shown,
+    /// while the sheet shows them all (the planner, 2026-12-27). Nil where they're its own.
+    public var alone: FormBox?
     /// The heading of the group it's in, where its question starts with that.
     public var heading: String
     /// What it holds; nil when it's empty.
@@ -41,10 +44,11 @@ public struct HeldBox: Sendable, Equatable {
     /// What it's known by from one look at the form to the next, wherever it stands by then.
     public var key: String { "\(name) \(nth)" }
 
-    public init(place: Int, asks: FormBox?, onSheet: FormBox? = nil, heading: String = "", holds: BoxValue? = nil, isSites: Bool = true, wasSet: Bool? = nil, isShown: Bool = true, isDetail: Bool = false, isLines: Bool = false, field: String = "", sends: String? = nil) {
+    public init(place: Int, asks: FormBox?, onSheet: FormBox? = nil, heading: String = "", holds: BoxValue? = nil, isSites: Bool = true, wasSet: Bool? = nil, isShown: Bool = true, isDetail: Bool = false, isLines: Bool = false, field: String = "", sends: String? = nil, alone: FormBox? = nil) {
         self.place = place
         self.asks = asks
         self.onSheet = onSheet
+        self.alone = alone
         self.heading = heading
         self.holds = holds
         self.isSites = isSites
@@ -225,6 +229,7 @@ enum FormHoldScript {
         const onSheet = (rows, {type, elements}, box) => ({
           question: type === 'radio' || !['tick', 'list', 'number', null].includes(box.kind) ? box.question : rows(elements[0], box.question, true),
           answers: type === 'radio' ? elements.map((e, i) => rows(e, box.answers[i], true)) : box.answers,
+          shared: type === 'radio' ? elements.some(rows.isShared) : ['tick', 'list', 'number', null].includes(box.kind) && rows.isShared(elements[0]),
         });
         const told = ({type, elements}, place) => {
           const e = elements[0], box = {place, name: e.name, detail: isDetail(e), required: elements.some(e => e.required) || group(e)?.getAttribute('aria-required') === 'true', answers: []};
@@ -251,9 +256,9 @@ enum FormHoldScript {
         };
         // As the last page's are read (`SetControls.ofForm`), whether on or off.
         const drawnIn = (form, rows) => [...form.querySelectorAll('[aria-checked]:not(input)')].filter(e => !e.querySelector('input')).map(e => {
-          const isOne = ['radio', 'menuitemradio'].includes(words(e.getAttribute('role'))), name = rows(e, said(e) || own(e));
+          const isOne = ['radio', 'menuitemradio'].includes(words(e.getAttribute('role'))), alone = said(e) || own(e), name = rows(e, alone);
           const labels = words(e.getAttribute('aria-labelledby')).split(' ').map(id => document.getElementById(id));
-          return {question: isOne ? heading(e) : name, answers: isOne ? [name] : [], shown: isSeen(e), sites: ![e, ...labels].some(e => touched.has(e)),
+          return {question: isOne ? heading(e) : name, answers: isOne ? [name] : [], alone: rows.isShared(e) ? alone : null, shown: isSeen(e), sites: ![e, ...labels].some(e => touched.has(e)),
                   on: e.getAttribute('aria-checked') === 'true' && e.getAttribute('aria-disabled') !== 'true'};
         });
         const set = (e, value) => {
@@ -395,8 +400,9 @@ enum FormHoldScript {
         guard let origin = read["origin"]?.string, let boxes = read["boxes"]?.array else { throw FillerPageError(description: "a held form couldn't be read") }
         let drawn = (read["drawn"]?.array ?? []).enumerated().map { place, box in
             let answers = (box["answers"]?.array ?? []).map { $0.string ?? "" }
+            func called(_ words: String) -> FormBox { answers.isEmpty ? FormBox(words, .tick) : FormBox(box["question"]?.string ?? "", .list, answers: [words]) }
             return HeldBox(place: boxes.count + place, asks: nil, onSheet: FormBox(box["question"]?.string ?? "", answers.isEmpty ? .tick : .list, answers: answers),
-                           holds: box["on"]?.bool == true ? answers.isEmpty ? .tick : .answer(0) : nil, isSites: box["sites"]?.bool ?? false, wasSet: true, isShown: box["shown"]?.bool ?? false)
+                           holds: box["on"]?.bool == true ? answers.isEmpty ? .tick : .answer(0) : nil, isSites: box["sites"]?.bool ?? false, wasSet: true, isShown: box["shown"]?.bool ?? false, alone: box["alone"]?.string.map(called))
         }
         return HeldForm(page: read["page"]?.string ?? "", shown: read["shown"]?.string ?? "", origin: origin, sentTo: read["to"]?.string ?? "", path: read["path"]?.string ?? "", method: read["method"]?.string ?? "", isSearch: read["search"]?.bool ?? false, asksForAPassword: read["password"]?.bool ?? true, asksForACode: read["code"]?.bool ?? true,
                         boxes: boxes.enumerated().map { place, box in
@@ -412,7 +418,7 @@ enum FormHoldScript {
             let onSheet = box["sheet"].flatMap { asks($0, kind ?? .words) }
             return HeldBox(place: place, asks: asks(box, kind), onSheet: onSheet == asks(box, kind) ? nil : onSheet, heading: box["under"]?.string ?? "",
                            // What the read didn't give counts as touched, as not shown and as a detail.
-                           holds: holds, isSites: box["sites"]?.bool ?? false, wasSet: box["set"]?.bool ?? false, isShown: box["shown"]?.bool ?? false, isDetail: box["detail"]?.bool ?? true, isLines: box["lines"]?.bool ?? false, field: box["name"]?.string ?? "", sends: box["sends"]?.string)
+                           holds: holds, isSites: box["sites"]?.bool ?? false, wasSet: box["set"]?.bool ?? false, isShown: box["shown"]?.bool ?? false, isDetail: box["detail"]?.bool ?? true, isLines: box["lines"]?.bool ?? false, field: box["name"]?.string ?? "", sends: box["sends"]?.string, alone: box["sheet"]?["shared"]?.bool == true ? asks(box, kind ?? .words) : nil)
         }, drawn: drawn)
     }
 

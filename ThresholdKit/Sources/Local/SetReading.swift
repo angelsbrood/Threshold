@@ -28,7 +28,8 @@ public struct SetQuestion: Sendable, Equatable {
     public var asked: FormAsk
     /// The heading of its page; empty where there's none.
     public var page: String
-    /// The box with all the words beside it and beside its answers, and what the site has set in it.
+    /// The box with all the words beside it and beside its answers, or its own label alone where they may be another box's, and what the
+    /// site has set in it.
     public var box: FormBox
     public var holds: BoxValue
 

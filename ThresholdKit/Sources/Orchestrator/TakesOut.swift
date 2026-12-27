@@ -85,7 +85,7 @@ final class TakesOut {
 
     /// What `box` of `form` has set, beside `asked`. `isTold`: that's what the outside agent was told, and no more.
     func reading(_ box: HeldBox, of form: HeldForm, _ asked: FormAsk, isTold: Bool = false) async throws -> SetReading {
-        guard let its = box.onSheet ?? box.asks, let holds = box.holds else { return .unsure }
+        guard let its = box.alone ?? box.onSheet ?? box.asks, let holds = box.holds else { return .unsure }
         let id = Box(box, on: form.page)
         if let known = self.asked.first(where: { $0.box == id && $0.holds == holds && $0.isTold == isTold }) { return known.reading }
         var reading = SetReading.unsure

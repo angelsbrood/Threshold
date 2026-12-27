@@ -127,7 +127,21 @@ struct RowWordsTests {
         let boxes = try #require(try await page.held()).boxes
         #expect(boxes.map(\.asks?.question) == ["Towel hire", "Delivery", "Lockers (4 at most)", "Size", "Notes", "Email", "Postcode"], "\(boxes.map(\.asks))")
         #expect(boxes.map(\.onSheet) == [FormBox("Towel hire, $6", .tick), FormBox("Delivery", .list, answers: ["Courier, $14", "Post"]), FormBox("Lockers (4 at most) $4 each", .number), nil, nil, nil, nil], "\(boxes.map(\.onSheet))")
-        #expect(boxes[1].asks?.answers == ["Courier", "Post"])
+        #expect(boxes[1].asks?.answers == ["Courier", "Post"] && boxes.allSatisfy { $0.alone == nil })
+    }
+
+    @Test("Where code can't tell whose the words of a line are, the box is called by its own label for whoever reads what it has set, and the sheet still has all of them", .timeLimit(.minutes(1)))
+    func alone() async throws {
+        let page = try await FormHoldTests.Page("""
+            <form action="/ask"><div><label><input type=checkbox name=a checked> Towel hire</label> $6 <label><input type=checkbox name=b> Locker</label></div>
+            <div><label><input type=checkbox name=c checked> Robe</label> $2 <label><input type=checkbox name=d> Mat</label> $3</div>
+            <div><span role=switch aria-checked=true>Gift wrap</span> $4 <span role=switch aria-checked=false>Ribbon</span></div><button id=go>Next</button></form>
+            """)
+        try await page.page("go.click()")
+        let form = try #require(try await page.held())
+        #expect(form.boxes.map(\.alone) == [FormBox("Towel hire", .tick), FormBox("Locker", .tick), nil, nil], "\(form.boxes)")
+        #expect(form.boxes[0].onSheet?.question == "Towel hire (Towel hire $6 Locker)" && form.boxes[2].onSheet?.question == "Robe, $2", "\(form.boxes)")
+        #expect(form.drawn.map(\.alone) == [FormBox("Gift wrap", .tick), FormBox("Ribbon", .tick)] && form.drawn[0].onSheet?.question.contains("$4") == true, "\(form.drawn)")
     }
 
     @Test("What a held form's site had set, whatever kind of box it is, is told from what somebody changed since; the site's own switches are read too", .timeLimit(.minutes(1)))
