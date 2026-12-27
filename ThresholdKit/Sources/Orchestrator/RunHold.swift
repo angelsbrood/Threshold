@@ -141,7 +141,7 @@ extension RunHold.Home {
     func putRight(in box: FormBox) -> Answer? {
         guard let right, box.kind == .list else { return nil }
         let question = Rule.folded(box.question), its = Rule.folded(right.question)
-        guard question == its || question.hasPrefix(its + " "), let place = box.answers.firstIndex(where: { Rule.folded($0) == Rule.folded(right.words) }) else { return nil }
+        guard question == its || HomeReturn.begins(question, with: its), let place = HomeReturn.place(of: right.words, in: box.answers) else { return nil }
         return (.answer(place), .told, .chosen)
     }
     /// Whether `form` went before home went back and comes empty now: it may have gone for good, and nothing on it says that it can still be changed.

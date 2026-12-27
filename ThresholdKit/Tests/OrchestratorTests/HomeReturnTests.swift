@@ -96,6 +96,9 @@ struct HomeReturnTests {
         #expect(try await Self.plan(Self.off(0, "Anniversary notice"), shown: [priced]).0.get().place == 1)
         #expect(HomeReturn.place(of: "Wedding notice", in: ["Wedding notice, small", "Wedding notice, large"]) == nil && HomeReturn.place(of: "", in: ["", "a"]) == nil)
         #expect(HomeReturn.place(of: "Wedding", in: ["Weddings", "Birthday"]) == nil)
+        for (words, options, place) in [("Grade 2", ["Grade 2.5", "Grade 21"], nil), ("Grade 2", ["Grade 2: cello", "Grade 21"], 0), ("Post", ["Post (free)", "Post, $4"], nil), ("Post", ["Post, $4", "post"], 1)] as [(String, [String], Int?)] {
+            #expect(HomeReturn.place(of: words, in: options) == place, "\(words) \(options)")
+        }
     }
 
     // MARK: The page it comes to
@@ -112,7 +115,7 @@ struct HomeReturnTests {
         #expect(now() == .success([]))
         #expect(now { $0[3].value = .text("$20.00") } == .success([.init("Price a week", "$20.00", .changed, was: "$30.00")]))
         #expect(now { $0.swapAt(0, 3) } == .success([]))
-        for wrong in ["Wedding notice", "Birthday greeting", "anniversary"] { #expect(now { $0[0].value = .text(wrong) } == .failure(.line)) }
+        for wrong in ["Wedding notice", "Birthday greeting", "annivers"] { #expect(now { $0[0].value = .text(wrong) } == .failure(.line)) }
         #expect(now { $0.append($0[0]) } == .failure(.line) && now { $0.removeFirst() } == .failure(.line))
         #expect(now { $0[1].value = .option("Friday 19 March") } == .failure(.others) && now { $0[2].value = .count(3) } == .failure(.others))
         // The site's now, or ours now: whoever set it, it isn't the line that was judged.
@@ -156,6 +159,7 @@ struct HomeReturnTests {
         home.right = ("first paper to print it in", "friday 19 March")
         let answer = home.putRight(in: paper)
         #expect(answer?.value == .answer(1) && answer?.source == .chosen && answer?.by == .told)
+        #expect(home.putRight(in: FormBox("First paper to print it in, $30 a week", .list, answers: ["Friday 12 March, $3", "Friday 19 March, $4"]))?.value == .answer(1))
         #expect(home.putRight(in: FormBox("First paper", .list, answers: paper.answers)) == nil && home.putRight(in: FormBox(paper.question, .list, answers: ["Friday 12 March"])) == nil)
         #expect(home.putRight(in: FormBox(paper.question, .words)) == nil)
         func form(_ page: String = "Notice", set: Bool, path: String = "/answers") -> HeldForm {
@@ -208,7 +212,8 @@ struct HomeReturnTests {
         spec.commitment.append(KitFactSpec("Fee", from: "item.price", origin: .site))
         return spec
     }()
-    static let ask = "Invoice Wickersby for layout, by the day. Give them 14 days to pay."
+    /// The stand-in that chooses goes by the words an ask shares with an option, so home itself picks the wrong client here.
+    static let ask = "Invoice Wickersby Dental for the layout of their supplies leaflet, by the day. Give them 14 days to pay."
     static let asks = [Over.written("Client", "Wickersby", .party)] + Over.invoiced.dropFirst()
     static let picks = ["What is it for": BoxPick(words: "layout", answer: 2), "Charged by the": BoxPick(words: "by the day", answer: 1), "Time to pay": BoxPick(words: "14 days", answer: 1)]
     static let different = PageReading(answer: .different, line: "Client", places: [0], instead: "Wickersby Dental"), asked = PageReading(answer: .asked)

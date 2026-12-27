@@ -112,11 +112,19 @@ struct HomeReturn {
     }
 
     /// The one option that says `words`, or else the one that begins with them, as an option with its price does. Nil where none or several do.
-    static func place(of words: String, in options: [String]) -> Int? {
+    nonisolated static func place(of words: String, in options: [String]) -> Int? {
         let its = options.map(Rule.folded), words = Rule.folded(words)
         guard !words.isEmpty else { return nil }
-        let same = its.indices.filter { HoldAct.isSame(.text(options[$0]), .text(words)) }, found = same.isEmpty ? its.indices.filter { its[$0].hasPrefix(words + " ") } : same
+        let same = its.indices.filter { HoldAct.isSame(.text(options[$0]), .text(words)) }, found = same.isEmpty ? its.indices.filter { begins(its[$0], with: words) } : same
         return Set(found.map { its[$0] }).count == 1 ? found.first : nil
+    }
+
+    /// Whether `text` is `words` with something more after them, as what a thing costs: past a space, or a mark and a space, so that no word
+    /// and no number of theirs is part of a longer one. Both folded.
+    nonisolated static func begins(_ text: String, with words: String) -> Bool {
+        guard text.hasPrefix(words) else { return false }
+        let rest = text.dropFirst(words.count)
+        return rest.first?.isWhitespace == true || rest.first.map { !$0.isLetter && !$0.isNumber } == true && rest.dropFirst().first?.isWhitespace == true
     }
 
     // MARK: The page it comes to

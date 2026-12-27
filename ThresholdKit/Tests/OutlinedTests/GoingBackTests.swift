@@ -41,7 +41,7 @@ struct GoingBackTests {
         let after = try await handlers.run(on: site.page, site: site)
         #expect(asked.choices.count == 2 && site.calls.dropFirst(2) == ["click Ilvane", "click Merrin"])
         // The one put right is nobody's of theirs any more; the other still is.
-        #expect(after.elements.filter { OutlineScreen.isChosen($0.handled) }.map { "\($0.text) \($0.handled)" } == ["Ilvane chosenByThreshold", "Merrin chosenByYou"])
+        #expect(after.elements.filter { OutlineScreen.isChosen($0.handled) }.map(\.text) == ["Ilvane", "Merrin"] && after.elements.compactMap(\.handled).filter(OutlineScreen.isChosen) == [.chosenByThreshold, .chosenByYou])
         // Nothing of the run so far is off the record.
         #expect(handlers.fired.count == 4)
     }
@@ -70,14 +70,15 @@ struct GoingBackTests {
         await #expect(throws: Handlers.Stop(description: "a form that went already came back empty, and isn't sent again")) { try await back(Self.form()) }
         var filled = Self.form()
         for index in filled.indices where ["Sabran", "Merrin"].contains(filled[index].text) { filled[index].value = .selected(true) }
-        #expect(try await back(filled) == ["click Ilvane"])
+        let again = try await back(filled)
+        #expect(again == ["click Ilvane"], "\(again)")
         #expect(try await back(Self.form(posts: false), posts: false) == ["click Ilvane", "click Merrin"])
     }
 
     @Test("Of a list whose things are links of their own, the one that's put right is marked, wherever it stands now, and no other; nobody is asked")
     func links() async throws {
         func list(_ words: [String]) -> [PageElement] {
-            words.map { word in PageElement(kind: .link, text: word, structure: PageStructure(target: "/to/\(word)")) }
+            words.map { word in PageElement(kind: .link, text: word, structure: PageStructure(target: "/to/\(word)", beside: "$3")) }
         }
         let asked = Reopened.Asked(), site = Reopened.Site(list(["Ferrowyn", "Sabran", "Ilvane"]), path: "/")
         let handlers = try OutlineHandlersTests.handlers(deciders: .init(pick: { asked.choices.append($0); return nil }, offered: { _ in .unchecked }))
