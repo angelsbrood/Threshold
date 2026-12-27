@@ -348,6 +348,16 @@ struct JoinedRunTests {
         #expect(!ran.outside.isEmpty && !ran.outside.contains { $0.contains("14") } && AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
     }
 
+    @Test("The report says how often one inside typed on an outline only where one went on")
+    func whoTyped() {
+        for goesOn in [false, true] {
+            let run = RoomCheck(out: FileManager.default.temporaryDirectory, tag: "test", host: "loom.threshold.test"), typing = TypedAtHome(RunHoldTests.home()) { true }
+            typing.goesOn = goesOn
+            typing.report(run)
+            #expect(run.report.contains { $0.contains("typed at home on the outline: 0 times") } == goesOn && run.report.count == (goesOn ? 1 : 0), "\(run.report)")
+        }
+    }
+
     @Test("While the outside agent's part goes on nothing home knows goes in on an outline, and nobody's asked")
     func notWhileItLooks() async throws {
         typealias Hold = RunHoldTests

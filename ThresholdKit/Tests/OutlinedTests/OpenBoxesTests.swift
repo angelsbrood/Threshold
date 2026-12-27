@@ -98,7 +98,9 @@ struct OpenBoxesTests {
     @Test("What the page can do without, has set itself or is answered by somebody isn't asked, and nor is a day, a time or links to go on by")
     func notAsked() async throws {
         let person = Person([1], [1], [1])
-        for elements in [[Self.number("Quillon", required: false)], [Self.number("Quillon", "1")], Self.menu("Sabran", ["Ferrowyn", "Ilvane"], chosen: 2)] {
+        var optional = Self.list("Sabran", ["Ferrowyn", "Ilvane"])
+        for index in optional.indices { optional[index].structure.required = false }
+        for elements in [optional, [Self.number("Quillon", required: false)], [Self.number("Quillon", "1")], Self.menu("Sabran", ["Ferrowyn", "Ilvane"], chosen: 2)] {
             let site = Reopened.Site(elements)
             _ = try await Self.handlers(person).run(on: site.page, site: site)
             #expect(site.calls.isEmpty)

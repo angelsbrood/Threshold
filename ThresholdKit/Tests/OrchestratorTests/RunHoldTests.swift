@@ -627,6 +627,13 @@ struct RunHoldTests {
             try await hold.act(Self.click)
             #expect(hold.told == told)
         }
+        // Written again it comes out again, and is named once.
+        let again = Page([Self.form([(search, made)]), Self.form([(search, made)])]), twice = Self.hold(again, Self.asking(Person()))
+        twice.goesOn()
+        for _ in 0..<2 {
+            try await twice.act(Self.click)
+            #expect(twice.told == both)
+        }
         #expect(RunHold.unnamed("done. " + both) == "done. " + RunHold.afterEach + " " + RunHold.cameOut + "…" && RunHold.unnamed("done. " + RunHold.afterEach) == "done. " + RunHold.afterEach)
     }
 
