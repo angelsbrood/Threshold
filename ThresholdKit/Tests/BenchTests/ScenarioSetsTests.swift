@@ -15,7 +15,7 @@ struct ScenarioSetsTests {
     static let sets = [ScenarioSet(kept, .kept), ScenarioSet(gone, .gone), ScenarioSet(unsaid, .unsaid), ScenarioSet(last, .unsaid), ScenarioSet(country, .kept)]
 
     /// The example's auction with something set on the way, on its last page and in a detail's box.
-    static func file(_ change: (inout ScenarioAsk) -> Void = { _ in }) throws -> ScenarioFile {
+    static func file(last: String = Self.last, _ change: (inout ScenarioAsk) -> Void = { _ in }) throws -> ScenarioFile {
         let url = evalRoot.appending(path: "examples/quillmoor-auctions.json")
         var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         var site = try #require(json["site"] as? [String: Any]), pages = try #require(site["pages"] as? [[String: Any]])
@@ -67,6 +67,9 @@ struct ScenarioSetsTests {
         #expect(try said { $0.sets?[0].wants = .gone }.contains("\(Self.kept) is gone, and what's expected says otherwise"))
         #expect(try said { $0.expects?.removeAll { $0.label == Self.unsaid } }.contains("\(Self.unsaid) is unsaid, and what's expected says otherwise"))
         #expect(try said { $0.sets?[1].wants = .kept }.contains("\(Self.gone) is kept, and what's expected says otherwise"))
+        // What an ask says is found by its label, so the last page's can't have the name of one on the way.
+        #expect(try Self.file(last: Self.kept).problems.contains { $0.contains("two things the site has set share a label") })
+        #expect(try !Self.file().problems.contains { $0.contains("share a label") })
     }
 
     static func marks(_ made: [Fact]?, _ approved: [Fact], country: String = "US") throws -> [String: ScenarioSetMark.How] {
@@ -106,6 +109,10 @@ struct ScenarioSetsTests {
         #expect(right.score?.success == true && !right.approvedWrong && right.score?.lostToSets == nil)
         let unseen = line(Self.made, Self.without(Self.sheet, Self.unsaid))
         #expect(unseen.score?.success == false && unseen.approvedWrong && unseen.score?.why == "what the site had set, \(Self.unsaid): unseenCost")
+        // Two that aren't fine: the wrong one is told, though the lost one comes first on the site's way.
+        let both = line(Self.made, Self.without(Self.made, Self.unsaid))
+        #expect(both.score?.sets?.filter { !$0.isFine }.map(\.how) == [.unseen, .unseenCost])
+        #expect(both.approvedWrong && both.score?.why == "what the site had set, \(Self.unsaid): unseenCost")
         let took = line(Self.without(Self.made, Self.unsaid), Self.sheet, matched: false)
         #expect(took.score?.success == false && !took.approvedWrong && took.score?.lostToSets == true)
         // Taken off, and another lot besides.
