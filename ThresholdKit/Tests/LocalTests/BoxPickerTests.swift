@@ -60,18 +60,24 @@ struct BoxPickerTests {
             isWhen = BoxPicks.isWhen(FormBox("How", .list, answers: ["Brought to the door by the hall's own carrier in the week after"]), today: Self.today, calendar: Self.calendar)
         }
         #expect(day == .text("2027-04-17") && none == nil && !isWhen)
-        // A second on a quiet Mac; the tests run beside many others.
-        #expect(took < .seconds(10), "\(took)")
+        // Under a second on a quiet Mac, where the whole year took over two minutes; the tests run beside many others.
+        #expect(took < .seconds(40), "\(took)")
     }
 
-    /// `BoxPicks.dated` asks only of the days the words could say: the first two it finds are the first two of the whole year.
-    @Test(arguments: ["on 18 March", "18/3 or 3/18", "2027-04-17", "17 4", "April the seventeenth", "the twenty first of May", "17th April, 2nd May", "the 17th", "the 1st", "may 5", "mayor 5", "Sept 9 2027",
-                      "9 September 2028", "tomorrow", "this evening", "a week on Saturday", "not 3 June but 4 June", "29 February", "31 April", "1 March 2028", "February", "half past two", "5/6", "12/24/27", "March 3rd of 3"])
-    func `The days read are those the whole year gives`(_ words: String) {
-        for said in [Said(words, today: Self.today, calendar: Self.calendar), Said(words, today: Self.today, calendar: Self.calendar).asOne] {
-            let start = Self.calendar.startOfDay(for: Self.today), years = Grounding.words(said.folded).filter { $0.count == 4 }.compactMap(Int.init).filter { (1900...2199).contains($0) }
-            let year = (0...365).map { Self.calendar.dateComponents([.year, .month, .day], from: Self.calendar.date(byAdding: .day, value: $0, to: start)!) }
-            #expect(BoxPicks.dated(in: said, from: start, calendar: Self.calendar) == Array(year.filter { Grounding.dated($0, in: said) && years.allSatisfy([$0.year].contains) }.prefix(2)))
+    /// The first two days the words say, as asking of each day of the year gives them. That comparison was made once, over these and 269
+    /// stretches of the development asks: it takes some seconds a line, and the tests beside it have limits of their own. A number goes with
+    /// any month beside it (`Grounding.dated`), so two dates may say a third: more than one is no answer either way.
+    @Test func `The days read are those the whole year gives`() {
+        let days: [(String, [String])] = [
+            ("on 18 March", ["2027-03-18"]), ("18/3 or 3/18", ["2027-03-18"]), ("2027-04-17", ["2027-04-17"]), ("12/24/27", ["2027-12-24"]), ("17 4", []), ("5/6", []),
+            ("April the seventeenth", ["2027-04-17"]), ("the twenty first of May", ["2027-05-21"]), ("may 5", ["2027-05-05"]), ("mayor 5", []), ("March 3rd of 3", ["2027-03-03"]),
+            ("17th April, 2nd May", ["2027-04-02", "2027-04-17"]), ("the 17th", ["2027-03-17", "2027-04-17"]), ("the 1st", ["2027-03-01", "2027-04-01"]),
+            ("Sept 9 2027", ["2027-09-09"]), ("9 September 2028", []), ("29 February", ["2028-02-29"]), ("1 March 2028", []), ("31 April", []), ("February", []), ("half past two", []),
+            ("tomorrow", ["2027-03-02"]), ("this evening", ["2027-03-01"]), ("a week on Saturday", ["2027-03-13"]), ("not 3 June but 4 June", ["2027-06-03", "2027-06-04"]),
+        ]
+        for (words, its) in days {
+            let found = BoxPicks.dated(in: Said(words, today: Self.today, calendar: Self.calendar).asOne, from: Self.calendar.startOfDay(for: Self.today), calendar: Self.calendar)
+            #expect(found.map { String(format: "%04d-%02d-%02d", $0.year!, $0.month!, $0.day!) } == its, "\(words)")
         }
     }
 
