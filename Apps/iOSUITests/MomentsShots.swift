@@ -57,7 +57,7 @@ final class MomentsShots: XCTestCase {
         "82-choice-picked", "83-choice-put-off", "86-choice-card", "88-message-replied", "89-reply-composer",
         "90-health-sheet", "92-card-health", "93-choice-showtimes",
         "96-release-tickets",
-        "111-box-two", "113-release-entered",
+        "111-box-two", "113-release-entered", "117-release-unasked",
     ]
 
     /// The screens gated only at the largest text size: the one-part question sheets, full
@@ -1300,6 +1300,25 @@ final class MomentsShots: XCTestCase {
         XCTAssert(reveal(count, in: app, seconds: 30))
         XCTAssertEqual(count.label, "and 2 things the site had set")
         shoot("113-release-entered-end", app)
+    }
+
+    /// What the site had set and nobody asked for: before everything else where it's still there, and as one line where it was taken out.
+    func test117ReleaseUnasked() {
+        let app = launch(.linked, extra: household)
+        toRelease("Book a weaving workshop for the studio, extras, checkout", in: app)
+        XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
+        let first = app.descendants(matching: .any).matching(identifier: "release.entered.0").firstMatch, out = app.descendants(matching: .any).matching(identifier: "release.entered.2").firstMatch
+        let words = app.descendants(matching: .any).matching(identifier: "release.line.0").firstMatch
+        XCTAssert(reveal(first, in: app, seconds: 30))
+        XCTAssert(first.label.contains("Wool pack, $18") && first.label.contains("Yes") && app.staticTexts["Set by the site, not by you"].firstMatch.exists, "what nobody asked for, with its price")
+        if !largest { XCTAssert(words.exists && first.frame.maxY <= words.frame.minY, "above the commitment's own lines") }
+        shoot("117-release-unasked", app)
+        XCTAssert(reveal(out, in: app, seconds: 30) && reach(out, in: app))
+        XCTAssert(out.label.contains("Loom hire, $6 a person") && out.label.contains("No") && out.label.contains("Taken out for you. The site had: Yes"), "what came out, and what the site had")
+        shoot("117-release-unasked-out", app)
+        let count = app.staticTexts["release.set"].firstMatch
+        XCTAssert(reveal(count, in: app, seconds: 30))
+        XCTAssertEqual(count.label, "and 2 things the site had set")
     }
 
     /// What the site wants agreed to: off when the sheet opens, the approval off until each is on, a long one there to its

@@ -416,6 +416,7 @@ struct ReleaseSheet: View {
                 Section {
                     ReleaseHeader(review: review, task: link.task(of: review.ask), title: review.title)
                 }
+                if let entered = review.ask.beside?.entered, entered.contains(where: { $0.source == .unasked }) { EnteredRows(lines: entered, unasked: true) }
                 if let words = review.words {
                     if !words.lines.isEmpty { WordedLines(lines: words.lines, addresses: [review.host], hidden: review.hidesLines, id: "release.line") }
                     if !review.undecided.isEmpty || !review.noted.isEmpty {
@@ -905,17 +906,25 @@ struct MarkedRows: View {
 
 /// What went with the site's forms on the way that its last page doesn't show (milestone 9, stepping in): the site's question,
 /// the answer, and whose words it is; then, under a heading of its own, what the site had set and nobody touched. An answer whose
-/// origin this phone doesn't know stands there too, so nothing that was sent is left out. Hidden while Threshold isn't in front.
+/// origin this phone doesn't know stands there too, so nothing that was sent is left out. What home took out of a form stands with the
+/// person's own, and what the site had set and nobody asked for is for the top of the sheet (`unasked`). Hidden while Threshold isn't in front.
 struct EnteredRows: View {
     @Environment(\.scenePhase) private var phase
     let lines: [SheetLines.Entered]
+    var unasked = false
 
     var body: some View {
-        let places = Array(lines.indices), ours = places.filter { lines[$0].source.isOurs }, sites = places.filter { !lines[$0].source.isOurs }
-        if !ours.isEmpty {
+        let places = lines.indices.filter { (lines[$0].source == .unasked) == unasked }, ours = places.filter { lines[$0].source.isOurs || lines[$0].source == .takenOut }, sites = places.filter { !ours.contains($0) }
+        if unasked {
+            Section {
+                rows(sites)
+            } header: {
+                Text("Set by the site, not by you", comment: "The release sheet's header, before anything else on it, over what a site had ticked, chosen or filled in by itself that the person didn't ask for, or that nobody can say they did, such as an extra that costs money. It goes with the rest if they approve.")
+            }
+        } else if !ours.isEmpty {
             Section { rows(ours) }
         }
-        if !sites.isEmpty {
+        if !unasked, !sites.isEmpty {
             Section {
                 rows(sites)
             } header: {
@@ -936,7 +945,13 @@ struct EnteredRows: View {
                         .foregroundStyle(.secondary)
                     Text(verbatim: line.answer)
                 }
-                if let whose = Self.whose(line.source) {
+                if let was = line.was {
+                    if phase == .active {
+                        Text("Taken out for you. The site had: \(was)", comment: "Under a row of the release sheet: the site had something set that the person didn't ask for, such as an extra that costs money, and Threshold took it out of the form. The row says what stands there now, and the variable what the site had, in the site's words or as Yes.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } else if let whose = Self.whose(line.source) {
                     whose
                         .font(.footnote)
                         .foregroundStyle(.secondary)
