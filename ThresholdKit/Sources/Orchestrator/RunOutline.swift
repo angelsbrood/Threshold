@@ -4,6 +4,7 @@ import Envelope
 import Fields
 import Foundation
 import Grants
+import Handoff
 import Household
 import Local
 import Invariants
@@ -116,14 +117,14 @@ public final class RunOutline {
     /// With `deciders`, the handlers run at every step (C3); without, none does, as in C2.
     /// `brief`: the brief as sent to the agent, whose words the run's list admits (C3), but those
     /// `keepingOff` names (`RunBrief.offTheOutline`). `onRead` is told each read of the real page,
-    /// before the handlers run on it.
+    /// before the handlers run on it. `forms` hears each form its pages send, and nothing of it is part of the outline.
     public static func start(_ options: OutlineOptions, brief: String, keepingOff: Set<String>, room: any RunRoom, host: String, start: String, policy: EgressPolicy, canaries: [String],
-                             deciders: OutlineHandlers.Deciders? = nil, signInOrigin: String? = nil, onRead: (@MainActor (PageRead) -> Void)? = nil) async throws -> RunOutline {
+                             deciders: OutlineHandlers.Deciders? = nil, signInOrigin: String? = nil, onRead: (@MainActor (PageRead) -> Void)? = nil, forms: FormWatch? = nil) async throws -> RunOutline {
         let began = ContinuousClock.now
         let list = options.wordList(brief: brief, keepingOff: keepingOff)
         let keptOff = options.wordList(brief: brief, keepingOff: []).words.count - list.words.count
         let lifted = try await room.liftLockdown(timeout: .seconds(10))
-        let page = try await room.openOutlinePage(url: start)
+        let page = try await room.openOutlinePage(url: start, forms: forms)
         let site: any OutlineSite = if let onRead { ToldPage(page, onRead: onRead) } else { page }
         let screen = OutlineScreen(site: site, list: list, origin: "http://\(host)", start: start, kindChips: options.kindChips)
         if let deciders { screen.handlers = OutlineHandlers(list: list, signInOrigin: signInOrigin, deciders: deciders) }

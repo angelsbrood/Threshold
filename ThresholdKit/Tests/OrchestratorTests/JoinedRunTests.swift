@@ -242,18 +242,28 @@ struct JoinedRunTests {
         }
     }
 
-    @Test("Orchestrator: an extra the site ticked on the way and nobody touched is on the approval sheet as the site's own, with its price; where the last page has it set as well, that says it")
-    func setOnTheWay() async throws {
+    @Test("Orchestrator: an extra the site ticked on the way and nobody touched is on the approval sheet as the site's own, with its price; where the last page has it set as well, that says it; on a site's own pages and on an outline", arguments: [false, true])
+    func setOnTheWay(_ outlined: Bool) async throws {
         let extra = "Reminder letter, $6", first = try Self.moves(by: "Hour"), then = Array(try Self.moves(by: "Day").suffix(Self.onTheSecond))
         // On the first form alone, which has two boxes of its own; and on the last page too.
         for set in [[], [KitSet("Reminder letter")]] {
             let ran = try await FakeFormHold.$more.withValue({ form in
                 form.boxes.contains { $0.asks?.question == "What is it for" } ? [HeldBox(place: form.boxes.count, asks: FormBox("Reminder letter", .tick), onSheet: FormBox(extra, .tick), holds: .tick, field: "letter", sends: "on")] : []
-            }) { try await FakeFillerPage.$beside.withValue(["Reminder letter": "$6"]) { try await Self.run(keeps: ["Charged by the"], record: [:], on: Self.site, set: set, first: first, then: then) } }
+            }) { try await FakeFillerPage.$beside.withValue(["Reminder letter": "$6"]) {
+                outlined ? try await Self.run(Hand.invoice, Hand.invoiced, keeps: [], record: [:], on: Self.listed, set: set, inside: MaskedRunTests.Going()) : try await Self.run(keeps: ["Charged by the"], record: [:], on: Self.site, set: set, first: first, then: then)
+            } }
             #expect(ran.forms.count == 2 && ran.approved == 1 && ran.beside.last?.map(\.entered) == (set.isEmpty ? [SheetLines.Entered(extra, "Yes", .site)] : nil), "\(ran.beside)\n\(ran.report)")
             #expect(ran.signed.map(\.label).filter { $0.hasPrefix("Reminder") } == (set.isEmpty ? [] : [extra]), "the last page's own line has its price too")
             #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
-            if set.isEmpty { #expect(!ran.report.contains("Reminder letter"), "no report has the site's words") }
+            if set.isEmpty { #expect(!ran.report.contains("Reminder letter") && !ran.outside.contains { $0.contains("$6") || $0.contains("Reminder") } && !ran.home.contains { $0.contains("Reminder") }, "no report has the site's words, and no agent hears them") }
+            #expect(ran.report.contains("forms heard going on the outline: ") == outlined)
+        }
+    }
+
+    @Test("Orchestrator: a run on an outline that sent a form whose boxes couldn't be read ends before anybody's asked to approve it")
+    func unreadForm() async throws {
+        await #expect(throws: OutlineHandlers.Stop.self) {
+            _ = try await FakeFormHold.$isUnreadable.withValue(true) { try await Self.run(Hand.invoice, Hand.invoiced, keeps: [], record: [:], on: Self.listed, inside: MaskedRunTests.Going()) }
         }
     }
 

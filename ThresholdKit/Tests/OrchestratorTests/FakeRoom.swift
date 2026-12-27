@@ -144,8 +144,9 @@ final class FakeRoom: RunRoom {
         return FakeRoomBrowser(browser, watch: watch, rowWords: rowWords)
     }
 
-    func openOutlinePage(url: String) async throws -> any OutlinePage {
+    func openOutlinePage(url: String, forms: FormWatch?) async throws -> any OutlinePage {
         guard lifted, let start = URL(string: url) else { throw FakeRoomError("the browser is locked down until the lift") }
+        browser.forms = forms
         try await browser.load(start, method: "GET", body: nil)
         return FakeOutlinePage(browser, watch: watch)
     }
@@ -650,6 +651,9 @@ final class FakeBrowser {
     /// Takes a press that would submit a form, in place of the submitting (`FakeFormHold`).
     var holder: ((_ form: Node, _ button: Node?) -> Void)?
 
+    /// Hears each form that goes, for as long as the outline's pipe is open.
+    var forms: FormWatch?
+
     private func press(_ form: Node, by button: Node?) async throws {
         heard?(button ?? form, false, false)
         if let holder { holder(form, button) } else { try await submit(form, by: button) }
@@ -657,6 +661,7 @@ final class FakeBrowser {
 
     /// Submits `form` as a person would, with `submitter`'s name and value among its entries.
     func submit(_ form: Node, by submitter: Node?) async throws {
+        forms?.heard(FakeFormHold.isUnreadable ? nil : FakeFormHold(self, holds: false).look(form, by: submitter))
         var pairs: [(String, String)] = []
         for control in controls(of: form) where control.attributes["disabled"] == nil {
             guard let name = control.attributes["name"], !name.isEmpty else { continue }

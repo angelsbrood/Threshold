@@ -139,6 +139,8 @@ enum FormHoldScript {
     /// one is held as a click, and Return makes that click itself; a form sent another way, but by a script's bare `submit()`,
     /// is held as it's sent. The main frame's alone.
     static let world = "threshold-hold"
+    /// The host's ear in it, for the forms of a page that isn't held (`FormWatch`). Without it a page tells nothing.
+    static let ear = "thresholdSent"
     /// The most characters of the page's own words read beside a form.
     static let shown = 2000
     static let install = """
@@ -250,6 +252,26 @@ enum FormHoldScript {
           const press = (e, on) => { if (e.checked !== on) e.click(); if (e.checked !== on) { e.checked = on; changed(e); } };
           const option = (e, o) => { e.selectedIndex = o ? [...e.options].indexOf(o) : -1; changed(e); };
 
+          // A form with its boxes, as they are now.
+          const look = ({form, button}, boxes) => {
+            const of = name => Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, name).get.call(form);
+            const to = new URL(button?.hasAttribute('formaction') ? button.formAction : of('action'), location.href), way = button?.hasAttribute('formmethod') ? button.formMethod : of('method');
+            const rows = rowsOf(form), heads = [...document.querySelectorAll('h1')].find(isSeen);
+            return {page: words(heads?.textContent) || words(document.title), shown: (document.querySelector('main') ?? document.body).innerText.slice(0, \(shown)), origin: location.origin, to: to.origin, path: to.pathname, method: way.toUpperCase(), boxes: boxes.map(told).map((box, i) => !box.detail ? {...box, sheet: onSheet(rows, boxes[i], box)} : box),
+                    drawn: drawnIn(form, rows),
+                    search: isSearch(form, boxes),
+                    password: [...form.elements].some(e => e.type === 'password'),
+                    code: [...form.elements].some(e => words(e.getAttribute('autocomplete')).toLowerCase().split(' ').some(t => t === 'one-time-code' || t.startsWith('cc-')))};
+          };
+          // One that goes while nothing is held, to a host that listens for it (`FormWatch`). By which button, only its submitting says.
+          let gone = null;
+          const goes = form => {
+            const ear = globalThis.\(ear);
+            if (!off || typeof ear !== 'function') return;
+            let its = null;
+            try { its = look({form, button: gone?.form === form ? gone.button : null}, read(form)); } catch {}
+            ear(JSON.stringify(its));
+          };
         \(PressScript.part)
           globalThis.hold = {
         \(PressScript.calls)
@@ -257,15 +279,8 @@ enum FormHoldScript {
             stop() { off = true; held = null; boxes = []; return true; },
             read() {
               if (!held) return null;
-              const {form, button} = held, of = name => Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, name).get.call(form);
-              const to = new URL(button?.hasAttribute('formaction') ? button.formAction : of('action'), location.href), way = button?.hasAttribute('formmethod') ? button.formMethod : of('method');
-              boxes = read(form);
-              const rows = rowsOf(form), heads = [...document.querySelectorAll('h1')].find(isSeen);
-              return {page: words(heads?.textContent) || words(document.title), shown: (document.querySelector('main') ?? document.body).innerText.slice(0, \(shown)), origin: location.origin, to: to.origin, path: to.pathname, method: way.toUpperCase(), boxes: boxes.map(told).map((box, i) => !box.detail ? {...box, sheet: onSheet(rows, boxes[i], box)} : box),
-                      drawn: drawnIn(form, rows),
-                      search: isSearch(form, boxes),
-                      password: [...form.elements].some(e => e.type === 'password'),
-                      code: [...form.elements].some(e => words(e.getAttribute('autocomplete')).toLowerCase().split(' ').some(t => t === 'one-time-code' || t.startsWith('cc-')))};
+              boxes = read(held.form);
+              return look(held, boxes);
             },
             touch(all) { for (const e of all) if (e instanceof Element) touched.add(e); return true; },
             enter(place, value) {
@@ -322,9 +337,13 @@ enum FormHoldScript {
           }, true);
           window.addEventListener('submit', event => {
             if (letting) going = event; else if (!off) take(event, event.target, event.submitter);
+            else { gone = {form: event.target, button: event.submitter}; goes(event.target); }
           }, true);
+          window.addEventListener('formdata', event => goes(event.target), true);
         })()
         """
+    /// The same holding nothing: a page tells of each form as it goes, where a host listens.
+    static let watch = install + "\n; globalThis.hold?.stop();"
 
     /// The held form, as the page gave it.
     static func form(_ read: JSONValue) throws -> HeldForm {

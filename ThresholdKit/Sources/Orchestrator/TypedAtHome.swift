@@ -1,6 +1,7 @@
 import Facts
 import Fields
 import Foundation
+import Handoff
 import Local
 import Outline
 import Outlined
@@ -18,7 +19,9 @@ final class TypedAtHome {
     /// What became of each card for what a form needed and nobody had said.
     private(set) var cards: [BoxCard] = []
     /// What went in each box, by its page, the later where one was filled twice: for the approval sheet, at home alone, never written.
-    private var lines: [(place: [String], words: String, by: OutlineHandlers.Decider, line: HandLine)] = []
+    private var lines: [(place: [String], words: String, by: OutlineHandlers.Decider, line: HandLine, structure: PageStructure?)] = []
+    /// The forms the outline's pages sent, as they went.
+    private let forms: FormWatch?
     /// The most characters of the page's own words read beside a box.
     private static let shown = 2000
 
@@ -28,7 +31,7 @@ final class TypedAtHome {
     /// Whether the outside agent's part has ended. Till then nothing home knows goes in, and nobody's asked: it would see that they were.
     private let isOver: @MainActor () -> Bool
 
-    init(_ home: RunHold.Home, isOver: @escaping @MainActor () -> Bool) { (self.home, self.isOver) = (home, isOver) }
+    init(_ home: RunHold.Home, forms: FormWatch? = nil, isOver: @escaping @MainActor () -> Bool) { (self.home, self.forms, self.isOver) = (home, forms, isOver) }
 
     /// What goes in `box` where the agent typed `typed`, and whose it is; nil for nothing.
     func reads(_ typed: String, _ box: PageElement, on page: PageRead) async throws -> (words: String, by: OutlineHandlers.Decider)? {
@@ -37,7 +40,7 @@ final class TypedAtHome {
             return try await asked(box, on: page).map { ($0, .person) }
         }
         if its.words == typed { right += 1 } else { gaveWay += 1 }
-        if let line = its.line { keep(line, its.words, by: .localLayer, in: box.text, on: page) }
+        if let line = its.line { keep(line, its.words, by: .localLayer, in: box.text, box.structure, on: page) }
         return (its.words, .localLayer)
     }
 
@@ -60,7 +63,7 @@ final class TypedAtHome {
                 return nil
             }
             carried.stood += 1
-            if let typed, !isSearch { keep(HandLine(asks, on: asked.page, .text(typed), BoxPicks.stands(typed, in: asked.ask) ? .said : .note), typed, by: .localLayer, in: box.text, on: page) }
+            if let typed, !isSearch { keep(HandLine(asks, on: asked.page, .text(typed), BoxPicks.stands(typed, in: asked.ask) ? .said : .note), typed, by: .localLayer, in: box.text, box.structure, on: page) }
             return (answer.said, nil)
         }
         guard let its = home.answer(pick, to: asks, from: asked), !its.by.waits else {
@@ -74,7 +77,7 @@ final class TypedAtHome {
         }
         if let typed, isSame(typed, value, pick, in: asks, from: asked) { (value, said, words) = (.text(typed), answer.said, typed) }
         if said == answer.said { carried.right += 1 } else { carried.gaveWay += 1 }
-        keep(HandLine(asks, on: asked.page, value, its.source), words, by: .localLayer, in: asks.question, on: page)
+        keep(HandLine(asks, on: asked.page, value, its.source), words, by: .localLayer, in: asks.question, box.structure, on: page)
         return (said, said == answer.said ? nil : .localLayer)
     }
 
@@ -85,7 +88,7 @@ final class TypedAtHome {
         guard isPreset || (isNeeded && !Self.isSearch(box) && !Self.isDetail(box)) else { return nil }
         if let mine = lines.last(where: { $0.place == [page.address, box.text] }), mine.by == .person { return mine.words }
         if asks.kind == .number, case .text(let words)? = try await theirs([asks], of: .init([.init(box.text)], of: box.structure.form, on: page), on: page)?.first {
-            keep(HandLine(asks, on: Self.heading(page), .text(words), .said), words, by: .person, in: box.text, on: page)
+            keep(HandLine(asks, on: Self.heading(page), .text(words), .said), words, by: .person, in: box.text, box.structure, on: page)
             return words
         }
         if isPreset || cards.last == .unanswered { throw RunHold.nobodyGave(asks) }
@@ -112,7 +115,7 @@ final class TypedAtHome {
             case .text(let words): (.words(words), words)
             case .tick: (.words(""), "")
             }
-            keep(HandLine(box, on: asked.page, its.value, its.source), words, by: its.by, in: box.question, on: page)
+            keep(HandLine(box, on: asked.page, its.value, its.source), words, by: its.by, in: box.question, Self.structure(asking: box.question, on: page), on: page)
             return (answer, its.by)
         }
     }
@@ -124,17 +127,46 @@ final class TypedAtHome {
         return card == .answered ? zip(boxes, answers).map { $0.kind == .list ? .answer($1) : .text("\($1)") } : nil
     }
 
-    private func keep(_ line: HandLine, _ words: String, by: OutlineHandlers.Decider, in question: String, on page: PageRead) {
+    private func keep(_ line: HandLine, _ words: String, by: OutlineHandlers.Decider, in question: String, _ structure: PageStructure?, on page: PageRead) {
         let place = [page.address, question]
         lines.removeAll { $0.place == place }
-        lines.append((place, words, by, line))
+        lines.append((place, words, by, line, structure))
     }
 
-    /// What went in that the last page doesn't say itself, for the approval sheet, as a held form's (`HeldForms.beside(_:)`); nil where there's
-    /// nothing.
+    /// Ends the run where a form went whose boxes couldn't be read: nobody could be shown what went with it.
+    func hasReadAll() throws {
+        guard let unread = forms?.unread, unread > 0 else { return }
+        throw OutlineHandlers.Stop(description: "\(unread) form\(unread == 1 ? "" : "s") went whose boxes couldn't be read, so nobody can be shown what the site had set there")
+    }
+
+    /// What went in, and what the site had set, that the last page doesn't say itself, for the approval sheet, as a held form's
+    /// (`HeldForms.beside(_:)`); nil where there's nothing. What went in in no form that was heard has a line of its own all the same: one too
+    /// many, never one too few.
     func beside(_ last: Commitment?) -> SheetLines? {
-        let its = SheetLines(entered: lines.map(\.line).filter { !$0.isSaid(by: last) }.map(\.line))
-        return its.isEmpty ? nil : its
+        var apart = Set(lines.indices)
+        let gone = (forms?.sent ?? []).map { form in
+            (form.boxes + form.drawn).compactMap { box -> RunHold.Sent? in
+                guard let question = RunHold.question(box, on: form.page) else { return nil }
+                let place = lines.indices.last { Self.isIn(box, of: form, lines[$0].words, lines[$0].structure) }, mine = box.isSites ? nil : place.map { lines[$0].line.line.source }
+                if let place { apart.remove(place) }
+                let line: HandLine? = if let mine, let asks = box.asks, let holds = box.holds { HandLine(asks, row: box.onSheet, under: box.heading, on: form.page, holds, mine) }
+                    else if form.isSearch { nil } else { RunHold.left(in: box, of: form) { home.hasCrossed($0, in: $1) ? .said : .chosen } }
+                return RunHold.Sent(question: question, key: box.key, holds: box.holds, isWritten: mine != nil || box.isWritten, line: line)
+            }
+        }
+        let sent = apart.sorted().map { [RunHold.Sent(question: .init(FormBox("", .words), on: "\n\($0)"), key: "", isWritten: true, line: lines[$0].line)] }
+        return RunHold.sheet(sent + gone, last)
+    }
+
+    /// Whether `words`, which went in where `structure` is, are what `box` of `form` went with.
+    private static func isIn(_ box: HeldBox, of form: HeldForm, _ words: String, _ structure: PageStructure?) -> Bool {
+        guard let structure, let action = structure.action, let name = structure.name, !name.isEmpty, name == box.field, [form.path, form.sentTo + form.path].contains(action) else { return false }
+        return switch box.holds {
+        case .text: HoldAct.isSame(box.holds, .text(words))
+        case .answer(let place): box.asks.map { $0.answers.indices.contains(place) && SheetLines.oneLine($0.answers[place]) == SheetLines.oneLine(words) } ?? false
+        case .tick: true
+        case nil: false
+        }
     }
 
     /// Whether the site's own preset stands in `box`, which its form would send for an answer though the agent found it wants another one
@@ -147,6 +179,11 @@ final class TypedAtHome {
         return !home.hasCrossed(holds, in: Self.asks(box))
     }
 
+    /// Which of the page's boxes asks `question`; nil where that isn't one alone.
+    private static func structure(asking question: String, on page: PageRead) -> PageStructure? {
+        let asking = page.elements.filter { ($0.text == question || $0.structure.legend == question) && $0.structure.name != nil }.map(\.structure)
+        return Set(asking.map { [$0.action, $0.name] }).count == 1 ? asking.first : nil
+    }
     /// What stands in `box`; nil where that's nothing.
     private static func words(in box: PageElement) -> String? { if case .text(let now) = box.value, now.contains(where: { !$0.isWhitespace }) { now } else { nil } }
     private static func heading(_ page: PageRead) -> String { page.elements.first { if case .heading = $0.kind { true } else { false } }?.text ?? "" }
@@ -200,6 +237,10 @@ final class TypedAtHome {
         let (its, over) = (carried, carried.right + carried.gaveWay + carried.keptOut + carried.stood)
         if over > 0 {
             run.note("     carried over from the page the outside agent was shown: \(over) answer\(over == 1 ? "" : "s"), \(its.right) as home's reader has it, \(its.gaveWay) gave way to that, \(its.keptOut) kept out, \(its.stood) as the agent had it")
+        }
+        if let forms, !forms.sent.isEmpty || forms.unread > 0 {
+            let set = forms.sent.filter { !$0.isSearch }.flatMap { $0.boxes + $0.drawn }.count { $0.wasSet && $0.isSites && $0.holds != nil }
+            run.note("     forms heard going on the outline: \(forms.sent.count), with \(set) box\(set == 1 ? "" : "es") as the site had set \(set == 1 ? "it" : "them"); \(forms.unread) couldn't be read")
         }
         guard goesOn else { return }
         let all = right + gaveWay + keptOut

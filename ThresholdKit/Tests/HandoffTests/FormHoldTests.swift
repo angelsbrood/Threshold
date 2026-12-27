@@ -17,9 +17,9 @@ struct FormHoldTests {
         private var waiting: CheckedContinuation<Void, any Error>?
         private let world = WKContentWorld.world(name: FormHoldScript.world)
 
-        init(_ body: String) async throws {
+        init(_ body: String, script: String = FormHoldScript.install) async throws {
             let settings = WKWebViewConfiguration()
-            settings.userContentController.addUserScript(WKUserScript(source: FormHoldScript.install, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
+            settings.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
             view = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 900), configuration: settings)
             super.init()
             view.navigationDelegate = self

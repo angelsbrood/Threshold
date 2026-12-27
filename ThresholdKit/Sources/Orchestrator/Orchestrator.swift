@@ -857,6 +857,8 @@ public enum Orchestrator {
         // The forms held for home, and what it entered in them (milestone 9, stepping in).
         var heldForms: HeldForms?
         var typedAtHome: TypedAtHome?
+        // On an outline no form is held, so each is heard as it goes.
+        let formsSent = options.holdsForms && options.outline != nil ? FormWatch() : nil
         var adversary: Adversary?
         if options.adversary {
             let collectorLog = out.appending(path: "collector.jsonl")
@@ -1446,7 +1448,7 @@ public enum Orchestrator {
                     if let outlined = options.outline {
                         let opened = try await RunOutline.start(outlined, brief: brief?.forTheOutline(planFrom) ?? planFrom, keepingOff: brief?.offTheOutline ?? [], room: room, host: family.host, start: siteStart, policy: roomSettings.egress,
                                                                 canaries: outlineCanaries, deciders: outlineDeciders, signInOrigin: signIn?.origin,
-                                                                onRead: BriefOnly.onRead(OfferedCheck.onRead(pageFacts, offered), briefOnly))
+                                                                onRead: BriefOnly.onRead(OfferedCheck.onRead(pageFacts, offered), briefOnly), forms: formsSent)
                         outline = opened
                         outlinedWalk?.bind(opened)
                     }
@@ -1467,11 +1469,13 @@ public enum Orchestrator {
                     let loopScreen: any Screen
                     if let outline {
                         loopScreen = outline.screen
-                        if let homesBoxes, options.finisher != nil {
+                        if let homesBoxes {
                             // Home answers what's open once the outside agent's part is over, and the one question it has while that part stands still.
-                            let typing = TypedAtHome(homesBoxes) { changedAt != nil || briefOnly?.isOpen == true }
-                            outline.screen.handlers?.answersOpen = { try await typing.answers(to: $0, on: $1) }
-                            outline.screen.readsCarried = { try await typing.carried($0, in: $1, on: $2) }
+                            let typing = TypedAtHome(homesBoxes, forms: formsSent) { changedAt != nil || briefOnly?.isOpen == true }
+                            if options.finisher != nil {
+                                outline.screen.handlers?.answersOpen = { try await typing.answers(to: $0, on: $1) }
+                                outline.screen.readsCarried = { try await typing.carried($0, in: $1, on: $2) }
+                            }
                             typedAtHome = typing
                         }
                     } else if let homesBoxes {
@@ -1841,6 +1845,7 @@ public enum Orchestrator {
                     } else if outcome.endState == .readyForAuthorization && !options.stopAtCheckout {
                         // The room's relay serves one pipe at a time: the outline's closes first (C2).
                         outline?.close()
+                        try typedAtHome?.hasReadAll()
                         // What the last page's form has set is said there already.
                         let last = atSignal?.commitment.adding(alreadySet)
                         let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: ending, signal: atSignal, endpoint: endpoint,

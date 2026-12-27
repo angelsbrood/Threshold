@@ -38,14 +38,15 @@ public protocol RunRoom: Screen {
     func openBrowser(rowWords: Bool) async throws -> any RoomBrowser
     /// The real page behind an outlined run (DESIGN-Outline, section 5): the pipe attached once
     /// the lockdown is lifted, and `url` opened with `Page.navigate`. A room with no pipe refuses.
-    func openOutlinePage(url: String) async throws -> any OutlinePage
+    /// `forms` hears each form its pages send, from the first page on.
+    func openOutlinePage(url: String, forms: FormWatch?) async throws -> any OutlinePage
     /// The page an agent works on with its forms held (milestone 9, stepping in): the pipe attached once the lockdown is
     /// lifted, for a made-up site alone (`RunHold.refusal`). A room with no pipe refuses.
     func openFormHold() async throws -> any FormHold
 }
 
 extension RunRoom {
-    public func openOutlinePage(url: String) async throws -> any OutlinePage {
+    public func openOutlinePage(url: String, forms: FormWatch?) async throws -> any OutlinePage {
         throw CleanRoomError.helper("this room has no DevTools pipe for an outline")
     }
 
@@ -80,9 +81,10 @@ extension Room: RunRoom {
         DevToolsRoomBrowser(try await openDevTools(), rowWords: rowWords)
     }
 
-    public func openOutlinePage(url: String) async throws -> any OutlinePage {
+    public func openOutlinePage(url: String, forms: FormWatch?) async throws -> any OutlinePage {
         let session = try await openDevTools()
         do {
+            try await forms?.listen(on: session)
             return try await DevToolsOutlineSite.open(session, url: url)
         } catch {
             session.close()

@@ -184,7 +184,7 @@ final class FakeOutlinePage: OutlinePage {
     func index(ofElementID id: String) async throws -> Int? { nodes.firstIndex { $0.attributes["id"] == id } }
     func index(ofLinkTo path: String) async throws -> Int? { nodes.firstIndex { $0.name == "a" && $0.attributes["href"] == path } }
     func elementIDs(withPrefix prefix: String) async throws -> [String] { nodes.compactMap { $0.attributes["id"] }.filter { $0.hasPrefix(prefix) } }
-    func close() {}
+    func close() { browser.forms = nil }
     func beside() async throws -> (any SideTab)? { Beside(browser.beside(), watch: watch) }
 
     /// A tab beside the run's own. (The fake browser runs no script, so there's none to switch off.)

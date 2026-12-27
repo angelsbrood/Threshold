@@ -8,6 +8,8 @@ import Handoff
 final class FakeFormHold: FormHold {
     /// What a test's site has on `form` beside the kit's own boxes, such as an extra it ticked: nothing's entered there.
     @TaskLocal static var more: @Sendable (_ form: HeldForm) -> [HeldBox] = { _ in [] }
+    /// Whether a form that's only heard can't be read.
+    @TaskLocal static var isUnreadable = false
     private let browser: FakeBrowser
     private var held: (form: Node, button: Node?)?
     private var boxes: [[Node]] = []
@@ -15,16 +17,22 @@ final class FakeFormHold: FormHold {
     private(set) var isClosed = false
     private(set) var letThrough = 0
 
-    init(_ browser: FakeBrowser) {
+    /// `holds`: false for one that only reads a form that goes, as `FormWatch` hears it.
+    init(_ browser: FakeBrowser, holds: Bool = true) {
         self.browser = browser
-        browser.holder = { [weak self] in self?.held = ($0, $1) }
+        if holds { browser.holder = { [weak self] in self?.held = ($0, $1) } }
     }
 
     func ready() async throws { guard !isClosed else { throw FakeRoomError("the hold is closed") } }
     func held(within patience: Duration) async throws -> HeldForm? { try await again() }
 
     func again() async throws -> HeldForm? {
-        guard let (form, button) = held, let origin = browser.origin else { return nil }
+        guard let (form, button) = held else { return nil }
+        return look(form, by: button)
+    }
+
+    func look(_ form: Node, by button: Node?) -> HeldForm? {
+        guard let origin = browser.origin else { return nil }
         boxes = read(form)
         let all = browser.controls(of: form)
         let action = button?.attributes["formaction"] ?? form.attributes["action"] ?? "", to = action.isEmpty ? browser.url : browser.resolve(action)

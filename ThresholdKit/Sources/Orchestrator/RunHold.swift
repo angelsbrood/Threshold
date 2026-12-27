@@ -109,7 +109,7 @@ enum HoldAct: Equatable {
 
 extension HeldBox {
     /// Whether it holds something the site didn't send.
-    fileprivate var isWritten: Bool { holds != nil && !isSites }
+    var isWritten: Bool { holds != nil && !isSites }
 }
 
 extension RunHold.Home {
@@ -287,7 +287,7 @@ final class RunHold: Screen {
     /// What each form that went was sent with, box by box, and its line for the approval sheet, if any: what the hand entered, what an agent
     /// wrote there that home let in, and what the site had set (`left`). At home alone, never written.
     private var gone: [[Sent]] = []
-    private struct Sent {
+    struct Sent {
         var question: Question
         /// Which of the form's boxes it was, where several ask the same.
         var key: String
@@ -297,10 +297,11 @@ final class RunHold: Screen {
         var line: HandLine?
     }
     /// What went with the forms over `holds` that the last page doesn't say itself (`HeldForms.beside(_:)`).
-    static func beside(_ holds: [RunHold], _ last: Commitment?) -> SheetLines? {
+    static func beside(_ holds: [RunHold], _ last: Commitment?) -> SheetLines? { sheet(holds.flatMap(\.gone), last) }
+    static func sheet(_ gone: [[Sent]], _ last: Commitment?) -> SheetLines? {
         var all: [(question: Question, line: HandLine)] = []
         var wrote: [Question: [String: (holds: BoxValue, line: HandLine?)]] = [:]
-        for form in holds.flatMap(\.gone) {
+        for form in gone {
             // Only what was sent last stands, and nothing of a box that went empty then.
             all.removeAll { one in form.contains { $0.question == one.question } }
             for box in form {
@@ -614,19 +615,24 @@ final class RunHold: Screen {
         }
     }
 
-    private static func question(_ box: HeldBox, on page: String) -> Question? { (box.asks ?? box.onSheet).map { Question($0, on: page) } }
+    static func question(_ box: HeldBox, on page: String) -> Question? { (box.asks ?? box.onSheet).map { Question($0, on: page) } }
 
     /// What the site had set in `box`, as it goes with its form, for the approval sheet: the site's own where nobody touched it, and what was
     /// chosen over it where an agent did (the planner, 2026-12-26). Nil for one that goes empty, for a detail of the person's, which is never
     /// read, and for one with no words that nobody sees, which asks no person anything.
     private func left(in box: HeldBox, of form: HeldForm) -> HandLine? {
-        guard box.wasSet, let holds = box.holds, !isDetail(box, on: form.page), let asks = box.asks ?? box.onSheet else { return nil }
+        isDetail(box, on: form.page) ? nil : Self.left(in: box, of: form) { holds, asks in
+            if let pick = pick(for: box, on: form.page), HoldAct.isSame(holds, pick.value) { pick.source } else { home.hasCrossed(holds, in: asks) ? .said : .chosen }
+        }
+    }
+    /// `over`: whose an answer over the site's own is.
+    static func left(in box: HeldBox, of form: HeldForm, over: (BoxValue, FormBox) -> SheetLines.Entered.Source) -> HandLine? {
+        guard box.wasSet, let holds = box.holds, !box.isDetail, let asks = box.asks ?? box.onSheet else { return nil }
         // A choice under no heading has its own words.
         var isNamed = asks.question.hasWords
         if case .answer(let place) = holds { isNamed = isNamed || asks.answers.indices.contains(place) && asks.answers[place].hasWords }
         guard box.isShown || isNamed else { return nil }
-        let source: SheetLines.Entered.Source = if box.isSites { .site } else if let pick = pick(for: box, on: form.page), HoldAct.isSame(holds, pick.value) { pick.source } else { home.hasCrossed(holds, in: asks) ? .said : .chosen }
-        let line = HandLine(asks, row: box.onSheet, under: box.heading, on: form.page, holds, source)
+        let line = HandLine(asks, row: box.onSheet, under: box.heading, on: form.page, holds, box.isSites ? .site : over(holds, asks))
         // An answer with no words anybody could read, such as a dash for nothing chosen, is as if it weren't there (`String.hasWords`).
         return line.line.answer.isEmpty ? nil : line
     }
@@ -712,7 +718,7 @@ final class RunHold: Screen {
     }
 
     private struct Unread: Error {}
-    private struct Question: Hashable {
+    struct Question: Hashable {
         var page: String
         var box: FormBox
         init(_ box: FormBox, on page: String) { (self.page, self.box) = (page, box) }
