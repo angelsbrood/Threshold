@@ -68,8 +68,14 @@ extension RunBrief {
     /// Friday" was told, and the paper of that Friday picked by a note). Held to the rest as those are; what the requests told of it is the log's to say.
     var toldOptions: [Int] {
         guard let made, let told, let outside else { return [] }
+        // In the ask's own first line stands what the ask says; an option a model picked of it only where its words do.
+        let picks = outside.made?.picks.facts ?? []
+        func isInTheFirstLine(_ fact: DecidedFact, _ place: Int) -> Bool {
+            [.whole, .cut].contains(told.first) && told.says(fact, at: place) && (!picks.contains(fact) || fact.values.compactMap(\.words).allSatisfy { BoxPicks.stands($0, in: told.line) })
+        }
         let its = outside.decided.indices.filter { place in
-            outside.decided[place].source == .ask && (told.went.contains { $0.place == place } || ([.whole, .cut].contains(told.first) && told.says(outside.decided[place], at: place)))
+            let fact = outside.decided[place]
+            return fact.source == .ask && (told.went.contains { $0.place == place } || isInTheFirstLine(fact, place))
         }.map { outside.decided[$0] }
         return decided.indices.filter { place in
             let fact = decided[place]
