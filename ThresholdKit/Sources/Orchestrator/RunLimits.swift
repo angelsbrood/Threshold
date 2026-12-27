@@ -31,13 +31,13 @@ extension Orchestrator {
     }
 
     /// `held`, a last page of `spec`'s site, read whole beside `ask` and `limits` as a run's page is with no other
-    /// note and nothing answered, for measuring: each reading's answer, in order.
+    /// note and nothing answered, for measuring: each reading, in order.
     @MainActor
-    public static func readings(of held: [Fact], ask: String, limits: HeldLimits, in compartment: Compartment, spec: KitSpec, reader: any PageReader, today: Date, zone: TimeZone = .current) async throws -> [PageReading.Answer] {
+    public static func readings(of held: [Fact], ask: String, limits: HeldLimits, in compartment: Compartment, spec: KitSpec, reader: any PageReader, today: Date, zone: TimeZone = .current) async throws -> [PageReading] {
         let page = RunPageCheck.question(ask: ask, notes: limits.said(of: compartment), decided: [], today: today, on: spec, calendar: KitCalendar(today: today, timeZone: zone), holding: held, showtimes: nil)
-        var answers: [PageReading.Answer] = []
-        while answers.count < PageSpec.readings, answers.last != .different { answers.append(try await reader.read(page).answer) }
-        return answers
+        var readings: [PageReading] = []
+        while readings.count < PageSpec.readings, readings.last?.answer != .different { readings.append(try await reader.read(page)) }
+        return readings
     }
 }
 

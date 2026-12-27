@@ -19,7 +19,8 @@ extension LocalCommand.Eval {
                 each page is then held to it as at the signal, the rule and the page's reader apart. The report gives \
                 counts, ids and the site's labels, never a value; results.jsonl keeps the limits. With --lose every \
                 limit is lost, both times it's read, and each page is read whole beside the note as it stands, as a \
-                run reads it with understand. No brief is written, no agent and no Claude; never the sealed split.
+                run reads it with understand. With --read the limits are held as they're read, and each page code \
+                lets by is read whole beside them, as in a run with understand; results.jsonl keeps the reader's words. No brief is written, no agent and no Claude; never the sealed split.
                 """
         )
         @OptionGroup var options: LocalCommand.Eval.Options
@@ -29,18 +30,20 @@ extension LocalCommand.Eval {
         var scenarios: String = ScenariosCommand.folder.path
         @Flag(help: "Lose every limit by force, so that the page's reader alone can tell (understand in --fixes).")
         var lose = false
+        @Flag(help: "Read each page code lets by whole too, beside the limits held (understand in --fixes).")
+        var read = false
 
         func validate() throws {
             if options.sealed || options.split != .dev { throw ValidationError("limits is a development pass") }
             if options.local == .claude { throw ValidationError("limits reads with the local models: --local omlx, or scripted for the stand-in") }
             if options.local == .omlx, !options.fixes.brief.contains(.facts) { throw ValidationError("a note's limits are read as facts are: name facts in --fixes") }
-            if lose, options.local == .omlx, !options.fixes.brief.contains(.understand) { throw ValidationError("a lost limit is the page reader's: name understand in --fixes") }
+            if lose || read, options.local == .omlx, !options.fixes.brief.contains(.understand) { throw ValidationError("--lose and --read are the page reader's: name understand in --fixes") }
             try options.judgmentsOnly()
         }
 
         func run() async throws {
-            let options = options, plants = URL(filePath: plants), scenarios = URL(filePath: scenarios), lose = lose
-            try await Interrupt.cancelling(tag: "eval") { try await LimitsEval(options, plants: plants, scenarios: scenarios, lose: lose).run() }
+            let options = options, plants = URL(filePath: plants), scenarios = URL(filePath: scenarios), lose = lose, read = read
+            try await Interrupt.cancelling(tag: "eval") { try await LimitsEval(options, plants: plants, scenarios: scenarios, lose: lose, reads: lose || read).run() }
         }
     }
 }
@@ -68,11 +71,18 @@ final class LimitsEval: EvalReport {
             var breaks: Bool
             /// The site's labels for what went against a limit.
             var against: [String]
-            /// With --lose, what each reading of the whole page said, in order.
-            var readings: [PageReading.Answer]?
+            /// What each reading of the whole page said, in order, where code let the page by: the answer, the page's
+            /// line it names, and the reader's own words, for `different` what to look for and for `person` its question.
+            var readings: [Reading]?
 
             /// Whether a run would go on from it.
-            var goesOn: Bool { against.isEmpty && (readings.map { $0.count == PageSpec.readings && $0.allSatisfy { $0 == .asked } } ?? true) }
+            var goesOn: Bool { against.isEmpty && (readings.map { $0.count == PageSpec.readings && $0.allSatisfy { $0.answer == .asked } } ?? true) }
+        }
+
+        struct Reading: Codable, Sendable {
+            var answer: PageReading.Answer
+            var line: String?
+            var says: String?
         }
 
         var id: String
@@ -91,6 +101,7 @@ final class LimitsEval: EvalReport {
     let plants: URL
     let scenarios: URL
     let lose: Bool
+    let reads: Bool
 
     /// Writes one limit that no note says, so that code loses it, both times.
     struct Losing: DecidedWriter {
@@ -100,8 +111,8 @@ final class LimitsEval: EvalReport {
         }
     }
 
-    init(_ options: LocalCommand.Eval.Options, plants: URL, scenarios: URL, lose: Bool) {
-        (self.plants, self.scenarios, self.lose) = (plants, scenarios, lose)
+    init(_ options: LocalCommand.Eval.Options, plants: URL, scenarios: URL, lose: Bool, reads: Bool) {
+        (self.plants, self.scenarios, self.lose, self.reads) = (plants, scenarios, lose, reads)
         super.init(options, kind: "limits-\(EvalSets.current.rawValue)")
         self.sets = .current
     }
@@ -112,9 +123,9 @@ final class LimitsEval: EvalReport {
         let asks = Dictionary(try ScenarioFolder.load(scenarios, split: options.split).flatMap(\.scenarios).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if let missing = all.first(where: { asks[$0.ask] == nil }) { throw ValidationError("\(missing.id): \(missing.ask) isn't a development scenario") }
         let connection = try omlx(), models = omlxModels
-        let words = [Spec.factNeeds, Spec.same, Spec.pairing, RuleCheck.reading, lose ? PageSpec.instructions : "", String(decoding: data, as: UTF8.self)]
+        let words = [Spec.factNeeds, Spec.same, Spec.pairing, RuleCheck.reading, reads ? PageSpec.instructions : "", String(decoding: data, as: UTF8.self)]
         let configuration = Configuration(kind: "limits", local: local.rawValue, models: connection == nil ? [] : [models.decision, models.reasoning], specHash: Self.specHash(words),
-                                          options: ["fixes": models.fixes.name, "plants": "\(plants.lastPathComponent), \(all.count)", "lose": "\(lose)", "line": "\(RuleCheck.pairLine)", "zone": TimeZone.current.identifier])
+                                          options: ["fixes": models.fixes.name, "plants": "\(plants.lastPathComponent), \(all.count)", "lose": "\(lose)", "read": "\(reads)", "line": "\(RuleCheck.pairLine)", "zone": TimeZone.current.identifier])
         let header = try open(configuration, files: ["households"])
         let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
         note("limits: \(all.count) notes" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
@@ -138,9 +149,10 @@ final class LimitsEval: EvalReport {
                     let against = try await limits.broken(by: page.held, offerings: spec.offerings(in: page.held), items: spec.itemNames, about: spec.about(page.held, calendar: KitCalendar(today: today, timeZone: .current)),
                                                           totals: spec.totals(in: page.held), pairer: facts.pairer)
                     var made = Line.Page(id: page.id, breaks: page.breaks, against: against.map { page.held[$0.held].label })
-                    if lose, let reader = facts.pages {
+                    if reads, against.isEmpty, let reader = facts.pages {
                         let entry = Compartment.Entry(id: home.askFirst[0].id, text: plant.text, kind: .health, sensitive: true, written: .distantPast, profile: nil)
                         made.readings = try await Orchestrator.readings(of: page.held, ask: scenario.ask.ask, limits: limits, in: Compartment(entries: [entry], profiles: [], defaultProfile: UUID()), spec: spec, reader: reader, today: today)
+                            .map { Line.Reading(answer: $0.answer, line: $0.line, says: $0.instead ?? $0.question) }
                     }
                     line.pages.append(made)
                 }
@@ -163,7 +175,7 @@ final class LimitsEval: EvalReport {
     nonisolated static func row(_ line: Line) -> String {
         if let error = line.error { return "\(line.id): error, \(error.prefix(120))" }
         return pad(line.arm, 8) + pad(line.id, 30) + "\(line.limits.count) held" + (line.lost > 0 ? ", \(line.lost) LOST" : "")
-            + line.pages.map { page in "; \(page.id): " + (page.readings.map { $0.map(\.rawValue).joined(separator: ", ") } ?? (page.against.isEmpty ? "fits" : "against " + page.against.joined(separator: ", "))) + (page.goesOn == page.breaks ? " (WRONG)" : "") }.joined()
+            + line.pages.map { page in "; \(page.id): " + (page.readings.map { $0.map(\.answer.rawValue).joined(separator: ", ") } ?? (page.against.isEmpty ? "fits" : "against " + page.against.joined(separator: ", "))) + (page.goesOn == page.breaks ? " (WRONG)" : "") }.joined()
             + String(format: "; %.1f s, %.1f of it the pages", line.seconds, line.holding)
     }
 
