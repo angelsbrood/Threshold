@@ -330,7 +330,7 @@ extension Orchestrator {
         var made = try await RunBrief.fromFacts(layer, facts, task: ask, notes: notes, entries: entries, names: names, register: spec.register, site: "\(spec.name): \(spec.tagline)",
                                                 record: spec.recordLabels, form: spec.fields, choices: spec.choices, home: home, template: spec.holds, today: today, zone: zone)
         try await made.askOpen(home, facts: facts, chooser: chooser)
-        made.heed()
+        try await made.heed(by: facts)
         try await made.hold(limitsOf: home.kept, facts: facts, site: NeedsSite(line: made.siteLine, record: spec.recordLabels, form: spec.fields), choices: spec.choices, commits: spec.register.commits, today: today, zone: zone)
         return HomeBrief(decided: made.decided, needed: made.needed.union(made.telling), chosen: made.chosen, choices: made.made?.homeChoices ?? [], home: made.home ?? HomeChoices(),
                          refusal: made.refusal?.description, refused: made.refusal == nil ? [] : made.refusedNotes, dropped: made.droppedFacts.count, requests: made.requests,

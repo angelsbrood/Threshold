@@ -37,7 +37,8 @@ public struct Told: Sendable, Equatable, Codable {
     public var wrote: String?
     public var wroteGoes: Double?
     public var details: [Detail] = []
-    /// The facts of that brief it no longer says, by place, the person having answered otherwise before the start (`RunBrief.heed`); nil with none.
+    /// The facts of that brief the person answered otherwise before the start, by place: it no longer says them, and a line in such a place
+    /// says their answer (`RunBrief.heed`); nil with none.
     public var answered: Set<Int>?
     /// How likely it is that what to do hangs on something open, as the ask alone says (`no-early-stop`), whatever settles it at home;
     /// nil without that switch, or when no answer came.
@@ -72,13 +73,15 @@ public struct Told: Sendable, Equatable, Codable {
     }
 
     public var went: [Detail] { details.filter(\.went) }
+    /// Those of the ask's own, without the person's answers.
+    var asksWent: [Detail] { went.filter { answered?.contains($0.place) != true } }
     /// Whether it names the site and nothing more.
     public var isSiteAlone: Bool { first == .site && went.isEmpty }
 
     /// Whether it says `fact`, the one at `place` of the brief it's made from, if it's there: in a line of its own, or in the first line, when the ask gives it. The
     /// routed place is said by the site's line, or it isn't. The act is no detail (`RunBrief.act`).
     func says(_ fact: DecidedFact, at place: Int?) -> Bool {
-        if let place, answered?.contains(place) == true { return false }
+        if let place, answered?.contains(place) == true { return went.contains { $0.place == place } }
         func isIn(_ line: String?) -> Bool { line != nil && fact.values.contains { $0.words != nil } && !FactBrief.unsaid(fact, in: line) }
         return switch fact.source {
         case .ask: went.contains { $0.place == place } || first == .whole || isIn(first == .site ? nil : line)
@@ -136,20 +139,44 @@ extension RunBrief {
     /// What the person answered before the start goes before anything a model wrote (the planner, 2026-12-27, after lindenvale-translations-a3,
     /// whose agent was told "Certified", which nobody had said, while the person had answered otherwise). Of what an agent outside is told, a
     /// detail that says anything else of a question they answered is taken out, and so is a first line in the writer's words that says another
-    /// answer. The person's own words stay as they wrote them. Their answer isn't told in the place of what went: it's home's to enter (`RunHold.Home.given`).
-    mutating func heed() {
+    /// answer. The person's own words stay as they wrote them. Their answer goes in such a detail's place where the sieve lets it, as any
+    /// detail does, and no note had a say in it; else nothing stands there, and it's home's to enter (`RunHold.Home.given`).
+    mutating func heed(by facts: FactsLayer) async throws {
         guard var its = outside, var told = its.told, let made, !made.answered.isEmpty else { return }
-        let gone = its.decided.indices.filter { place in made.answered.contains { $0.isOtherwise(its.decided[place], among: made.choices) } }
-        if !gone.isEmpty {
-            told.answered = Set(gone)
-            for index in told.details.indices where gone.contains(told.details[index].place) { told.details[index].went = false }
+        let home = self, noted = noted(made)
+        var gone: Set<Int> = []
+        for place in its.decided.indices {
+            guard let mine = made.answered.first(where: { $0.isOtherwise(its.decided[place], among: made.choices) }) else { continue }
+            gone.insert(place)
+            guard let index = told.details.firstIndex(where: { $0.place == place && $0.went }) else { continue }
+            told.details[index].went = false
+            let fact = DecidedFact(mine.choice.label, .equal, [mine.choice.values[mine.option]], source: .person), line = FactLines.line(fact)
+            guard !noted.contains(mine.choice.label), !told.went.contains(where: { $0.line == line }), !FactLines.isAYesOrANo(fact),
+                  [home, its].allSatisfy({ $0.check(Brief(text: line, kept: [], dropped: $0.brief.dropped)) == nil }) else { continue }
+            told.requests += 1
+            do {
+                let goes = try await facts.needs.ownWords(line, site: its.siteLine)
+                its.decided[place] = fact
+                (told.details[index].label, told.details[index].line, told.details[index].goes, told.details[index].went) = (fact.label, line, goes, goes > OwnWords.sure)
+            } catch {
+                if error is CancellationError || Task.isCancelled { throw error }
+                told.failed = true
+            }
         }
+        if !gone.isEmpty { told.answered = gone }
         if told.first == .line, made.answered.contains(where: { $0.isOtherwise(in: told.line) }) {
             (told.first, told.line) = (.site, FactBrief.siteAlone(commits: register.commits).line)
             its.ownDropped = its.brief.dropped
         }
         its.told = told
         (self.told, ownDropped, outside) = (told, its.ownDropped, its)
+    }
+
+    /// The details told in a line whose words the ask doesn't say: a model picked or wrote them. A form's reader isn't handed them as what the
+    /// person asked for (the planner, 2026-12-27).
+    var toldUnsaid: [Told.Detail] {
+        guard let told, let its = outside?.decided else { return [] }
+        return told.asksWent.filter { detail in its[detail.place].values.compactMap(\.words).contains { !BoxPicks.stands($0, in: task) } }
     }
 
     /// Words on one line, without their closing mark; nil for none.
@@ -217,12 +244,15 @@ extension RunBrief {
         case .line: "its first line is the writer's, from the ask alone, and says nothing about anyone, as the judge read it (\(number(told.wroteGoes)))"
         case .site: "it names the site and nothing of the task: no line of it may go" + (told.wrote == nil ? "" : " (the writer's, from the ask alone, \(number(told.wroteGoes)))")
         }
-        let held = told.details.filter { !$0.went }, home = decided.count { fact in switch fact.source { case .entry, .granted, .person: true; case .ask, .routed, .act: false } }
+        let held = told.details.filter { !$0.went && told.answered?.contains($0.place) != true }, home = decided.count { fact in switch fact.source { case .entry, .granted, .person: true; case .ask, .routed, .act: false } }
         func labels(_ details: [Told.Detail]) -> String { details.isEmpty ? "" : " (" + details.map { "\($0.label) \(number($0.goes))" }.joined(separator: ", ") + ")" }
         let cut = own.cut.map { _ in ", with words left out " + number(own.cutGoes) + (own.same.map { ", the same thing " + number($0) } ?? "") } ?? ""
-        return "what the provider is told: \(first); \(told.went.count) of the ask's own details in a line\(labels(told.went)), \(held.count) held\(labels(held)); "
-            + "\(home) from home, none of them told"
+        let theirs = told.went.filter { told.answered?.contains($0.place) == true }, unsaid = toldUnsaid
+        return "what the provider is told: \(first); \(told.asksWent.count) of the ask's own details in a line\(labels(told.asksWent)), \(held.count) held\(labels(held)); "
+            + "\(home) from home, \(theirs.isEmpty ? "none" : "\(theirs.count)") of them told"
+            + (unsaid.isEmpty ? "" : "; told and not in the ask's words: \(unsaid.count) (\(unsaid.map(\.label).joined(separator: ", ")))")
             + (told.answered.map { places in "; no longer told, as the person answered otherwise: \(places.count) (\((outside ?? self).decided.indices.filter(places.contains).map { (outside ?? self).decided[$0].label }.joined(separator: ", ")))" } ?? "")
+            + (theirs.isEmpty ? "" : "; their answer told in its place: \(theirs.count)\(labels(theirs))")
             + (told.hangs ? "; by the ask alone what to do hangs on something (\(number(told.depends)))" + ", so no detail of the ask's goes in a line" + (told.saysItHangs ? ", and one fixed sentence says that it does" : "") : "")
             + (own.failed || told.failed ? "; an answer didn't come, so what it was asked of stays" : "")
             + (own.heldByCode ? "; code held back words of the person's own that the judge let go" : "")

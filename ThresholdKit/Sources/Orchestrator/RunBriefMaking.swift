@@ -80,7 +80,7 @@ extension RunBrief {
         }
         // Under the sieve what an agent outside is told was settled before any of this (`RunBrief.outside`), but for what the person answered
         // since. On a page Threshold enters every answer in itself, it stays as it is: some questions are asked only for a note's sake, and its line leaving would tell.
-        if atHome == nil { written.heed() }
+        if atHome == nil { try await written.heed(by: facts) }
         written.hangs = run.hangs
         return written
     }

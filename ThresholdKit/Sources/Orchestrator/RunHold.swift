@@ -176,8 +176,11 @@ final class RunHold: Screen {
         var askFirst: Set<Int> = []
         /// What no hand enters without the person's own tap (`RunBrief.barred`).
         var barred: [String] = []
-        /// What the agent was told.
+        /// What the agent was told, and the lines of it the ask doesn't say, which no reader is handed as what the person asked for.
         var told: String
+        var unsaid: [String] = []
+        /// What it was told that the person asked for.
+        var toldOfTheAsk: String { told.split(separator: "\n", omittingEmptySubsequences: false).filter { !unsaid.contains(String($0)) }.joined(separator: "\n") }
         /// What the person answered before the start, and all the questions the site has with answers of its own.
         var answered: [Answered] = []
         var choices: [SiteChoice] = []
@@ -322,7 +325,7 @@ final class RunHold: Screen {
         hasAsked = home.hasAsked
         atHome = Reading(asked: home.asked)
         // Nothing of home's: not whose details it keeps, nor which.
-        outside = Reading(asked: FormAsk(site: home.asked.site, line: home.asked.line, ask: home.told, entries: AutofillField.allCases.map { FormAsk.Entry(Self.name($0), whose: "") },
+        outside = Reading(asked: FormAsk(site: home.asked.site, line: home.asked.line, ask: home.toldOfTheAsk, entries: AutofillField.allCases.map { FormAsk.Entry(Self.name($0), whose: "") },
                                          today: home.asked.today, calendar: home.asked.calendar))
     }
     /// A detail's name, as a pick may give it.

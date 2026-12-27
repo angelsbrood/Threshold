@@ -25,12 +25,16 @@ struct AnsweredFirstTests {
     // MARK: What the agent outside is told
 
     /// A brief whose writer, or the pick of the site's options where `picks`, says "Certified" of an ask that doesn't, answered `answered` at home.
-    static func made(_ answered: [Answered] = [no], says: String = "Certified", label: String = "Certified", line: String = "Task: translate the contract.", goes: [String: Double] = [:], picks: Bool = false, notes: [String] = ["I like a view"], ask: String = "Translate the contract") async throws -> RunBrief {
+    static func made(_ answered: [Answered] = [no], says: String = "Certified", label: String = "Certified", line: String = "Task: translate the contract.", goes: [String: Double] = [:], picks: Bool = false, notes: [String] = ["I like a view"], ask: String? = nil, marked: Bool = false) async throws -> RunBrief {
+        // What the writer says has to stand in the ask; what the model picks of the site's options needn't.
+        let ask = ask ?? "Translate the contract, eight pages" + (picks ? "" : ", \(says) or not")
         let facts = [RunToldTests.fact("Pages", "eight")] + (picks ? [] : [RunToldTests.fact(label, says)])
-        var made = try await RunToldTests.made(Judge(needed: ["Pages", label, "Certified"], [line: 0.97, "Pages: eight": 0.97, "\(label): \(says)": 0.97].merging(goes) { $1 }), ask: ask, action: String(line.dropFirst(6).dropLast()), alone: String(line.dropFirst(6).dropLast()),
+        let judge = Judge(needed: ["Pages", label, "Certified"], [line: 0.97, "Pages: eight": 0.97, "\(label): \(says)": 0.97].merging(goes) { $1 })
+        var made = try await RunToldTests.made(judge, ask: ask, action: String(line.dropFirst(6).dropLast()), alone: String(line.dropFirst(6).dropLast()),
                                                facts, notes: notes, choices: [certified], aloneSays: facts, chooser: AsksOwnTests.Apart(alone: picks ? says : nil, beside: nil))
         made.made?.answered = answered
-        made.heed()
+        if marked { made.home = HomeChoices(); made.home?.marked = ["Certified": [UUID()]] }
+        try await made.heed(by: FactsLayer(decided: ScriptedDecidedWriter(fixtures: [:]), chooser: ScriptedOptionChooser(), needs: judge, pairer: ScriptedPairer()))
         return made
     }
 
@@ -47,12 +51,52 @@ struct AnsweredFirstTests {
             #expect(same.providerText == before.providerText && same.told == before.told)
         }
         // The report says it by the label, and nobody's answer.
-        let said = try await Self.made().told
-        #expect(said?.answered != nil)
+        let said = try await Self.made().ownSaid
+        #expect(said?.contains("no longer told, as the person answered otherwise: 1 (Certified)") == true && said?.contains("Not certified") == false, "\(said ?? "")")
         // Something of that question's name that's none of its answers can't stand beside their answer either; another question's stays.
         #expect(try await !Self.made(says: "by a notary").providerText.contains("notary"))
         #expect(try await Self.made(says: "Certified", label: "Envelope").providerText.contains("Certified") == false, "its words name that question's answer alone")
         #expect(try await Self.made(says: "blue", label: "Envelope").providerText.contains("\nEnvelope: blue"))
+    }
+
+    @Test("The person's answer takes the place of what went where the sieve's judge lets it, as any detail does; not at its line or below, not where a note had a say in it, and never where nothing had stood")
+    func theirAnswerInItsPlace() async throws {
+        let line = "Certified: Not certified"
+        for picks in [false, true] {
+            let made = try await Self.made(goes: [line: 0.97], picks: picks), none = try await Self.made(picks: picks)
+            #expect(made.providerText == none.providerText.replacingOccurrences(of: "\nPages: eight", with: "\nPages: eight\n\(line)"), "\(made.providerText)")
+            #expect(made.told?.went.map(\.line) == ["Pages: eight", line] && made.told?.asksWent.map(\.line) == ["Pages: eight"] && made.outside?.told == made.told && made.refusal == nil)
+            #expect(made.told?.requests == none.told?.requests && made.requests == none.requests, "both were judged")
+            // Of the ask's own lines, which row 18 lets a word off for, it's none.
+            #expect(made.asksOwn(on: nil).lines == ["Pages: eight"])
+            #expect(made.ownSaid?.contains("; their answer told in its place: 1 (Certified 0.97)") == true && made.ownSaid?.contains("(Pages 0.97), 0 held; ") == true, "\(made.ownSaid ?? "")")
+            #expect(Self.no.isTold(in: made.providerText))
+        }
+        for made in [try await Self.made(goes: [line: 0.9]), try await Self.made(goes: [line: 0.97], marked: true), try await Self.made([], goes: [line: 0.97]), try await Self.made([Self.yes], goes: [line: 0.97])] {
+            #expect(!made.providerText.contains("Not certified"), "\(made.providerText)")
+        }
+        // Not told before, so not told now.
+        #expect(try await !Self.made(goes: [line: 0.97, "Certified: Certified": 0.5]).providerText.contains("ertified"))
+    }
+
+    @Test("What's told and stands nowhere in the ask's words is named by its label, and no reader of a form is handed it as what the person asked for; the rest of what was told is as it was")
+    func unsaid() async throws {
+        let made = try await Self.made([], picks: true)
+        #expect(made.toldUnsaid.map(\.label) == ["Certified"] && made.ownSaid?.contains("; told and not in the ask's words: 1 (Certified)") == true, "\(made.ownSaid ?? "")")
+        #expect(try await Self.made([], picks: true, ask: "Translate the contract, eight pages, certified").toldUnsaid.isEmpty)
+        #expect(try await Self.made([]).toldUnsaid.isEmpty, "the writer's are the ask's words")
+        #expect(try await Self.made(picks: true).toldUnsaid.isEmpty, "what's no longer told is none of them")
+        let told = "Task: translate the contract.\nWebsite: Lindens\nPages: eight\nCertified: Certified\nStop there."
+        for (unsaid, ask) in [([], told), (["Certified: Certified"], told.replacingOccurrences(of: "Certified: Certified\n", with: ""))] as [([String], String)] {
+            let picker = Holds.Asked([:]), page = Holds.Page([Holds.form([(Self.box, .answer(0))]), Holds.form([(Self.box, .answer(0))])])
+            var home = Holds.home(told: told)
+            (home.picker, home.unsaid) = (picker, unsaid)
+            home.handsBack = {}
+            let hold = Holds.hold(page, home)
+            try await hold.act(Holds.click)
+            #expect(picker.asks.map(\.ask) == [ask] && page.done == ["goes"], "told it, it may tick it: \(page.done)")
+            #expect(!picker.asks.contains { $0.notes.contains { $0.contains("ertified") } })
+        }
     }
 
     @Test("A first line in the writer's words that says another answer goes as the site alone; the person's own words stay as they wrote them")
@@ -62,8 +106,8 @@ struct AnsweredFirstTests {
         #expect(before.told?.first == .line && before.providerText.hasPrefix(line), "\(before.providerText)")
         #expect(after.told?.first == .site && !after.providerText.contains("ertified") && after.providerText.contains("\nPages: eight"), "\(after.providerText)")
         #expect(same.providerText == before.providerText)
-        let ask = "Have the contract certified", own = try await Self.made(goes: [ask: 0.97], ask: ask)
-        #expect(own.told?.first == .whole && own.providerText.hasPrefix("Task: Have the contract certified.") && !own.providerText.contains("Certified: Certified"), "\(own.providerText)")
+        let ask = "Have the contract certified, eight pages", own = try await Self.made(goes: [ask: 0.97], ask: ask)
+        #expect(own.told?.first == .whole && own.providerText.hasPrefix("Task: Have the contract certified, eight pages.") && !own.providerText.contains("Certified: Certified"), "\(own.providerText)")
     }
 
     @Test("Which of a question's answers words say is told word after word, the longer before one inside it; a line tells their answer only under the question's name")
@@ -128,7 +172,9 @@ struct AnsweredFirstTests {
             #expect(run.order == order && run.ended == nil, "\(String(describing: holds)): \(run)")
         }
         let wrong = try await Self.holds(.answer(0), gate: false), right = try await Self.holds(.answer(1), gate: false)
-        #expect(wrong.ended?.contains("wasn't told") == true && !wrong.order.contains("enter 0") && right.ended == nil && right.order == ["goes"], "\(wrong) \(right)")
+        #expect(wrong.order == ["put back 0", "goes"] && right.order == ["goes"], "\(wrong) \(right)")
+        let needed = FormBox(Self.asks, .list, answers: Self.box.answers, isRequired: true), ends = try await Self.holds(.answer(0), box: needed, gate: false)
+        #expect(ends.ended?.contains("wasn't told") == true && ends.order == ["put back 0"], "\(ends)")
         for gate in [true, false] {
             let unread = try await Self.holds(.answer(0), told: told, gate: gate, fails: true)
             #expect(unread.order.suffix(2) == ["enter 0", "goes"] && unread.ended == nil, "\(gate): \(unread)")

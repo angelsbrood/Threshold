@@ -39,9 +39,9 @@ extension RunBrief {
     /// `spec`: the site's, whose forms ask the choices.
     func asksOwn(on spec: KitSpec?) -> AsksOwn {
         guard let told, let outside else { return AsksOwn() }
-        let sieve = switch told.first { case .whole: own?.goes; case .cut: own?.cutGoes; case .line, .site: told.went.compactMap(\.goes).min() }
+        let sieve = switch told.first { case .whole: own?.goes; case .cut: own?.cutGoes; case .line, .site: told.asksWent.compactMap(\.goes).min() }
         let fields = spec?.choiceFields ?? [:], noted = toldOptions
-        return AsksOwn(lines: (told.first == .whole || told.first == .cut ? [told.line] : []) + told.went.map(\.line), options: (asksOptions + noted).compactMap { place in
+        return AsksOwn(lines: (told.first == .whole || told.first == .cut ? [told.line] : []) + told.asksWent.map(\.line), options: (asksOptions + noted).compactMap { place in
             guard let field = fields[decided[place].label], let words = decided[place].values.first?.words else { return nil }
             let read = needs[place].read
             return AsksOwn.Option(label: decided[place].label, field: field, words: words, today: read?.answer == .words ? read?.words : nil, sieve: sieve, isNotes: noted.contains(place))
@@ -56,7 +56,7 @@ extension RunBrief {
         func isTheAsks(_ picks: SiteChoices.Decided, _ fact: DecidedFact) -> Bool {
             fact.source == .ask && fact.values.count == 1 && picks.facts.contains(fact) && picks.chosen.contains { $0.label == fact.label && $0.from == "ask" }
         }
-        let byNotes = byNotes(made)
+        let byNotes = self.noted(made)
         return decided.indices.filter { place in
             let fact = decided[place]
             return isTheAsks(made.picks, fact) && isTheAsks(alone.picks, fact) && !byNotes.contains(fact.label) && isTheAsksOwn(place)
@@ -80,7 +80,7 @@ extension RunBrief {
         return decided.indices.filter { place in
             let fact = decided[place]
             guard fact.source.isANote, fact.values.count == 1, let option = fact.values[0].words, made.picks.facts.contains(fact) else { return false }
-            return its.contains { Self.saysJust(option, $0) } && !byNotes(made).contains(fact.label) && needs[place].atHome != true && !hanging.contains(place) && !isKeptBack(place)
+            return its.contains { Self.saysJust(option, $0) } && !noted(made).contains(fact.label) && needs[place].atHome != true && !hanging.contains(place) && !isKeptBack(place)
                 && !isSaidElsewhere(option, but: place)
         }
     }
@@ -94,7 +94,7 @@ extension RunBrief {
             && BoxPicks.says(option, .text(String(format: "%04d-%02d-%02d", day.year, day.month, day.day)), of: FormBox("", .day), today: date, calendar: calendar)
     }
     /// The choices a note had a say in beside the pick itself: one was marked in it, answers it or says otherwise.
-    private func byNotes(_ made: Decided) -> Set<String> {
+    func noted(_ made: Decided) -> Set<String> {
         Set((home?.marked.filter { !$0.value.isEmpty }.keys).map(Array.init) ?? []).union(made.told.map(\.label)).union(made.otherwise.map(\.label))
     }
 
