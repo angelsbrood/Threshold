@@ -23,10 +23,14 @@ public protocol OutlineSite: AnyObject {
     /// A second tab of the same browser, to look at another page of the site in while this one stays as it is
     /// (milestone 9, handing back); nil where there's none to be had.
     func beside() async throws -> (any SideTab)?
+    /// Leaves the page that's open for the one at `url`, which is a plain read of it and presses nothing on the one that's left (milestone 9:
+    /// home goes back once from the last page). Throws where no page was seen to come.
+    func open(_ url: String) async throws
 }
 
 extension OutlineSite {
     public func beside() async throws -> (any SideTab)? { nil }
+    public func open(_ url: String) async throws { throw OutlineHandlers.Stop(description: "nothing here opens another of the site's pages") }
 }
 
 /// A tab beside the run's own, for a page that's only looked at (`LookedAt`; milestone 9, handing back): it runs none of a page's

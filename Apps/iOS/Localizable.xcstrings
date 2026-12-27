@@ -1420,6 +1420,9 @@
     "The site asks you to agree to something too long to show you here." : {
       "comment" : "A card's line: the site's last page has a box the person must tick to agree to its terms, and the words are more than the approval sheet can show whole, so the person wasn't asked. After it comes how far the task got with the site."
     },
+    "The site changed this when Threshold put a choice right. Before: %@" : {
+      "comment" : "Under a row at the top of the release sheet: one choice on the site's last page wasn't what the person asked for, so Threshold went back and chose again, and this line of the site's own, such as a price or a delivery day, changed with it. The variable is what the line said before, in the site's words."
+    },
     "The site didn't confirm this, so it may or may not have gone through. Check with the site before you ask again." : {
       "comment" : "A card's line: the last button on the site, such as Place Order, was pressed, and no confirmation came."
     },

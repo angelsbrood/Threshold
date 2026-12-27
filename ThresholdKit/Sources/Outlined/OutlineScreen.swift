@@ -575,6 +575,16 @@ public final class OutlineScreen: Screen {
         looked?.end = .last
     }
 
+    /// Home goes back once, from the last page to the one where `right` was asked, and that's decided anew before anything is drawn
+    /// (milestone 9; the planner, 2026-12-27). Nobody outside may be asked anything after this. `left`: told as soon as the last page is gone.
+    public func goBack(putting right: OutlineHandlers.PutRight, left: @MainActor () -> Void = {}) async throws {
+        guard let handlers, looking == nil else { throw Stop(description: "there's nothing on this outline to go back by") }
+        try await site.open(origin + right.shown.address)
+        left()
+        handlers.goBack(putting: right)
+        try await rebuild(navigated: true)
+    }
+
     /// Writes the outline of `page`, with its handlers' marks, and draws it.
     private func show(_ page: PageRead, navigated: Bool, followingFocus: Bool = false, pressing: Int? = nil) throws {
         let samePage = !navigated && page.path == read?.path

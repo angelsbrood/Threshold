@@ -250,7 +250,7 @@ struct SecondPass {
         again.until = .now + RunReturn.time
         agent.requests.expect(brief: again.brief)
         let outcome = try await TaskLoop.run(again, screen: acting, provider: gate, checkout: watch, frames: frames, requests: agent.requests, continuing: first)
-        report(outcome, after: first)
+        Self.report(run, agent, endpoint, outcome, after: first)
         return (outcome, watch)
     }
 
@@ -260,7 +260,7 @@ struct SecondPass {
     }
 
     /// Its steps, and that every request of its went between the two signals, one a step.
-    private func report(_ outcome: TaskLoop.Outcome, after first: TaskLoop.Outcome) {
+    static func report(_ run: RoomCheck, _ agent: RunAgent, _ endpoint: GroundEndpoint, _ outcome: TaskLoop.Outcome, after first: TaskLoop.Outcome) {
         for entry in outcome.history.dropFirst(first.history.count) { run.note("     step \(entry.step), gone back: \(entry.call) → \(entry.outcome)") }
         let records = agent.requests.records, signals = endpoint.signals.map(\.time), asked = records.filter { $0.retry != true }.map(\.step)
         let next = first.lastStep + 1, signalled = outcome.endState == .readyForAuthorization

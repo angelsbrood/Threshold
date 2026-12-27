@@ -89,6 +89,10 @@ struct SheetLinesTests {
         let same = SheetLines.Entered("Lunch, $11", "No", .takenOutSameTotal, was: "Yes"), first = lines.adding([same])
         #expect(first.entered == [cover, same, people, card] && first.isShowable && first.setWithAPrice == 1 && !same.source.isOurs)
         #expect(SheetLines(entered: [card, same]).setWithAPrice == nil)
+        // What the site changed with something home put right: first too, with what it said before, and nothing the site had set.
+        let price = SheetLines.Entered("Price", "$42.00", .changed, was: "$35.00")
+        #expect(lines.adding([price]).entered == [cover, price, people, card] && lines.adding([price]).isShowable && !price.source.isOurs && !price.source.isTakenOut && SheetLines(entered: [price]).setWithAPrice == nil)
+        #expect(!SheetLines(entered: [.init("Price", "$42.00", .changed)]).isShowable && lines.adding([price]).digest != lines.adding([.init("Price", "$42.00", .changed, was: "$36.00")]).digest)
         #expect(try JSONDecoder().decode(SheetLines.self, from: JSONEncoder().encode(lines)) == lines)
         for (question, answer, source, was) in [("Your card", "Post", SheetLines.Entered.Source.takenOut, "Email"), ("Your card", "Post", .takenOut, ""), ("Your card", "Post", .site, nil), ("Your card", "Post", .takenOutSameTotal, "Courier, $14")] as [(String, String, SheetLines.Entered.Source, String?)] {
             var other = lines

@@ -30,10 +30,14 @@ public struct SheetLines: Sendable, Hashable, Codable {
             public static let takenOut = Source(rawValue: "taken-out")
             /// The same on the last page, where what came out had a price and no amount there changed with it.
             public static let takenOutSameTotal = Source(rawValue: "taken-out-same-total")
+            /// A line of the site's own on its last page, such as a price, that's another since home put something else there right (`Entered.was`).
+            public static let changed = Source(rawValue: "changed")
             /// Home took it out: the line says what the site had.
             public var isTakenOut: Bool { self == .takenOut || self == .takenOutSameTotal }
+            /// Whether the line says what was there before.
+            public var saysBefore: Bool { isTakenOut || self == .changed }
             /// At the top of the sheet, before anything else.
-            public var standsFirst: Bool { self == .unasked || self == .takenOutSameTotal }
+            public var standsFirst: Bool { self == .unasked || self == .takenOutSameTotal || self == .changed }
 
             /// Whether it's the person's side's: anything else stands under the site's heading.
             public var isOurs: Bool { [.said, .note, .chosen].contains(self) }
@@ -43,7 +47,7 @@ public struct SheetLines: Sendable, Hashable, Codable {
         public var question: String
         public var answer: String
         public var source: Source
-        /// What the site had there before home took it out; nil for any other line.
+        /// What was there before home took it out, or put something else right; nil for any other line.
         public var was: String?
 
         public init(_ question: String, _ answer: String, _ source: Source, was: String? = nil) {
@@ -115,7 +119,7 @@ public struct SheetLines: Sendable, Hashable, Codable {
     /// Whether a sheet can show all of it, each line whole.
     public var isShowable: Bool {
         !isEmpty && salt.count == 32 && entered.count { $0.source.isOurs } <= Self.mostEntered && agreements.count <= Self.mostAgreements
-            && entered.allSatisfy { line in (line.was != nil) == line.source.isTakenOut && line.words.allSatisfy { !$0.isEmpty && $0.count <= Self.longest && $0 == Self.oneLine($0) } }
+            && entered.allSatisfy { line in (line.was != nil) == line.source.saysBefore && line.words.allSatisfy { !$0.isEmpty && $0.count <= Self.longest && $0 == Self.oneLine($0) } }
             && agreements.allSatisfy { !$0.words.isEmpty && $0.words == Self.oneLine($0.words) } && agreements.map(\.words.count).reduce(0, +) <= Self.longestAgreed
             && (try? JSONEncoder().encode(self).count).map { $0 <= Self.heaviest } == true
     }
@@ -124,7 +128,7 @@ public struct SheetLines: Sendable, Hashable, Codable {
     /// reach before their lines have been on the screen (the planner, 2026-12-26). All of them count, since that's what it says. Nil
     /// where none names one.
     public var setWithAPrice: Int? {
-        let sites = entered.filter { !$0.source.isOurs && !$0.source.isTakenOut }
+        let sites = entered.filter { !$0.source.isOurs && !$0.source.saysBefore }
         return sites.contains { Self.namesMoney("\($0.question) \($0.answer)") } ? sites.count : nil
     }
 
@@ -147,7 +151,7 @@ public struct SheetLines: Sendable, Hashable, Codable {
         bytes.append(salt)
         number(entered.count)
         // What came out has one text more, which its source tells of before it comes.
-        for line in entered { ([line.question, line.answer, line.source.rawValue] + (line.source.isTakenOut ? [line.was ?? ""] : [])).forEach(text) }
+        for line in entered { ([line.question, line.answer, line.source.rawValue] + (line.source.saysBefore ? [line.was ?? ""] : [])).forEach(text) }
         number(agreements.count)
         for agreement in agreements { text(agreement.words) }
         bytes.append(isAgain ? 1 : 0)

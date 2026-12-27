@@ -13,6 +13,8 @@ final class FakeOutlinePage: OutlinePage {
     static let words: Set<String> = ["h1", "h2", "h3", "p", "li", "dt", "dd", "th", "td", "aside"]
 
     let browser: FakeBrowser
+    /// Whether a page can be left for another by its address.
+    var opens = true
     /// What the host sends the room for each act, watched as a real page's commands are.
     let watch: TrafficWatch
     private var nodes: [Node] = []
@@ -153,6 +155,14 @@ final class FakeOutlinePage: OutlinePage {
         watch.observe(Data("click \(element)".utf8))
         let node = nodes[element]
         if node.name == "option" { node.ancestor("select")?.value = FakeBrowser.value(ofOption: node) } else { try await browser.activate(node) }
+    }
+
+    func open(_ url: String) async throws {
+        guard opens else { throw OutlineHandlers.Stop(description: "the page asks before it's left") }
+        watch.observe(Data("open \(url)".utf8))
+        focused = nil
+        guard let next = URL(string: url) else { throw FakeRoomError("no such page") }
+        try await browser.load(next, method: "GET", body: nil)
     }
 
     func focus(_ element: Int) async throws {

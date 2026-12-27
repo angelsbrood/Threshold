@@ -1384,6 +1384,7 @@ public final class OutlineHandlers {
         if handedOn?.answer != nil { return try await settle(on: page, site, &tries) }
         let found = try find(page)
         guard !found.isEmpty || !checkedValues.isEmpty || handedOn != nil else { return .done([:]) }
+        note(found, shownOn: page)
         var marks: [Int: PageElement.Handling] = [:]
         var lone: [(key: String, item: Found)] = []
         // The forms that went with what Threshold put in them, on a page that came back empty.
@@ -1483,6 +1484,11 @@ public final class OutlineHandlers {
                         }
                         continue
                     }
+                    if let known = try chosenBefore(item, key, on: page), let words = known.words {
+                        decide(key, item, known.pick, words: words, on: page)
+                        log(item, by: known.pick.by, rule: known.pick.rule, .draft)
+                        return .again(try await same(page, site), put: false)
+                    }
                     try decidable(key, &tries)
                     // The field's label as the page writes it, on Threshold's side (milestone 9,
                     // C3): what its value is decided against.
@@ -1556,6 +1562,11 @@ public final class OutlineHandlers {
                     if menu, item.options.allSatisfy({ page.elements[$0].structure.landmark }) {
                         leaveMenu(key, item, on: page)
                         continue
+                    }
+                    if let known = try chosenBefore(item, key, on: page) {
+                        decide(key, item, known.pick, on: page)
+                        log(item, by: known.pick.by, rule: known.pick.rule, .draft)
+                        return .again(try await same(page, site), put: false)
                     }
                     // Times, in a run whose person asked for one they're free for (milestone 9).
                     let free = item.kind == .dateAndTime && item.options.allSatisfy { Self.isTime(page.elements[$0]) } ? deciders.free : nil
@@ -1988,6 +1999,15 @@ public final class OutlineHandlers {
         let goingOn = marks.contains { index, mark in
             Self.isChosen(mark) && (page.elements[index].kind == .link || page.elements[index].kind == .button)
         }
+        if !goingOn {
+            for (key, item) in lone where earlier(key, item, on: page) == nil {
+                guard let known = try chosenBefore(item, key, on: page) else { continue }
+                decide(key, item, known.pick, on: page)
+                log(item, by: known.pick.by, rule: known.pick.rule, .draft)
+                for (key, item) in lone where decided[key] != nil { marks[item.options[0]] = known.pick.by == .person ? .chosenByYou : .chosenByThreshold }
+                return nil
+            }
+        }
         let passing = noneFits != nil || !timesPassed.isEmpty
         var proven: [(key: String, item: Found)] = []
         for (key, item) in lone where earlier(key, item, on: page) == nil && leftToAgent[key] != Self.asked(item, on: page) && ruledOut[key] != Self.asked(item, on: page) {
@@ -2032,6 +2052,117 @@ public final class OutlineHandlers {
         guard try await Self.pick(among: Array(options.indices), of: Self.choice(item, on: page), by: deciders.pick) == nil else { return nil }
         leftByItsBrief.formUnion(lone.map(\.key))
         return beyond(nil, item, on: page, &tries)
+    }
+
+    // MARK: Going back once from the last page (milestone 9; the planner, 2026-12-27)
+
+    /// One of the site's questions with its options, as a page showed it: a group of a form's or of links, or a list whose things are links of
+    /// their own.
+    public struct Shown: Sendable, Equatable {
+        /// The page's address, for going back to it.
+        public var address: String
+        public var asked: Choice
+        /// Its place among those decided; nil for a list of links of their own, which have one each.
+        fileprivate var key: String?
+
+        init(address: String, asked: Choice, key: String? = nil) { (self.address, self.asked, self.key) = (address, asked, key) }
+    }
+    /// Each of them on the run's own pages, as it was last shown there, in the order they first came. On Threshold's side alone.
+    public private(set) var shown: [Shown] = []
+
+    private func note(_ found: [Found], shownOn page: PageRead) {
+        let keyed = Self.keyed(found, on: page)
+        var all = keyed.filter { !$0.item.lone && !$0.item.options.isEmpty && [.choice, .dateAndTime, .count].contains($0.item.kind) }
+            .map { Shown(address: page.address, asked: Self.choice($0.item, on: page), key: $0.key) }
+        if let list = things(keyed.filter(\.item.lone), on: page) {
+            all.append(Shown(address: page.address, asked: Self.choice(Found(kind: .choice, elements: [], options: list.things.map { $0.item.options[0] }), on: page), key: nil))
+        }
+        for one in all where one.asked.options.count > 1 && !one.asked.options.allSatisfy(\.isEmpty) {
+            if let place = shown.firstIndex(where: { $0.address == one.address && $0.key == one.key && $0.asked.heading == one.asked.heading }) { shown[place] = one } else { shown.append(one) }
+        }
+    }
+
+    /// The one question to answer another way, and the place of that answer among its options.
+    public struct PutRight: Sendable, Equatable {
+        public var shown: Shown
+        public var place: Int
+
+        public init(_ shown: Shown, place: Int) { (self.shown, self.place) = (shown, place) }
+    }
+
+    /// What was decided before home went back.
+    private struct Known {
+        var key: String
+        var made: Made
+        var pick: Pick
+    }
+    private var goingBack: (right: PutRight, before: [Known])?
+
+    /// Home goes back once from the site's last page, with one question to answer another way: each question of a page's that was decided
+    /// before is answered the same again where the page still offers it, that one as `right` says, and any other as those that know most
+    /// decide it. What's on record of the run so far stays. Nobody outside may see a page after this.
+    public func goBack(putting right: PutRight) {
+        if deciders.beyond != nil { goesOn(from: Unsettled(kind: right.shown.asked.kind, required: false, preset: false, readable: false), nil) }
+        deciders.settles = nil
+        goingBack = (right, decided.compactMap { key, pick in
+            // What stood as the site had it was nobody's choice, and is looked at anew.
+            guard pick.by != .site, pick.by != .handoff, let its = made[key] else { return nil }
+            return Known(key: key, made: its, pick: pick)
+        })
+        // A sign-in that's done, and what the handoff fills, have nothing on a page to go over.
+        for key in made.keys { decided[key] = nil }
+        (made, leftToAgent, leftByItsBrief, askedAlone) = ([:], [:], [], [])
+        (ruledOut, notFree, theirs, ahead, seen, visited, open) = ([:], [:], [], [], [], [], [:])
+        checkedValues = []
+        (lastPath, gate, looksAt, handedOn, noneFits, notSettled) = (nil, nil, nil, nil, nil, nil)
+    }
+
+    /// What `item` is answered with where home has gone back: the one question as it was put right, and any other as it was answered before,
+    /// by the page's own question and the option's own words and time. Nil: neither, and it's decided as on any page.
+    ///
+    /// A form that went already is gone over only where the site shows what went: one that comes back empty may have gone for good, and
+    /// ends the run.
+    private func chosenBefore(_ item: Found, _ key: String, on page: PageRead) throws -> (pick: Pick, words: String?)? {
+        guard let goingBack else { return nil }
+        let asked = Self.asked(item, on: page), right = goingBack.right
+        func only(_ place: Int, of other: Choice) -> Int? {
+            guard other.options.indices.contains(place) else { return nil }
+            let places = asked.options.indices.filter { asked.options[$0] == other.options[place] && asked.whens[$0] == other.whens[place] }
+            // A list may link to one thing twice, by its picture and by its name.
+            return places.count == 1 || Set(places.map { asked.targets[$0] ?? "\($0)" }).count == 1 ? places.first : nil
+        }
+        let same = goingBack.before.filter { $0.key == key }
+        let known = same.isEmpty ? goingBack.before.filter { known in known.made.seen.last.map { $0.asked.kind == asked.kind && $0.asked.heading == asked.heading } == true } : same
+        if same.contains(where: \.made.sent), Self.isEmpty(item, on: page), (item.elements + item.options).contains(where: { page.elements[$0].structure.posts }) { throw Stop(description: "a form that went already came back empty, and isn't sent again") }
+        func answer(_ known: Known) -> Int? {
+            guard let last = known.made.seen.last else { return nil }
+            return item.options.isEmpty ? (known.made.words == nil ? nil : 0) : only(last.place, of: last.asked)
+        }
+        let isRight = item.lone ? right.shown.key == nil && right.shown.address == page.address : right.shown.key == key
+        if isRight, let place = only(right.place, of: right.shown.asked) {
+            // Whoever picked that very one before, it's still theirs.
+            let its = known.first { answer($0) == place }?.pick
+            return (Pick(index: place, by: its?.by ?? .localLayer, rule: its?.rule, source: its?.source), nil)
+        }
+        // An item's own list has one answer, and its other links none.
+        guard !isRight, !(item.lone && right.shown.address == page.address) else { return nil }
+        let found = known.compactMap { known in answer(known).map { (place: $0, known: known) } }
+        guard let first = found.first, found.allSatisfy({ $0.place == first.place && $0.known.made.words == first.known.made.words }) else { return nil }
+        var pick = first.known.pick
+        pick.index = first.place
+        return (pick, first.known.made.words)
+    }
+
+    /// Whether nothing stands in a form's own boxes that `item` asks with. Links and buttons hold nothing, and are never empty.
+    private static func isEmpty(_ item: Found, on page: PageRead) -> Bool {
+        let boxes = (item.elements + item.options).map { page.elements[$0] }.filter { $0.kind != .link && $0.kind != .button }
+        return !boxes.isEmpty && boxes.allSatisfy { box in
+            switch box.value {
+            case .none, .checked(false), .selected(false): true
+            case .text(let words): !words.contains { !$0.isWhitespace }
+            case .checked(true), .selected(true): false
+            }
+        }
     }
 
     static func isChosen(_ mark: PageElement.Handling) -> Bool {

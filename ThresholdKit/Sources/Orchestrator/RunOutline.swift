@@ -527,6 +527,7 @@ private final class ToldPage: OutlineSite {
     func settle() async throws -> Bool { try await page.settle() }
     /// What's looked at there is told to whoever decides on it (`OutlineHandlers.Deciders.Look`), never here.
     func beside() async throws -> (any SideTab)? { try await page.beside() }
+    func open(_ url: String) async throws { try await page.open(url) }
 }
 
 /// The local layer's chooser for an outlined run's choices (C3), with its own wire to Clef:
@@ -565,6 +566,15 @@ final class RunChooser {
         if source == 0 { return OutlineHandlers.Pick(index: index, by: .localLayer, source: .ask) }
         guard decided.indices.contains(source - 1) else { return nil }
         return OutlineHandlers.Pick(index: index, by: .localLayer, source: .decided(decided[source - 1].label))
+    }
+
+    /// Which of a site's `options` for the line it calls `label` some words of home's name; nil where none clearly is (`HomeReturn`). Nobody
+    /// outside is shown anything once it's asked, so no group is left to the person for what a pick would tell.
+    func named(_ words: String, label: String, among options: [String]) async throws -> Int? {
+        asked += 1
+        let made = try await chooser.choose(OptionRequest(ask: "\(label): \(words)", question: label, options: options))
+        guard let index = made.picked, options.indices.contains(index), made.source != nil else { return nil }
+        return index
     }
 
     /// A decided fact as the chooser reads it, inside the trust domain: "Size: Medium",

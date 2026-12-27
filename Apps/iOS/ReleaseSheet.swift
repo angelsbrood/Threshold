@@ -950,6 +950,10 @@ struct EnteredRows: View {
                         Text("Taken out, but the total didn't change. The site had: \(was)", comment: "Under a row at the top of the release sheet: the site had something with a price set that the person didn't ask for, and Threshold took it out of the last page's form, but no amount on that page changed. The variable is what the site had, in the site's words or as Yes.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+                    } else if phase == .active, line.source == .changed {
+                        Text("The site changed this when Threshold put a choice right. Before: \(was)", comment: "Under a row at the top of the release sheet: one choice on the site's last page wasn't what the person asked for, so Threshold went back and chose again, and this line of the site's own, such as a price or a delivery day, changed with it. The variable is what the line said before, in the site's words.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     } else if phase == .active {
                         Text("Taken out for you. The site had: \(was)", comment: "Under a row of the release sheet: the site had something set that the person didn't ask for, such as an extra that costs money, and Threshold took it out of the form. The row says what stands there now, and the variable what the site had, in the site's words or as Yes.")
                             .font(.footnote)

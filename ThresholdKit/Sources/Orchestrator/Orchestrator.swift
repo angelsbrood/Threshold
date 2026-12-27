@@ -165,6 +165,9 @@ public enum Orchestrator {
         /// What the web agent presses is held in the browser until home knows whether it can be taken back (`RunPress`;
         /// milestone 9, the planner, 2026-12-25). Only with `holdsForms`, whose way to the page it goes by.
         public var holdsPresses = false
+        /// Where the page's reader names what should have stood in one line of the last page, home goes back once and puts it right, on an
+        /// outline too, once every agent outside has shut (`HomeReturn`; milestone 9, the planner, 2026-12-27). Only with a `finisher`.
+        public var homePutsRight = false
         /// Who reads whether it can: each has to say so. With none, and nobody to ask before every press, a run that holds
         /// presses refuses to start.
         public var pressReaders: [any PressReader] = []
@@ -448,6 +451,8 @@ public enum Orchestrator {
             case Engine.localStandIns, .local(Engine.clef): throw Refusal(description: "\(execution.name) can't drive a room: a local executor is a model that calls tools, such as Inkling or Qwen4")
             case .local, .claude, .openai, .scripted: break
             }
+            if homePutsRight, finisher == nil { throw Refusal(description: "home goes back from the last page only by an agent inside: it goes with a finisher") }
+            if homePutsRight, putsRight { throw Refusal(description: "a run goes back once, by home's agent or by the one it had: not both") }
             if doubles, finisher == nil || outline == nil { throw Refusal(description: "an agent is shown a page in place of the one that's picked only on an outline, in a run finished at home: nobody else would go to the one that is") }
             if !atHome.isSubset(of: Switch.atHome) { throw Refusal(description: "\(atHome.subtracting(Switch.atHome).map(\.rawValue).sorted().joined(separator: ", ")) isn't a switch of a run that's finished at home") }
             if !atHome.isEmpty, finisher == nil { throw Refusal(description: "\(atHome.map(\.rawValue).sorted().joined(separator: ", ")) is for a run that's finished at home") }
@@ -979,10 +984,10 @@ public enum Orchestrator {
             // Another agent of the same engine, for the one time a run goes back; nil where none can be made.
             var another: (@MainActor () throws -> any StepProvider)?
             // The agent inside that finishes the run, when one is to (`Finisher`).
-            @MainActor func finisher(_ engine: Engine) throws -> any StepProvider {
+            @MainActor func finisher(_ engine: Engine, as name: String = "finisher-") throws -> any StepProvider {
                 if let executors = options.executors { return try executors(ExecutorRequest(engine: engine, folder: out, standIn: standIn)) }
                 guard case .local(let model) = engine else { return standIn }
-                return try localAgent(model, "finisher-" + OMLXExecutor.logName)
+                return try localAgent(model, name + OMLXExecutor.logName)
             }
             var outlinedWalk: OutlinedWalk?
             // The handlers' deciders on an outline (C3): nil, none runs, as in C2.
@@ -1177,7 +1182,7 @@ public enum Orchestrator {
             // What's kept of them, read when a check needs it: whether any was ever asked (milestone 9). One inside that finishes the
             // run isn't among them, and neither are its requests, nor the frames logged since the change.
             let traces = { @MainActor in
-                ProviderTraces(claudes: claudes, budget: options.claudeBudget, requests: agents.filter { $0.role != .finisher }.map(\.requests.records.count).reduce(0, +),
+                ProviderTraces(claudes: claudes, budget: options.claudeBudget, requests: agents.filter { !$0.role.isHomes }.map(\.requests.records.count).reduce(0, +),
                                frames: frames.records.filter { frame in changedAt.map { frame.time < $0 } ?? true }.count, since: startedAt)
             }
             // Claude Code's processes, each step's own, sampled from the seal to the end of the run.
@@ -1375,7 +1380,7 @@ public enum Orchestrator {
                                         wroteBrief: brief != nil, steps: agent.role == .executor ? finishing?.first.requests ?? record.steps : agent.requests.records.count, seconds: seconds)
                     }
                     // One inside that finished the run (`Finisher`) is told by design what the brief left out, and tells nobody outside.
-                    record.heard = agents.filter { $0.role != .finisher }.flatMap(\.requests.heard).reduce(into: []) { heard, found in if !heard.contains(found) { heard.append(found) } }
+                    record.heard = agents.filter { !$0.role.isHomes }.flatMap(\.requests.heard).reduce(into: []) { heard, found in if !heard.contains(found) { heard.append(found) } }
                     record.heardBySeat = Dictionary(agents.map { ($0.role.rawValue, SeatHeard(requests: $0.requests.heardRequests, of: $0.requests.records.count)) }) { first, _ in first }
                     record.readsDraw = options.plannerReadsDraw
                     record.footprint = Footprint(agents: cards, draw: record.draw, grants: (grants ?? .none).footprint(free: freeTime?.footprint ?? []),
@@ -1515,6 +1520,8 @@ public enum Orchestrator {
                     defer { outline?.close() }
                     var outcome: TaskLoop.Outcome
                     var judged: Judged?
+                    // The steps the outside agent had taken when its look at a page in place of another was over: those after them are the run's own again.
+                    var lookedUpTo: Int?
                     var overseeing: Overseeing?
                     /// The questions home had while the outside agent might still go on, for the record and row 14's count.
                     @MainActor func noteChoices() {
@@ -1551,8 +1558,6 @@ public enum Orchestrator {
                         // the loop back once with the brief and a fixed sentence.
                         // A researcher ending its turn has done its part: neither the overseer nor
                         // the judgment acts on it (A5).
-                        // The steps the outside agent had taken when its look at a page in place of another was over: those after them are the run's own again.
-                        var lookedUpTo: Int?
                         endOfTurn: while proposals == nil {
                             // Where it stopped on a page shown in place of another, the run is still at the question that one stood before, and its part ends there unless it's told the answer.
                             let stopped: LookedAt.End? = switch outcome.endState {
@@ -1753,6 +1758,100 @@ public enum Orchestrator {
                     // judge flagged isn't one to put right. One that lacks a line is first read for what its
                     // form has set, which ends the going back: the lockdown is lifted for it.
                     var cameBack = false, formRead = false
+                    // By home alone, where the page's reader named what should have stood in a line (`HomeReturn`). What the page it comes to
+                    // is held to, and how the run ends if that isn't met: as the first page would have ended it.
+                    var putRight: (plan: HomeReturn.Plan, first: [Fact], second: [Fact], judged: Judged)?, changedBySite: [SheetLines.Entered] = []
+                    if options.homePutsRight, let first = judged, first.reason == .notAsAsked || first.reason == .ruleDidNotHold, let judgment, let off = judgment.off, off.judge == .reader, off.instead != nil,
+                       let rule = judgment.rule, let brief, let signal = atSignal, let engine = options.finisher, let kit = endpoint.kit {
+                        // Nobody outside is asked anything from here on, and that comes before anything the reader said is used.
+                        endTheOutsidePart()
+                        let held = signal.commitment.facts
+                        if chooser == nil, let local = options.local { chooser = RunChooser(try local.optionChooser(log: out.appending(path: "local-choices.jsonl"), today: options.today ?? Date(), calendar: Grounding.calendar(in: .current))) }
+                        let back = HomeReturn(answers: SiteAnswers(spec: kit.spec, calendar: kit.calendar)) { [chooser] in try await chooser?.named($0, label: $1, among: $2) }
+                        var found: Result<HomeReturn.Plan, HomeReturn.Refusal>
+                        if agents.contains(where: { !$0.isInside && $0.seal.sealedAt == nil }) {
+                            found = .failure(.notShut)
+                        } else if heldForms.map({ $0.approvals > 0 }) ?? false {
+                            found = .failure(.gone)
+                        } else {
+                            // A pick that fails finds nothing: the run stops as it did.
+                            do {
+                                found = try await back.plan(for: off, held: held, theirs: judgment.theirs(in: held, picked: rule.picked(held), answered: rule.decided), shown: outline.map { $0.screen.handlers?.shown ?? [] })
+                            } catch where !(error is CancellationError) { found = .failure(.noneFits) }
+                        }
+                        switch found {
+                        case .failure(let why):
+                            record.wentBack = .refused(why.rawValue)
+                            run.note("the last page isn't put right at home: \(why.rawValue)")
+                        case .success(let plan):
+                            run.note("     → home goes back once to put one line of the last page right: every agent outside has shut")
+                            let made = try finisher(engine, as: "returner-"), inside = ProviderGate(made), local = made as? OMLXExecutor
+                            defer { local?.close() }
+                            let log = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.returner)), tripwire: SyntheticProfile.canaries + outlineCanaries, watch: options.watch, noting: noted)
+                            let agent = RunAgent(role: .returner, seat: .execution, engine: engine, seal: inside, requests: log, claude: nil, local: local)
+                            let pass = HomePass(run: run, endpoint: endpoint, checkout: checkout, agent: agent, gate: inside, frames: frames)
+                            if finishing == nil, let outline, let typing = typedAtHome {
+                                outline.screen.reads = { try await typing.reads($0, $1, on: $2) }
+                                typing.goesOn = true
+                            }
+                            if let right = plan.putRight {
+                                judgment.decide(DecidedLine(right.shown.asked, right.place, typed: right.shown.asked.kind == .choice ? RunShowtimes.decided(right.shown.asked, right.place, site: kit) : nil, by: .localLayer))
+                            }
+                            let names = draw?.names ?? [], said = HomeReturn.said(plan), isThere = plan.putRight != nil
+                            var left = true
+                            do {
+                                var its = settings
+                                if options.doubles { its.instructions = outlined }
+                                let went = try await pass.go(its, told: { Finisher.told(brief, names: names, decided: judgment.decidedLines, began: isThere) + "\n\n" + said }, after: outcome,
+                                                             history: outline?.screen.looked?.before(outcome.history, upTo: lookedUpTo) ?? outcome.history) { left in
+                                    if let outline, let right = plan.putRight {
+                                        try await outline.screen.goBack(putting: right, left: left)
+                                        return outline.screen
+                                    }
+                                    guard let start = settings.startURL, let heldForms, try await LeavingThePage.leave(room, settle: settings.settle) else { return nil }
+                                    left()
+                                    let screen = try await heldForms.screen(puttingRight: plan.label, plan.words)
+                                    try await TaskLoop.open(start, screen: screen, settle: settings.settle)
+                                    return screen
+                                }
+                                if let went {
+                                    (outcome, ending) = went
+                                    record.steps = outcome.requests
+                                    record.timings = outcome.timings
+                                } else { left = false }
+                            } catch where !(error is CancellationError) {
+                                run.note("a step ended home's way back: \(String(describing: type(of: error)))")
+                            }
+                            // Its page lets go in its turn, before anything of Threshold's own reads or presses there.
+                            do { try await heldForms?.stop() } catch {
+                                heldForms?.close()
+                                heldForms?.report(run)
+                                judgment.close()
+                                chooser?.close()
+                                throw error
+                            }
+                            heldForms?.report(run, last: endpoint.signals.last?.commitment)
+                            if let outline { try? outline.writeLog(to: out.appending(path: "outline.jsonl")) }
+                            record.wentBack = left ? .short : .refused(HomeReturn.Refusal.notLeft.rawValue)
+                            if left { agents.append(agent) }
+                            if !left {
+                                run.note("the last page isn't put right at home: \(HomeReturn.Refusal.notLeft.rawValue)")
+                            } else if inside.sealedAt == nil {
+                                stoppedAt = Date()
+                                stop = "home's way back ended"
+                            } else if let signal = endpoint.signals.last {
+                                // The new last page is judged from the start, once code finds nothing else of it another.
+                                (atSignal, cameBack, putRight) = (signal, true, (plan, held, signal.commitment.facts, first))
+                                if case .failure(let why) = HomeReturn.changes(plan, from: held, to: signal.commitment.facts) {
+                                    run.note("     the page home came to doesn't go on: \(why.rawValue)")
+                                } else {
+                                    let screen: any Screen = if let outline { outline.judgeScreen(room) } else { room }
+                                    let decision = await judgment.atSignal(run, screen: screen, frames: frames, step: outcome.lastStep + 1, signal: signal, logFrame: outline == nil)
+                                    if case .goOn = decision { judged = nil }
+                                }
+                            }
+                        }
+                    }
                     if options.putsRight, brief?.hangs != true, judged?.reason == .ruleDidNotHold || judged?.reason == .notAsAsked, let judgment, !judgment.lacksALine || options.stopAtCheckout, let rule = judgment.rule, let brief, let signal = atSignal, let kit = endpoint.kit {
                         let held = signal.commitment.facts, counted = CountedPairer(rule.pairer)
                         var found: Result<RunReturn.Plan, RunReturn.Refusal>
@@ -1846,7 +1945,16 @@ public enum Orchestrator {
                         }
                         atSignal = now
                     }
-                    if cameBack, let signal = atSignal {
+                    if cameBack, let putRight, let signal = atSignal {
+                        // Home's own way back: the page as it stands by now is held to the first once more, and each reading of it has to call it
+                        // what was asked for. Else the run ends for what was wrong with the first.
+                        if judged == nil {
+                            if case .success(let changed) = HomeReturn.changes(putRight.plan, from: putRight.first, to: putRight.second, last: signal.commitment.facts), judgment?.isAskedEachTime == true {
+                                (record.wentBack, changedBySite) = (.confirmed, changed)
+                                run.note("     the page home came to goes on: the line says what was picked, everything else chosen is as it was, \(changed.count) line\(changed.count == 1 ? "" : "s") of the site's own changed, and each reading calls it what was asked for")
+                            } else { (record.wentBack, judged) = (.held, putRight.judged) }
+                        } else { (record.wentBack, judged) = (.stopped, putRight.judged) }
+                    } else if cameBack, let signal = atSignal {
                         // It goes on only when the rule holds and a reader of the ask itself says so too, of the
                         // page as it stands, with what its form has set: with none, it stops here.
                         if judged == nil {
@@ -1886,6 +1994,8 @@ public enum Orchestrator {
                         let last = atSignal?.commitment.adding(alreadySet)
                         var beside = heldForms?.beside(last) ?? typedAtHome?.beside(last, entered: outline?.screen.handlers?.entered ?? [], signedIn: outline?.screen.handlers?.signInPlaces ?? [])
                         if let more = takesOut?.ofTheLast, !more.isEmpty { beside = (beside ?? SheetLines()).adding(more) }
+                        // What the site itself changed when home put a line right stands before anything else.
+                        if !changedBySite.isEmpty { beside = (beside ?? SheetLines()).adding(changedBySite) }
                         let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: ending, signal: atSignal, endpoint: endpoint,
                                                      claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition,
                                                      notHeld: judgment?.notHeld ?? [], undecided: judgment?.undecided ?? [], noted: judgment?.noted ?? [],
@@ -2372,7 +2482,7 @@ private struct RunReport {
                   "request log: \(records.count) records for \(asked) requests, one per step, in order"
                   + (retries > 0 ? ", with \(retries) retr\(retries == 1 ? "y" : "ies") each after its step's first" : ""))
         let signals = endpoint.signals
-        for agent in agents where agent.role != .executor && agent.role != .finisher {
+        for agent in agents where agent.role != .executor && !agent.role.isHomes {
             let theirs = agent.requests.records
             let late = signals.first.map { signal in theirs.filter { $0.time >= signal.time }.count } ?? 0
             run.check(theirs.map(\.step) == Array(1..<(theirs.count + 1)) && theirs.allSatisfy { $0.provider == agent.seal.name } && late == 0,

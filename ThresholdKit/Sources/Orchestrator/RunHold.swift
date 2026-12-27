@@ -137,6 +137,19 @@ extension RunHold.Home {
         guard let one = owners.first ?? nil, owners.allSatisfy({ $0 == one }), one.choice.options.allSatisfy({ its.contains(Rule.folded($0)) }), let place = its.firstIndex(of: Rule.folded(one.words)) else { return nil }
         return (.answer(place), one.isTold(in: told) ? .told : .answered, .said)
     }
+    /// What home went back to put right, in the box of a form that asks it.
+    func putRight(in box: FormBox) -> Answer? {
+        guard let right, box.kind == .list else { return nil }
+        let question = Rule.folded(box.question), its = Rule.folded(right.question)
+        guard question == its || question.hasPrefix(its + " "), let place = box.answers.firstIndex(where: { Rule.folded($0) == Rule.folded(right.words) }) else { return nil }
+        return (.answer(place), .told, .chosen)
+    }
+    /// Whether `form` went before home went back and comes empty now: it may have gone for good, and nothing on it says that it can still be changed.
+    func isGoneForGood(_ form: HeldForm) -> Bool {
+        sent.contains { before in
+            before.page == form.page && before.path == form.path && !before.filled.isEmpty && !form.boxes.contains { before.filled.contains($0.key) && $0.wasSet }
+        }
+    }
     /// What home's reader is handed: with what the person answered as theirs, for a box under a name that isn't their question's.
     var askedOfHome: FormAsk {
         var asked = asked
@@ -216,7 +229,12 @@ final class RunHold: Screen {
         var tie: SiteTie?
         /// The errand already asked for its first detail.
         var hasAsked = false
+        /// Where home went back to put one line right (`HomeReturn`): the site's question, and its own words for the answer there.
+        var right: (question: String, words: String)?
+        /// The forms that went before it did, but searches: each by its page and its path, with the boxes that had something in them.
+        var sent: [SentForm] = []
     }
+    struct SentForm: Equatable { var page: String, path: String, filled: Set<String> }
 
     /// One held form, as a run's log keeps it: counts and the kinds of its boxes, never a word or a value.
     struct Line: Codable, Equatable {
@@ -306,6 +324,7 @@ final class RunHold: Screen {
     /// What each form that went was sent with, box by box, and its line for the approval sheet, if any: what the hand entered, what an agent
     /// wrote there that home let in, and what the site had set (`left`). At home alone, never written.
     private var gone: [[Sent]] = []
+    fileprivate private(set) var sent: [SentForm] = []
     struct Sent {
         var question: Question
         /// Which of the form's boxes it was, where several ask the same.
@@ -429,6 +448,7 @@ final class RunHold: Screen {
 
     /// Looks at a held form and lets it go. Whether it went: a page's own check may keep it, and then the agent sees why.
     private func look(_ held: HeldForm) async throws -> Bool {
+        if home.isGoneForGood(held) { throw OutlineHandlers.Stop(description: "a form that went already came back empty, and isn't sent again") }
         let started = ContinuousClock.now
         (emptied, written) = ([], [])
         var form = held, acts: [Int: HoldAct] = [:], by: [Int: String] = [:], passed: String?, card: BoxCard?, tooLong: Int?
@@ -492,6 +512,7 @@ final class RunHold: Screen {
         if went { try await presses?.settled(within: patience) }
         for var one in ours.compactMap(\.entry) where went { one.at = at; entries.append(one) }
         if went, let now {
+            if passed == nil { sent.append(SentForm(page: now.page, path: now.path, filled: Set(now.boxes.filter { $0.holds != nil }.map(\.key)))) }
             // What the site had set goes on any form but a search, which sends no order: one that makes an account can have an extra ticked too.
             gone.append((now.boxes + now.drawn).compactMap { box in
                 guard let question = Self.question(box, on: now.page) else { return nil }
@@ -823,7 +844,7 @@ final class RunHold: Screen {
     }
 
     /// What the person answered before the start to what `box` asks.
-    private func given(to box: HeldBox) -> Home.Answer? { box.asks.flatMap(home.given) }
+    private func given(to box: HeldBox) -> Home.Answer? { box.asks.flatMap { home.given(to: $0) ?? home.putRight(in: $0) } }
 
     /// What the person answered to what `box` asks; else what the words it's read against say it takes; and what lets that in.
     private func pick(for box: HeldBox, on page: String) -> Home.Answer? {
@@ -929,6 +950,14 @@ final class HeldForms {
 
     /// An agent inside goes on from the page as it stands (`Finisher`).
     func goesOn() { holds.last?.goesOn() }
+
+    /// The page held anew for an agent inside alone, once home goes back to put one line right: the site's `question` is answered with `words`.
+    func screen(puttingRight question: String, _ words: String) async throws -> any Screen {
+        (home.right, home.sent) = ((question, words), holds.flatMap(\.sent))
+        let screen = try await screen(told: home.told)
+        goesOn()
+        return screen
+    }
 
     /// A name nothing answers to (RFC 6761): a room narrowed to it reaches nothing.
     private static let nobody = "nobody.invalid"

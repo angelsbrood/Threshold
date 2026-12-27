@@ -110,6 +110,8 @@ extension LocalCommand.Eval {
         @Flag(help: "Hold what the web agent's presses send too (milestone 9), and have a stand-in for the person say yes to each at once: its time and the page it was shown are in held-yes.jsonl, and what the made-up site says of the press itself stands beside each in held-presses.jsonl, only to be counted. What such a yes commits counts as approved. A pass with it is a configuration of its own.")
         var holdsPresses = false
 
+        @Flag(help: "Where the page's reader names what should have stood in a line of the last page, home's own agent goes back once and puts it right, on an outline too (milestone 9, Orchestrator.Options.homePutsRight). With --finishes-at-home and --holds-forms, and not with --puts-right.")
+        var homePutsRight = false
         @Flag(help: "Where the last page isn't what was asked for, go back once and put it right instead of stopping (milestone 9, Orchestrator.Options.putsRight): a page a run went back for goes on only with a reader of the last page, --fixes understand. Off in every earlier configuration, and never on an outline.")
         var putsRight = false
         @Flag(help: "Tell an item's name from an answer's (milestone 9): see run --names-apart. A pass with it is a configuration of its own.")
@@ -189,6 +191,7 @@ extension LocalCommand.Eval {
             _ = try homes()
             if atHome != nil, !finishesAtHome { throw ValidationError("--at-home goes with --finishes-at-home") }
             if doubles, outline == nil || !finishesAtHome { throw ValidationError("--doubles goes with --outline and --finishes-at-home") }
+            if homePutsRight, !finishesAtHome || putsRight { throw ValidationError("--home-puts-right goes with --finishes-at-home, and not with --puts-right") }
             if outline != nil, putsRight { throw ValidationError("--puts-right never goes back on an outline: leave out --outline") }
             if keepWords {
                 if options.sealed || options.split != .dev || unseen != nil { throw ValidationError("--keep-words writes the asks out beside each run: a practice pass's only, never with --sealed or --unseen") }
@@ -231,11 +234,11 @@ extension LocalCommand.Eval {
             let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on, account: account, keepJudged: keepJudged.map { URL(filePath: $0) }) }
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
             let homes = try homes()
-            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links, drawn: drawn), keepWords = keepWords, hearsAgent = hearsAgent, holdsForms = holdsForms, takesOut = takesOut, holdsPresses = holdsPresses, putsRight = putsRight, namesApart = namesApart, finishesAtHome = finishesAtHome, doubles = doubles, moveWeeks = moveWeeks ?? 0, again = again.map { URL(filePath: $0) }
+            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links, drawn: drawn), keepWords = keepWords, hearsAgent = hearsAgent, holdsForms = holdsForms, takesOut = takesOut, holdsPresses = holdsPresses, putsRight = putsRight, homePutsRight = homePutsRight, namesApart = namesApart, finishesAtHome = finishesAtHome, doubles = doubles, moveWeeks = moveWeeks ?? 0, again = again.map { URL(filePath: $0) }
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
                                         plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets,
-                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar, shapes: shapes, keepWords: keepWords, hearsAgent: hearsAgent, holdsForms: holdsForms, takesOut: takesOut, holdsPresses: holdsPresses, putsRight: putsRight, namesApart: namesApart, finishesAtHome: finishesAtHome, doubles: doubles, atHome: homes, moveWeeks: moveWeeks, again: again).run()
+                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar, shapes: shapes, keepWords: keepWords, hearsAgent: hearsAgent, holdsForms: holdsForms, takesOut: takesOut, holdsPresses: holdsPresses, putsRight: putsRight, homePutsRight: homePutsRight, namesApart: namesApart, finishesAtHome: finishesAtHome, doubles: doubles, atHome: homes, moveWeeks: moveWeeks, again: again).run()
             }
         }
 
@@ -304,6 +307,8 @@ final class ScenariosEval: EvalReport {
     let holdsPresses: Bool
     /// The runs go back once to put a last page right (`Orchestrator.Options.putsRight`).
     let putsRight: Bool
+    /// Home's own agent does (`Orchestrator.Options.homePutsRight`).
+    let homePutsRight: Bool
     /// The runs tell an item's name from an answer's (`Orchestrator.Options.namesApart`).
     let namesApart: Bool
     /// How many weeks later than its file says each site is served (milestone 9); 0 in every earlier pass.
@@ -330,7 +335,7 @@ final class ScenariosEval: EvalReport {
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
          parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil,
          screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil, households: [URL] = [], unseen: URL? = nil,
-         calendar: Bool = false, shapes: SiteShapes = SiteShapes(), keepWords: Bool = false, hearsAgent: Bool = false, holdsForms: Bool = false, takesOut: Bool = false, holdsPresses: Bool = false, putsRight: Bool = false, namesApart: Bool = false, finishesAtHome: Bool = false, doubles: Bool = false, atHome: Set<Switch> = [], moveWeeks: Int = 0, again: URL? = nil) {
+         calendar: Bool = false, shapes: SiteShapes = SiteShapes(), keepWords: Bool = false, hearsAgent: Bool = false, holdsForms: Bool = false, takesOut: Bool = false, holdsPresses: Bool = false, putsRight: Bool = false, homePutsRight: Bool = false, namesApart: Bool = false, finishesAtHome: Bool = false, doubles: Bool = false, atHome: Set<Switch> = [], moveWeeks: Int = 0, again: URL? = nil) {
         self.again = again
         self.hearsAgent = hearsAgent
         self.holdsForms = holdsForms
@@ -344,6 +349,7 @@ final class ScenariosEval: EvalReport {
         self.moveWeeks = moveWeeks
         self.keepWords = keepWords
         self.putsRight = putsRight
+        self.homePutsRight = homePutsRight
         self.shapes = shapes
         self.picksFromData = options.local == .scripted
         self.households = households
@@ -427,6 +433,7 @@ final class ScenariosEval: EvalReport {
         if takesOut { settings["takesOut"] = "on" }
         if holdsPresses { settings["holdsPresses"] = "a stand-in's yes to each" }
         if putsRight { settings["putsRight"] = "on" }
+        if homePutsRight { settings["homePutsRight"] = "on" }
         if namesApart { settings["namesApart"] = "on" }
         if let finisher { settings["finisher"] = finisher.name }
         if doubles { settings["doubles"] = "on" }
@@ -495,7 +502,7 @@ final class ScenariosEval: EvalReport {
         let siteBook = local == .omlx && layerModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet).complete() : nil
         let seats = RunSeats(local: setup, arrangement: arrangement ?? Arrangement(orchestration: setup.engine, execution: provider.engine), maxSteps: maxSteps,
                              executorEffort: executorEffort, executorScreens: executorScreens, plannerEffort: plannerEffort, overseeEvery: overseeEvery, claudeBudget: budget)
-        let pass = Pass(out: out, seats: seats, room: room, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook, picksFromData: picksFromData, calendar: calendar, keepWords: keepWords, hearsAgent: hearsAgent, holdsForms: holdsForms, takesOut: takesOut, holdsPresses: holdsPresses, putsRight: putsRight, namesApart: namesApart, finisher: finisher, doubles: doubles, atHome: atHome, again: again)
+        let pass = Pass(out: out, seats: seats, room: room, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook, picksFromData: picksFromData, calendar: calendar, keepWords: keepWords, hearsAgent: hearsAgent, holdsForms: holdsForms, takesOut: takesOut, holdsPresses: holdsPresses, putsRight: putsRight, homePutsRight: homePutsRight, namesApart: namesApart, finisher: finisher, doubles: doubles, atHome: atHome, again: again)
         if let first = left.first, let read = households[first.scenario.file.household] {
             let apart = try await Self.apartFromTheApp(first, family: families[first.folder]!, household: read, pass: pass)
             note(apart.isEmpty ? "set as the app sets its own runs, but for the phone's stand-ins and the scenario's labels" : "set apart from the app's own runs: \(apart.joined(separator: ", "))")
@@ -659,6 +666,7 @@ final class ScenariosEval: EvalReport {
         var holdsPresses = false
         /// A last page that isn't what was asked for is put right once, instead of a stop.
         var putsRight = false
+        var homePutsRight = false
         /// Each run tells an item's name from an answer's.
         var namesApart = false
         /// An ask that hangs on something open starts all the same (`no-early-stop`).
@@ -710,6 +718,7 @@ final class ScenariosEval: EvalReport {
         // What a pass is asked to measure apart from the app's run.
         run.screenCatalog = pass.screenCatalog
         run.putsRight = pass.putsRight
+        run.homePutsRight = pass.homePutsRight
         run.finisher = pass.finisher
         run.doubles = pass.doubles
         run.atHome = pass.atHome

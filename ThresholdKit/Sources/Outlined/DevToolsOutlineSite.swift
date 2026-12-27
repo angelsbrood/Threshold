@@ -90,6 +90,11 @@ public final class DevToolsOutlineSite: OutlineSite {
         loads.append(asked.duration(to: .now))
     }
 
+    public func open(_ url: String) async throws {
+        try await go(to: url)
+        _ = try await settle()
+    }
+
     /// Closes the pipe: before the handoff attaches its own, as the room's relay serves one.
     public func close() { session.close() }
 
