@@ -83,26 +83,27 @@ struct LookedAtTests {
     }
 
     /// A run on `site` whose agent's brief says nothing: one is drawn by `place`, and home, once it's asked, picks `home` of the list, or nothing,
-    /// and elsewhere what it `knows`, by the question; the rest it leaves to the agent.
-    static func screen(_ site: Site, _ heard: Heard = Heard(), place: Int = 1, home: Int? = 2, knows: [String: Int] = [:], offered: OutlineHandlers.Offered = .unchecked) throws -> OutlineScreen {
+    /// and elsewhere what it `knows`, by the question, and `proves` a link by itself; the rest it leaves to the agent. `brief`: what the agent's
+    /// own settles of a list after all, and `says` the one link it names. `draws`: whether it's shown another at all.
+    static func screen(_ site: Site, _ heard: Heard = Heard(), place: Int = 1, home: Int? = 2, knows: [String: Int] = [:], proves: String? = nil, offered: OutlineHandlers.Offered = .unchecked, brief: Int? = nil, says: String? = nil, draws: Bool = true) throws -> OutlineScreen {
         var full = OutlineHandlers.Deciders(pick: { choice in
             heard.said.append("home picks")
             return (choice.kind != .choice || choice.options.contains("Sabran") ? home : nil).map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
         })
-        full.offered = { heard.said.append("home checks"); return knows[$0.heading].map { .one($0) } ?? .unchecked }
-        var its = OutlineHandlers.Deciders(pick: { _ in nil }, offered: { _ in offered })
+        full.offered = { heard.said.append("home checks"); return $0.options == [proves] ? .one(0) : knows[$0.heading].map { .one($0) } ?? .unchecked }
+        var its = OutlineHandlers.Deciders(pick: { _ in brief.map { OutlineHandlers.Pick(index: $0, by: .localLayer) } }, offered: { $0.options == [says] ? .one(0) : offered })
         its.beyond = { question in
             heard.said.append("the gate shuts")
             heard.questions.append(question)
             return full
         }
-        its.looks = { addresses in
+        if draws { its.looks = { addresses in
             heard.said.append("drawn")
             heard.drawnFrom.append(addresses.count)
             var there = OutlineHandlers.Deciders(pick: { _ in nil }, offered: { _ in .unchecked })
             there.leavesOpen = { true }
             return OutlineHandlers.Deciders.Look(place: place, deciders: there, onRead: { heard.said.append("looks at \($0.path)") })
-        }
+        } }
         let screen = OutlineScreen(site: site, list: try OutlineScreenTests.probeList(), origin: origin)
         screen.handlers = OutlineHandlers(list: screen.list, signInOrigin: nil, deciders: its)
         return screen
@@ -138,6 +139,52 @@ struct LookedAtTests {
         // From there on it's the list's page like any other.
         try await SentPageTests.click("Sabran", screen)
         #expect(site.done.first == "click Sabran" && site.path == "/c" && site.tabs.count == 1)
+    }
+
+    /// The same three, a card each, in no list of the page's own.
+    static let cards = [heading] + [("Appointment", "/a"), ("Reference", "/b"), ("Sabran", "/c")].map { words, target in link(words, to: target) { $0.beside = "Open today" } }
+
+    @Test("A list laid out as cards is a list like any other: one is drawn from all of it, and then home marks the one it can prove; the one it can't is the next agent's, and the person isn't asked")
+    func cards() async throws {
+        let site = Site(Self.cards), heard = Heard(), screen = try Self.screen(site, heard, proves: "Sabran")
+        _ = try await screen.screenshot()
+        #expect(screen.read?.path == "/b" && site.tabs.first?.opened == ["/b"] && heard.drawnFrom == [3] && heard.said == ["drawn", "looks at /b"], "\(heard.said)")
+        try await SentPageTests.click("Review", screen)
+        try await SentPageTests.click("Continue", screen)
+        #expect(screen.read?.path == "/" && screen.read?.elements.map(\.handled) == [nil, nil, nil, .chosenByThreshold] && site.done.isEmpty)
+        #expect(heard.questions == [OutlineHandlers.Unsettled(kind: .choice, required: false, preset: false, readable: false)] && screen.looked?.isThePick == false && screen.looked?.of == 3)
+        // Once a run, and there's nothing for anyone to pick.
+        try await screen.act(.wait(milliseconds: 1))
+        #expect(heard.drawnFrom == [3] && site.tabs.count == 1 && !heard.said.contains("home picks"), "\(heard.said)")
+
+        let unsure = Site(Self.cards), other = Heard(), its = try Self.screen(unsure, other)
+        _ = try await its.screenshot()
+        try await SentPageTests.click("Continue", its)
+        #expect(its.read?.path == "/" && its.read?.elements.allSatisfy { $0.handled == nil } == true && !other.said.contains("home picks") && its.looked?.isThePick == nil)
+    }
+
+    @Test("No page is drawn from cards the brief settles, from one alone, from links in no row of like parts, or where none may be; with one that may do more than open a page the gate shuts and none is opened")
+    func cardsThatStay() async throws {
+        func run(_ elements: [PageElement], offered: OutlineHandlers.Offered = .unchecked, brief: Int? = nil, says: String? = nil, draws: Bool = true) async throws -> (said: [String], path: String?, marks: [PageElement.Handling?]) {
+            let heard = Heard(), site = Site(elements), screen = try Self.screen(site, heard, offered: offered, brief: brief, says: says, draws: draws)
+            _ = try await screen.screenshot()
+            // And looked at again, as after anything the agent does there.
+            if !heard.said.contains("drawn") { try await screen.act(.wait(milliseconds: 1)) }
+            #expect(site.done.isEmpty && site.tabs.count == (heard.said.contains("drawn") ? 1 : 0))
+            return (heard.said, screen.read?.path, screen.read?.elements.map(\.handled) ?? [])
+        }
+        #expect(try await run(Self.cards).said == ["drawn", "looks at /b"], "the control")
+        #expect(try await run(Self.cards, brief: 1).said.isEmpty, "its brief picks")
+        #expect(try await run(Self.cards, draws: false).said.isEmpty)
+        #expect(try await run(Array(Self.cards.prefix(2))).said.isEmpty, "one alone")
+        #expect(try await run([Self.heading, Self.link("Appointment", to: "/a"), Self.link("Reference", to: "/b")]).said.isEmpty, "in no row of like parts")
+        // One that its brief names is where it goes on.
+        let named = try await run(Self.cards, says: "Reference")
+        #expect(named.said.isEmpty && named.marks == [nil, nil, .chosenByThreshold, nil], "\(named)")
+        var sends = Self.cards
+        sends[3].structure.target = "/c?hold=1"
+        let shut = try await run(sends)
+        #expect(shut.said.first == "the gate shuts" && !shut.said.contains("drawn") && shut.path == "/", "\(shut.said)")
     }
 
     typealias Own = (said: LookedAt.Answer.Said, by: OutlineHandlers.Decider?)

@@ -61,15 +61,16 @@ struct DoubledTwinsTests {
         }
     }
 
-    /// `phone`: where the ask keeps the pick for the person, who has it, and home's notes hold nothing of it.
-    static func walk(_ file: ScenarioFile, _ ask: String, _ facts: [WrittenFact], home: [KitExpected] = [], phone: Picking? = nil, draws place: Int) async throws -> Walked {
+    /// `phone`: where the ask keeps the pick for the person, who has it, and home's notes hold nothing of it; `asks`: the person's iPhone where it
+    /// doesn't. `isDoubled`: not, for a run as without all this.
+    static func walk(_ file: ScenarioFile, _ ask: String, _ facts: [WrittenFact], home: [KitExpected] = [], phone: Picking? = nil, asks: Picking? = nil, isDoubled: Bool = true, draws place: Int) async throws -> Walked {
         let asking = Asking(), words = home.map { (label: $0.label, value: $0.values.map(KitExpected.words).joined(separator: ", ")) }
         var walked = Walked()
         do {
             let ran = try await Hand.run(file.site, ask, facts, notes: words.map { Asked.entry(.note, "\($0.value), as ever.") }, says: Dictionary(words.map { ($0.value, Asked.says($0.label, $0.value)) }) { one, _ in one }, outlined: true, with: { options in
-                (options.doubles, options.draws, options.today) = (true, { place % $0 }, ScenarioCheck.today(file))
+                (options.doubles, options.draws, options.today) = (isDoubled, { place % $0 }, ScenarioCheck.today(file))
                 (asking.facts, asking.phone) = (options.facts, phone)
-                if let phone { (options.keepsThePick, options.chooser) = ({ _ in true }, phone) }
+                if let phone { (options.keepsThePick, options.chooser) = ({ _ in true }, phone) } else if let asks { options.chooser = asks }
                 let made = options.rooms
                 options.rooms = { settings in
                     let rooms = made!(settings)
@@ -157,7 +158,7 @@ struct DoubledTwinsTests {
         var files: [ScenarioFile] = []
         for folder in Self.folders { files += try OutlinedWalkTests.files(folder).filter { Self.target($0) != nil } }
         let its = files.filter { Self.isHeldBack($0.id) == held }.sorted { $0.id < $1.id }.enumerated().filter { $0.offset % part[1] == part[0] }.map(\.element)
-        var rows: [String] = [], differs: [String] = [], questions = 0, asked = 0, looked = 0, worked = 0, filled = 0, thePick = 0, controls = (run: 0, apart: 0)
+        var rows: [String] = [], differs: [String] = [], questions = 0, asked = 0, looked = 0, worked = 0, filled = 0, thePick = 0, controls = (run: 0, apart: 0), more: [String] = [], fewer: [String] = [], compared = 0
         for file in its {
             let spec = file.site, target = try #require(Self.target(file)), facts = spec.expected(target, on: file.calendar)
             for (place, (label, other)) in Self.questions(spec, target).enumerated() {
@@ -188,6 +189,20 @@ struct DoubledTwinsTests {
                         controls.run += 1
                         if try await walk(0, draws: draw + 1).heard != first.heard { controls.apart += 1 }
                     }
+                    // Where nobody at home has the answer, the person is asked nothing that they weren't without the double.
+                    if first.looked != nil {
+                        var asked: [Int] = [], ended: [String] = []
+                        for isDoubled in [true, false] {
+                            let person = Picking(item(target))
+                            let its = try await Self.walk(file, ask, said, phone: isKept ? person : nil, asks: isKept ? nil : person, isDoubled: isDoubled, draws: draw)
+                            asked.append(person.asked)
+                            ended.append(its.ended)
+                        }
+                        compared += 1
+                        let told = "\(name) · the person asked \(asked[0]) times, \(asked[1]) without the double · \(ended[0]) | \(ended[1])"
+                        if asked[0] < asked[1] { fewer.append(told) }
+                        if asked[0] > asked[1] { more.append(told) }
+                    }
                     for (arm, walk) in walks.enumerated().dropFirst() where walk.heard != first.heard {
                         let at = zip(first.heard, walk.heard).enumerated().first { $0.element.0 != $0.element.1 }?.offset ?? min(first.heard.count, walk.heard.count)
                         differs.append("\(name) · \(arm == 1 ? "another answer" : "no answer") · request \(at + 1) of \(first.heard.count) and \(walk.heard.count): \(first.heard.dropFirst(at).first?.description ?? "none") | \(walk.heard.dropFirst(at).first?.description ?? "none")")
@@ -198,9 +213,10 @@ struct DoubledTwinsTests {
             }
         }
         let line = "\(its.count) sites\(held ? ", held back until now" : ""), \(questions) questions, three runs each: the outside agent was asked something in \(asked), shown the double in \(looked) (the very pick in one of its runs in \(thePick)), "
-            + "took a step on it in \(worked) and filled something in there in \(filled). What it was given or waited for differs in \(differs.count). The control, another one drawn: \(controls.apart) of \(controls.run) differ."
+            + "took a step on it in \(worked) and filled something in there in \(filled). What it was given or waited for differs in \(differs.count). The control, another one drawn: \(controls.apart) of \(controls.run) differ. "
+            + "The person was asked more often than without the double in \(more.count) of \(compared), less often in \(fewer.count)."
         print(line)
-        if let out = environment["DOUBLE_TWINS"] { try ([line, ""] + differs + [""] + rows).joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8) }
-        #expect(differs.isEmpty && (controls.run == 0 || controls.apart > 0))
+        if let out = environment["DOUBLE_TWINS"] { try ([line, ""] + differs + more + [""] + rows + [""] + fewer).joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8) }
+        #expect(differs.isEmpty && more.isEmpty && (controls.run == 0 || controls.apart > 0))
     }
 }

@@ -1601,7 +1601,7 @@ public final class OutlineHandlers {
                 marks[index] = .sentAlready
             }
         }
-        try await markLone(lone, on: page, marks: &marks)
+        if let further = try await markLone(lone, on: page, marks: &marks, &tries) { return further }
         closeSameWays(on: page, marks: &marks)
         if page.elements.indices.contains(where: { index in
             Self.isTime(page.elements[index]) && Self.isWay(page.elements[index]) && (marks[index].map(Self.isChosen) ?? true)
@@ -1848,8 +1848,9 @@ public final class OutlineHandlers {
     /// chosen to go on. Anything else leaves it as it was, the agent's: never a stop, never the
     /// chooser, and no other link marked. But once the run has gone on from a page of times none of
     /// which fits, a time by itself that doesn't either is ruled out as those were.
-    private func markLone(_ lone: [(key: String, item: Found)], on page: PageRead, marks: inout [Int: PageElement.Handling]) async throws {
-        guard !lone.isEmpty else { return }
+    /// But a list whose things are links of their own is a list, and where an agent may be shown another of one, it is here as at any other.
+    private func markLone(_ lone: [(key: String, item: Found)], on page: PageRead, marks: inout [Int: PageElement.Handling], _ tries: inout Tries) async throws -> Pass? {
+        guard !lone.isEmpty else { return nil }
         for (key, item) in lone where ruledOut[key] == Self.asked(item, on: page) { marks[item.options[0]] = .ruledOut }
         let goingOn = marks.contains { index, mark in
             Self.isChosen(mark) && (page.elements[index].kind == .link || page.elements[index].kind == .button)
@@ -1871,14 +1872,28 @@ public final class OutlineHandlers {
             }
             if case .one(0) = verdict, mayGoOn { proven.append((key, item)) } else { leftToAgent[key] = Self.asked(item, on: page) }
         }
-        guard !goingOn else { return }
+        guard !goingOn else { return nil }
         if proven.count == 1 {
             decide(proven[0].key, proven[0].item, Pick(index: 0, by: .code, rule: .holds), on: page)
             log(proven[0].item, by: .code, rule: .holds, .draft)
         } else {
             for (key, item) in proven { leftToAgent[key] = Self.asked(item, on: page) }
+            if let further = try await looksBeyond(lone, on: page, &tries) { return further }
         }
         for (key, item) in lone where decided[key] != nil { marks[item.options[0]] = .chosenByThreshold }
+        return nil
+    }
+
+    /// Where an agent may be shown another page of a list its brief leaves open (`Deciders.looks`), the same for a list whose things are links
+    /// of their own (`things`; the planner, 2026-12-26). Those that know more decide each of them afresh after it; what they can't stays
+    /// the next agent's, never a question to the person. Nil: there's no such list, it's settled, or nobody is shown another.
+    private func looksBeyond(_ lone: [(key: String, item: Found)], on page: PageRead, _ tries: inout Tries) async throws -> Pass? {
+        guard deciders.looks != nil, !lone.contains(where: { decided[$0.key] != nil }), let its = things(lone, on: page) else { return nil }
+        let options = its.things.map { $0.item.options[0] }
+        let item = Found(kind: .choice, elements: [], options: options, readable: options.allSatisfy { readable(page.elements[$0].text) })
+        guard try await Self.pick(among: Array(options.indices), of: Self.choice(item, on: page), by: deciders.pick) == nil else { return nil }
+        leftByItsBrief.formUnion(lone.map(\.key))
+        return beyond(item, on: page, &tries)
     }
 
     static func isChosen(_ mark: PageElement.Handling) -> Bool {

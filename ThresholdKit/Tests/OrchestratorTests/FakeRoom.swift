@@ -396,6 +396,8 @@ final class FakeBrowser {
         looks.append(made)
         return made
     }
+    /// A page a test already has, as if this tab had asked for it.
+    func holds(_ html: String, at path: String) { (url, status, document) = (URL(string: "http://site.test" + path), 200, MiniHTML.parse(html)) }
     private var focused: Node? { didSet { typedDate = "" } }
     /// The keys typed in the focused date box, as the room's browser takes them: its month, its day
     /// and its year in turn. The box holds a date once they make one, and nothing before.
