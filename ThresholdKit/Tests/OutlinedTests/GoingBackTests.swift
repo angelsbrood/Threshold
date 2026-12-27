@@ -95,13 +95,12 @@ struct GoingBackTests {
             site.open([PageElement(kind: .heading(level: 1), text: "Check it")], path: "/check")
             _ = try await handlers.run(on: site.page, site: site, sent: .init(path: "/item", form: 0))
             handlers.goBack(putting: .init(try #require(handlers.shown.first), place: 2, record: record(handlers.entered)))
-            #expect(!handlers.sendsAgain)
             (site.calls, asked.choices) = ([], [])
             site.open(page)
             return (handlers, site, asked, try await handlers.run(on: site.page, site: site))
         }
         let (handlers, site, asked, after) = try await back({ $0 }, Self.named()), button = try #require(after.elements.last)
-        #expect(site.calls == ["click Ilvane", "click Merrin"] && handlers.sendsAgain && asked.choices.isEmpty)
+        #expect(site.calls == ["click Ilvane", "click Merrin"] && asked.choices.isEmpty)
         // The question nobody answered is nobody's to answer now, and the button is the agent's.
         #expect(after.elements.first { $0.text == "Aldine" }?.handled == .handledElsewhere && button.handled == nil)
         try handlers.goesAgain(by: button, on: after)

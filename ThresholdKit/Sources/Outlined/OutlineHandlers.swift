@@ -2109,8 +2109,6 @@ public final class OutlineHandlers {
     /// `isAnother`: the one put right is a thing of a list that leads to it, and it's been picked anew: what comes after is another thing's.
     /// `again`: the pages whose form went and came back empty. `since`: how much was on record of the hand's before home went back.
     private var goingBack: (right: PutRight, before: [Known], isAnother: Bool, again: Set<String>, since: Int)?
-    /// Whether a form that came back empty is filled anew, to go a second time.
-    public var sendsAgain: Bool { goingBack?.again.isEmpty == false }
 
     /// Home goes back once from the site's last page, with one question to answer another way: each question of a page's that was decided
     /// before is answered the same again where the page still offers it, that one as `right` says, and any other as those that know most

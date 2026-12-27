@@ -115,12 +115,6 @@ struct HomeReturnTests {
         #expect(now() == .success([]))
         #expect(now { $0[3].value = .text("$20.00") } == .success([.init("Price a week", "$20.00", .changed, was: "$30.00")]))
         #expect(now { $0.swapAt(0, 3) } == .success([]))
-        // Where a form went a second time nothing else may be another, the site's own neither.
-        var priced = Self.held
-        (priced[0].value, priced[3].value) = (.text("Anniversary notice"), .text("$20.00"))
-        #expect(HomeReturn.changes(plan, from: Self.held, to: priced, sentAgain: true) == .failure(.others))
-        priced[3] = Self.held[3]
-        #expect(HomeReturn.changes(plan, from: Self.held, to: priced, sentAgain: true) == .success([]))
         for wrong in ["Wedding notice", "Birthday greeting", "annivers"] { #expect(now { $0[0].value = .text(wrong) } == .failure(.line)) }
         #expect(now { $0.append($0[0]) } == .failure(.line) && now { $0.removeFirst() } == .failure(.line))
         #expect(now { $0[1].value = .option("Friday 19 March") } == .failure(.others) && now { $0[2].value = .count(3) } == .failure(.others))
@@ -352,7 +346,7 @@ struct HomeReturnTests {
     static func runAlike(outlined: Bool, dearer: Bool = false) async throws -> Ran {
         let site = alike(dearer: dearer), late = try moves("wickersby-dental", work: dearer ? "Print and layout, $9" : "Print and layout", on: site)
         let named = PageReading(answer: .different, line: "What is it for", places: [1], instead: "Layout"), work = outlined ? "layout alone, not for print and layout" : "setting out their leaflet"
-        return try await run([named, asked, asked], "Invoice Wickersby Dental for \(work), by the day. Give them 14 days to pay.", asks.filter { $0.label != "What is it for" }, outlined: outlined,
+        return try await run([named, asked, asked], "Invoice Wickersby Dental for \(work), by the day. Give them 14 days to pay.", [Over.written("Client", outlined ? "Wickersby Dental" : "Wickersby", .party)] + asks.dropFirst().filter { $0.label != "What is it for" }, outlined: outlined,
                              picks: picks.merging(["What is it for": BoxPick(words: "setting out", answer: 1)]) { $1 }, first: late, at: site) { _, standIn in if outlined { MaskedRunTests.Going() } else { Fin.Walking(standIn, late) } }
     }
 
@@ -402,13 +396,20 @@ struct HomeReturnTests {
     @Test("Orchestrator: on an outline the form goes once more too; where home's own reading of the ask took the wrong answer the rule still holds the page to it, so the run ends as it did")
     func orchestratorAtAFormOutlined() async throws {
         let ran = try await Self.runAlike(outlined: true)
-        #expect(ran.record.wentBack == .stopped && ran.committed == nil && ran.approved == 0 && ran.report.contains("ruleDidNotHold (What is it for"), "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("What is it for"))\n\(ran.report)")
+        #expect(ran.record.wentBack == .stopped && ran.committed == nil && ran.approved == 0 && ran.read("What is it for") == ["Print and layout"] && ran.report.contains("ruleDidNotHold (What is it for"), "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("What is it for"))\n\(ran.report)")
     }
 
-    @Test("Orchestrator: where a form went a second time and the site's total is another with it, the run ends as it did, on open pages and on an outline", arguments: [false, true])
-    func orchestratorTheTotalChanged(outlined: Bool) async throws {
-        let ran = try await Self.runAlike(outlined: outlined, dearer: true)
-        #expect(ran.record.wentBack == .stopped && ran.committed == nil && ran.approved == 0 && ran.pages.count == 1 && ran.report.contains(HomeReturn.Unlike.others.rawValue), "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.pages.count)\n\(ran.report)")
+    @Test("Orchestrator: where the site's total is another once the form went a second time, the sheet says so first, with what it was")
+    func orchestratorTheTotalChanged() async throws {
+        let ran = try await Self.runAlike(outlined: false, dearer: true)
+        #expect(ran.record.wentBack == .confirmed && ran.read("Fee") == ["$39.00", "$35.00", "$35.00"] && ran.approved == 1, "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("Fee"))\n\(ran.report)")
+        #expect(ran.beside.last??.entered.first == .init("Fee", "$35.00", .changed, was: "$39.00"), "\(ran.beside)")
+    }
+
+    @Test("Home may go back only once every agent outside has shut, and where nothing went by a yes of the person's")
+    func mayGoBack() {
+        #expect(HomeReturn.refusal(outsideHasShut: true, yeses: 0) == nil && HomeReturn.refusal(outsideHasShut: false, yeses: 0) == .notShut)
+        #expect(HomeReturn.refusal(outsideHasShut: true, yeses: 1) == .gone && HomeReturn.refusal(outsideHasShut: false, yeses: 1) == .notShut)
     }
 
     @Test("Orchestrator: what the site had set on the last page comes out there after home went back too, and the page still goes on: the comparison is of the pages as they came")

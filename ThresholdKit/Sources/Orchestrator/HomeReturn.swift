@@ -58,6 +58,10 @@ struct HomeReturn {
         var words: String { putRight.map { $0.shown.asked.options[$0.place] } ?? says[place] }
     }
 
+    /// Whether home may go back at all, before anything the reader said is used: every agent outside has shut, and nothing went by a yes of
+    /// the person's, a form or a press, which can't be taken back.
+    static func refusal(outsideHasShut: Bool, yeses: Int) -> Refusal? { !outsideHasShut ? .notShut : yeses > 0 ? .gone : nil }
+
     let answers: SiteAnswers
     /// Which of a line's options some words name, by their place: the words, the line's label, and its options.
     let named: @MainActor (_ words: String, _ label: String, _ options: [String]) async throws -> Int?
@@ -143,8 +147,7 @@ struct HomeReturn {
     /// What the site itself changed beside the line that was put right, from the first page's lines to this one's, for the top of the sheet.
     /// `last`: the lines once home has taken something out on the page it came to; the line has to say what was picked there too, and what the
     /// site changed is said as it stands by then.
-    /// `sentAgain`: a form went a second time on the way, and then nothing else may be another, the site's own included.
-    static func changes(_ plan: Plan, from first: [Fact], to now: [Fact], last: [Fact]? = nil, sentAgain: Bool = false) -> Result<[SheetLines.Entered], Unlike> {
+    static func changes(_ plan: Plan, from first: [Fact], to now: [Fact], last: [Fact]? = nil) -> Result<[SheetLines.Entered], Unlike> {
         let before = lines(first), after = lines(now), atLast = lines(last ?? now), named = Rule.folded(plan.label)
         for page in [after, atLast] {
             let its = page.filter { $0.key.label == named }
@@ -155,18 +158,12 @@ struct HomeReturn {
         var changed: [SheetLines.Entered] = []
         for (key, fact) in after where key.label != named {
             guard let was = before.first(where: { $0.key == key })?.fact, was.value != fact.value || was.origin != fact.origin else { continue }
-            guard was.origin == .site, fact.origin == .site, !sentAgain else { return .failure(.others) }
+            guard was.origin == .site, fact.origin == .site else { return .failure(.others) }
             // Gone since, or as it was at first again: nothing to say.
             guard let stands = atLast.first(where: { $0.key == key })?.fact.value.shown, stands != was.value.shown else { continue }
             changed.append(.init(fact.label, stands, .changed, was: was.value.shown))
         }
         return .success(changed)
-    }
-
-    /// Whether a form went a second time since home went back, held or on an outline.
-    static func sentAgain(_ held: HeldForms?, _ handlers: OutlineHandlers?) -> Bool {
-        if let held, held.sentAgain > 0 { return true }
-        return handlers?.sendsAgain == true
     }
 
     // MARK: What the agent inside is told

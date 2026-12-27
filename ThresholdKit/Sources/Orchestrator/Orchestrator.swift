@@ -1769,10 +1769,8 @@ public enum Orchestrator {
                         if chooser == nil, let local = options.local { chooser = RunChooser(try local.optionChooser(log: out.appending(path: "local-choices.jsonl"), today: options.today ?? Date(), calendar: Grounding.calendar(in: .current))) }
                         let back = HomeReturn(answers: SiteAnswers(spec: kit.spec, calendar: kit.calendar)) { [chooser] in try await chooser?.named($0, label: $1, among: $2) }
                         var found: Result<HomeReturn.Plan, HomeReturn.Refusal>
-                        if agents.contains(where: { !$0.isInside && $0.seal.sealedAt == nil }) {
-                            found = .failure(.notShut)
-                        } else if heldForms.map({ $0.approvals > 0 }) ?? false {
-                            found = .failure(.gone)
+                        if let why = HomeReturn.refusal(outsideHasShut: !agents.contains { !$0.isInside && $0.seal.sealedAt == nil }, yeses: heldForms?.approvals ?? 0) {
+                            found = .failure(why)
                         } else {
                             // A pick that fails finds nothing: the run stops as it did.
                             do {
@@ -1832,6 +1830,7 @@ public enum Orchestrator {
                                 throw error
                             }
                             heldForms?.report(run, last: endpoint.signals.last?.commitment)
+                            if let times = heldForms?.sentAgain, times > 0 { run.note("     sent a second time since home went back, as before but for that line: \(times) \(times == 1 ? "form" : "forms")") }
                             if let outline { try? outline.writeLog(to: out.appending(path: "outline.jsonl")) }
                             record.wentBack = left ? .short : .refused(HomeReturn.Refusal.notLeft.rawValue)
                             if left { agents.append(agent) }
@@ -1843,7 +1842,7 @@ public enum Orchestrator {
                             } else if let signal = endpoint.signals.last {
                                 // The new last page is judged from the start, once code finds nothing else of it another.
                                 (atSignal, cameBack, putRight) = (signal, true, (plan, held, signal.commitment.facts, first))
-                                if case .failure(let why) = HomeReturn.changes(plan, from: held, to: signal.commitment.facts, sentAgain: HomeReturn.sentAgain(heldForms, outline?.screen.handlers)) {
+                                if case .failure(let why) = HomeReturn.changes(plan, from: held, to: signal.commitment.facts) {
                                     run.note("     the page home came to doesn't go on: \(why.rawValue)")
                                 } else {
                                     let screen: any Screen = if let outline { outline.judgeScreen(room) } else { room }
@@ -1950,7 +1949,7 @@ public enum Orchestrator {
                         // Home's own way back: the page as it stands by now is held to the first once more, and each reading of it has to call it
                         // what was asked for. Else the run ends for what was wrong with the first.
                         if judged == nil {
-                            if case .success(let changed) = HomeReturn.changes(putRight.plan, from: putRight.first, to: putRight.second, last: signal.commitment.facts, sentAgain: HomeReturn.sentAgain(heldForms, outline?.screen.handlers)), judgment?.isAskedEachTime == true {
+                            if case .success(let changed) = HomeReturn.changes(putRight.plan, from: putRight.first, to: putRight.second, last: signal.commitment.facts), judgment?.isAskedEachTime == true {
                                 (record.wentBack, changedBySite) = (.confirmed, changed)
                                 run.note("     the page home came to goes on: the line says what was picked, everything else chosen is as it was, \(changed.count) line\(changed.count == 1 ? "" : "s") of the site's own changed, and each reading calls it what was asked for")
                             } else { (record.wentBack, judged) = (.held, putRight.judged) }
