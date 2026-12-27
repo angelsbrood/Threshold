@@ -13,6 +13,8 @@ final class TypedAtHome {
     private let home: RunHold.Home
     /// How often it was right, gave way to home's answer, and was kept out.
     private(set) var right = 0, gaveWay = 0, keptOut = 0
+    /// The same for what the outside agent answered on a page it was shown in place of one here, and how often that stood by itself.
+    private(set) var carried = (right: 0, gaveWay: 0, keptOut: 0, stood: 0)
     /// What became of each card for what a form needed and nobody had said.
     private(set) var cards: [BoxCard] = []
     /// What went in each box, by its page, the later where one was filled twice: for the approval sheet, at home alone, never written.
@@ -37,6 +39,43 @@ final class TypedAtHome {
         if its.words == typed { right += 1 } else { gaveWay += 1 }
         if let line = its.line { keep(line, its.words, by: .localLayer, in: box.text, on: page) }
         return (its.words, .localLayer)
+    }
+
+    /// What goes in for `answer`, which the outside agent gave on a page it was shown in place of this one (`LookedAt`), and whose it is, with
+    /// none for the agent's own; nil for nothing. It knows the least of all, so home's reader has its say first. Where that finds nothing,
+    /// what the agent chose stands, and what it typed only if it was told it.
+    func carried(_ answer: LookedAt.Answer, in box: PageElement, on page: PageRead) async throws -> (said: LookedAt.Answer.Said, by: OutlineHandlers.Decider?)? {
+        let typed: String? = if case .words(let words) = answer.said { words } else { nil }
+        var asks = Self.asks(box)
+        if typed == nil { asks = FormBox(answer.question, answer.options.isEmpty ? .tick : .list, answers: answer.options, isRequired: asks.isRequired) }
+        // In a search only what it was told goes in, as when it types there itself.
+        let asked = asked(on: page), isTold = typed.map { home.hasCrossed(.text($0), in: asks) } ?? true, isSearch = typed != nil && Self.isSearch(box)
+        guard !Self.isDetail(box), isTold || !isSearch, let found = isSearch ? [nil] : try await picks(for: [asks], asked) else {
+            carried.keptOut += 1
+            return nil
+        }
+        guard let pick = found[0] else {
+            guard isTold else {
+                carried.keptOut += 1
+                return nil
+            }
+            carried.stood += 1
+            if let typed, !isSearch { keep(HandLine(asks, on: asked.page, .text(typed), BoxPicks.stands(typed, in: asked.ask) ? .said : .note), typed, by: .localLayer, in: box.text, on: page) }
+            return (answer.said, nil)
+        }
+        guard let its = home.answer(pick, to: asks, from: asked), !its.by.waits else {
+            carried.keptOut += 1
+            return nil
+        }
+        var (value, said, words): (BoxValue, LookedAt.Answer.Said, String) = switch its.value {
+        case .answer(let place): (its.value, .option(answer.options[place]), answer.options[place])
+        case .tick: (its.value, .isOn(true), "")
+        case .text(let words): (its.value, .words(words), words)
+        }
+        if let typed, isSame(typed, value, pick, in: asks, from: asked) { (value, said, words) = (.text(typed), answer.said, typed) }
+        if said == answer.said { carried.right += 1 } else { carried.gaveWay += 1 }
+        keep(HandLine(asks, on: asked.page, value, its.source), words, by: .localLayer, in: asks.question, on: page)
+        return (said, said == answer.said ? nil : .localLayer)
     }
 
     /// The person's answer to a box home has nothing for, whose form won't go without one or would send the site's own preset for it. What they
@@ -125,11 +164,16 @@ final class TypedAtHome {
         let asked = asked(on: page)
         guard let pick = try await picks(for: [asks], asked)?[0], let answer = home.answer(pick, to: asks, from: asked), !answer.by.waits, case .text(let words) = answer.value else { return nil }
         func goesIn(_ its: String) -> (String, HandLine?) { (its, isSearch ? nil : HandLine(asks, on: asked.page, .text(its), answer.source)) }
-        // An outline doesn't say that a box of words takes a number: "60" is what "60 dollars" says.
+        if isSame(typed, answer.value, pick, in: asks, from: asked) { return goesIn(typed) }
+        return isSearch ? nil : goesIn(words)
+    }
+
+    /// Whether `typed` says what home's reader found for a box. An outline doesn't say that a box of words takes a number: "60" is what
+    /// "60 dollars" says.
+    private func isSame(_ typed: String, _ value: BoxValue, _ pick: BoxPick, in asks: FormBox, from asked: FormAsk) -> Bool {
         var number = asks
         number.kind = .number
-        if HoldAct.isSame(holds, answer.value) || home.answer(pick, to: number, from: asked).map({ HoldAct.isSame(holds, $0.value) }) == true { return goesIn(typed) }
-        return isSearch ? nil : goesIn(words)
+        return HoldAct.isSame(.text(typed), value) || home.answer(pick, to: number, from: asked).map { HoldAct.isSame(.text(typed), $0.value) } == true
     }
 
     /// What home's reader reads `page`'s boxes against.
@@ -152,6 +196,10 @@ final class TypedAtHome {
         if !cards.isEmpty {
             let kinds = Dictionary(grouping: cards, by: { $0 }).map { "\($0.value.count) \($0.key.rawValue)" }.sorted()
             run.note("     \(cards.count) form\(cards.count == 1 ? "" : "s") on the outline needed what nobody had said: " + kinds.joined(separator: "; "))
+        }
+        let (its, over) = (carried, carried.right + carried.gaveWay + carried.keptOut + carried.stood)
+        if over > 0 {
+            run.note("     carried over from the page the outside agent was shown: \(over) answer\(over == 1 ? "" : "s"), \(its.right) as home's reader has it, \(its.gaveWay) gave way to that, \(its.keptOut) kept out, \(its.stood) as the agent had it")
         }
         guard goesOn else { return }
         let all = right + gaveWay + keptOut

@@ -39,12 +39,44 @@ public final class LookedAt: OutlineSite {
         public var question: String
         public var options: [String]
         public var said: Said
+        /// What the site had set there; nil for nothing.
+        public var was: Said?
+
+        /// The element of `page` to choose, tick or type in to give the same question this answer, or `other`; nil where the page doesn't ask
+        /// it, or asks it twice, and where Threshold handles it or it has another answer than the site had set there. A question without
+        /// words of its own is the same as any other's.
+        @MainActor func place(on page: PageRead, saying other: Said? = nil) -> Int? {
+            let said = other ?? said, asked = question.allSatisfy(\.isWhitespace) ? [] : page.own.filter { LookedAt.question($0, on: page) == (kind, question, options) }
+            guard let first = asked.first, LookedAt.says(first, on: page) == was, asked.allSatisfy({ page.elements[$0].handled == nil && !page.elements[$0].structure.disabled }) else { return nil }
+            guard case .option(let words) = said else { return asked.count == 1 ? first : nil }
+            let group = page.elements[first].structure.group
+            return asked.allSatisfy { page.elements[$0].structure.group == group } ? asked.first { page.elements[$0].text == words } : nil
+        }
+    }
+
+    /// The answer an element's question has on `page`; nil for none.
+    static func says(_ index: Int, on page: PageRead) -> Answer.Said? {
+        let element = page.elements[index]
+        switch element.value {
+        case .text(let words): return words.isEmpty ? nil : .words(words)
+        case .checked(let isOn): return .isOn(isOn)
+        case .selected: return page.elements.first { $0.kind == .option && $0.structure.group == element.structure.group && $0.value == .selected(true) }.map { .option($0.text) }
+        case .none: return nil
+        }
+    }
+
+    /// What the element asks, as the page writes it, with the words of its options where it's one of several.
+    static func question(_ index: Int, on page: PageRead) -> (kind: OutlineKind, question: String, options: [String]) {
+        let element = page.elements[index], its = element.structure
+        guard element.kind == .option else { return (element.kind, element.text, []) }
+        return (.option, its.legend ?? OutlineHandlers.heading(above: index, in: page), page.elements.filter { $0.kind == .option && $0.structure.group == its.group }.map(\.text))
     }
 
     private let tab: any SideTab
     private let onRead: (@MainActor (PageRead) -> Void)?
     private var page: PageRead
-    /// The page as the handlers left it: what differs from it since is the agent's.
+    /// The page as it came, and as the handlers left it: what differs from that since is the agent's.
+    private var opened: PageRead
     private var left: PageRead
     private var moved = false
     public private(set) var pages = 1
@@ -55,7 +87,7 @@ public final class LookedAt: OutlineSite {
     init(_ address: String, on origin: String, in tab: any SideTab, onRead: (@MainActor (PageRead) -> Void)?) async throws {
         (self.tab, self.onRead) = (tab, onRead)
         page = try await tab.open(address, on: origin)
-        left = page
+        (opened, left) = (page, page)
         guard page.origin == origin else { throw OutlineHandlers.Stop(description: "a page off the site's origin") }
     }
 
@@ -87,19 +119,13 @@ public final class LookedAt: OutlineSite {
 
     /// Keeps what the agent has done on the page since the handlers left it.
     func notes() {
-        for (index, element) in page.elements.enumerated() where left.elements[index].value != element.value {
-            let its = element.structure
-            var answer = Answer(page: pages - 1, kind: element.kind, question: element.text, options: [], said: .isOn(false))
-            switch element.value {
-            case .selected(true):
-                let group = page.elements.filter { $0.kind == .option && $0.structure.group == its.group }
-                (answer.question, answer.options, answer.said) = (its.legend ?? OutlineHandlers.heading(above: index, in: page), group.map(\.text), .option(element.text))
-            case .text(let words): answer.said = .words(words)
-            case .checked(let isOn): answer.said = .isOn(isOn)
-            case .selected(false), .none: continue
-            }
-            answers.removeAll { $0.page == answer.page && $0.kind == answer.kind && $0.question == answer.question && $0.options == answer.options }
-            answers.append(answer)
+        for index in page.own where left.elements[index].value != page.elements[index].value {
+            // One of several is noted by the one that's chosen, and a box that's emptied again has no answer.
+            if page.elements[index].value == .selected(false) { continue }
+            let asked = Self.question(index, on: page), was = Self.says(index, on: opened)
+            answers.removeAll { $0.page == pages - 1 && ($0.kind, $0.question, $0.options) == asked }
+            guard let said = Self.says(index, on: page), said != was else { continue }
+            answers.append(Answer(page: pages - 1, kind: asked.kind, question: asked.question, options: asked.options, said: said, was: was))
         }
     }
 
@@ -135,7 +161,7 @@ public final class LookedAt: OutlineSite {
             let next: PageRead
             do { next = try await tab.open(address, on: page.origin) } catch let error where !(error is CancellationError) { return ends(.failed) }
             guard next.origin == page.origin else { return ends(.asks) }
-            (page, left, moved, pages) = (next, next, true, pages + 1)
+            (page, opened, left, moved, pages) = (next, next, next, true, pages + 1)
         default: ends(.sends)
         }
     }

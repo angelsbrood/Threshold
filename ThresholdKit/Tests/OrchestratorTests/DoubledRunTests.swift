@@ -3,6 +3,7 @@ import CleanRoom
 import Envelope
 import Facts
 import Foundation
+import Link
 @testable import Local
 import Loop
 @testable import MockKit
@@ -33,7 +34,8 @@ struct DoubledRunTests {
         var instructions: Set<String> = [], left: [StepReply]?, taken = 0
         /// How many steps each request to it told of.
         var known: [Int] = []
-        init(after steps: Int = .max) { self.steps = steps }
+        let types: String
+        init(after steps: Int = .max, types: String = "2") { (self.steps, self.types) = (steps, types) }
         func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
             instructions.insert(request.instructions)
             taken += 1
@@ -43,7 +45,7 @@ struct DoubledRunTests {
             func click(_ x: Int, _ y: Int) -> StepReply { .toolCall(ToolCall(name: "click", arguments: ["x": .int(x), "y": .int(y)])) }
             if left == nil, let button = MaskedRunTests.Going.controls(image).buttons.last {
                 left = try Hand.Picking.options(image).suffix(1).map { click($0.x, $0.y) }
-                    + [click(60, button.y - OutlineLayout.rowHeight), .toolCall(ToolCall(name: "type", arguments: ["text": "2"])), click(button.x, button.y)]
+                    + [click(60, button.y - OutlineLayout.rowHeight), .toolCall(ToolCall(name: "type", arguments: ["text": .string(types)])), click(button.x, button.y)]
             }
             return left?.isEmpty == false ? left!.removeFirst() : reply
         }
@@ -164,6 +166,111 @@ struct DoubledRunTests {
         #expect(ran.record.doubled?.filled == ["a number"] && ran.record.doubled?.end == .sends && ran.record.finished?.question?.kind == .choice, "\(ran.report)")
     }
 
+    /// The same clients, whose form asks for words of the person's that home's facts don't have.
+    static let referring = Hand.site("perran", "Perran Accounts", items: Hand.invoices.items.map { ($0.id, $0.name) }, title: "Your clients", in: .rows, item: "Client",
+                                     [[KitQuestion(id: "by", label: "Payment", style: .choice, choices: ["Card", "Account"]), KitQuestion(id: "ref", label: "Reference", style: .text, optional: true)]], button: "Send it")
+
+    @Test("Orchestrator: what the outside agent chose and typed on the drawn page goes in the pick's: words it was told as they are, and none that it wasn't")
+    func orchestratorCarries() async throws {
+        func run(_ types: String) async throws -> Hand.Ran {
+            try await Hand.run(Self.referring, "Invoice Wickersby Dental, reference next visit", [Hand.written("Client", "Wickersby Dental", .party), Hand.written("Reference", "next visit")], keeps: ["Client"], outlined: true, with: { options in
+                (options.doubles, options.draws) = (true, { _ in 0 })
+            }, first: { _ in Filling(types: types) }, then: { _ in MaskedRunTests.Going() })
+        }
+        let told = try await run("next visit"), untold = try await run("last visit")
+        #expect(told.record.doubled?.carried == 2 && told.record.doubled?.filled == ["one of 2", "words"] && told.committed == ["Client: Wickersby Dental", "Payment: Account", "Reference: next visit"], "\(told.committed ?? []) \(told.record.brief ?? "")\n\(told.report)")
+        // The last page lacks the reference then, so nobody is asked for a yes.
+        #expect(untold.record.doubled?.carried == 1 && untold.report.contains("the signal: Client: Wickersby Dental, Payment: Account\n") && untold.committed == nil, "\(untold.report)")
+        #expect(told.report.contains("was shown: 2 answers, 0 as home's reader has it, 0 gave way to that, 0 kept out, 2 as the agent had it") && untold.report.contains("1 kept out, 1 as the agent had it"))
+        #expect(told.record.brief?.contains("next visit") == true && told.record.brief?.contains("Wickersby") == false && told.outside == untold.outside && told.marked == ["Payment"], "\(told.marked ?? [])")
+    }
+
+    @Test("Orchestrator: where home's reader knows better than what the outside agent chose on the drawn page, home's goes in")
+    func orchestratorHomeKnowsBetter() async throws {
+        func run(_ picks: [String: BoxPick]) async throws -> Hand.Ran {
+            try await Hand.run(Self.referring, "Invoice Wickersby Dental", [Hand.written("Client", "Wickersby Dental", .party)], keeps: ["Client"], outlined: true, picks: picks, with: { options in
+                (options.doubles, options.draws) = (true, { _ in 0 })
+            }, first: { _ in Filling(types: "") }, then: { _ in MaskedRunTests.Going() })
+        }
+        let knows = try await run(["Payment": BoxPick(words: "Wickersby Dental", answer: 0)]), not = try await run([:])
+        #expect(knows.committed == ["Client: Wickersby Dental", "Payment: Card"] && knows.report.contains("1 gave way to that"), "\(knows.committed ?? [])\n\(knows.report)")
+        #expect(not.committed == ["Client: Wickersby Dental", "Payment: Account"] && not.marked == ["Payment"] && not.report.contains("1 as the agent had it"), "\(not.committed ?? [])\n\(not.report)")
+        #expect(knows.sent == not.sent && !knows.sent.isEmpty)
+    }
+
+    @Test("Home's reader has its say first of what the outside agent answered on the drawn page. Where it finds nothing, what the agent chose or ticked stands, and what it typed only if it was told it; what isn't let in, and a detail, stay out")
+    func readsWhatItAnswered() async throws {
+        typealias Hold = RunHoldTests
+        typealias Said = LookedAt.Answer.Said
+        func carried(_ said: Said, _ pick: BoxPick? = nil, _ change: (inout RunHold.Home, inout PageStructure) -> Void = { _, _ in }) async throws -> (said: Said, by: OutlineHandlers.Decider?)? {
+            var home = Hold.home(), its = PageStructure(control: "text")
+            home.picker = Hold.Asked(pick.map { ["Note": $0] } ?? [:])
+            change(&home, &its)
+            let typing = TypedAtHome(home) { true }, isTyped = if case .words = said { true } else { false }
+            let box = PageElement(kind: isTyped ? .field(.text) : .option, text: isTyped ? "Note" : "Steady", structure: its)
+            let options = if case .option = said { ["Slow", "Steady"] } else { [String]() }
+            let answer = LookedAt.Answer(page: 0, kind: box.kind, question: "Note", options: options, said: said)
+            let given = try await typing.carried(answer, in: box, on: PageRead(origin: "http://loom.threshold.test", path: "/ask", elements: [box])), counts = typing.carried
+            #expect((counts.keptOut == 1) == (given == nil) && (counts.gaveWay == 1) == (given?.by != nil) && counts.right + counts.gaveWay + counts.keptOut + counts.stood == 1)
+            let lines = typing.beside(nil)?.entered.map(\.answer)
+            // What the agent chose is on the sheet as any choice of its own, and a search says nothing there.
+            if counts.stood == 1, !isTyped || its.control == "search" { #expect(lines == nil) } else if case .words(let words)? = given?.said { #expect(lines == [words]) } else { #expect((lines == nil) == (given == nil)) }
+            return given
+        }
+        func is_(_ its: (said: Said, by: OutlineHandlers.Decider?)?, _ said: Said, _ by: OutlineHandlers.Decider? = nil) -> Bool { its.map { $0.said == said && $0.by == by } == true }
+        let north = Said.words("in the north room")
+        #expect(try await is_(carried(north), north))
+        #expect(try await carried(.words("I don't mind when")) == nil, "it wasn't told that")
+        #expect(try await is_(carried(north, BoxPick(words: "I don't mind when")), .words("I don't mind when"), .localLayer))
+        #expect(try await is_(carried(north, BoxPick(words: "in the north room")), north))
+        // Home knows of something for it that isn't let in there.
+        #expect(try await carried(north, BoxPick(words: "the Harrisville one", note: 0)) == nil)
+        for said in [north, .option("Steady"), .isOn(true)] {
+            #expect(try await carried(said) { $1.autocomplete = ["email"] } == nil, "a detail")
+            #expect(try await carried(said) { home, _ in (home.picker as? Hold.Asked)?.fails = true } == nil, "nobody could read it")
+        }
+        // A search takes what it was told and nothing else, and nobody is asked about it.
+        #expect(try await is_(carried(north, BoxPick(words: "I don't mind when")) { $1.control = "search" }, north))
+        #expect(try await carried(.words("I don't mind when"), BoxPick(words: "I don't mind when")) { $1.control = "search" } == nil)
+        // One of several, and a box to tick.
+        for said in [Said.option("Steady"), .isOn(true), .isOn(false)] { #expect(try await is_(carried(said), said)) }
+        #expect(try await is_(carried(.option("Steady"), BoxPick(words: "I don't mind when", answer: 0)), .option("Slow"), .localLayer))
+        #expect(try await is_(carried(.option("Steady"), BoxPick(words: "I don't mind when", answer: 1)), .option("Steady")))
+        #expect(try await is_(carried(.isOn(false), BoxPick(words: "I don't mind when", answer: 0)), .isOn(true), .localLayer))
+        #expect(try await carried(.option("Steady"), BoxPick(words: "nobody said this", answer: 0)) == nil)
+    }
+
+    /// Picks the one it's told of the first list, and nothing after it, and notes how many steps the outside agent had taken by each question.
+    final class Late: Chooser {
+        let pick: ChoiceOption.ID?, outside: Filling
+        var asked: [[ChoiceOption]] = [], after: [Int] = []
+        var dropped: Int { 0 }
+        init(_ pick: ChoiceOption.ID?, _ outside: Filling) { (self.pick, self.outside) = (pick, outside) }
+        func choose(_ options: [ChoiceOption], task: String) async throws -> ChoiceOption.ID? {
+            asked.append(options)
+            after.append(outside.taken)
+            return options.first { $0.id == pick }?.id
+        }
+    }
+
+    @Test("Orchestrator: where the ask keeps the pick for the person too, the outside agent goes on in the page of one drawn, which stands for their pick there; it's given the same whatever they pick, or if they pick nothing, and they're asked once its gate has shut")
+    func orchestratorKeepsThePick() async throws {
+        var sent: [[String]] = []
+        for pick in ["copperlane-books", "wickersby-dental", nil] {
+            let its = Filling(), phone = Late(pick, its)
+            let ran = try await Hand.run(Self.site, "Invoice one of my clients, to be paid by card", [Hand.written("Payment", "card")], outlined: true, with: { options in
+                Self.sets(&options, 1)
+                (options.keepsThePick, options.chooser) = ({ _ in true }, phone)
+            }, first: { _ in its }, then: { _ in MaskedRunTests.Going() })
+            let doubled = try #require(ran.record.doubled, "\(ran.report)")
+            #expect(doubled.steps > 1 && doubled.pages == 2 && doubled.end == .sends && doubled.filled == ["a number"], "\(doubled)\n\(ran.report)")
+            #expect(phone.asked.first?.map(\.id) == Self.site.items.map(\.id) && phone.after.first == ran.outside, "\(phone.asked) \(phone.after)")
+            if let pick { #expect(ran.committed?.first == "Client: \(Self.site.item(pick)?.name ?? "")" && ran.end == .lastPage, "\(ran.committed ?? [])\n\(ran.report)") } else { #expect(ran.committed == nil) }
+            sent.append(ran.sent)
+        }
+        #expect(Set(sent).count == 1 && sent[0].count > 1)
+    }
+
     @Test("Orchestrator: only an agent that may be shown such a page is told so, on every outlined errand alike, whether or not it is; the one at home, which never is, isn't")
     func orchestratorTells() async throws {
         var outside: [Set<String>] = [], inside: Set<String> = []
@@ -182,12 +289,13 @@ struct DoubledRunTests {
     @Test("It takes an outline, and an agent inside that finishes the run")
     func refuses() async throws {
         for change in [{ $0.outline = nil }, { $0.finisher = nil }] as [@MainActor (inout Orchestrator.Options) -> Void] {
-            await #expect(throws: Refusal.self) {
+            let error = await #expect(throws: Refusal.self) {
                 _ = try await Hand.run(Self.site, Self.ask("Wickersby Dental"), Self.facts("Wickersby Dental"), outlined: true, with: { options in
                     options.doubles = true
                     change(&options)
                 }, first: { $0 }, then: { $0 })
             }
+            #expect(error?.description.contains("in place of the one that's picked only on an outline") == true, "\(error?.description ?? "none")")
         }
     }
 }

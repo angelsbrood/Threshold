@@ -39,12 +39,11 @@ final class RunShowtimes {
     private(set) var unnamedPicks = 0
     /// The site's items among them, a service's or a listing's link to its times included: the
     /// first is chosen wherever the site lists its items again in a run that keeps the pick.
-    var pickedItems: [KitItem] {
-        picked.compactMap { pick in
-            switch pick {
-            case .item(let item), .service(let item, _): item
-            default: nil
-            }
+    var pickedItems: [KitItem] { picked.compactMap(Self.item) }
+    private static func item(_ offered: KitOffered) -> KitItem? {
+        switch offered {
+        case .item(let item), .service(let item, _): item
+        default: nil
         }
     }
     /// Every answer the phone gave, in order, by the row's id; nil for one turned down.
@@ -127,10 +126,14 @@ final class RunShowtimes {
         return choice.options.indices.allSatisfy { offered(choice, at: $0, site: site) != nil } ? .typed : nil
     }
 
-    /// The same once the person may have picked an item.
-    func listing(_ choice: OutlineHandlers.Choice) -> OutlineHandlers.Listing? {
-        guard let picked = pickedItems.first, let items = Self.items(choice, site: site) else { return Self.listing(choice, site: site) }
+    /// The same once an item is picked: the person's, or one drawn in its place (`LookedAt`), which is `picked` on its own pages.
+    static func listing(_ choice: OutlineHandlers.Choice, picked: KitItem?, site: KitSite) -> OutlineHandlers.Listing? {
+        guard let picked, let items = items(choice, site: site) else { return listing(choice, site: site) }
         return .picked(items.firstIndex { $0.id == picked.id })
+    }
+    func listing(_ choice: OutlineHandlers.Choice) -> OutlineHandlers.Listing? { Self.listing(choice, picked: pickedItems.first, site: site) }
+    static func listing(_ choice: OutlineHandlers.Choice, pickedAt address: String, site: KitSite) -> OutlineHandlers.Listing? {
+        listing(choice, picked: site.spec.named(at: address, calendar: site.calendar).flatMap(item), site: site)
     }
 
     /// Whether `answers`, as they crossed the link's frame, are the run's own record of the picks,

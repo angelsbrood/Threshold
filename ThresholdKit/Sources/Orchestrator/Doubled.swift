@@ -15,12 +15,14 @@ public struct Doubled: Codable, Sendable, Equatable {
     public var steps: Int
     public var pages: Int
     public var filled: [String]
+    /// How many of those went in the same questions of the run's own pages.
+    public var carried: Int
     public var end: LookedAt.End
     /// Its tab didn't close; nil where it did.
     public var isLeftOpen: Bool?
 
     init(_ looked: OutlineScreen.Looked) {
-        (of, place, isThePick, steps, pages, end) = (looked.of, looked.place, looked.isThePick, looked.steps, looked.pages, looked.end)
+        (of, place, isThePick, steps, pages, carried, end) = (looked.of, looked.place, looked.isThePick, looked.steps, looked.pages, looked.carried, looked.end)
         if looked.isLeftOpen { isLeftOpen = true }
         filled = looked.answers.map { answer in
             switch answer.said {
@@ -33,7 +35,7 @@ public struct Doubled: Codable, Sendable, Equatable {
 
     var said: String {
         "the double: \(place + 1) of \(of) was drawn" + (isThePick.map { $0 ? ", by chance the one that was picked" : ", not the one that was picked" } ?? "")
-            + "; the agent took \(steps) step\(steps == 1 ? "" : "s") on \(pages) page\(pages == 1 ? "" : "s") and filled in " + (filled.isEmpty ? "nothing" : filled.joined(separator: ", ")) + "; it ended with \(end.rawValue)" + (isLeftOpen == true ? ", and its tab didn't close" : "")
+            + "; the agent took \(steps) step\(steps == 1 ? "" : "s") on \(pages) page\(pages == 1 ? "" : "s") and filled in " + (filled.isEmpty ? "nothing" : filled.joined(separator: ", ") + " (\(carried) of them went in the pick's pages too)") + "; it ended with \(end.rawValue)" + (isLeftOpen == true ? ", and its tab didn't close" : "")
     }
 }
 

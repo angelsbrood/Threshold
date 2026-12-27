@@ -409,7 +409,7 @@ public final class OutlineHandlers {
         /// With `beyond`: where such a question is which of a list's pages to go on to, the agent may first be shown one of them, drawn
         /// from so many (milestone 9, handing back; the planner, 2026-12-26). Asked before anybody hears of the question, so nothing
         /// of it says whether home has an answer. Nil: never.
-        public var looks: (@MainActor (_ count: Int) -> Look?)?
+        public var looks: (@MainActor (_ addresses: [String]) -> Look?)?
 
         /// The one drawn, by its place, and who decides on its pages: those that know what the brief says and nothing else.
         public struct Look {
@@ -1226,7 +1226,7 @@ public final class OutlineHandlers {
         if item.kind == .choice, let looks = deciders.looks {
             let leads = (places ?? Array(item.options.indices)).compactMap { LookedAt.leads(page.elements[item.options[$0]], on: page) }
             // Each to a page of its own, or it's no list to draw from.
-            if leads.count > 1, leads.count == (places ?? item.options).count, Set(leads).count == leads.count, let look = looks(leads.count), leads.indices.contains(look.place) {
+            if leads.count > 1, leads.count == (places ?? item.options).count, Set(leads).count == leads.count, let look = looks(leads), leads.indices.contains(look.place) {
                 looksAt = LooksAt(address: leads[look.place], of: leads.count, look: look, question: question)
                 return .looks
             }

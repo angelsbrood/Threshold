@@ -207,9 +207,10 @@ final class BriefOnly {
 
     /// The deciders for the outside agent's pages. `full`: the run's own, which take over at that question, and `check` and `boxes` theirs.
     /// `picks`: whether the local layer may pick what `brief` answers, which it may not where the pick is the person's.
-    /// `draws`: a place among so many, where it may first be shown another page of a list that its brief leaves open (`LookedAt`); nil: never.
+    /// `draws`: a place among so many, where it may first be shown another page of a list of `site`'s that its brief leaves open (`LookedAt`);
+    /// nil: never.
     func deciders(before full: OutlineHandlers.Deciders, brief: RunBrief, check: OfferedCheck?, boxes: PageFacts?, chooser: RunChooser?, picks: Bool, asksFree: Bool,
-                  draws: (@MainActor (Int) -> Int)? = nil) -> OutlineHandlers.Deciders {
+                  draws: (@MainActor (Int) -> Int)? = nil, site: KitSite? = nil) -> OutlineHandlers.Deciders {
         // Under the sieve, what it was told is made from a brief of its own, and so is what it's shown.
         let brief = brief.outside ?? brief
         var its = full
@@ -221,14 +222,17 @@ final class BriefOnly {
             return full
         }
         if let draws {
-            its.looks = { [self] count in
+            its.looks = { [self] addresses in
+                let place = draws(addresses.count)
                 // The page of one drawn is decided by its brief alone too, by facts and a check that nothing of the run's own hears of. What
                 // they don't settle is left open there, or the agent's, and what it can't be left ends the look. Of the run's own it has by name
                 // what the site's records say, so one that asks home or the person is never on it unnoticed.
                 var there = OutlineHandlers.Deciders()
                 (there.listing, there.asksTheRest, there.names, there.ownBox, there.leavesOpen) = (full.listing, full.asksTheRest, full.names, full.ownBox, { true })
+                // Where the items are the person's to pick, the one drawn stands for their pick there, or its own links would be theirs to answer.
+                if full.listing != nil, let site, addresses.indices.contains(place) { there.listing = { RunShowtimes.listing($0, pickedAt: addresses[place], site: site) } }
                 let reads = settle(&there, by: brief, check: check, chooser: chooser, picks: picks, asksFree: asksFree, tells: nil).reads
-                return OutlineHandlers.Deciders.Look(place: draws(count), deciders: there, onRead: reads)
+                return OutlineHandlers.Deciders.Look(place: place, deciders: there, onRead: reads)
             }
         }
         return its

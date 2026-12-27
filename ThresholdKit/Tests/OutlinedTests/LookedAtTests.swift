@@ -83,22 +83,22 @@ struct LookedAtTests {
     }
 
     /// A run on `site` whose agent's brief says nothing: one is drawn by `place`, and home, once it's asked, picks `home` of the list, or nothing,
-    /// and leaves a question the agent can read to it.
-    static func screen(_ site: Site, _ heard: Heard = Heard(), place: Int = 1, home: Int? = 2, offered: OutlineHandlers.Offered = .unchecked) throws -> OutlineScreen {
+    /// and elsewhere what it `knows`, by the question; the rest it leaves to the agent.
+    static func screen(_ site: Site, _ heard: Heard = Heard(), place: Int = 1, home: Int? = 2, knows: [String: Int] = [:], offered: OutlineHandlers.Offered = .unchecked) throws -> OutlineScreen {
         var full = OutlineHandlers.Deciders(pick: { choice in
             heard.said.append("home picks")
-            return choice.kind != .choice || choice.options.contains("Sabran") ? home.map { OutlineHandlers.Pick(index: $0, by: .localLayer) } : nil
+            return (choice.kind != .choice || choice.options.contains("Sabran") ? home : nil).map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
         })
-        full.offered = { _ in heard.said.append("home checks"); return .unchecked }
+        full.offered = { heard.said.append("home checks"); return knows[$0.heading].map { .one($0) } ?? .unchecked }
         var its = OutlineHandlers.Deciders(pick: { _ in nil }, offered: { _ in offered })
         its.beyond = { question in
             heard.said.append("the gate shuts")
             heard.questions.append(question)
             return full
         }
-        its.looks = { count in
+        its.looks = { addresses in
             heard.said.append("drawn")
-            heard.drawnFrom.append(count)
+            heard.drawnFrom.append(addresses.count)
             var there = OutlineHandlers.Deciders(pick: { _ in nil }, offered: { _ in .unchecked })
             there.leavesOpen = { true }
             return OutlineHandlers.Deciders.Look(place: place, deciders: there, onRead: { heard.said.append("looks at \($0.path)") })
@@ -138,6 +138,120 @@ struct LookedAtTests {
         // From there on it's the list's page like any other.
         try await SentPageTests.click("Sabran", screen)
         #expect(site.done.first == "click Sabran" && site.path == "/c" && site.tabs.count == 1)
+    }
+
+    typealias Own = (said: LookedAt.Answer.Said, by: OutlineHandlers.Decider?)
+    typealias Reads = @MainActor (LookedAt.Answer, PageElement, PageRead) async throws -> Own?
+    /// A reader at home that finds nothing of its own, and lets the agent's stand.
+    static let asItIs: Reads = { answer, _, _ in (answer.said, nil) }
+
+    /// The pick's page, `picked`, after the agent chose "Review" on the drawn one's, ticked its box and typed "12".
+    static func picked(_ picked: [PageElement], drawn: [PageElement] = filled, knows: [String: Int] = [:], reads: Reads? = asItIs) async throws -> (site: Site, screen: OutlineScreen) {
+        let site = Site(), screen = try screen(site, knows: knows)
+        (site.pages["/b"], site.pages["/c"]) = (drawn, picked)
+        screen.readsCarried = reads
+        _ = try await screen.screenshot()
+        try await SentPageTests.click("Review", screen)
+        try await SentPageTests.click("Confirm", screen)
+        try await type("12", in: "Reference", screen)
+        try await SentPageTests.click("Continue", screen)
+        try await SentPageTests.click("Sabran", screen)
+        site.done.removeFirst()
+        return (site, screen)
+    }
+    static let tick = PageElement(kind: .checkbox, text: "Confirm", value: .checked(false), structure: PageStructure(control: "checkbox", form: 0))
+    static let filled = [heading, option("Next"), option("Review"), tick, SentPageTests.field("Reference", form: 0), SentPageTests.button("Continue", form: 0)]
+
+    @Test("What the agent answered on the drawn one's page goes in the same questions of the pick's, once each, as if it had answered them there, and nothing is sent; what the pick's page doesn't ask is dropped")
+    func carries() async throws {
+        let (site, screen) = try await Self.picked(Self.filled)
+        #expect(site.done == ["click Review", "click Confirm", "12 in Reference"] && screen.looked?.carried == 3 && screen.typed == ["12", "12"], "\(site.done)")
+        #expect(screen.read?.elements.map(\.value) == [.none, .selected(false), .selected(true), .checked(true), .text("12"), .none] && screen.read?.elements.allSatisfy { $0.handled == nil } == true)
+        #expect(screen.handlers?.entered.contains { $0.shown == "12" || $0.shown == "Review" } == false, "not on record as home's")
+        // Somewhere else on the way, and once.
+        site.pages["/d"] = Self.filled
+        site.elements.append(Self.link("Next", to: "/d"))
+        try await screen.act(.wait(milliseconds: 1))
+        site.elements[2].value = .selected(false)
+        try await screen.act(.wait(milliseconds: 1))
+        #expect(site.done.count == 3)
+
+        func done(_ picked: [PageElement]) async throws -> [String] { try await Self.picked(picked).site.done }
+        var other = Self.filled
+        other[2].text = "Number"
+        #expect(try await done(other) == ["click Confirm", "12 in Reference"], "the question has other options")
+        other = Self.filled
+        other[4].text = "Address"
+        #expect(try await done(other) == ["click Review", "click Confirm"], "no such box")
+        #expect(try await done(Self.filled + [SentPageTests.field("Reference", form: 1)]) == ["click Review", "click Confirm"], "asked twice")
+        other = Self.filled
+        other[4].structure.apart = true
+        #expect(try await done(other) == ["click Review", "click Confirm"], "not the page's own")
+        other = Self.filled
+        other[4].structure.disabled = true
+        #expect(try await done(other) == ["click Review", "click Confirm"], "closed")
+        #expect(try await done([Self.heading]).isEmpty)
+        // One with no words of its own reads like any other on any page.
+        func unnamed() -> [PageElement] {
+            var page = Self.filled
+            for place in [1, 2] { page[place].structure.legend = nil }
+            return Array(page.dropFirst())
+        }
+        #expect(try await Self.picked(unnamed(), drawn: unnamed()).site.done == ["click Confirm", "12 in Reference"], "no words of its own")
+    }
+
+    @Test("Home comes first: what it knows of the pick's page stays, and so does an answer the site has set there that the agent hadn't seen; one it had seen and changed is changed here too")
+    func homeComesFirst() async throws {
+        let known = try await Self.picked(Self.filled, knows: ["Number": 0])
+        #expect(known.site.done == ["click Next", "click Confirm", "12 in Reference"] && known.screen.read?.elements[1].handled == .chosenByThreshold && known.screen.looked?.carried == 2, "\(known.site.done)")
+        func set(_ words: String) -> [PageElement] {
+            var page = Self.filled
+            page[1].value = .selected(true)
+            page[4].value = .text(words)
+            return page
+        }
+        #expect(try await Self.picked(set("1")).site.done == ["click Confirm"])
+        #expect(try await Self.picked(set("1"), drawn: set("1")).site.done == ["click Review", "click Confirm", "12 in Reference"])
+        #expect(try await Self.picked(set("1"), drawn: set("2")).site.done == ["click Review", "click Confirm"])
+    }
+
+    @Test("Each answer goes in as home's reader has it: as it is, or home's own, on record as home's, or not at all; and with nobody at home to read them none does")
+    func readsWhatItAnswered() async throws {
+        // Named, so that what goes in can go on record.
+        let named = Self.filled.map { element in
+            var element = element
+            (element.structure.action, element.structure.name, element.structure.sends) = ("/ask", element.kind == .option ? "number" : element.text.lowercased(), element.kind == .field(.text) ? nil : element.text)
+            return element
+        }
+        func home(_ says: [String: Own?]) async throws -> (site: Site, screen: OutlineScreen) {
+            try await Self.picked(named) { answer, _, _ in says[answer.question] ?? (answer.said, nil) }
+        }
+        let own = try await home([:]), words = try await home(["Reference": (.words("Sabran 12"), .localLayer)]), choice = try await home(["Number": (.option("Next"), .localLayer)])
+        #expect(own.screen.handlers?.entered.filter { $0.place != .link }.isEmpty == true && own.screen.typed == ["12", "12"] && own.screen.looked?.carried == 3)
+        #expect(words.site.done.last == "Sabran 12 in Reference" && words.screen.typed == ["12"] && words.screen.handlers?.entered.last?.value == "Sabran 12" && words.screen.looked?.carried == 3)
+        #expect(choice.site.done == ["click Next", "click Confirm", "12 in Reference"] && choice.screen.handlers?.entered.last.map { [$0.value, $0.by.rawValue] } == ["Next", OutlineHandlers.Decider.localLayer.rawValue])
+        // What the site has set there already, by home's reader too.
+        let same = try await home(["Confirm": (.isOn(false), .localLayer)])
+        #expect(same.site.done == ["click Review", "12 in Reference"] && same.screen.looked?.carried == 2)
+        for question in ["Number", "Confirm", "Reference"] {
+            #expect(try await home([question: nil]).site.done.count == 2, "\(question)")
+        }
+        let nobody = try await Self.picked(named, reads: nil)
+        #expect(nobody.site.done.isEmpty && nobody.screen.looked?.carried == 0 && nobody.screen.looked?.answers.count == 3)
+    }
+
+    @Test("What waits for its question goes in on whatever page of the run's asks it, and an answer taken back on the drawn page isn't one")
+    func waits() async throws {
+        let site = Site(), screen = try Self.screen(site)
+        screen.readsCarried = Self.asItIs
+        (site.pages["/b"], site.pages["/c"], site.pages["/c/form"]) = (Self.filled, [Self.heading, Self.link("Next", to: "/c/form")], Self.filled)
+        _ = try await screen.screenshot()
+        for _ in 0..<2 { try await SentPageTests.click("Confirm", screen) }
+        try await Self.type("12", in: "Reference", screen)
+        for words in ["Continue", "Sabran"] { try await SentPageTests.click(words, screen) }
+        #expect(site.done == ["click Sabran"] && screen.looked?.answers.count == 1)
+        try await SentPageTests.click("Next", screen)
+        #expect(site.done == ["click Sabran", "click Next", "12 in Reference"] && screen.looked?.carried == 1)
     }
 
     @Test("Whatever home picks, whether it's the one drawn, and whether it picks at all, everything the agent is given till its gate shuts is the same, to the byte, in the same order")
@@ -345,8 +459,8 @@ struct LookedAtTests {
     func settledThere() async throws {
         let site = Site(), screen = try Self.screen(site), deciders = try #require(screen.handlers?.deciders.looks)
         site.pages["/b"] = [Self.heading, Self.option("Sabran", 5), Self.option("Corvanne", 5), Self.option("Next", 6), Self.option("Review", 6), SentPageTests.button("Continue", form: 0)]
-        screen.handlers?.deciders.looks = { count in
-            var its = deciders(count)
+        screen.handlers?.deciders.looks = { addresses in
+            var its = deciders(addresses)
             its?.deciders.pick = { choice in choice.options.firstIndex(of: "Corvanne").map { OutlineHandlers.Pick(index: $0, by: .localLayer) } }
             return its
         }

@@ -50,6 +50,9 @@ public final class OutlineScreen: Screen {
     /// The handlers (C3), run on every page read before its outline is built; nil: none, as in
     /// P4's probes, whose stand-ins mark the page themselves.
     public var handlers: OutlineHandlers?
+    /// What goes in for an answer the agent outside gave on a page it was shown in place of this one (`Looked`), once its part has ended, and
+    /// whose it is, with none for the agent's own; nil for nothing. With nobody to read them, none of its answers go in.
+    public var readsCarried: (@MainActor (_ answer: LookedAt.Answer, _ box: PageElement, _ page: PageRead) async throws -> (said: LookedAt.Answer.Said, by: OutlineHandlers.Decider?)?)?
     /// What goes in a box in place of what an agent inside typed there, once it has taken over (milestone 9, stepping in): the same, what home
     /// has for that box, or nothing. Nil: what's typed goes in.
     public var reads: (@MainActor (_ typed: String, _ box: PageElement, _ page: PageRead) async throws -> (words: String, by: OutlineHandlers.Decider)?)?
@@ -77,6 +80,8 @@ public final class OutlineScreen: Screen {
     /// The page shown in place of the one a list's question will be settled with, while it's shown (milestone 9, handing back), and
     /// what came of it, for the report.
     private var looking: Looking?
+    /// What the agent answered there that has had no such question on the run's own pages yet.
+    private var toCarry: [LookedAt.Answer] = []
     public private(set) var looked: Looked?
 
     /// A look at another page of a list, as the report has it: never a string of the site's, but for `address`, which stays in memory, and
@@ -98,6 +103,8 @@ public final class OutlineScreen: Screen {
         /// Whether its tab didn't close: the site's last page is found only where it's the one page open.
         public var isLeftOpen = false
         public var answers: [LookedAt.Answer] = []
+        /// How many of those went in the same questions of the run's own pages.
+        public var carried = 0
         /// The pictures drawn of it, by their hashes.
         public var pictures: Set<String> = []
     }
@@ -161,17 +168,11 @@ public final class OutlineScreen: Screen {
                 try await rebuild(navigated: try await shown.settle(), sending: element.kind == .button ? index : nil)
             case .type(let text):
                 let box = try typable(outline)
-                var words = text
-                if let reads, let read {
-                    guard let its = try await reads(text, read.elements[box], read) else {
-                        throw Door.ActionError("Threshold looked at this field, and that doesn't go there: leave it as it is and go on")
-                    }
-                    if its.words != text || its.by == .person { handlers?.enter(read.elements[box], its.words, by: its.by, on: read) }
-                    words = its.words
+                guard let read, let words = try await goesIn(text, read.elements[box], on: read) else {
+                    throw Door.ActionError("Threshold looked at this field, and that doesn't go there: leave it as it is and go on")
                 }
                 act = .type
                 try await shown.insert(words)
-                if words == text { typed.append(text) }
                 try await rebuild(navigated: try await shown.settle())
             case .key(let combination):
                 guard let key = OutlineKey(combination: combination) else {
@@ -367,21 +368,28 @@ public final class OutlineScreen: Screen {
     private func rebuild(navigated: Bool, followingFocus: Bool = false, sending: Int? = nil) async throws {
         let wasLooking = looking != nil
         if try await goesOnLooking(navigated: navigated, followingFocus: followingFocus) { return }
-        var page = try await site.read()
-        guard page.origin == origin else { throw Stop(description: "a page off the site's origin") }
+        var page = try await ownPage()
         // Stage 3: the handlers, on the real page, before it's outlined.
         if let handlers {
             page = try await handlers.run(on: page, site: site, sent: wasLooking ? nil : sent(sending, navigated: navigated, to: page.path), opened: read == nil ? openedAt : nil)
             if let its = handlers.looksAt {
                 if try await looks(its, from: page) { return }
-                page = try await handlers.run(on: try await site.read(), site: site)
+                page = try await handlers.run(on: try await ownPage(), site: site)
             }
             // Only on the list's own page: one further on may have a link of its own to go on by.
             if let its = looked, its.isThePick == nil, page.address == its.list, let index = Self.toGoOn(in: page.elements) {
                 looked?.isThePick = page.elements[index].structure.target.flatMap { OutlineHandlers.address($0, on: page) } == its.address
             }
+            while try await carries(to: page) { page = try await handlers.run(on: try await ownPage(), site: site) }
         }
         try show(page, navigated: navigated || wasLooking, followingFocus: followingFocus)
+    }
+
+    /// The run's own page as it is now, which must be the site's.
+    private func ownPage() async throws -> PageRead {
+        let page = try await site.read()
+        guard page.origin == origin else { throw Stop(description: "a page off the site's origin") }
+        return page
     }
 
     /// The page the agent has before it: the run's own, or the one shown in its place.
@@ -428,10 +436,50 @@ public final class OutlineScreen: Screen {
         do { try await tab() } catch { looked?.isLeftOpen = true }
     }
 
+    /// What goes in `box` where an agent typed `text`: what `reads` says, on record as home's where that's something else, and as the person's
+    /// where it is; nil for nothing.
+    private func goesIn(_ text: String, _ box: PageElement, on page: PageRead) async throws -> String? {
+        var words = text
+        if let reads {
+            guard let its = try await reads(text, box, page) else { return nil }
+            if its.words != text || its.by == .person { handlers?.enter(box, its.words, by: its.by, on: page) }
+            words = its.words
+        }
+        if words == text { typed.append(text) }
+        return words
+    }
+
+    /// Puts the next of what the agent answered on a page it was shown in place of this one in the same question here (milestone 9, handing
+    /// back), as home's reader has it (`readsCarried`): one Threshold handles, or that has its answer, stays as it is, and one that isn't
+    /// here waits for a page that asks it. Whether anything went in.
+    private func carries(to page: PageRead) async throws -> Bool {
+        guard let readsCarried else { return false }
+        for answer in toCarry {
+            guard let first = answer.place(on: page) else { continue }
+            toCarry.removeAll { $0 == answer }
+            guard let its = try await readsCarried(answer, page.elements[first], page), its.said != answer.was, let index = answer.place(on: page, saying: its.said) else { continue }
+            let box = page.elements[index]
+            switch its.said {
+            case .option, .isOn:
+                if let by = its.by { handlers?.enter(box, by: by, on: page) }
+                try await site.click(index)
+            case .words(let words):
+                if let by = its.by { handlers?.enter(box, words, by: by, on: page) } else { typed.append(words) }
+                try await site.focus(index)
+                try await site.insert(words)
+            }
+            _ = try await site.settle()
+            looked?.carried += 1
+            return true
+        }
+        return false
+    }
+
     private func stopsLooking() {
         if let page = looking?.page, var its = looked {
             (its.end, its.answers, its.pages) = (page.end ?? .failed, page.answers, page.pages)
             looked = its
+            toCarry = its.answers
         }
         looking = nil
         handlers?.goesOn()

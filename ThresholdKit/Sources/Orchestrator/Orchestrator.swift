@@ -1094,7 +1094,7 @@ public enum Orchestrator {
             if options.finisher != nil, options.outline != nil, options.execution != .scripted, let brief, let made = outlineDeciders {
                 let only = BriefOnly()
                 outlineDeciders = only.deciders(before: made, brief: brief, check: offered, boxes: pageFacts, chooser: chooser, picks: !keepsThePick, asksFree: freeNeed != nil,
-                                               draws: options.doubles ? options.draws ?? { Int.random(in: 0..<$0) } : nil)
+                                               draws: options.doubles ? options.draws ?? { Int.random(in: 0..<$0) } : nil, site: endpoint.kit)
                 briefOnly = only
             }
             let localExecutor = executor as? OMLXExecutor
@@ -1461,6 +1461,7 @@ public enum Orchestrator {
                         if let homesBoxes, options.finisher != nil {
                             let typing = TypedAtHome(homesBoxes) { changedAt != nil }
                             outline.screen.handlers?.answersOpen = { try await typing.answers(to: $0, on: $1) }
+                            outline.screen.readsCarried = { try await typing.carried($0, in: $1, on: $2) }
                             typedAtHome = typing
                         }
                     } else if let homesBoxes {
