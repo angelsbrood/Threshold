@@ -40,6 +40,8 @@ struct JoinedRunTests {
         var approved: Int
         /// How often the last page's own form went, and what the approval sheet said beside the site's commitment.
         var submitted: Int, beside: [SheetLines?]
+        /// The commitment as it was approved, the lines the site had set among it.
+        var signed: [Fact]
     }
 
     /// The invoice site with two numbers to type, as a site's own page has them.
@@ -131,7 +133,8 @@ struct JoinedRunTests {
                    forms: logged.compactMap(\.loggedRequest).filter { $0.method == "POST" && !$0.path.hasPrefix("/__") && $0.path != "/submit" }.sorted { $0.seq < $1.seq },
                    committed: logged.compactMap(\.confirmation).first?.facts.map { "\($0.label): \($0.value.shown)" },
                    held: try read("held-forms.jsonl", RunHold.Line.self), presses: try read("held-presses.jsonl", RunPress.Line.self), yes: try read(ScenarioPerson.yesLog, ScenarioPerson.Yes.self), cards: try read(ScenarioPerson.cardLog, ScenarioPerson.Card.self),
-                   approved: phone.stub.approvals.count, submitted: logged.compactMap(\.loggedRequest).filter { $0.path == "/submit" }.count, beside: phone.beside)
+                   approved: phone.stub.approvals.count, submitted: logged.compactMap(\.loggedRequest).filter { $0.path == "/submit" }.count, beside: phone.beside,
+                   signed: phone.stub.approvals.last?.commitment?.facts ?? [])
     }
 
     /// Notes all an agent is sent.
@@ -243,11 +246,12 @@ struct JoinedRunTests {
     func setOnTheWay() async throws {
         let extra = "Reminder letter, $6", first = try Self.moves(by: "Hour"), then = Array(try Self.moves(by: "Day").suffix(Self.onTheSecond))
         // On the first form alone, which has two boxes of its own; and on the last page too.
-        for set in [[], [KitSet(extra)]] {
+        for set in [[], [KitSet("Reminder letter")]] {
             let ran = try await FakeFormHold.$more.withValue({ form in
                 form.boxes.contains { $0.asks?.question == "What is it for" } ? [HeldBox(place: form.boxes.count, asks: FormBox("Reminder letter", .tick), onSheet: FormBox(extra, .tick), holds: .tick, field: "letter", sends: "on")] : []
-            }) { try await Self.run(keeps: ["Charged by the"], record: [:], on: Self.site, set: set, first: first, then: then) }
+            }) { try await FakeFillerPage.$beside.withValue(["Reminder letter": "$6"]) { try await Self.run(keeps: ["Charged by the"], record: [:], on: Self.site, set: set, first: first, then: then) } }
             #expect(ran.forms.count == 2 && ran.approved == 1 && ran.beside.last?.map(\.entered) == (set.isEmpty ? [SheetLines.Entered(extra, "Yes", .site)] : nil), "\(ran.beside)\n\(ran.report)")
+            #expect(ran.signed.map(\.label).filter { $0.hasPrefix("Reminder") } == (set.isEmpty ? [] : [extra]), "the last page's own line has its price too")
             #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
             if set.isEmpty { #expect(!ran.report.contains("Reminder letter"), "no report has the site's words") }
         }

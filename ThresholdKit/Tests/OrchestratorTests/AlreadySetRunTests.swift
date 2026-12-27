@@ -149,6 +149,12 @@ struct AlreadySetRunTests {
         }
     }
 
+    @Test("Orchestrator: where no form is held, a line the site had set is the box's own words, whatever the page writes beside it")
+    func orchestratorLeavesTheRowOut() async throws {
+        let ran = try await FakeFillerPage.$beside.withValue(["Email me about offers": "$5 a month"]) { try await Self.run(Page.harmless.set) }
+        #expect(ran.shown == [Page.harmless.lines] && ran.sent == [Page.harmless.lines], "\(ran.shown)\n\(ran.report)")
+    }
+
     @Test("Orchestrator: something set that the page has no words for, or none a person could see, ends the run before the phone is asked, and nothing is sent", arguments: ["", "\u{2060}", "\u{3164}", "\u{2800}"])
     func orchestratorStopsAtTheNameless(_ label: String) async throws {
         let ran = try await Self.run([KitSet(Self.extra), KitSet(label)])

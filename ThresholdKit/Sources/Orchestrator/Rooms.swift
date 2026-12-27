@@ -34,8 +34,8 @@ public protocol RunRoom: Screen {
     /// Lifts the browser's DevTools lockdown, once the provider is sealed and gone, and answers
     /// "lifted" or "already lifted", as the guest's lift does.
     func liftLockdown(timeout: Duration) async throws -> String
-    /// The browser, for the handoff, once the lockdown is lifted.
-    func openBrowser() async throws -> any RoomBrowser
+    /// The browser, for the handoff, once the lockdown is lifted; `rowWords` as `DevToolsBrowser` has it.
+    func openBrowser(rowWords: Bool) async throws -> any RoomBrowser
     /// The real page behind an outlined run (DESIGN-Outline, section 5): the pipe attached once
     /// the lockdown is lifted, and `url` opened with `Page.navigate`. A room with no pipe refuses.
     func openOutlinePage(url: String) async throws -> any OutlinePage
@@ -76,8 +76,8 @@ extension Room: RunRoom {
     public var clone: URL? { disk }
     public var rendersPages: Bool { true }
 
-    public func openBrowser() async throws -> any RoomBrowser {
-        DevToolsRoomBrowser(try await openDevTools())
+    public func openBrowser(rowWords: Bool) async throws -> any RoomBrowser {
+        DevToolsRoomBrowser(try await openDevTools(), rowWords: rowWords)
     }
 
     public func openOutlinePage(url: String) async throws -> any OutlinePage {
@@ -114,9 +114,9 @@ final class DevToolsRoomBrowser: RoomBrowser {
     let session: DevToolsSession
     private let filler: DevToolsBrowser
 
-    init(_ session: DevToolsSession) {
+    init(_ session: DevToolsSession, rowWords: Bool) {
         self.session = session
-        filler = DevToolsBrowser(session)
+        filler = DevToolsBrowser(session, rowWords: rowWords)
     }
 
     func pages() async throws -> [BrowserPage] { try await filler.pages() }

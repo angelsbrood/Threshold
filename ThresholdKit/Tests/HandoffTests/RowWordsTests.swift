@@ -48,8 +48,8 @@ struct RowWordsTests {
     ]
 
     /// What the last page's form has set, by its words.
-    private func set(_ page: FormHoldTests.Page) async throws -> [AlreadySet] {
-        let text = try #require(try await page.page("return JSON.stringify((\(SetControls.ofForm)).call(document.getElementById('f')))") as? String)
+    private func set(_ page: FormHoldTests.Page, rowWords: Bool = true) async throws -> [AlreadySet] {
+        let text = try #require(try await page.page("return JSON.stringify((\(SetControls.ofForm(rowWords: rowWords))).call(document.getElementById('f')))") as? String)
         return try #require(try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)).array).map { try SetControls.read($0, controls: []) }
     }
 
@@ -76,12 +76,26 @@ struct RowWordsTests {
     func agreed() async throws {
         let page = try await FormHoldTests.Page("<form id=f><div><label><input type=checkbox required id=x> I want the cover</label><b id=price>$12 a month</b></div><div><input type=checkbox required><span>$9</span></div></form>")
         func controls(_ body: String) async throws -> String? { try await page.page("const list = (\(DevToolsFormPage.controlsOfForm)).call(document.getElementById('f')); " + body) as? String }
-        #expect(try await controls("return JSON.stringify((\(DevToolsFormPage.describeControls)).call(list).map(c => c.agreement))") == "[\"I want the cover, $12 a month\",null]")
-        func tick() async throws -> String? { try await controls("return `${(\(DevToolsFormPage.tick)).call(list[0], 'I want the cover, $12 a month')} ${list[0].checked}`") }
+        #expect(try await controls("return JSON.stringify((\(DevToolsFormPage.describeControls(rowWords: true))).call(list).map(c => c.agreement))") == "[\"I want the cover, $12 a month\",null]")
+        func tick() async throws -> String? { try await controls("return `${(\(DevToolsFormPage.tick(rowWords: true))).call(list[0], 'I want the cover, $12 a month')} ${list[0].checked}`") }
         try await page.page("price.textContent = '$21 a month'")
         #expect(try await tick() == "false false", "it costs something else by now")
         try await page.page("price.textContent = '$12 a month'")
         #expect(try await tick() == "true true")
+    }
+
+    @Test("Without the switch a last page's lines, what it wants agreed to and what's ticked are the boxes' own words, whatever stands beside them", .timeLimit(.minutes(1)))
+    func off() async throws {
+        let page = try await FormHoldTests.Page("""
+            <form id=f><div><label><input type=checkbox checked> Towel hire</label><span>$6</span></div><fieldset><legend>Delivery</legend><div><label><input type=radio name=d checked> Courier</label><span>$14</span></div><div><label><input type=radio name=d> Post</label></div></fieldset>
+            <div><label>Towels <input type=number value=2 aria-describedby=h></label><span id=h>$6 each</span></div><div><label>Size <select><option selected>M</option></select></label><span>$2 more</span></div>
+            <div><div role=switch aria-checked=true>Gift wrap</div><span>$4</span></div><div><label><input type=checkbox required id=x> I want the cover</label><b>$12 a month</b></div></form>
+            """)
+        let bare = try await set(page, rowWords: false), whole = try await set(page)
+        #expect(bare.map(\.label) == ["Towel hire", "Delivery", "Towels", "Size", "Gift wrap"] && bare.map(\.state) == [.on, .chosen("Courier"), .holds("2"), .chosen("M"), .on], "\(bare)")
+        #expect(whole.map(\.label) == ["Towel hire, $6", "Delivery", "Towels, $6 each", "Size, $2 more", "Gift wrap, $4"] && whole.map(\.state) == [.on, .chosen("Courier, $14"), .holds("2"), .chosen("M"), .on], "\(whole)")
+        let agreed = "(list => [(\(DevToolsFormPage.describeControls(rowWords: false))).call(list).map(c => c.agreement).filter(a => a), (\(DevToolsFormPage.tick(rowWords: false))).call(x, 'I want the cover, $12 a month'), (\(DevToolsFormPage.tick(rowWords: false))).call(x, 'I want the cover')])"
+        #expect(try await page.page("return JSON.stringify(\(agreed)((\(DevToolsFormPage.controlsOfForm)).call(document.getElementById('f'))))") as? String == "[[\"I want the cover\"],false,true]")
     }
 
     @Test("A form held on the way has the row's words for the sheet alone: what home reads a box by stays the site's question, and where the row adds nothing there's none", .timeLimit(.minutes(1)))

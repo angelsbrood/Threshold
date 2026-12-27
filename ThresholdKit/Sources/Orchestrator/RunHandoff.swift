@@ -30,6 +30,9 @@ struct RunHandoff {
         var afterSubmit: (@MainActor (any RoomBrowser) async -> Void)?
         /// A test switch: the endpoint's page changes the cart once the release is approved.
         var changeCart: CartChange?
+        /// Whether the last page's lines have the words beside their boxes, such as a price: only where its forms are held
+        /// (`holdsForms`), till the page reader has been measured with them (the planner, 2026-12-26).
+        var rowWords = false
     }
 
     let run: RoomCheck
@@ -122,12 +125,12 @@ struct RunHandoff {
     /// sealed and its processes gone, and the room narrowed to the site. Where it can't be read, none:
     /// the handoff meets the same trouble, or finds something set that nobody judged, and stops.
     static func readForm(_ run: RoomCheck, room: any RunRoom, seals: [any AgentSeal], signal: ThresholdSignal, signalledBy: String, endpoint: GroundEndpoint,
-                         claudes: [ClaudeProvider], answerable: Set<AutofillField>) async throws -> [Fact] {
+                         claudes: [ClaudeProvider], answerable: Set<AutofillField>, rowWords: Bool) async throws -> [Fact] {
         guard seals.allSatisfy({ $0.sealedAt != nil }), room.egressNarrowing?.endpoint == EgressPolicy.normalized(signalledBy), signal.commitment.isShowable else { return [] }
         do {
             guard try await providerProcesses(claudes).isEmpty else { return [] }
             _ = try await room.liftLockdown(timeout: .seconds(10))
-            let browser = try await room.openBrowser()
+            let browser = try await room.openBrowser(rowWords: rowWords)
             defer { browser.close() }
             _ = try await browser.waitUntilAllowed(timeout: .seconds(15))
             return try await Filler.alreadySet(browser, endpoint: endpoint.origin, postsTo: signal.postsTo, commitment: signal.commitment, answerable: answerable,
@@ -195,7 +198,7 @@ struct RunHandoff {
         log.append(lifted)
         guard answer == "lifted" || answer == "already lifted" else { return failBeforeFilling("the lift answered \"\(answer)\"") }
 
-        let browser = try await room.openBrowser()
+        let browser = try await room.openBrowser(rowWords: options.rowWords)
         defer { browser.close() }
         let opened = ContinuousClock.now
         let refused = try await browser.waitUntilAllowed(timeout: .seconds(15))

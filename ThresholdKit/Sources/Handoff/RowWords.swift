@@ -12,7 +12,10 @@ enum RowWords {
     /// `rowsOf(form)(e, said, isTold)`: `said`, the words `e` is called by, with those of its row. Nothing is added to a box with
     /// no words of its own: nobody could tell what those beside it say of it. `isTold` when `said` has what describes the
     /// box (`aria-describedby`) in it already. The page is read at the first one asked for. Needs `words`.
-    static let script = """
+    /// Without `isOn`, a box is called what it says and nothing more, as before.
+    static func script(_ isOn: Bool = true) -> String { isOn ? reading : "const rowsOf = form => (e, said) => said;" }
+
+    private static let reading = """
         const rowsOf = form => { let its = null; return (e, said, isTold) => said ? (its ??= readRows(form))(e, said, isTold) : said; };
         const readRows = form => {
           // A box can be a form's without standing in it.

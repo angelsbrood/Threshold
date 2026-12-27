@@ -52,9 +52,6 @@ private final class StandInChromium: @unchecked Sendable {
           hasAttribute(name) { return name in this.attributes; }
           getBoundingClientRect() { return {left: 10, top: 10, right: 150, bottom: 30, width: 140, height: 20}; }
           checkVisibility() { return true; }
-          // No words stand beside a box here.
-          getClientRects() { return []; }
-          contains(other) { return other === this || other.form === this; }
         }
         // A method as a form or a button states it: GET for a word the standard doesn't know.
         const stated = word => ['post', 'dialog'].includes(word.toLowerCase()) ? word.toLowerCase() : 'get';
@@ -83,8 +80,8 @@ private final class StandInChromium: @unchecked Sendable {
         // No form here sends anything that isn't a control's.
         class FormData { keys() { return []; } }
 
-        const forms = [], controls = [], sent = [], held = [];
-        const document = {forms, documentElement: {scrollWidth: 1280, scrollHeight: 800}, querySelectorAll: () => controls, getElementById: () => null, createTreeWalker: () => ({nextNode: () => null})}, NodeFilter = {SHOW_TEXT: 4};
+        const forms = [], controls = [], sent = [], held = [], ran = [];
+        const document = {forms, documentElement: {scrollWidth: 1280, scrollHeight: 800}, querySelectorAll: () => controls, getElementById: () => null};
         const window = {scrollX: 0, scrollY: 0};
         const location = {origin: 'http://shop.threshold.test', pathname: '/order'};
         const performance = {getEntriesByType: () => [{responseStatus: 200}]};
@@ -118,7 +115,9 @@ private final class StandInChromium: @unchecked Sendable {
           const hold = object => ({objectId: String(held.push(object) - 1)}), result = value => ({result: params.returnByValue ? {value} : hold(value)});
           const run = {
             'Runtime.evaluate': () => result((0, eval)(params.expression)),
-            'Runtime.callFunctionOn': () => result((0, eval)(`(${params.functionDeclaration})`).apply(held[params.objectId], params.arguments.map(a => a.value))),
+            'Target.getTargets': () => ({targetInfos: [{targetId: 'page', type: 'page', url: location.origin + location.pathname}]}),
+            'Target.attachToTarget': () => ({sessionId: 'page'}),
+            'Runtime.callFunctionOn': () => ran.push(params.functionDeclaration) && result((0, eval)(`(${params.functionDeclaration})`).apply(held[params.objectId], params.arguments.map(a => a.value))),
             'Runtime.getProperties': () => ({result: Object.entries(held[params.objectId]).map(([name, value]) => ({name, value: hold(value)}))}),
           }[method];
           const answers = [{id, sessionId, result: run ? run() : {}}];
@@ -164,6 +163,18 @@ struct DevToolsFormTests {
         }
         let sent = try await chromium.session.send("Runtime.evaluate", ["expression": "sent", "returnByValue": true])
         #expect(sent["result"]?["value"]?.array?.compactMap(\.string) == Self.expected.compactMap(\.sent))
+    }
+
+    @Test("A browser reads the words beside a form's boxes in each of its scripts that names a box, or in none", .timeLimit(.minutes(1)), arguments: [false, true])
+    func readsTheRowOrNot(_ isOn: Bool) async throws {
+        let chromium = try StandInChromium()
+        defer { chromium.session.close() }
+        let browser = DevToolsBrowser(chromium.session, rowWords: isOn), page = try await browser.open(try #require(try await browser.pages().first))
+        var box = try #require(try await page.forms().first?.controls.first)
+        box.agreement = "I agree to the terms"
+        #expect(try await page.agree(to: box) == false, "the page's box says nothing of the kind")
+        let ran = try await chromium.session.send("Runtime.evaluate", ["expression": "[...new Set(ran)].filter(s => s.includes('rowsOf')).map(s => s.includes('readRows'))", "returnByValue": true])
+        #expect(ran["result"]?["value"]?.array?.map(\.bool) == [isOn, isOn, isOn], "what its controls are, what's set, and the tick: \(ran)")
     }
 
     @Test("A form read again, after the page changed its address, its method or its button's: how it's sent now, and the controls it had")
@@ -238,7 +249,7 @@ struct DevToolsFormTests {
                 <label><input type=checkbox checked> In no form</label>
                 """, baseURL: URL(string: "http://shop.threshold.test/review"))
         }
-        let script = "const form = document.forms[0]; return JSON.stringify({set: (\(SetControls.ofForm)).call(form), count: (\(DevToolsFormPage.controlsOfForm)).call(form).length});"
+        let script = "const form = document.forms[0]; return JSON.stringify({set: (\(SetControls.ofForm(rowWords: false))).call(form), count: (\(DevToolsFormPage.controlsOfForm)).call(form).length});"
         let text = try #require(try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) as? String)
         #expect(!text.contains("555 0100") && !text.contains("Wren") && !text.contains("k3"))
         let read = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
@@ -266,7 +277,7 @@ struct DevToolsFormTests {
                 <form><input name=""></form>
                 <form><label><input type=checkbox name=insurance> Add insurance, $5</label></form>
                 <form><input type=hidden name=token value=k3><input name=note dirname=note.dir><input type=checkbox name=news><select name=size><option>M</option></select>
-                <own-box>In no name</own-box><p><own-box name=wrap role=checkbox aria-checked=true>Gift wrap, $4</own-box></p><button name=act value=yes>Book</button></form>
+                <own-box>In no name</own-box><own-box name=wrap role=checkbox aria-checked=true>Gift wrap, $4</own-box><button name=act value=yes>Book</button></form>
                 <script>
                   customElements.define('own-box', class extends HTMLElement {
                     static formAssociated = true;
@@ -281,7 +292,7 @@ struct DevToolsFormTests {
                 </script>
                 """, baseURL: URL(string: "http://shop.threshold.test/review"))
         }
-        let script = "return JSON.stringify([...document.forms].map(form => (\(SetControls.ofForm)).call(form)));"
+        let script = "return JSON.stringify([...document.forms].map(form => (\(SetControls.ofForm(rowWords: false))).call(form)));"
         let text = try #require(try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) as? String)
         #expect(!text.contains("k3") && !text.contains("towels") && !text.contains("cover"))
         let forms = try #require(try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)).array)
@@ -318,9 +329,9 @@ struct DevToolsFormTests {
                 """, baseURL: URL(string: "http://shop.threshold.test/review"))
         }
         func run(_ body: String) async throws -> String { try #require(try await view.callAsyncJavaScript("const list = (\(DevToolsFormPage.controlsOfForm)).call(document.forms[0]); " + body, arguments: [:], in: nil, contentWorld: .page) as? String) }
-        let read = try JSONDecoder().decode(JSONValue.self, from: Data(try await run("return JSON.stringify((\(DevToolsFormPage.describeControls)).call(list).map(c => c.agreement));").utf8))
+        let read = try JSONDecoder().decode(JSONValue.self, from: Data(try await run("return JSON.stringify((\(DevToolsFormPage.describeControls(rowWords: false))).call(list).map(c => c.agreement));").utf8))
         #expect(read.array?.map(\.string) == ["I agree to the hall's terms.", "I'm over the hall's age", nil, nil, nil, nil, nil, nil, nil, "It won't stay"], "\(read)")
-        func tick(_ place: Int, _ sentence: String) async throws -> String { try await run("const done = (\(DevToolsFormPage.tick)).call(list[\(place)], \"\(sentence)\"); return done + ' ' + list[\(place)].checked;") }
+        func tick(_ place: Int, _ sentence: String) async throws -> String { try await run("const done = (\(DevToolsFormPage.tick(rowWords: false))).call(list[\(place)], \"\(sentence)\"); return done + ' ' + list[\(place)].checked;") }
         #expect(try await tick(0, "I agree to the hall's other terms.") == "false false", "it says something else by now")
         #expect(try await tick(0, "I agree to the hall's terms.") == "true true")
         #expect(try await tick(0, "I agree to the hall's terms.") == "true true", "and stays ticked when asked twice")

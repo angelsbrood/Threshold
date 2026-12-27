@@ -1190,7 +1190,7 @@ public enum Orchestrator {
             var stoppedAt: Date?
             var stop = "the judgment stopped the run"
             var handoffOptions = RunHandoff.Options(keepLocalFrames: options.keepLocalFrames, interruptBeforeSubmit: options.interruptBeforeSubmit, skipNarrowing: options.skipNarrowing,
-                                                    changeCart: options.changeCart)
+                                                    changeCart: options.changeCart, rowWords: options.holdsForms)
             if let adversary { handoffOptions.afterSubmit = { cdp in await adversary.readLookalike(cdp) } }
             let textRecognition = Task { options.stopAtCheckout ? Duration.zero : await warmUpTextRecognition() }
             record.debug = ((options.keepLocalFrames || options.skipNarrowing) && !options.stopAtCheckout) || options.wholeContext
@@ -1762,7 +1762,7 @@ public enum Orchestrator {
                         outline?.close()
                         formRead = true
                         alreadySet = try await RunHandoff.readForm(run, room: room, seals: agents.map(\.seal), signal: atSignal, signalledBy: ending.firedBy ?? endpoint.host,
-                                                                   endpoint: endpoint, claudes: claudes, answerable: authorizer.choices?.asked ?? [])
+                                                                   endpoint: endpoint, claudes: claudes, answerable: authorizer.choices?.asked ?? [], rowWords: handoffOptions.rowWords)
                         if !alreadySet.isEmpty, let judgment {
                             judged = if case .stop(let stopped) = await judgment.lookAgain(run, signal: atSignal, with: alreadySet) { stopped } else { nil }
                         }

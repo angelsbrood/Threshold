@@ -176,7 +176,7 @@ enum FormHoldScript {
             const token = words(e.getAttribute('autocomplete')).toLowerCase();
             return ['email', 'tel', 'password'].includes(e.type) || !['', 'on', 'off'].includes(token);
           };
-          \(RowWords.script)
+          \(RowWords.script())
           const kinds = {text: 'words', search: 'words', url: 'words', textarea: 'words', email: 'words', tel: 'words', password: 'words', number: 'number', range: 'number', date: 'day', time: 'time'};
           // A box of words that asks for a number's keys is one for a number.
           const kind = e => e.type === 'text' && ['decimal', 'numeric'].includes(e.inputMode) ? 'number' : kinds[e.type] ?? null;

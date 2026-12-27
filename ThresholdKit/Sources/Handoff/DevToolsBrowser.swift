@@ -14,9 +14,13 @@ import Foundation
 @MainActor
 public final class DevToolsBrowser: FillerBrowser {
     private let session: DevToolsSession
+    private let rowWords: Bool
 
-    public init(_ session: DevToolsSession) {
+    /// `rowWords`: whether what a form has set, and what it wants agreed to, is read with the words the page has beside its box
+    /// (`RowWords`). One browser reads them for the sheet and another for the form that goes: both have to say the same.
+    public init(_ session: DevToolsSession, rowWords: Bool = false) {
         self.session = session
+        self.rowWords = rowWords
     }
 
     /// Waits until Chromium allows an attach after the lockdown's lift, which takes from a
@@ -48,7 +52,7 @@ public final class DevToolsBrowser: FillerBrowser {
         let target = try await session.attach(to: page.id)
         try await session.send("Page.enable", session: target)
         try await session.send("Page.bringToFront", session: target)
-        return DevToolsFormPage(session, target: target)
+        return DevToolsFormPage(session, target: target, rowWords: rowWords)
     }
 }
 
@@ -63,10 +67,12 @@ final class DevToolsFormPage: FillerPage {
 
     private let session: DevToolsSession
     private let target: String
+    private let rowWords: Bool
 
-    init(_ session: DevToolsSession, target: String) {
+    init(_ session: DevToolsSession, target: String, rowWords: Bool = false) {
         self.session = session
         self.target = target
+        self.rowWords = rowWords
     }
 
     func origin() async throws -> String {
@@ -84,7 +90,7 @@ final class DevToolsFormPage: FillerPage {
             let controls = try await call(form, Self.controlsOfForm, byValue: false)
             guard let list = controls["objectId"]?.string else { throw FillerPageError(description: "a form's controls came back without a handle") }
             let handles = try await items(of: list)
-            let described = try await call(list, Self.describeControls)["value"]?.array ?? []
+            let described = try await call(list, Self.describeControls(rowWords: rowWords))["value"]?.array ?? []
             guard described.count == handles.count else {
                 throw FillerPageError(description: "a form's controls changed while they were read")
             }
@@ -98,7 +104,7 @@ final class DevToolsFormPage: FillerPage {
     /// A form as the page has it now: how it's sent, and what it has set.
     private func reading(_ form: String, controls: [FormControl]) async throws -> PageForm {
         var read = try await sending(form, controls: controls)
-        guard let set = try await call(form, SetControls.ofForm)["value"]?.array else { throw FillerPageError(description: "what a form has set couldn't be read") }
+        guard let set = try await call(form, SetControls.ofForm(rowWords: rowWords))["value"]?.array else { throw FillerPageError(description: "what a form has set couldn't be read") }
         read.set = try set.map { try SetControls.read($0, controls: controls) }
         return read
     }
@@ -150,18 +156,18 @@ final class DevToolsFormPage: FillerPage {
 
     func agree(to control: FormControl) async throws -> Bool {
         guard let sentence = control.agreement else { return false }
-        return try await call(control.id, Self.tick, [.string(sentence)])["value"]?.bool ?? false
+        return try await call(control.id, Self.tick(rowWords: rowWords), [.string(sentence)])["value"]?.bool ?? false
     }
 
-    static let tick = """
+    static func tick(rowWords: Bool) -> String { """
         function(sentence) {
           \(SetControls.wording)
-          \(RowWords.script)
+          \(RowWords.script(rowWords))
           if (rowsOf(this.form)(this, label(this)) !== sentence) return false;
           if (!this.checked) this.click();
           return this.checked;
         }
-        """
+        """ }
 
     private static let attachFile = """
         function(name, type, text) {
@@ -232,10 +238,10 @@ final class DevToolsFormPage: FillerPage {
 
     /// Each control, with where the page shows it (the field check's rule A, probe 5): one
     /// call for the form, so the read adds no round trip.
-    static let describeControls = """
+    static func describeControls(rowWords: Bool) -> String { """
         function() {
           \(SetControls.wording)
-          \(RowWords.script)
+          \(RowWords.script(rowWords))
           const d = document.documentElement, isSeen = e => e.checkVisibility({opacityProperty: true, visibilityProperty: true});
           const asks = e => e.type === 'checkbox' && e.required && !e.checked && !e.matches(':disabled') && [e, ...(e.labels ?? [])].some(isSeen);
           return this.map(e => {
@@ -255,7 +261,7 @@ final class DevToolsFormPage: FillerPage {
             };
           });
         }
-        """
+        """ }
 
     private static let setValue = """
         function(value) {

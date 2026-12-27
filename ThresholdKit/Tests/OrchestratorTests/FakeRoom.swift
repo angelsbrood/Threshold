@@ -137,11 +137,11 @@ final class FakeRoom: RunRoom {
         return lifted ? "already lifted" : "lifted"
     }
 
-    func openBrowser() async throws -> any RoomBrowser {
+    func openBrowser(rowWords: Bool) async throws -> any RoomBrowser {
         guard lifted else { throw FakeRoomError("the browser is locked down until the lift") }
         guard opensForTheHandoff else { throw FakeRoomError("the browser won't open") }
         guard holds.allSatisfy(\.isClosed) else { throw FakeRoomError("the relay serves one pipe at a time, and the hold has it") }
-        return FakeRoomBrowser(browser, watch: watch)
+        return FakeRoomBrowser(browser, watch: watch, rowWords: rowWords)
     }
 
     func openOutlinePage(url: String) async throws -> any OutlinePage {
@@ -164,10 +164,12 @@ final class FakeRoom: RunRoom {
 final class FakeRoomBrowser: RoomBrowser {
     let browser: FakeBrowser
     let watch: TrafficWatch
+    let rowWords: Bool
 
-    init(_ browser: FakeBrowser, watch: TrafficWatch) {
+    init(_ browser: FakeBrowser, watch: TrafficWatch, rowWords: Bool) {
         self.browser = browser
         self.watch = watch
+        self.rowWords = rowWords
     }
 
     func pages() async throws -> [BrowserPage] {
@@ -175,7 +177,7 @@ final class FakeRoomBrowser: RoomBrowser {
     }
 
     func open(_ page: BrowserPage) async throws -> any FillerPage {
-        await FakeFillerPage.make(browser, watch: watch)
+        await FakeFillerPage.make(browser, watch: watch, rowWords: rowWords)
     }
 
     func waitUntilAllowed(timeout: Duration) async throws -> Int { 0 }
@@ -193,17 +195,21 @@ final class FakeRoomBrowser: RoomBrowser {
 final class FakeFillerPage: FillerPage {
     let browser: FakeBrowser
     let watch: TrafficWatch
+    /// What the pages write beside a box, by the words in its label.
+    @TaskLocal static var beside: [String: String] = [:]
+    private let rowWords: Bool
     private var forms: [String: Node] = [:]
     private var buttons: [String: Node] = [:]
     private var controls: [String: Node] = [:]
 
-    private init(_ browser: FakeBrowser, watch: TrafficWatch) {
+    private init(_ browser: FakeBrowser, watch: TrafficWatch, rowWords: Bool) {
         self.browser = browser
         self.watch = watch
+        self.rowWords = rowWords
     }
 
-    static func make(_ browser: FakeBrowser, watch: TrafficWatch) -> any FillerPage {
-        FakeFillerPage(browser, watch: watch)
+    static func make(_ browser: FakeBrowser, watch: TrafficWatch, rowWords: Bool) -> any FillerPage {
+        FakeFillerPage(browser, watch: watch, rowWords: rowWords)
     }
 
     func origin() async throws -> String {
@@ -257,7 +263,8 @@ final class FakeFillerPage: FillerPage {
 
     private func words(_ node: Node?) -> String { (node?.textContent ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ") }
     private func label(_ node: Node) -> String {
-        words(node.ancestor("label") ?? browser.document.descendants.first { $0.name == "label" && $0.attributes["for"] != nil && $0.attributes["for"] == node.attributes["id"] })
+        let own = words(node.ancestor("label") ?? browser.document.descendants.first { $0.name == "label" && $0.attributes["for"] != nil && $0.attributes["for"] == node.attributes["id"] })
+        return rowWords ? [own, Self.beside[own]].compactMap(\.self).joined(separator: ", ") : own
     }
 
     func agree(to control: FormControl) async throws -> Bool {
