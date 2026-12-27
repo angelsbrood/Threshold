@@ -5,6 +5,7 @@ import Handoff
 import Link
 import Local
 import MockKit
+import Outlined
 import Testing
 @testable import Orchestrator
 
@@ -173,8 +174,15 @@ struct AnsweredFirstTests {
         }
         let wrong = try await Self.holds(.answer(0), gate: false), right = try await Self.holds(.answer(1), gate: false)
         #expect(wrong.order == ["put back 0", "goes"] && right.order == ["goes"], "\(wrong) \(right)")
-        let needed = FormBox(Self.asks, .list, answers: Self.box.answers, isRequired: true), ends = try await Self.holds(.answer(0), box: needed, gate: false)
-        #expect(ends.ended?.contains("wasn't told") == true && ends.order == ["put back 0"], "\(ends)")
+        // One the site needs: the page says so itself the first time, and the second the run ends for it, by its own name.
+        let needed = FormBox(Self.asks, .list, answers: Self.box.answers, isRequired: true), page = Holds.Page([Holds.form([(needed, .answer(0))]), Holds.form([(needed, .answer(0))])])
+        var home = Holds.home([needed.question: BoxPick(words: "Certified", answer: 0)], told: "Task: translate the contract.\nCertified: Certified")
+        (home.answered, home.lists) = ([Self.no], ["Certified": ["Certified", Self.asks]])
+        let hold = Holds.hold(page, home)
+        try await hold.act(Holds.click)
+        #expect(page.done == ["put back 0", "goes"])
+        let end = await #expect(throws: OutlineHandlers.Stop.self) { try await hold.act(Holds.click) }
+        #expect(end?.description.contains("wasn't told") == true && page.done == ["put back 0", "goes", "put back 0"], "\(String(describing: end)) \(page.done)")
         for gate in [true, false] {
             let unread = try await Self.holds(.answer(0), told: told, gate: gate, fails: true)
             #expect(unread.order.suffix(2) == ["enter 0", "goes"] && unread.ended == nil, "\(gate): \(unread)")

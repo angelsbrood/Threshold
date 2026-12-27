@@ -238,7 +238,7 @@ struct AsksOwnTests {
         #expect(noted.asksOwn(on: Self.spec).options.isEmpty && noted.asksOptionsSaid == nil)
         // The ask was told whole and says it in other words; told in its very words, it's what they were told (`fromANoteAsTheAskSays`).
         #expect(noted.told?.first == .whole && noted.decided.contains { $0.label == "Start from" && $0.source.isANote })
-        let said = try await Self.made(Apart(alone: "Grange", beside: "Grange", source: 1), ask: "Book me on the ridge walk from Grange")
+        let said = try await Self.made(Apart(alone: "Grange", beside: "Grange", source: 1), tell: [], ask: "Book me on the ridge walk from Grange")
         #expect(said.told?.first == .whole && said.asksOwn(on: Self.spec).options.map(\.isNotes) == [true])
         // Without the sieve there's no such brief, and the report can't say it; nor on a site whose form doesn't ask it.
         let today = Made.without(try await Self.made())
