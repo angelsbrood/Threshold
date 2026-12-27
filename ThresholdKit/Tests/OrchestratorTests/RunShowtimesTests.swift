@@ -386,7 +386,7 @@ struct RunShowtimesTests {
         let providers = OutlineHandlers.Choice(kind: .choice, options: ["Northgate", "Southgate"], whens: [nil, nil], heading: "Where")
         let again = OutlineHandlers.Deciders(offered: { _ in .one(0) }).reportingDecisions(typed: { _, index in "typed \(index)" }) { told.lines.append($0) }
         _ = try await again.offered?(providers)
-        #expect(told.lines.last?.text == "Where: typed 0")
+        #expect(told.lines.last?.text == "Where: typed 0" && told.lines.allSatisfy { $0.by == .code })
     }
 
     @Test("Each line the deciders decide is told to the run: a pick's, with a count's number, or a free field's value; a choice's from its typed record when there is one (C6)")
@@ -407,6 +407,13 @@ struct RunShowtimesTests {
         #expect(try await deciders.value?(.count, .number, "How many") == .fill(" 3 "))
         _ = try await deciders.value?(.dateAndTime, .date, "When")
         #expect(told.lines.suffix(2).map(\.text) == ["How many: 3", "When: Friday 18 December, 14:00"] && told.lines.last?.count == nil)
+        // Each says whose pick it was, as the pick itself does; a field Threshold filled is nobody's.
+        #expect(told.lines.map(\.by) == [.localLayer, .localLayer, .localLayer, .localLayer, nil, nil])
+        for by in [OutlineHandlers.Decider.person, .code, .localLayer] {
+            let whose = Told()
+            _ = try await OutlineHandlers.Deciders(pick: { _ in OutlineHandlers.Pick(index: 0, by: by) }).reportingDecisions { whose.lines.append($0) }.pick?(count)
+            #expect(whose.lines.map(\.by) == [by])
+        }
         // No pick, nothing told; deciders with none keep none.
         let none = OutlineHandlers.Deciders(pick: { _ in nil }).reportingDecisions { told.lines.append($0) }
         #expect(try await none.pick?(count) == nil && none.value == nil && told.lines.count == 6)
