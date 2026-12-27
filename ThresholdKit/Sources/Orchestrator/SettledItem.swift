@@ -46,7 +46,7 @@ public struct SettledItem: Sendable, Equatable {
         if left.count < spec.items.count, alike(left, open: open, spec: spec) {
             return SettledItem(items: left, how: .narrowed, requests: checked.read.requests)
         }
-        let read = try await ItemPicks.picked(checked, ask: ask, decided: decided, spec: spec, chooser: chooser)
+        let read = try await ItemPicks.picked(checked, ask: ask, decided: decided, spec: spec, calendar: calendar, chooser: chooser)
         guard read.settled == .sourced, let item = read.item else { return SettledItem(requests: read.requests) }
         return SettledItem(items: [spec.items[item]], how: .sourced, requests: read.requests)
     }

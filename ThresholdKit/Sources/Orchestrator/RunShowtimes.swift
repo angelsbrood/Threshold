@@ -310,29 +310,33 @@ final class RunShowtimes {
                 return picked
             }
             // Nothing decided it: the site's option stays, or an optional control is left (C3).
-            if choice.keepsThePage { return nil }
-            if let times = Self.timeRows(choice, site: site) {
-                guard let (place, rows, tapped) = try await pickTime(times) else { return nil }
-                remember(choice, at: place, by: rows, tapped: tapped)
-                return OutlineHandlers.Pick(index: place, by: .person)
-            }
-            if let rows = Self.recordRows(choice, site: site, atLeast: least) {
-                others.append(rows)
-                guard let tapped = try await person(rows, first: choice.fits) else { return nil }
-                otherPicks.append(rows[tapped.place].id)
-                remember(choice, at: tapped.place, by: tapped.rows, tapped: tapped.row)
-                return OutlineHandlers.Pick(index: tapped.place, by: .person)
-            }
-            // No record types it (question 5): the person picks in the site's own words, and the
-            // pick is recorded as theirs, by the site's id for it where a record names one.
-            guard let page = Self.pageRows(choice, site: site, atLeast: least) else { return nil }
-            others.append(page.rows)
-            inSiteWords += 1
-            guard let tapped = try await person(page.rows, first: choice.fits, question: page.question) else { return nil }
-            otherPicks.append(page.rows[tapped.place].id)
+            return choice.keepsThePage ? nil : try await asks(choice, atLeast: least)
+        }
+    }
+
+    /// The person's own pick among `choice`'s options; nil where the phone can't ask it, or they gave none.
+    func asks(_ choice: OutlineHandlers.Choice, atLeast least: Int = 2) async throws -> OutlineHandlers.Pick? {
+        if let times = Self.timeRows(choice, site: site) {
+            guard let (place, rows, tapped) = try await pickTime(times) else { return nil }
+            remember(choice, at: place, by: rows, tapped: tapped)
+            return OutlineHandlers.Pick(index: place, by: .person)
+        }
+        if let rows = Self.recordRows(choice, site: site, atLeast: least) {
+            others.append(rows)
+            guard let tapped = try await person(rows, first: choice.fits) else { return nil }
+            otherPicks.append(rows[tapped.place].id)
             remember(choice, at: tapped.place, by: tapped.rows, tapped: tapped.row)
             return OutlineHandlers.Pick(index: tapped.place, by: .person)
         }
+        // No record types it (question 5): the person picks in the site's own words, and the
+        // pick is recorded as theirs, by the site's id for it where a record names one.
+        guard let page = Self.pageRows(choice, site: site, atLeast: least) else { return nil }
+        others.append(page.rows)
+        inSiteWords += 1
+        guard let tapped = try await person(page.rows, first: choice.fits, question: page.question) else { return nil }
+        otherPicks.append(page.rows[tapped.place].id)
+        remember(choice, at: tapped.place, by: tapped.rows, tapped: tapped.row)
+        return OutlineHandlers.Pick(index: tapped.place, by: .person)
     }
 
     /// A time group's rows from the site's own records (milestone 9, C2): for each option, the

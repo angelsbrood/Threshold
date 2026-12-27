@@ -43,8 +43,23 @@ public struct OptionRequest: Sendable, Equatable {
     public var notes: [String]
     /// The site's facts about the options, each in words.
     public var facts: [String]
+    /// What only a judge of the pick is told besides (`SecondYesChooser`); nil: these options are all there are.
+    public var offered: Offered?
 
-    public init(ask: String, question: String, options: [String], notes: [String] = [], facts: [String] = []) {
+    /// All a site has where these options are, those code left out too, in its own order.
+    public struct Offered: Sendable, Equatable {
+        public var options: [String]
+        /// Which of them each of the request's options is.
+        public var places: [Int]
+        /// What the site's records say of each of `options`; empty where they say nothing.
+        public var says: [String]
+
+        public init(options: [String], places: [Int], says: [String] = []) { (self.options, self.places, self.says) = (options, places, says) }
+        init(_ request: OptionRequest) { self.init(options: request.options, places: Array(request.options.indices)) }
+    }
+
+    public init(ask: String, question: String, options: [String], notes: [String] = [], facts: [String] = [], offered: Offered? = nil) {
+        self.offered = offered
         self.ask = ask
         self.question = question
         self.options = options
@@ -62,6 +77,8 @@ public struct SourcedChoice: Sendable, Equatable, Codable {
     public var sources: [Double]
     /// That nothing given says which option.
     public var unsourced: Double
+    /// What came of judging the pick once more by itself (`SecondYesChooser`); nil where nobody did.
+    public var second: SecondYes?
 
     public init(scores: OptionChoice, sources: [Double], unsourced: Double) {
         self.scores = scores
@@ -76,8 +93,8 @@ public struct SourcedChoice: Sendable, Equatable, Codable {
         return best
     }
 
-    /// The option picked, when the scores pick one and a source is named; else nil.
-    public var picked: Int? { source == nil ? nil : scores.picked }
+    /// The option picked, when the scores pick one and a source is named, and it was let in where it was judged; else nil.
+    public var picked: Int? { if let second { second.picked } else { source == nil ? nil : scores.picked } }
 }
 
 public protocol OptionChooser: Sendable {

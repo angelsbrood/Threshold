@@ -77,6 +77,9 @@ public enum FormSpec {
     static let none = "None: nothing the person said settles it."
     /// The likelihood from which Clef's answer, and its source, stand.
     public static let likely = 0.5
+    /// How long a run's reading of a form may take: after that the form is the person's (the planner, 2026-12-27: a wait at home costs
+    /// them nothing, a needless question does).
+    public static let limit = Duration.seconds(240)
 
     /// Every word a model is given that no form brings, for the record of a reading.
     public static var parts: [String] { [instructions, restsOn, from, words, answer, settled(FormBox("", .list)), source(FormBox("", .list)), none, "\(likely)"] }
@@ -313,12 +316,15 @@ public struct AgreedFormReader: FormReader {
     public var requests: Int { every.requests + lists.requests }
     private let every: any FormReader
     private let lists: any FormReader
+    private let limit: Duration
 
-    public init(_ every: any FormReader, lists: any FormReader) { (self.every, self.lists) = (every, lists) }
+    public init(_ every: any FormReader, lists: any FormReader, limit: Duration = FormSpec.limit) { (self.every, self.lists, self.limit) = (every, lists, limit) }
 
     public func read(_ boxes: [FormBox], _ asked: FormAsk) async throws -> FormReading {
-        let reading = try await every.read(boxes, asked)
-        guard zip(boxes, reading.picks).contains(where: { $0.kind == .list && $1 != nil }) else { return reading }
-        return FormSpec.agreed(reading, try await lists.read(boxes, asked), boxes)
+        try await OMLXPageReader.within(limit) { [every, lists] in
+            let reading = try await every.read(boxes, asked)
+            guard zip(boxes, reading.picks).contains(where: { $0.kind == .list && $1 != nil }) else { return reading }
+            return FormSpec.agreed(reading, try await lists.read(boxes, asked), boxes)
+        }
     }
 }

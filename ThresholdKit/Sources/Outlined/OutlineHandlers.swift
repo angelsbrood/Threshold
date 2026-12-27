@@ -212,6 +212,14 @@ public final class OutlineHandlers {
         /// meaning, where it settled on none (the planner, 2026-12-23): of more options than one ask
         /// holds, they come first. No pick reads it.
         public var fits: [Int] = []
+        /// The choice these are some of, and which of its options they are, where code left the others out: for whoever judges a pick
+        /// among them (`SecondYes`, which no option left out passes). No pick reads it. None or one.
+        public var whole: [Whole] = []
+
+        public struct Whole: Sendable, Equatable {
+            public var choice: Choice
+            public var places: [Int]
+        }
 
         public init(kind: Kind, options: [String], whens: [String?], heading: String, targets: [String?]? = nil, narrowed: Bool = false,
                     preset: Int? = nil, required: Bool = true, beside: [Choice] = []) {
@@ -370,6 +378,9 @@ public final class OutlineHandlers {
         public var asksNoPassword: (@MainActor () -> Void)?
         /// A choice's, a time's or a count's option; nil: no pick.
         public var pick: (@MainActor (Choice) async throws -> Pick?)?
+        /// Asks the person which of all the site has there, where code left one option alone and nothing picked it (`second-yes`): one
+        /// is no question. Nil: such a choice stays open, as before.
+        public var asksAll: (@MainActor (Choice) async throws -> Pick?)?
         /// A free date, time, count or amount field's value, given its label as the page writes
         /// it, on Threshold's side; nil: none.
         public var value: (@MainActor (Kind, OutlineFieldKind, String) async throws -> FreeValue?)?
@@ -908,6 +919,9 @@ public final class OutlineHandlers {
                               targets: places.map { choice.targets[$0] }, narrowed: byChooser, preset: choice.preset.flatMap { places.firstIndex(of: $0) },
                               required: choice.required)
         narrowed.fits = choice.fits.compactMap { places.firstIndex(of: $0) }
+        var whole = choice.whole.first?.choice ?? choice
+        whole.beside = []
+        narrowed.whole = [Choice.Whole(choice: whole, places: choice.whole.first.map { outer in places.map { outer.places[$0] } } ?? places)]
         guard let made = try await pick(narrowed), places.indices.contains(made.index) else { return nil }
         return Pick(index: places[made.index], by: made.by, rule: made.rule, source: made.source)
     }
@@ -1668,6 +1682,11 @@ public final class OutlineHandlers {
                         if held, found?.rule == .earliest { found?.rule = .earliestHolding }
                     }
                     if found == nil, let further = beyond(key, item, on: page, among: places, &tries) { return further }
+                    if found == nil, places.count == 1, choice.options.count > 1, choice.kind == .choice, !choice.keepsThePage, let asksAll = deciders.asksAll {
+                        var all = choice
+                        (all.narrowed, all.beside) = (false, [])
+                        found = try await asksAll(all)
+                    }
                     // Whoever took over knows no better than what was chosen before: it stays.
                     if found == nil, self.made[key]?.isOpen == true, var before = decided[key], let place = place(of: key, item, on: page), places.contains(place) {
                         before.index = place

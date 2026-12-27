@@ -540,6 +540,10 @@ final class RunChooser {
     /// The groups it leaves to the person: something decided that the brief doesn't say is about them
     /// (`OfferedCheck.isQuiet`), and a pick of its own would tell it.
     var passes: ((OutlineHandlers.Choice) -> Bool)?
+    /// What the site's records say of each of a choice's options, for whoever judges the pick (`SecondYesChooser`).
+    var says: ((OutlineHandlers.Choice) -> [String])?
+    /// What came of each pick that was judged once more.
+    private(set) var seconds: [SecondYes] = []
 
     init(_ made: (chooser: any OptionChooser, wire: LocalWire?)) {
         chooser = made.chooser
@@ -553,7 +557,10 @@ final class RunChooser {
     func pick(ask: String, decided: [DecidedFact] = [], _ choice: OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? {
         guard passes?(choice) != true else { return nil }
         asked += 1
-        let made = try await chooser.choose(OptionRequest(ask: ask, question: choice.heading, options: choice.options, notes: decided.map(Self.words)))
+        let all = choice.whole.first?.choice ?? choice
+        let offered = OptionRequest.Offered(options: all.options, places: choice.whole.first?.places ?? Array(choice.options.indices), says: says?(all) ?? [])
+        let made = try await chooser.choose(OptionRequest(ask: ask, question: choice.heading, options: choice.options, notes: decided.map(Self.words), offered: offered))
+        if let second = made.second { seconds.append(second) }
         guard let index = made.picked, choice.options.indices.contains(index), let source = made.source else { return nil }
         if source == 0 { return OutlineHandlers.Pick(index: index, by: .localLayer, source: .ask) }
         guard decided.indices.contains(source - 1) else { return nil }

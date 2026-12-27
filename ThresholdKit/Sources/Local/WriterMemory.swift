@@ -56,6 +56,6 @@ extension LocalLayer {
     public func remembering(_ memory: WriterMemory) -> LocalLayer {
         guard let facts else { return self }
         return LocalLayer(mode: mode, briefs: briefs, judge: judge, drawer: drawer, wire: wire, fixes: fixes,
-                          facts: FactsLayer(decided: memory.over(facts.decided), chooser: facts.chooser, needs: facts.needs, pairer: facts.pairer, asks: facts.asks, answers: facts.answers, periods: facts.periods))
+                          facts: FactsLayer(decided: memory.over(facts.decided), chooser: facts.chooser, needs: facts.needs, pairer: facts.pairer, asks: facts.asks, answers: facts.answers, periods: facts.periods, seconds: facts.seconds))
     }
 }

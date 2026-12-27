@@ -428,7 +428,7 @@ struct RunBrief {
         let answers = told?.answers(takenOutOf: &typed.decided, choices: choices) ?? []
         var picked = try await SiteChoices.decide(choices, ask: task, notes: others.notes, entries: others.entries,
                                                   granted: told == nil ? granted : Self.granted(others.notes, entries: others.entries),
-                                                  decided: typed.decided, chooser: facts.chooser)
+                                                  decided: typed.decided, chooser: facts.picker(today: today, calendar: calendar))
         if let told { picked = told.placed(picked) }
         // What was lost may be what a pick says: the page is then held to it by the pick.
         for (place, dropped) in grounded.dropped.enumerated() {
@@ -862,6 +862,7 @@ struct RunBrief {
         let picks = chosen.compactMap { choice in choice.from.map { "\(choice.label), from \($0 == "ask" ? "the ask" : "a \($0)")" } }
         return "; of the site's \(chosen.count) choice\(chosen.count == 1 ? "" : "s"), the first read picked \(picks.count) among its own options"
             + (picks.isEmpty ? "" : " (\(picks.joined(separator: "; ")))")
+            + (chosen.contains { $0.second != nil } ? ", " + SecondYes.said(chosen.compactMap(\.second)) : "")
     }
 
     /// What the needs judge said of each decided fact it read, by label and type, never a value: a

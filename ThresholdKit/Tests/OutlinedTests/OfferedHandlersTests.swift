@@ -191,4 +191,19 @@ struct OfferedHandlersTests {
             try await unpicked.run(on: T.page(form), site: T.Site(T.page(form)))
         }
     }
+
+    @Test("Where code left one option and nobody picks it, the person is asked among all the page has, only with `asksAll`; never where two are left, nor where the site needs none")
+    func oneLeft() async throws {
+        let page = T.page(["Ferrowyn early", "Ferrowyn late", "Ferrowyn night"].map { T.option($0, group: 0, kind: .link) })
+        var asked: [[String]] = []
+        func handled(_ offered: OutlineHandlers.Offered, asks: Bool = true, page: PageRead = page) async throws -> [PageElement.Handling?] {
+            var deciders = OutlineHandlers.Deciders(pick: { _ in nil }, offered: { _ in offered })
+            if asks { deciders.asksAll = { asked.append($0.options); return OutlineHandlers.Pick(index: 0, by: .person) } }
+            return try await T.handlers(deciders: deciders).run(on: page, site: T.Site(page)).elements.map(\.handled)
+        }
+        #expect(try await handled(.narrowed([2])) == [.chosenByYou, .handledElsewhere, .handledElsewhere] && asked == [page.elements.map(\.text)])
+        await #expect(throws: OutlineHandlers.Stop.self) { try await handled(.narrowed([2]), asks: false) }
+        await #expect(throws: OutlineHandlers.Stop.self) { try await handled(.narrowed([1, 2])) }
+        #expect(asked.count == 1)
+    }
 }

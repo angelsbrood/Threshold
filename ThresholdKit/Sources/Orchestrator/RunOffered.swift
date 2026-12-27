@@ -394,6 +394,21 @@ final class OfferedCheck {
         return question(choice, spec: spec).map { .answer($0, choice.options[place]) }
     }
 
+    /// What the site's records say of each of `choice`'s options, an item, a service or a time, less its own words; "" for one they
+    /// don't name, and for an answer to a form's question, which is its words.
+    static func says(_ choice: OutlineHandlers.Choice, spec: KitSpec, calendar: KitCalendar) -> [String] {
+        choice.options.indices.map { place in
+            let target = choice.targets.indices.contains(place) ? choice.targets[place] : nil
+            guard let option = option(choice, at: place, spec: spec, calendar: calendar) ?? target.flatMap({ spec.named(at: $0, calendar: calendar) }) else { return "" }
+            if case .answer = option { return "" }
+            var lines = spec.offered(option, calendar: calendar).map { (label: $0.label, words: $0.value.shown) }
+            if case .item(let item) = option {
+                for fact in item.facts ?? [] where !lines.contains(where: { $0.label == fact.label }) { if case .held(let value) = fact.value { lines.append((fact.label, value.shown)) } }
+            }
+            return lines.filter { Rule.folded($0.words) != Rule.folded(choice.options[place]) }.map { "\($0.label): \($0.words)" }.joined(separator: "; ")
+        }
+    }
+
     /// The form question a choice is of (the planner, 2026-12-23): the one with these choices. Where
     /// the page's legend is a question's own label, by equality with the site's data after folding,
     /// it's that question or none: a form may ask yes or no twice, and the options one question has

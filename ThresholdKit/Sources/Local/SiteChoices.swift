@@ -74,12 +74,15 @@ public enum SiteChoices {
         /// given's; nil in a pass from before the one call.
         public var sources: [Double]? = nil
         public var unsourced: Double? = nil
+        /// What came of judging the pick once more (`BriefFix.secondYes`); nil where nobody did.
+        public var second: SecondYes? = nil
 
-        /// For a none, why it goes down the choice path: "tie" when the likeliest option is above
+        /// For a none, why it goes down the choice path: "doubted" when the pick was judged once more and not let in, "tie" when the likeliest option is above
         /// none but short of a pick (the options split), else "silence" (nothing given says which,
         /// or the pick names no source). Nil for a pick.
         public var path: String? {
             guard picked == nil else { return nil }
+            guard second == nil else { return "doubted" }
             guard let best = scores.options.max(), best > scores.none, best < OptionChoice.least else { return "silence" }
             return "tie"
         }
@@ -162,7 +165,7 @@ public enum SiteChoices {
             let request = OptionRequest(ask: ask, question: choice.label, options: choice.options, notes: notes, facts: choice.facts.map(\.line))
             let answer = try await chooser.choose(request)
             var chosen = Chosen(label: choice.label, note: nil, picked: nil, scores: answer.scores, requests: 1, sources: answer.sources,
-                                unsourced: answer.unsourced)
+                                unsourced: answer.unsourced, second: answer.second)
             // Code checks the pick: one of the site's options, from a source that was given.
             if let picked = answer.picked, choice.options.indices.contains(picked), let named = answer.source,
                answer.sources.count == 1 + notes.count + choice.facts.count {

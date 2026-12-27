@@ -628,6 +628,7 @@ public final class RunInvariants {
             if let boundary = chooser.boundary() {
                 verdict(Checks.localAgentBoundary(boundary, handoff: inputs.handoff, role: "chooser"))
                 run.note("     The chooser through oMLX: \(chooser.asked) choice\(chooser.asked == 1 ? "" : "s") on the outline's pages, no image, closed before the handoff.")
+                if !chooser.seconds.isEmpty { run.note("     Of its picks, " + SecondYes.said(chooser.seconds) + ".") }
             } else {
                 run.note("     The chooser is the stand-in: \(chooser.asked) choice\(chooser.asked == 1 ? "" : "s"), no model.")
             }

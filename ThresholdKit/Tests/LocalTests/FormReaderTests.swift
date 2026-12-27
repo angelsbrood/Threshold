@@ -182,4 +182,18 @@ import Testing
         let both = AgreedFormReader(InklingFormReader(models: models, key: "k", wire: wire), lists: ClefFormReader(models: models, key: "k", wire: wire))
         #expect(try await both.read([], asked).picks.isEmpty && both.requests == 0)
     }
+
+    /// Later than that, the form is the person's.
+    @Test func aFormThatTakesTooLongIsntRead() async throws {
+        struct Slow: FormReader {
+            let name = "slow", requests = 0
+            func read(_ boxes: [FormBox], _ asked: FormAsk) async throws -> FormReading {
+                try await Task.sleep(for: .seconds(30))
+                return FormReading(picks: boxes.map { _ in nil }, refused: boxes.map { _ in nil })
+            }
+        }
+        #expect(FormSpec.limit == .seconds(240))
+        let limit = Duration.milliseconds(50)
+        await #expect(throws: PageReaderFailure.timedOut(limit)) { try await AgreedFormReader(Slow(), lists: Slow(), limit: limit).read([FormBox("Name", .words)], FormAsk(ask: "Boats.", today: Date())) }
+    }
 }

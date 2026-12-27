@@ -56,7 +56,7 @@ public enum ItemPicks {
     public static func read(ask: String, decided: [DecidedFact], spec: KitSpec, calendar: KitCalendar, pairer: any Pairer,
                             chooser: any OptionChooser, lost: Bool = false) async throws -> Read {
         let checked = try await checked(decided: decided, spec: spec, calendar: calendar, pairer: pairer, lost: lost)
-        var read = try await picked(checked, ask: ask, decided: decided, spec: spec, chooser: chooser)
+        var read = try await picked(checked, ask: ask, decided: decided, spec: spec, calendar: calendar, chooser: chooser)
         guard read.settled == .sourced, let item = read.item else { return read }
         let check = OfferedCheck(decided: decided, pairer: pairer, spec: spec, calendar: calendar, lost: lost)
         if try await !check.stands(OutlineHandlers.Pick(index: item, by: .localLayer), of: choice(spec)) {
@@ -97,10 +97,11 @@ public enum ItemPicks {
 
     /// The second half: the sourced pick among the items code left, when it settled on none.
     @MainActor
-    static func picked(_ checked: Checked, ask: String, decided: [DecidedFact], spec: KitSpec, chooser: any OptionChooser) async throws -> Read {
+    static func picked(_ checked: Checked, ask: String, decided: [DecidedFact], spec: KitSpec, calendar: KitCalendar, chooser: any OptionChooser) async throws -> Read {
         var read = checked.read
         guard read.settled == .person else { return read }
         let local = RunChooser((chooser: chooser, wire: nil))
+        local.says = { OfferedCheck.says($0, spec: spec, calendar: calendar) }
         if let made = try await OutlineHandlers.pick(among: checked.places, of: choice(spec), narrowed: checked.narrowed, by: { try await local.pick(ask: ask, decided: decided, $0) }) {
             (read.settled, read.item, read.fromAsk) = (.sourced, made.index, made.source == .ask)
         }

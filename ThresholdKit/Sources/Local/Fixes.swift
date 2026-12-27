@@ -150,13 +150,18 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// decided is held to the line it's about (`RuleCheck.inItsLine`); where that can't be told, the rule can't tell and the page's reader is
     /// asked. Only with `understand`. Outside `chosen`.
     case withinGroups = "within-groups"
+    /// Milestone 9's (stepping in; the planner, 2026-12-27, after a pick from the ask only the last page's reader stopped): an option one
+    /// model picks at home from the ask, or on a page from what was decided, goes in only once a second says yes to it by itself, or to the
+    /// one it names instead (`SecondYesChooser`). Else the choice is open, and the person is asked where the site needs it. Only with
+    /// `facts`. Outside `chosen`. Off as it is.
+    case secondYes = "second-yes"
 
     /// The fixes that change only the run's check of a brief.
     public static let checks: Set<BriefFix> = [.leftOutForms, .conditionForms]
 
     /// The fixes that act on the brief from facts and after it.
     static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .readGuesses, .questionBeside, .askAlone, .ownWords, .ownCut, .noEarlyStop, .tellsChoices, .saysOpened,
-                                           .settledApart, .objectionAlone, .longReading, .wholeNotes, .withinGroups]
+                                           .settledApart, .objectionAlone, .longReading, .wholeNotes, .withinGroups, .secondYes]
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown && !Self.afterFacts.contains(self) && !Self.checks.contains(self) }

@@ -1037,7 +1037,8 @@ public enum Orchestrator {
             if options.outline != nil, outlineDeciders == nil, options.execution != .scripted {
                 var choose: (@MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?)?
                 if let local = options.local {
-                    let made = RunChooser(try local.optionChooser(log: out.appending(path: "local-choices.jsonl")))
+                    let made = RunChooser(try local.optionChooser(log: out.appending(path: "local-choices.jsonl"), today: options.today ?? Date(), calendar: Grounding.calendar(in: .current)))
+                    if let site = endpoint.kit { made.says = { OfferedCheck.says($0, spec: site.spec, calendar: site.calendar) } }
                     chooser = made
                     choose = made.picks(for: brief, task: options.task, fixes: layer?.fixes, check: offered, atHome: marksStayHome)
                     if let brief, brief.factsDecided { pageFacts = PageFacts(brief, chooser: made, atHome: marksStayHome) }
@@ -1063,6 +1064,7 @@ public enum Orchestrator {
                 } else {
                     let decided = outlineDeciders?.pick
                     outlineDeciders?.pick = made.wrapping(decided)
+                    if layer?.fixes.brief.contains(.secondYes) == true { outlineDeciders?.asksAll = { try await made.asks($0) } }
                     if site.spec.listsAdvisories {
                         // Its items are the person's even when code leaves one, or the agent could
                         // read them; every other group is decided as in any run.
@@ -1102,6 +1104,7 @@ public enum Orchestrator {
                 outlineDeciders?.offered = { try await check.check($0) }
                 chooser?.passes = { check.isQuiet($0) }
                 if let pick = outlineDeciders?.pick { outlineDeciders?.pick = check.remembering(pick) }
+                if let all = outlineDeciders?.asksAll { outlineDeciders?.asksAll = check.remembering(all) }
                 if let pageFacts { outlineDeciders?.value = FreeFields.decider(pageFacts, zone: site.calendar.timeZone) { [spec = site.spec] in FreeFields.measure($0, spec: spec) } }
             }
             // The site's sign-in (C3): the iPhone's sign-ins entry for it, with Face ID, or a kit

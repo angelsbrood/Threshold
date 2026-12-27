@@ -315,7 +315,7 @@ final class BriefOnly {
     private func settle(_ its: inout OutlineHandlers.Deciders, by brief: RunBrief, check: OfferedCheck?, chooser: RunChooser?, picks: Bool, asksFree: Bool, tells: OfferedCheck?)
         -> (facts: PageFacts?, reads: (@MainActor (PageRead) -> Void)?) {
         var made: (facts: PageFacts?, reads: (@MainActor (PageRead) -> Void)?) = (nil, nil)
-        (its.pick, its.value, its.offered) = (nil, nil, { _ in .unchecked })
+        (its.pick, its.asksAll, its.value, its.offered) = (nil, nil, nil, { _ in .unchecked })
         if let check {
             let all = brief.saidPlaces.sorted().map { brief.decided[$0] }, said = asksFree ? RunFreeTime.forPages(all, quiet: [], told: []).decided : all
             // Under the sieve, what it was told of the task, and with the site alone nothing: then no option and no box is settled for it.

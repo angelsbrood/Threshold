@@ -263,10 +263,13 @@ public struct FactsLayer: Sendable {
     public let boxes: (any BoxPicker)?
     /// Says what a thing a site had set by itself is to the person (`takes-out`). Nil where nothing does: such a run takes nothing out.
     public let sets: (any SetReader)?
+    /// Judges once more, by itself, what `chooser` picks from the ask (`BriefFix.secondYes`). Nil without that switch.
+    public let seconds: (any OptionJudge)?
 
     public init(decided: any DecidedWriter, chooser: any OptionChooser = ScriptedOptionChooser(), needs: any FactNeeds, pairer: any Pairer,
                 asks: any AskReader = ScriptedAskReader(), answers: any AnswerReader = ScriptedAnswerReader(),
-                periods: any PeriodReader = ScriptedPeriodReader(), words: any WordsReader = ScriptedWordsReader(), pages: (any PageReader)? = nil, boxes: (any BoxPicker)? = nil, sets: (any SetReader)? = nil) {
+                periods: any PeriodReader = ScriptedPeriodReader(), words: any WordsReader = ScriptedWordsReader(), pages: (any PageReader)? = nil, boxes: (any BoxPicker)? = nil, sets: (any SetReader)? = nil,
+                seconds: (any OptionJudge)? = nil) {
         self.decided = decided
         self.chooser = chooser
         self.needs = needs
@@ -278,6 +281,12 @@ public struct FactsLayer: Sendable {
         self.pages = pages
         self.boxes = boxes
         self.sets = sets
+        self.seconds = seconds
+    }
+
+    /// Who picks what the brief may say of the site's options: `chooser`, its picks from the ask judged where anyone judges them.
+    public func picker(today: Date, calendar: Calendar) -> any OptionChooser {
+        seconds.map { SecondYesChooser(chooser, judge: $0, today: today, calendar: calendar, notesToo: false) } ?? chooser
     }
 
     /// The stand-ins: `decided`'s fixtures by ask, the option sharing the most of the ask's
@@ -352,7 +361,8 @@ public struct LocalLayer: Sendable {
                                            words: OMLXWordsReader(models: models, key: key, wire: wire),
                                            pages: models.fixes.brief.contains(.understand) ? OMLXPageReader(models: models, key: key, wire: wire, limit: models.fixes.brief.contains(.longReading) ? PageSpec.longLimit : PageSpec.limit) : nil,
                                            boxes: AgreedFormReader(InklingFormReader(models: models, key: key, wire: wire), lists: ClefFormReader(models: models, key: key, wire: wire)),
-                                           sets: InklingSetReader(models: models, key: key, wire: wire))
+                                           sets: InklingSetReader(models: models, key: key, wire: wire),
+                                           seconds: models.fixes.brief.contains(.secondYes) ? InklingOptionJudge(models: models, key: key, wire: wire) : nil)
                               : nil)
     }
 
@@ -409,14 +419,16 @@ public struct LocalLayer: Sendable {
         }
 
         /// The chooser for a choice on a page the agent can't read (milestone 8, C3): the
-        /// stand-in, or Clef through a wire of its own.
-        public func optionChooser(log: URL) throws -> (chooser: any OptionChooser, wire: LocalWire?) {
+        /// stand-in, or Clef through a wire of its own, each of its picks judged by Inkling through the same under `second-yes`.
+        public func optionChooser(log: URL, today: Date, calendar: Calendar) throws -> (chooser: any OptionChooser, wire: LocalWire?) {
             switch self {
             case .scripted:
                 return (ScriptedOptionChooser(), nil)
             case .omlx(let key, let models):
                 let wire = try LocalWire(endpoint: models.endpoint, log: log)
-                return (OMLXOptionChooser(models: models, key: key, wire: wire), wire)
+                let clef = OMLXOptionChooser(models: models, key: key, wire: wire)
+                guard models.fixes.brief.contains(.secondYes) else { return (clef, wire) }
+                return (SecondYesChooser(clef, judge: InklingOptionJudge(models: models, key: key, wire: wire), today: today, calendar: calendar, notesToo: true), wire)
             }
         }
 
