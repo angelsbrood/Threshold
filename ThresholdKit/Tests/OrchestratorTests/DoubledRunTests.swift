@@ -69,10 +69,12 @@ struct DoubledRunTests {
         var given: [Int: Set<[String]>] = [:], briefs: Set<String?> = []
         for (place, drawn) in [(0, "bramble-finch"), (1, "copperlane-books")] {
             for client in ["Copperlane Books", "Wickersby Dental"] {
-                let ran = try await Self.run(client, draws: place), doubled = try #require(ran.record.doubled, "\(ran.report)")
+                let inside = FinisherTests.Hearing(), ran = try await Self.run(client, draws: place, inside: { inside }), doubled = try #require(ran.record.doubled, "\(ran.report)")
                 #expect(doubled.of == 4 && doubled.place == place && doubled.isThePick == (client == "Copperlane Books" && place == 1) && doubled.end == .sends && doubled.steps == 5 && doubled.pages == 2 && doubled.filled == ["one of 2", "a number"], "\(doubled)\n\(ran.report)")
                 #expect(ran.outside == 5 && ran.record.finished?.cause == .question && ran.record.finished?.question?.kind == .choice, "\(ran.report)")
                 #expect(ran.end == .lastPage && ran.committed == ["Client: \(client)", "Payment: Card"] && ran.marked == [], "\(ran.committed ?? [])\n\(ran.report)")
+                // What was done on the drawn one's pages isn't done here, so home's agent isn't told that anything is.
+                #expect(!inside.told.isEmpty && inside.told.allSatisfy { !$0.contains(Finisher.goingOn) }, "\(inside.told)")
                 // The drawn one's two pages were read before the pick's, once each, and no form of its went.
                 #expect(ran.pages.dropFirst().prefix(2) == ["/item/\(drawn)", "/form/\(drawn)"] && ran.pages.dropFirst(3).first?.hasPrefix("/item/") == true && ran.forms == ["/answers", "/submit"], "\(ran.pages) \(ran.forms)")
                 #expect(ran.report.contains("\(place + 1) of 4 was drawn") && ran.report.contains("PASS the run was finished at home") && AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")

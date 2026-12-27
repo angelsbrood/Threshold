@@ -163,7 +163,7 @@ struct LookedAtTests {
         #expect(its.read?.path == "/" && its.read?.elements.allSatisfy { $0.handled == nil } == true && !other.said.contains("home picks") && its.looked?.isThePick == nil)
     }
 
-    @Test("No page is drawn from cards the brief settles, from one alone, from links in no row of like parts, or where none may be; with one that may do more than open a page the gate shuts and none is opened")
+    @Test("No page is drawn from cards the brief settles, from one alone, from links in no row of like parts, or where none may be; with one that may do more than open a page, or leads to this very page, the gate shuts and none is opened")
     func cardsThatStay() async throws {
         func run(_ elements: [PageElement], offered: OutlineHandlers.Offered = .unchecked, brief: Int? = nil, says: String? = nil, draws: Bool = true) async throws -> (said: [String], path: String?, marks: [PageElement.Handling?]) {
             let heard = Heard(), site = Site(elements), screen = try Self.screen(site, heard, offered: offered, brief: brief, says: says, draws: draws)
@@ -182,9 +182,11 @@ struct LookedAtTests {
         let named = try await run(Self.cards, says: "Reference")
         #expect(named.said.isEmpty && named.marks == [nil, nil, .chosenByThreshold, nil], "\(named)")
         var sends = Self.cards
-        sends[3].structure.target = "/c?hold=1"
-        let shut = try await run(sends)
-        #expect(shut.said.first == "the gate shuts" && !shut.said.contains("drawn") && shut.path == "/", "\(shut.said)")
+        for target in ["/c?hold=1", "/"] {
+            sends[3].structure.target = target
+            let shut = try await run(sends)
+            #expect(shut.said.first == "the gate shuts" && !shut.said.contains("drawn") && shut.path == "/", "\(target): \(shut.said)")
+        }
     }
 
     typealias Own = (said: LookedAt.Answer.Said, by: OutlineHandlers.Decider?)
@@ -227,6 +229,7 @@ struct LookedAtTests {
         var other = Self.filled
         other[2].text = "Number"
         #expect(try await done(other) == ["click Confirm", "12 in Reference"], "the question has other options")
+        #expect(try await done(Array(Self.filled.prefix(3)) + [Self.option("Appointment")] + Self.filled.dropFirst(3)) == ["click Confirm", "12 in Reference"], "and one more")
         other = Self.filled
         other[4].text = "Address"
         #expect(try await done(other) == ["click Review", "click Confirm"], "no such box")
@@ -260,6 +263,9 @@ struct LookedAtTests {
         #expect(try await Self.picked(set("1")).site.done == ["click Confirm"])
         #expect(try await Self.picked(set("1"), drawn: set("1")).site.done == ["click Review", "click Confirm", "12 in Reference"])
         #expect(try await Self.picked(set("1"), drawn: set("2")).site.done == ["click Review", "click Confirm"])
+        // What the site has set there is what home picks: it's home's all the same.
+        let same = try await Self.picked(set("1"), drawn: set("1"), knows: ["Number": 0]).site.done
+        #expect(same == ["click Next", "click Confirm", "12 in Reference"], "\(same)")
     }
 
     @Test("Each answer goes in as home's reader has it: as it is, or home's own, on record as home's, or not at all; and with nobody at home to read them none does")
@@ -299,6 +305,32 @@ struct LookedAtTests {
         #expect(site.done == ["click Sabran"] && screen.looked?.answers.count == 1)
         try await SentPageTests.click("Next", screen)
         #expect(site.done == ["click Sabran", "click Next", "12 in Reference"] && screen.looked?.carried == 1)
+    }
+
+    @Test("What the site had set is what stood on that page of the drawn one's, not on the one before; and a box the agent has emptied has no answer")
+    func eachPagesOwn() async throws {
+        func page(_ words: String, _ more: PageElement...) -> [PageElement] {
+            var box = SentPageTests.field("Reference", form: 0)
+            box.value = .text(words)
+            return [Self.heading, box, SentPageTests.button("Continue", form: 0)] + more
+        }
+        let site = Site(), screen = try Self.screen(site)
+        (site.pages["/b"], site.pages["/b/form"]) = (page("1", Self.link("Next", to: "/b/form")), page("7"))
+        _ = try await screen.screenshot()
+        try await SentPageTests.click("Next", screen)
+        #expect(screen.read?.path == "/b/form")
+        try await Self.type("12", in: "Reference", screen)
+        try await SentPageTests.click("Continue", screen)
+        #expect(screen.looked?.pages == 2 && screen.looked?.answers == [LookedAt.Answer(page: 1, kind: .field(.text), question: "Reference", options: [], said: .words("12"), was: .words("7"))], "\(screen.looked?.answers ?? [])")
+
+        let emptied = Site(), other = try Self.screen(emptied)
+        emptied.pages["/b"] = page("1")
+        _ = try await other.screenshot()
+        try await SentPageTests.click("Reference", other)
+        try await other.act(.key(combination: "BackSpace"))
+        #expect(other.read?.elements[1].value == .text(""))
+        try await SentPageTests.click("Continue", other)
+        #expect(other.looked?.answers == [] && other.looked?.steps == 3)
     }
 
     @Test("Whatever home picks, whether it's the one drawn, and whether it picks at all, everything the agent is given till its gate shuts is the same, to the byte, in the same order")
