@@ -186,16 +186,16 @@ struct HomeReturnTests {
 
     @Test("Once home took its pick back the rule can't tell of that line, whatever it says now, and still holds the page to everything else")
     func ruleOnceTakenBack() async throws {
-        let first = DecidedFact("Notice", .equal, [.text("Wedding notice")], source: .ask), papers = DecidedFact("How many papers", .equal, [.count(2)], source: .ask), lost = RuleCheck.Dropped(label: "Lost", type: "text", answer: 2)
+        let first = DecidedFact("Notice", .equal, [.option("Wedding notice")], source: .ask), papers = DecidedFact("How many papers", .equal, [.count(2)], source: .ask), lost = RuleCheck.Dropped(label: "Lost", type: "text", answer: 2)
         let day = DecidedFact("Day", .equal, [.text("Friday")], source: .ask)
         var rule = RunRule(decided: [first, papers, day], needed: [0, 1, 2], carried: [2], dropped: [lost], pairer: ScriptedPairer())
         rule.answered = { _ in [0, 2] }
-        let line = Fact("Notice", .text("Wedding notice"), origin: .chosen), now = rule.takingBack([first], for: line)
+        let line = Fact("Notice", .option("Wedding notice"), origin: .chosen), now = rule.takingBack([first], for: line)
         #expect(now.decided == [papers, day] && now.needed == [0, 1] && now.carried == [1] && now.answered([]) == [1] && now.takenBack == "Notice")
         #expect(now.dropped.map(\.label) == ["Lost", "Notice"] && now.dropped.map(\.answer) == [1, nil])
         #expect(rule.without([0]).dropped.map(\.answer) == [1] && rule.without([2]).dropped.map(\.answer) == [nil], "what answers a lost fact is told by its place among those left")
         func check(_ rule: RunRule, _ notice: String, papers: Int = 2) async throws -> (holds: Bool, canNotTell: Bool) {
-            let held = [Fact("Notice", .text(notice), origin: .chosen), Fact("How many papers", .count(papers), origin: .entered)]
+            let held = [Fact("Notice", .option(notice), origin: .chosen), Fact("How many papers", .count(papers), origin: .entered)]
             let its = try await RuleCheck.check(rule.decided, needed: rule.needed, held: held, dropped: rule.dropped, pairer: rule.pairer)
             return (its.holds, its.canNotTell(rule.decided, held: held))
         }
