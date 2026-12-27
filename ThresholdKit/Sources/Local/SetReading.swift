@@ -65,8 +65,6 @@ public enum SetSpec {
 
         Read the whole request first, then the notes: what the person wants to have at the end, what they ruled out, and what they'd only want on a condition. Then read what the site has set, with every word it puts there.
 
-        A box's words may have brackets after them with all that its row on the page says, other boxes' words among it. What's said there of another box isn't said of this one. Where nothing shows which of them a price or a sign-up belongs to, that's "unsure".
-
         Pick one:
         - "asked": the person asked for this very thing, or what they asked for can't be had without it. It's in their own words, or in a note that was written about just this.
         - "harmless": it makes no difference to the person. It costs nothing, or no more than the site's other answers do, it signs them up for nothing beyond this errand, and it passes nothing about them on to anybody else. It's only how the site goes about the errand they asked for.

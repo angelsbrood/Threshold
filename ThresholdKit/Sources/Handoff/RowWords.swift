@@ -3,7 +3,10 @@
 ///
 /// Which words are a box's is told by the page's structure and by where it draws them, never by what they say: a part of the
 /// page that holds this box and no other is its row, and so is the line it's drawn on, with what stands right under it. Where
-/// a line holds several boxes, code can't tell whose the words are, and the box has all of the line's.
+/// a line holds several boxes, it's cut where the boxes stand: what's drawn after each up to the next one is its own, or what's
+/// drawn before each where the line begins with words and ends with a box, and what stands under them is that of the box it
+/// stands under. Where that leaves a box without words, or the line has some at both its ends, code can't tell whose they are,
+/// and each box has all of the line's.
 enum RowWords {
     /// The most characters a part of the page may hold to be a box's row whole. In a longer one only its line counts, and
     /// what stands right under it.
@@ -54,11 +57,32 @@ enum RowWords {
               grown ||= t.on.length > 0;
             }
           }
+          // Whose each word of a line with several boxes is, or null where the way it's drawn doesn't say it of every one.
+          const cut = first => {
+            const all = new Set([first]);
+            for (let more = true; more;) { const n = all.size; for (const t of loose) if (t.on.some(b => all.has(b))) t.on.forEach(b => all.add(b)); more = all.size > n; }
+            const ends = rects => ({left: Math.min(...rects.map(r => r.left)), right: Math.max(...rects.map(r => r.right))});
+            const zones = [...all].map(b => ({b, ...ends(places.get(b))})).sort((a, b) => a.left - b.left);
+            if (zones.some((z, i) => i && zones[i - 1].right > z.left + 1)) return null;
+            const drawnAt = t => ({t, ...ends(t.rects), beside: zones.some(z => places.get(z.b).some(r => t.rects.some(s => onLine(r, s))))});
+            const its = loose.filter(t => t.on.some(b => all.has(b))).map(drawnAt), line = [...its, ...texts.filter(t => t.told.some(b => all.has(b))).map(drawnAt)].filter(t => t.beside);
+            const isBefore = line.some(t => t.right <= zones[0].left + 1), isAfter = line.some(t => t.left >= zones.at(-1).right - 1);
+            if (line.length && isBefore === isAfter) return null;
+            const whose = new Map();
+            for (const t of its) {
+              const i = !t.beside ? zones.findLastIndex(z => z.left <= t.left + 1) : isAfter ? zones.findLastIndex(z => z.right <= t.left + 1) : zones.findIndex(z => z.left >= t.right - 1);
+              const fits = i >= 0 && (t.beside && isBefore ? i === 0 || zones[i - 1].right <= t.left + 1 : i === zones.length - 1 || t.right <= zones[i + 1].left + 1);
+              if (!fits || (t.t.own && t.t.own !== zones[i].b)) return null;
+              whose.set(t.t, zones[i].b);
+            }
+            return [...all].every(b => [...whose.values()].includes(b) || texts.some(t => t.told.includes(b))) ? whose : null;
+          };
           const joined = list => words(list.map(t => t.text).join(' '));
           return (e, said, isTold) => {
             const isRow = joined(loose.filter(t => t.own === e)).length <= \(longest);
-            const its = texts.filter(t => t.on.includes(e) || (isRow && loose.includes(t) && t.own === e) || (!isTold && t.told.includes(e)));
-            const others = new Set(its.flatMap(t => t.on).filter(b => b !== e)), isOf = b => b === e || others.has(b);
+            const all = texts.filter(t => t.on.includes(e) || (isRow && loose.includes(t) && t.own === e) || (!isTold && t.told.includes(e)));
+            const whose = all.some(t => t.on.some(b => b !== e)) ? cut(e) : null, its = whose ? all.filter(t => (whose.get(t) ?? e) === e) : all;
+            const others = new Set(whose ? [] : its.flatMap(t => t.on).filter(b => b !== e)), isOf = b => b === e || others.has(b);
             const row = joined(others.size ? texts.filter(t => its.includes(t) || t.on.some(isOf) || t.named.some(isOf)) : its);
             if (!row || said.includes(row)) return said;
             if (others.size) return said + ' (' + row + ')';
