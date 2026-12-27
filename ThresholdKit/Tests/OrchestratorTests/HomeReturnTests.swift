@@ -336,25 +336,24 @@ struct HomeReturnTests {
                    files: left.compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n"))
     }
 
-    /// The same, where one thing it may be for begins like another, and where each of them, `dearer`, has a price that counts in the site's total.
+    /// The same, where one thing it may be for has another's words, and where each of them, `dearer`, has a price that counts in the site's total.
     static func alike(dearer: Bool = false) -> KitSpec {
         var spec = priced
         for page in spec.pages.indices {
             guard case .questions(var questions) = spec.pages[page], let work = questions.firstIndex(where: { $0.id == "work" }) else { continue }
-            questions[work].choices = dearer ? ["Illustration", "Layout and print, $9", "Layout, $5"] : ["Illustration", "Layout and print", "Layout"]
+            questions[work].choices = dearer ? ["Illustration", "Print and layout, $9", "Layout, $5"] : ["Illustration", "Print and layout", "Layout"]
             questions[work].adds = dearer ? [0, 900, 500] : nil
             spec.pages[page] = .questions(questions)
         }
         return spec
     }
-    /// A run there that came to the last page with the wrong one of them, which the reader names.
+    /// A run there that came to the last page with the wrong one of them, which the reader names: the agent took it on open pages, where the
+    /// ask has no option's words; on the outline home's own first reading of the ask took it.
     static func runAlike(outlined: Bool, dearer: Bool = false) async throws -> Ran {
-        let site = alike(dearer: dearer), late = try moves("wickersby-dental", work: dearer ? "Layout and print, $9" : "Layout and print", on: site)
-        let named = PageReading(answer: .different, line: "What is it for", places: [1], instead: "Layout")
-        // The stand-in that chooses takes the option that has the most of the ask's words, and home's reader of boxes the same.
-        return try await run([named, asked, asked], "Invoice Wickersby Dental for the layout of their print leaflet and flyer, by the day. Give them 14 days to pay.",
-                             [Over.written("Client", "Wickersby Dental", .party), Over.written("What is it for", "layout", .party)] + asks.dropFirst(2), outlined: outlined,
-                             picks: picks.merging(["What is it for": BoxPick(words: "layout", answer: 1)]) { $1 }, first: late, at: site) { _, standIn in if outlined { MaskedRunTests.Going() } else { Fin.Walking(standIn, late) } }
+        let site = alike(dearer: dearer), late = try moves("wickersby-dental", work: dearer ? "Print and layout, $9" : "Print and layout", on: site)
+        let named = PageReading(answer: .different, line: "What is it for", places: [1], instead: "Layout"), work = outlined ? "layout alone, not for print and layout" : "setting out their leaflet"
+        return try await run([named, asked, asked], "Invoice Wickersby Dental for \(work), by the day. Give them 14 days to pay.", asks.filter { $0.label != "What is it for" }, outlined: outlined,
+                             picks: picks.merging(["What is it for": BoxPick(words: "setting out", answer: 1)]) { $1 }, first: late, at: site) { _, standIn in if outlined { MaskedRunTests.Going() } else { Fin.Walking(standIn, late) } }
     }
 
     static let going: @MainActor (Int, any StepProvider) throws -> any StepProvider = { _, _ in MaskedRunTests.Going() }
@@ -392,12 +391,18 @@ struct HomeReturnTests {
         #expect(ran.pages.count == 3 && !ran.outside.isEmpty && without.outside == ran.outside && without.inside.isEmpty && ran.report.contains("1 line of the site's own changed"), "\(ran.report)")
     }
 
-    @Test("Orchestrator: an answer is put right though the site shows its form blank again: held or on an outline, it goes once more with all it had but that, since the last page said it", arguments: [false, true])
-    func orchestratorAtAForm(outlined: Bool) async throws {
-        let ran = try await Self.runAlike(outlined: outlined)
-        #expect(ran.record.wentBack == .confirmed && ran.committed == Self.right && ran.read("What is it for") == ["Layout and print", "Layout", "Layout"], "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("What is it for"))\n\(ran.report)")
+    @Test("Orchestrator: an answer is put right though the site shows its form blank again: it goes once more with all it had but that, since the last page said it")
+    func orchestratorAtAForm() async throws {
+        let ran = try await Self.runAlike(outlined: false)
+        #expect(ran.record.wentBack == .confirmed && ran.committed == Self.right && ran.read("What is it for") == ["Print and layout", "Layout", "Layout"], "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("What is it for"))\n\(ran.report)")
         #expect(ran.beside.last??.entered.contains { $0.source == .changed } != true && ran.approved == 1, "nothing of the site's own changed: \(ran.beside)")
         #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
+    }
+
+    @Test("Orchestrator: on an outline the form goes once more too; where home's own reading of the ask took the wrong answer the rule still holds the page to it, so the run ends as it did")
+    func orchestratorAtAFormOutlined() async throws {
+        let ran = try await Self.runAlike(outlined: true)
+        #expect(ran.record.wentBack == .stopped && ran.committed == nil && ran.approved == 0 && ran.report.contains("ruleDidNotHold (What is it for"), "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("What is it for"))\n\(ran.report)")
     }
 
     @Test("Orchestrator: where a form went a second time and the site's total is another with it, the run ends as it did, on open pages and on an outline", arguments: [false, true])
