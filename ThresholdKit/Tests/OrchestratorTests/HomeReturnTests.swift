@@ -115,6 +115,12 @@ struct HomeReturnTests {
         #expect(now() == .success([]))
         #expect(now { $0[3].value = .text("$20.00") } == .success([.init("Price a week", "$20.00", .changed, was: "$30.00")]))
         #expect(now { $0.swapAt(0, 3) } == .success([]))
+        // Where a form went a second time nothing else may be another, the site's own neither.
+        var priced = Self.held
+        (priced[0].value, priced[3].value) = (.text("Anniversary notice"), .text("$20.00"))
+        #expect(HomeReturn.changes(plan, from: Self.held, to: priced, sentAgain: true) == .failure(.others))
+        priced[3] = Self.held[3]
+        #expect(HomeReturn.changes(plan, from: Self.held, to: priced, sentAgain: true) == .success([]))
         for wrong in ["Wedding notice", "Birthday greeting", "annivers"] { #expect(now { $0[0].value = .text(wrong) } == .failure(.line)) }
         #expect(now { $0.append($0[0]) } == .failure(.line) && now { $0.removeFirst() } == .failure(.line))
         #expect(now { $0[1].value = .option("Friday 19 March") } == .failure(.others) && now { $0[2].value = .count(3) } == .failure(.others))
@@ -187,10 +193,11 @@ struct HomeReturnTests {
             return form
         }
         // What went is kept as it went, with whose each answer was.
-        let first = Hold.Page([held(nil, nil)]), went = Hold.hold(first, Hold.home([Hold.people.question: BoxPick(words: "6 people")]))
+        let asked = Hold.form([(Hold.start, nil), (Hold.room, nil)]), first = Hold.Page([asked]), went = Hold.hold(first, Hold.home([Hold.room.question: BoxPick(words: "the north room", answer: 1)]))
         went.goesOn()
         _ = try await went.act(Hold.click)
-        #expect(first.done.last == "goes" && went.sent.count == 1 && went.sent[0].form.boxes.map(\.holds) == [nil, .text("6")] && went.sent[0].answers.values.map(\.by) == [.told] && went.sentAgain == 0)
+        #expect(first.done.last == "goes" && went.sent.map { $0.form.boxes.map(\.holds) } == [[nil, .answer(1)]] && went.sentAgain == 0, "\(first.done) \(went.sent)")
+        #expect(went.sent.map { $0.answers.mapValues(\.by) } == [[asked.boxes[1].key: .told]], "\(went.sent)")
 
         /// What comes of `form` with "14:00" to be put right, and of the one after it. Nobody reads anything of home's there.
         func back(_ forms: [HeldForm], isListed: Bool = true, before: HeldForm? = nil, _ answers: [String: (by: HoldAct.Grounds?, source: SheetLines.Entered.Source)] = [:], changes: ((inout HeldForm) -> Void)? = nil) async -> (done: [String], sent: [[BoxValue?]], again: Int, stop: String?) {
@@ -271,9 +278,9 @@ struct HomeReturnTests {
     static let different = PageReading(answer: .different, line: "Client", places: [0], instead: "Wickersby Dental"), asked = PageReading(answer: .asked)
 
     /// The moves to the last page for `item`, charged `by`.
-    static func moves(_ item: String, by: String = "Day", due: String = "14 days") throws -> [ScriptedMove] {
-        let target = KitTarget(item: item, answers: ["work": "Layout", "by": by, "due": due])
-        return KitMoves.moves(try KitWalk.steps(priced, target: target, on: calendar), host: priced.host)
+    static func moves(_ item: String, work: String = "Layout", by: String = "Day", due: String = "14 days", on site: KitSpec = priced) throws -> [ScriptedMove] {
+        let target = KitTarget(item: item, answers: ["work": work, "by": by, "due": due])
+        return KitMoves.moves(try KitWalk.steps(site, target: target, on: calendar), host: site.host)
     }
 
     /// What a run came to: what every agent was sent, each of those inside by itself, and what the person was shown.
@@ -289,15 +296,15 @@ struct HomeReturnTests {
     /// A run at the invoices' whose first last page `first` comes to on open pages, and an agent that goes by its outline there. `then`: who's
     /// made inside, by turn. `person`: who answers what the phone asks.
     static func run(_ says: [PageReading?], _ ask: String = ask, _ facts: [WrittenFact] = asks, outlined: Bool, on: Bool = true, picks: [String: BoxPick] = picks, set: [KitSet] = [], sets: (any SetReader)? = nil, person: (any Chooser)? = nil,
-                    first: [ScriptedMove]? = nil, then: @escaping @MainActor (Int, any StepProvider) throws -> any StepProvider) async throws -> Ran {
+                    first: [ScriptedMove]? = nil, at site: KitSpec = priced, then: @escaping @MainActor (Int, any StepProvider) throws -> any StepProvider) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-returned-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: out) }
-        let made = try AskAloneTests.made([], says: Fin.says, alone: outlined, outlined: outlined, ask: ask, asks: facts, site: priced), phone = DroppedFactRunTests.Noting(), reader = PageReadingRunTests.Reader(says: says)
+        let made = try AskAloneTests.made([], says: Fin.says, alone: outlined, outlined: outlined, ask: ask, asks: facts, site: site), phone = DroppedFactRunTests.Noting(), reader = PageReadingRunTests.Reader(says: says)
         let wrong = try first ?? moves("wickersby-dental-supplies"), layer = try #require(made.layer.facts)
         var options = made.options, outside: [String] = [], inside: [[String]] = []
         if !set.isEmpty {
-            var its = priced
+            var its = site
             its.variants += [KitVariant(name: "already", set: set)]
             let family = try GroundFamily.kit(its, variant: "already")
             (options.ground, options.family) = (Ground.standard.adding(family), family.name)
@@ -327,6 +334,27 @@ struct HomeReturnTests {
         let left = try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil), logged = left.filter { $0.pathExtension == "jsonl" }.compactMap { try? JSONLines<KitRecord>.read($0) }.joined()
         return Ran(record: record, outside: outside, inside: inside, committed: logged.compactMap(\.confirmation).first?.facts.map { "\($0.label): \($0.value.shown)" }, approved: phone.stub.approvals.count, beside: phone.beside, pages: reader.pages,
                    files: left.compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n"))
+    }
+
+    /// The same, where one thing it may be for begins like another, and where each of them, `dearer`, has a price that counts in the site's total.
+    static func alike(dearer: Bool = false) -> KitSpec {
+        var spec = priced
+        for page in spec.pages.indices {
+            guard case .questions(var questions) = spec.pages[page], let work = questions.firstIndex(where: { $0.id == "work" }) else { continue }
+            questions[work].choices = dearer ? ["Illustration", "Layout and print, $9", "Layout, $5"] : ["Illustration", "Layout and print", "Layout"]
+            questions[work].adds = dearer ? [0, 900, 500] : nil
+            spec.pages[page] = .questions(questions)
+        }
+        return spec
+    }
+    /// A run there that came to the last page with the wrong one of them, which the reader names.
+    static func runAlike(outlined: Bool, dearer: Bool = false) async throws -> Ran {
+        let site = alike(dearer: dearer), late = try moves("wickersby-dental", work: dearer ? "Layout and print, $9" : "Layout and print", on: site)
+        let named = PageReading(answer: .different, line: "What is it for", places: [1], instead: "Layout")
+        // The stand-in that chooses takes the option that has the most of the ask's words, and home's reader of boxes the same.
+        return try await run([named, asked, asked], "Invoice Wickersby Dental for the layout of their print leaflet and flyer, by the day. Give them 14 days to pay.",
+                             [Over.written("Client", "Wickersby Dental", .party), Over.written("What is it for", "layout", .party)] + asks.dropFirst(2), outlined: outlined,
+                             picks: picks.merging(["What is it for": BoxPick(words: "layout", answer: 1)]) { $1 }, first: late, at: site) { _, standIn in if outlined { MaskedRunTests.Going() } else { Fin.Walking(standIn, late) } }
     }
 
     static let going: @MainActor (Int, any StepProvider) throws -> any StepProvider = { _, _ in MaskedRunTests.Going() }
@@ -364,26 +392,18 @@ struct HomeReturnTests {
         #expect(ran.pages.count == 3 && !ran.outside.isEmpty && without.outside == ran.outside && without.inside.isEmpty && ran.report.contains("1 line of the site's own changed"), "\(ran.report)")
     }
 
-    @Test("Orchestrator: an answer on a held form is put right though the site shows its form blank again: it goes once more with all it had, since the last page said it")
-    func orchestratorAtAForm() async throws {
-        let wrong = Self.picks.merging(["Time to pay": BoxPick(words: "a fortnight", answer: 0)]) { $1 }, late = try Self.moves("wickersby-dental", due: "7 days")
-        let named = PageReading(answer: .different, line: "Time to pay", places: [3], instead: "14 days"), ask = "Invoice Wickersby Dental for layout, by the day. They have a fortnight to pay."
-        // The rule hears nothing of it, in words that are no option of the site's: with the line decided, it would end the run before anybody reads the page.
-        let asks = Self.asks.filter { $0.value != "14 days" }
-        let ran = try await Self.run([named, Self.asked, Self.asked], ask, asks, outlined: false, picks: wrong, first: late) { _, standIn in Fin.Walking(standIn, late) }
-        #expect(ran.record.wentBack == .confirmed && ran.committed == Self.right && ran.read("Time to pay") == ["7 days", "14 days", "14 days"], "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("Time to pay"))\n\(ran.report)")
+    @Test("Orchestrator: an answer is put right though the site shows its form blank again: held or on an outline, it goes once more with all it had but that, since the last page said it", arguments: [false, true])
+    func orchestratorAtAForm(outlined: Bool) async throws {
+        let ran = try await Self.runAlike(outlined: outlined)
+        #expect(ran.record.wentBack == .confirmed && ran.committed == Self.right && ran.read("What is it for") == ["Layout and print", "Layout", "Layout"], "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("What is it for"))\n\(ran.report)")
         #expect(ran.beside.last??.entered.contains { $0.source == .changed } != true && ran.approved == 1, "nothing of the site's own changed: \(ran.beside)")
         #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
     }
 
-    @Test("Orchestrator: on an outline too an answer is put right though its form comes back blank, and it goes once more as it was but for that")
-    func orchestratorAtAFormOutlined() async throws {
-        let named = PageReading(answer: .different, line: "Time to pay", places: [3], instead: "14 days")
-        // The stand-in that chooses takes the option whose words the ask has.
-        let ask = "Invoice Wickersby Dental for layout, by the day. They have a fortnight to pay, and not 7 days.", asks = [Over.written("Client", "Wickersby Dental", .party)] + Self.asks.dropFirst().filter { $0.value != "14 days" }
-        let ran = try await Self.run([named, Self.asked, Self.asked], ask, asks, outlined: true, then: Self.going)
-        #expect(ran.record.wentBack == .confirmed && ran.committed == Self.right && ran.read("Time to pay") == ["7 days", "14 days", "14 days"] && ran.approved == 1, "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("Time to pay"))\n\(ran.report)")
-        #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
+    @Test("Orchestrator: where a form went a second time and the site's total is another with it, the run ends as it did, on open pages and on an outline", arguments: [false, true])
+    func orchestratorTheTotalChanged(outlined: Bool) async throws {
+        let ran = try await Self.runAlike(outlined: outlined, dearer: true)
+        #expect(ran.record.wentBack == .stopped && ran.committed == nil && ran.approved == 0 && ran.pages.count == 1 && ran.report.contains(HomeReturn.Unlike.others.rawValue), "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.pages.count)\n\(ran.report)")
     }
 
     @Test("Orchestrator: what the site had set on the last page comes out there after home went back too, and the page still goes on: the comparison is of the pages as they came")

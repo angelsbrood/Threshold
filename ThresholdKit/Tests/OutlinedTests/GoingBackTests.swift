@@ -25,7 +25,7 @@ struct GoingBackTests {
         let handlers = try OutlineHandlersTests.handlers(deciders: .init(pick: { choice in
             asked.choices.append(choice)
             return choice.options.firstIndex(where: words.contains).map { Handlers.Pick(index: $0, by: by) }
-        }))
+        }, value: { _, _, _ in nil }))
         _ = try await handlers.run(on: site.page, site: site)
         return (handlers, site, asked)
     }
@@ -76,12 +76,12 @@ struct GoingBackTests {
         #expect(try await back(Self.form(posts: false), posts: false) == ["click Ilvane", "click Merrin"])
     }
 
-    /// A form whose boxes have names, a third question that nobody answered, and the button that sends it.
+    /// A form whose boxes have names, a third one that nobody filled, and the button that sends it.
     static func named(_ first: [String] = ["Ferrowyn", "Sabran", "Ilvane"], action: String? = "/item") -> [PageElement] {
-        (form(first) + Reopened.options(["Aldine", "Corvanne"], group: 2, legend: "Thessaly") + [PageElement(kind: .button, text: "Next")]).map { element in
+        (form(first) + [PageElement(kind: .field(.number), text: "Aldine", value: .text(""), structure: PageStructure(control: "number")), PageElement(kind: .button, text: "Next")]).map { element in
             var element = element
             (element.structure.form, element.structure.posts) = (0, true)
-            if element.kind != .button { (element.structure.name, element.structure.sends, element.structure.action) = (element.structure.legend, element.text, action) }
+            if element.kind != .button { (element.structure.name, element.structure.sends, element.structure.action) = (element.structure.legend ?? element.text, element.text, action) }
             return element
         }
     }
@@ -103,7 +103,7 @@ struct GoingBackTests {
         let (handlers, site, asked, after) = try await back({ $0 }, Self.named()), button = try #require(after.elements.last)
         #expect(site.calls == ["click Ilvane", "click Merrin"] && handlers.sendsAgain && asked.choices.isEmpty)
         // The question nobody answered is nobody's to answer now, and the button is the agent's.
-        #expect(after.elements.filter { ["Aldine", "Corvanne"].contains($0.text) }.map(\.handled) == [.handledElsewhere, .handledElsewhere] && button.handled == nil)
+        #expect(after.elements.first { $0.text == "Aldine" }?.handled == .handledElsewhere && button.handled == nil)
         try handlers.goesAgain(by: button, on: after)
         // Once it went again and comes back empty, nothing is put there and it isn't sent.
         site.open([PageElement(kind: .heading(level: 1), text: "Check it")], path: "/check")
