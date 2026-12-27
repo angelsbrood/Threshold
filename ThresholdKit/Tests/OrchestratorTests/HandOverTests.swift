@@ -81,13 +81,13 @@ struct HandOverTests {
 
     /// A run of `ask`, which says `facts`; `keeps`, the labels left out of the outside agent's brief, for Threshold's own hand; `calls`, what
     /// the site's pages call an option in place of what it sends.
-    static func run(_ site: KitSpec, _ ask: String, _ facts: [WrittenFact], keeps: Set<String> = [], notes: [Compartment.Entry] = [], outlined: Bool, picks: [String: BoxPick] = [:], calls: [String: String] = [:], putsRight: Bool = false, ended: Standing = .askingForMore,
+    static func run(_ site: KitSpec, _ ask: String, _ facts: [WrittenFact], keeps: Set<String> = [], notes: [Compartment.Entry] = [], says: [String: WrittenFact] = Fin.says, outlined: Bool, picks: [String: BoxPick] = [:], calls: [String: String] = [:], putsRight: Bool = false, ended: Standing = .askingForMore,
                     with: @MainActor (inout Orchestrator.Options) -> Void = { _ in },
                     first: @escaping @MainActor (any StepProvider) throws -> any StepProvider, then: @escaping @MainActor (any StepProvider) throws -> any StepProvider) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-handed-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: out) }
-        let made = try Asked.made(notes, says: Fin.says, alone: outlined, outlined: outlined, leaves: keeps, ask: ask, asks: facts, site: site), phone = DroppedFactRunTests.Noting()
+        let made = try Asked.made(notes, says: says, alone: outlined, outlined: outlined, leaves: keeps, ask: ask, asks: facts, site: site), phone = DroppedFactRunTests.Noting()
         var options = made.options
         options.out = out
         options.execution = .claude
