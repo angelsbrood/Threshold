@@ -62,8 +62,8 @@ struct DoubledTwinsTests {
     }
 
     /// `phone`: where the ask keeps the pick for the person, who has it, and home's notes hold nothing of it; `asks`: the person's iPhone where it
-    /// doesn't. `isDoubled`: not, for a run as without all this.
-    static func walk(_ file: ScenarioFile, _ ask: String, _ facts: [WrittenFact], home: [KitExpected] = [], phone: Picking? = nil, asks: Picking? = nil, isDoubled: Bool = true, draws place: Int) async throws -> Walked {
+    /// doesn't. `isDoubled`: not, for a run as without all this. `goesOn`: whether home's agent does once it takes over, or stops there.
+    static func walk(_ file: ScenarioFile, _ ask: String, _ facts: [WrittenFact], home: [KitExpected] = [], phone: Picking? = nil, asks: Picking? = nil, isDoubled: Bool = true, goesOn: Bool = false, draws place: Int) async throws -> Walked {
         let asking = Asking(), words = home.map { (label: $0.label, value: $0.values.map(KitExpected.words).joined(separator: ", ")) }
         var walked = Walked()
         do {
@@ -77,7 +77,7 @@ struct DoubledTwinsTests {
                     asking.rooms = rooms as? FakeRooms
                     return rooms
                 }
-            }, first: { _ in asking }, then: { _ in DoubledRunTests.Filling(after: 0) })
+            }, first: { _ in asking }, then: { _ in if goesOn { MaskedRunTests.Going() } else { DoubledRunTests.Filling(after: 0) } })
             (walked.brief, walked.looked, walked.isAtAQuestion) = (ran.record.brief, ran.record.doubled, ran.record.finished?.cause == .question)
             walked.ended = ran.record.report.first { $0.contains("stopped early") } ?? ""
         } catch { walked.ended = "\(error)" }
@@ -189,12 +189,13 @@ struct DoubledTwinsTests {
                         controls.run += 1
                         if try await walk(0, draws: draw + 1).heard != first.heard { controls.apart += 1 }
                     }
-                    // Where nobody at home has the answer, the person is asked nothing that they weren't without the double.
+                    // Where nobody at home has the answer, the person is asked nothing that they weren't without the double. Home's agent goes on from
+                    // a list as the outside one would have, so the same questions come up either way.
                     if first.looked != nil {
                         var asked: [Int] = [], ended: [String] = []
                         for isDoubled in [true, false] {
                             let person = Picking(item(target))
-                            let its = try await Self.walk(file, ask, said, phone: isKept ? person : nil, asks: isKept ? nil : person, isDoubled: isDoubled, draws: draw)
+                            let its = try await Self.walk(file, ask, said, phone: isKept ? person : nil, asks: isKept ? nil : person, isDoubled: isDoubled, goesOn: true, draws: draw)
                             asked.append(person.asked)
                             ended.append(its.ended)
                         }
