@@ -128,6 +128,7 @@ struct DoubledTwinsTests {
             let values: [String] = switch question.style {
             case .choice: question.choices ?? []
             case .count, .quantity: (least..<least + 3).map(String.init)
+            case .tick: [KitQuestion.ticked]
             case .text, .money, .date: []
             }
             add(question.label, values, now: target.answers?[question.id]) { $0.answers = ($0.answers ?? [:]).merging([question.id: $1]) { $1 } }
