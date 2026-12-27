@@ -159,6 +159,15 @@ final class DevToolsFormPage: FillerPage {
         return try await call(control.id, Self.tick(rowWords: rowWords), [.string(sentence)])["value"]?.bool ?? false
     }
 
+    func asHeld(_ form: PageForm) async throws -> HeldForm? {
+        guard let read = try await call(form.handle, FormHoldScript.ofForm)["value"] else { return nil }
+        return try FormHoldScript.form(read)
+    }
+
+    func takeOut(_ box: HeldBox, for answer: Int?, of form: PageForm) async throws -> Bool {
+        try await call(form.handle, FormHoldScript.takeOut, [.int(box.place), answer.map(JSONValue.int) ?? .null])["value"]?.bool ?? false
+    }
+
     static func tick(rowWords: Bool) -> String { """
         function(sentence) {
           \(SetControls.wording)

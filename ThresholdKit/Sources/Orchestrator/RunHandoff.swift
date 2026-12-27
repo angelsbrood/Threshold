@@ -135,7 +135,8 @@ struct RunHandoff {
     /// sealed and its processes gone, and the room narrowed to the site. Where it can't be read, none:
     /// the handoff meets the same trouble, or finds something set that nobody judged, and stops.
     static func readForm(_ run: RoomCheck, room: any RunRoom, seals: [any AgentSeal], signal: ThresholdSignal, signalledBy: String, endpoint: GroundEndpoint,
-                         claudes: [ClaudeProvider], answerable: Set<AutofillField>, rowWords: Bool) async throws -> [AlreadySet] {
+                         claudes: [ClaudeProvider], answerable: Set<AutofillField>, rowWords: Bool,
+                         clearing: (@MainActor (any FillerPage, PageForm) async throws -> Void)? = nil) async throws -> [AlreadySet] {
         guard seals.allSatisfy({ $0.sealedAt != nil }), room.egressNarrowing?.endpoint == EgressPolicy.normalized(signalledBy), signal.commitment.isShowable else { return [] }
         do {
             guard try await providerProcesses(claudes).isEmpty else { return [] }
@@ -144,7 +145,7 @@ struct RunHandoff {
             defer { browser.close() }
             _ = try await browser.waitUntilAllowed(timeout: .seconds(15))
             return try await Filler.alreadySet(browser, endpoint: endpoint.origin, postsTo: signal.postsTo, commitment: signal.commitment, answerable: answerable,
-                                               fulfilment: endpoint.family.fills)
+                                               fulfilment: endpoint.family.fills, clearing: clearing)
         } catch where !(error is CancellationError) {
             run.note("     what the last page's form already has set couldn't be read before the handoff: \(error)")
             return []

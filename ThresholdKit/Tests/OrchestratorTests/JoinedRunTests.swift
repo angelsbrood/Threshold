@@ -42,6 +42,8 @@ struct JoinedRunTests {
         var submitted: Int, beside: [SheetLines?]
         /// The commitment as it was approved, the lines the site had set among it.
         var signed: [Fact]
+        /// What the last page's form sent of what the site had set in it, by its labels.
+        var alsoSent: [String]
     }
 
     /// The invoice site with two numbers to type, as a site's own page has them.
@@ -95,7 +97,7 @@ struct JoinedRunTests {
     /// scenario's record answers.
     /// `inside`: on an outline, which the outside agent goes by as it can, and then this one.
     static func run(_ ask: String = ask, _ facts: [WrittenFact] = asks, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], on site: KitSpec = site, set: [KitSet] = [], presses: Bool = false, inside: (any StepProvider)? = nil, outside: (any StepProvider)? = nil, notes: [String: WrittenFact] = [:], execution: Engine = .claude, declines: Bool = false,
-                    pages: (any PageReader)? = nil, first: [ScriptedMove] = [], then: [ScriptedMove] = []) async throws -> Ran {
+                    pages: (any PageReader)? = nil, sets: (any SetReader)? = nil, first: [ScriptedMove] = [], then: [ScriptedMove] = []) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-joined-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: out) }
@@ -113,7 +115,7 @@ struct JoinedRunTests {
         options.local = .scripted
         options.room = RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere"))
         let layer = try #require(made.layer.facts)
-        options.facts = FactsLayer(decided: layer.decided, chooser: layer.chooser, needs: layer.needs, pairer: layer.pairer, pages: pages, boxes: ScriptedBoxPicker(picks))
+        options.facts = FactsLayer(decided: layer.decided, chooser: layer.chooser, needs: layer.needs, pairer: layer.pairer, pages: pages, boxes: ScriptedBoxPicker(picks), sets: sets)
         options.factsFixes = [.homeNotes, .askAlone]
         options.draw = .everything
         options.maxSteps = 60
@@ -121,6 +123,7 @@ struct JoinedRunTests {
         // Nothing here sieves a brief on a site's own pages: `keeps` is all the outside agent isn't told.
         (options.finisher, options.ownPagesTellNothing) = (.scripted, inside == nil)
         ScenarioPerson(KitTarget(item: "wickersby-dental", answers: answers), on: site, folder: out).answers(for: &options, presses: presses)
+        options.takesOut = sets != nil
         options.executors = { try $0.engine == .scripted ? Keeping(inside ?? Fin.Walking($0.standIn, then)) { heard.append($0) } : Keeping(outside ?? (inside == nil ? Fin.Walking($0.standIn, first) : MaskedRunTests.Going())) { told.append($0) } }
         options.rooms = { FakeRooms(settings: $0) }
         let record = try await Orchestrator.run(options, authorizer: declines ? LastStepTests.Unanswered(.declined("no")) : phone)
@@ -134,7 +137,7 @@ struct JoinedRunTests {
                    committed: logged.compactMap(\.confirmation).first?.facts.map { "\($0.label): \($0.value.shown)" },
                    held: try read("held-forms.jsonl", RunHold.Line.self), presses: try read("held-presses.jsonl", RunPress.Line.self), yes: try read(ScenarioPerson.yesLog, ScenarioPerson.Yes.self), cards: try read(ScenarioPerson.cardLog, ScenarioPerson.Card.self),
                    approved: phone.stub.approvals.count, submitted: logged.compactMap(\.loggedRequest).filter { $0.path == "/submit" }.count, beside: phone.beside,
-                   signed: phone.stub.approvals.last?.commitment?.facts ?? [])
+                   signed: phone.stub.approvals.last?.commitment?.facts ?? [], alsoSent: logged.compactMap(\.confirmation).first?.set?.map(\.label) ?? [])
     }
 
     /// Notes all an agent is sent.

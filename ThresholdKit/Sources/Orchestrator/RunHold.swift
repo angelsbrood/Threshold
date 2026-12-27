@@ -198,6 +198,8 @@ final class RunHold: Screen {
         /// It's called once, at the first form that asks what the agent wasn't told, before anything at home is read for it and
         /// anything in it is changed. Nil: nothing the agent wasn't told is entered.
         var handsBack: (@MainActor () async throws -> Void)?
+        /// Takes out what the site had set and nobody asked for; nil where the run doesn't.
+        var sets: TakesOut?
         /// What ties the site to this errand; nil where nothing does.
         var tie: SiteTie?
         /// The errand already asked for its first detail.
@@ -220,6 +222,7 @@ final class RunHold: Screen {
             case open = "it asks what the agent wasn't told"
             case unread = "what the agent was told couldn't be read against it"
             case untaken = "it didn't take what the agent was told"
+            case set = "the site had set something in it that what the agent was told doesn't settle"
         }
         static let detail = "detail"
         var form: Int
@@ -233,6 +236,8 @@ final class RunHold: Screen {
         /// What became of what the site needed and nobody had said, and how many numbers of the person's were too long to send.
         var card: BoxCard?
         var tooLong: Int?
+        /// What became of each thing the site had set in it, where that was looked at.
+        var set: [String]? = nil
         var went: Bool
         var seconds: Double
     }
@@ -302,16 +307,18 @@ final class RunHold: Screen {
         var all: [(question: Question, line: HandLine)] = []
         var wrote: [Question: [String: (holds: BoxValue, line: HandLine?)]] = [:]
         for form in gone {
-            // Only what was sent last stands, and nothing of a box that went empty then.
+            // Only what was sent last stands, and nothing of a box that went empty then, but that home took out what was in it.
+            let out = all.filter { $0.line.line.source == .takenOut }
             all.removeAll { one in form.contains { $0.question == one.question } }
             for box in form {
                 if box.isWritten { wrote[box.question, default: [:]][box.key] = box.holds.map { ($0, box.line) } }
                 // What was written there before and came back with the page isn't the site's.
                 let line = if let mine = wrote[box.question]?[box.key], box.holds == mine.holds { mine.line } else { box.line }
-                if let line { all.append((box.question, line)) }
+                if let line { all.append((box.question, line)) } else if box.holds == nil, let mine = out.first(where: { $0.question == box.question }) { all.append(mine) }
             }
         }
-        let lines = SheetLines(entered: all.map(\.line).filter { !$0.isSaid(by: last) }.map(\.line))
+        // The last page can say what nobody asked for as it says the rest, and what came out it doesn't say at all.
+        let lines = SheetLines().adding(all.map(\.line).filter { [.unasked, .takenOut].contains($0.line.source) || !$0.isSaid(by: last) }.map(\.line))
         return lines.isEmpty ? nil : lines
     }
     private var isStopped = false
@@ -392,20 +399,40 @@ final class RunHold: Screen {
         var form = held, acts: [Int: HoldAct] = [:], by: [Int: String] = [:], passed: String?, card: BoxCard?, tooLong: Int?
         if form.isSearch { passed = "a search" } else if form.asksForAPassword { passed = "a sign-in" } else if form.origin != origin || form.sentTo != origin { passed = "another site's" }
         if passed != nil {
+            home.sets?.begins()
             if isInside { try await takeOut(form, &acts) }
+            for _ in 0..<TakesOut.most {
+                guard try await clear(form), let again = try await page.again() else { break }
+                form = again
+                if isInside { try await takeOut(form, &acts) }
+            }
         } else {
             ended = nil
+            home.sets?.begins()
             // What's entered may bring more boxes on, or take the page elsewhere with its form.
             var isThere = true
-            for _ in 0..<3 {
-                let before = Set(form.boxes.compactMap(\.asks))
-                guard try await settle(form, &acts, &by) else { break }
+            func settled() async throws {
+                for _ in 0..<3 {
+                    let before = Set(form.boxes.compactMap(\.asks))
+                    guard try await settle(form, &acts, &by) else { break }
+                    guard let again = try await page.again() else {
+                        isThere = false
+                        break
+                    }
+                    form = again
+                    if Set(form.boxes.compactMap(\.asks)).isSubset(of: before) { break }
+                }
+            }
+            try await settled()
+            // What comes out may as well: each time, all its boxes are read again before it goes.
+            for _ in 0..<TakesOut.most where isThere {
+                guard try await clear(form) else { break }
                 guard let again = try await page.again() else {
                     isThere = false
                     break
                 }
                 form = again
-                if Set(form.boxes.compactMap(\.asks)).isSubset(of: before) { break }
+                try await settled()
             }
             do { if isThere { (card, tooLong) = try await require(form, &acts, &by) } } catch let stop as Unanswered {
                 lines.append(line(form, acts, by, card: stop.card, tooLong: stop.tooLong, since: started))
@@ -433,12 +460,13 @@ final class RunHold: Screen {
             // What the site had set goes on any form but a search, which sends no order: one that makes an account can have an extra ticked too.
             gone.append((now.boxes + now.drawn).compactMap { box in
                 guard let question = Self.question(box, on: now.page) else { return nil }
-                let mine = ours.first { $0.place == box.place }
-                return Sent(question: question, key: box.key, holds: box.holds, isWritten: mine != nil || box.isWritten, line: mine?.line ?? (form.isSearch ? nil : left(in: box, of: now)))
+                let mine = ours.first { $0.place == box.place }, line = mine?.line ?? (form.isSearch ? nil : left(in: box, of: now))
+                return Sent(question: question, key: box.key, holds: box.holds, isWritten: mine != nil || box.isWritten, line: form.isSearch ? line : home.sets.map { $0.line(line, for: box, on: now.page) } ?? line)
             })
         }
         let isFinal = presses?.lines.dropFirst(settled).contains { $0.why != nil } ?? false
         lines.append(line(form, acts, by, passed: passed, isFinal: isFinal, card: card, tooLong: tooLong, went: went, since: started))
+        lines[lines.count - 1].set = home.sets?.names(now ?? form)
         try write()
         return went
     }
@@ -484,7 +512,7 @@ final class RunHold: Screen {
             canRead = isShut
         }
         var changed = false
-        for var box in form.boxes where canRead || given(to: box) != nil {
+        for var box in form.boxes where (canRead || given(to: box) != nil) && !isOut(box, on: form.page) {
             box.isDetail = isDetail(box, on: form.page)
             let pick = self.pick(for: box, on: form.page), act = HoldAct.of(box, pick: pick.map { ($0.value, $0.by) }, isTold: isTold(box), isWhen: isWhen(box), handsBack: home.handsBack != nil)
             // What was entered before stays said, on a second look at the same form.
@@ -515,7 +543,7 @@ final class RunHold: Screen {
     /// In a form nothing is filled in on, what the agent inside wrote comes out unless home's reader gives that box the same, or the
     /// outside agent was told it: that has crossed already, and a search is what it would have typed there itself.
     private func takeOut(_ form: HeldForm, _ acts: inout [Int: HoldAct]) async throws {
-        let written = form.boxes.filter { $0.isShown && $0.isWritten }
+        let written = form.boxes.filter { $0.isShown && $0.isWritten && !isOut($0, on: form.page) }
         guard !written.isEmpty else { return }
         if try await !read(form, in: \.atHome) { unread += 1 }
         for box in written {
@@ -524,6 +552,35 @@ final class RunHold: Screen {
             acts[box.place] = why.map(HoldAct.leave) ?? .putBack
             if why == nil { try await putBack(box) }
         }
+    }
+
+    /// Whether what stands in `box` is what home put there for something the site had set: no guess of an agent's.
+    private func isOut(_ box: HeldBox, on page: String) -> Bool { home.sets?.isOut(box, on: page) ?? false }
+
+    /// Looks at what the site had set in `form` and nobody touched, box by box (`TakesOut`). Whether the page may have changed by it: it's then
+    /// read again before the next.
+    ///
+    /// While the outside agent is still to see what becomes of its form, that's read beside what it was told and nothing else. Where that
+    /// doesn't leave it as it is, the agent's part ends before home's own words are read for it or anything comes out.
+    private func clear(_ form: HeldForm) async throws -> Bool {
+        guard let sets = home.sets, !form.isSearch else { return false }
+        for box in form.boxes + form.drawn where sets.isNew(box, on: form.page) && left(in: box, of: form)?.line.source == .site {
+            // What the person's own words settle to the same is no longer the site's alone.
+            if let mine = pick(for: box, on: form.page), HoldAct.isSame(box.holds, mine.value) {
+                sets.leave(box, on: form.page)
+                continue
+            }
+            if isOutside {
+                if try await sets.reading(box, of: form, outside.asked, isTold: true).stays {
+                    sets.leave(box, on: form.page)
+                    continue
+                }
+                try await shut(.set, at: [box])
+            }
+            let hand = TakesOut.Hand(takeOut: { [page] in try await page.takeOut($0, for: $1) }, putBack: { [page] in try await page.putBack($0) }, again: { [page] in try await page.again() })
+            if try await sets.settle(box, of: form, isInside || isShut ? atHome.asked : outside.asked, by: hand) { return true }
+        }
+        return false
     }
 
     /// Has the picker read what's new on `form` against the words of `reading`. Whether it could.

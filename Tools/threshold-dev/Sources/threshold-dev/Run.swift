@@ -133,6 +133,9 @@ struct Run: AsyncParsableCommand {
     @Flag(help: "Hold every form the web agent is about to send (milestone 9): it's looked at at home, what the agent wasn't told is entered, and it goes. For made-up sites alone, as the browser's tools are open for it: a run on a real address refuses to start.")
     var holdsForms = false
 
+    @Flag(help: "Take out what a site had set by itself and nobody asked for (milestone 9), with --holds-forms: a paid extra it ticked, a dearer answer it chose. The local layer says what each is to the person, home's own hand changes the box, and what can't be taken out stands at the top of the approval sheet.")
+    var takesOut = false
+
     @Flag(help: "Hold what the web agent's presses send too (milestone 9), with --holds-forms: it waits in the browser until it's known whether it can be taken back, and one that can't ends the run with nothing sent. Until that has a reader, the made-up site's own word stands in for it, and the run says so.")
     var holdsPresses = false
 
@@ -310,7 +313,7 @@ struct Run: AsyncParsableCommand {
         options.maxSteps = maxSteps
         options.stopAtCheckout = stopAtCheckout
         options.hearsAgent = hearsAgent
-        options.holdsForms = holdsForms
+        (options.holdsForms, options.takesOut) = (holdsForms, takesOut)
         (options.holdsPresses, options.pressesBySitesWord) = (holdsPresses, holdsPresses)
         options.namesApart = namesApart
         options.keepLocalFrames = keepLocalFrames

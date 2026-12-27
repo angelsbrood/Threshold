@@ -24,6 +24,10 @@ public struct SheetLines: Sendable, Hashable, Codable {
             public static let chosen = Source(rawValue: "chosen")
             /// The site had it set, nobody touched it, and it went with the form.
             public static let site = Source(rawValue: "site")
+            /// The same, where nobody asked for it, or nobody knows: at the top of the sheet.
+            public static let unasked = Source(rawValue: "unasked")
+            /// The site had something set that nobody asked for, and home took it out (`Entered.was`).
+            public static let takenOut = Source(rawValue: "taken-out")
 
             /// Whether it's the person's side's: anything else stands under the site's heading.
             public var isOurs: Bool { [.said, .note, .chosen].contains(self) }
@@ -33,10 +37,15 @@ public struct SheetLines: Sendable, Hashable, Codable {
         public var question: String
         public var answer: String
         public var source: Source
+        /// What the site had there before home took it out; nil for any other line.
+        public var was: String?
 
-        public init(_ question: String, _ answer: String, _ source: Source) {
-            (self.question, self.answer, self.source) = (SheetLines.oneLine(question), SheetLines.oneLine(answer), source)
+        public init(_ question: String, _ answer: String, _ source: Source, was: String? = nil) {
+            (self.question, self.answer, self.source, self.was) = (SheetLines.oneLine(question), SheetLines.oneLine(answer), source, was.map(SheetLines.oneLine))
         }
+
+        /// Every word it shows.
+        var words: [String] { [question, answer] + (was.map { [$0] } ?? []) }
     }
 
     /// What the site wants agreed to, in its own words and whole: never agreed to beforehand.
@@ -80,6 +89,14 @@ public struct SheetLines: Sendable, Hashable, Codable {
         salt = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
     }
 
+    /// These with `lines` after them, and what nobody asked for before anything else.
+    public func adding(_ lines: [Entered]) -> SheetLines {
+        var all = self
+        all.entered += lines
+        all.entered = all.entered.filter { $0.source == .unasked } + all.entered.filter { $0.source != .unasked }
+        return all
+    }
+
     /// Words of a site's or the person's as a sheet shows them: on one line, with no mark that reorders it (`String.settled`).
     /// Words with no letter and no number anybody could see are none (`String.hasWords`).
     public static func oneLine(_ words: String) -> String {
@@ -92,7 +109,7 @@ public struct SheetLines: Sendable, Hashable, Codable {
     /// Whether a sheet can show all of it, each line whole.
     public var isShowable: Bool {
         !isEmpty && salt.count == 32 && entered.count { $0.source.isOurs } <= Self.mostEntered && agreements.count <= Self.mostAgreements
-            && entered.allSatisfy { line in [line.question, line.answer].allSatisfy { !$0.isEmpty && $0.count <= Self.longest && $0 == Self.oneLine($0) } }
+            && entered.allSatisfy { line in (line.was != nil) == (line.source == .takenOut) && line.words.allSatisfy { !$0.isEmpty && $0.count <= Self.longest && $0 == Self.oneLine($0) } }
             && agreements.allSatisfy { !$0.words.isEmpty && $0.words == Self.oneLine($0.words) } && agreements.map(\.words.count).reduce(0, +) <= Self.longestAgreed
             && (try? JSONEncoder().encode(self).count).map { $0 <= Self.heaviest } == true
     }
@@ -101,7 +118,7 @@ public struct SheetLines: Sendable, Hashable, Codable {
     /// reach before their lines have been on the screen (the planner, 2026-12-26). All of them count, since that's what it says. Nil
     /// where none names one.
     public var setWithAPrice: Int? {
-        let sites = entered.filter { !$0.source.isOurs }
+        let sites = entered.filter { !$0.source.isOurs && $0.source != .takenOut }
         return sites.contains { Self.namesMoney("\($0.question) \($0.answer)") } ? sites.count : nil
     }
 
@@ -123,7 +140,8 @@ public struct SheetLines: Sendable, Hashable, Codable {
         number(salt.count)
         bytes.append(salt)
         number(entered.count)
-        for line in entered { [line.question, line.answer, line.source.rawValue].forEach(text) }
+        // What came out has one text more, which its source tells of before it comes.
+        for line in entered { ([line.question, line.answer, line.source.rawValue] + (line.source == .takenOut ? [line.was ?? ""] : [])).forEach(text) }
         number(agreements.count)
         for agreement in agreements { text(agreement.words) }
         bytes.append(isAgain ? 1 : 0)

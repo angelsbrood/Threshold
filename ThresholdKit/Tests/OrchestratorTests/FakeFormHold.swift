@@ -53,6 +53,13 @@ final class FakeFormHold: FormHold {
         return isValid(nodes[0])
     }
 
+    func takeOut(_ box: HeldBox, for answer: Int?) async throws -> Bool {
+        guard boxes.indices.contains(box.place), let node = boxes[box.place].first else { return false }
+        if let answer { return try await enter(.answer(answer), in: box) }
+        node.checked = false
+        return FakeBrowser.type(of: node) == "checkbox"
+    }
+
     func putBack(_ box: HeldBox) async throws {
         for node in boxes[box.place] {
             node.checked = node.attributes["checked"] != nil

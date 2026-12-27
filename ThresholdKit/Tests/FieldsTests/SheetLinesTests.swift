@@ -81,6 +81,23 @@ struct SheetLinesTests {
         for other in ["2", "Room 14", "09:00", "EURO 2028", "Pay in EUR", "In $", "5 more, in EUR"] { #expect(count(.init("Extras", other, .site)) == nil, "\(other)") }
     }
 
+    @Test("What nobody asked for stands before everything else; what came out says what the site had, is signed with it, and isn't counted among what the site has set; no other line may say it had something else")
+    func takenOut() throws {
+        let cover = SheetLines.Entered("Cover, $9", "Yes", .unasked), card = SheetLines.Entered("Your card", "Post", .takenOut, was: "Courier,  $14"), people = SheetLines.Entered("How many", "4", .said)
+        let lines = SheetLines(entered: [people]).adding([card, cover])
+        #expect(lines.entered == [cover, people, card] && card.was == "Courier, $14" && !card.source.isOurs && !cover.source.isOurs && lines.isShowable && lines.setWithAPrice == 1)
+        #expect(SheetLines(entered: [card]).setWithAPrice == nil)
+        #expect(try JSONDecoder().decode(SheetLines.self, from: JSONEncoder().encode(lines)) == lines)
+        for (question, answer, source, was) in [("Your card", "Post", SheetLines.Entered.Source.takenOut, "Email"), ("Your card", "Post", .takenOut, ""), ("Your card", "Post", .site, nil)] as [(String, String, SheetLines.Entered.Source, String?)] {
+            var other = lines
+            other.entered[2] = SheetLines.Entered(question, answer, source, was: was)
+            #expect(other.digest != lines.digest)
+        }
+        for wrong in [SheetLines.Entered("Your card", "Post", .takenOut), .init("Your card", "Post", .site, was: "Courier"), .init("Your card", "Post", .takenOut, was: ""), .init("Your card", "Post", .takenOut, was: String(repeating: "a", count: 301))] {
+            #expect(!SheetLines(entered: [wrong]).isShowable, "\(wrong)")
+        }
+    }
+
     @Test("Nothing that can't be shown whole, or that says less than it is, is asked for")
     func showable() {
         #expect(SheetLines(entered: [Self.said], agreements: [Self.agreed], isAgain: true).isShowable && SheetLines(isAgain: true).isShowable)

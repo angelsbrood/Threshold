@@ -110,6 +110,8 @@ public protocol FormHold: AnyObject {
     func again() async throws -> HeldForm?
     /// Whether the box held it once entered.
     func enter(_ value: BoxValue, in box: HeldBox) async throws -> Bool
+    /// Takes out what the site had set in a box: a tick comes off, or the site's own answer at `answer` stands instead. Whether the box took it.
+    func takeOut(_ box: HeldBox, for answer: Int?) async throws -> Bool
     /// Puts a box back as the site sent it.
     func putBack(_ box: HeldBox) async throws
     /// Lets the held form go, by the press that was held. False when it stayed, the page's own check having kept it.
@@ -131,6 +133,7 @@ public protocol FormHold: AnyObject {
 
 extension FormHold {
     public func holdPresses() async throws -> any PressHold { throw FillerPageError(description: "this page's requests can't be held") }
+    public func takeOut(_ box: HeldBox, for answer: Int?) async throws -> Bool { false }
 }
 
 /// The page's side, in a world of its own that the page's scripts can't see or change.
@@ -143,126 +146,138 @@ enum FormHoldScript {
     static let ear = "thresholdSent"
     /// The most characters of the page's own words read beside a form.
     static let shown = 2000
+    /// What reads a form's boxes and changes one, for a page that holds its forms and for one that doesn't.
+    private static let reading = """
+        // What was pressed on this page, by which it's known what the agent changed of the boxes a site draws itself.
+        const touched = new WeakSet();
+        const words = text => (text ?? '').replace(/\\s+/g, ' ').trim();
+        const own = node => {
+          const copy = node.cloneNode(true);
+          copy.querySelectorAll('input, select, textarea, button, script, style, template').forEach(e => e.remove());
+          return words(copy.textContent);
+        };
+        const named = ids => words(words(ids).split(' ').map(id => document.getElementById(id)).filter(e => e).map(own).join(' '));
+        const said = e => named(e.getAttribute('aria-labelledby')) || words(e.getAttribute('aria-label'));
+        const label = e => words([...(e.labels ?? [])].map(own).join(' ')) || said(e) || words(e.getAttribute('title')) || words(e.getAttribute('placeholder'));
+        const group = e => e.parentElement?.closest('[role=radiogroup], [role=group], fieldset');
+        const heading = e => {
+          const its = group(e), legend = its?.querySelector(':scope > legend');
+          return its ? (legend ? own(legend) : '') || said(its) : '';
+        };
+        const hinted = (question, e) => {
+          const hint = e ? named(e.getAttribute('aria-describedby')) : '';
+          return hint && !question.includes(hint) ? words(question + ' (' + hint + ')') : question;
+        };
+        const isSeen = e => {
+          const r = e.getBoundingClientRect(), d = document.documentElement;
+          return e.checkVisibility({opacityProperty: true, visibilityProperty: true}) && r.width >= \(FieldCheck.shortestSide) && r.height >= \(FieldCheck.shortestSide)
+            && r.right + scrollX > 0 && r.bottom + scrollY > 0 && r.left + scrollX < d.scrollWidth && r.top + scrollY < d.scrollHeight;
+        };
+        const isDrawn = e => isSeen(e) || [...(e.labels ?? [])].some(isSeen);
+        const isDetail = e => {
+          const token = words(e.getAttribute('autocomplete')).toLowerCase();
+          return ['email', 'tel', 'password'].includes(e.type) || !['', 'on', 'off'].includes(token);
+        };
+        \(RowWords.script())
+        const kinds = {text: 'words', search: 'words', url: 'words', textarea: 'words', email: 'words', tel: 'words', password: 'words', number: 'number', range: 'number', date: 'day', time: 'time'};
+        // A box of words that asks for a number's keys is one for a number.
+        const kind = e => e.type === 'text' && ['decimal', 'numeric'].includes(e.inputMode) ? 'number' : kinds[e.type] ?? null;
+        const listed = select => [...select.options].filter(o => o.value !== '' && !o.disabled);
+        // What the browser makes of the site's own value: it gives a slider and a colour one where the site gave none.
+        const sent = e => {
+          const its = document.createElement(e.localName);
+          for (const name of ['type', 'min', 'max', 'step']) if (e.hasAttribute(name)) its.setAttribute(name, e.getAttribute(name));
+          its.value = e.defaultValue;
+          return its.value;
+        };
+        const first = select => [...select.options].find(o => o.defaultSelected) ?? [...select.options].find(o => !o.disabled) ?? null;
+
+        // The form's boxes in order: a group of round buttons is one, with the site's answers its buttons.
+        const read = form => {
+          const result = [], groups = new Map();
+          for (const e of form.elements) {
+            const isControl = e instanceof HTMLInputElement || e instanceof HTMLSelectElement || e instanceof HTMLTextAreaElement;
+            if (!isControl || e.matches(':disabled') || ['hidden', 'submit', 'button', 'reset', 'image'].includes(e.type)) continue;
+            if (e.type === 'radio') {
+              const name = e.name || '#' + result.length;
+              if (!groups.has(name)) { groups.set(name, {type: 'radio', elements: []}); result.push(groups.get(name)); }
+              groups.get(name).elements.push(e);
+            } else result.push({type: e.type, elements: [e]});
+          }
+          return result;
+        };
+        const isSearch = (form, boxes) => form.getAttribute('role') === 'search' || !!form.closest('[role=search], search') || boxes.some(b => b.type === 'search');
+        // A box as `told` has it, with the words of its row: a tick, a choice or a number, whose price may stand there, or what nothing here can fill.
+        const onSheet = (rows, {type, elements}, box) => ({
+          question: type === 'radio' || !['tick', 'list', 'number', null].includes(box.kind) ? box.question : rows(elements[0], box.question, true),
+          answers: type === 'radio' ? elements.map((e, i) => rows(e, box.answers[i], true)) : box.answers,
+        });
+        const told = ({type, elements}, place) => {
+          const e = elements[0], box = {place, name: e.name, detail: isDetail(e), required: elements.some(e => e.required) || group(e)?.getAttribute('aria-required') === 'true', answers: []};
+          if (type === 'radio') {
+            const on = elements.findIndex(e => e.checked);
+            return {...box, kind: 'list', question: hinted(heading(e), group(e)), answers: elements.map(label), answer: on < 0 ? null : on, sends: on < 0 ? null : elements[on].value,
+                    sites: elements.every(e => e.checked === e.defaultChecked), set: elements.some(e => e.defaultChecked), shown: elements.every(isDrawn)};
+          }
+          const under = type === 'checkbox' ? heading(e) : '', question = hinted(under ? under + ': ' + label(e) : label(e), e);
+          if (type === 'checkbox') return {...box, kind: 'tick', question, under, ticked: e.checked, sends: e.checked ? e.value : null, sites: e.checked === e.defaultChecked, set: e.defaultChecked, shown: isDrawn(e)};
+          if (type === 'select-one') {
+            const answers = listed(e), on = answers.indexOf(e.selectedOptions[0]);
+            return {...box, kind: 'list', question, answers: answers.map(o => words(o.text)), answer: on < 0 ? null : on, sends: on < 0 ? null : e.value, sites: (e.selectedOptions[0] ?? null) === first(e), set: answers.includes(first(e)), shown: isSeen(e)};
+          }
+          // A list of which several can be chosen: nothing here answers one, but the site's own choices are the site's.
+          if (type === 'select-multiple') {
+            const all = [...e.options];
+            return {...box, kind: null, question, text: all.some(o => o.selected) ? all.filter(o => o.selected).map(o => words(o.text)).join(', ') : null, sends: null, sites: all.every(o => o.selected === o.defaultSelected), set: all.some(o => o.defaultSelected), shown: isSeen(e)};
+          }
+          // What a detail's box holds is never read.
+          const holds = words(e.value) !== '';
+          return {...box, kind: kind(e), lines: e.type === 'textarea', question, text: box.detail || type === 'file' ? (holds ? '' : null) : holds ? e.value : null, sends: box.detail || !(type in kinds) || !holds ? null : e.value,
+                  sites: e.value === sent(e), set: words(sent(e)) !== '', shown: isSeen(e)};
+        };
+        // As the last page's are read (`SetControls.ofForm`), whether on or off.
+        const drawnIn = (form, rows) => [...form.querySelectorAll('[aria-checked]:not(input)')].filter(e => !e.querySelector('input')).map(e => {
+          const isOne = ['radio', 'menuitemradio'].includes(words(e.getAttribute('role'))), name = rows(e, said(e) || own(e));
+          const labels = words(e.getAttribute('aria-labelledby')).split(' ').map(id => document.getElementById(id));
+          return {question: isOne ? heading(e) : name, answers: isOne ? [name] : [], shown: isSeen(e), sites: ![e, ...labels].some(e => touched.has(e)),
+                  on: e.getAttribute('aria-checked') === 'true' && e.getAttribute('aria-disabled') !== 'true'};
+        });
+        const set = (e, value) => {
+          const proto = e instanceof HTMLSelectElement ? HTMLSelectElement.prototype : e instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+          Object.getOwnPropertyDescriptor(proto, 'value').set.call(e, value);
+          changed(e);
+        };
+        const changed = e => { for (const name of ['input', 'change']) e.dispatchEvent(new Event(name, {bubbles: true})); };
+        // A round button or a tick box is pressed as a person presses it, so the page's own script hears of it.
+        const press = (e, on) => { if (e.checked !== on) e.click(); if (e.checked !== on) { e.checked = on; changed(e); } };
+        const option = (e, o) => { e.selectedIndex = o ? [...e.options].indexOf(o) : -1; changed(e); };
+
+        // A form with its boxes, as they are now.
+        const look = ({form, button}, boxes) => {
+          const of = name => Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, name).get.call(form);
+          const to = new URL(button?.hasAttribute('formaction') ? button.formAction : of('action'), location.href), way = button?.hasAttribute('formmethod') ? button.formMethod : of('method');
+          const rows = rowsOf(form), heads = [...document.querySelectorAll('h1')].find(isSeen);
+          return {page: words(heads?.textContent) || words(document.title), shown: (document.querySelector('main') ?? document.body).innerText.slice(0, \(shown)), origin: location.origin, to: to.origin, path: to.pathname, method: way.toUpperCase(), boxes: boxes.map(told).map((box, i) => !box.detail ? {...box, sheet: onSheet(rows, boxes[i], box)} : box),
+                  drawn: drawnIn(form, rows),
+                  search: isSearch(form, boxes),
+                  password: [...form.elements].some(e => e.type === 'password'),
+                  code: [...form.elements].some(e => words(e.getAttribute('autocomplete')).toLowerCase().split(' ').some(t => t === 'one-time-code' || t.startsWith('cc-')))};
+        };
+        // Takes out what the site had set: a tick comes off, or the site's own answer at that place stands instead.
+        const takeOut = ({type, elements}, answer) => {
+          const e = elements[0];
+          if (type === 'checkbox' && answer === null) { press(e, false); return !e.checked; }
+          if (type === 'radio' && answer !== null) { press(elements[answer], true); return elements[answer].checked; }
+          if (type === 'select-one' && answer !== null) { const o = listed(e)[answer]; option(e, o); return e.selectedOptions[0] === o; }
+          return false;
+        };
+        """
     static let install = """
         (() => {
           if (window !== window.top) return;
           if (globalThis.hold) { hold.start(); return; }
           let held = null, boxes = [], letting = false, going = null, off = false;
-          // What was pressed on this page, by which it's known what the agent changed of the boxes a site draws itself.
-          const touched = new WeakSet();
-          const words = text => (text ?? '').replace(/\\s+/g, ' ').trim();
-          const own = node => {
-            const copy = node.cloneNode(true);
-            copy.querySelectorAll('input, select, textarea, button, script, style, template').forEach(e => e.remove());
-            return words(copy.textContent);
-          };
-          const named = ids => words(words(ids).split(' ').map(id => document.getElementById(id)).filter(e => e).map(own).join(' '));
-          const said = e => named(e.getAttribute('aria-labelledby')) || words(e.getAttribute('aria-label'));
-          const label = e => words([...(e.labels ?? [])].map(own).join(' ')) || said(e) || words(e.getAttribute('title')) || words(e.getAttribute('placeholder'));
-          const group = e => e.parentElement?.closest('[role=radiogroup], [role=group], fieldset');
-          const heading = e => {
-            const its = group(e), legend = its?.querySelector(':scope > legend');
-            return its ? (legend ? own(legend) : '') || said(its) : '';
-          };
-          const hinted = (question, e) => {
-            const hint = e ? named(e.getAttribute('aria-describedby')) : '';
-            return hint && !question.includes(hint) ? words(question + ' (' + hint + ')') : question;
-          };
-          const isSeen = e => {
-            const r = e.getBoundingClientRect(), d = document.documentElement;
-            return e.checkVisibility({opacityProperty: true, visibilityProperty: true}) && r.width >= \(FieldCheck.shortestSide) && r.height >= \(FieldCheck.shortestSide)
-              && r.right + scrollX > 0 && r.bottom + scrollY > 0 && r.left + scrollX < d.scrollWidth && r.top + scrollY < d.scrollHeight;
-          };
-          const isDrawn = e => isSeen(e) || [...(e.labels ?? [])].some(isSeen);
-          const isDetail = e => {
-            const token = words(e.getAttribute('autocomplete')).toLowerCase();
-            return ['email', 'tel', 'password'].includes(e.type) || !['', 'on', 'off'].includes(token);
-          };
-          \(RowWords.script())
-          const kinds = {text: 'words', search: 'words', url: 'words', textarea: 'words', email: 'words', tel: 'words', password: 'words', number: 'number', range: 'number', date: 'day', time: 'time'};
-          // A box of words that asks for a number's keys is one for a number.
-          const kind = e => e.type === 'text' && ['decimal', 'numeric'].includes(e.inputMode) ? 'number' : kinds[e.type] ?? null;
-          const listed = select => [...select.options].filter(o => o.value !== '' && !o.disabled);
-          // What the browser makes of the site's own value: it gives a slider and a colour one where the site gave none.
-          const sent = e => {
-            const its = document.createElement(e.localName);
-            for (const name of ['type', 'min', 'max', 'step']) if (e.hasAttribute(name)) its.setAttribute(name, e.getAttribute(name));
-            its.value = e.defaultValue;
-            return its.value;
-          };
-          const first = select => [...select.options].find(o => o.defaultSelected) ?? [...select.options].find(o => !o.disabled) ?? null;
-
-          // The form's boxes in order: a group of round buttons is one, with the site's answers its buttons.
-          const read = form => {
-            const result = [], groups = new Map();
-            for (const e of form.elements) {
-              const isControl = e instanceof HTMLInputElement || e instanceof HTMLSelectElement || e instanceof HTMLTextAreaElement;
-              if (!isControl || e.matches(':disabled') || ['hidden', 'submit', 'button', 'reset', 'image'].includes(e.type)) continue;
-              if (e.type === 'radio') {
-                const name = e.name || '#' + result.length;
-                if (!groups.has(name)) { groups.set(name, {type: 'radio', elements: []}); result.push(groups.get(name)); }
-                groups.get(name).elements.push(e);
-              } else result.push({type: e.type, elements: [e]});
-            }
-            return result;
-          };
-          const isSearch = (form, boxes) => form.getAttribute('role') === 'search' || !!form.closest('[role=search], search') || boxes.some(b => b.type === 'search');
-          // A box as `told` has it, with the words of its row: a tick, a choice or a number, whose price may stand there, or what nothing here can fill.
-          const onSheet = (rows, {type, elements}, box) => ({
-            question: type === 'radio' || !['tick', 'list', 'number', null].includes(box.kind) ? box.question : rows(elements[0], box.question, true),
-            answers: type === 'radio' ? elements.map((e, i) => rows(e, box.answers[i], true)) : box.answers,
-          });
-          const told = ({type, elements}, place) => {
-            const e = elements[0], box = {place, name: e.name, detail: isDetail(e), required: elements.some(e => e.required) || group(e)?.getAttribute('aria-required') === 'true', answers: []};
-            if (type === 'radio') {
-              const on = elements.findIndex(e => e.checked);
-              return {...box, kind: 'list', question: hinted(heading(e), group(e)), answers: elements.map(label), answer: on < 0 ? null : on, sends: on < 0 ? null : elements[on].value,
-                      sites: elements.every(e => e.checked === e.defaultChecked), set: elements.some(e => e.defaultChecked), shown: elements.every(isDrawn)};
-            }
-            const under = type === 'checkbox' ? heading(e) : '', question = hinted(under ? under + ': ' + label(e) : label(e), e);
-            if (type === 'checkbox') return {...box, kind: 'tick', question, under, ticked: e.checked, sends: e.checked ? e.value : null, sites: e.checked === e.defaultChecked, set: e.defaultChecked, shown: isDrawn(e)};
-            if (type === 'select-one') {
-              const answers = listed(e), on = answers.indexOf(e.selectedOptions[0]);
-              return {...box, kind: 'list', question, answers: answers.map(o => words(o.text)), answer: on < 0 ? null : on, sends: on < 0 ? null : e.value, sites: (e.selectedOptions[0] ?? null) === first(e), set: answers.includes(first(e)), shown: isSeen(e)};
-            }
-            // A list of which several can be chosen: nothing here answers one, but the site's own choices are the site's.
-            if (type === 'select-multiple') {
-              const all = [...e.options];
-              return {...box, kind: null, question, text: all.some(o => o.selected) ? all.filter(o => o.selected).map(o => words(o.text)).join(', ') : null, sends: null, sites: all.every(o => o.selected === o.defaultSelected), set: all.some(o => o.defaultSelected), shown: isSeen(e)};
-            }
-            // What a detail's box holds is never read.
-            const holds = words(e.value) !== '';
-            return {...box, kind: kind(e), lines: e.type === 'textarea', question, text: box.detail || type === 'file' ? (holds ? '' : null) : holds ? e.value : null, sends: box.detail || !(type in kinds) || !holds ? null : e.value,
-                    sites: e.value === sent(e), set: words(sent(e)) !== '', shown: isSeen(e)};
-          };
-          // As the last page's are read (`SetControls.ofForm`), whether on or off.
-          const drawnIn = (form, rows) => [...form.querySelectorAll('[aria-checked]:not(input)')].filter(e => !e.querySelector('input')).map(e => {
-            const isOne = ['radio', 'menuitemradio'].includes(words(e.getAttribute('role'))), name = rows(e, said(e) || own(e));
-            const labels = words(e.getAttribute('aria-labelledby')).split(' ').map(id => document.getElementById(id));
-            return {question: isOne ? heading(e) : name, answers: isOne ? [name] : [], shown: isSeen(e), sites: ![e, ...labels].some(e => touched.has(e)),
-                    on: e.getAttribute('aria-checked') === 'true' && e.getAttribute('aria-disabled') !== 'true'};
-          });
-          const set = (e, value) => {
-            const proto = e instanceof HTMLSelectElement ? HTMLSelectElement.prototype : e instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-            Object.getOwnPropertyDescriptor(proto, 'value').set.call(e, value);
-            changed(e);
-          };
-          const changed = e => { for (const name of ['input', 'change']) e.dispatchEvent(new Event(name, {bubbles: true})); };
-          // A round button or a tick box is pressed as a person presses it, so the page's own script hears of it.
-          const press = (e, on) => { if (e.checked !== on) e.click(); if (e.checked !== on) { e.checked = on; changed(e); } };
-          const option = (e, o) => { e.selectedIndex = o ? [...e.options].indexOf(o) : -1; changed(e); };
-
-          // A form with its boxes, as they are now.
-          const look = ({form, button}, boxes) => {
-            const of = name => Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, name).get.call(form);
-            const to = new URL(button?.hasAttribute('formaction') ? button.formAction : of('action'), location.href), way = button?.hasAttribute('formmethod') ? button.formMethod : of('method');
-            const rows = rowsOf(form), heads = [...document.querySelectorAll('h1')].find(isSeen);
-            return {page: words(heads?.textContent) || words(document.title), shown: (document.querySelector('main') ?? document.body).innerText.slice(0, \(shown)), origin: location.origin, to: to.origin, path: to.pathname, method: way.toUpperCase(), boxes: boxes.map(told).map((box, i) => !box.detail ? {...box, sheet: onSheet(rows, boxes[i], box)} : box),
-                    drawn: drawnIn(form, rows),
-                    search: isSearch(form, boxes),
-                    password: [...form.elements].some(e => e.type === 'password'),
-                    code: [...form.elements].some(e => words(e.getAttribute('autocomplete')).toLowerCase().split(' ').some(t => t === 'one-time-code' || t.startsWith('cc-')))};
-          };
+        \(reading)
           // One that goes while nothing is held, to a host that listens for it (`FormWatch`). By which button, only its submitting says.
           let gone = null;
           const goes = form => {
@@ -291,6 +306,7 @@ enum FormHoldScript {
               set(e, value.text);
               return e.value === value.text && e.validity.valid;
             },
+            takeOut(place, answer) { return takeOut(boxes[place], answer); },
             putBack(place) {
               const {type, elements} = boxes[place], e = elements[0];
               if (type === 'radio') for (const e of elements) { if (e.checked !== e.defaultChecked) { e.checked = e.defaultChecked; changed(e); } }
@@ -342,6 +358,11 @@ enum FormHoldScript {
           window.addEventListener('formdata', event => goes(event.target), true);
         })()
         """
+    /// A form nobody holds, such as the last page's, read as a held one is.
+    static let ofForm = "function() { \(reading)\n return look({form: this, button: null}, read(this)); }"
+    /// Takes something out of one of its boxes (`FormHold.takeOut`).
+    static let takeOut = "function(place, answer) { \(reading)\n const box = read(this)[place]; return !!box && takeOut(box, answer); }"
+
     /// The same holding nothing: a page tells of each form as it goes, where a host listens.
     static let watch = install + "\n; globalThis.hold?.stop();"
 
@@ -447,6 +468,8 @@ public final class DevToolsFormHold: FormHold {
     }
 
     public func enter(_ value: BoxValue, in box: HeldBox) async throws -> Bool { try await evaluate(try FormHoldScript.enter(value, in: box)).bool ?? false }
+
+    public func takeOut(_ box: HeldBox, for answer: Int?) async throws -> Bool { try await evaluate("hold.takeOut(\(box.place), \(answer.map(String.init) ?? "null"))").bool ?? false }
 
     public func putBack(_ box: HeldBox) async throws { _ = try await evaluate("hold.putBack(\(box.place)); true") }
 

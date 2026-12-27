@@ -159,6 +159,9 @@ public enum Orchestrator {
         /// planner, 2026-12-25). The browser's tools are open while the agent is on the page, so it's for made-up sites
         /// alone: a run on a real address refuses to start. On an outline nothing else changes with it yet.
         public var holdsForms = false
+        /// What a site had set by itself and nobody asked for, such as a paid extra it ticked, comes out of the form by home's own hand,
+        /// or stands at the top of the approval sheet (`TakesOut`; milestone 9, the planner, 2026-12-27). Only with `holdsForms`.
+        public var takesOut = false
         /// What the web agent presses is held in the browser until home knows whether it can be taken back (`RunPress`;
         /// milestone 9, the planner, 2026-12-25). Only with `holdsForms`, whose way to the page it goes by.
         public var holdsPresses = false
@@ -671,6 +674,11 @@ public enum Orchestrator {
         if let kept = options.keptAnswers { opened?.wire?.answers(from: kept) }
         // What picks the answers of a held form: the stand-in's where the run has no local layer, or a scripted one.
         let boxes: (any BoxPicker)? = opened?.facts?.boxes ?? (opened == nil || opened?.mode == .scripted ? ScriptedBoxPicker() : nil)
+        let setReader: (any SetReader)? = opened?.facts?.sets ?? (opened == nil || opened?.mode == .scripted ? ScriptedSetReader() : nil)
+        if options.takesOut, !options.holdsForms || setReader == nil {
+            throw Refusal(description: "what a site had set comes out only of a form that's held, by a local reader of what it is to the person: --takes-out goes with --holds-forms")
+        }
+        let takesOut = options.takesOut ? setReader.map(TakesOut.init) : nil
         if options.holdsForms, boxes == nil { throw Refusal(description: "holding forms needs a reader of a form's boxes, and this local layer has none") }
         // An ask that keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22): the
         // phone's choice is on the outline alone, so its run goes there. The facts layer reads that
@@ -1466,7 +1474,7 @@ public enum Orchestrator {
                             let tie = SiteTie.of(family.host, origin: family.origin, ask: options.task, saved: (draw?.compartment.signIns ?? []).map(\.origin))
                             // Where one inside finishes the run, the run's own one way to end the outside agent's part.
                             let handsBack: (@MainActor () async throws -> Void)? = if options.finisher != nil { { endTheOutsidePart() } } else { options.handsBack }
-                            return RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), barred: brief?.barred(names: draw?.names ?? []) ?? [], told: settings.brief, unsaid: brief?.toldUnsaid.map(\.line) ?? [], answered: brief?.made?.answered ?? [], lists: family.site?.lists ?? [:], picker: boxes, person: options.boxAsker, handsBack: handsBack, tie: tie)
+                            return RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), barred: brief?.barred(names: draw?.names ?? []) ?? [], told: settings.brief, unsaid: brief?.toldUnsaid.map(\.line) ?? [], answered: brief?.made?.answered ?? [], lists: family.site?.lists ?? [:], picker: boxes, person: options.boxAsker, handsBack: handsBack, sets: takesOut, tie: tie)
                         }()
                     } else { nil }
                     let loopScreen: any Screen
@@ -1809,8 +1817,12 @@ public enum Orchestrator {
                     if let atSignal, judged == nil || judgment?.lacksALine == true, !options.stopAtCheckout {
                         outline?.close()
                         formRead = true
+                        // Every agent is gone by now, so all that home knows may be read for it.
+                        try await typedAtHome?.readsWhatWasSet()
+                        let clearing: (@MainActor (any FillerPage, PageForm) async throws -> Void)? = if let takesOut, let homesBoxes { { try await takesOut.clear($0, $1, homesBoxes.askedOfHome) } } else { nil }
                         formSet = try await RunHandoff.readForm(run, room: room, seals: agents.map(\.seal), signal: atSignal, signalledBy: ending.firedBy ?? endpoint.host,
-                                                                   endpoint: endpoint, claudes: claudes, answerable: authorizer.choices?.asked ?? [], rowWords: handoffOptions.rowWords)
+                                                                   endpoint: endpoint, claudes: claudes, answerable: authorizer.choices?.asked ?? [], rowWords: handoffOptions.rowWords, clearing: clearing)
+                        if let takesOut { run.note("     " + takesOut.said) }
                         if !alreadySet.isEmpty, let judgment {
                             judged = if case .stop(let stopped) = await judgment.lookAgain(run, signal: atSignal, with: setAsRead) { stopped } else { nil }
                         }
@@ -1851,12 +1863,15 @@ public enum Orchestrator {
                         // The room's relay serves one pipe at a time: the outline's closes first (C2).
                         outline?.close()
                         try typedAtHome?.hasReadAll()
+                        try takesOut?.hasReadTheLast()
                         // What the last page's form has set is said there already.
                         let last = atSignal?.commitment.adding(alreadySet)
+                        var beside = heldForms?.beside(last) ?? typedAtHome?.beside(last, entered: outline?.screen.handlers?.entered ?? [], signedIn: outline?.screen.handlers?.signInPlaces ?? [])
+                        if let more = takesOut?.ofTheLast, !more.isEmpty { beside = (beside ?? SheetLines()).adding(more) }
                         let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: ending, signal: atSignal, endpoint: endpoint,
                                                      claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition,
                                                      notHeld: judgment?.notHeld ?? [], undecided: judgment?.undecided ?? [], noted: judgment?.noted ?? [],
-                                                     beside: heldForms?.beside(last) ?? typedAtHome?.beside(last, entered: outline?.screen.handlers?.entered ?? [], signedIn: outline?.screen.handlers?.signInPlaces ?? []), agrees: options.boxAsker?.canAsk == true, alreadySet: formSet)
+                                                     beside: beside, agrees: options.boxAsker?.canAsk == true, alreadySet: formSet)
                         handoff = started
                         // The lines the judge was told on the outline, screened against the release
                         // as it's approved (C6): none of its values may be in them.

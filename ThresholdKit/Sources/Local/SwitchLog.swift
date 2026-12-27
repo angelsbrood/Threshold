@@ -25,6 +25,7 @@ public enum Switch: String, Codable, Sendable, CaseIterable {
     case withinGroups = "within-groups"
     case holdsForms = "holds-forms"
     case holdsPresses = "holds-presses"
+    case takesOut = "takes-out"
     case askAlone = "ask-alone"
     case finisher = "finishes-at-home"
     case doubles

@@ -155,12 +155,28 @@ final class TypedAtHome {
                 let place = lines.indices.last { Self.isIn(box, of: form, lines[$0].words, lines[$0].structure) }, mine = box.isSites ? nil : place.map { lines[$0].line.line.source }
                 if let place { apart.remove(place) }
                 let line: HandLine? = if let mine, let asks = box.asks, let holds = box.holds { HandLine(asks, row: box.onSheet, under: box.heading, on: form.page, holds, mine) }
-                    else if form.isSearch { nil } else { RunHold.left(in: box, of: form, orWritten: true) { whose($0, in: $1, by: Self.hand(entered, in: box, of: form)) } }
+                    else if form.isSearch { nil } else {
+                        {
+                            let its = RunHold.left(in: box, of: form, orWritten: true) { whose($0, in: $1, by: Self.hand(entered, in: box, of: form)) }
+                            return home.sets.map { $0.line(its, for: box, on: form.page) } ?? its
+                        }()
+                    }
                 return RunHold.Sent(question: question, key: box.key, holds: box.holds, isWritten: mine != nil || box.isWritten, line: line)
             }
         }
         let sent = apart.sorted().map { [RunHold.Sent(question: .init(FormBox("", .words), on: "\n\($0)"), key: "", isWritten: true, line: lines[$0].line)] }
         return RunHold.sheet(sent + gone, last)
+    }
+
+    /// What the site had set in the forms that went and nobody touched, looked at for the sheet (`TakesOut`): nobody holds a form on an
+    /// outline, so nothing comes out of one there. Once every agent's part is over.
+    func readsWhatWasSet() async throws {
+        guard let sets = home.sets else { return }
+        for form in forms?.sent ?? [] where !form.isSearch {
+            for box in form.boxes + form.drawn where sets.isNew(box, on: form.page) && RunHold.left(in: box, of: form, over: { _, _ in .chosen })?.line.source == .site {
+                _ = try await sets.settle(box, of: form, home.askedOfHome, by: nil)
+            }
+        }
     }
 
     /// Whose an answer is that `by` put in a box, with nobody for an agent: the person's where they gave it or the ask says it, and

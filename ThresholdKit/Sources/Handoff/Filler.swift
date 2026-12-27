@@ -53,6 +53,10 @@ public protocol FillerPage: AnyObject {
     /// Ticks a box whose sentence the person agreed to (milestone 9). False, with nothing ticked, where it says something else
     /// by now, and where it doesn't stay ticked.
     func agree(to control: FormControl) async throws -> Bool
+    /// `form` as the page has it now, read box by box as a held one is (`takes-out`); nil where the page can't be read so.
+    func asHeld(_ form: PageForm) async throws -> HeldForm?
+    /// Takes out what the site had set in a box of `form` (`FormHold.takeOut`). Whether the box took it.
+    func takeOut(_ box: HeldBox, for answer: Int?, of form: PageForm) async throws -> Bool
 }
 
 extension FillerPage {
@@ -61,6 +65,8 @@ extension FillerPage {
     }
 
     public func agree(to control: FormControl) async throws -> Bool { false }
+    public func asHeld(_ form: PageForm) async throws -> HeldForm? { nil }
+    public func takeOut(_ box: HeldBox, for answer: Int?, of form: PageForm) async throws -> Bool { false }
 }
 
 /// A form's submit button, and what pressing it sends.
@@ -477,14 +483,20 @@ public final class Filler {
 
     /// What the form that makes the commitment already has set and a handoff wouldn't fill over, where it's a
     /// line of the last page (milestone 9, m9-already-set.md): read once the page is judged fit to go
-    /// on, for the rule, and again by the handoff. Empty where a handoff would refuse the page.
+    /// on, for the rule, and again by the handoff. Empty where a handoff would refuse the page. `clearing` is given the
+    /// form first, and may change what the site has set there: what's said is what then stands.
     public static func alreadySet(_ browser: any FillerBrowser, endpoint: String, postsTo path: String, commitment: Commitment?, answerable: Set<AutofillField>,
-                                  fulfilment: Set<AutofillField>) async throws -> [AlreadySet] {
+                                  fulfilment: Set<AutofillField>, clearing: (@MainActor (any FillerPage, PageForm) async throws -> Void)? = nil) async throws -> [AlreadySet] {
         let here = try await browser.pages().filter { Origin.of($0.url) == endpoint }
         guard here.count == 1, let target = here.first else { return [] }
         let page = try await browser.open(target)
         do {
-            let origin = try await page.origin(), committing = try await page.forms().filter { $0.couldCommit(to: endpoint + path) }
+            let origin = try await page.origin()
+            var committing = try await page.forms().filter { $0.couldCommit(to: endpoint + path) }
+            if let clearing, origin == endpoint, committing.count == 1 {
+                try await clearing(page, committing[0])
+                committing = try await page.forms().filter { $0.couldCommit(to: endpoint + path) }
+            }
             await page.close()
             guard origin == endpoint, committing.count == 1, let form = committing.first else { return [] }
             return form.left(by: FieldPlan(controls: form.controls, answerable: answerable, fulfilment: fulfilment), content: contentControls(form, for: commitment).map(\.control))

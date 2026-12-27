@@ -261,10 +261,12 @@ public struct FactsLayer: Sendable {
     public let pages: (any PageReader)?
     /// Picks what answers the boxes of a held form (milestone 9, stepping in). Nil where nothing reads them: such a run holds no forms.
     public let boxes: (any BoxPicker)?
+    /// Says what a thing a site had set by itself is to the person (`takes-out`). Nil where nothing does: such a run takes nothing out.
+    public let sets: (any SetReader)?
 
     public init(decided: any DecidedWriter, chooser: any OptionChooser = ScriptedOptionChooser(), needs: any FactNeeds, pairer: any Pairer,
                 asks: any AskReader = ScriptedAskReader(), answers: any AnswerReader = ScriptedAnswerReader(),
-                periods: any PeriodReader = ScriptedPeriodReader(), words: any WordsReader = ScriptedWordsReader(), pages: (any PageReader)? = nil, boxes: (any BoxPicker)? = nil) {
+                periods: any PeriodReader = ScriptedPeriodReader(), words: any WordsReader = ScriptedWordsReader(), pages: (any PageReader)? = nil, boxes: (any BoxPicker)? = nil, sets: (any SetReader)? = nil) {
         self.decided = decided
         self.chooser = chooser
         self.needs = needs
@@ -275,13 +277,14 @@ public struct FactsLayer: Sendable {
         self.words = words
         self.pages = pages
         self.boxes = boxes
+        self.sets = sets
     }
 
     /// The stand-ins: `decided`'s fixtures by ask, the option sharing the most of the ask's
     /// words, every fact needed, pairs by label, the asks `asks` is told of, every page
     /// answering, any time in a period doing, and no box of a form answered by anything the person said.
     public static func scripted(_ decided: ScriptedDecidedWriter = ScriptedDecidedWriter(), asks: ScriptedAskReader = ScriptedAskReader(), pages: ScriptedPageReader? = nil) -> FactsLayer {
-        FactsLayer(decided: decided, chooser: ScriptedOptionChooser(), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), asks: asks, pages: pages, boxes: ScriptedBoxPicker())
+        FactsLayer(decided: decided, chooser: ScriptedOptionChooser(), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), asks: asks, pages: pages, boxes: ScriptedBoxPicker(), sets: ScriptedSetReader())
     }
 
     public var name: String { "facts: \(decided.name) writes, \(needs.name) judges the needs, code writes" }
@@ -348,7 +351,8 @@ public struct LocalLayer: Sendable {
                                            answers: OMLXAnswerReader(models: models, key: key, wire: wire), periods: OMLXPeriodReader(models: models, key: key, wire: wire),
                                            words: OMLXWordsReader(models: models, key: key, wire: wire),
                                            pages: models.fixes.brief.contains(.understand) ? OMLXPageReader(models: models, key: key, wire: wire, limit: models.fixes.brief.contains(.longReading) ? PageSpec.longLimit : PageSpec.limit) : nil,
-                                           boxes: AgreedFormReader(InklingFormReader(models: models, key: key, wire: wire), lists: ClefFormReader(models: models, key: key, wire: wire)))
+                                           boxes: AgreedFormReader(InklingFormReader(models: models, key: key, wire: wire), lists: ClefFormReader(models: models, key: key, wire: wire)),
+                                           sets: InklingSetReader(models: models, key: key, wire: wire))
                               : nil)
     }
 

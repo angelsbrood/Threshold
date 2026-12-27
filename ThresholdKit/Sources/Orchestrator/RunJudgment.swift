@@ -365,7 +365,7 @@ final class RunJudgment {
     /// The requests the readings made, for row 14.
     private(set) var readingRequests = 0
     /// Those made to read the boxes of the forms that were held.
-    var formRequests: Int { layer.facts?.boxes?.requests ?? 0 }
+    var formRequests: Int { (layer.facts?.boxes?.requests ?? 0) + (layer.facts?.sets?.requests ?? 0) }
     /// The agent's step at the signal, for a switch's line.
     private var signalStep: Int?
     /// The line a reading calls off, for going back to put it right (`RunReturn`); nil: none named.

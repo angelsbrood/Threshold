@@ -278,6 +278,20 @@ final class FakeFillerPage: FillerPage {
         return true
     }
 
+    /// As the page's own script reads a form nobody holds: a box with the words beside it, where the browser reads those.
+    func asHeld(_ form: PageForm) async throws -> HeldForm? {
+        guard Self.readsAsHeld, let node = forms[form.handle], var its = reading.look(node, by: nil) else { return nil }
+        for place in its.boxes.indices {
+            guard let asks = its.boxes[place].asks, whole(asks.question) != asks.question else { continue }
+            its.boxes[place].onSheet = FormBox(whole(asks.question), asks.kind, answers: asks.answers, isRequired: asks.isRequired)
+        }
+        return its
+    }
+    func takeOut(_ box: HeldBox, for answer: Int?, of form: PageForm) async throws -> Bool { try await reading.takeOut(box, for: answer) }
+    private lazy var reading = FakeFormHold(browser, holds: false)
+    /// Whether a page's form can be read box by box.
+    @TaskLocal static var readsAsHeld = true
+
     func again(_ form: PageForm) async throws -> PageForm {
         guard let node = forms[form.handle] else { throw FakeRoomError("no form \(form.handle)") }
         let sent = sending(node, form.handle), listed = form.controls.compactMap { controls[$0.id] }
