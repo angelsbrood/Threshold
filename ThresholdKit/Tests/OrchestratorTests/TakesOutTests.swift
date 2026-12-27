@@ -158,6 +158,12 @@ struct TakesOutTests {
         #expect(back.done == ["take out 0", "put back 0", "goes"] && back.lines == [Line("Cover", "Yes", .unasked)], "\(back)")
         let refused = try await Self.ran([Self.form([Self.box(Self.card, .answer(0))])], ["Your card": .unasked(instead: 1)]) { $0.refused = [0] }
         #expect(refused.done == ["take out 0 for 1", "put back 0", "goes"] && refused.lines == [Line("Your card", "Courier", .unasked)], "\(refused)")
+        // Nor does the hand go on at a page that puts something new there each time.
+        let three = FormBox("Your card", .list, answers: ["Courier", "Post", "By hand"], isRequired: true)
+        let restless = try await Self.ran([Self.form([Self.box(three, .answer(0))])], ["Your card": .unasked(instead: 1)]) { page in
+            (page.changes, page.hides) = ({ $0.boxes[0].holds = .answer(2) }, { $0.boxes[0].holds = .answer(2) })
+        }
+        #expect(restless.done == ["take out 0 for 1", "put back 0", "goes"] && restless.lines == [Line("Your card", "By hand", .unasked)], "\(restless)")
     }
 
     @Test("A form that comes back is looked at as it then is: set again, it comes out again; left out, its line stays; with something else set, that's looked at anew")
@@ -167,6 +173,8 @@ struct TakesOutTests {
         #expect(twice.done == ["take out 0", "goes", "take out 0", "goes"] && twice.lines == line && twice.asked.count == 1, "\(twice)")
         let left = try await Self.ran([set, Self.form([Self.box(Self.cover, nil)])], unasked)
         #expect(left.done == ["take out 0", "goes", "goes"] && left.lines == line, "\(left)")
+        let reworded = try await Self.ran([set, Self.form([Self.box(Self.cover, nil, row: FormBox("Cover, $9 if you like", .tick))])], unasked)
+        #expect(reworded.done == ["take out 0", "goes", "goes"] && reworded.lines == line, "the site has other words beside it since: \(reworded)")
         let first = Self.form([Self.box(Hold.room, .answer(0))]), other = Self.form([Self.box(Hold.room, .answer(1))]), reader = try await Self.ran([first, other], ["Which room": .harmless])
         #expect(reader.asked.map(\.holds) == [.answer(0), .answer(1)], "\(reader)")
     }

@@ -577,7 +577,7 @@ final class RunHold: Screen {
                 }
                 try await shut(.set, at: [box])
             }
-            let hand = TakesOut.Hand(takeOut: { [page] in try await page.takeOut($0, for: $1) }, putBack: { [page] in try await page.putBack($0) }, again: { [page] in try await page.again() })
+            let hand = TakesOut.Hand(takeOut: { [page] in _ = try await page.takeOut($0, for: $1) }, putBack: { [page] in try await page.putBack($0) }, again: { [page] in try await page.again() })
             if try await sets.settle(box, of: form, isInside || isShut ? atHome.asked : outside.asked, by: hand) { return true }
         }
         return false

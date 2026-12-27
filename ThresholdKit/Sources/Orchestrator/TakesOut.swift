@@ -38,8 +38,8 @@ final class TakesOut {
 
     /// What changes a form's page, and shows how it then stands.
     struct Hand {
-        /// Takes the tick out of a box, or puts the answer at that place in it. Whether the page took it.
-        var takeOut: (HeldBox, Int?) async throws -> Bool
+        /// Takes the tick out of a box, or puts the answer at that place in it. Whether the page took it is for `again` to show.
+        var takeOut: (HeldBox, Int?) async throws -> Void
         var putBack: (HeldBox) async throws -> Void
         var again: () async throws -> HeldForm?
     }
@@ -112,10 +112,10 @@ final class TakesOut {
         }
         marks[id] = Mark(holds: box.holds, became: .top)
         guard let hand, let out = Self.out(of: box, instead), let line = Self.line(box, of: form, out), tried.insert(id).inserted else { return false }
-        let took = try await hand.takeOut(box, out.answer)
+        try await hand.takeOut(box, out.answer)
         guard let now = try await hand.again() else { return true }
         // By what the page then shows, whatever it said.
-        if took, let same = now.boxes.first(where: { Box($0, on: now.page) == id }), same.holds == out.holds { marks[id] = Mark(holds: out.holds, became: .out(line)) } else { try await hand.putBack(box) }
+        if let same = now.boxes.first(where: { Box($0, on: now.page) == id }), same.holds == out.holds { marks[id] = Mark(holds: out.holds, became: .out(line)) } else { try await hand.putBack(box) }
         return true
     }
 
@@ -177,7 +177,7 @@ final class TakesOut {
                 try await page.listens()
                 words = said
             }
-            return try await page.takeOut(box, for: answer, of: form)
+            _ = try await page.takeOut(box, for: answer, of: form)
         }, putBack: { _ in }, again: { try await page.asHeld(form) })
         func sites(_ box: HeldBox, of form: HeldForm) -> HandLine? { RunHold.left(in: box, of: form) { _, _ in .chosen } }
         var its = first
