@@ -37,6 +37,8 @@ public struct Told: Sendable, Equatable, Codable {
     public var wrote: String?
     public var wroteGoes: Double?
     public var details: [Detail] = []
+    /// The facts of that brief it no longer says, by place, the person having answered otherwise before the start (`RunBrief.heed`); nil with none.
+    public var answered: Set<Int>?
     /// How likely it is that what to do hangs on something open, as the ask alone says (`no-early-stop`), whatever settles it at home;
     /// nil without that switch, or when no answer came.
     public var depends: Double?
@@ -76,6 +78,7 @@ public struct Told: Sendable, Equatable, Codable {
     /// Whether it says `fact`, the one at `place` of the brief it's made from, if it's there: in a line of its own, or in the first line, when the ask gives it. The
     /// routed place is said by the site's line, or it isn't. The act is no detail (`RunBrief.act`).
     func says(_ fact: DecidedFact, at place: Int?) -> Bool {
+        if let place, answered?.contains(place) == true { return false }
         func isIn(_ line: String?) -> Bool { line != nil && fact.values.contains { $0.words != nil } && !FactBrief.unsaid(fact, in: line) }
         return switch fact.source {
         case .ask: went.contains { $0.place == place } || first == .whole || isIn(first == .site ? nil : line)
@@ -128,6 +131,25 @@ extension RunBrief {
             told.details.append(detail)
         }
         return told
+    }
+
+    /// What the person answered before the start goes before anything a model wrote (the planner, 2026-12-27, after lindenvale-translations-a3,
+    /// whose agent was told "Certified", which nobody had said, while the person had answered otherwise). Of what an agent outside is told, a
+    /// detail that says anything else of a question they answered is taken out, and so is a first line in the writer's words that says another
+    /// answer. The person's own words stay as they wrote them. Their answer isn't told in the place of what went: it's home's to enter (`RunHold.Home.given`).
+    mutating func heed() {
+        guard var its = outside, var told = its.told, let made, !made.answered.isEmpty else { return }
+        let gone = its.decided.indices.filter { place in made.answered.contains { $0.isOtherwise(its.decided[place], among: made.choices) } }
+        if !gone.isEmpty {
+            told.answered = Set(gone)
+            for index in told.details.indices where gone.contains(told.details[index].place) { told.details[index].went = false }
+        }
+        if told.first == .line, made.answered.contains(where: { $0.isOtherwise(in: told.line) }) {
+            (told.first, told.line) = (.site, FactBrief.siteAlone(commits: register.commits).line)
+            its.ownDropped = its.brief.dropped
+        }
+        its.told = told
+        (self.told, ownDropped, outside) = (told, its.ownDropped, its)
     }
 
     /// Words on one line, without their closing mark; nil for none.
@@ -200,6 +222,7 @@ extension RunBrief {
         let cut = own.cut.map { _ in ", with words left out " + number(own.cutGoes) + (own.same.map { ", the same thing " + number($0) } ?? "") } ?? ""
         return "what the provider is told: \(first); \(told.went.count) of the ask's own details in a line\(labels(told.went)), \(held.count) held\(labels(held)); "
             + "\(home) from home, none of them told"
+            + (told.answered.map { places in "; no longer told, as the person answered otherwise: \(places.count) (\((outside ?? self).decided.indices.filter(places.contains).map { (outside ?? self).decided[$0].label }.joined(separator: ", ")))" } ?? "")
             + (told.hangs ? "; by the ask alone what to do hangs on something (\(number(told.depends)))" + ", so no detail of the ask's goes in a line" + (told.saysItHangs ? ", and one fixed sentence says that it does" : "") : "")
             + (own.failed || told.failed ? "; an answer didn't come, so what it was asked of stays" : "")
             + (own.heldByCode ? "; code held back words of the person's own that the judge let go" : "")

@@ -366,6 +366,8 @@ struct RunBrief {
         var wrote: String?
         /// All the choices the site has, before who it's with left some of them.
         var choices: [SiteChoice] = []
+        /// What the person answered before the start, a question of the site's each.
+        var answered: [Answered] = []
 
         /// The act (`Typed.act`), apart from `facts`: the brief says it in its task line, so it's
         /// neither judged nor a left-out fact; the rule reads it after them.
@@ -455,6 +457,7 @@ struct RunBrief {
                        untyped: typed.unplaced.count, unplaced: typed.unplaced.count + picked.unplaced, chosen: picked.chosen, carried: RuleCheck.carried(all, template: template), either: Typed.either(all, written: written.facts),
                        picks: picked, homeChoices: homeChoices, otherwise: otherwise, home: counts, told: answers, toldChoices: choices, tellers: told?.entries ?? [], asksPrivate: told != nil, sent: entries,
                        who: whom?.asked, routed: place != nil, written: written, wrote: commits ? written.action : question ?? written.question, choices: everyChoice,
+                       answered: whom?.item.flatMap { item in who?.spec.who.flatMap { choice in choice.options.firstIndex(of: item.name).map { [Answered(choice: choice, option: $0, names: [choice.label])] } } } ?? [],
                        act: Typed.act(action))
     }
 
@@ -1122,6 +1125,9 @@ extension KitSpec {
         }
         return Dictionary(grouping: its, by: \.label).compactMapValues { all in Set(all.map(\.field)).count == 1 ? all[0].field : nil }
     }
+
+    /// What the choice of this label may be called: the label, and its question as the page asks it.
+    func names(of label: String) -> [String] { [label] + (choiceFields[label].flatMap { field in questions.first { $0.id == field }?.label }.map { $0 == label ? [] : [$0] } ?? []) }
 
     /// The party its record holds every commitment with (milestone 9; the planner, 2026-12-17,
     /// after brightwell-garage-a1): its own, when its template takes the party from `site.party`;

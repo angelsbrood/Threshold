@@ -78,7 +78,9 @@ extension RunBrief {
             try await written.keep(atHome: atHome, granted: run.granted, facts: facts, site: site, choices: spec?.choices ?? [],
                                    asked: asks && asked != nil && written.home?.unanswered != true, template: spec?.holds, today: run.today)
         }
-        // Under the sieve what an agent outside is told was settled before any of this (`RunBrief.outside`).
+        // Under the sieve what an agent outside is told was settled before any of this (`RunBrief.outside`), but for what the person answered
+        // since. On a page Threshold enters every answer in itself, it stays as it is: some questions are asked only for a note's sake, and its line leaving would tell.
+        if atHome == nil { written.heed() }
         written.hangs = run.hangs
         return written
     }

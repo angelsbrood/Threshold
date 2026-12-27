@@ -111,6 +111,37 @@ public struct HomeChoices: Sendable, Equatable, Codable {
     public var toldOtherwise: [String]?
 }
 
+/// What the person answered before the start to a question of the site's. It goes before anything a model wrote, in what an agent outside
+/// is told (`RunBrief.heed`) and in the site's forms (`RunHold.Home.given`; the planner, 2026-12-27).
+struct Answered: Sendable, Equatable {
+    /// The question as it was asked, and which of its answers the person gave.
+    var choice: SiteChoice
+    var option: Int
+    /// What it may be called on the site's pages: the label its record has for it, and the page's own words.
+    var names: [String]
+    var words: String { choice.options[option] }
+
+    /// Whether `fact` says anything else of that question than they did: another of its answers, or something of its label that's none of them.
+    func isOtherwise(_ fact: DecidedFact, among choices: [SiteChoice]) -> Bool {
+        let all = choices.contains { $0.label == choice.label } ? choices : choices + [choice], its = SiteChoices.options(of: choice, namedBy: fact, among: all)
+        return its.isEmpty ? Rule.folded(fact.label) == Rule.folded(choice.label) : its != [option] || fact.relation != .equal
+    }
+    func isOtherwise(in text: String) -> Bool {
+        let its = said(in: text)
+        return !its.isEmpty && its != [option]
+    }
+    /// Whether a line of `text` is this question's own and says their answer. Words elsewhere in it may be of something else.
+    func isTold(in text: String) -> Bool {
+        let lines = Set(text.split(whereSeparator: \.isNewline).map { Rule.folded(String($0)) })
+        return names.contains { lines.contains(Rule.folded("\($0): \(words)")) }
+    }
+    /// Which of its answers `text` says, word after word: "Not certified" doesn't say "Certified".
+    func said(in text: String) -> [Int] {
+        let its = choice.options.indices.filter { BoxPicks.stands(choice.options[$0], in: text) }
+        return its.filter { one in !its.contains { $0 != one && BoxPicks.stands(choice.options[one], in: choice.options[$0]) } }
+    }
+}
+
 /// The person stopped at a question before the run, or let it pass: the run stops there.
 struct NoAnswer: Error {}
 
@@ -183,6 +214,8 @@ extension RunBrief {
             for answer in answers {
                 guard let choice = choices.first(where: { $0.label == answer.label }), choice.values.indices.contains(answer.option) else { continue }
                 made.answer(DecidedFact(choice.label, .equal, [choice.values[answer.option]], source: .person), to: choice, among: known, template: home.spec.holds, byHand: byHand)
+                made.answered.removeAll { $0.choice.label == choice.label }
+                made.answered.append(Answered(choice: choice, option: answer.option, names: home.spec.names(of: choice.label)))
                 counts.answered.append(answer.label)
                 counts.tookTheMark[answer.label] = made.told.first { $0.label == answer.label && $0.option == choice.options[answer.option] }?.entry ?? marked[answer.label]?.first { $0.option == answer.option }?.entry
             }
@@ -297,6 +330,7 @@ extension Orchestrator {
         var made = try await RunBrief.fromFacts(layer, facts, task: ask, notes: notes, entries: entries, names: names, register: spec.register, site: "\(spec.name): \(spec.tagline)",
                                                 record: spec.recordLabels, form: spec.fields, choices: spec.choices, home: home, template: spec.holds, today: today, zone: zone)
         try await made.askOpen(home, facts: facts, chooser: chooser)
+        made.heed()
         try await made.hold(limitsOf: home.kept, facts: facts, site: NeedsSite(line: made.siteLine, record: spec.recordLabels, form: spec.fields), choices: spec.choices, commits: spec.register.commits, today: today, zone: zone)
         return HomeBrief(decided: made.decided, needed: made.needed.union(made.telling), chosen: made.chosen, choices: made.made?.homeChoices ?? [], home: made.home ?? HomeChoices(),
                          refusal: made.refusal?.description, refused: made.refusal == nil ? [] : made.refusedNotes, dropped: made.droppedFacts.count, requests: made.requests,
