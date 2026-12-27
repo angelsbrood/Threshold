@@ -475,11 +475,11 @@ public final class Filler {
         }
     }
 
-    /// What the form that makes the commitment already has set and a handoff wouldn't fill over, as
-    /// lines of the last page (milestone 9, m9-already-set.md): read once the page is judged fit to go
+    /// What the form that makes the commitment already has set and a handoff wouldn't fill over, where it's a
+    /// line of the last page (milestone 9, m9-already-set.md): read once the page is judged fit to go
     /// on, for the rule, and again by the handoff. Empty where a handoff would refuse the page.
     public static func alreadySet(_ browser: any FillerBrowser, endpoint: String, postsTo path: String, commitment: Commitment?, answerable: Set<AutofillField>,
-                                  fulfilment: Set<AutofillField>) async throws -> [Fact] {
+                                  fulfilment: Set<AutofillField>) async throws -> [AlreadySet] {
         let here = try await browser.pages().filter { Origin.of($0.url) == endpoint }
         guard here.count == 1, let target = here.first else { return [] }
         let page = try await browser.open(target)
@@ -488,7 +488,7 @@ public final class Filler {
             await page.close()
             guard origin == endpoint, committing.count == 1, let form = committing.first else { return [] }
             return form.left(by: FieldPlan(controls: form.controls, answerable: answerable, fulfilment: fulfilment), content: contentControls(form, for: commitment).map(\.control))
-                .compactMap(\.line)
+                .filter { $0.line != nil }
         } catch {
             await page.close()
             throw error

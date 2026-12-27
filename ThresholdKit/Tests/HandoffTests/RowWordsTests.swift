@@ -69,6 +69,7 @@ struct RowWordsTests {
             """)
         let set = try await set(page)
         #expect(set.map(\.label) == ["Delivery", "", "Email", "Gift wrap, $4"], "\(set)")
+        #expect(set.map { $0.own?.label } == ["Delivery", nil, nil, "Gift wrap"], "only where the row adds something, and never a detail's")
         #expect(set.first?.state == .chosen("Courier, $14") && set.map(\.line).map { $0 == nil } == [false, true, true, false], "\(set)")
     }
 
@@ -94,6 +95,8 @@ struct RowWordsTests {
         let bare = try await set(page, rowWords: false), whole = try await set(page)
         #expect(bare.map(\.label) == ["Towel hire", "Delivery", "Towels", "Size", "Gift wrap"] && bare.map(\.state) == [.on, .chosen("Courier"), .holds("2"), .chosen("M"), .on], "\(bare)")
         #expect(whole.map(\.label) == ["Towel hire, $6", "Delivery", "Towels, $6 each", "Size, $2 more", "Gift wrap, $4"] && whole.map(\.state) == [.on, .chosen("Courier, $14"), .holds("2"), .chosen("M"), .on], "\(whole)")
+        // What the site's own record can call each is kept beside it, in the same reading.
+        #expect(bare.allSatisfy { $0.own == nil } && whole.map(\.own) == bare.map { .init(label: $0.label, state: $0.state) } && whole.map(\.ownLine) == bare.map(\.line), "\(whole)")
         let agreed = "(list => [(\(DevToolsFormPage.describeControls(rowWords: false))).call(list).map(c => c.agreement).filter(a => a), (\(DevToolsFormPage.tick(rowWords: false))).call(x, 'I want the cover, $12 a month'), (\(DevToolsFormPage.tick(rowWords: false))).call(x, 'I want the cover')])"
         #expect(try await page.page("return JSON.stringify(\(agreed)((\(DevToolsFormPage.controlsOfForm)).call(document.getElementById('f'))))") as? String == "[[\"I want the cover\"],false,true]")
     }

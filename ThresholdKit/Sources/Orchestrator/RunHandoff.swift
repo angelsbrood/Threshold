@@ -59,6 +59,8 @@ struct RunHandoff {
     let agrees: Bool
     /// What the last page's form already has set (`readForm`): lines of the page after the record's own.
     let alreadySet: [Fact]
+    /// The same lines as the site's own record has them, without what its page writes beside a box.
+    private let recorded: [Fact]
     /// The commitment the phone is asked to approve, with what the form has set.
     private var asking: Commitment? { commitment?.adding(alreadySet) }
     /// Whether the handoff takes a local frame: only where the screen shows the page, and only
@@ -80,14 +82,15 @@ struct RunHandoff {
 
     init(run: RoomCheck, room: any RunRoom, seals: [any AgentSeal], checkout: CheckoutWatch, signal: ThresholdSignal?, endpoint: GroundEndpoint, claudes: [ClaudeProvider],
          authorizer: any Authorizer, options: Options, textRecognition: Task<Duration, Never>, notHeld: [DecidedFact] = [],
-         undecided: [Int] = [], noted: [Int] = [], beside: SheetLines? = nil, agrees: Bool = false, alreadySet: [Fact] = []) throws {
+         undecided: [Int] = [], noted: [Int] = [], beside: SheetLines? = nil, agrees: Bool = false, alreadySet: [AlreadySet] = []) throws {
         self.run = run
         self.notHeld = notHeld
         self.undecided = undecided
         self.noted = noted
         self.beside = beside
         self.agrees = agrees
-        self.alreadySet = alreadySet
+        self.alreadySet = alreadySet.compactMap(\.line)
+        recorded = alreadySet.compactMap(\.ownLine)
         self.room = room
         self.seals = seals
         self.checkout = checkout
@@ -113,8 +116,15 @@ struct RunHandoff {
     /// The record of each release the authorizer approved.
     var approvals: [Authorization] { witness.approvals }
 
-    /// Each, with when this Mac had it.
-    var approved: [(at: Date, commitment: Commitment?)] { zip(witness.approvedAt, witness.approvals).map { ($0, $1.commitment) } }
+    /// Each, with when this Mac had it, to hold the site's record to.
+    var approved: [(at: Date, commitment: Commitment?)] { zip(witness.approvedAt, witness.approvals).map { ($0, asRecorded($1.commitment)) } }
+
+    /// A commitment as the site's own record would have it: the lines its form had set, which stand last, by their boxes' own words.
+    private func asRecorded(_ commitment: Commitment?) -> Commitment? {
+        guard var its = commitment, its.facts.suffix(alreadySet.count) == alreadySet[...] else { return commitment }
+        its.facts.replaceSubrange((its.facts.count - alreadySet.count)..., with: recorded)
+        return its
+    }
 
     /// The asks the authorizer sent the phone (item 6).
     var asked: [Authorization.Asked] { witness.asked }
@@ -125,7 +135,7 @@ struct RunHandoff {
     /// sealed and its processes gone, and the room narrowed to the site. Where it can't be read, none:
     /// the handoff meets the same trouble, or finds something set that nobody judged, and stops.
     static func readForm(_ run: RoomCheck, room: any RunRoom, seals: [any AgentSeal], signal: ThresholdSignal, signalledBy: String, endpoint: GroundEndpoint,
-                         claudes: [ClaudeProvider], answerable: Set<AutofillField>, rowWords: Bool) async throws -> [Fact] {
+                         claudes: [ClaudeProvider], answerable: Set<AutofillField>, rowWords: Bool) async throws -> [AlreadySet] {
         guard seals.allSatisfy({ $0.sealedAt != nil }), room.egressNarrowing?.endpoint == EgressPolicy.normalized(signalledBy), signal.commitment.isShowable else { return [] }
         do {
             guard try await providerProcesses(claudes).isEmpty else { return [] }
@@ -397,7 +407,7 @@ struct RunHandoff {
                   "one confirmation in the \(family.name) endpoint's record, \(reference), read from the record and not the page")
         // What the person approved is what the endpoint took (2026-12-08).
         let approved = approvals.first?.commitment
-        let mismatch = Self.mismatch(confirmed?.commitment, approved, what: "confirmation")
+        let mismatch = Self.mismatch(confirmed?.commitment, asRecorded(approved), what: "confirmation")
         noteSet(entries)
         run.check(approvals.count == 1 && mismatch == nil,
                   "the \(family.name) endpoint's confirmation is the commitment approved: \(said(approved) ?? "none")" + (mismatch.map { "; \($0)" } ?? ""))

@@ -28,17 +28,35 @@ public struct AlreadySet: Sendable, Equatable {
     /// The site's words for it: a box's label, a radio group's heading.
     public var label: String
     public var state: State
+    /// The same in the box's own words, where `label` and `state` have those beside it too (`RowWords`): a site's record calls it by
+    /// what its form says, never by what its page writes next to it.
+    public var own: Own?
 
-    public init(control: String? = nil, type: String, label: String, state: State) {
+    public struct Own: Sendable, Equatable {
+        public var label: String
+        public var state: State
+
+        public init(label: String, state: State) {
+            self.label = label
+            self.state = state
+        }
+    }
+
+    public init(control: String? = nil, type: String, label: String, state: State, own: Own? = nil) {
         self.control = control
         self.type = type
         self.label = label
         self.state = state
+        self.own = own
     }
 
     /// The line of the last page it is, in the site's own words and set by the site; nil when it
     /// has no words a person could know it by, or is a detail of theirs.
-    public var line: Fact? {
+    public var line: Fact? { Self.line(type, label, state) }
+    /// That line as the site's own record can have it.
+    public var ownLine: Fact? { if let own { Self.line(type, own.label, own.state) } else { line } }
+
+    private static func line(_ type: String, _ label: String, _ state: State) -> Fact? {
         func line(_ label: String, _ value: Fact.Value) -> Fact? {
             let fact = Fact(label, value, origin: .site)
             return Commitment(facts: [fact]).isShowable ? fact : nil

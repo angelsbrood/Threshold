@@ -230,7 +230,7 @@ final class FakeFillerPage: FillerPage {
                 let id = "\(handle)-control-\(number)"
                 controls[id] = node
                 var control = Self.control(node, id: id)
-                if control.type == "checkbox", control.required, !node.checked { control.agreement = label(node) }
+                if control.type == "checkbox", control.required, !node.checked { control.agreement = whole(label(node)) }
                 return control
             }, set: set(form, listed, handle))
         }
@@ -258,17 +258,21 @@ final class FakeFillerPage: FillerPage {
             }
         }
         let drawn = browser.document.descendants.filter { $0.attributes["aria-checked"] == "true" && $0.ancestor("form") === form }
-        return own + drawn.map { AlreadySet(type: $0.attributes["role"] ?? "", label: words($0), state: .on) }
+        return (own + drawn.map { AlreadySet(type: $0.attributes["role"] ?? "", label: words($0), state: .on) }).map { its in
+            guard whole(its.label) != its.label else { return its }
+            return AlreadySet(control: its.control, type: its.type, label: whole(its.label), state: its.state, own: .init(label: its.label, state: its.state))
+        }
     }
 
     private func words(_ node: Node?) -> String { (node?.textContent ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ") }
     private func label(_ node: Node) -> String {
-        let own = words(node.ancestor("label") ?? browser.document.descendants.first { $0.name == "label" && $0.attributes["for"] != nil && $0.attributes["for"] == node.attributes["id"] })
-        return rowWords ? [own, Self.beside[own]].compactMap(\.self).joined(separator: ", ") : own
+        words(node.ancestor("label") ?? browser.document.descendants.first { $0.name == "label" && $0.attributes["for"] != nil && $0.attributes["for"] == node.attributes["id"] })
     }
+    /// A box's own words with those beside it, where the browser reads them.
+    private func whole(_ own: String) -> String { rowWords ? [own, Self.beside[own]].compactMap(\.self).joined(separator: ", ") : own }
 
     func agree(to control: FormControl) async throws -> Bool {
-        guard let node = controls[control.id], let sentence = control.agreement, label(node) == sentence else { return false }
+        guard let node = controls[control.id], let sentence = control.agreement, whole(label(node)) == sentence else { return false }
         node.checked = true
         return true
     }

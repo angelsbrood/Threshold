@@ -1255,7 +1255,7 @@ struct AlreadySetTests {
         let page = FakePage(forms: [FillerTests.search, form]), browser = FakeBrowser()
         browser.add(FillerTests.endpoint + "/checkout", page)
         func read(_ path: String = "/order") async throws -> [Fact] {
-            try await Filler.alreadySet(browser, endpoint: FillerTests.endpoint, postsTo: path, commitment: .shirt, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment)
+            try await Filler.alreadySet(browser, endpoint: FillerTests.endpoint, postsTo: path, commitment: .shirt, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment).compactMap(\.line)
         }
         #expect(try await read() == [Self.line] && page.closed && page.filled.isEmpty)
         // A page a handoff would refuse has none.

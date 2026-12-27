@@ -31,7 +31,6 @@ enum SetControls {
           const sent = [...new Set(new FormData(this).keys())];
           \(wording)
           \(RowWords.script(rowWords))
-          const rows = rowsOf(this);
           const heading = e => {
             const group = e.parentElement?.closest('[role=radiogroup], [role=group], fieldset');
             const legend = group?.querySelector(':scope > legend');
@@ -39,7 +38,7 @@ enum SetControls {
           };
           const isOn = (e, place, type, group, name) => group ? {place, type, state: 'chosen', label: heading(e), words: name} : {place, type, state: 'on', label: name};
           const controls = (\(DevToolsFormPage.controlsOfForm)).call(this);
-          const set = controls.flatMap((e, place) => {
+          const read = rows => controls.flatMap((e, place) => {
             const type = e.type;
             if (e.matches(':disabled') || ['hidden', 'submit', 'button', 'reset', 'image', 'file'].includes(type)) return [];
             if (type === 'checkbox' || type === 'radio') return e.checked ? [isOn(e, place, type, type === 'radio', rows(e, label(e)))] : [];
@@ -50,31 +49,35 @@ enum SetControls {
             const token = words(e.getAttribute('autocomplete')).toLowerCase();
             const isDetail = ['email', 'tel', 'password'].includes(type) || !['', 'on', 'off'].includes(token);
             return [isDetail ? {place, type, state: 'detail', label: label(e)} : {place, type, state: 'holds', label: rows(e, label(e)), words: e.value.trim()}];
-          });
+          }).concat(drawn.map(e => {
+            const role = words(e.getAttribute('role'));
+            return isOn(e, null, role, role === 'radio' || role === 'menuitemradio', rows(e, said(e) || own(e)));
+          }));
           const drawn = [...this.querySelectorAll('[aria-checked=true]:not(input):not([aria-disabled=true])')].filter(e => !e.querySelector('input'));
           // A box can send the direction of its words too, under a name of its own.
           const known = [...controls, ...(\(FormMethod.buttonsOfForm)).call(this), ...drawn].flatMap(e => [e.getAttribute('name'), e.getAttribute('dirname')]);
           const unread = sent.filter(name => name === '' || !known.includes(name));
-          return set.concat(drawn.map(e => {
-            const role = words(e.getAttribute('role'));
-            return isOn(e, null, role, role === 'radio' || role === 'menuitemradio', rows(e, said(e) || own(e)));
-          }), unread.map(() => ({place: null, type: '', state: 'on', label: ''})));
+          // Each beside the same without the row's words, where they make a difference.
+          const set = read(rowsOf(this)), bare = read((e, said) => said);
+          return set.map((one, i) => one.label === bare[i].label && one.words === bare[i].words ? one : {...one, own: {label: bare[i].label, words: bare[i].words}}).concat(unread.map(() => ({place: null, type: '', state: 'on', label: ''})));
         }
         """ }
 
     /// One of them, as the page gave it, with the handle of the control among `controls` it is.
     static func read(_ described: JSONValue, controls: [FormControl]) throws -> AlreadySet {
-        let words = described["words"]?.string ?? ""
-        let state: AlreadySet.State
-        switch described["state"]?.string {
-        case "on": state = .on
-        case "chosen": state = .chosen(words)
-        case "holds": state = .holds(words)
-        case "detail": state = .detail
-        default: throw FillerPageError(description: "a control's state couldn't be read")
+        func state(_ said: JSONValue) throws -> AlreadySet.State {
+            let words = said["words"]?.string ?? ""
+            return switch described["state"]?.string {
+            case "on": .on
+            case "chosen": .chosen(words)
+            case "holds": .holds(words)
+            case "detail": .detail
+            default: throw FillerPageError(description: "a control's state couldn't be read")
+            }
         }
         // One the page has added since the form was read has no handle yet, and is nobody's to fill.
         let control = described["place"]?.int.flatMap { controls.indices.contains($0) ? controls[$0].id : nil }
-        return AlreadySet(control: control, type: described["type"]?.string ?? "", label: described["label"]?.string ?? "", state: state)
+        return try AlreadySet(control: control, type: described["type"]?.string ?? "", label: described["label"]?.string ?? "", state: state(described),
+                              own: described["own"].map { try AlreadySet.Own(label: $0["label"]?.string ?? "", state: state($0)) })
     }
 }

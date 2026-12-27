@@ -1757,11 +1757,12 @@ public enum Orchestrator {
                     // What the last page's form already has set (milestone 9, m9-already-set.md), once the
                     // page is judged fit to go on, or lacks only something the form may have, and before
                     // anything is asked: lines of it like any other, so the rule looks once more.
-                    var alreadySet: [Fact] = []
+                    var formSet: [AlreadySet] = []
+                    var alreadySet: [Fact] { formSet.compactMap(\.line) }
                     if let atSignal, judged == nil || judgment?.lacksALine == true, !options.stopAtCheckout {
                         outline?.close()
                         formRead = true
-                        alreadySet = try await RunHandoff.readForm(run, room: room, seals: agents.map(\.seal), signal: atSignal, signalledBy: ending.firedBy ?? endpoint.host,
+                        formSet = try await RunHandoff.readForm(run, room: room, seals: agents.map(\.seal), signal: atSignal, signalledBy: ending.firedBy ?? endpoint.host,
                                                                    endpoint: endpoint, claudes: claudes, answerable: authorizer.choices?.asked ?? [], rowWords: handoffOptions.rowWords)
                         if !alreadySet.isEmpty, let judgment {
                             judged = if case .stop(let stopped) = await judgment.lookAgain(run, signal: atSignal, with: alreadySet) { stopped } else { nil }
@@ -1807,7 +1808,7 @@ public enum Orchestrator {
                         let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: ending, signal: atSignal, endpoint: endpoint,
                                                      claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition,
                                                      notHeld: judgment?.notHeld ?? [], undecided: judgment?.undecided ?? [], noted: judgment?.noted ?? [],
-                                                     beside: heldForms?.beside(last) ?? typedAtHome?.beside(last), agrees: options.boxAsker?.canAsk == true, alreadySet: alreadySet)
+                                                     beside: heldForms?.beside(last) ?? typedAtHome?.beside(last), agrees: options.boxAsker?.canAsk == true, alreadySet: formSet)
                         handoff = started
                         // The lines the judge was told on the outline, screened against the release
                         // as it's approved (C6): none of its values may be in them.
