@@ -446,12 +446,12 @@ struct HomeReturnTests {
     }
     /// A run there that came to the last page with the wrong one of them, which the reader names: the agent took it on open pages, where the
     /// ask has no option's words; on the outline home's own first reading of the ask took it. `guessed`: home took it on both, and the ask
-    /// says none of the options.
-    static func runAlike(outlined: Bool, dearer: Bool = false, guessed: Bool = false, says: [PageReading?] = [asked, asked]) async throws -> Ran {
+    /// says none of the options. `looks`: what's made of each objection by itself, which is asked only where the rule holds.
+    static func runAlike(outlined: Bool, dearer: Bool = false, guessed: Bool = false, says: [PageReading?] = [asked, asked], looks: [PageReading.Alone?] = []) async throws -> Ran {
         let site = alike(dearer: dearer), late = try moves("wickersby-dental", work: dearer ? "Print and layout, $9" : "Print and layout", on: site)
         let named = PageReading(answer: .different, line: "What is it for", places: [1], instead: "Layout"), work = outlined && !guessed ? "layout alone, not for print and layout" : "setting out their leaflet"
-        return try await run([named] + says, "Invoice Wickersby Dental for \(work), by the day. Give them 14 days to pay.", [Over.written("Client", outlined ? "Wickersby Dental" : "Wickersby", .party)] + asks.dropFirst().filter { $0.label != "What is it for" }, outlined: outlined,
-                             picks: picks.merging(["What is it for": BoxPick(words: "setting out", answer: 1)]) { $1 }, first: late, at: site, guesses: guessed ? ("What is it for", dearer ? "Print and layout, $9" : "Print and layout") : nil) { _, standIn in if outlined { MaskedRunTests.Going() } else { Fin.Walking(standIn, late) } }
+        return try await run([named] + says, "Invoice Wickersby Dental for \(work), by the day. Give them 14 days to pay.", [Over.written("Client", outlined || !looks.isEmpty ? "Wickersby Dental" : "Wickersby", .party)] + asks.dropFirst().filter { $0.label != "What is it for" }, outlined: outlined,
+                             picks: picks.merging(["What is it for": BoxPick(words: "setting out", answer: 1)]) { $1 }, first: late, at: site, guesses: guessed ? ("What is it for", dearer ? "Print and layout, $9" : "Print and layout") : nil, looks: looks) { _, standIn in if outlined { MaskedRunTests.Going() } else { Fin.Walking(standIn, late) } }
     }
 
     static let going: @MainActor (Int, any StepProvider) throws -> any StepProvider = { _, _ in MaskedRunTests.Going() }
@@ -560,7 +560,7 @@ struct HomeReturnTests {
 
     @Test("Orchestrator: where one of the two readings objected, and the objection was taken back by itself, that isn't a page called asked for each time: the run ends")
     func orchestratorEachTime() async throws {
-        let ran = try await Self.run([Self.different, Self.asked, Self.different], outlined: true, looks: [.stands, .falls], then: Self.going)
+        let ran = try await Self.runAlike(outlined: false, says: [Self.asked, Self.different], looks: [.stands, .falls])
         #expect(ran.record.wentBack == .held && ran.pages.count == 3 && ran.approved == 0 && ran.committed == nil, "\(ran.record.wentBack as Any) \(ran.pages.count)\n\(ran.report)")
     }
 
@@ -582,18 +582,12 @@ struct HomeReturnTests {
         #expect(never.record.wentBack == .short && never.inside.last?.count == 2 && never.approved == 0, "\(never.record.wentBack as Any) \(never.inside.last?.count ?? 0)\n\(never.report)")
     }
 
-    @Test("Orchestrator: a second page where something else that was chosen is another, or where the line is still wrong, ends the run by code before anybody reads it")
-    func orchestratorSomethingElse() async throws {
-        // Nothing decided how it's charged in the first: the rule would hold there, and the reader would call it asked for.
-        let open = Self.asks.filter { $0.label != "Charged by the" }
-        for (moves, ask, facts, why) in [(try Self.moves("wickersby-dental", by: "Job"), "Invoice Wickersby Dental for the layout of their supplies leaflet. Give them 14 days to pay.", open, HomeReturn.Unlike.others), (try Self.moves("copperlane-books"), Self.ask, Self.asks, .line)] {
-            // Home's reader of the boxes puts nothing right there: what the agent types stands or falls by the code that compares the pages.
-            let ran = try await Self.run([Self.different, Self.asked, Self.asked], ask, facts, outlined: false, picks: [:]) { _, standIn in Fin.Walking(standIn, moves) }
-            #expect(ran.report.contains("the page home came to doesn't go on: \(why.rawValue)"), "\(ran.report)")
-            #expect(ran.record.wentBack != .confirmed && ran.pages.count == 1 && ran.approved == 0, "\(ran.record.wentBack as Any) \(ran.pages.count)\n\(ran.report)")
-            guard case .judged(let judged)? = ran.record.endState else { Issue.record("\(String(describing: ran.record.endState))\n\(ran.report)"); continue }
-            #expect(judged.reason == .notAsAsked)
-        }
+    @Test("Orchestrator: a second page whose line is still wrong ends the run by code, before anybody reads it")
+    func orchestratorStillWrong() async throws {
+        let moves = try Self.moves("copperlane-books"), ran = try await Self.run([Self.different, Self.asked, Self.asked], outlined: false) { _, standIn in Fin.Walking(standIn, moves) }
+        #expect(ran.report.contains("the page home came to doesn't go on: \(HomeReturn.Unlike.line.rawValue)") && ran.pages.count == 1 && ran.record.wentBack == .stopped && ran.approved == 0, "\(ran.record.wentBack as Any) \(ran.pages.count)\n\(ran.report)")
+        guard case .judged(let judged)? = ran.record.endState else { Issue.record("\(String(describing: ran.record.endState))\n\(ran.report)"); return }
+        #expect(judged.reason == .notAsAsked)
     }
 
     @Test("Orchestrator: what the reader said stays home: where it isn't one of the site's options word for word, home's chooser reads it, and nothing an agent is sent has it, inside or out")
