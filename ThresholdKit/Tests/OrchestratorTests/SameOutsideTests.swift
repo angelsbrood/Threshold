@@ -294,7 +294,9 @@ struct SameOutsideTests {
         var seen: Set<String> = []
         // The ask alone, and one that says one of the site's choices, which is then picked.
         for ask in ["Book me on the ridge walk, a gentle one", "Book me on the ridge walk, a gentle one, from Grange"] {
-            for (home, routed) in [(nil, nil), (nil, "Walks"), (Walks.home(kept), nil), (Walks.home(kept), "Walks"), (told, nil), (told, "Walks")] as [(HomeRead?, String?)] {
+            for (home, routed) in [(nil, nil), (nil, "Walks"), (Walks.home(kept), nil), (Walks.home(kept), "Walks"), (told, nil), (told, "Walks"),
+                                   // A place with the name of another of its items isn't one the ask names: the item is settled all the same.
+                                   (Walks.home(kept), "Shore walk")] as [(HomeRead?, String?)] {
                 let on = try await made([.facts, .homeNotes, .ownWords], home, routed: routed, ask: ask), off = try await made([.facts, .homeNotes], home, routed: routed, ask: ask)
                 func all(_ made: RunBrief) -> [String] {
                     [made.brief.text, "\(made.brief.dropped)", "\(made.decided)", "\(made.needs)", "\(made.names)", "\(made.conditions)", "\(made.withheld)", "\(made.keptBack)", "\(made.droppedFacts)", "\(made.bookLines)", "\(String(describing: made.home))"]
@@ -306,6 +308,6 @@ struct SameOutsideTests {
                 seen.insert(its.joined(separator: "\n"))
             }
         }
-        #expect(seen.count == 12, "the control: each of these is another brief at home")
+        #expect(seen.count == 14, "the control: each of these is another brief at home")
     }
 }

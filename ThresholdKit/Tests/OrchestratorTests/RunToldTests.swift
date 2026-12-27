@@ -467,6 +467,16 @@ struct RunToldTests {
         }
     }
 
+    @Test("A name the draw kept at home that the provider was told from the ask alone is none from there: no screen looks for it, so the first request goes; any other is looked for")
+    func namesItWasTold() async throws {
+        let home = AskAloneTests.Home([AskAloneTests.ros]), made = try await Self.made(Judge([Self.held: 1]))
+        var draw = try await RunDraw.run(try await RunContext.read(home), ask: Self.ask, layer: nil, source: home, authorizer: Choosing())
+        // The first is in the told line, and in none of Threshold's own, which are set aside in any case (the site's names the lights).
+        draw.names = ["pledge", "Ros"]
+        #expect(made.providerText.contains("pledge") && RunScreen(brief: made, draw: draw, startURL: nil).drawn == ["Ros"], "\(made.providerText)")
+        #expect(RunScreen(brief: Self.without(made), draw: draw, startURL: nil).drawn == ["pledge", "Ros"], "the control: Threshold's own lines hold neither")
+    }
+
     @Test("A pass keeps what was told, its line and its details apart, and the brief as it was")
     func kept() async throws {
         let facts = FactsLayer(decided: Writer(task: DecidedTask(action: "pledge to the lights", facts: [Self.fact("Amount", "ten pounds")])), needs: Judge(needed: ["Amount"], [Self.held: 1, "Amount: ten pounds": 1]), pairer: ScriptedPairer())

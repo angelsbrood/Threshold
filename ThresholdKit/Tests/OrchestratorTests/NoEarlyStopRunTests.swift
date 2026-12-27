@@ -297,6 +297,9 @@ struct NoEarlyStopRunTests {
         #expect(try await Self.made([service], hangs: true, reader: asked, goes: OwnWords.sure).told?.requests == 2, "and the writer's line")
         let failed = try await Self.made([service], hangs: false, reader: silent)
         #expect(failed.told?.failed == true && failed.told?.depends == nil && failed.providerText.contains("Service: hygiene visit") && !failed.providerText.contains(FactBrief.hangs.line))
+        // At the line itself it doesn't hang, as before a run (`RunDepends`).
+        let tied = try await Self.made([service], hangs: false, reader: AskReadingRunTests.Depending(DependsSpec.line))
+        #expect(tied.told?.depends == DependsSpec.line && tied.providerText.contains("Service: hygiene visit") && !tied.providerText.contains(FactBrief.hangs.line), "\(tied.providerText)")
         // The other way round, a note that leaves open what the ask alone doesn't: the provider is told as of any ask.
         let noted = try await Self.made([service], hangs: true, alone: false)
         #expect(noted.providerText.contains("Service: hygiene visit") && !noted.providerText.contains(FactBrief.hangs.line) && noted.decidedForPages.isEmpty && noted.judged.text.contains(FactBrief.hangs.line))
@@ -353,6 +356,17 @@ struct NoEarlyStopRunTests {
             var held = made
             if fix == .ownWords { held.told = Told(line: "Task: walk.", site: nil, closing: "Go on.") } else { held.checks.insert(fix) }
             #expect(!held.providerText.contains("Not settled") && held.homeText.contains("Not settled yet: Group; Start from.") && !held.asideLines.contains { $0.label == "Not settled yet:" })
+        }
+    }
+
+    @Test("What a note at home settles after all isn't open any more; what none does still is")
+    func aNoteSettlesIt() async throws {
+        let note = HomeNotes.Note(id: UUID(), words: "[note] We set off from Keswick."), start = WrittenFact(label: "start from", relation: .equal, type: .text, value: "Keswick", source: "note 1")
+        for (says, open) in [([start], ["Group"]), ([], ["Group", "Start from"])] as [([WrittenFact], [String])] {
+            var made = try await Self.walk(nil)
+            let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [Walks.ask: DecidedTask(action: "book", facts: says)]), needs: ScriptedFactNeeds(), pairer: ScriptedPairer())
+            try await made.keep(atHome: [note], facts: facts, site: NeedsSite(line: "Walks: Guided walks"), choices: [], asked: true, template: nil, today: Walks.today, zone: .gmt)
+            #expect(made.notSettled == open && made.decided.contains { $0.label == "start from" } != says.isEmpty, "\(made.notSettled) \(made.decided.map(\.label))")
         }
     }
 
