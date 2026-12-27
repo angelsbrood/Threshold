@@ -45,10 +45,10 @@ final class Finisher {
     private let pages: @MainActor () -> Int
 
     /// `settings` are the outside agent's; this one is told what `told` makes of the `brief` instead. `looked`: the page the outside one was
-    /// shown in place of another.
+    /// shown in place of another, and `upTo` what it had done when it went on from there itself.
     init(_ agent: RunAgent, gate: ProviderGate, after first: TaskLoop.Outcome, at changedAt: Date, held: Judged, brief: RunBrief, names: [String],
-         decided: @escaping @MainActor () -> [DecidedLine], settings: TaskLoop.Settings, endpoint: GroundEndpoint, looked: OutlineScreen.Looked? = nil) {
-        known = looked?.before(first.history) ?? first.history
+         decided: @escaping @MainActor () -> [DecidedLine], settings: TaskLoop.Settings, endpoint: GroundEndpoint, looked: OutlineScreen.Looked? = nil, upTo: Int? = nil) {
+        known = looked?.before(first.history, upTo: upTo) ?? first.history
         (self.agent, self.gate, self.first, self.changedAt, self.held) = (agent, gate, first, changedAt, held)
         var its = settings
         // The outside agent's plan, notes and overseer aren't this one's, nor is what ends its part.
@@ -73,6 +73,9 @@ final class Finisher {
 
     /// How a run ends that a page's question sent on, where the one inside doesn't get to the last page either.
     static let unanswered = RunJudgment.Decision.stop(Judged(point: .modelEnded, verdict: .askingForMore, reason: .moreThanTheBrief))
+
+    /// The same for a run whose outside agent was told a choice of the person's and then ran out of its steps.
+    static let outOfSteps = RunJudgment.Decision.stop(Judged(point: .modelEnded, verdict: .notYet, reason: .notFinished))
 
     /// How a run ends that `decision` would have stopped or sent back.
     static func held(_ decision: RunJudgment.Decision) -> Judged {
@@ -186,22 +189,46 @@ final class OutsidePart {
 /// A sign-in is the one exception (the planner, 2026-12-25): the person's Face ID answers it from home, and the outside agent goes on
 /// past it, or its part would end at the first step wherever a site has one. So it learns that the person has an account with a
 /// site they named, or where the run stops there that they have none or didn't approve, and nothing else: no name, no password, nor whose.
+///
+/// With `telling` (the planner, 2026-12-26) that question isn't always the end: home has it alone, and where the person answered it and the
+/// answer may be told, the outside agent is told it and goes on by its brief, up to the next one. Nothing is asked of it meanwhile, and
+/// whatever else comes of it is the end: home's answer, one that's held, none, or anything that stops on the way.
 @MainActor
 final class BriefOnly {
-    /// That question; nil as long as there was none.
+    /// That question; nil as long as there was none, and once the outside agent goes on after it.
     private(set) var asked: OutlineHandlers.Unsettled?
+    /// What the person chose, where it may be told.
+    var telling: ChosenTold?
+    /// Whether home has a question whose answer may still go to the outside agent: until it's settled, nothing does.
+    private(set) var isOpen = false
+    /// A choice the outside agent is to hear before it's asked again.
+    private var news: ChosenTold.Line?
+    /// Whether the outside agent's loop stops here: it's asked nothing while a question is open, nor before it has heard the answer.
+    var stops: Bool { isOpen || news != nil }
+    /// The answer it goes on with, once.
+    func goesOn() -> ChosenTold.Line? {
+        defer { news = nil }
+        return isOpen ? nil : news
+    }
     /// What ends the outside agent's part, at that question and before home hears of it. How long home takes, and whether it
     /// answers at all, comes after.
     var ends: @MainActor () -> Void = {}
-    private var facts: PageFacts?
+    /// Whether that part has ended already, by whatever else: then nobody's left to go on after a question.
+    var hasEnded: @MainActor () -> Bool = { false }
+    private(set) var facts: PageFacts?
     private var reads: (@MainActor (PageRead) -> Void)?
+    /// The page as it was last read while home had the question.
+    private var latest: PageRead?
+    /// What the outside agent's pages are decided by, and whether it has been shown another page in place of one.
+    private var its: OutlineHandlers.Deciders?
+    private var hasLooked = false
 
     /// Who's told of each page: `full`'s, always, and what the outside agent's pages are decided by, up to that question.
     static func onRead(_ full: (@MainActor (PageRead) -> Void)?, _ only: BriefOnly?) -> (@MainActor (PageRead) -> Void)? {
         guard let only else { return full }
         return { page in
             full?(page)
-            if only.asked == nil { only.reads?(page) }
+            if only.asked == nil { only.reads?(page) } else { only.latest = page }
         }
     }
 
@@ -216,13 +243,22 @@ final class BriefOnly {
         var its = full
         (facts, reads) = settle(&its, by: brief, check: check, chooser: chooser, picks: picks, asksFree: asksFree, tells: check)
         its.beyond = { [self] question in
-            asked = question
-            ends()
+            (asked, latest) = (question, nil)
+            guard let telling, !hasEnded() else {
+                ends()
+                if let facts { boxes?.goOn(from: facts) }
+                return full
+            }
+            isOpen = true
             if let facts { boxes?.goOn(from: facts) }
-            return full
+            telling.asks(question)
+            var alone = full
+            alone.settles = { [self] in try await settled($0, by: telling) }
+            return alone
         }
         if let draws {
             its.looks = { [self] addresses in
+                hasLooked = true
                 let place = draws(addresses.count)
                 // The page of one drawn is decided by its brief alone too, by facts and a check that nothing of the run's own hears of. What
                 // they don't settle is left open there, or the agent's, and what it can't be left ends the look. Of the run's own it has by name
@@ -235,6 +271,22 @@ final class BriefOnly {
                 return OutlineHandlers.Deciders.Look(place: place, deciders: there, onRead: reads)
             }
         }
+        self.its = its
+        return its
+    }
+
+    /// What decides the pages from here on, now that home's done with the question: the outside agent's again, where it may be told the
+    /// answer; else nil, and its part has ended. While that's worked out, and if it never is, the question stays open.
+    private func settled(_ answered: OutlineHandlers.Answered?, by telling: ChosenTold) async throws -> OutlineHandlers.Deciders? {
+        guard let line = try await telling.line(for: answered), var its else {
+            ends()
+            isOpen = false
+            return nil
+        }
+        (news, asked, isOpen) = (line, nil, false)
+        if let latest { reads?(latest) }
+        // It's shown another page in place of the one that's picked only once: a run has one such look, and one place for it in its record.
+        if hasLooked { its.looks = nil }
         return its
     }
 
@@ -275,8 +327,9 @@ final class BriefOnly {
 
 /// How a run was finished at home (`Finisher`), for the record: kinds and counts, never a word.
 public struct Finished: Codable, Sendable, Equatable {
-    /// A page's question its brief doesn't answer, or what the judge made of the page the outside agent ended its turn on.
-    public enum Cause: String, Codable, Sendable { case question, unfinished, asked }
+    /// A page's question its brief doesn't answer, what the judge made of the page the outside agent ended its turn on, or that it ran
+    /// out of its steps once it had been told a choice.
+    public enum Cause: String, Codable, Sendable { case question, unfinished, asked, steps }
     public enum End: String, Codable, Sendable {
         case lastPage = "the last page"
         case turn = "it ended its turn"

@@ -127,6 +127,11 @@ struct RunBrief {
     /// `no-early-stop`). What's written of the ask may be of a way its writer picked unseen, so it shows nothing of a page (`hanging`).
     /// The provider isn't told it, but what the ask alone says of it (`Told.hangs`).
     var hangs = false
+    /// Whether what it hangs on may be the person's to say all the same: they keep the pick, somebody's there to ask them on the site's own
+    /// page, and what they answer there may go on to the agent outside (`BriefFix.tellsChoices`; the planner, 2026-12-26).
+    var asksThePick = false
+    /// Whether that's why it starts: it would have stopped as one that hangs on what only the person can say.
+    var startsForThePick: Bool { hangs && asksThePick && own?.hangsOnThem ?? 0 >= OwnWords.hangs }
     /// Of the facts written, how many grounding dropped and how many couldn't be typed: counts.
     var factsDropped = 0
     /// The facts grounding dropped and those it kept that couldn't be typed, by label and type: with
@@ -683,8 +688,9 @@ struct RunBrief {
         // No question, no brief (the planner, 2026-12-22): an agent told only to find the page
         // that answers it has nothing to answer, and the judge doesn't always catch it.
         if asksNothing { return .noQuestion }
-        // What hangs on the person's own life no site can show: they say which they want, before anything is sent.
-        if hangs, own?.hangsOnThem ?? 1 >= OwnWords.hangs { return .hangs }
+        // What hangs on the person's own life no site can show: they say which they want, before anything is sent. Where they keep the
+        // pick, they say it when the site has shown them what there is. Nothing read whether it does: it stops.
+        if hangs, own?.hangsOnThem ?? 1 >= OwnWords.hangs, !(asksThePick && own?.hangsOnThem != nil) { return .hangs }
         // Under the sieve only what the provider is told is checked, today's lines don't go, and nothing at home has a say in it.
         if let outside { return outside.refusal }
         if let told { return check(Brief(text: told.text(), kept: toldLabels, dropped: ownDropped)) }
@@ -935,7 +941,8 @@ struct RunBrief {
         if let questionSaid { run.note("     \(questionSaid)") }
         if let readSaid { run.note("     \(readSaid)") }
         if let ownSaid { run.note("     \(ownSaid)") }
-        if hangs { run.note("     what to do hangs on something neither the ask nor what's at home settles, so what was written from the ask (\(hanging.count) fact\(hanging.count == 1 ? "" : "s")) picks nothing on a page, and only the readings of the whole last page let the run go on") }
+        if hangs { run.note("     what to do hangs on something neither the ask nor what's at home settles, so what was written from the ask (\(hanging.count) fact\(hanging.count == 1 ? "" : "s")) picks nothing on a page, and only the readings of the whole last page let the run go on"
+            + (startsForThePick ? "; it's something only the person can say, and they keep the pick, so they're asked on the site's own page" : "")) }
         if let whoSaid { run.note("     \(whoSaid)") }
         if let homeSaid { run.note("     \(homeSaid)") }
         if let asksOptionsSaid { run.note("     \(asksOptionsSaid)") }

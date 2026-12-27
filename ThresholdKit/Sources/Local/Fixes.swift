@@ -123,12 +123,16 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// show starts, told by the sieve (`own-words`), and goes on at the last page only by the page's reader (`understand`).
     /// Only with both. And a question before the start that nobody answers in its time leaves its choice open. Off as it is.
     case noEarlyStop = "no-early-stop"
+    /// Milestone 9's (handing back; the planner, 2026-12-26): where a run is finished at home, an outside agent whose brief didn't settle a
+    /// page's question goes on after it once the person has answered that question on their iPhone, and the sieve's judge lets the answer go
+    /// beside what the agent has been told (`ChosenTold`). An answer from home never does. Only with `own-words`. Off as it is.
+    case tellsChoices = "tells-choices"
 
     /// The fixes that change only the run's check of a brief.
     public static let checks: Set<BriefFix> = [.leftOutForms, .conditionForms]
 
     /// The fixes that act on the brief from facts and after it.
-    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .readGuesses, .questionBeside, .askAlone, .ownWords, .ownCut, .noEarlyStop]
+    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .readGuesses, .questionBeside, .askAlone, .ownWords, .ownCut, .noEarlyStop, .tellsChoices]
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown && !Self.afterFacts.contains(self) && !Self.checks.contains(self) }

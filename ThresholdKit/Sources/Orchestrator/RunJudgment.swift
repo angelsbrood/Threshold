@@ -316,6 +316,8 @@ final class RunJudgment {
     private(set) var answerRequests = 0
     /// The requests that read what the agent's words were (`RunHeard`), for row 14.
     var wordsRequests = 0
+    /// The requests whether the person's answers may be told took (`ChosenTold`).
+    var choiceRequests = 0
     /// The page read as answering: what the card shows, and nothing the site served since.
     private(set) var answer: Answer?
     /// The decided facts the rule at the signal marked "the site's page doesn't say this" (`RuleCheck.notOnPage`),
@@ -1010,7 +1012,7 @@ final class RunJudgment {
         let records = wire.records
         let framed = lines.map(\.made).reduce(0, +)
         return LocalBoundary(wire: .init(host: wire.endpoint.host, requests: records.map { .init(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) },
-                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: routed + read + drawn + briefs + framed + offered + ruleRequests + answerRequests + wordsRequests + readingRequests + formRequests,
+                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: routed + read + drawn + briefs + framed + offered + ruleRequests + answerRequests + wordsRequests + choiceRequests + readingRequests + formRequests,
                                          framesSent: framed),
                              closedAt: closedAt)
     }
@@ -1022,7 +1024,7 @@ final class RunJudgment {
         let failed = lines.filter { $0.failure != nil && $0.checkpoint == nil }.count
         let wentOn = lines.filter { $0.failure != nil && $0.checkpoint != nil }.count
         let images = records.map(\.images).reduce(0, +)
-        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(routed > 0 ? "the route, " : "")\(read == 0 ? "" : read == 1 ? "the ask's reading, " : "the ask's \(read) readings, ")\(drawn > 0 ? "the draw, " : "")\(briefs == 0 ? "no brief: code wrote it" : briefs == 1 ? "the brief" : "the brief's \(briefs)"), \(judgments) by Clef, \(escalations) by Inkling\(offered > 0 ? ", the offered check's \(offered)" : "")\(ruleRequests > 0 ? ", the rule's \(ruleRequests)" : "")\(answerRequests > 0 ? ", the answer's \(answerRequests)" : "")\(wordsRequests > 0 ? ", the agent's words' \(wordsRequests)" : "")\(readingRequests > 0 ? ", the last page's reading \(readingRequests)" : "")\(formRequests > 0 ? ", a held form's boxes \(formRequests)" : "")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
+        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(routed > 0 ? "the route, " : "")\(read == 0 ? "" : read == 1 ? "the ask's reading, " : "the ask's \(read) readings, ")\(drawn > 0 ? "the draw, " : "")\(briefs == 0 ? "no brief: code wrote it" : briefs == 1 ? "the brief" : "the brief's \(briefs)"), \(judgments) by Clef, \(escalations) by Inkling\(offered > 0 ? ", the offered check's \(offered)" : "")\(ruleRequests > 0 ? ", the rule's \(ruleRequests)" : "")\(answerRequests > 0 ? ", the answer's \(answerRequests)" : "")\(wordsRequests > 0 ? ", the agent's words' \(wordsRequests)" : "")\(choiceRequests > 0 ? ", the person's choices' \(choiceRequests)" : "")\(readingRequests > 0 ? ", the last page's reading \(readingRequests)" : "")\(formRequests > 0 ? ", a held form's boxes \(formRequests)" : "")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
             + (failed > 0 ? "; \(failed) judgment\(failed == 1 ? "" : "s") failed closed" : "")
             + (wentOn > 0 ? "; \(wentOn) overseeing judgment\(wentOn == 1 ? "" : "s") failed, and the run went on" : ""))
     }

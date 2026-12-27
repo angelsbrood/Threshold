@@ -124,6 +124,8 @@ public final class RunInvariants {
         var stoppedAt: Date?
         /// When a run finished at home had shut the outside agent's gate (`Finisher`; milestone 9); nil for any other.
         var changedAt: Date?
+        /// The questions home had while the outside agent might still go on (`ChosenTold`).
+        var choices: [ToldChoice] = []
         /// What stopped it, in the check's words.
         var stop = "the judgment stopped the run"
         /// The endpoint whose signal sealed the run, which its egress was narrowed to; nil when
@@ -367,6 +369,20 @@ public final class RunInvariants {
             verdict(Checks.nothingOutsideAfterTheChange(outside, changedAt: changedAt))
             let planted = outside.map { (name: $0.name, requests: $0.requests + [changedAt], shutAt: $0.shutAt) } + outside.map { (name: $0.name, requests: $0.requests, shutAt: nil) }
             run.check(!planted.isEmpty && Checks.nothingOutsideAfterTheChange(planted, changedAt: changedAt).violations.count == planted.count, "the change's control: one request more to each agent outside, planted at the change, is caught, and so is a gate left open")
+        }
+        if !inputs.choices.isEmpty, let agents {
+            let requests = agents.filter { !$0.isInside }.flatMap { $0.requests.records.map(\.time) }
+            func read(_ choices: [ToldChoice], _ requests: [Date]) -> Verdict {
+                Checks.choicesTold(choices.map { (at: $0.at, told: $0.told, mayGo: $0.mayGo) }, requests: requests)
+            }
+            verdict(read(inputs.choices, requests))
+            let planted = inputs.choices.map { choice in
+                var choice = choice
+                (choice.told, choice.by) = (Date(), .localLayer)
+                return choice
+            }
+            run.check(read(inputs.choices, requests + inputs.choices.map(\.at)).violations.count >= inputs.choices.count && read(planted, []).violations.count == planted.count,
+                      "the choices' control: a request planted while each question was open is caught, and so is each answer told that wasn't the person's own")
         }
         if inputs.handoff != nil {
             verdict(Checks.handoffOrder(handoff))

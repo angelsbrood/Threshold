@@ -81,7 +81,7 @@ extension RunBrief {
         // Under the sieve what an agent outside is told was settled before any of this (`RunBrief.outside`), but for what the person answered
         // since. On a page Threshold enters every answer in itself, it stays as it is: some questions are asked only for a note's sake, and its line leaving would tell.
         if atHome == nil { try await written.heed(by: facts) }
-        written.hangs = run.hangs
+        (written.hangs, written.asksThePick) = (run.hangs, run.keepsThePick && layer.fixes.brief.contains(.tellsChoices) && phone != nil)
         if let switches = layer.switches {
             written.note(layer.fixes.brief, in: switches, noAnswer: draw?.unanswered == true ? .noAnswer : goesOn && phone?.expired == true ? .noPick : nil)
         }

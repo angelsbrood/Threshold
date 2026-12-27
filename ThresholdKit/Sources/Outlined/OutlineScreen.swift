@@ -100,6 +100,8 @@ public final class OutlineScreen: Screen {
         public var steps = 0
         public var pages = 0
         public var end = LookedAt.End.failed
+        /// When it was over; nil while it's on.
+        public var over: Date?
         /// Whether its tab didn't close: the site's last page is found only where it's the one page open.
         public var isLeftOpen = false
         public var answers: [LookedAt.Answer] = []
@@ -482,6 +484,7 @@ public final class OutlineScreen: Screen {
             toCarry = its.answers
         }
         looking = nil
+        looked?.over = Date()
         handlers?.goesOn()
     }
 

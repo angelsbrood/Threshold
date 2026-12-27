@@ -473,7 +473,7 @@ final class PageFacts {
     private let ask: String
     private let chooser: RunChooser
     /// The page the boxes are on, as last read.
-    private var page: PageRead?
+    private(set) var page: PageRead?
     /// The boxes the facts filled, each by its page's path, its kind and its fact's place: its label.
     private var filled: [Taking: String] = [:]
     private struct Taking: Hashable {

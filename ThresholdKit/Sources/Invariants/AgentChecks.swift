@@ -97,4 +97,17 @@ extension Checks {
         return Verdict(.nothingAfterTheHandoff, "the run was finished at home: by then each outside agent's gate had shut, and from then on no request went to one (\(outside.map { "\($0.name): \($0.requests.count) before" }.joined(separator: ", ")))",
                        late.filter { $0.count > 0 }.map { "\($0.name): \($0.count) after the change" } + open.map { "\($0.name): its gate hadn't shut by the change" })
     }
+
+    /// Where an agent outside may be told what the person chose (milestone 9, handing back), none of the `requests` to one goes while home has a
+    /// page's question, from `at` until its answer was `told`, nor ever after one that wasn't. And only an answer that `mayGo` was: the
+    /// person's own, let go by the judges.
+    public static func choicesTold(_ questions: [(at: Date, told: Date?, mayGo: Bool)], requests: [Date]) -> Verdict {
+        let told = questions.count { $0.told != nil }
+        return Verdict(.nothingAfterTheHandoff, "of the \(questions.count) question\(questions.count == 1 ? "" : "s") a page asked that its brief didn't settle, an agent outside was told \(told) of the answers, each the person's own and let go by the judge, and asked nothing before that",
+                       questions.enumerated().flatMap { place, question in
+                           let early = requests.count { $0 >= question.at && $0 < question.told ?? .distantFuture }
+                           return (early > 0 ? ["question \(place + 1): \(early) request\(early == 1 ? "" : "s") while it was open"] : [])
+                               + (question.told != nil && !question.mayGo ? ["question \(place + 1): an answer was told that wasn't the person's own, or that no judge let go"] : [])
+                       })
+    }
 }

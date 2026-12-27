@@ -41,8 +41,14 @@ public struct Doubled: Codable, Sendable, Equatable {
 
 extension OutlineScreen.Looked {
     /// The history without what the agent did on it, for whoever goes on from the page that was picked. The step that led to the list stays: its
-    /// picture alone, which is the first of this page's, is left out.
-    func before(_ history: [HistoryEntry]) -> [HistoryEntry] {
+    /// picture alone, which is the first of this page's, is left out. `upTo`: how many steps it had taken when that was over, where
+    /// it may have gone on itself since; nil where it didn't.
+    func before(_ all: [HistoryEntry], upTo: Int? = nil) -> [HistoryEntry] {
+        guard let upTo else { return leftOut(of: all) }
+        return leftOut(of: Array(all.prefix(upTo))) + all.dropFirst(upTo)
+    }
+
+    private func leftOut(of history: [HistoryEntry]) -> [HistoryEntry] {
         guard !isFromTheStart, let first = history.firstIndex(where: { pictures.contains($0.screenshot.sha256) }) else { return isFromTheStart ? [] : history }
         let led = history[first]
         return history[..<first] + [HistoryEntry(step: led.step, call: led.call, outcome: led.outcome, screenshot: Frame(png: Data(), width: 0, height: 0))]

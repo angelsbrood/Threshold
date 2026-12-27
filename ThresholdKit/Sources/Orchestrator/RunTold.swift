@@ -72,6 +72,12 @@ public struct Told: Sendable, Equatable, Codable {
         ([first, site ?? ""] + (details ? went.map(\.line) : [])).filter { !$0.isEmpty }
     }
 
+    /// What it says of the task as the sieve's judge read it, line by line: nothing where that's the site alone.
+    var ofTheTask: [String] {
+        let first = self.first == .site ? nil : line.wholeMatch(of: /Task: (.*)/).map { String($0.1) } ?? line
+        return [first].compactMap(\.self) + went.map(\.line)
+    }
+
     public var went: [Detail] { details.filter(\.went) }
     /// Those of the ask's own, without the person's answers.
     var asksWent: [Detail] { went.filter { answered?.contains($0.place) != true } }
