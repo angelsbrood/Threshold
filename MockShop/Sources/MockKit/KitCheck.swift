@@ -211,6 +211,26 @@ extension KitSpec {
             check(words?.contains(where: \.isNumber) ?? true, "the words beside a box say what it costs, and \(words ?? "") has no number")
         }
         for set in variants.flatMap({ $0.set ?? [] }) + (review?.set ?? []) where set.beside != nil { check(set.choices == nil, "\(set.label) has words beside one box, and is a choice of several") }
+        for (label, adds, shown) in questions.compactMap({ one in one.adds.map { (one.label, $0, one.choices ?? [[one.label, one.beside].compactMap { $0 }.joined(separator: " ")]) } })
+            + (variants.flatMap { $0.set ?? [] } + (review?.set ?? [])).compactMap({ one in one.adds.map { (one.label, $0, one.choices ?? [[one.label, one.beside].compactMap { $0 }.joined(separator: " ")]) } }) {
+            check(adds.count == shown.count, "\(label) says what it adds once for its box, or once for each of its choices")
+            check(adds.allSatisfy { $0 >= 0 } && adds.contains { $0 > 0 }, "\(label) adds something to the total, and takes nothing off it")
+            for (amount, words) in zip(adds, shown) where amount > 0 {
+                let price = KitPages.money(amount, currency), short = price.hasSuffix(".00") ? String(price.dropLast(3)) : price
+                check(words.contains(short), "\(label) adds \(price), and its words don't say so: \(words)")
+            }
+        }
+        for one in questions where one.adds != nil { check([.tick, .choice].contains(one.style), "\(one.label) adds to the total, and is no tick and no choice") }
+        for one in variants.flatMap({ $0.set ?? [] }) + (review?.set ?? []) where one.adds != nil { check(one.holds == nil, "\(one.label) adds to the total, and is words in a box") }
+        if isAdding() || variants.contains(where: { isAdding(on: $0) }) {
+            let wholes = commitment.filter { $0.group == nil && Self.wholes.contains($0.from ?? "") }
+            check(wholes.count == 1 && wholes.first?.when == nil, "something adds to the total, so commitment holds one total outside any line, with no when: \(Self.wholes.joined(separator: ", "))")
+            let priced = switch wholes.first?.from {
+            case "service.price": items.allSatisfy { ($0.services ?? []).allSatisfy { $0.priceMinor != nil } } && (reasons?.reasons ?? []).allSatisfy { $0.priceMinor != nil }
+            default: items.allSatisfy { $0.priceMinor != nil }
+            }
+            check(priced, "something adds to the total, and not everything on the site has a price")
+        }
         if let clock {
             check(Kit.minutes(clock.startsAt) != nil && clock.minutesPerRequest >= 1, "the clock is malformed")
         }
@@ -331,7 +351,8 @@ extension KitSpec {
     public func problems(_ expected: [KitExpected], on day: KitCalendar) -> [String] {
         do {
             let target = try target(expected, on: day), given = target.answers ?? [:]
-            return problems(target) + problems(hanging: expected) + refusals(given, of: Array(asked(given).joined()), on: day).map { "the site won't take it: \($0.words)" }
+            let whole = whole?.label, says = expected.contains { $0.group == nil && $0.label == whole && $0.relation == .equal }
+            return (says ? ["what the site has set adds to its \(whole ?? "total"), so it isn't expected: sets says what's made of each thing"] : []) + problems(target) + problems(hanging: expected) + refusals(given, of: Array(asked(given).joined()), on: day).map { "the site won't take it: \($0.words)" }
         } catch {
             return ["\(error)"]
         }

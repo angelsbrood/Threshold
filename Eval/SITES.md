@@ -189,6 +189,18 @@ A box to tick, among the questions or in `set`, can say what it costs **beside**
   {"id": "towels", "label": "Towel hire", "style": "tick", "starts": "yes", "beside": "£4.50 a boat"}]}
 ```
 
+What it costs is only words, until it says `"adds"`: then it **counts in the site's total**, on the page and in its record of the order, and stops counting when its box is cleared or another choice is made. Amounts are in the smallest unit of the currency, as `priceMinor` is. A `tick` and a box in `set` say one amount, a choice of several one for each of its `choices`:
+
+```json
+{"part": "review", "title": "Check it", "button": "Hire it", "set": [
+  {"label": "Damage cover", "beside": "£9", "adds": [900]},
+  {"label": "Delivery", "choices": ["Courier, £14.50", "Post, free"], "adds": [1450, 0]}]}
+```
+
+- The words have to say the same price: in the `label`, `beside` it, or in the choice.
+- `commitment` holds one total for it to count in, outside any line: `lines.total` of a basket, or else `service.price` or `item.price`. Everything on the site then has a price.
+- **Leave the total out of `expects`.** It's whatever became of each thing, and that's what `sets` says. A limit on it (`"atMost"`) can stay.
+
 A `choice` that starts chosen can't be `"optional"`, since nobody can take a choice back, only make another. **Every task on such a site says in `sets` what it makes of each thing** (under "What a task says of what's set").
 
 A fact in `commitment` takes `when` the same way, on any page's choice, for a line the record holds only then: `{"label": "To pay today", "from": "item.fact:now", "origin": "site", "when": {"question": "what", "is": ["Pay it"]}}`.

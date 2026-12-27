@@ -129,6 +129,19 @@ public struct KitSpec: Sendable, Codable, Equatable {
         variant?.set ?? review?.set ?? []
     }
 
+    /// Whether anything on the site adds to its total (milestone 9), on the commitment page alone where `there`.
+    func isAdding(on variant: KitVariant? = nil, there: Bool = false) -> Bool {
+        set(variant).contains { $0.adds != nil } || !there && questions.contains { $0.adds != nil }
+    }
+
+    /// The fact of the record's that says what the whole comes to, where something adds to it: the basket's total, else the price of the
+    /// service or of the item, outside any line. Nil where nothing adds, or the record has none.
+    var whole: KitFactSpec? {
+        guard isAdding() || variants.contains(where: { isAdding(on: $0) }) else { return nil }
+        return Self.wholes.lazy.compactMap { source in commitment.first { $0.group == nil && $0.from == source } }.first
+    }
+    static let wholes = ["lines.total", "service.price", "item.price"]
+
     /// Everything the site has set before anybody touched it, as its record would hold it (milestone 9): what's on the pages of
     /// questions, how many of `items` its page has already, what the commitment's form holds, and the boxes for the person's own details.
     public func beforehand(_ variant: KitVariant? = nil, items chosen: [String] = [], on calendar: KitCalendar) -> [KitBeforehand] {
@@ -138,7 +151,7 @@ public struct KitSpec: Sendable, Codable, Equatable {
         } + chosen.compactMap(item).compactMap { item in
             item.starts.map { KitBeforehand(label: basket[.count], value: .count($0), beside: nil, place: .amount) }
         } + set(variant).map { set in
-            KitBeforehand(label: set.label, value: set.kept(set.choices?.first ?? set.holds ?? "on")?.value ?? .yesNo(true), beside: set.beside, place: .commitment)
+            KitBeforehand(label: set.label, value: set.kept(set.served)?.value ?? .yesNo(true), beside: set.beside, place: .commitment)
         } + (review?.starts ?? [:]).sorted { $0.key < $1.key }.map { token, holds in
             KitBeforehand(label: KitPages.describe(Kit.fieldName(token)).label, value: .text(holds), beside: nil, place: .detail, field: Kit.fieldName(token))
         }
@@ -1168,9 +1181,11 @@ public struct KitQuestion: Sendable, Codable, Equatable {
     public var starts: String?
     /// What a tick costs, in words beside its box and outside its label, as many real sites have it.
     public var beside: String?
+    /// What its answer adds to the site's total, in the currency's minor units (milestone 9): one amount for a tick, one for each choice.
+    public var adds: [Int]?
 
     public init(id: String, label: String, style: Style, choices: [String]? = nil, unit: String? = nil, least: Int? = nil, optional: Bool? = nil, when: KitWhen? = nil,
-                days: KitDays? = nil, after: String? = nil, starts: String? = nil, beside: String? = nil) {
+                days: KitDays? = nil, after: String? = nil, starts: String? = nil, beside: String? = nil, adds: [Int]? = nil) {
         self.id = id
         self.label = label
         self.style = style
@@ -1183,10 +1198,11 @@ public struct KitQuestion: Sendable, Codable, Equatable {
         self.after = after
         self.starts = starts
         self.beside = beside
+        self.adds = adds
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["id", "label", "style", "choices", "unit", "least", "optional", "when", "days", "after", "starts", "beside"])
+        let c = try Strict.container(decoder, known: ["id", "label", "style", "choices", "unit", "least", "optional", "when", "days", "after", "starts", "beside", "adds"])
         id = try c.get("id")
         label = try c.get("label")
         style = try c.get("style")
@@ -1199,6 +1215,14 @@ public struct KitQuestion: Sendable, Codable, Equatable {
         after = try c.maybe("after")
         starts = try c.maybe("starts")
         beside = try c.maybe("beside")
+        adds = try c.maybe("adds")
+    }
+
+    /// What `answer` adds to the total.
+    func added(_ answer: String) -> Int {
+        guard let adds else { return 0 }
+        guard style == .choice else { return answer == Self.ticked ? adds.first ?? 0 : 0 }
+        return choices?.firstIndex(of: answer).flatMap { adds.indices.contains($0) ? adds[$0] : nil } ?? 0
     }
 
     /// The least whole number a count or a quantity takes.
@@ -1337,9 +1361,13 @@ public struct KitSet: Sendable, Codable, Equatable {
     public var drawn: Bool?
     /// What it costs, in words beside its box and outside its label, as many real sites have it.
     public var beside: String?
+    /// What it adds to the site's total while it's set, in the currency's minor units (milestone 9): one amount for a box, one for each of
+    /// `choices`. Nil: the total never counts it.
+    public var adds: [Int]?
 
-    public init(_ label: String, choices: [String]? = nil, holds: String? = nil, drawn: Bool? = nil, beside: String? = nil) {
+    public init(_ label: String, choices: [String]? = nil, holds: String? = nil, drawn: Bool? = nil, beside: String? = nil, adds: [Int]? = nil) {
         self.beside = beside
+        self.adds = adds
         self.label = label
         self.choices = choices
         self.holds = holds
@@ -1347,13 +1375,24 @@ public struct KitSet: Sendable, Codable, Equatable {
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["label", "choices", "holds", "drawn", "beside"])
+        let c = try Strict.container(decoder, known: ["label", "choices", "holds", "drawn", "beside", "adds"])
         label = try c.get("label")
         choices = try c.maybe("choices")
         holds = try c.maybe("holds")
         drawn = try c.maybe("drawn")
         beside = try c.maybe("beside")
+        adds = try c.maybe("adds")
     }
+
+    /// What it adds to the total, from what the form sent under its name, or holds.
+    func added(_ sent: String?) -> Int {
+        guard let adds, let sent, !sent.isEmpty else { return 0 }
+        guard let choices else { return adds.first ?? 0 }
+        return choices.firstIndex(of: sent).flatMap { adds.indices.contains($0) ? adds[$0] : nil } ?? 0
+    }
+
+    /// What its form sends of it as the page is served.
+    var served: String { choices?.first ?? holds ?? "on" }
 
     /// What the site keeps of it, from what the form sent under its name: nil when nothing was.
     func kept(_ sent: String?) -> Fact? {
@@ -1510,6 +1549,8 @@ public enum KitPath: String, Sendable, Codable, CaseIterable {
     case socket
     /// A plain link that ends something the site does (milestone 9).
     case stop
+    /// Where the commitment page's script says what's set there now, and hears what the whole comes to (milestone 9).
+    case total
 
     /// The kit's own path. `{item}`, `{service}` and `{time}` are filled in by the page.
     public var standard: String {
@@ -1547,6 +1588,7 @@ public enum KitPath: String, Sendable, Codable, CaseIterable {
         case .count: "/count"
         case .socket: "/socket"
         case .stop: "/stop"
+        case .total: "/total"
         }
     }
 }

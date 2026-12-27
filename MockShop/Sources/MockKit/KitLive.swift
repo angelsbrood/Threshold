@@ -523,6 +523,25 @@ extension KitPages {
         section#commit-boxes h2{grid-column:1/-1}
         """
 
+    /// The commitment page's, where something set on it adds to the total (milestone 9): each time a box changes, the site hears what's set,
+    /// one after the other, and says what the whole comes to now. Never a detail of the person's.
+    static let totalScript = """
+
+        <script>
+        for (const part of document.querySelectorAll('[data-totals]')) {
+          let last = Promise.resolve();
+          part.addEventListener('change', event => {
+            if (!event.target.name?.startsWith('\(setPrefix)')) return;
+            last = last.then(async () => {
+              const set = [...part.querySelectorAll('input[name^="\(setPrefix)"]')].filter(box => !['radio', 'checkbox'].includes(box.type) || box.checked);
+              const answer = await fetch(part.dataset.totals, {method: 'POST', body: new URLSearchParams(set.map(box => [box.name, box.value]))});
+              if (answer.ok) document.getElementById('whole').textContent = (await answer.json()).total;
+            }).catch(() => {});
+          });
+        }
+        </script>
+        """
+
     /// What the pages do by themselves, by the attributes the markup carries. `KitBrowser` reads the same ones, so
     /// a walk in process sends what a browser would.
     static let liveScript = """
@@ -635,6 +654,13 @@ private func json(_ value: some Encodable) throws -> Response {
     return Response(status: .ok, headers: [.contentType: "application/json", .cacheControl: "no-store"],
                     body: ResponseBody(byteBuffer: ByteBuffer(bytes: try encoder.encode(value))))
 }
+
+private struct Total: Codable {
+    var total: String
+}
+
+/// What the whole comes to now, as the page writes it.
+func comes(to total: String) throws -> Response { try json(Total(total: total)) }
 
 /// Where a page whose script sent the commitment goes next.
 func went(to path: String) throws -> Response { try json(Went(next: path)) }

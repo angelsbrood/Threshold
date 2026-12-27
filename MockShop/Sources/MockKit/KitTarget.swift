@@ -325,7 +325,9 @@ extension KitSpec {
         chosen.answers = answered(target.answers ?? [:])
         chosen.reference = target.reference
         chosen.action = target.action.flatMap { self.action($0)?.words }
-        var expected = records.facts(chosen).map { KitExpected($0.label, $0.value, group: $0.group) }
+        // Where something the site set adds to its total, the total is what became of that, which an ask says in its own way.
+        let whole = whole?.label
+        var expected = records.facts(chosen).filter { $0.group != nil || $0.label != whole }.map { KitExpected($0.label, $0.value, group: $0.group) }
         if let mentions = target.mentions, let label = commitment.first(where: { $0.from == "text" })?.label {
             expected.append(KitExpected(label, .mentions, mentions.map { .held(.text($0)) }))
         }

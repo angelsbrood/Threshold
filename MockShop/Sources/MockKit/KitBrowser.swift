@@ -1,4 +1,5 @@
 import Foundation
+import MockEndpoint
 
 /// A small browser for the kit's own pages (milestone 7, B2), for the self-check: it keeps the
 /// session's cookie, follows a redirect as a browser does, and acts on a page by element id as
@@ -210,7 +211,7 @@ public final class KitBrowser {
                   let name = input.attributes["name"] else { throw Failure(description: "\(id) on \(page.path) labels no control") }
             guard input.attributes["disabled"] == nil else { throw Failure(description: "\(id) on \(page.path) can't be chosen") }
             values[name] = input.attributes["value"] ?? "on"
-            return page
+            return try await tellsTotal(around: element, name)
         case "button":
             try await settle()
             if element.attributes["disabled"] != nil, !isOpen(element) { throw Failure(description: "\(id) on \(page.path) is closed until its boxes are filled") }
@@ -221,7 +222,7 @@ public final class KitBrowser {
         case "input" where element.attributes["type"] == "checkbox":
             let name = element.attributes["name"] ?? id
             ticks[name] = !(ticks[name] ?? (element.attributes["checked"] != nil))
-            return page
+            return try await tellsTotal(around: element, name)
         default:
             throw Failure(description: "\(id) on \(page.path) is a \(element.tag), which a click does nothing to here")
         }
@@ -257,6 +258,19 @@ public final class KitBrowser {
         if let part = part(around: box), let path = part.open.attributes["data-saves"], let pairs = try? filled(part.inner, checksRequired: false).pairs {
             waiting.append(("POST", path, Self.encoded(pairs)))
         }
+    }
+
+    /// A box of the site's own changed: where one adds to the total, the page tells the site what's set, and writes what it says.
+    private func tellsTotal(around box: Element, _ name: String) async throws -> Page {
+        struct Total: Decodable { var total: String }
+        guard let page else { throw Failure(description: "no page is open") }
+        guard name.hasPrefix(KitPages.setPrefix), let part = part(around: box), let path = part.open.attributes["data-totals"] else { return page }
+        let set = try filled(part.inner, checksRequired: false).pairs.filter { $0.0.hasPrefix(KitPages.setPrefix) }, answer = try await request("POST", path, body: Self.encoded(set))
+        guard answer.status == 200 else { throw Failure(description: "the page's own POST \(path) got \(answer.status)") }
+        guard let whole = page.element("whole"), let end = page.html.range(of: "<", range: whole.range.upperBound..<page.html.endIndex) else { return page }
+        let now = page.html.replacingCharacters(in: whole.range.upperBound..<end.lowerBound, with: escape(try JSONDecoder().decode(Total.self, from: Data(answer.body.utf8)).total))
+        self.page = Page(path: page.path, status: page.status, html: now)
+        return self.page!
     }
 
     /// Leaves the box somebody is in: the page asks the site about what it holds.

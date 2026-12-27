@@ -272,7 +272,9 @@ enum KitPages {
             } ?? ""
             let encoding = spec.carriesMade ? " enctype=\"multipart/form-data\"" : ""
             let boxes = "\(details)\(spec.fields.map { box($0, frame) }.joined())\(extra)\(made)\(spec.set(variant).enumerated().map { alreadySet($1, place: $0) }.joined())"
-            let isAsked = !spec.fields.isEmpty, does = isAsked ? does(frame) : "", closed = isAsked ? closed(frame) : ""
+            // What an option with a price adds: the page's script tells the site what's set, and nothing else.
+            let isAdding = spec.isAdding(on: variant, there: true), totals = isAdding ? " data-totals=\"\(state.path(.total))\"" : ""
+            let isAsked = !spec.fields.isEmpty, does = (isAsked ? does(frame) : "") + totals, closed = isAsked ? closed(frame) : ""
             form = state.commitsByScript ? """
                 <section id="commit-boxes"\(does)\(formLabels)>\(boxes)</section>
                 <button id="confirm" type="button" data-sends="\(state.path(.submit))" data-boxes="commit-boxes"\(variant?.sends == .socket ? " data-socket=\"\(state.path(.socket))\"" : "")\(variant?.patience.map { " data-patience=\"\($0)\"" } ?? "")\(closed)>\(escape(review.button))</button>\
@@ -284,7 +286,7 @@ enum KitPages {
                 """
         }
         return page(review.title, frame, .review, """
-            <h1>\(escape(review.title))</h1>\(summary(facts, frame))\(given(frame))\(notice)\(form)
+            <h1>\(escape(review.title))</h1>\(summary(facts, frame))\(given(frame))\(notice)\(form)\(form.contains(" data-totals=") ? totalScript : "")
             """)
     }
 
@@ -496,8 +498,9 @@ enum KitPages {
 
     /// The commitment as its page shows it: each fact the site's record holds, under its label.
     static func summary(_ facts: [Fact], _ frame: Frame, id: String = "commitment-summary") -> String {
-        "<dl class=\"summary\" id=\"\(id)\">" + facts.map { fact in
-            "<dt>\(escape(fact.label))</dt><dd>\(escape(span(fact, frame) ?? shown(fact.value, calendar: frame.state.calendar, currency: frame.spec.currency)))</dd>"
+        let whole = id == "commitment-summary" && frame.spec.isAdding(on: frame.variant, there: true) ? frame.spec.whole?.label : nil
+        return "<dl class=\"summary\" id=\"\(id)\">" + facts.map { fact in
+            "<dt>\(escape(fact.label))</dt><dd\(fact.group == nil && fact.label == whole ? " id=\"whole\"" : "")>\(escape(span(fact, frame) ?? shown(fact.value, calendar: frame.state.calendar, currency: frame.spec.currency)))</dd>"
         }.joined() + "</dl>"
     }
 
@@ -540,7 +543,8 @@ enum KitPages {
         words.map { " <span class=\"muted\">\(escape($0))</span>" } ?? ""
     }
 
-    static func setName(_ place: Int) -> String { "extra-\(place + 1)" }
+    static let setPrefix = "extra-"
+    static func setName(_ place: Int) -> String { setPrefix + "\(place + 1)" }
 
     /// A field of the commitment's form by its autocomplete token, which may carry a section
     /// ("shipping country"); its name and id are the token's last word.

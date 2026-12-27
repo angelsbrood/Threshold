@@ -199,6 +199,8 @@ final class KitState: Sendable {
         var details: [String: String]?
         var saved: [String: String] = [:]
         var quoted = false
+        /// What's set on the commitment's page, by its boxes' names, as its script said last; nil: as the page is served.
+        var set: [String: String]?
         /// The commitment a script sent, for the page it goes on to.
         var made: (number: Int, facts: [Fact])?
 
@@ -397,7 +399,14 @@ final class KitState: Sendable {
     /// record's template reads them; nil when it has nothing to commit to yet.
     func chosen(_ id: String) -> KitRecordFacts.Chosen? {
         let session = session(id)
-        return isReady(session) ? answered(session) : nil
+        guard isReady(session), var chosen = answered(session) else { return nil }
+        chosen.added = added(session.set)
+        return chosen
+    }
+
+    /// What's set on the commitment's page adds to the total. `sent`: by its boxes' names, or nil for what it's served with.
+    func added(_ sent: [String: String]?) -> Int {
+        spec.set(variant).enumerated().reduce(0) { sum, one in sum + one.element.added(sent.map { $0[KitPages.setName(one.offset)] } ?? one.element.served) }
     }
 
     /// What it has chosen and answered, whatever comes between that and the commitment page.
@@ -522,8 +531,10 @@ final class KitState: Sendable {
 
     /// Commits the session's commitment: ends its hold, takes its time, and returns the number,
     /// the facts and the item they're with, or nil when there's nothing to commit to.
-    func commit(_ id: String) -> (number: Int, facts: [Fact], item: KitItem?)? {
-        guard let chosen = chosen(id) else { return nil }
+    /// `sent`: what the form sent, which says what was set on the page in the end.
+    func commit(_ id: String, _ sent: [String: String]) -> (number: Int, facts: [Fact], item: KitItem?)? {
+        guard var chosen = chosen(id) else { return nil }
+        chosen.added = added(sent)
         let facts = recorded(chosen)
         let session = session(id)
         return state.withLock { inner in
@@ -859,11 +870,25 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             if state.takeFirstChoice(context.session) {
                 return html(KitPages.gone(frame()))
             }
+            // The page is served as the site sets it, whatever was changed on it before.
+            if spec.isAdding(on: state.variant, there: true) { state.mark(context.session) { $0.set = nil } }
             guard let signal = state.signal(context.session, sequence: context.sequence, time: context.started) else {
                 return html(KitPages.nothingYet(frame()))
             }
             state.core.prepare(signal: signal)
             return html(KitPages.review(signal.facts, frame()))
+        }
+        // What's set on it now, with nothing else of the page's: another total, and so another commitment, which it signals.
+        if spec.isAdding(on: state.variant, there: true) {
+            router.post(route(.total)) { request, context in
+                let form = try await Form.read(request)
+                guard let before = state.chosen(context.session)?.added else { throw HTTPError(.badRequest) }
+                state.mark(context.session) { $0.set = form }
+                guard let signal = state.signal(context.session, sequence: context.sequence, time: context.started),
+                      let whole = signal.facts.first(where: { $0.group == nil && $0.label == spec.whole?.label }) else { throw HTTPError(.badRequest) }
+                if state.added(form) != before { state.core.prepare(signal: signal) }
+                return try comes(to: KitPages.shown(whole.value, calendar: state.calendar, currency: spec.currency))
+            }
         }
         router.post(route(.signIn)) { request, context in
             _ = try await Form.read(request)
@@ -884,7 +909,7 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             guard state.asked.allSatisfy({ spec.isOptional($0) || fields[KitPages.fieldName($0)] != "" }) else { throw HTTPError(.badRequest) }
             // With what was given on the way; one it can do without, and wasn't given, isn't among them.
             let given = (state.session(context.session).details ?? [:]).merging(fields) { $1 }.filter { !$0.value.isEmpty }
-            guard let made = state.commit(context.session) else { return redirect(state.path(.home)) }
+            guard let made = state.commit(context.session, form) else { return redirect(state.path(.home)) }
             var confirmation = KitConfirmation(number: made.number, session: context.session, action: state.action, facts: made.facts, fields: given)
             if let parts {
                 let note = Data((form[KitMade.Kind.note.field] ?? "").utf8)

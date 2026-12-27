@@ -19,6 +19,8 @@ struct KitRecordFacts {
         var answers: [(question: KitQuestion, value: String)] = []
         var reference: String?
         var action: String?
+        /// What's set on the commitment's own page adds, in minor units.
+        var added = 0
     }
 
     let spec: KitSpec
@@ -80,7 +82,9 @@ struct KitRecordFacts {
     /// A source's value, typed.
     func value(_ source: String, _ chosen: Chosen, line: Int?, held type: KitFactSpec.Held?) -> Fact.Value? {
         let item = line.map { chosen.lines[$0].item } ?? chosen.item
-        func money(_ minor: Int?) -> Fact.Value? { minor.map { .money(Money(minorUnits: $0, currency: spec.currency)) } }
+        // What an option with a price adds counts in the one fact that says what the whole comes to.
+        let adds = line == nil && spec.whole?.from == source ? chosen.added + chosen.answers.reduce(0) { $0 + $1.question.added($1.value) } : 0
+        func money(_ minor: Int?) -> Fact.Value? { minor.map { .money(Money(minorUnits: $0 + adds, currency: spec.currency)) } }
         switch source {
         case "line.count": return line.map { .count(chosen.lines[$0].quantity) }
         case "line.price": return line.flatMap { money(chosen.lines[$0].item.priceMinor) }

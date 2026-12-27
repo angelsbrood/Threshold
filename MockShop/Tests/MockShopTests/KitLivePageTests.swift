@@ -254,4 +254,25 @@ struct KitLivePageTests {
             await page.site.stop()
         }
     }
+
+    @Test("In a real page, each box that adds to the total changes it: what it says, what's signalled and what's ordered are one; quick changes come one after the other")
+    func totals() async throws {
+        let log = FileManager.default.temporaryDirectory.appending(path: "Kit Live Page \(UUID().uuidString).jsonl")
+        let page = Page(site: try await KitSite.start(spec: KitTotalsTests.tents(), log: log, options: KitSite.Options(today: KitSpecs.today, timeZone: KitSpecs.utc)))
+        try await page.open("/form/two")
+        try await page.type("2", into: "q-nights")
+        try await page.click("continue", to: "/review")
+        func says(_ total: String) async throws { try await page.until("document.getElementById('whole').textContent === total", ["total": total]) }
+        try await says("£68.50")
+        try await page.type("wren@example.test", into: "email")
+        try await page.run("document.querySelector('input[name=extra-2][value^=Post]').click()")
+        try await says("£54.00")
+        // Out, in and out again at once.
+        try await page.run("for (let turn = 0; turn < 3; turn++) document.getElementById('extra-1').click()")
+        try await says("£45.00")
+        let told = page.site.requests.filter { $0.path == "/total" }
+        #expect(told.count == 4 && told.allSatisfy { !($0.body ?? "").contains("wren") } && page.site.loggedSignals.last?.facts.value("To pay") == KitTotalsTests.pounds(4500))
+        try await page.click("confirm", to: "/submit")
+        #expect(page.site.confirmations.last?.facts.value("To pay") == KitTotalsTests.pounds(4500))
+    }
 }
