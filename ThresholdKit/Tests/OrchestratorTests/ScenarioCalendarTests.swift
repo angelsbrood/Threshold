@@ -3,6 +3,7 @@ import CleanRoom
 import Facts
 import Foundation
 import Grants
+import Invariants
 import Local
 import MockKit
 @testable import Orchestrator
@@ -30,14 +31,27 @@ struct ScenarioCalendarTests {
 
     static func did(_ ran: ScenarioRoomTests.Ran) -> Did {
         let record = ran.record
-        let report = ran.report.split(separator: "\n").map(String.init).filter { !$0.contains("grant") }.map {
-            // Ids, the fake room's among them, then times in either unit, then every other number.
-            $0.replacing(/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}|fake-[0-9a-f]+/, with: "ID")
-                .replacing(/\d+([.,]\d+)? m?s\b/, with: "TIME").replacing(/\d+([.,]\d+)?/, with: "N")
-        }
+        let report = ran.report.split(separator: "\n").map(String.init).filter { !$0.contains("grant") }.map(folded)
         return Did(summary: ran.summary, questions: ran.questions, brief: record.brief, end: record.endState?.description, steps: record.steps, requests: record.claude.count,
                    decided: record.decided, carried: record.carried, draw: (record.draw ?? record.footprint?.draw).map { [$0.brief, $0.lastMile].map { ids in ids.map(\.uuidString).sorted().joined(separator: " ") } } ?? [],
                    report: report)
+    }
+
+    /// A report's line without what no two runs share: ids, the fake room's among them, then times and
+    /// sizes in either unit, then every other number. A size is how much of Threshold's own folder
+    /// changed meanwhile, so another run on this Mac turns "512 bytes" into "1 MB".
+    nonisolated static func folded(_ line: String) -> String {
+        line.replacing(/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}|fake-[0-9a-f]+/, with: "ID")
+            .replacing(/\d+([.,]\d+)? m?s\b/, with: "TIME").replacing(/\d+ (bytes|MB)\b/, with: "SIZE").replacing(/\d+([.,]\d+)?/, with: "N")
+    }
+
+    @Test("Two runs' lines are the same whatever another run on this Mac wrote meanwhile, and not where one of them found something")
+    func foldsWhatNoTwoShare() {
+        func line(_ found: String, _ size: Int, _ time: String) -> String {
+            Self.folded("\(found) no released values in the run's folder (\(Checks.describe(bytes: size)) scanned) (\(time))")
+        }
+        #expect(line("PASS", 512, "6.18 s") == line("PASS", 1_234_567, "84 ms"))
+        #expect(line("PASS", 512, "6.18 s") != line("FAIL", 512, "6.18 s"))
     }
 
     @Test("A run whose calendar question is answered not now is the run with no calendar: its brief, facts, steps, end, score and checks; one the calendar answers isn't",
