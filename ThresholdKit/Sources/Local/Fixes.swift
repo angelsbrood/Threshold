@@ -127,12 +127,16 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// page's question goes on after it once the person has answered that question on their iPhone, and the sieve's judge lets the answer go
     /// beside what the agent has been told (`ChosenTold`). An answer from home never does. Only with `own-words`. Off as it is.
     case tellsChoices = "tells-choices"
+    /// Milestone 9's (the planner, 2026-12-26, after fenwold-wildlife-records-a2): the agent that finishes at home is told when the page
+    /// that's open is the one the pick led to (`Finisher.openedAlready`). The picture it goes by doesn't draw a name off the run's list,
+    /// so it went back to look for what it had just opened. Only on an outline, with an agent at home. Outside `chosen`.
+    case saysOpened = "says-opened"
 
     /// The fixes that change only the run's check of a brief.
     public static let checks: Set<BriefFix> = [.leftOutForms, .conditionForms]
 
     /// The fixes that act on the brief from facts and after it.
-    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .readGuesses, .questionBeside, .askAlone, .ownWords, .ownCut, .noEarlyStop, .tellsChoices]
+    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .readGuesses, .questionBeside, .askAlone, .ownWords, .ownCut, .noEarlyStop, .tellsChoices, .saysOpened]
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown && !Self.afterFacts.contains(self) && !Self.checks.contains(self) }

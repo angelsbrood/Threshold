@@ -1589,7 +1589,8 @@ public enum Orchestrator {
                                 // It's shown nothing in place of another.
                                 if options.doubles { its.instructions = outlined }
                                 let finish = Finisher(agent, gate: inside, after: outcome, at: changedAt, held: Finisher.held(decision), brief: brief, names: draw?.names ?? [],
-                                                      decided: { judgment.decidedLines }, settings: its, endpoint: endpoint, looked: outline?.screen.looked, upTo: lookedUpTo)
+                                                      decided: { judgment.decidedLines }, opened: judgment.layer.fixes.brief.contains(.saysOpened) ? outline.map { outline in { outline.screen.isWhereChosenLed } } : nil,
+                                                      switches: judgment.layer.switches, settings: its, endpoint: endpoint, looked: outline?.screen.looked, upTo: lookedUpTo)
                                 finishing = finish
                                 heldForms?.goesOn()
                                 if let outline, let typing = typedAtHome {

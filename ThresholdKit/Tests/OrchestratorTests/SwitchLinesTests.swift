@@ -48,6 +48,8 @@ struct SwitchLinesTests {
         Acting(name: .tellsChoices, place: "start") { try await ChosenToldTests.folder(hanging: true).url },
         // The outside agent hears which they picked, and goes on.
         Acting(name: .tellsChoices, place: "question") { try await ChosenToldTests.folder(hanging: false).url },
+        // The agent inside is told that the page it's on is the one the pick led to.
+        Acting(name: .saysOpened, place: "next step") { try await FinisherTests.opening(leavesFolder: true).out },
     ]
 
     static func hanging() async throws -> URL {

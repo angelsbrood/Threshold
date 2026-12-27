@@ -378,4 +378,72 @@ struct OutlineScreenTests {
         _ = try await near.screenshot()
         #expect(near.outline?.window == 0)
     }
+
+    /// A list with a chosen link, button or option among others, whose every element leads to one page.
+    final class ListSite: OutlineSite {
+        var handled: [Int: PageElement.Handling] = [:]
+        /// Whether what's pressed goes anywhere, and whether the browser says so.
+        var goes = true, navigates = true
+        var path = "/list", focused: Int?
+        private var went = false
+        let origin = "http://portal.test"
+        func read() async throws -> PageRead {
+            let page: [(OutlineKind, String)] = path == "/list" ? [(.heading(level: 1), "Book"), (.link, "Next"), (.link, "Review"), (.button, "Confirm"), (.option, "Number"), (.button, "Continue")]
+                : [(.heading(level: 1), "Review"), (.field(.text), "Reference"), (.button, "Continue")]
+            return PageRead(origin: origin, path: path, elements: page.enumerated().map { place, element in
+                PageElement(kind: element.0, text: element.1, value: element.0 == .field(.text) ? PageElement.Value.text("") : .none, focused: focused == place, handled: path == "/list" ? handled[place] : nil)
+            })
+        }
+        func go(_ path: String) { (self.path, focused, went) = (path, nil, navigates) }
+        func click(_ element: Int) async throws { if goes { go(path == "/list" ? "/page" : "/next") } }
+        func focus(_ element: Int) async throws { focused = element }
+        func insert(_ text: String) async throws {}
+        func press(_ key: OutlineKey) async throws {
+            if key == .tab { focused = (focused ?? 0) + 1 } else if key == .returnKey, goes { go("/page") }
+        }
+        func settle() async throws -> Bool { defer { went = false }; return went }
+    }
+
+    @Test("The page a chosen link or button led to is known as that while it's open, whatever is typed there, and no other page is")
+    func whereTheChosenLed() async throws {
+        func opened(_ handled: [Int: PageElement.Handling], press: Int, byKey: Bool = false, goes: Bool = true, navigates: Bool = true) async throws -> (screen: OutlineScreen, site: ListSite) {
+            let site = ListSite()
+            (site.handled, site.goes, site.navigates) = (handled, goes, navigates)
+            let screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+            _ = try await screen.screenshot()
+            #expect(!screen.isWhereChosenLed, "nothing pressed yet")
+            if byKey {
+                for _ in 0..<press { try await screen.act(.key(combination: "Tab")) }
+                try await screen.act(.key(combination: "Return"))
+            } else {
+                let at = try Self.point(screen, press)
+                try await screen.act(.click(x: at.x, y: at.y, button: .left, count: 1))
+            }
+            #expect(site.path == (goes ? "/page" : "/list"))
+            return (screen, site)
+        }
+        let link: [Int: PageElement.Handling] = [1: .chosenByYou]
+        for (name, handled, press, byKey, navigates) in [("the person's link", link, 1, false, true), ("Threshold's link", [1: .chosenByThreshold], 1, false, true), ("a button", [3: .chosenByYou], 3, false, true),
+                                                         ("Return on the link", link, 1, true, true), ("a page that changes by itself", link, 1, false, false)] {
+            #expect(try await opened(handled, press: press, byKey: byKey, navigates: navigates).screen.isWhereChosenLed, "\(name)")
+        }
+        for (name, handled, press, byKey, goes) in [("nothing chosen", [:], 1, false, true), ("the link beside it", link, 2, false, true), ("Return on the link beside it", link, 2, true, true),
+                                                    ("the button after a chosen option", [4: .chosenByYou], 5, false, true), ("the link leads nowhere", link, 1, false, false)] as [(String, [Int: PageElement.Handling], Int, Bool, Bool)] {
+            #expect(try await !opened(handled, press: press, byKey: byKey, goes: goes).screen.isWhereChosenLed, "\(name)")
+        }
+        // It stays so while the page is open, and no longer.
+        let (screen, site) = try await opened(link, press: 1)
+        let box = try Self.point(screen, 1)
+        try await screen.act(.click(x: box.x, y: box.y, button: .left, count: 1))
+        try await screen.act(.type(text: "7"))
+        try await screen.act(.wait(milliseconds: 0))
+        #expect(screen.isWhereChosenLed && site.path == "/page")
+        let on = try Self.point(screen, 2)
+        try await screen.act(.click(x: on.x, y: on.y, button: .left, count: 1))
+        #expect(!screen.isWhereChosenLed && site.path == "/next")
+        // Back on the list, by the site's own doing.
+        site.go("/list")
+        try await screen.act(.wait(milliseconds: 0))
+        #expect(!screen.isWhereChosenLed && screen.read?.elements[1].handled == .chosenByYou)
+    }
 }

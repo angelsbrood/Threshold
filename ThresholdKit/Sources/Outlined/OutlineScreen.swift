@@ -167,7 +167,7 @@ public final class OutlineScreen: Screen {
                     act = .click
                     try await shown.click(index)
                 }
-                try await rebuild(navigated: try await shown.settle(), sending: element.kind == .button ? index : nil)
+                try await rebuild(navigated: try await shown.settle(), sending: element.kind == .button ? index : nil, pressing: index)
             case .type(let text):
                 let box = try typable(outline)
                 guard let read, let words = try await goesIn(text, read.elements[box], on: read) else {
@@ -184,7 +184,8 @@ public final class OutlineScreen: Screen {
                 try pressable(key, at: focused)
                 act = .key
                 try await shown.press(key)
-                try await rebuild(navigated: try await shown.settle(), followingFocus: true, sending: key == .returnKey || key == .space ? focused : nil)
+                let pressed = key == .returnKey || key == .space ? focused : nil
+                try await rebuild(navigated: try await shown.settle(), followingFocus: true, sending: pressed, pressing: pressed)
             case .scroll(_, _, let direction, let amount):
                 let rows = amount * Self.rowsPerScrollStep
                 switch direction {
@@ -366,8 +367,8 @@ public final class OutlineScreen: Screen {
     /// After a key, the row the keyboard's focus is on comes into view, as a browser brings it
     /// (milestone 9; the planner, 2026-12-23, after jury-office-a2: Tab went to a link above the
     /// window, nothing on the picture changed, and Return then opened it).
-    /// `sending`: the element of the last read whose click or key may have sent its form.
-    private func rebuild(navigated: Bool, followingFocus: Bool = false, sending: Int? = nil) async throws {
+    /// `sending`: the element of the last read whose click or key may have sent its form. `pressing`: the one clicked, or that a key pressed.
+    private func rebuild(navigated: Bool, followingFocus: Bool = false, sending: Int? = nil, pressing: Int? = nil) async throws {
         let wasLooking = looking != nil
         if try await goesOnLooking(navigated: navigated, followingFocus: followingFocus) { return }
         var page = try await ownPage()
@@ -384,7 +385,8 @@ public final class OutlineScreen: Screen {
             }
             while try await carries(to: page) { page = try await handlers.run(on: try await ownPage(), site: site) }
         }
-        try show(page, navigated: navigated || wasLooking, followingFocus: followingFocus)
+        // What was pressed on a page shown in place of this one led nowhere here.
+        try show(page, navigated: navigated || wasLooking, followingFocus: followingFocus, pressing: wasLooking ? nil : pressing)
     }
 
     /// The run's own page as it is now, which must be the site's.
@@ -506,9 +508,12 @@ public final class OutlineScreen: Screen {
     }
 
     /// Writes the outline of `page`, with its handlers' marks, and draws it.
-    private func show(_ page: PageRead, navigated: Bool, followingFocus: Bool = false) throws {
+    private func show(_ page: PageRead, navigated: Bool, followingFocus: Bool = false, pressing: Int? = nil) throws {
         let samePage = !navigated && page.path == read?.path
-        if !samePage { pagesSeen += 1 }
+        if !samePage {
+            pagesSeen += 1
+            isWhereChosenLed = pressing.flatMap { read?.elements[$0] }.map(Self.goesOn) ?? false
+        }
         let built: OutlineBuilder.Built
         do {
             built = try OutlineBuilder.build(page.elements, list: list, typed: typed, firstID: nextID,
@@ -543,6 +548,10 @@ public final class OutlineScreen: Screen {
     /// scroll or a click that stays on it (the card's "an outline of N pages", milestone 8, C5).
     public private(set) var pagesSeen = 0
 
+    /// Whether the page that's open is the one a link or button chosen to go on led to (milestone 9): until the browser goes on from it,
+    /// whatever is typed or changed there. The picture can't say so where the page's own words for what was chosen aren't drawn.
+    public private(set) var isWhereChosenLed = false
+
     /// The read's index of the element chosen on the page, by Threshold or by the person on the
     /// phone, if any: a link or button chosen to go on first, the one the agent follows (C6),
     /// else anything chosen, such as an option or a checkbox (milestone 9, C3).
@@ -557,8 +566,11 @@ public final class OutlineScreen: Screen {
     }
 
     static func toGoOn(in elements: [PageElement]) -> Int? {
-        elements.firstIndex { isChosen($0.handled) && ($0.kind == .link || $0.kind == .button) }
+        elements.firstIndex(where: goesOn)
     }
+
+    /// Whether it's a link or button chosen to go on.
+    static func goesOn(_ element: PageElement) -> Bool { isChosen(element.handled) && (element.kind == .link || element.kind == .button) }
 
     public static func isChosen(_ handling: PageElement.Handling?) -> Bool {
         handling == .chosenByThreshold || handling == .chosenByYou

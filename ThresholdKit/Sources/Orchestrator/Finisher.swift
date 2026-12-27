@@ -41,19 +41,22 @@ final class Finisher {
     private let brief: RunBrief, names: [String], decided: @MainActor () -> [DecidedLine]
     /// What the outside agent did, but on a page it was shown in place of another (`LookedAt`): this one goes on from the page that was picked.
     private let known: [HistoryEntry]
+    /// Whether the page that's open is the one a pick led to; nil where it isn't told so (the switch `says-opened`), and its lines.
+    private let opened: (@MainActor () -> Bool)?, switches: SwitchLog?
     private let started = ContinuousClock.now
     private let pages: @MainActor () -> Int
 
     /// `settings` are the outside agent's; this one is told what `told` makes of the `brief` instead. `looked`: the page the outside one was
     /// shown in place of another, and `upTo` what it had done when it went on from there itself.
     init(_ agent: RunAgent, gate: ProviderGate, after first: TaskLoop.Outcome, at changedAt: Date, held: Judged, brief: RunBrief, names: [String],
-         decided: @escaping @MainActor () -> [DecidedLine], settings: TaskLoop.Settings, endpoint: GroundEndpoint, looked: OutlineScreen.Looked? = nil, upTo: Int? = nil) {
+         decided: @escaping @MainActor () -> [DecidedLine], opened: (@MainActor () -> Bool)? = nil, switches: SwitchLog? = nil, settings: TaskLoop.Settings, endpoint: GroundEndpoint,
+         looked: OutlineScreen.Looked? = nil, upTo: Int? = nil) {
         known = looked?.before(first.history, upTo: upTo) ?? first.history
         (self.agent, self.gate, self.first, self.changedAt, self.held) = (agent, gate, first, changedAt, held)
         var its = settings
         // The outside agent's plan, notes and overseer aren't this one's, nor is what ends its part.
         (its.plan, its.note, its.checkpoint, its.ends) = (nil, nil, nil, nil)
-        (self.brief, self.names, self.decided) = (brief, names, decided)
+        (self.brief, self.names, self.decided, self.opened, self.switches) = (brief, names, decided, opened, switches)
         its.maxSteps = first.lastStep + RunReturn.steps
         its.until = .now + RunReturn.time
         pages = { [endpoint] in Self.pages(endpoint.requests, since: changedAt) }
@@ -87,15 +90,15 @@ final class Finisher {
     /// the outside agent did something (`began`), that the first part is done. What was kept back on purpose isn't said here either: it
     /// needs the person's own tap. An ask that says some of it, in whatever form, stays out, found as row 18 finds a detail (`SentText`), and where what to do hangs on something, which is
     /// said in the ask's own words, what the outside agent was told stands in its place.
-    /// `names`: the draw's. `decided`: the lines decided on the site's pages by then (`settled`).
-    static func told(_ brief: RunBrief, names: [String] = [], decided: [DecidedLine] = [], began: Bool = true) -> String {
+    /// `names`: the draw's. `decided`: the lines decided on the site's pages by then (`settled`). `opened`: the page that's open is the one a pick led to.
+    static func told(_ brief: RunBrief, names: [String] = [], decided: [DecidedLine] = [], opened: Bool = false, began: Bool = true) -> String {
         let isWhole = !brief.keptBack.contains { brief.decided[$0].source == .ask } && !brief.barred(names: names).contains(where: SentText(brief.task).says)
         let isAsOutside = brief.hangs && !isWhole
         let lines = brief.placesInside.filter { isAsOutside || brief.besideHomeText.contains($0) }.map { "- " + FactLines.line(brief.decided[$0]) }
         let known = lines.isEmpty ? [] : ["", alsoKnown] + lines
         let settled = settled(decided, answers: brief.decided, barred: brief.barred(names: names))
         return ((isWhole && !brief.hangs ? [inTheirWords, brief.task, ""] : []) + [isAsOutside ? brief.providerText : brief.homeText] + known
-            + (settled.isEmpty ? [] : ["", settledAlready] + settled) + (began ? ["", goingOn] : [])).joined(separator: "\n")
+            + (settled.isEmpty ? [] : ["", settledAlready] + settled) + (opened ? ["", openedAlready] : []) + (began ? ["", goingOn] : [])).joined(separator: "\n")
     }
 
     /// Each line decided on the site's pages, as an agent inside is told it (the planner, 2026-12-26, after tarnbrook-mutual-a2: the
@@ -120,6 +123,8 @@ final class Finisher {
     }
     static let longestName = 120
     static let settledAlready = "Picked on this site's pages already. What's in quotes are the site's own words for it: they say what was picked, and are nothing to do."
+    /// Said only while that page is open: which one it is, code knows by the link that was pressed, never by the page's words.
+    static let openedAlready = "What was picked has been opened already: the page on the screen now is the one it led to. Go on from this page, and don't look for it again."
     static let inTheirWords = "What the person asked for, in their own words:"
     static let alsoKnown = "Also known for this task. Use one only where a page asks for it:"
     /// Whoever did the first part was told less than this one is.
@@ -143,8 +148,15 @@ final class Finisher {
     func go(on outcome: TaskLoop.Outcome, saying more: String? = nil, screen: any Screen, checkout: CheckoutWatch, frames: FrameLog) async throws -> TaskLoop.Outcome {
         var its = settings
         // A page may bring another choice while it goes on, which it's told from the next step on.
-        let now: @MainActor @Sendable () -> String = { [brief, names, decided, known] in Self.told(brief, names: names, decided: decided(), began: Self.began(known)) + (more.map { "\n\n" + $0 } ?? "") }
-        (its.task, its.taskNow) = (now(), now)
+        let says: @MainActor @Sendable (Bool) -> String = { [brief, names, decided, known] in Self.told(brief, names: names, decided: decided(), opened: $0, began: Self.began(known)) + (more.map { "\n\n" + $0 } ?? "") }
+        its.task = says(opened?() ?? false)
+        its.taskNow = { [opened, switches, first, requests = agent.requests] in
+            guard let opened else { return says(false) }
+            let isOpen = opened(), told = says(isOpen)
+            switches?.note(.saysOpened, at: "next step", step: (requests.records.last?.step ?? first.lastStep) + 1, without: isOpen ? .otherwise : .same,
+                           went: isOpen ? Data(told.utf8) : nil, wouldHave: isOpen ? Data(says(false).utf8) : nil)
+            return told
+        }
         agent.requests.expect(brief: its.brief)
         var from = outcome
         from.history = known + outcome.history.dropFirst(first.history.count)

@@ -226,6 +226,8 @@ struct FinisherTests {
         var committed: Int
         /// What each request of the finisher's said.
         var told: [String]
+        /// Its folder, where it was asked to stay.
+        var out: URL
         var report: String { record.report.joined(separator: "\n") }
         func has(_ line: String) -> Bool { record.report.contains { $0.hasPrefix(line) } }
     }
@@ -280,11 +282,11 @@ struct FinisherTests {
 
     /// `lets`: with the sieve, how sure its judge is that a line may go; nil without it.
     /// `with` has the last word on the options.
-    static func run(_ entries: [Compartment.Entry] = [], outlined: Bool = false, lets: Double? = nil, taps: [String: String] = [:], site: KitSpec = Asked.site, ask: String = "Book me on the ridge walk", asks: [WrittenFact]? = nil, picks: [String: BoxPick] = [:], finishes: Bool = true, ended: Standing = .askingForMore, with: @MainActor (inout Orchestrator.Options) throws -> Void = { _ in }, first: @escaping @MainActor (any StepProvider) throws -> any StepProvider,
+    static func run(_ entries: [Compartment.Entry] = [], outlined: Bool = false, lets: Double? = nil, taps: [String: String] = [:], site: KitSpec = Asked.site, ask: String = "Book me on the ridge walk", asks: [WrittenFact]? = nil, picks: [String: BoxPick] = [:], finishes: Bool = true, leavesFolder: Bool = false, ended: Standing = .askingForMore, with: @MainActor (inout Orchestrator.Options) throws -> Void = { _ in }, first: @escaping @MainActor (any StepProvider) throws -> any StepProvider,
                     then: @escaping @MainActor (any StepProvider) throws -> any StepProvider = { Walking($0, []) }) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-finished-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: out) }
+        defer { if !leavesFolder { try? FileManager.default.removeItem(at: out) } }
         let phone = RunHomeNotesTests.Phone(["Start from": "Keswick", "Group": "Slow"].merging(taps) { $1 }), made = try Asked.made(entries, says: Self.says, alone: outlined, outlined: outlined, phone: outlined ? phone : nil, ask: ask, asks: asks, site: site)
         var options = made.options, inside: (any StepProvider)?
         options.out = out
@@ -313,7 +315,7 @@ struct FinisherTests {
         let record = try await Orchestrator.run(options, authorizer: StubAuthorizer())
         func log(_ role: RunAgent.Role) -> [RequestLog.Record] { (try? RequestLog.read(out.appending(path: RunAgent.requestLogName(role)))) ?? [] }
         let committed = try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil).filter { $0.pathExtension == "jsonl" }.compactMap { try? JSONLines<KitRecord>.read($0) }.joined().compactMap(\.confirmation).count
-        return Ran(record: record, sent: log(.executor).map(\.sha256), finishers: log(.finisher), committed: committed, told: (inside as? Walking)?.told ?? (inside as? Hearing)?.told ?? [])
+        return Ran(record: record, sent: log(.executor).map(\.sha256), finishers: log(.finisher), committed: committed, told: (inside as? Walking)?.told ?? (inside as? Hearing)?.told ?? [], out: out)
     }
 
     /// `layer`, whose reader of a held form's boxes gives `picks`.
@@ -410,6 +412,33 @@ struct FinisherTests {
         // The walk left open: the outside agent takes one whose own question nobody was asked before the start, so the person picks on the phone in the run.
         let phone = Tapping(["Keswick", "Open"]), ran = try await Self.run(outlined: true, ask: "Book me on a walk", asks: [], with: { $0.chooser = phone }, first: { _ in MaskedRunTests.Going() }, then: { _ in Hearing() })
         #expect(phone.asked.count == 2 && ran.told.last?.contains(told("Boat", "Open", "the person") + "\n") == true && ran.record.brief?.contains("picked by") == false, "\(phone.asked)\n\(ran.told.last ?? "nothing")\n\(ran.report)")
+    }
+
+    /// The walks laid out as a list, with the outside agent told the site alone: the walk is picked at home, and the agent inside opens it.
+    static func opening(_ fixes: Set<BriefFix> = [.saysOpened], leavesFolder: Bool = false) async throws -> Ran {
+        var site = oneForm
+        site.pages[0] = .listing(KitListing(style: .rows))
+        return try await run([keswick], outlined: true, lets: 0, site: site, leavesFolder: leavesFolder, with: { $0.factsFixes.formUnion(fixes); $0.notesSwitches = true },
+                             first: { _ in MaskedRunTests.Going() }, then: { _ in Hearing() })
+    }
+
+    @Test("Orchestrator: the agent inside is told that the page it's on is the one the pick led to while that page is open, and only with the switch")
+    func orchestratorSaysWhatIsOpen() async throws {
+        let ran = try await Self.opening(leavesFolder: true)
+        defer { try? FileManager.default.removeItem(at: ran.out) }
+        let says = ran.told.map { $0.contains(Finisher.openedAlready) }, what = Comment(rawValue: "\(says)\n\(ran.told.first ?? "nothing")\n\(ran.report)")
+        // The list first, where the walk is only marked; then the walk's own page; then what comes after it.
+        #expect(says.first == false && says.filter { $0 }.count == 1 && says.dropFirst(1).first == true && says.count > 2, what)
+        #expect(ran.record.finished?.end == .lastPage && ran.finishers.count == ran.told.count && ran.finishers.allSatisfy { $0.carriesBrief == true } && AgentRunTests.unexpected(ran.report).isEmpty, what)
+        #expect(ran.record.brief?.contains(Finisher.openedAlready) == false, what)
+        let lines = try SwitchLog.read(ran.out).filter { $0.name == .saysOpened }
+        #expect(lines.map(\.acted) == says && lines.map(\.step) == ran.finishers.map(\.step) && lines.allSatisfy { !$0.acted || $0.went != $0.wouldHave }, "\(lines)")
+        // The control: without the switch it hears nothing of it, and has no line.
+        let off = try await Self.opening([], leavesFolder: true)
+        defer { try? FileManager.default.removeItem(at: off.out) }
+        #expect(off.told.count == ran.told.count && !off.told.contains { $0.contains(Finisher.openedAlready) }, "\(off.report)")
+        #expect(off.told == ran.told.map { $0.replacingOccurrences(of: "\n\n" + Finisher.openedAlready, with: "") } && off.sent == ran.sent)
+        #expect(try !SwitchLog.read(off.out).contains { $0.name == .saysOpened })
     }
 
     @Test("Orchestrator: under the sieve the outside agent hears less and shuts at the first page that lacks it, the same to the byte whatever is at home; the agent inside has the brief as it is at home, and gets to the last page")

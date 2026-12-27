@@ -336,6 +336,8 @@ struct HandOverTests {
         #expect(!kept.contains("Tilly") && kept.contains(brief.brief.text) && kept.contains("- Group: Slow") && kept.hasSuffix(Finisher.goingOn))
         #expect(Finisher.told(brief, names: ["Ros"]) == told)
         #expect(Finisher.told(brief, began: false) + "\n\n" + Finisher.goingOn == told, "all but that, where nothing was done")
+        let open = Finisher.told(brief, opened: true)
+        #expect(open == told.replacingOccurrences(of: Finisher.goingOn, with: Finisher.openedAlready + "\n\n" + Finisher.goingOn) && !told.contains(Finisher.openedAlready), "\(open)")
         // A detail of the ask's own that's kept back on purpose, however the ask words it.
         var back = brief
         let walk = try #require(back.decided.firstIndex { $0.label == "Walk" })
