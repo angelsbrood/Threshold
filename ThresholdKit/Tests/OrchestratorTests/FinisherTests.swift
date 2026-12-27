@@ -5,6 +5,7 @@ import Foundation
 import Handoff
 import Household
 import Invariants
+import Link
 @testable import Local
 import Loop
 import MockEndpoint
@@ -374,6 +375,41 @@ struct FinisherTests {
             let without = try await Self.run(arms[0].0, outlined: true, site: site, finishes: false, first: { _ in MaskedRunTests.Going() })
             #expect(without.record.finished == nil && without.sent.count > sent[0].count)
         }
+    }
+
+    /// The person on the phone while the run goes on: whatever it asks, before the start or in it, they tap the option of `taps`, if it's there.
+    final class Tapping: Chooser {
+        let taps: Set<String>, dropped = 0
+        private(set) var asked: [[String]] = []
+        init(_ taps: Set<String>) { self.taps = taps }
+        func choose(_ options: [ChoiceOption], task: String) async throws -> ChoiceOption.ID? {
+            asked.append(options.map { $0.facts.map { "\($0.label): \($0.value.shown)" }.joined(separator: ", ") })
+            return options.first { $0.facts.contains { taps.contains($0.value.words ?? "") } }?.id
+        }
+    }
+
+    @Test("Orchestrator: the agent inside is told each option picked on the site's pages and whose pick it was: the person's own on the phone and their answer from before the start, or Threshold's by the ask's own words; each from the step after it on, and the outside agent never")
+    func orchestratorTellsWhatWasPicked() async throws {
+        func told(_ question: String, _ answer: String, _ by: String) -> String { "- \u{201C}\(question)\u{201D}: \u{201C}\(answer)\u{201D}, picked by \(by)" }
+        let listing = try #require(Asked.site.listing.title ?? Asked.site.tagline)
+        let walk = told(listing, "Ridge walk", "Threshold"), start = told("Start from", "Keswick", "the person")
+        // Whether it grows: home's agent begins at the first question the outside one can't answer, and a later page may bring more.
+        let cases: [(name: String, ask: String, asks: [WrittenFact]?, lines: [String], grows: Bool)] = [
+            ("both answered before the start", "Book me on the ridge walk", nil, [walk, told("Group", "Slow", "the person"), start], true),
+            ("one said in the ask", "Book me on the ridge walk with the Slow group", Array(Self.wholeSays.prefix(2)), [walk, told("Group", "Slow", "Threshold"), start], false),
+        ]
+        for one in cases {
+            let phone = Tapping(["Slow", "Keswick"])
+            let ran = try await Self.run(outlined: true, ask: one.ask, asks: one.asks, with: { $0.chooser = phone }, first: { _ in MaskedRunTests.Going() }, then: { _ in Hearing() })
+            let last = try #require(ran.told.last, "\(one.name): \(phone.asked)\n\(ran.report)"), what = Comment(rawValue: "\(one.name): \(phone.asked)\n\(last)\n\(ran.report)")
+            for line in one.lines { #expect(last.contains(line + "\n"), what) }
+            #expect(ran.told.allSatisfy { $0.hasSuffix(Finisher.goingOn) } && ran.finishers.count == ran.told.count && ran.finishers.allSatisfy { $0.carriesBrief == true }, what)
+            if one.grows { #expect((ran.told.first?.components(separatedBy: ", picked by ").count ?? 0) < last.components(separatedBy: ", picked by ").count, what) }
+            #expect(ran.report.contains("was told 3 of the 3 lines decided on the site's pages") && ran.record.brief?.contains("picked by") == false && AgentRunTests.unexpected(ran.report).isEmpty, what)
+        }
+        // The walk left open: the outside agent takes one whose own question nobody was asked before the start, so the person picks on the phone in the run.
+        let phone = Tapping(["Keswick", "Open"]), ran = try await Self.run(outlined: true, ask: "Book me on a walk", asks: [], with: { $0.chooser = phone }, first: { _ in MaskedRunTests.Going() }, then: { _ in Hearing() })
+        #expect(phone.asked.count == 2 && ran.told.last?.contains(told("Boat", "Open", "the person") + "\n") == true && ran.record.brief?.contains("picked by") == false, "\(phone.asked)\n\(ran.told.last ?? "nothing")\n\(ran.report)")
     }
 
     @Test("Orchestrator: under the sieve the outside agent hears less and shuts at the first page that lacks it, the same to the byte whatever is at home; the agent inside has the brief as it is at home, and gets to the last page")

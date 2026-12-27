@@ -49,6 +49,24 @@ struct PageReadingRunTests {
         #expect(page.lines.map { $0.others.map(\.value) } == [["Shore walk"], ["Steady"], ["Keswick"]])
     }
 
+    @Test("A line is said to be the person's only where it holds, by code, their own answer to that very question, in the one line of its label")
+    func theirOwnAnswers() throws {
+        func decided(_ label: String, _ value: Fact.Value, _ relation: DecidedFact.Relation = .equal, _ source: DecidedFact.Source = .person) -> DecidedFact { DecidedFact(label, relation, [value], source: source) }
+        let day = CalendarDay("2026-12-10")!, slow = decided("Group", .option("Slow"))
+        let held = [Fact("Walk", .text("Ridge walk"), origin: .chosen, group: 1), Fact("Group", .option("Slow"), origin: .chosen, group: 1), Fact("Places", .count(2), origin: .entered), Fact("Day", .date(day), origin: .entered),
+                    Fact("Leader", .text("Ana Ruiz"), origin: .chosen), Fact("Start from", .option("Grange"), origin: .site), Fact("Name", .text("Wren"), origin: .released)]
+        let theirs: [(String, DecidedFact, Set<Int>)] = [
+            ("an option", slow, [1]), ("a label in other letters", decided("GROUP", .text("slow")), [1]), ("a count", decided("Places", .count(2)), [2]), ("a day", decided("Day", .date(day)), [3]), ("who it's with", decided("Leader", .party("Ana Ruiz")), [4]),
+            ("another answer than the page's", decided("Group", .option("Steady")), []), ("another count", decided("Places", .count(3)), []), ("an answer to another question", decided("Pace", .option("Slow")), []),
+            ("the ask's own word", decided("Group", .option("Slow"), .equal, .ask), []), ("what a grant gave", decided("Day", .date(day), .equal, .granted), []), ("a note's", decided("Group", .option("Slow"), .equal, .entry(UUID())), []),
+            ("a limit", decided("Places", .count(2), .atMost), []), ("what they ruled out", decided("Group", .option("Steady"), .noneOf), []),
+            ("a line of the site's own", decided("Start from", .option("Grange")), []), ("their own detail", decided("Name", .text("Wren")), []),
+        ]
+        for (what, fact, places) in theirs { #expect(RunPageCheck.answered([fact], in: held) == places, "\(what)") }
+        // Two walks of one party: which group they answered for can't be told.
+        #expect(RunPageCheck.answered([slow], in: held + [Fact("Walk", .text("Shore walk"), origin: .chosen, group: 2), Fact("Group", .option("Slow"), origin: .chosen, group: 2)]).isEmpty)
+    }
+
     @Test("The reader's notes are the person's own words, an occasion as itself; a note with no entry of the vault's stays as it is")
     func notes() {
         let pace = Compartment.Entry(id: UUID(), text: "A slow pace, always.", kind: .preference, sensitive: false, written: RunHomeNotesTests.today, profile: nil)

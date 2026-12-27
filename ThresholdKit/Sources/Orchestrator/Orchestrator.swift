@@ -1528,7 +1528,8 @@ public enum Orchestrator {
                                 let log = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.finisher)), tripwire: SyntheticProfile.canaries + outlineCanaries, watch: options.watch, noting: noted)
                                 let agent = RunAgent(role: .finisher, seat: .execution, engine: engine, seal: inside, requests: log, claude: nil, local: made as? OMLXExecutor)
                                 agents.append(agent)
-                                let finish = Finisher(agent, gate: inside, after: outcome, at: changedAt, held: Finisher.held(decision), told: Finisher.told(brief, names: draw?.names ?? [], began: Finisher.began(outcome)), settings: settings, endpoint: endpoint)
+                                let finish = Finisher(agent, gate: inside, after: outcome, at: changedAt, held: Finisher.held(decision), brief: brief, names: draw?.names ?? [],
+                                                      decided: { judgment.decidedLines }, settings: settings, endpoint: endpoint)
                                 finishing = finish
                                 heldForms?.goesOn()
                                 if let outline, let typing = typedAtHome {

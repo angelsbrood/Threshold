@@ -406,6 +406,20 @@ struct TaskLoopTests {
         #expect(outcome.endState == .stepLimit && outcome.requests == 0 && provider.received.isEmpty)
     }
 
+    @Test("A task that grows as the run goes is read before each step, and each request is held to what it said by then")
+    func theTaskNow() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let provider = FakeProvider([click(), click(), .endTurn("Done.")]), screen = FakeScreen()
+        var settings = settings
+        settings.task = "Book the walk."
+        settings.taskNow = { provider.received.count < 2 ? "Book the walk." : "Book the walk.\nPicked: Slow" }
+        logs.requests.expect(brief: settings.brief)
+        _ = try await run(screen, provider, settings: settings, logs: logs)
+        #expect(provider.received.map { $0.brief.contains("Picked: Slow") } == [false, false, true])
+        #expect(logs.requests.records.map(\.carriesBrief) == [true, true, true])
+    }
+
     @Test("The step limit stops the loop after exactly that many requests")
     func stepLimit() async throws {
         let logs = try Logs()

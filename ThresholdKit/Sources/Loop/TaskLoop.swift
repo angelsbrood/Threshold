@@ -26,6 +26,9 @@ public enum TaskLoop {
         /// When it stops for something its caller has seen, as at its step limit: read before each step. Nil: never. Only
         /// a run finished at home has one (milestone 9).
         public var ends: (@MainActor @Sendable () -> Bool)?
+        /// The task as it is by now, read before each step, where what's told of it grows as the run goes. Nil: `task`
+        /// stays what it was. Only a run finished at home has one (milestone 9).
+        public var taskNow: (@MainActor @Sendable () -> String)?
         /// How long to let the page react to an action before the screenshot.
         public var settle: Duration
         /// The planning seat's plan (milestone 7, A2), which the provider gets after the task. Nil
@@ -219,6 +222,10 @@ public enum TaskLoop {
             if checkout.fired { return outcome(.readyForAuthorization) }
             if let until = settings.until, .now >= until { return outcome(.stepLimit) }
             if settings.ends?() == true { return outcome(.stepLimit) }
+            if let task = settings.taskNow?(), task != settings.task {
+                settings.task = task
+                if requests.brief != nil { requests.expect(brief: settings.brief) }
+            }
             let request = StepRequest(step: step, instructions: instructions, brief: settings.brief, history: history, screenshot: latest, said: said)
             try frames.log(latest, step: step)
             let started = ContinuousClock.now

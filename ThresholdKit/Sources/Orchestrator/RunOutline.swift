@@ -659,26 +659,29 @@ public struct DecidedLine: Sendable, Equatable {
     public var answer: String
     /// A count's, read as a whole number; nil for any other line.
     public var count: Int?
+    /// Who picked it; nil for what Threshold filled in a field.
+    public var by: OutlineHandlers.Decider?
 
-    public init(kind: OutlineHandlers.Kind, question: String, answer: String, count: Int? = nil) {
+    public init(kind: OutlineHandlers.Kind, question: String, answer: String, count: Int? = nil, by: OutlineHandlers.Decider? = nil) {
         self.kind = kind
         self.question = question
         self.answer = answer
         self.count = count
+        self.by = by
     }
 
     /// The pick's line: a time as the page states it, in words; a choice's option as `typed`
     /// gives it (an item's from the site's own record), else the option's text.
-    init(_ choice: OutlineHandlers.Choice, _ index: Int, typed: String?) {
+    init(_ choice: OutlineHandlers.Choice, _ index: Int, typed: String?, by: OutlineHandlers.Decider? = nil) {
         let option = choice.options[index].trimmingCharacters(in: .whitespaces)
         let question = choice.heading.trimmingCharacters(in: CharacterSet(charactersIn: "?:").union(.whitespaces))
         switch choice.kind {
         case .dateAndTime:
-            self.init(kind: .dateAndTime, question: "When", answer: choice.whens[index].flatMap(Self.stated) ?? option)
+            self.init(kind: .dateAndTime, question: "When", answer: choice.whens[index].flatMap(Self.stated) ?? option, by: by)
         case .count:
-            self.init(kind: .count, question: question.isEmpty ? "How many" : question, answer: option, count: Int(option))
+            self.init(kind: .count, question: question.isEmpty ? "How many" : question, answer: option, count: Int(option), by: by)
         default:
-            self.init(kind: choice.kind, question: question, answer: typed ?? option)
+            self.init(kind: choice.kind, question: question, answer: typed ?? option, by: by)
         }
     }
 
@@ -791,7 +794,7 @@ extension OutlineHandlers.Deciders {
             deciders.pick = { choice in
                 let made = try await pick(choice)
                 if let made, choice.options.indices.contains(made.index) {
-                    decided(DecidedLine(choice, made.index, typed: choice.kind == .choice ? typed(choice, made.index) : nil))
+                    decided(DecidedLine(choice, made.index, typed: choice.kind == .choice ? typed(choice, made.index) : nil, by: made.by))
                 }
                 return made
             }
@@ -802,7 +805,7 @@ extension OutlineHandlers.Deciders {
             deciders.offered = { choice in
                 let found = try await offered(choice)
                 if case .one(let place) = found, choice.options.indices.contains(place) {
-                    decided(DecidedLine(choice, place, typed: choice.kind == .choice ? typed(choice, place) : nil))
+                    decided(DecidedLine(choice, place, typed: choice.kind == .choice ? typed(choice, place) : nil, by: .code))
                 }
                 return found
             }

@@ -588,6 +588,13 @@ struct RunJudgmentTests {
         judging.decide(DecidedLine(kind: .count, question: "How many", answer: "3", count: 3))
         judging.decide(DecidedLine(kind: .count, question: "How many", answer: "2", count: 2))
         #expect(judging.decided == 2 && judging.decidedLines.count == 3)
+        // Who picked it: a later page that settles on the same answer changes nothing of that, another answer does.
+        let picked = try makeJudgment(told, brief: brief, in: try folder())
+        for (answer, by, stands) in [("Adult", OutlineHandlers.Decider.person, OutlineHandlers.Decider.person), ("Adult", .code, .person), ("Child", .code, .code)] {
+            picked.decide(DecidedLine(kind: .choice, question: "Ticket", answer: answer, by: by))
+            #expect(picked.decidedLines.map(\.by) == [stands] && picked.decidedLines.first?.answer == answer)
+        }
+        picked.close()
         let expected = "Get tickets for a movie here.\nDecided on the site's own pages before this one, by Threshold and the person: "
             + "Tonight: Ferrowyn Lights, tonight at 7:30 PM, Ostlemere Central, 2D; Ticket: Adult; How many: 2."
         #expect(judging.judgedBrief == expected)

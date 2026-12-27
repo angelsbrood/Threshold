@@ -454,8 +454,10 @@ final class RunJudgment {
     }
 
     /// A line Threshold's handler decided on an outlined page; for the same question, the latest
-    /// stands.
+    /// stands. The same answer read off a later page is still whoever's it was first.
     func decide(_ line: DecidedLine) {
+        var line = line
+        if let before = decidedLines.last(where: { $0.kind == line.kind && $0.question == line.question }), before.answer == line.answer { line.by = before.by }
         decidedLines.removeAll { $0.kind == line.kind && $0.question == line.question }
         decidedLines.append(line)
     }
@@ -1139,6 +1141,18 @@ struct RunPageCheck {
     /// signal's, as on any site.
     static func unrecorded(_ host: String) -> KitSpec {
         KitSpec(host: host, name: host, tagline: "", description: "", items: [], pages: [], commitment: [], fields: [])
+    }
+
+    /// The lines that are the person's own answer to a question they were asked before the start, by place: the agent or Threshold's
+    /// hand entered it, but it's what they said. By code alone: the one line of that label, with that very value. Where two lines
+    /// share the label, which one they answered can't be told, so neither is said to be theirs.
+    static func answered(_ decided: [DecidedFact], in held: [Fact]) -> Set<Int> {
+        Set(decided.compactMap { fact in
+            let named = held.indices.filter { Rule.folded(held[$0].label) == Rule.folded(fact.label) }
+            guard fact.source == .person, fact.relation == .equal, named.count == 1, [.chosen, .entered].contains(held[named[0]].origin),
+                  Rule.check(fact, against: held[named[0]].value) == .holds else { return nil }
+            return named[0]
+        })
     }
 
     /// A site's page beside what the person said: `held` in the record's order, each with what the record
