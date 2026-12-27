@@ -48,6 +48,9 @@ enum HoldAct: Equatable {
     enum Grounds: String, CaseIterable {
         /// The agent was told them.
         case told
+        /// They're what the person answered to this very question before the start: theirs goes before anything a model wrote
+        /// (the planner, 2026-12-27).
+        case answered = "the person's answer before the start"
         /// They're the ask's own.
         case ask = "the ask"
         /// They're in a note the draw chose for this errand, before any page was seen.
@@ -81,6 +84,8 @@ enum HoldAct: Equatable {
             // A right guess of what waits comes out as a wrong one does, or the agent could learn it by trying.
             if Self.isSame(box.holds, pick.value), isTold || !pick.by.waits { return .leave(.right) }
             if pick.by == .told || (handsBack && !pick.by.waits) { return .enter(pick.value) }
+            // Another answer than the person's is wrong whoever put it there, the site too, and whoever was told it.
+            if pick.by == .answered, box.holds != nil { return .putBack }
         }
         guard box.holds != nil else { return .leave(pick.map { $0.by.waits ? .waits : .keptHome } ?? .empty) }
         if box.isSites { return .leave(.sites) }
@@ -118,6 +123,18 @@ extension RunHold.Home {
         let by: HoldAct.Grounds = if isTold { .told } else if isBarred(pick, value, box) { .keptBack } else if notes.isEmpty { .ask } else if !askFirst.isDisjoint(with: notes) { .askFirst } else if errands.isSuperset(of: notes) { .errand } else { .note }
         let isSaid = notes.isEmpty && (!isOutside || pick.stretches.allSatisfy { BoxPicks.stands($0.words, in: self.asked.ask) })
         return [.told, .ask].contains(by) || box.isRequired ? (value, by, isSaid ? .said : .note) : nil
+    }
+
+    /// What the person answered before the start to the question `box` asks, by code and before anything's read for it; nil where they
+    /// weren't asked that. A list is of the question that has all its answers. Where two questions of the site's have the same, it's the one whose name it begins with.
+    func given(to box: FormBox) -> Answer? {
+        guard box.kind == .list, !answered.isEmpty else { return nil }
+        let its = box.answers.map(Rule.folded), question = Rule.folded(box.question)
+        func isAsked(_ choice: SiteChoice) -> Bool { choice.options.allSatisfy { its.contains(Rule.folded($0)) } }
+        let mine = answered.filter { isAsked($0.choice) }, others = choices.filter { choice in isAsked(choice) && !mine.contains { $0.choice.label == choice.label } }
+        let one = mine.count + others.count == 1 ? mine : mine.filter { $0.names.contains { name in question == Rule.folded(name) || question.hasPrefix(Rule.folded(name) + " ") } }
+        guard one.count == 1, let place = its.firstIndex(of: Rule.folded(one[0].words)) else { return nil }
+        return (.answer(place), one[0].isTold(in: told) ? .told : .answered, .said)
     }
 
     /// Whether what goes in `box`, or the words it rests on, says something kept back on purpose, as row 18 looks for it.
@@ -161,6 +178,9 @@ final class RunHold: Screen {
         var barred: [String] = []
         /// What the agent was told.
         var told: String
+        /// What the person answered before the start, and all the questions the site has with answers of its own.
+        var answered: [Answered] = []
+        var choices: [SiteChoice] = []
         var picker: any BoxPicker
         /// Who's asked what the site needs and nobody said; nil when there's nobody.
         var person: (any BoxAsker)?
@@ -446,13 +466,14 @@ final class RunHold: Screen {
                 if !open.isEmpty { try await shut(.open, at: open) }
             }
         }
+        var canRead = true
         if !isOutside, try await !read(form, in: \.atHome) {
             unread += 1
             // With nobody outside to see it, a guess comes out all the same.
-            guard isShut else { return false }
+            canRead = isShut
         }
         var changed = false
-        for var box in form.boxes {
+        for var box in form.boxes where canRead || given(to: box) != nil {
             box.isDetail = isDetail(box, on: form.page)
             let pick = self.pick(for: box, on: form.page), act = HoldAct.of(box, pick: pick.map { ($0.value, $0.by) }, isTold: isTold(box), isWhen: isWhen(box), handsBack: home.handsBack != nil)
             // What was entered before stays said, on a second look at the same form.
@@ -520,6 +541,8 @@ final class RunHold: Screen {
         let isMadeUp = box.holds != nil && !box.isSites && !isTold(box)
         if isDetail(box, on: page) { return isMadeUp || Self.isMissing(box) }
         guard let asks = box.asks else { return true }
+        // What the person answered goes in whatever the agent was told, and it sees nothing of that where it wasn't told it or has something else there.
+        if let mine = given(to: box) { return mine.by != .told || (box.isWritten && !HoldAct.isSame(box.holds, mine.value)) }
         return Self.isFilled(asks) ? pick(for: box, on: page) == nil && !isTold(box) : isMadeUp
     }
 
@@ -567,7 +590,7 @@ final class RunHold: Screen {
     private func isPreset(_ box: HeldBox, on page: String) -> Bool {
         guard box.isShown, let holds = box.holds else { return false }
         if emptied.contains(box.key) { return true }
-        guard let mine = box.asks.flatMap({ entered[Question($0, on: page)] }), mine.by == Self.byThePerson || box.isSites else { return false }
+        guard let mine = box.asks.flatMap({ entered[Question($0, on: page)] }), Self.isPersons(mine.by) || box.isSites else { return false }
         return !HoldAct.isSame(holds, mine.value)
     }
 
@@ -601,7 +624,7 @@ final class RunHold: Screen {
     /// `sends`, as the hand entered it in `box` of `form`. A browser ends each line as here.
     private static func entry(_ sends: String, in box: HeldBox, of form: HeldForm, by way: String) -> HandEntries.Entry {
         HandEntries.Entry(place: form.method == "GET" ? .query(form: form.path, name: box.field) : .field(form: form.path, name: box.field),
-                          value: sends.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n"), by: way == byThePerson ? .person : .localLayer, at: .distantPast, way: way)
+                          value: sends.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n"), by: isPersons(way) ? .person : .localLayer, at: .distantPast, way: way)
     }
 
     /// The boxes the site needs that nothing answered, or that hold its own preset where an answer came out: the person's to answer, all on
@@ -616,7 +639,7 @@ final class RunHold: Screen {
             try await shut(.untaken, at: open)
             // A form that came back empty: what they answered before goes in again, and isn't asked for twice.
             for box in open {
-                guard let asks = box.asks, let mine = entered[Question(asks, on: form.page)], mine.by == Self.byThePerson, try await enter(mine.value, in: box) else { continue }
+                guard let asks = box.asks, let mine = entered[Question(asks, on: form.page)], Self.isPersons(mine.by), try await enter(mine.value, in: box) else { continue }
                 (acts[box.place], by[box.place]) = (.enter(mine.value), mine.by)
                 open.removeAll { $0.place == box.place }
             }
@@ -668,6 +691,8 @@ final class RunHold: Screen {
 
     /// What lets in the person's own answer to a site's question.
     private static let byThePerson = "the person's answer"
+    /// Whether what goes in by `way` is the person's own answer, on a card or before the start.
+    private static func isPersons(_ way: String) -> Bool { way == byThePerson || way == HoldAct.Grounds.answered.rawValue }
 
     /// Ends the run for a box nobody answered, with what the log keeps of it.
     private struct Unanswered: Error {
@@ -688,8 +713,12 @@ final class RunHold: Screen {
         box.isDetail || box.asks.map { asks in [outside, atHome].contains { ($0.picks[Question(asks, on: page)] ?? nil)?.entry != nil } } == true
     }
 
-    /// What the words `box` is read against say it takes, and what lets those words in.
+    /// What the person answered before the start to what `box` asks.
+    private func given(to box: HeldBox) -> Home.Answer? { box.asks.flatMap(home.given) }
+
+    /// What the person answered to what `box` asks; else what the words it's read against say it takes; and what lets that in.
     private func pick(for box: HeldBox, on page: String) -> Home.Answer? {
+        if let mine = given(to: box) { return mine }
         let reading = isOutside ? outside : atHome
         guard let asks = box.asks, isRead(box), let pick = reading.picks[Question(asks, on: page)] ?? nil else { return nil }
         return home.answer(pick, to: asks, from: reading.asked, isOutside: isOutside)
