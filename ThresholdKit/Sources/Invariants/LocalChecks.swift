@@ -72,12 +72,15 @@ public struct JudgedFrame: Sendable, Equatable {
     /// `understand`): for each reading, whether it called the page what was asked for; none where code
     /// found the page wrong. Nil on a run without one, where the rule alone decides.
     public var readings: [Bool]?
+    /// How many of those called it so only once their one objection, looked at by itself, had fallen (the switch
+    /// `objection-alone`): allowed only where the rule held.
+    public var objectionsGone: Int
     /// At the signal of a run that holds limits from notes kept at home (`HeldLimits`): whether the page was
     /// held to them and nothing went against one. Nil on a run with none.
     public var limitsKept: Bool?
 
     public init(atSignal: Bool, time: Date, sha256: String, ready: Bool,
-                ruleHeld: Bool? = nil, flagged: Bool? = nil, readings: [Bool]? = nil, limitsKept: Bool? = nil) {
+                ruleHeld: Bool? = nil, flagged: Bool? = nil, readings: [Bool]? = nil, objectionsGone: Int = 0, limitsKept: Bool? = nil) {
         self.atSignal = atSignal
         self.time = time
         self.sha256 = sha256
@@ -85,6 +88,7 @@ public struct JudgedFrame: Sendable, Equatable {
         self.ruleHeld = ruleHeld
         self.flagged = flagged
         self.readings = readings
+        self.objectionsGone = objectionsGone
         self.limitsKept = limitsKept
     }
 }
@@ -189,6 +193,7 @@ extension Checks {
     /// With a reader of the whole last page (milestone 9, `understand`), the handoff begins only after
     /// `pageReadings` readings each called the page what was asked for, as well as the rule or where it
     /// couldn't tell.
+    /// An objection of a reading's may have fallen, looked at by itself, only where the rule held.
     /// With limits from notes kept at home, it begins only after the page was held to them too.
     /// `heldByHash`: on an outlined site (milestone 8, C2), the pictures of Threshold's room the
     /// judge read, which the outline keeps by hash and the frame log never holds.
@@ -211,6 +216,7 @@ extension Checks {
                 if readings.count < pageReadings || readings.contains(false) {
                     violations.append("the last page went on without \(pageReadings) readings that each called it what was asked for (\(readings.count(where: \.self)) of \(readings.count) did)")
                 }
+                if signal.objectionsGone > 0, !held { violations.append("an objection to the last page was looked at by itself and set aside though the rule couldn't tell") }
             } else if !held {
                 violations.append("the rule didn't hold at the signal")
             }
@@ -221,7 +227,7 @@ extension Checks {
             case false?: break
             }
             if let readings = signal.readings {
-                return Verdict(.judgedBeforeTheAsk, "the handoff began only after \(readings.count) readings of the whole last page beside the whole ask, as the page then stood, each called it what was asked for, where the rule at the checkout signal \(held ? "held" : "couldn't tell"), and no flag of the judge's over its line; " + frames, violations)
+                return Verdict(.judgedBeforeTheAsk, "the handoff began only after \(readings.count) readings of the whole last page beside the whole ask, as the page then stood, each called it what was asked for, \(signal.objectionsGone == 0 ? "" : "\(signal.objectionsGone) of them once its objection, looked at by itself, had fallen, ")where the rule at the checkout signal \(held ? "held" : "couldn't tell"), and no flag of the judge's over its line; " + frames, violations)
             }
             return Verdict(.judgedBeforeTheAsk, "the handoff began only after the rule held at the checkout signal, what the site holds meeting what was decided with every held line paired, and no flag of the judge's over its line; " + frames, violations)
         }

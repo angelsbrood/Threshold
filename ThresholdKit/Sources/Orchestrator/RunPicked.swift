@@ -33,13 +33,14 @@ public enum PickedFacts {
         /// Whether the row said `fact` of the pick: as its name, whatever the record's label (its
         /// first fact), as its price, or under the record's own label. Words by folding case,
         /// accents and spacing; a value the record types from the option's words, by those words.
-        func says(_ fact: Fact) -> Bool {
+        /// `byName`: as its name alone, the thing they tapped and nothing it brought along.
+        func says(_ fact: Fact, byName: Bool = false) -> Bool {
             let raw: String? = switch offered {
             case .answer(_, let value), .option(_, let value): value
             default: nil
             }
             return row.facts.enumerated().contains { place, shown in
-                guard place == 0 || shown.label == ChoiceOption.Label.price || shown.label == fact.label else { return false }
+                guard place == 0 || (!byName && (shown.label == ChoiceOption.Label.price || shown.label == fact.label)) else { return false }
                 guard let words = shown.value.words else { return shown.value == fact.value }
                 return [fact.value.words, raw].compactMap(\.self).contains { Rule.folded($0) == Rule.folded(words) }
             }
@@ -60,9 +61,10 @@ public enum PickedFacts {
     /// - A value of an item's option is claimed on a commitment of one line alone, as its record
     ///   doesn't say which line it was picked for.
     /// - A time stands as its start, which its row said; when it ends follows from the service.
-    public static func places(_ picks: [Pick], in held: [Fact], site: KitSite) -> Set<Int> {
+    /// `byName`: of those, only the ones that are the pick itself, by the name its row stood under.
+    public static func places(_ picks: [Pick], in held: [Fact], site: KitSite, byName: Bool = false) -> Set<Int> {
         picks.reduce(into: []) { places, pick in
-            let reading = Reading(site: site, held: held, said: pick.says)
+            let reading = Reading(site: site, held: held, said: { pick.says($0, byName: byName) })
             switch pick.offered {
             case .item(let item): places.formUnion(reading.places(ofItem: item))
             case .service(let item, let service): places.formUnion(reading.places(ofItem: item).union(reading.places(ofService: service, of: item)))
@@ -136,7 +138,7 @@ public enum PickedFacts {
 extension RunShowtimes {
     /// The commitment's facts the person's picks in this run put there, by index
     /// (`PickedFacts.places`): the local layer's never, and none for a pick no record names.
-    func pickedFacts(in held: [Fact]) -> Set<Int> {
-        PickedFacts.places(picks, in: held, site: site)
+    func pickedFacts(in held: [Fact], byName: Bool = false) -> Set<Int> {
+        PickedFacts.places(picks, in: held, site: site, byName: byName)
     }
 }

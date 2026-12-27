@@ -131,12 +131,24 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// that's open is the one the pick led to (`Finisher.openedAlready`). The picture it goes by doesn't draw a name off the run's list,
     /// so it went back to look for what it had just opened. Only on an outline, with an agent at home. Outside `chosen`.
     case saysOpened = "says-opened"
+    /// Milestone 9's (the planner, 2026-12-27, after five right last pages the reader turned down by what the person had settled on their
+    /// phone): the thing they tapped, by its own name, or a value they gave, isn't among the lines the reader of the last page judges; it's
+    /// told beside their ask (`PageQuestion.Line.settled`). What their pick brought along still is, and says so. A page with another answer
+    /// than theirs is stopped by the rule, before anyone reads it. Only with `understand`. Outside `chosen`.
+    case settledApart = "settled-apart"
+    /// Milestone 9's (the planner, 2026-12-27): where code's rule holds, an objection of that reader's is looked at by itself, and only one that
+    /// really goes against what was asked stops the page (`PageObjection`). Where the rule can't tell, nothing changes. Only with
+    /// `understand`. Outside `chosen`.
+    case objectionAlone = "objection-alone"
+    /// Milestone 9's (the planner, 2026-12-27): that reader may take `PageSpec.longLimit` for one reading. Only with `understand`. Outside `chosen`.
+    case longReading = "long-reading"
 
     /// The fixes that change only the run's check of a brief.
     public static let checks: Set<BriefFix> = [.leftOutForms, .conditionForms]
 
     /// The fixes that act on the brief from facts and after it.
-    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .readGuesses, .questionBeside, .askAlone, .ownWords, .ownCut, .noEarlyStop, .tellsChoices, .saysOpened]
+    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .readGuesses, .questionBeside, .askAlone, .ownWords, .ownCut, .noEarlyStop, .tellsChoices, .saysOpened,
+                                           .settledApart, .objectionAlone, .longReading]
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown && !Self.afterFacts.contains(self) && !Self.checks.contains(self) }

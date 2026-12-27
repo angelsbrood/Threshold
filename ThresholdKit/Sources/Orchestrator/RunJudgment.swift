@@ -261,6 +261,14 @@ final class RunJudgment {
             var seconds: Double
             /// Why there's no answer: the error's kind alone.
             var failure: String?
+            /// What its objection was worth, looked at by itself (the switch `objection-alone`), how long that took, and why it said nothing.
+            /// Absent where there was none, or nobody looked.
+            var alone: PageReading.Alone?
+            var aloneSeconds: Double?
+            var aloneFailure: String?
+
+            /// What it counts as (`PageReading.counted`).
+            var counted: PageReading.Answer? { alone == .falls ? .asked : answer }
 
             /// Whether the page was read as often as it's to be, and called what was asked for each time.
             static func allAsked(_ readings: [Reading]?) -> Bool {
@@ -344,6 +352,9 @@ final class RunJudgment {
     private var mustRead: Bool { layer.fixes.brief.contains(.understand) || hanging != nil }
     /// Whether a page only a model's guess, or a number that pairs with nothing, speaks against is read too (the switch `read-guesses`).
     private var readsGuesses: Bool { pageCheck != nil && layer.fixes.brief.contains(.readGuesses) }
+    /// Whether an objection to a page the rule holds is looked at by itself (the switch `objection-alone`). Never where what to do hangs on
+    /// something: there the rule settles nothing.
+    private var looksAgain: Bool { layer.fixes.brief.contains(.objectionAlone) && hanging == nil }
     /// The decided facts the ask alone gave, by place, where what to do hangs on something (`RunBrief.hanging`); nil for
     /// any other ask. The rule then settles nothing by itself: a page goes on only by its readings.
     var hanging: Set<Int>?
@@ -810,7 +821,7 @@ final class RunJudgment {
     ///
     /// In a run scored by its switches, each page the reader had is a line of its switch's: without it the rule alone decides, so a page
     /// the rule holds goes on where no limit was lost, and any other stops there. One that stops either way is the same. `read-guesses` has
-    /// a line for every last page: without it one that's read by its word alone stops there.
+    /// a line for every last page: without it one that's read by its word alone stops there. So have the reader's own (`noteReader`).
     private func hold(_ run: RoomCheck, _ held: [Fact], to rule: RunRule, page: [Fact]? = nil, signalled: Int? = nil) async throws -> (check: RuleCheck, limits: Line.Limits?, read: [Line.Reading]?, decision: Decision) {
         let looked = try await look(run, held, to: rule, page: page, signalled: signalled)
         guard let switches = layer.switches else { return looked }
@@ -820,6 +831,7 @@ final class RunJudgment {
             let ended = opened && stop == nil
             switches.note(.readGuesses, at: "last page", step: signalStep, without: ended ? .ended : .same, reason: ended ? Judged.Reason.ruleDidNotHold.rawValue : nil)
         }
+        noteReader(looked, stop, held: page ?? held, switches)
         // A page nobody was there to read, though the switch is on, is one it had, too.
         guard looked.read != nil || stop == .notJudged else { return looked }
         let alone: Judged.Reason? = !looked.check.holds ? .ruleDidNotHold : (looked.limits?.lost ?? 0) > 0 ? .noteNotRead : nil
@@ -829,6 +841,28 @@ final class RunJudgment {
         case (nil, nil), (_?, _?): switches.note(.understand, at: "last page", step: signalStep, without: .same)
         }
         return looked
+    }
+
+    /// The lines of the switches that change how a page is read, each where it's on and the page was one to read:
+    /// - `settled-apart`: without it every line is among those to judge, so the text is another where the person settled one.
+    /// - `objection-alone`, where the rule held: without it the first objection ends the run.
+    /// - `long-reading`: without it a reading that takes longer than `PageSpec.limit` is none, and the run stops.
+    private func noteReader(_ looked: (check: RuleCheck, limits: Line.Limits?, read: [Line.Reading]?, decision: Decision), _ stop: Judged.Reason?, held: [Fact], _ switches: SwitchLog) {
+        guard let pageCheck, let read = looked.read, !read.isEmpty else { return }
+        let on = layer.fixes.brief
+        if on.contains(.settledApart) {
+            let page = pageCheck.question(held), told = Data(page.text.utf8), whole = Data(page.whole.text.utf8)
+            switches.note(.settledApart, at: "last page", step: signalStep, without: told == whole ? .same : .otherwise, went: told == whole ? nil : told, wouldHave: told == whole ? nil : whole)
+        }
+        if looksAgain, looked.check.holds {
+            let fell = stop == nil ? read.first { $0.alone == .falls } : nil
+            switches.note(.objectionAlone, at: "last page", step: signalStep, without: fell == nil ? .same : .ended,
+                          reason: fell.map { ($0.answer == .person ? Judged.Reason.forThePerson : .notAsAsked).rawValue })
+        }
+        if on.contains(.longReading) {
+            let limit = PageSpec.limit / .seconds(1), late = stop == nil && read.contains { $0.seconds > limit }
+            switches.note(.longReading, at: "last page", step: signalStep, without: late ? .ended : .same, reason: late ? Judged.Reason.notJudged.rawValue : nil)
+        }
     }
 
     /// `hold`, without its switch's line.
@@ -846,7 +880,8 @@ final class RunJudgment {
             return (check, limits, nil, .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .againstANote, failed: against)))
         }
         var read: [Line.Reading]?
-        if canGoOn, let pageCheck { read = await readPage(run, pageCheck, held: page ?? held) }
+        // Where a note's limit was lost code hasn't held the page to it, so nothing the reader says is taken back.
+        if canGoOn, let pageCheck { read = await readPage(run, pageCheck, held: page ?? held, holds: check.holds && limits?.lost == 0) }
         if canGoOn, mustRead, read == nil {
             run.fail("the local layer read the whole last page beside the whole ask: nobody was asked to")
             return (check, limits, nil, .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged)))
@@ -855,7 +890,7 @@ final class RunJudgment {
         if let limits, limits.lost > 0, read == nil {
             return (check, limits, nil, .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .noteNotRead)))
         }
-        let goesOn = read == nil ? check.holds : reading?.answer == .asked
+        let goesOn = read == nil ? check.holds : reading?.counted == .asked
         notHeld = rule.notHeld(check, readAsAsked: goesOn && !check.holds)
         // The person sees what it hung on in their own words, beside the page, before they approve.
         if hanging != nil { notHeld.insert(DecidedFact("What you asked", .equal, [.text(rule.ask)], source: .ask), at: 0) }
@@ -864,7 +899,7 @@ final class RunJudgment {
             .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: reason, failed: failed, unconfirmed: unconfirmed))
         }
         guard read != nil else { return (check, limits, nil, goesOn ? .goOn : stop(.ruleDidNotHold, rule.failed(check), unconfirmed: check.isUnconfirmed)) }
-        switch reading?.answer {
+        switch reading?.counted {
         case .asked:
             // A time nobody gave goes on only marked as chosen for the person: without its mark they'd
             // approve it not knowing (the planner, 2026-12-25).
@@ -912,31 +947,23 @@ final class RunJudgment {
         }
     }
 
-    /// The whole page read beside the whole ask, `PageSpec.readings` times, each as a line keeps it. The
-    /// most careful one stands (`reading`); one that calls the page different ends it, as no later one
-    /// changes that. A reading that fails, or takes longer than its reader allows, is a failed check, and
-    /// what another said doesn't stand without it.
-    private func readPage(_ run: RoomCheck, _ check: RunPageCheck, held: [Fact], leftAlone: Bool = false) async -> [Line.Reading] {
+    /// The whole page read beside the whole ask, as `PageReader.verdict` reads it, each reading as a line keeps it. The
+    /// most careful one stands (`reading`). A reading that fails, or takes longer than its reader allows, is a failed check, and
+    /// what another said doesn't stand without it. `holds`: code's rule does, so an objection may be looked at by itself (`looksAgain`).
+    private func readPage(_ run: RoomCheck, _ check: RunPageCheck, held: [Fact], holds: Bool = false, leftAlone: Bool = false) async -> [Line.Reading] {
         var question = check.question(held)
         if hanging != nil { (question.shown, question.leftAlone) = (await check.shown(), leftAlone) }
-        var lines: [Line.Reading] = [], places: Set<Int> = []
-        (reading, off, showed) = (nil, nil, [])
-        while lines.count < PageSpec.readings, reading?.answer != .different {
-            let started = ContinuousClock.now
-            readingRequests += check.reader.requests
-            do {
-                let said = try await check.reader.read(question)
-                lines.append(Line.Reading(answer: said.answer, line: said.line, saysInstead: said.instead != nil, asksThePerson: said.question != nil, seconds: Self.seconds(started.duration(to: .now))))
-                if reading.map({ said.answer.care > $0.answer.care }) ?? true { (reading, off) = (said, OffLine(said)) }
-                places.formUnion(said.showed ?? [])
-            } catch {
-                let kind = String(describing: type(of: error))
-                lines.append(Line.Reading(seconds: Self.seconds(started.duration(to: .now)), failure: kind))
-                (reading, off) = (nil, nil)
-                run.fail("the local layer read the whole last page beside the whole ask: \(kind)")
-                break
-            }
+        let verdict = await check.reader.verdict(on: question, alone: holds && looksAgain)
+        readingRequests += verdict.requests
+        (reading, showed) = (verdict.reading, [])
+        off = reading.flatMap { $0.counted == .asked ? nil : OffLine($0) }
+        func kind(_ failure: (any Error)?) -> String? { failure.map { String(describing: type(of: $0)) } }
+        let lines = verdict.passes.map { pass in
+            Line.Reading(answer: pass.reading?.answer, line: pass.reading?.line, saysInstead: pass.reading?.instead != nil, asksThePerson: pass.reading?.question != nil, seconds: pass.seconds,
+                         failure: kind(pass.failure), alone: pass.reading?.alone, aloneSeconds: pass.lookSeconds, aloneFailure: kind(pass.lookFailure))
         }
+        let places = Set(verdict.passes.flatMap { $0.reading?.showed ?? [] })
+        if let failure = lines.compactMap(\.failure).first { run.fail("the local layer read the whole last page beside the whole ask: \(failure)") }
         if reading?.answer == .asked, let shown = question.shown {
             showed = places.sorted().filter(shown.indices.contains).map { shown[$0] }
             // Whatever the reader is: without words of the site's that say which way it turned out, nothing was found out.
@@ -994,7 +1021,8 @@ final class RunJudgment {
     var judged: [JudgedFrame] {
         lines.map { JudgedFrame(atSignal: $0.point == .checkoutSignal, time: $0.time, sha256: $0.sha256, ready: $0.judged == .ready,
                                 ruleHeld: $0.rule?.holds, flagged: $0.flagged,
-                                readings: pageCheck == nil || $0.point != .checkoutSignal ? nil : ($0.readings ?? []).map { $0.answer == .asked },
+                                readings: pageCheck == nil || $0.point != .checkoutSignal ? nil : ($0.readings ?? []).map { $0.counted == .asked },
+                                objectionsGone: ($0.readings ?? []).count { $0.alone == .falls },
                                 limitsKept: rule?.limits.isEmpty != false || $0.point != .checkoutSignal ? nil : $0.limits?.isKept($0.readings) == true) }
     }
 
@@ -1184,12 +1212,15 @@ struct RunPageCheck {
     /// A site's page beside what the person said: `held` in the record's order, each with what the record
     /// says of it and, where the assistant or the person chose or typed it, what else the site offers there:
     /// its other answers (`SiteAnswers`), or for a line naming an item, its other items.
+    /// `apart`, the switch `settled-apart`: what the person tapped, by its own name, and what they answered are told beside their ask, not
+    /// among the lines to judge. What their pick brought along, its price or its day, is judged like any other line, and says whose pick it came with.
     @MainActor
-    static func question(ask: String, notes: [String], decided: [DecidedFact], today: Date, on spec: KitSpec, calendar: KitCalendar, holding held: [Fact], showtimes: RunShowtimes?) -> PageQuestion {
+    static func question(ask: String, notes: [String], decided: [DecidedFact], today: Date, on spec: KitSpec, calendar: KitCalendar, holding held: [Fact], showtimes: RunShowtimes?, apart: Bool = false) -> PageQuestion {
         let offers = SiteAnswers(spec: spec, calendar: calendar).offers(in: held)
         let items = spec.items.map { spec.offered(.item($0), calendar: calendar) }
         func said(_ held: [Fact]) -> [String] { RunRule.about(held, on: spec, calendar: calendar, showtimes: showtimes).map { $0.joined(separator: " · ") } }
-        let about = said(held), picked = (showtimes?.pickedFacts(in: held) ?? []).union(answered(decided, in: held))
+        let answers = Self.answered(decided, in: held), settled = (showtimes?.pickedFacts(in: held, byName: true) ?? []).union(answers)
+        let about = said(held), picked = (showtimes?.pickedFacts(in: held) ?? []).union(answers)
         let lines = held.indices.map { place -> PageQuestion.Line in
             let fact = held[place]
             var values = offers[place], seen = Set([fact.value.spelled])
@@ -1202,7 +1233,9 @@ struct RunPageCheck {
                 beside[place].value = value
                 return PageQuestion.Line.Other(value: value.spelled, about: said(beside)[place])
             }
-            return PageQuestion.Line(label: fact.label, value: fact.value.spelled, origin: picked.contains(place) ? .picked : fact.origin, about: about[place], others: others)
+            var line = PageQuestion.Line(label: fact.label, value: fact.value.spelled, origin: picked.contains(place) ? .picked : fact.origin, about: about[place], others: others)
+            if apart, picked.contains(place) { line.settled = settled.contains(place) }
+            return line
         }
         // What the person said beside the ask: their answers to Threshold, and what a grant gave.
         let answered = decided.filter { $0.source == .person || $0.source == .granted }.map(FactLines.line)
@@ -1219,7 +1252,13 @@ struct RunPageCheck {
         case .person?: "it turns on something only the person can say"
         case nil: "no answer (\(reading.failure ?? "none"))"
         }
-        return answer + String(format: ", in %.1f s", reading.seconds)
+        let alone = switch reading.alone {
+        case .falls?: ", which by itself doesn't go against what was asked"
+        case .stands?: ", which stands by itself, too"
+        case .unclear?: ", which nobody could settle by itself" + (reading.aloneFailure.map { " (\($0))" } ?? "")
+        case nil: ""
+        }
+        return answer + alone + String(format: ", in %.1f s", reading.seconds + (reading.aloneSeconds ?? 0))
     }
 }
 

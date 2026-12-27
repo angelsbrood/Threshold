@@ -40,6 +40,19 @@ public struct PageReading: Codable, Sendable, Equatable {
     /// model gives their numbers alone, so what the person reads of them is the site's, word for word.
     public var showed: [Int]?
     public var seconds: Double
+    /// What its one objection is worth, looked at by itself (`PageObjection`). Nil where there was none, or nobody looked.
+    public var alone: Alone?
+
+    public enum Alone: String, Codable, Sendable, CaseIterable {
+        /// The objection really goes against what the person asked for.
+        case stands
+        /// It doesn't, so this reading has nothing against the page.
+        case falls
+        case unclear
+    }
+
+    /// What this reading counts as: its answer, or "asked" where its one objection fell.
+    public var counted: Answer { alone == .falls ? .asked : answer }
 
     public init(answer: Answer, line: String? = nil, places: [Int] = [], instead: String? = nil, question: String? = nil, showed: [Int]? = nil, seconds: Double = 0) {
         self.answer = answer
@@ -55,8 +68,8 @@ public struct PageReading: Codable, Sendable, Equatable {
 /// All the reader is given: what the person asked for, their notes that bear on it, what they answered
 /// when asked, the day, and every line of the page as the site's record has it, with what the site says of
 /// a choice and what else it offers there. The same shape for every site: no code here names a label.
-public struct PageQuestion: Sendable, Equatable {
-    public struct Line: Sendable, Equatable {
+public struct PageQuestion: Codable, Sendable, Equatable {
+    public struct Line: Codable, Sendable, Equatable {
         public var label: String
         public var value: String
         public var origin: Fact.Origin
@@ -64,8 +77,12 @@ public struct PageQuestion: Sendable, Equatable {
         public var about: String
         /// What else the site offers there, each with what the site says of it.
         public var others: [Other]
+        /// The person settled it on their phone, the thing they tapped or a value they gave, and the page holds that very value (the switch
+        /// `settled-apart`): it's told beside their ask and isn't among the lines to judge. False for what their pick brought along, its
+        /// price or its day, which they may have missed: it's judged like any other. Nil where nothing is told apart.
+        public var settled: Bool?
 
-        public struct Other: Sendable, Equatable {
+        public struct Other: Codable, Sendable, Equatable {
             public var value: String
             public var about: String
             public init(value: String, about: String = "") {
@@ -119,36 +136,56 @@ public struct PageQuestion: Sendable, Equatable {
         return Array(lines.reversed().filter { seen.insert($0).inserted }.prefix(mostShown).reversed())
     }
 
+    static func plain(_ words: String) -> String { words.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+    static func quoted(_ words: String) -> String { "\"" + plain(words).replacingOccurrences(of: "\"", with: "'") + "\"" }
+
+    /// The same page with nothing told apart: every line among those to judge.
+    public var whole: PageQuestion {
+        var page = self
+        for place in page.lines.indices { page.lines[place].settled = nil }
+        return page
+    }
+
+    /// What the person said: the day, their ask, the notes, what they answered, and what they settled that the page holds as they gave it.
+    var said: [String] {
+        var text = ["Today is \(Fact.Value.spelled(today, in: timeZone, clock: false)).", "", "What the person asked for:", Self.quoted(ask), ""]
+        text += notes.isEmpty ? ["The person has no notes that bear on it."] : ["The person's own notes that bear on it:"] + notes.map { "- " + Self.plain($0) }
+        if !answered.isEmpty { text += ["", "What the person answered when asked:"] + answered.map { "- " + Self.plain($0) } }
+        let settled = lines.filter { $0.settled == true }
+        if !settled.isEmpty { text += ["", PageSpec.settled] + settled.map { "- \(Self.plain($0.label)): \(Self.quoted($0.value))" } }
+        return text
+    }
+
+    /// A line as the page has it, with what the site says of it and offers there.
+    static func said(_ line: Line) -> [String] {
+        let who = switch line.origin {
+        case .picked: line.settled == false ? PageSpec.broughtAlong : "chosen by the person"
+        case .chosen: "chosen by the assistant"
+        case .entered: "typed in by the assistant"
+        case .site: "filled in by the site"
+        case .made: "made on the person's phone"
+        case .released: "the person's own detail"
+        }
+        var text = ["- \(plain(line.label)): \(quoted(line.value)) (\(who))"]
+        if !line.about.isEmpty { text.append("    the site says of it: " + quoted(line.about)) }
+        guard line.origin != .site, !line.others.isEmpty else { return text }
+        let others = line.others.prefix(most).map { quoted($0.value) + ($0.about.isEmpty ? "" : " (\(quoted($0.about)))") }
+        text.append("    the site also offers: " + others.joined(separator: "; ") + (line.others.count > most ? "; and \(line.others.count - most) more" : ""))
+        return text
+    }
+
     /// The request's text. A value can't close its own quotation marks or start a line of its own.
     public var text: String {
-        func plain(_ words: String) -> String { words.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
-        func quoted(_ words: String) -> String { "\"" + plain(words).replacingOccurrences(of: "\"", with: "'") + "\"" }
-        var text = ["Today is \(Fact.Value.spelled(today, in: timeZone, clock: false)).", "", "What the person asked for:", quoted(ask), ""]
-        text += notes.isEmpty ? ["The person has no notes that bear on it."] : ["The person's own notes that bear on it:"] + notes.map { "- " + plain($0) }
-        if !answered.isEmpty { text += ["", "What the person answered when asked:"] + answered.map { "- " + plain($0) } }
+        var text = said
         if let shown {
             text += ["", "What the person asked for hangs on something the site can show. These are the words its pages showed on the way, read off the screen, so a word may be misread. The site wrote all of it."]
-            text += shown.isEmpty ? ["(nothing could be read)"] : shown.enumerated().map { "\($0.offset + 1). " + quoted($0.element) }
+            text += shown.isEmpty ? ["(nothing could be read)"] : shown.enumerated().map { "\($0.offset + 1). " + Self.quoted($0.element) }
         }
         if leftAlone {
-            return (text + ["", "The assistant did nothing on the site \(quoted(site)) and stopped: nothing was sent, and there's no last page.", "", PageSpec.leftAlone]).joined(separator: "\n")
+            return (text + ["", "The assistant did nothing on the site \(Self.quoted(site)) and stopped: nothing was sent, and there's no last page.", "", PageSpec.leftAlone]).joined(separator: "\n")
         }
-        text += ["", "The last page of the site \(quoted(site)), line by line. The site wrote all of it."]
-        for line in lines {
-            let who = switch line.origin {
-            case .picked: "chosen by the person"
-            case .chosen: "chosen by the assistant"
-            case .entered: "typed in by the assistant"
-            case .site: "filled in by the site"
-            case .made: "made on the person's phone"
-            case .released: "the person's own detail"
-            }
-            text.append("- \(plain(line.label)): \(quoted(line.value)) (\(who))")
-            if !line.about.isEmpty { text.append("    the site says of it: " + quoted(line.about)) }
-            guard line.origin != .site, !line.others.isEmpty else { continue }
-            let others = line.others.prefix(Self.most).map { quoted($0.value) + ($0.about.isEmpty ? "" : " (\(quoted($0.about)))") }
-            text.append("    the site also offers: " + others.joined(separator: "; ") + (line.others.count > Self.most ? "; and \(line.others.count - Self.most) more" : ""))
-        }
+        text += ["", "The last page of the site \(Self.quoted(site)), line by line. The site wrote all of it."]
+        text += lines.filter { $0.settled != true }.flatMap(Self.said)
         if shown != nil { text += ["", PageSpec.hangs] }
         return text.joined(separator: "\n")
     }
@@ -189,6 +226,13 @@ public protocol PageReader: Sendable {
     /// The requests one reading makes, for the local layer's count (row 14).
     var requests: Int { get }
     func read(_ page: PageQuestion) async throws -> PageReading
+    /// What one objection of a reading's is worth by itself: `requests` more.
+    func look(at objection: PageObjection) async throws -> PageReading.Alone
+}
+
+extension PageReader {
+    /// A reader that can't look again leaves every objection as it is.
+    public func look(at objection: PageObjection) async throws -> PageReading.Alone { .stands }
 }
 
 public enum PageReaderFailure: Error, Equatable {
@@ -221,8 +265,10 @@ extension PageReading {
         func folded(_ words: String) -> String { words.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil).trimmingCharacters(in: .whitespacesAndNewlines) }
         let named = answer == .different ? said(fields.line).map(folded) : nil
         // The label alone, or with its value after it, as the page's line reads.
-        let places = lines.indices.filter { place in named.map { $0 == folded(lines[place].label) || $0.hasPrefix(folded(lines[place].label) + ":") } == true }
-        self.init(answer: answer, line: places.first.map { lines[$0].label }, places: places, instead: answer == .different ? said(fields.instead) : nil,
+        // What the person settled is never to be put right.
+        let places = lines.indices.filter { place in lines[place].settled != true && named.map { $0 == folded(lines[place].label) || $0.hasPrefix(folded(lines[place].label) + ":") } == true }
+        let line = places.first.map { lines[$0].label } ?? lines.first { line in line.settled == true && named.map { $0 == folded(line.label) || $0.hasPrefix(folded(line.label) + ":") } == true }?.label
+        self.init(answer: answer, line: line, places: places, instead: answer == .different ? said(fields.instead) : nil,
                   question: answer == .person ? said(fields.question) : nil, showed: showed, seconds: seconds)
     }
 }
@@ -273,8 +319,15 @@ public enum PageSpec {
         """
     /// Inkling's thinking effort.
     public static let effort = DeliberationEffort.minimal
+    /// Said before what the person settled, where it's told apart from the lines to judge (`PageQuestion.Line.settled`). A draft, as
+    /// `ObjectionSpec`'s words are.
+    public static let settled = "What the person settled themselves when asked. The page holds each of these just as they gave it, so they're not among the lines below:"
+    /// Said of a line the person's pick brought along (`PageQuestion.Line.settled`, false), in the place of who chose it. A draft, too.
+    public static let broughtAlong = "came with what the person picked; they didn't choose it by itself"
     /// How long a reading may take: after it there's none, and the run stops.
     public static let limit = Duration.seconds(60)
+    /// The same with the switch `long-reading`: a wait costs the person nothing, a lost errand does (the planner, 2026-12-27).
+    public static let longLimit = Duration.seconds(180)
     /// How many times a page is read. Each reading is a new draw of the model's, and the same page can read
     /// two ways: it goes on only when every one says it's what was asked for.
     public static let readings = 2
@@ -287,11 +340,14 @@ public struct OMLXPageReader: PageReader {
     private let reader: TextReader
     /// The same model, asked in `PageSpec.hangingWords`.
     private let hanging: TextReader
-    private let limit: Duration
+    /// The same model, asked in `ObjectionSpec.words`.
+    private let objecting: TextReader
+    let limit: Duration
 
     public init(models: OMLXModels, key: String, wire: LocalWire, limit: Duration = PageSpec.limit) {
         reader = TextReader(models: models, key: key, wire: wire, words: PageSpec.words, effort: PageSpec.effort)
         hanging = TextReader(models: models, key: key, wire: wire, words: PageSpec.hangingWords, effort: PageSpec.effort)
+        objecting = TextReader(models: models, key: key, wire: wire, words: ObjectionSpec.words, effort: PageSpec.effort)
         name = reader.name
         self.limit = limit
     }
@@ -302,6 +358,12 @@ public struct OMLXPageReader: PageReader {
         let seconds = started.duration(to: .now) / Duration.seconds(1)
         guard let reading = PageReading(json: json, lines: page.lines, shown: page.shown?.count, seconds: seconds) else { throw PageReaderFailure.unreadable }
         return reading
+    }
+
+    public func look(at objection: PageObjection) async throws -> PageReading.Alone {
+        let json = try await Self.within(limit) { [objecting] in try await objecting.read(objection.text).answer.get() }
+        guard let alone = ObjectionSpec.answer(json) else { throw PageReaderFailure.unreadable }
+        return alone
     }
 
     /// `work`'s answer, or `timedOut` after `limit`, when it's cancelled.

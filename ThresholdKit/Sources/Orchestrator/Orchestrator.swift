@@ -1242,8 +1242,9 @@ public enum Orchestrator {
                     ?? (layer.facts?.pages == nil ? nil : (RunPageCheck.unrecorded(family.host), KitCalendar(today: options.today ?? startedAt, timeZone: .current)))
                 if let recorded, let reader = layer.facts?.pages, judgment?.rule != nil {
                     let notes = (draw.map { RunPageCheck.plain($0.notes, entries: $0.draw.noteEntries($0.compartment), of: $0.compartment) } ?? []) + (grants?.notes ?? []) + brief.limits.said(of: draw?.compartment), decided = brief.decided, day = options.today ?? startedAt
+                    let apart = layer.fixes.brief.contains(.settledApart)
                     judgment?.pageCheck = RunPageCheck(reader: reader) { [showtimes, freeTime, ask = options.task] held in
-                        RunPageCheck.question(ask: ask, notes: notes + [freeTime?.note].compactMap(\.self), decided: decided, today: day, on: recorded.spec, calendar: recorded.calendar, holding: held, showtimes: showtimes)
+                        RunPageCheck.question(ask: ask, notes: notes + [freeTime?.note].compactMap(\.self), decided: decided, today: day, on: recorded.spec, calendar: recorded.calendar, holding: held, showtimes: showtimes, apart: apart)
                     }
                     judgment?.pageCheck?.shown = { await RunPageCheck.shown(frames) }
                 }

@@ -50,6 +50,16 @@ struct SwitchLinesTests {
         Acting(name: .tellsChoices, place: "question") { try await ChosenToldTests.folder(hanging: false).url },
         // The agent inside is told that the page it's on is the one the pick led to.
         Acting(name: .saysOpened, place: "next step") { try await FinisherTests.opening(leavesFolder: true).out },
+        // What the person answered isn't among the lines read.
+        Acting(name: .settledApart, place: "last page") { try await ObjectionRunTests.run(reader: ObjectionRunTests.Looking([PageReadingRunTests.asked]), adding: [.settledApart]).out },
+        // An objection that doesn't stand by itself is gone.
+        Acting(name: .objectionAlone, place: "last page") {
+            try await PageReadingRunTests.ran(PageReadingRunTests.exact(), ask: PageReadingRunTests.plain, reader: ObjectionRunTests.Looking([ObjectionRunTests.different, PageReadingRunTests.asked], looks: [.falls]), notesSwitches: true, adding: [.objectionAlone]).out
+        },
+        // A reading that took longer than the old limit counts.
+        Acting(name: .longReading, place: "last page") {
+            try await PageReadingRunTests.ran(PageReadingRunTests.exact(), ask: PageReadingRunTests.plain, reader: ObjectionRunTests.Looking([PageReading(answer: .asked, seconds: 61)]), notesSwitches: true, adding: [.longReading]).out
+        },
     ]
 
     static func hanging() async throws -> URL {

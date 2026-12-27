@@ -18,6 +18,9 @@ public enum Switch: String, Codable, Sendable, CaseIterable {
     case ownCut = "own-cut"
     case noEarlyStop = "no-early-stop"
     case saysOpened = "says-opened"
+    case settledApart = "settled-apart"
+    case objectionAlone = "objection-alone"
+    case longReading = "long-reading"
     case holdsForms = "holds-forms"
     case holdsPresses = "holds-presses"
     case askAlone = "ask-alone"
@@ -29,7 +32,8 @@ public enum Switch: String, Codable, Sendable, CaseIterable {
     /// that isn't here did what nobody can tell, so its asks aren't scored: its silence would read as
     /// a switch that changed nothing. An entry goes in with all its calls, and with a run for each
     /// place in `SwitchLinesTests` in which it acts there and leaves its line.
-    public static let places: [Switch: [String]] = [.understand: ["last page"], .readGuesses: ["last page"], .ownWords: ["brief"], .ownCut: ["brief"], .noEarlyStop: ["start"], .tellsChoices: ["start", "question"], .saysOpened: ["next step"]]
+    public static let places: [Switch: [String]] = [.understand: ["last page"], .readGuesses: ["last page"], .ownWords: ["brief"], .ownCut: ["brief"], .noEarlyStop: ["start"], .tellsChoices: ["start", "question"], .saysOpened: ["next step"],
+                                                  .settledApart: ["last page"], .objectionAlone: ["last page"], .longReading: ["last page"]]
 
     public var writes: Bool { Self.places[self] != nil }
 }

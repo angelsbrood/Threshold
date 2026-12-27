@@ -16,7 +16,9 @@ extension LocalCommand.Eval {
                 answer, what the model thought before it, and its seconds. Without --words the texts are pages, each read \
                 as a run with the switch understand reads its last one: its words, its effort and its time limit. With --key, \
                 a file of JSON lines, {id, answer, kind}, what each page should read as, the report counts the \
-                answers by the key and names no page; answers.jsonl beside it holds each page's. Never the sealed split.
+                answers by the key and names no page; answers.jsonl beside it holds each page's. With --pages, the texts are \
+                {id, page, holds}, each page as the run's question of it and whether code's rule held: each is read whole as \
+                a run reads it, twice, with --mends the switches of the reader's that are on. Never the sealed split.
                 """
         )
         @OptionGroup var options: LocalCommand.Eval.Options
@@ -28,16 +30,34 @@ extension LocalCommand.Eval {
         var key: String?
         @Option(help: "Inkling's thinking effort: minimal, low or medium.")
         var thinking: String?
+        @Flag(help: "The texts are whole pages, each read as a run reads its last one.")
+        var pages = false
+        @Option(help: "With --pages: settled-apart, objection-alone, long-reading, or some of them, comma-separated.")
+        var mends: String?
 
         func validate() throws {
             if options.sealed || options.split != .dev { throw ValidationError("read is a development pass") }
             if options.local != .omlx { throw ValidationError("read reads with a local model: --local omlx") }
             if let thinking, DeliberationEffort(rawValue: thinking) == nil { throw ValidationError("--thinking is minimal, low or medium") }
             if key != nil, words != nil { throw ValidationError("--key counts what the run's own reading says: without --words") }
+            if pages, words != nil { throw ValidationError("--pages reads in the run's own words: without --words") }
+            if mends != nil, !pages { throw ValidationError("--mends goes with --pages") }
+            _ = try Self.mends(mends)
             if words == nil, thinking != nil { throw ValidationError("without --words the pages are read at the run's own effort") }
         }
 
+        static func mends(_ said: String?) throws -> Set<BriefFix> {
+            try Set((said ?? "").split(separator: ",").map { name in
+                guard let fix = BriefFix(rawValue: String(name)), [.settledApart, .objectionAlone, .longReading].contains(fix) else { throw ValidationError("--mends: \(name) isn't one of the reader's") }
+                return fix
+            })
+        }
+
         func run() async throws {
+            if pages {
+                let options = options, texts = URL(filePath: texts), key = key.map { URL(filePath: $0) }, mends = try Self.mends(mends)
+                return try await Interrupt.cancelling(tag: "eval") { try await WholePagesEval(options, texts: texts, key: key, mends: mends).run() }
+            }
             let options = options, texts = URL(filePath: texts), words = words.map { URL(filePath: $0) }, key = key.map { URL(filePath: $0) }, effort = words == nil ? PageSpec.effort : thinking.flatMap(DeliberationEffort.init)
             try await Interrupt.cancelling(tag: "eval") { try await ReadEval(options, texts: texts, words: words, key: key, effort: effort).run() }
         }
