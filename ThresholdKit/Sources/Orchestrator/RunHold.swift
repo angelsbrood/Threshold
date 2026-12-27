@@ -513,15 +513,19 @@ final class RunHold: Screen {
     }
 
     /// Whether what the outside agent was told leaves `box` open, one the site can do without or has an answer in already among them.
-    /// A detail of the person's is for their approval, and is open only where the agent made one up; so are words the site can do
-    /// without, which nobody here enters whatever they know. What can't be read is open: nobody can say that it's settled.
+    /// A detail of the person's is for their approval, and is open only where the agent made one up or the reader alone found it to
+    /// be one (`isMissing`); so are words the site can do without, which nobody here enters whatever they know. What can't be read is open: nobody can say that it's settled.
     private func isOpen(_ box: HeldBox, on page: String) -> Bool {
         guard box.isShown else { return false }
         let isMadeUp = box.holds != nil && !box.isSites && !isTold(box)
-        if isDetail(box, on: page) { return isMadeUp }
+        if isDetail(box, on: page) { return isMadeUp || Self.isMissing(box) }
         guard let asks = box.asks else { return true }
         return Self.isFilled(asks) ? pick(for: box, on: page) == nil && !isTold(box) : isMadeUp
     }
+
+    /// Whether the site needs an answer in `box` and there's none. A box the page itself says is a detail's waits for its release; one
+    /// that only home's reader found to be asking for a detail has nothing coming, and is as open as any other.
+    private static func isMissing(_ box: HeldBox) -> Bool { box.isShown && box.holds == nil && !box.isDetail && box.asks?.isRequired == true }
 
     /// Whether an answer picked at home may go in `box`: not in one for words that the site can do without (the planner, 2026-12-25).
     private static func isFilled(_ box: FormBox) -> Bool { box.isRequired || box.kind != .words }
@@ -604,7 +608,7 @@ final class RunHold: Screen {
     /// one card, before the form goes. Where they can't be asked, the page says so itself the first time and the agent goes on from there;
     /// the second, the run ends for it. Of a preset no page says anything, so there it ends at once.
     private func require(_ form: HeldForm, _ acts: inout [Int: HoldAct], _ by: inout [Int: String]) async throws -> (BoxCard?, Int?) {
-        var open = form.boxes.filter { ($0.isShown && $0.holds == nil && !isDetail($0, on: form.page) && $0.asks?.isRequired == true) || isPreset($0, on: form.page) }
+        var open = form.boxes.filter { Self.isMissing($0) || isPreset($0, on: form.page) }
         guard !open.isEmpty else { return (nil, nil) }
         var card = BoxCard.nobody, tooLong: Int?
         if home.handsBack != nil {
@@ -634,7 +638,7 @@ final class RunHold: Screen {
 
     /// What the run stops for where `box` has no answer in it. One the person gave and the agent wasn't told isn't missing: the card mustn't say so.
     private func stop(for box: HeldBox, on page: String) -> OutlineHandlers.Stop {
-        let isHome = pick(for: box, on: page).map { $0.by != .told } ?? false
+        let isHome = pick(for: box, on: page).map { $0.by != .told } ?? box.asks.map { atHome.picks[Question($0, on: page)]??.entry != nil } ?? false
         return isHome ? OutlineHandlers.Stop(description: "the site's form needs an answer the web agent wasn't told") : Self.nobodyGave(box.asks)
     }
 

@@ -548,7 +548,7 @@ struct RunHoldTests {
         }
     }
 
-    @Test("What rests on two stretches is told only where both are; a box picked by an entry's name is a detail's: never filled, never missing, and what the agent typed in it comes out")
+    @Test("What rests on two stretches is told only where both are; a box picked by an entry's name is a detail's: never filled, what the agent typed in it comes out, and the run ends where the site still needs it the second time")
     func stretchesAndEntries() async throws {
         let why = FormBox("What for", .words, isRequired: true), both = BoxPick([.init("in the north room"), .init("6 people")])
         for told in [Self.told, Self.ask] {
@@ -558,9 +558,28 @@ struct RunHoldTests {
         }
         let who = FormBox("Who's coming", .words, isRequired: true), page = Page([Self.form([(who, .text("Sam Poole"))]), Self.form([(who, nil)]), Self.form([(who, nil)])])
         let hold = Self.hold(page, Self.home([who.question: BoxPick([], entry: 0)]))
-        for _ in 0..<3 { try await hold.act(Self.click) }
-        #expect(page.done == ["put back 0", "goes", "goes", "goes"] && hold.lines.map { $0.boxes.map(\.act) } == [["taken out"], ["needs a release"], ["needs a release"]])
+        try await hold.act(Self.click)
+        await #expect(throws: OutlineHandlers.Stop.self) { try await hold.act(Self.click) }
+        #expect(page.done == ["put back 0", "goes"] && hold.lines.map { $0.boxes.map(\.act) } == [["taken out"], ["needs a release"]], "\(page.done)")
         #expect(hold.lines.allSatisfy { $0.boxes.map(\.kind) == ["detail"] })
+    }
+
+    @Test("A needed box that home's reader names an entry for is open as any other: the agent outside hears no more, nothing goes in, the card can't ask for it, and the run ends saying that the agent wasn't told; one the site can do without goes empty")
+    func entryIsOpen() async throws {
+        for (who, isOpen) in [(FormBox("Who's coming", .words, isRequired: true), true), (FormBox("Who's coming", .words), false)] {
+            let page = Page([Self.form([(who, nil), (Self.people, nil)]), Self.form([(who, nil), (Self.people, nil)])]), person = Person([4], [4]), hold = Self.hold(page, Self.asking(person, [who.question: BoxPick([], entry: 0)]))
+            try await hold.act(Self.click)
+            #expect(hold.lines[0].ended != nil && hold.lines[0].card == (isOpen ? .kind : .answered) && person.asked.count == (isOpen ? 0 : 1) && page.done == (isOpen ? ["goes"] : ["enter 1", "goes"]), "\(page.done)")
+            if isOpen {
+                #expect(hold.lines[0].boxes.first?.open == true)
+                await #expect(throws: OutlineHandlers.Stop(description: "the site's form needs an answer the web agent wasn't told")) { try await hold.act(Self.click) }
+            }
+        }
+        // One alone shuts the gate before anything at home is read, and one the page itself marks as a detail's waits for its release as it did.
+        let who = FormBox("Who's coming", .words, isRequired: true), heard = try await Self.hears(nil, BoxPick([], entry: 0), box: who)
+        #expect(heard.shutAt == 0 && heard.heard.isEmpty, "\(heard)")
+        let marked = try await Self.hears(nil, BoxPick([], entry: 0), box: who) { $0.boxes[0].isDetail = true }
+        #expect(marked.shutAt == nil && marked.done == ["goes", "goes"], "\(marked)")
     }
 
     @Test("The same question on another page is asked again, and the picker knows which page asks")
