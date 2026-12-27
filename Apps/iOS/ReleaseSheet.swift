@@ -658,6 +658,14 @@ private struct ReleaseActions: View {
             primary
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+            // The button is in reach while the site's own lines may still be below the edge: what may cost money is said here too.
+            if !review.isEnded, let count = review.ask.beside?.setWithAPrice {
+                Text("and ^[\(count) thing](inflect: true) the site had set",
+                     comment: "Under the release sheet's approve button, going on from its words: how many things the site had ticked, chosen or filled in by itself go with the approval, where any of them names a price. Their lines stand on the sheet under Already set by the site.")
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("release.set")
+            }
             if !review.isEnded, review.stage != .sending, review.stage != .checking {
                 Button {
                     Task { await review.decline() }

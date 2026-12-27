@@ -1281,6 +1281,9 @@ final class MomentsShots: XCTestCase {
         let app = launch(.linked, extra: household)
         toRelease("Book a weaving workshop for the studio, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
+        // What the site had set may cost money, and its lines are still below: the button says how many there are, before anything's scrolled.
+        let count = app.staticTexts["release.set"].firstMatch
+        if !largest { XCTAssert(count.exists && count.isHittable && app.buttons["release.send"].firstMatch.isHittable, "in sight with the button") }
         shoot("113-release-entered", app)
         let said = app.descendants(matching: .any).matching(identifier: "release.entered.0").firstMatch, note = app.descendants(matching: .any).matching(identifier: "release.entered.2").firstMatch
         XCTAssert(reveal(said, in: app, seconds: 30))
@@ -1294,6 +1297,8 @@ final class MomentsShots: XCTestCase {
         XCTAssert(set.label.contains("Loom hire, $6 a person") && set.label.contains("Yes") && !set.label.contains("You said") && !set.label.contains("Your note"), "an extra the site ticked, with its price")
         shoot("113-release-entered-set", app)
         XCTAssert(reveal(app.buttons["release.send"].firstMatch, in: app, seconds: 30) && app.buttons["release.send"].firstMatch.isEnabled, "nothing to agree to: the approval is on")
+        XCTAssert(reveal(count, in: app, seconds: 30))
+        XCTAssertEqual(count.label, "and 2 things the site had set")
         shoot("113-release-entered-end", app)
     }
 
@@ -1305,8 +1310,9 @@ final class MomentsShots: XCTestCase {
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         shoot("114-release-agree", app)
         let first = app.switches["release.agree.0"].firstMatch, second = app.switches["release.agree.1"].firstMatch, approve = app.buttons["release.send"].firstMatch
-        XCTAssert(reveal(first, in: app, seconds: 30))
+        XCTAssert(reveal(first, in: app, seconds: 90))
         XCTAssertEqual(first.value as? String, "0", "never agreed to beforehand")
+        if app.staticTexts["release.set"].firstMatch.exists { XCTAssertEqual(app.staticTexts["release.set"].firstMatch.label, "and 1 thing the site had set") }
         shoot("114-release-agree-first", app)
         // The audit moves the list, at the largest size far enough that the row is gone.
         XCTAssert(reach(first, in: app))

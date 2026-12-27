@@ -97,6 +97,23 @@ public struct SheetLines: Sendable, Hashable, Codable {
             && (try? JSONEncoder().encode(self).count).map { $0 <= Self.heaviest } == true
     }
 
+    /// How many things the site had set, where any of them names an amount of money: a sheet says so beside its approve button, which is in
+    /// reach before their lines have been on the screen (the planner, 2026-12-26). All of them count, since that's what it says. Nil
+    /// where none names one.
+    public var setWithAPrice: Int? {
+        let sites = entered.filter { !$0.source.isOurs }
+        return sites.contains { Self.namesMoney("\($0.question) \($0.answer)") } ? sites.count : nil
+    }
+
+    /// Whether `words` hold an amount of money, by how Unicode and the currencies' standard write one, whatever the words: a number with
+    /// a currency's sign, or beside a currency's code.
+    static func namesMoney(_ words: String) -> Bool {
+        let parts = words.matches(of: /\p{L}+|\p{N}+/).map { String($0.output) }, isNumber = { (part: String) in part.first?.isNumber == true }
+        if words.unicodeScalars.contains(where: { $0.properties.generalCategory == .currencySymbol }) { return parts.contains(where: isNumber) }
+        let isCode = Set(Locale.commonISOCurrencyCodes).contains
+        return zip(parts, parts.dropFirst()).contains { isCode($0) && isNumber($1) || isNumber($0) && isCode($1) }
+    }
+
     /// What the release signs of it: over the salt, then each line in order, each list after its count and each text after
     /// its length, both big-endian `UInt32`s.
     public var digest: Data {

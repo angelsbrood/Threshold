@@ -67,6 +67,20 @@ struct SheetLinesTests {
         if sentence.contains("room") { #expect(!ends.isEmpty && ends.allSatisfy { $0 == " " }, "a word is never cut") }
     }
 
+    @Test("How many things the site had set is said where any of them names an amount of money, in whichever currency and place, and never of the person's side's own")
+    func setWithAPrice() {
+        func count(_ lines: SheetLines.Entered...) -> Int? { SheetLines(entered: lines).setWithAPrice }
+        let priced = SheetLines.Entered("Extras: Towel hire, $6 a month", "Yes", .site), room = SheetLines.Entered("Which room", "South room", .site)
+        #expect(count(priced) == 1 && count(room, priced, Self.said) == 2 && count(room, .init("Extras: Towel hire, $6 a month", "Yes", .init(rawValue: "later"))) == 2)
+        #expect(count() == nil && count(room) == nil && count(room, .init("Extras: Towel hire, $6 a month", "Yes", .chosen), .init("Deposit", "$40", .said), .init("Budget", "$40", .note)) == nil)
+        for price in ["€ 6", "6,00 €", "+£6", "US$6", "₹500", "CHF 12.50", "12,50 EUR", "SEK50", "٦ ر.ق \u{FDFC}"] {
+            #expect(count(.init("Towel hire \(price)", "Yes", .site)) == 1 && count(.init("Delivery", "Courier, \(price)", .site)) == 1, "\(price)")
+        }
+        // The question can hold the sign, or the code, and the answer the number.
+        #expect(count(.init("Tip in $", "5", .site)) == 1 && count(.init("Tip, EUR", "5", .site)) == 1)
+        for other in ["2", "Room 14", "09:00", "EURO 2028", "Pay in EUR", "In $", "5 more, in EUR"] { #expect(count(.init("Extras", other, .site)) == nil, "\(other)") }
+    }
+
     @Test("Nothing that can't be shown whole, or that says less than it is, is asked for")
     func showable() {
         #expect(SheetLines(entered: [Self.said], agreements: [Self.agreed], isAgain: true).isShowable && SheetLines(isAgain: true).isShowable)

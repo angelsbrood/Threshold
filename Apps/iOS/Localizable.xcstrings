@@ -300,6 +300,9 @@
     "An agent on your Mac" : {
       "comment" : "The agent's name when it's a model running on the person's Mac, such as on a card: An agent on your Mac is working on it."
     },
+    "and ^[%lld thing](inflect: true) the site had set" : {
+      "comment" : "Under the release sheet's approve button, going on from its words: how many things the site had ticked, chosen or filled in by itself go with the approval, where any of them names a price. Their lines stand on the sheet under Already set by the site."
+    },
     "And your %@, from %@, your default." : {
       "comment" : "The details the default profile fills in, after those from another profile, before Face ID. The first variable lists them, the second is the default profile's label.",
       "localizations" : {
