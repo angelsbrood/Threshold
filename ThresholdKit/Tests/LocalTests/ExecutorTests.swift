@@ -118,6 +118,19 @@ struct ExecutorTests {
         #expect(executor.records.map(\.reply) == ["toolCall"] && executor.records.first?.statuses == [200] && executor.records.first?.retried == [])
     }
 
+    @Test("A step whose screen comes without its picture is told of like any other, and no request holds a picture of nothing")
+    func aStepWithoutItsPicture() async throws {
+        let fake = FakeOMLX([(Self.done, 200)]), (executor, log) = try Self.executor(fake), plain = Self.request(step: 4)
+        var history = plain.history
+        history[1] = HistoryEntry(step: 2, call: history[1].call, outcome: history[1].outcome, screenshot: Frame(png: Data(), width: 0, height: 0))
+        _ = try await executor.step(StepRequest(step: 4, instructions: plain.instructions, brief: plain.brief, history: history, screenshot: plain.screenshot), log: log)
+        let messages = try #require(try fake.body(0)["messages"] as? [[String: Any]])
+        #expect(messages.map { $0["role"] as? String ?? "" } == ["system", "user"] + ["assistant", "tool", "user", "assistant", "tool", "assistant", "tool", "user"])
+        let images = messages.flatMap { ($0["content"] as? [[String: Any]]) ?? [] }.compactMap { ($0["image_url"] as? [String: Any])?["url"] as? String }
+        #expect(images == [Self.frame(1), Self.frame(3)].map { "data:image/png;base64," + $0.png.base64EncodedString() })
+        #expect(log.records.first?.frames == [Self.frame(1), Self.frame(3)].map(\.sha256))
+    }
+
     @Test("The first step carries one screen; thinking off and the model's default are sent as such")
     func theFirstStepAndEffort() async throws {
         for (effort, thinking, named) in [("off", false as Bool?, nil as String?), (nil, nil, nil)] {

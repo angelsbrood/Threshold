@@ -189,14 +189,20 @@ public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
     /// The screens a request carries, oldest first: those after the last `screens - 1` steps
     /// before the latest, then the screen now.
     nonisolated static func carried(_ request: StepRequest, screens: Int) -> [Frame] {
-        request.history.dropLast().suffix(max(0, screens - 1)).map(\.screenshot) + [request.screenshot]
+        pictured(request, screens).map(\.screenshot) + [request.screenshot]
+    }
+
+    /// Those steps, but for one whose screen this agent isn't to see, which comes without its picture
+    /// (milestone 9, handing back).
+    nonisolated private static func pictured(_ request: StepRequest, _ screens: Int) -> [HistoryEntry] {
+        request.history.dropLast().suffix(max(0, screens - 1)).filter { !$0.screenshot.png.isEmpty }
     }
 
     /// The conversation: instructions, brief, each step as the model's turn and the tool's
     /// result, recent screens beside their results, then the screen now.
     nonisolated static func messages(_ request: StepRequest, turns: [Int: [String: String]], screens: Int) -> [[String: Any]] {
         var messages: [[String: Any]] = [["role": "system", "content": request.instructions], ["role": "user", "content": request.brief]]
-        let withScreens = Set(request.history.dropLast().suffix(max(0, screens - 1)).map(\.step))
+        let withScreens = Set(pictured(request, screens).map(\.step))
         for turn in request.turns {
             let entry: HistoryEntry
             switch turn {
