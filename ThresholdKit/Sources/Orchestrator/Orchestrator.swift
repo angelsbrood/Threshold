@@ -1805,13 +1805,14 @@ public enum Orchestrator {
                     // anything is asked: lines of it like any other, so the rule looks once more.
                     var formSet: [AlreadySet] = []
                     var alreadySet: [Fact] { formSet.compactMap(\.line) }
+                    var setAsRead: [Fact] { formSet.compactMap(\.lineRead) }
                     if let atSignal, judged == nil || judgment?.lacksALine == true, !options.stopAtCheckout {
                         outline?.close()
                         formRead = true
                         formSet = try await RunHandoff.readForm(run, room: room, seals: agents.map(\.seal), signal: atSignal, signalledBy: ending.firedBy ?? endpoint.host,
                                                                    endpoint: endpoint, claudes: claudes, answerable: authorizer.choices?.asked ?? [], rowWords: handoffOptions.rowWords)
                         if !alreadySet.isEmpty, let judgment {
-                            judged = if case .stop(let stopped) = await judgment.lookAgain(run, signal: atSignal, with: alreadySet) { stopped } else { nil }
+                            judged = if case .stop(let stopped) = await judgment.lookAgain(run, signal: atSignal, with: setAsRead) { stopped } else { nil }
                         }
                     }
                     if cameBack, let signal = atSignal {
@@ -1819,7 +1820,7 @@ public enum Orchestrator {
                         // page as it stands, with what its form has set: with none, it stops here.
                         if judged == nil {
                             var whole = signal
-                            whole.commitment = signal.commitment.adding(alreadySet)
+                            whole.commitment = signal.commitment.adding(setAsRead)
                             let confirmed = if let both = judgment?.confirmed { both } else { (try? await options.confirms?(whole)) ?? false }
                             record.wentBack = confirmed ? .confirmed : .held
                             if !confirmed { judged = Judged(point: .checkoutSignal, verdict: .notYet, reason: .judgmentNotYet) }

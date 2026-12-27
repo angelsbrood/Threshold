@@ -30,8 +30,8 @@ struct RunHandoff {
         var afterSubmit: (@MainActor (any RoomBrowser) async -> Void)?
         /// A test switch: the endpoint's page changes the cart once the release is approved.
         var changeCart: CartChange?
-        /// Whether the last page's lines have the words beside their boxes, such as a price: only where its forms are held
-        /// (`holdsForms`), till the page reader has been measured with them (the planner, 2026-12-26).
+        /// Whether the last page's lines have the words beside their boxes, such as a price, for the person to see: only where its
+        /// forms are held (`holdsForms`). What's read at home goes without them (`AlreadySet.lineRead`).
         var rowWords = false
     }
 

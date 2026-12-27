@@ -95,7 +95,7 @@ struct JoinedRunTests {
     /// scenario's record answers.
     /// `inside`: on an outline, which the outside agent goes by as it can, and then this one.
     static func run(_ ask: String = ask, _ facts: [WrittenFact] = asks, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], on site: KitSpec = site, set: [KitSet] = [], presses: Bool = false, inside: (any StepProvider)? = nil, outside: (any StepProvider)? = nil, notes: [String: WrittenFact] = [:], execution: Engine = .claude, declines: Bool = false,
-                    first: [ScriptedMove] = [], then: [ScriptedMove] = []) async throws -> Ran {
+                    pages: (any PageReader)? = nil, first: [ScriptedMove] = [], then: [ScriptedMove] = []) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-joined-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: out) }
@@ -113,7 +113,7 @@ struct JoinedRunTests {
         options.local = .scripted
         options.room = RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere"))
         let layer = try #require(made.layer.facts)
-        options.facts = FactsLayer(decided: layer.decided, chooser: layer.chooser, needs: layer.needs, pairer: layer.pairer, boxes: ScriptedBoxPicker(picks))
+        options.facts = FactsLayer(decided: layer.decided, chooser: layer.chooser, needs: layer.needs, pairer: layer.pairer, pages: pages, boxes: ScriptedBoxPicker(picks))
         options.factsFixes = [.homeNotes, .askAlone]
         options.draw = .everything
         options.maxSteps = 60
@@ -247,13 +247,15 @@ struct JoinedRunTests {
         let extra = "Reminder letter, $6", first = try Self.moves(by: "Hour"), then = Array(try Self.moves(by: "Day").suffix(Self.onTheSecond))
         // On the first form alone, which has two boxes of its own; and on the last page too.
         for set in [[], [KitSet("Reminder letter")]] {
+            let asked = PageReading(answer: .asked), reader = PageReadingRunTests.Reader(asked, asked, asked, asked, requests: 0)
             let ran = try await FakeFormHold.$more.withValue({ form in
                 form.boxes.contains { $0.asks?.question == "What is it for" } ? [HeldBox(place: form.boxes.count, asks: FormBox("Reminder letter", .tick), onSheet: FormBox(extra, .tick), holds: .tick, field: "letter", sends: "on")] : []
             }) { try await FakeFillerPage.$beside.withValue(["Reminder letter": "$6"]) {
-                outlined ? try await Self.run(Hand.invoice, Hand.invoiced, keeps: [], record: [:], on: Self.listed, set: set, inside: MaskedRunTests.Going()) : try await Self.run(keeps: ["Charged by the"], record: [:], on: Self.site, set: set, first: first, then: then)
+                outlined ? try await Self.run(Hand.invoice, Hand.invoiced, keeps: [], record: [:], on: Self.listed, set: set, inside: MaskedRunTests.Going(), pages: reader) : try await Self.run(keeps: ["Charged by the"], record: [:], on: Self.site, set: set, pages: reader, first: first, then: then)
             } }
             #expect(ran.forms.count == 2 && ran.approved == 1 && ran.beside.last?.map(\.entered) == (set.isEmpty ? [SheetLines.Entered(extra, "Yes", .site)] : nil), "\(ran.beside)\n\(ran.report)")
             #expect(ran.signed.map(\.label).filter { $0.hasPrefix("Reminder") } == (set.isEmpty ? [] : [extra]), "the last page's own line has its price too")
+            #expect(reader.pages.map { $0.lines.map(\.label).filter { $0.hasPrefix("Reminder") } } == (set.isEmpty ? [[], []] : [[], [], ["Reminder letter"], ["Reminder letter"]]), "what the page reader gets has none of the words beside a box: \(ran.report)")
             #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
             if set.isEmpty { #expect(!ran.report.contains("Reminder letter") && !ran.outside.contains { $0.contains("$6") || $0.contains("Reminder") } && !ran.home.contains { $0.contains("Reminder") }, "no report has the site's words, and no agent hears them") }
             #expect(ran.report.contains("forms heard going on the outline: ") == outlined)

@@ -55,6 +55,9 @@ public struct AlreadySet: Sendable, Equatable {
     public var line: Fact? { Self.line(type, label, state) }
     /// That line as the site's own record can have it.
     public var ownLine: Fact? { if let own { Self.line(type, own.label, own.state) } else { line } }
+    /// That line as it's read and judged at home: in the box's own words, without those beside it, which stopped more right pages than they
+    /// may (the planner, 2026-12-27). The person sees `line`, with all of them. Whatever they see is read, in the words there are.
+    public var lineRead: Fact? { line.map { ownLine ?? $0 } }
 
     private static func line(_ type: String, _ label: String, _ state: State) -> Fact? {
         func line(_ label: String, _ value: Fact.Value) -> Fact? {
