@@ -246,18 +246,40 @@ final class RunHold: Screen {
         var source: SheetLines.Entered.Source
         /// The agent had it itself: it was told it, or wrote it where home's reader has the same.
         var isTold = false
+        /// Nobody entered it: the site had it set.
+        var isSites = false
     }
     /// The boxes of the form at hand that something came out of again (`HeldBox.key`): what the agent wrote, or an answer the page wouldn't
     /// take. What stands in one then is the site's own preset, which nobody gave for an answer.
     private var emptied: Set<String> = []
     /// Those the agent inside had written in, with the site's question.
     private var written: [(field: String, question: String)] = []
-    /// What it entered in the forms that went, and what an agent wrote there that home let in, for the approval sheet, in the order it first did; at home alone, never written.
-    private var handLines: [(question: Question, line: HandLine)] = []
-    /// What the hand entered over `holds` that the last page doesn't say itself (`HeldForms.beside(_:)`).
+    /// What each form that went was sent with, box by box, and its line for the approval sheet, if any: what the hand entered, what an agent
+    /// wrote there that home let in, and what the site had set (`left`). At home alone, never written.
+    private var gone: [[Sent]] = []
+    private struct Sent {
+        var question: Question
+        /// Which of the form's boxes it was, where several ask the same.
+        var key: String
+        var holds: BoxValue?
+        /// Whether anybody wrote it: what's left is the site's.
+        var isWritten: Bool
+        var line: HandLine?
+    }
+    /// What went with the forms over `holds` that the last page doesn't say itself (`HeldForms.beside(_:)`).
     static func beside(_ holds: [RunHold], _ last: Commitment?) -> SheetLines? {
         var all: [(question: Question, line: HandLine)] = []
-        for one in holds.flatMap(\.handLines) { all.removeAll { $0.question == one.question }; all.append(one) }
+        var wrote: [Question: [String: (holds: BoxValue, line: HandLine?)]] = [:]
+        for form in holds.flatMap(\.gone) {
+            // Only what was sent last stands, and nothing of a box that went empty then.
+            all.removeAll { one in form.contains { $0.question == one.question } }
+            for box in form {
+                if box.isWritten { wrote[box.question, default: [:]][box.key] = box.holds.map { ($0, box.line) } }
+                // What was written there before and came back with the page isn't the site's.
+                let line = if let mine = wrote[box.question]?[box.key], box.holds == mine.holds { mine.line } else { box.line }
+                if let line { all.append((box.question, line)) }
+            }
+        }
         let lines = SheetLines(entered: all.map(\.line).filter { !$0.isSaid(by: last) }.map(\.line))
         return lines.isEmpty ? nil : lines
     }
@@ -376,7 +398,14 @@ final class RunHold: Screen {
         let settled = presses?.lines.count ?? 0, at = Date(), went = try await page.letGo()
         if went { try await presses?.settled(within: patience) }
         for var one in ours.compactMap(\.entry) where went { one.at = at; entries.append(one) }
-        if went { for one in ours { handLines.removeAll { $0.question == one.question }; handLines.append((one.question, one.line)) } }
+        if went, let now {
+            // What the site had set goes on any form but a search, which sends no order: one that makes an account can have an extra ticked too.
+            gone.append((now.boxes + now.drawn).compactMap { box in
+                guard let question = Self.question(box, on: now.page) else { return nil }
+                let mine = ours.first { $0.place == box.place }
+                return Sent(question: question, key: box.key, holds: box.holds, isWritten: mine != nil || box.isWritten, line: mine?.line ?? (form.isSearch ? nil : left(in: box, of: now)))
+            })
+        }
         let isFinal = presses?.lines.dropFirst(settled).contains { $0.why != nil } ?? false
         lines.append(line(form, acts, by, passed: passed, isFinal: isFinal, card: card, tooLong: tooLong, went: went, since: started))
         try write()
@@ -435,7 +464,7 @@ final class RunHold: Screen {
                 // Once nobody outside is there, an agent's right words went in by home's leave: the sheet says them as it says the hand's.
                 if why == .right, isShut, let pick, let asks = box.asks {
                     let question = Question(asks, on: form.page)
-                    if entered[question].map({ HoldAct.isSame($0.value, pick.value) }) != true { entered[question] = Hand(value: pick.value, by: pick.by.rawValue, source: pick.source, isTold: true) }
+                    if entered[question].map({ HoldAct.isSame($0.value, pick.value) }) != true { entered[question] = Hand(value: pick.value, by: pick.by.rawValue, source: pick.source, isTold: true, isSites: box.isSites) }
                 }
             case .enter(let value):
                 _ = try await enter(value, in: box)
@@ -540,12 +569,29 @@ final class RunHold: Screen {
 
     /// What the hand entered and `now`, the form as it goes, still has in it: each a line for the approval sheet, and with the field it's
     /// sent in, for the one record of what the hand did (`HandEntries`), where the agent wasn't told it.
-    private func handed(_ now: HeldForm) -> [(question: Question, line: HandLine, entry: HandEntries.Entry?)] {
+    private func handed(_ now: HeldForm) -> [(place: Int, question: Question, line: HandLine, entry: HandEntries.Entry?)] {
         now.boxes.compactMap { box in
-            guard let asks = box.asks, let mine = entered[Question(asks, on: now.page)], HoldAct.isSame(box.holds, mine.value) else { return nil }
+            guard let asks = box.asks, let mine = entered[Question(asks, on: now.page)], HoldAct.isSame(box.holds, mine.value), !(mine.isSites && box.isSites) else { return nil }
             let entry = box.sends.flatMap { box.field.isEmpty || mine.isTold ? nil : Self.entry($0, in: box, of: now, by: mine.by) }
-            return (Question(asks, on: now.page), HandLine(asks, row: box.onSheet, on: now.page, mine.value, mine.source), entry)
+            return (box.place, Question(asks, on: now.page), HandLine(asks, row: box.onSheet, under: box.heading, on: now.page, mine.value, mine.source), entry)
         }
+    }
+
+    private static func question(_ box: HeldBox, on page: String) -> Question? { (box.asks ?? box.onSheet).map { Question($0, on: page) } }
+
+    /// What the site had set in `box`, as it goes with its form, for the approval sheet: the site's own where nobody touched it, and what was
+    /// chosen over it where an agent did (the planner, 2026-12-26). Nil for one that goes empty, for a detail of the person's, which is never
+    /// read, and for one with no words that nobody sees, which asks no person anything.
+    private func left(in box: HeldBox, of form: HeldForm) -> HandLine? {
+        guard box.wasSet, let holds = box.holds, !isDetail(box, on: form.page), let asks = box.asks ?? box.onSheet else { return nil }
+        // A choice under no heading has its own words.
+        var isNamed = asks.question.hasWords
+        if case .answer(let place) = holds { isNamed = isNamed || asks.answers.indices.contains(place) && asks.answers[place].hasWords }
+        guard box.isShown || isNamed else { return nil }
+        let source: SheetLines.Entered.Source = if box.isSites { .site } else if let pick = pick(for: box, on: form.page), HoldAct.isSame(holds, pick.value) { pick.source } else { home.hasCrossed(holds, in: asks) ? .said : .chosen }
+        let line = HandLine(asks, row: box.onSheet, under: box.heading, on: form.page, holds, source)
+        // An answer with no words anybody could read, such as a dash for nothing chosen, is as if it weren't there (`String.hasWords`).
+        return line.line.answer.isEmpty ? nil : line
     }
 
     /// `sends`, as the hand entered it in `box` of `form`. A browser ends each line as here.

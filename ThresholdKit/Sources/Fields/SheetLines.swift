@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// What the approval sheet shows beside the commitment and whose details go (milestone 9, stepping in; the planner,
-/// 2026-12-25): what home put in the site's forms on the way that its last page doesn't repeat, what the site wants agreed
+/// 2026-12-25): what went with the site's forms on the way that its last page doesn't repeat, what the site wants agreed
 /// to, and that the form was sent once already.
 ///
 /// The lines hold the person's own words, so no record keeps them: the release signs `digest`, which the phone makes from
@@ -11,11 +11,22 @@ import Foundation
 public struct SheetLines: Sendable, Hashable, Codable {
     /// An answer the site has that its last page doesn't show.
     public struct Entered: Sendable, Hashable, Codable {
-        /// Where the answer came from.
-        public enum Source: String, Sendable, Codable, CaseIterable {
+        /// Whose the answer is. One that isn't known here was still sent, so a sheet shows it as it shows the site's own.
+        public struct Source: RawRepresentable, Sendable, Hashable, Codable {
+            public var rawValue: String
+
+            public init(rawValue: String) { self.rawValue = rawValue }
+
             /// The person's words: the ask, or an answer to a question of the site's.
-            case said
-            case note
+            public static let said = Source(rawValue: "said")
+            public static let note = Source(rawValue: "note")
+            /// The person's agent's, over something the site had set, where nothing the person said or wrote decides it.
+            public static let chosen = Source(rawValue: "chosen")
+            /// The site had it set, nobody touched it, and it went with the form.
+            public static let site = Source(rawValue: "site")
+
+            /// Whether it's the person's side's: anything else stands under the site's heading.
+            public var isOurs: Bool { [.said, .note, .chosen].contains(self) }
         }
 
         /// The site's question and what went in, in the words the site knows it by.
@@ -55,7 +66,9 @@ public struct SheetLines: Sendable, Hashable, Codable {
     public var isAgain: Bool
     public private(set) var salt: Data
 
-    /// The most lines of each kind, and the longest a line's question or answer may be: shown whole or not asked for at all.
+    /// The most lines of the person's side and of agreements, and the longest a line's question or answer may be: shown whole or not
+    /// asked for at all. The site's own aren't counted, since how many it sets says nothing of the ask: they stand below, every one
+    /// (the planner, 2026-12-26). `heaviest` holds for them all.
     public static let mostEntered = 20, mostAgreements = 3, longest = 300
     /// The most characters there may be to agree to, in all: what a page may hold that home reads. Nobody's asked to agree to more.
     public static let longestAgreed = 12_000
@@ -78,7 +91,7 @@ public struct SheetLines: Sendable, Hashable, Codable {
 
     /// Whether a sheet can show all of it, each line whole.
     public var isShowable: Bool {
-        !isEmpty && salt.count == 32 && entered.count <= Self.mostEntered && agreements.count <= Self.mostAgreements
+        !isEmpty && salt.count == 32 && entered.count { $0.source.isOurs } <= Self.mostEntered && agreements.count <= Self.mostAgreements
             && entered.allSatisfy { line in [line.question, line.answer].allSatisfy { !$0.isEmpty && $0.count <= Self.longest && $0 == Self.oneLine($0) } }
             && agreements.allSatisfy { !$0.words.isEmpty && $0.words == Self.oneLine($0.words) } && agreements.map(\.words.count).reduce(0, +) <= Self.longestAgreed
             && (try? JSONEncoder().encode(self).count).map { $0 <= Self.heaviest } == true

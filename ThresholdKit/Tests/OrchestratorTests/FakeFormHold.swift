@@ -6,6 +6,8 @@ import Handoff
 /// The fake browser's forms, held as the page's own script holds them in Chromium (`FormHoldScript`).
 @MainActor
 final class FakeFormHold: FormHold {
+    /// What a test's site has on `form` beside the kit's own boxes, such as an extra it ticked: nothing's entered there.
+    @TaskLocal static var more: @Sendable (_ form: HeldForm) -> [HeldBox] = { _ in [] }
     private let browser: FakeBrowser
     private var held: (form: Node, button: Node?)?
     private var boxes: [[Node]] = []
@@ -26,8 +28,10 @@ final class FakeFormHold: FormHold {
         boxes = read(form)
         let all = browser.controls(of: form)
         let action = button?.attributes["formaction"] ?? form.attributes["action"] ?? "", to = action.isEmpty ? browser.url : browser.resolve(action)
-        return HeldForm(page: words(browser.document.descendants.first { $0.name == "h1" }), origin: origin, path: to?.path ?? "", method: (button?.attributes["formmethod"] ?? form.attributes["method"] ?? "get").uppercased(), isSearch: form.attributes["role"] == "search", asksForAPassword: all.contains { FakeBrowser.type(of: $0) == "password" },
+        var its = HeldForm(page: words(browser.document.descendants.first { $0.name == "h1" }), origin: origin, path: to?.path ?? "", method: (button?.attributes["formmethod"] ?? form.attributes["method"] ?? "get").uppercased(), isSearch: form.attributes["role"] == "search", asksForAPassword: all.contains { FakeBrowser.type(of: $0) == "password" },
                         boxes: boxes.enumerated().map { box($1, at: $0) })
+        its.boxes += Self.more(its)
+        return its
     }
 
     func enter(_ value: BoxValue, in box: HeldBox) async throws -> Bool {
@@ -109,11 +113,16 @@ final class FakeFormHold: FormHold {
         case "select": node.value == first(node)
         default: node.value == sites(node)
         }
+        let wasSet = switch type {
+        case "radio", "checkbox": nodes.contains { $0.attributes["checked"] != nil }
+        case "select": !first(node).isEmpty
+        default: !sites(node).isEmpty
+        }
         let sends = switch type {
         case "radio", "checkbox": nodes.first(where: \.checked).map { $0.attributes["value"] ?? "on" }
         default: node.value
         }
-        return HeldBox(place: place, asks: kind.map { FormBox(question, $0, answers: answers, isRequired: required) }, holds: holds, isSites: isSites,
+        return HeldBox(place: place, asks: kind.map { FormBox(question, $0, answers: answers, isRequired: required) }, holds: holds, isSites: isSites, wasSet: wasSet,
                        isShown: nodes.allSatisfy(FakeBrowser.isShown), isDetail: isDetail, isLines: type == "textarea", field: node.attributes["name"] ?? "", sends: isDetail || holds == nil ? nil : sends)
     }
 

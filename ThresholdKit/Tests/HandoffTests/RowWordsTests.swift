@@ -97,4 +97,31 @@ struct RowWordsTests {
         #expect(boxes.map(\.onSheet) == [FormBox("Towel hire, $6", .tick), FormBox("Delivery", .list, answers: ["Courier, $14", "Post"]), FormBox("Lockers (4 at most) $4 each", .number), nil, nil, nil, nil], "\(boxes.map(\.onSheet))")
         #expect(boxes[1].asks?.answers == ["Courier", "Post"])
     }
+
+    @Test("What a held form's site had set, whatever kind of box it is, is told from what somebody changed since; the site's own switches are read too", .timeLimit(.minutes(1)))
+    func setOnTheWay() async throws {
+        let page = try await FormHoldTests.Page("""
+            <form action="/ask"><fieldset><legend>Extras</legend><div><label><input type=checkbox name=a checked> Towel hire</label><span>$6</span></div><div><label><input type=checkbox name=b> Robe</label></div></fieldset>
+            <fieldset><legend>Delivery</legend><div><label><input type=radio name=d checked> Courier</label></div><div><label><input type=radio name=d id=post> Post</label></div></fieldset>
+            <div><label>Size <select name=s><option value="">Pick one</option><option>M</option></select></label></div><div><label>Colour <select name=c><option>Red</option><option>Blue</option></select></label></div>
+            <div><label>Seats <input type=number name=n value=2></label></div><div><label>Note <input name=w></label></div><div><label>Woods <select name=o multiple><option selected>Oak</option><option>Elm</option><option selected>Ash</option></select></label><span>$3 each</span></div>
+            <div><label>Shade <input type=color name=m value="#336699"></label></div><div><label>Email <input type=email name=e value="wren@example.com"></label></div><input type=hidden name=t value=k3>
+            <div style="display:none"><label><input type=checkbox name=h checked> Cover, $9</label></div>
+            <div><div role=switch aria-checked=true id=wrap>Gift wrap</div><span>$4</span></div><div><div role=switch aria-checked=false>Ribbon</div><span>$2</span></div>
+            <div role=radiogroup aria-label="Pay"><div role=radio aria-checked=true aria-disabled=true>Now</div><div role=radio aria-checked=true aria-labelledby=l>x</div><b id=l>Later</b></div><button id=go>Next</button></form>
+            """)
+        try await page.page("post.click(); document.forms[0].n.value = 3; go.click()")
+        let form = try #require(try await page.held()), boxes = form.boxes
+        #expect(boxes.map(\.wasSet) == [true, false, true, false, true, true, false, true, true, true, true], "\(boxes)")
+        #expect(boxes.map(\.isSites) == [true, true, false, true, true, false, true, true, true, true, true], "\(boxes)")
+        #expect(boxes.map(\.holds) == [.tick, nil, .answer(1), nil, .answer(0), .text("3"), nil, .text("Oak, Ash"), .text("#336699"), .text(""), .tick], "\(boxes)")
+        #expect(boxes[0].heading == "Extras" && boxes[0].asks?.question == "Extras: Towel hire" && boxes[0].onSheet?.question == "Extras: Towel hire, $6" && boxes[2].heading.isEmpty)
+        #expect(boxes[7].asks == nil && boxes[7].onSheet == FormBox("Woods, $3 each", .words) && boxes[8].onSheet == FormBox("Shade", .words) && !boxes[10].isShown && boxes[10].asks?.question == "Cover, $9")
+        #expect(!"\(form)".contains("wren@") && !"\(form)".contains("k3"), "no detail's box and no hidden one is read")
+        #expect(form.drawn.map(\.onSheet) == [FormBox("Gift wrap, $4", .tick), FormBox("Ribbon, $2", .tick), FormBox("Pay", .list, answers: ["Now"]), FormBox("Pay", .list, answers: ["Later"])], "\(form.drawn)")
+        #expect(form.drawn.map(\.holds) == [.tick, nil, nil, .answer(0)] && form.drawn.allSatisfy { $0.isSites && $0.wasSet && $0.asks == nil } && form.drawn.map(\.place) == [11, 12, 13, 14], "\(form.drawn)")
+        // One that was pressed is the site's no more, and neither is one whose own words were.
+        _ = try await page.hold("hold.touch([document.getElementById('wrap'), document.getElementById('l'), window])")
+        #expect(try await page.held()?.drawn.map(\.isSites) == [false, true, true, false])
+    }
 }

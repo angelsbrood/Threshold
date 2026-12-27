@@ -841,13 +841,14 @@ final class Fixture {
         text.contains(" repair") ? [DecidedFact("Issue", .equal, [.text("Cracked glass")], source: .ask), DecidedFact("Wait for it", .equal, [.yesNo(true)], source: .ask)] : []
     }
 
-    /// What went into the site's forms on the way to a workshop's booking that its last page doesn't show, what the site wants
+    /// What went with the site's forms on the way to a workshop's booking that its last page doesn't show, one of them set by the site, what it wants
     /// agreed to, and whether it was sent once already.
     nonisolated static func beside(for text: String) -> SheetLines? {
         guard text.contains("workshop") else { return nil }
         let terms = ["I'll be there ten minutes before the start and leave the loom as I found it."]
             + (text.contains("long terms") ? [longTerms(text.contains("very long") ? SheetLines.longestAgreed - 77 : 1_260)] : [])
-        return SheetLines(entered: [.init("How many people are coming?", "4", .said), .init("Anything your host should know?", "We can't manage stairs.", .note)],
+        return SheetLines(entered: [.init("How many people are coming?", "4", .said), .init("Extras: Loom hire, $6 a person", "Yes", .site),
+                                    .init("Anything your host should know?", "We can't manage stairs.", .note)],
                           agreements: text.contains("terms") ? terms.map(SheetLines.Agreement.init) : [], isAgain: text.contains("again"))
     }
 

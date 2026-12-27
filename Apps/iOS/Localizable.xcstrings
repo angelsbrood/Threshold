@@ -288,6 +288,9 @@
     "Allow Once" : {
       "comment" : "The grant sheet's button: run this grant, once."
     },
+    "Already set by the site" : {
+      "comment" : "The release sheet's header over what a site had ticked, chosen or filled in on its earlier pages by itself, such as an extra that costs money: nobody asked for it, and it was sent with the rest."
+    },
     "Always" : {
       "comment" : "A grant limit's badge: held by code every time."
     },

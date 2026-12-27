@@ -1282,11 +1282,17 @@ final class MomentsShots: XCTestCase {
         toRelease("Book a weaving workshop for the studio, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         shoot("113-release-entered", app)
-        let said = app.descendants(matching: .any).matching(identifier: "release.entered.0").firstMatch, note = app.descendants(matching: .any).matching(identifier: "release.entered.1").firstMatch
+        let said = app.descendants(matching: .any).matching(identifier: "release.entered.0").firstMatch, note = app.descendants(matching: .any).matching(identifier: "release.entered.2").firstMatch
         XCTAssert(reveal(said, in: app, seconds: 30))
         XCTAssert(said.label.contains("How many people are coming?") && said.label.contains("4") && said.label.contains("You said"), "the question, the answer, whose words")
         XCTAssert(reveal(note, in: app, seconds: 30))
         XCTAssert(note.label.contains("We can't manage stairs.") && note.label.contains("Your note"), "a note's answer says so")
+        // What the site had set stands after them, under a heading that says so, and never as the person's.
+        let set = app.descendants(matching: .any).matching(identifier: "release.entered.1").firstMatch
+        XCTAssert(reveal(app.staticTexts["Already set by the site"].firstMatch, in: app, seconds: 30))
+        XCTAssert(reach(set, in: app), "its answer is clear of the buttons")
+        XCTAssert(set.label.contains("Loom hire, $6 a person") && set.label.contains("Yes") && !set.label.contains("You said") && !set.label.contains("Your note"), "an extra the site ticked, with its price")
+        shoot("113-release-entered-set", app)
         XCTAssert(reveal(app.buttons["release.send"].firstMatch, in: app, seconds: 30) && app.buttons["release.send"].firstMatch.isEnabled, "nothing to agree to: the approval is on")
         shoot("113-release-entered-end", app)
     }

@@ -895,37 +895,58 @@ struct MarkedRows: View {
     }
 }
 
-/// What your Mac put in the site's forms on the way that its last page doesn't show (milestone 9, stepping in): the site's
-/// question, the answer, and whose words it is. Hidden while Threshold isn't in front.
+/// What went with the site's forms on the way that its last page doesn't show (milestone 9, stepping in): the site's question,
+/// the answer, and whose words it is; then, under a heading of its own, what the site had set and nobody touched. An answer whose
+/// origin this phone doesn't know stands there too, so nothing that was sent is left out. Hidden while Threshold isn't in front.
 struct EnteredRows: View {
     @Environment(\.scenePhase) private var phase
     let lines: [SheetLines.Entered]
 
     var body: some View {
-        Section {
-            ForEach(Array(lines.enumerated()), id: \.offset) { place, line in
-                VStack(alignment: .leading, spacing: 2) {
-                    if phase != .active {
-                        Text("Hidden")
-                    } else {
-                        Text(verbatim: line.question)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        Text(verbatim: line.answer)
-                    }
-                    Group {
-                        switch line.source {
-                        case .said: Text("You said", comment: "Under a row of the release sheet: an answer the person gave, in their request or to a question of the site's, that the site has and its last page doesn't show.")
-                        case .note: Text("Your note", comment: "Under a row of the release sheet: something one of the person's own notes decided, such as a size or who the task is with, so they approve knowing where it came from.")
-                        }
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("release.entered.\(place)")
+        let places = Array(lines.indices), ours = places.filter { lines[$0].source.isOurs }, sites = places.filter { !lines[$0].source.isOurs }
+        if !ours.isEmpty {
+            Section { rows(ours) }
+        }
+        if !sites.isEmpty {
+            Section {
+                rows(sites)
+            } header: {
+                Text("Already set by the site", comment: "The release sheet's header over what a site had ticked, chosen or filled in on its earlier pages by itself, such as an extra that costs money: nobody asked for it, and it was sent with the rest.")
             }
+        }
+    }
+
+    private func rows(_ places: [Int]) -> some View {
+        ForEach(places, id: \.self) { place in
+            let line = lines[place]
+            VStack(alignment: .leading, spacing: 2) {
+                if phase != .active {
+                    Text("Hidden")
+                } else {
+                    Text(verbatim: line.question)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text(verbatim: line.answer)
+                }
+                if let whose = Self.whose(line.source) {
+                    whose
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("release.entered.\(place)")
+        }
+    }
+
+    /// Whose an answer is, under it; nil for the site's, which its heading says.
+    private static func whose(_ source: SheetLines.Entered.Source) -> Text? {
+        switch source {
+        case .said: Text("You said", comment: "Under a row of the release sheet: an answer the person gave, in their request or to a question of the site's, that the site has and its last page doesn't show.")
+        case .note: Text("Your note", comment: "Under a row of the release sheet: something one of the person's own notes decided, such as a size or who the task is with, so they approve knowing where it came from.")
+        case .chosen: Text("chosen for you", comment: "Under a row of the release sheet: something the person's agent chose where nothing the person said or wrote decides it, so they approve knowing it.")
+        default: nil
         }
     }
 }

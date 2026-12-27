@@ -57,27 +57,39 @@ extension BoxCard {
     }
 }
 
-/// What the hand entered in one box of a form that went, for the approval sheet: the site's question and the answer, in the
-/// words the person knows them by. At home alone, never written.
+/// What one box of a form went with, for the approval sheet: the site's question and the answer, in the words the person
+/// knows them by. At home alone, never written.
 struct HandLine: Equatable {
     var line: SheetLines.Entered
     /// What the last page would say of it: the site's question with the answer as the form holds it, and the same with the words of its row.
     private var bare: Said, whole: Said
     private struct Said: Equatable {
         var question: String, held: String
+        /// The ways a page may say it, each words beside others.
+        var ways: [[String]]
         /// How many figures it has: a price has some.
         var figures: Int { (question + held).count(where: \.isNumber) }
     }
 
-    /// `row` is the box with the words the site has beside it, where there are any (`HeldBox.onSheet`).
-    init(_ box: FormBox, row: FormBox? = nil, on page: String, _ value: BoxValue, _ source: SheetLines.Entered.Source) {
+    /// `row` is the box with the words the site has beside it, where there are any (`HeldBox.onSheet`), and `heading` its group's.
+    init(_ box: FormBox, row: FormBox? = nil, under heading: String = "", on page: String, _ value: BoxValue, _ source: SheetLines.Entered.Source) {
         func said(_ box: FormBox) -> Said {
             let held = switch value {
             case .text(let text): text
             case .answer(let place): box.answers.indices.contains(place) ? box.answers[place] : ""
             case .tick: "yes"
             }
-            return Said(question: SheetLines.oneLine(box.question).isEmpty ? page : box.question, held: held)
+            let own = SheetLines.oneLine(box.question), answer = SheetLines.oneLine(held), question = own.isEmpty ? SheetLines.oneLine(page) : own
+            var ways = [[question, answer]]
+            // A choice under no heading says it alone; a box of a group can stand without its heading, or beside it as what was chosen there.
+            if own.isEmpty, case .answer = value { ways.append([answer, "yes"]) }
+            let start = SheetLines.oneLine(heading) + ": "
+            if heading.hasWords, own.hasPrefix(start) {
+                let alone = String(own.dropFirst(start.count))
+                ways.append([alone, answer])
+                if value == .tick { ways.append([SheetLines.oneLine(heading), alone]) }
+            }
+            return Said(question: question, held: held, ways: ways)
         }
         (bare, whole) = (said(box), said(row ?? box))
         let held = whole.held
@@ -99,9 +111,10 @@ struct HandLine: Equatable {
             // The box holds the number alone; the page writes what it counts beside it.
             case .quantity(let number, _): "\(number)"
             case .date(let day): day.description
+            case .yesNo(let yes): yes ? "yes" : nil
             default: fact.value.words.map(SheetLines.oneLine)
             }
-            return SheetLines.oneLine(fact.label) == SheetLines.oneLine(said.question) && value == SheetLines.oneLine(said.held)
+            return value.map { said.ways.contains([SheetLines.oneLine(fact.label), $0]) } ?? false
         } ?? false
     }
 }

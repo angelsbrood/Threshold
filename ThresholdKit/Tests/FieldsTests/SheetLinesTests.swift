@@ -19,6 +19,7 @@ struct SheetLinesTests {
         change("a question") { $0.entered[0].question = "How many persons" }
         change("an answer") { $0.entered[0].answer = "5" }
         change("whose words") { $0.entered[0].source = .note }
+        change("the site's") { $0.entered[0].source = .site }
         change("a line more") { $0.entered.append(Self.said) }
         change("a line fewer") { $0.entered = [] }
         change("a sentence") { $0.agreements[0].words = "I agree to the hall's term." }
@@ -29,6 +30,17 @@ struct SheetLinesTests {
         #expect(SheetLines(entered: [Self.said], agreements: [Self.agreed]).digest != base.digest, "another ask's salt")
         let read = try JSONDecoder().decode(SheetLines.self, from: JSONEncoder().encode(base))
         #expect(read == base && read.digest == base.digest, "the iPhone makes the same from what it's sent")
+    }
+
+    @Test("An answer whose origin a phone doesn't know yet is read, shown as the site's own are, and signed as it was sent")
+    func unknownOrigin() throws {
+        let all: [SheetLines.Entered.Source] = [.said, .note, .chosen, .site]
+        #expect(all.map(\.rawValue) == ["said", "note", "chosen", "site"] && all.map(\.isOurs) == [true, true, true, false])
+        let sent = SheetLines(entered: [Self.said, .init("Towel hire, $6", "Yes", .init(rawValue: "partner"))]), read = try JSONDecoder().decode(SheetLines.self, from: JSONEncoder().encode(sent))
+        #expect(read == sent && read.digest == sent.digest && read.isShowable && !read.entered[1].source.isOurs)
+        // An origin is a word in what's sent, as it always was.
+        #expect(try JSONDecoder().decode(SheetLines.Entered.self, from: Data(#"{"question": "How many people", "answer": "4", "source": "said"}"#.utf8)) == Self.said)
+        #expect(String(decoding: try JSONEncoder().encode(Self.said), as: UTF8.self).contains(#""source":"said""#))
     }
 
     @Test("What's to be agreed to is there whole, up to what a page may hold in all its boxes together; past that, or too heavy for the link, none of it can be asked for")
@@ -67,6 +79,11 @@ struct SheetLinesTests {
                                  SheetLines(entered: [.init("How many", String(repeating: "4", count: SheetLines.longest + 1), .said)]), SheetLines(agreements: [.init(" ")])]
         bad.append(SheetLines(entered: Array(repeating: Self.said, count: SheetLines.mostEntered + 1)))
         bad.append(SheetLines(agreements: Array(repeating: Self.agreed, count: SheetLines.mostAgreements + 1)))
+        // The site's own don't end a run by their number, whoever's stand above them; only what a frame can't carry does.
+        let site = SheetLines.Entered("Extras: Towel hire, $6 a month", "Yes", .site), ours = Array(repeating: Self.said, count: SheetLines.mostEntered)
+        #expect(SheetLines(entered: ours + Array(repeating: site, count: 60)).isShowable)
+        bad.append(SheetLines(entered: Array(repeating: site, count: 60) + ours + [.init("Which room", "North room", .chosen)]))
+        bad.append(SheetLines(entered: Array(repeating: .init(String(repeating: "a", count: SheetLines.longest), "Yes", .site), count: 200)))
         for (index, lines) in bad.enumerated() { #expect(!lines.isShowable, "\(index)") }
     }
 }

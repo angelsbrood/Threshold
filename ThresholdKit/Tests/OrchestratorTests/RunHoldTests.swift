@@ -56,6 +56,7 @@ struct RunHoldTests {
                 case .tick?: "on"
                 case nil: nil
                 }
+                if sent[place] != nil { form.boxes[place].wasSet = true }
             }
             return form
         }
@@ -971,6 +972,112 @@ struct RunHoldTests {
         let other = Self.hold(Page([form]), Self.asking(Person([4]), [Self.room.question: BoxPick(words: "in the north room", answer: 1)]))
         try await other.act(Self.click)
         #expect(RunHold.beside([other], bare) == nil && RunHold.beside([other], nil)?.entered.map(\.question) == ["How many people, Optional", "Which room"])
+    }
+
+    nonisolated static let towels = FormBox("Extras: Towel hire", .tick)
+    /// A form on the way as the site sent it: an extra that costs money ticked, and the first room chosen.
+    static func visit(_ room: BoxValue? = .answer(0), _ hired: BoxValue? = .tick) -> HeldForm {
+        HeldForm(page: "Your visit", origin: "http://loom.threshold.test", path: "/ask", method: "POST", boxes: [
+            HeldBox(place: 0, asks: towels, onSheet: FormBox("Extras: Towel hire, $6 a month", .tick), heading: "Extras", holds: hired, isSites: hired == .tick, wasSet: true, field: "hire"),
+            HeldBox(place: 1, asks: Self.room, onSheet: FormBox("Which room", .list, answers: ["South room, $14", "North room"]), holds: room, isSites: room == .answer(0), wasSet: true, field: "room"),
+        ])
+    }
+    static let presets: [SheetLines.Entered] = [.init("Extras: Towel hire, $6 a month", "Yes", .site), .init("Which room", "South room, $14", .site)]
+
+    @Test("What the site had set on the way and nobody touched is on the approval sheet as the site's own, with its price, where the last page doesn't say the same; and only from a form that went")
+    func leftByTheSite() async throws {
+        let page = Page([Self.visit()]), hold = Self.hold(page, Self.home())
+        page.stays = true
+        try await hold.act(Self.click)
+        #expect(RunHold.beside([hold], nil) == nil, "a form that never went leaves no line")
+        page.stays = false
+        try await hold.act(Self.click)
+        let lines = try #require(RunHold.beside([hold], nil))
+        #expect(lines.entered == Self.presets && lines.isShowable && page.done.last == "goes" && hold.entries.isEmpty, "\(lines.entered)")
+        // The last page says the same thing where the same words stand beside the same answer, its heading left out or its line being the
+        // heading's, and with every figure; any less, or another answer, and the line stays.
+        func left(_ facts: Fact...) -> [String]? { RunHold.beside([hold], Commitment(facts: facts))?.entered.map(\.question) }
+        let room = Fact("Which room", .option("South room, $14"), origin: .site), both = ["Extras: Towel hire, $6 a month", "Which room"]
+        for said in [Fact("Towel hire, $6 a month", .yesNo(true), origin: .site), Fact("Extras: Towel hire, $6 a month", .yesNo(true), origin: .site), Fact("Extras", .text("Towel hire, $6 a month"), origin: .site)] {
+            #expect(left(said, room) == nil, "\(said)")
+        }
+        for other in [Fact("Towel hire", .yesNo(true), origin: .site), Fact("Towel hire, $6 a month", .yesNo(false), origin: .site), Fact("Extras", .text("Towel hire"), origin: .site), Fact("Which room", .option("North room"), origin: .site), Fact("Total", .text("$20"), origin: .site)] {
+            #expect(left(other) == both, "\(other)")
+        }
+        // Home's reader finding the same in the person's words doesn't make it theirs: nobody entered it.
+        var home = Self.home([Self.room.question: BoxPick(words: "in the north room", answer: 0)])
+        home.handsBack = {}
+        let read = Self.hold(Page([Self.visit()]), home)
+        try await read.act(Self.click)
+        #expect(RunHold.beside([read], nil)?.entered == Self.presets, "\(read.lines)")
+    }
+
+    @Test("What was sent last stands on the sheet: the agent's own choice over the site's as whose it is, and nothing of what it unticked; what it wrote and got back with the page isn't the site's")
+    func overTheSite() async throws {
+        // Untouched first, over one pass or two; then changed, and sent again.
+        for isAnew in [false, true] {
+            let page = Page([Self.visit(), Self.visit(.answer(1), nil)]), hold = Self.hold(isAnew ? Page([Self.visit()]) : page, Self.home()), then = isAnew ? Self.hold(Page([Self.visit(.answer(1), nil)]), Self.home()) : hold
+            try await hold.act(Self.click)
+            #expect(RunHold.beside([hold], nil)?.entered == Self.presets)
+            try await then.act(Self.click)
+            #expect(RunHold.beside(isAnew ? [hold, then] : [hold], nil)?.entered == [.init("Which room", "North room", .said)], "\(isAnew) \(then.lines)")
+        }
+        // A time nobody gave, over the site's.
+        var form = Self.form([(Self.start, .answer(1))])
+        form.boxes[0].wasSet = true
+        let timed = Self.hold(Page([form]), Self.home())
+        try await timed.act(Self.click)
+        #expect(RunHold.beside([timed], nil)?.entered == [.init("Start", "14:00", .chosen)], "\(timed.lines)")
+        // What the outside agent was told of a note, over the site's.
+        form = Self.form([(Self.loom, .text("the Harrisville one"))])
+        form.boxes[0].wasSet = true
+        let noted = Self.hold(Page([form]), Self.home([Self.loom.question: BoxPick([BoxPick.Stretch("the Harrisville one", note: 0)])], told: Self.told + " " + Self.note))
+        try await noted.act(Self.click)
+        #expect(RunHold.beside([noted], nil)?.entered == [.init("Your loom", "the Harrisville one", .note)], "\(noted.lines)")
+        // One the site had left open, which the agent was told: it has no line, and none when its page comes back with it in.
+        let twice = Self.hold(Page([Self.form([(Self.room, .answer(1))]), Self.form([(Self.room, .answer(1))], sites: true)]), Self.home())
+        for _ in 0..<2 { try await twice.act(Self.click) }
+        #expect(RunHold.beside([twice], nil) == nil, "\(twice.lines)")
+        // But another row that asks the same is the site's still.
+        func rows(_ first: Bool) -> HeldForm { HeldForm(page: "Rows", origin: "http://loom.threshold.test", boxes: [0, 1].map { HeldBox(place: $0, asks: Self.room, holds: .answer(1), isSites: $0 == 1 || !first, wasSet: $0 == 1 || !first, field: "room") }) }
+        let alike = Self.hold(Page([rows(true), rows(false)]), Self.home())
+        for _ in 0..<2 {
+            try await alike.act(Self.click)
+            #expect(RunHold.beside([alike], nil)?.entered == [.init("Which room", "North room", .site)], "\(alike.lines)")
+        }
+    }
+
+    @Test("What asks no person anything has no line: a detail, one with no words that nobody sees, an answer with no words, a search. One that's shown goes by its page's heading, and a sign-in's or another kind's box counts too")
+    func notAQuestion() async throws {
+        func lines(_ box: HeldBox, _ change: (inout HeldForm) -> Void = { _ in }) async throws -> [SheetLines.Entered]? {
+            var form = HeldForm(page: "Your visit", origin: "http://loom.threshold.test", path: "/ask", method: "POST", boxes: [box])
+            change(&form)
+            let hold = Self.hold(Page([form]), Self.home())
+            try await hold.act(Self.click)
+            return RunHold.beside([hold], nil)?.entered
+        }
+        func box(_ asks: FormBox?, _ holds: BoxValue, row: FormBox? = nil, isShown: Bool = true, isDetail: Bool = false) -> HeldBox { HeldBox(place: 0, asks: asks, onSheet: row, holds: holds, isShown: isShown, isDetail: isDetail) }
+        let bare = FormBox("", .words)
+        #expect(try await lines(box(Self.words, .text(""), isDetail: true)) == nil)
+        #expect(try await lines(box(bare, .text("k3"), isShown: false)) == nil)
+        #expect(try await lines(box(FormBox("Room", .list, answers: ["\u{2014}"]), .answer(0))) == nil)
+        #expect(try await lines(box(Self.towels, .tick)) { $0.isSearch = true } == nil)
+        // One the page doesn't show and says what it's for is sent all the same.
+        #expect(try await lines(box(Self.towels, .tick, isShown: false)) == [.init("Extras: Towel hire", "Yes", .site)])
+        #expect(try await lines(box(bare, .text("1"))) == [.init("Your visit", "1", .site)])
+        #expect(try await lines(box(FormBox("", .list, answers: ["Courier, $14"]), .answer(0), isShown: false)) == [.init("Your visit", "Courier, $14", .site)])
+        #expect(try await lines(box(Self.towels, .tick)) { $0.asksForAPassword = true } == [.init("Extras: Towel hire", "Yes", .site)])
+        #expect(try await lines(box(Self.towels, .tick)) { $0.sentTo = "http://till.threshold.test" } == [.init("Extras: Towel hire", "Yes", .site)])
+        #expect(try await lines(box(nil, .text("Oak, Ash"), row: FormBox("Woods, $3 each", .words))) == [.init("Woods, $3 each", "Oak, Ash", .site)])
+        // A switch the site draws itself: on, off when the form goes again, and pressed.
+        func drawn(_ holds: BoxValue?, isSites: Bool = true) -> HeldForm {
+            HeldForm(page: "Your visit", origin: "http://loom.threshold.test", boxes: [], drawn: [HeldBox(place: 0, asks: nil, onSheet: FormBox("Gift wrap, $4", .tick), holds: holds, isSites: isSites, wasSet: true)])
+        }
+        let hold = Self.hold(Page([drawn(.tick), drawn(nil, isSites: false), drawn(.tick, isSites: false)]), Self.home())
+        for source in [SheetLines.Entered.Source.site, nil, .chosen] {
+            try await hold.act(Self.click)
+            #expect(RunHold.beside([hold], nil)?.entered == source.map { [.init("Gift wrap, $4", "Yes", $0)] }, "\(source?.rawValue ?? "off")")
+        }
     }
 
     @Test("What the hand entered and the last page doesn't show is on the approval sheet, by whose words it was, once, and only from a form that went")

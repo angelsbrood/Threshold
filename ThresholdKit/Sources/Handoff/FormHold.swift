@@ -14,11 +14,16 @@ public struct HeldBox: Sendable, Equatable {
     /// What it asks; nil for a kind nothing here can fill, such as a file or a month.
     public var asks: FormBox?
     /// The same with the words of its row, as the approval sheet shows it (`RowWords`): what it costs, say. Nil where they add nothing.
+    /// For a kind nothing here can fill it's the site's words for it.
     public var onSheet: FormBox?
+    /// The heading of the group it's in, where its question starts with that.
+    public var heading: String
     /// What it holds; nil when it's empty.
     public var holds: BoxValue?
     /// Whether it's as the site sent it: nobody has touched it.
     public var isSites: Bool
+    /// Whether the site sent it with something in it, or chosen, or ticked.
+    public var wasSet: Bool
     /// Whether the page shows it, by the rule the hand fills by (`FormControl.isShown`). A round button or a tick box
     /// the site draws itself is shown where its label is.
     public var isShown: Bool
@@ -35,12 +40,14 @@ public struct HeldBox: Sendable, Equatable {
     /// What it's known by from one look at the form to the next, wherever it stands by then.
     public var key: String { "\(name) \(nth)" }
 
-    public init(place: Int, asks: FormBox?, onSheet: FormBox? = nil, holds: BoxValue? = nil, isSites: Bool = true, isShown: Bool = true, isDetail: Bool = false, isLines: Bool = false, field: String = "", sends: String? = nil) {
+    public init(place: Int, asks: FormBox?, onSheet: FormBox? = nil, heading: String = "", holds: BoxValue? = nil, isSites: Bool = true, wasSet: Bool? = nil, isShown: Bool = true, isDetail: Bool = false, isLines: Bool = false, field: String = "", sends: String? = nil) {
         self.place = place
         self.asks = asks
         self.onSheet = onSheet
+        self.heading = heading
         self.holds = holds
         self.isSites = isSites
+        self.wasSet = wasSet ?? (isSites && holds != nil)
         self.isShown = isShown
         self.isDetail = isDetail
         self.isLines = isLines
@@ -68,8 +75,11 @@ public struct HeldForm: Sendable, Equatable {
     /// a harmless number may.
     public var asksForACode: Bool
     public var boxes: [HeldBox]
+    /// Those the site draws itself with no real one in them, on or off: the sheet alone has them, and nothing is entered there or read for an
+    /// answer. Their places go on from the boxes'.
+    public var drawn: [HeldBox]
 
-    public init(page: String = "", shown: String = "", origin: String, sentTo: String? = nil, path: String = "", method: String = "GET", isSearch: Bool = false, asksForAPassword: Bool = false, asksForACode: Bool = false, boxes: [HeldBox]) {
+    public init(page: String = "", shown: String = "", origin: String, sentTo: String? = nil, path: String = "", method: String = "GET", isSearch: Bool = false, asksForAPassword: Bool = false, asksForACode: Bool = false, boxes: [HeldBox], drawn: [HeldBox] = []) {
         self.page = page
         self.shown = shown
         self.origin = origin
@@ -80,6 +90,7 @@ public struct HeldForm: Sendable, Equatable {
         self.asksForAPassword = asksForAPassword
         self.asksForACode = asksForACode
         self.boxes = boxes
+        self.drawn = drawn
         var seen: [String: Int] = [:]
         for index in boxes.indices {
             self.boxes[index].nth = seen[boxes[index].name, default: 0]
@@ -135,6 +146,8 @@ enum FormHoldScript {
           if (window !== window.top) return;
           if (globalThis.hold) { hold.start(); return; }
           let held = null, boxes = [], letting = false, going = null, off = false;
+          // What was pressed on this page, by which it's known what the agent changed of the boxes a site draws itself.
+          const touched = new WeakSet();
           const words = text => (text ?? '').replace(/\\s+/g, ' ').trim();
           const own = node => {
             const copy = node.cloneNode(true);
@@ -192,9 +205,9 @@ enum FormHoldScript {
             return result;
           };
           const isSearch = (form, boxes) => form.getAttribute('role') === 'search' || !!form.closest('[role=search], search') || boxes.some(b => b.type === 'search');
-          // A box as `told` has it, with the words of its row: a tick, a choice or a number, whose price may stand there.
+          // A box as `told` has it, with the words of its row: a tick, a choice or a number, whose price may stand there, or what nothing here can fill.
           const onSheet = (rows, {type, elements}, box) => ({
-            question: type === 'radio' || !['tick', 'list', 'number'].includes(box.kind) ? box.question : rows(elements[0], box.question, true),
+            question: type === 'radio' || !['tick', 'list', 'number', null].includes(box.kind) ? box.question : rows(elements[0], box.question, true),
             answers: type === 'radio' ? elements.map((e, i) => rows(e, box.answers[i], true)) : box.answers,
           });
           const told = ({type, elements}, place) => {
@@ -202,24 +215,31 @@ enum FormHoldScript {
             if (type === 'radio') {
               const on = elements.findIndex(e => e.checked);
               return {...box, kind: 'list', question: hinted(heading(e), group(e)), answers: elements.map(label), answer: on < 0 ? null : on, sends: on < 0 ? null : elements[on].value,
-                      sites: elements.every(e => e.checked === e.defaultChecked), shown: elements.every(isDrawn)};
+                      sites: elements.every(e => e.checked === e.defaultChecked), set: elements.some(e => e.defaultChecked), shown: elements.every(isDrawn)};
             }
-            const question = hinted(heading(e) && type === 'checkbox' ? heading(e) + ': ' + label(e) : label(e), e);
-            if (type === 'checkbox') return {...box, kind: 'tick', question, ticked: e.checked, sends: e.checked ? e.value : null, sites: e.checked === e.defaultChecked, shown: isDrawn(e)};
+            const under = type === 'checkbox' ? heading(e) : '', question = hinted(under ? under + ': ' + label(e) : label(e), e);
+            if (type === 'checkbox') return {...box, kind: 'tick', question, under, ticked: e.checked, sends: e.checked ? e.value : null, sites: e.checked === e.defaultChecked, set: e.defaultChecked, shown: isDrawn(e)};
             if (type === 'select-one') {
               const answers = listed(e), on = answers.indexOf(e.selectedOptions[0]);
-              return {...box, kind: 'list', question, answers: answers.map(o => words(o.text)), answer: on < 0 ? null : on, sends: on < 0 ? null : e.value, sites: (e.selectedOptions[0] ?? null) === first(e), shown: isSeen(e)};
+              return {...box, kind: 'list', question, answers: answers.map(o => words(o.text)), answer: on < 0 ? null : on, sends: on < 0 ? null : e.value, sites: (e.selectedOptions[0] ?? null) === first(e), set: answers.includes(first(e)), shown: isSeen(e)};
             }
             // A list of which several can be chosen: nothing here answers one, but the site's own choices are the site's.
             if (type === 'select-multiple') {
               const all = [...e.options];
-              return {...box, kind: null, question, text: all.some(o => o.selected) ? '' : null, sends: null, sites: all.every(o => o.selected === o.defaultSelected), shown: isSeen(e)};
+              return {...box, kind: null, question, text: all.some(o => o.selected) ? all.filter(o => o.selected).map(o => words(o.text)).join(', ') : null, sends: null, sites: all.every(o => o.selected === o.defaultSelected), set: all.some(o => o.defaultSelected), shown: isSeen(e)};
             }
             // What a detail's box holds is never read.
             const holds = words(e.value) !== '';
-            return {...box, kind: kind(e), lines: e.type === 'textarea', question, text: box.detail || !(type in kinds) ? (holds ? '' : null) : holds ? e.value : null, sends: box.detail || !(type in kinds) || !holds ? null : e.value,
-                    sites: e.value === sent(e), shown: isSeen(e)};
+            return {...box, kind: kind(e), lines: e.type === 'textarea', question, text: box.detail || type === 'file' ? (holds ? '' : null) : holds ? e.value : null, sends: box.detail || !(type in kinds) || !holds ? null : e.value,
+                    sites: e.value === sent(e), set: words(sent(e)) !== '', shown: isSeen(e)};
           };
+          // As the last page's are read (`SetControls.ofForm`), whether on or off.
+          const drawnIn = (form, rows) => [...form.querySelectorAll('[aria-checked]:not(input)')].filter(e => !e.querySelector('input')).map(e => {
+            const isOne = ['radio', 'menuitemradio'].includes(words(e.getAttribute('role'))), name = rows(e, said(e) || own(e));
+            const labels = words(e.getAttribute('aria-labelledby')).split(' ').map(id => document.getElementById(id));
+            return {question: isOne ? heading(e) : name, answers: isOne ? [name] : [], shown: isSeen(e), sites: ![e, ...labels].some(e => touched.has(e)),
+                    on: e.getAttribute('aria-checked') === 'true' && e.getAttribute('aria-disabled') !== 'true'};
+          });
           const set = (e, value) => {
             const proto = e instanceof HTMLSelectElement ? HTMLSelectElement.prototype : e instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
             Object.getOwnPropertyDescriptor(proto, 'value').set.call(e, value);
@@ -241,11 +261,13 @@ enum FormHoldScript {
               const to = new URL(button?.hasAttribute('formaction') ? button.formAction : of('action'), location.href), way = button?.hasAttribute('formmethod') ? button.formMethod : of('method');
               boxes = read(form);
               const rows = rowsOf(form), heads = [...document.querySelectorAll('h1')].find(isSeen);
-              return {page: words(heads?.textContent) || words(document.title), shown: (document.querySelector('main') ?? document.body).innerText.slice(0, \(shown)), origin: location.origin, to: to.origin, path: to.pathname, method: way.toUpperCase(), boxes: boxes.map(told).map((box, i) => box.shown && !box.detail ? {...box, sheet: onSheet(rows, boxes[i], box)} : box),
+              return {page: words(heads?.textContent) || words(document.title), shown: (document.querySelector('main') ?? document.body).innerText.slice(0, \(shown)), origin: location.origin, to: to.origin, path: to.pathname, method: way.toUpperCase(), boxes: boxes.map(told).map((box, i) => !box.detail ? {...box, sheet: onSheet(rows, boxes[i], box)} : box),
+                      drawn: drawnIn(form, rows),
                       search: isSearch(form, boxes),
                       password: [...form.elements].some(e => e.type === 'password'),
                       code: [...form.elements].some(e => words(e.getAttribute('autocomplete')).toLowerCase().split(' ').some(t => t === 'one-time-code' || t.startsWith('cc-')))};
             },
+            touch(all) { for (const e of all) if (e instanceof Element) touched.add(e); return true; },
             enter(place, value) {
               const {type, elements} = boxes[place], e = elements[0];
               if (type === 'radio') { press(elements[value.answer], true); return elements[value.answer].checked; }
@@ -293,6 +315,7 @@ enum FormHoldScript {
             held = {form, button};
           };
           const sends = e => (e instanceof HTMLButtonElement || e instanceof HTMLInputElement) && ['submit', 'image'].includes(e.type) && e.form && !e.matches(':disabled');
+          for (const name of ['click', 'keydown']) window.addEventListener(name, event => { if (event.isTrusted) hold.touch(event.composedPath()); }, true);
           window.addEventListener('click', event => {
             const button = event.composedPath().find(sends);
             if (button && !letting && !off) take(event, button.form, button);
@@ -306,6 +329,11 @@ enum FormHoldScript {
     /// The held form, as the page gave it.
     static func form(_ read: JSONValue) throws -> HeldForm {
         guard let origin = read["origin"]?.string, let boxes = read["boxes"]?.array else { throw FillerPageError(description: "a held form couldn't be read") }
+        let drawn = (read["drawn"]?.array ?? []).enumerated().map { place, box in
+            let answers = (box["answers"]?.array ?? []).map { $0.string ?? "" }
+            return HeldBox(place: boxes.count + place, asks: nil, onSheet: FormBox(box["question"]?.string ?? "", answers.isEmpty ? .tick : .list, answers: answers),
+                           holds: box["on"]?.bool == true ? answers.isEmpty ? .tick : .answer(0) : nil, isSites: box["sites"]?.bool ?? false, wasSet: true, isShown: box["shown"]?.bool ?? false)
+        }
         return HeldForm(page: read["page"]?.string ?? "", shown: read["shown"]?.string ?? "", origin: origin, sentTo: read["to"]?.string ?? "", path: read["path"]?.string ?? "", method: read["method"]?.string ?? "", isSearch: read["search"]?.bool ?? false, asksForAPassword: read["password"]?.bool ?? true, asksForACode: read["code"]?.bool ?? true,
                         boxes: boxes.enumerated().map { place, box in
             let kind = box["kind"]?.string.flatMap(FormBox.Kind.init)
@@ -314,14 +342,14 @@ enum FormHoldScript {
             case .tick: box["ticked"]?.bool == true ? .tick : nil
             default: box["text"]?.string.map(BoxValue.text)
             }
-            func asks(_ said: JSONValue?) -> FormBox? {
+            func asks(_ said: JSONValue?, _ kind: FormBox.Kind?) -> FormBox? {
                 kind.map { FormBox(said?["question"]?.string ?? "", $0, answers: (said?["answers"]?.array ?? []).map { $0.string ?? "" }, isRequired: box["required"]?.bool ?? false) }
             }
-            let onSheet = box["sheet"].flatMap(asks)
-            return HeldBox(place: place, asks: asks(box), onSheet: onSheet == asks(box) ? nil : onSheet,
+            let onSheet = box["sheet"].flatMap { asks($0, kind ?? .words) }
+            return HeldBox(place: place, asks: asks(box, kind), onSheet: onSheet == asks(box, kind) ? nil : onSheet, heading: box["under"]?.string ?? "",
                            // What the read didn't give counts as touched, as not shown and as a detail.
-                           holds: holds, isSites: box["sites"]?.bool ?? false, isShown: box["shown"]?.bool ?? false, isDetail: box["detail"]?.bool ?? true, isLines: box["lines"]?.bool ?? false, field: box["name"]?.string ?? "", sends: box["sends"]?.string)
-        })
+                           holds: holds, isSites: box["sites"]?.bool ?? false, wasSet: box["set"]?.bool ?? false, isShown: box["shown"]?.bool ?? false, isDetail: box["detail"]?.bool ?? true, isLines: box["lines"]?.bool ?? false, field: box["name"]?.string ?? "", sends: box["sends"]?.string)
+        }, drawn: drawn)
     }
 
     /// `hold`'s own `call`, for the page to run.

@@ -217,7 +217,7 @@ struct FormHoldTests {
         let first = try #require(try await page.held()).boxes
         #expect(first.map(\.isSites) == first.map { _ in true })
         let several = first.filter { ["extras", "none"].contains($0.field) }
-        #expect(several.map(\.asks) == [nil, nil] && several.map(\.holds) == [.text(""), nil])
+        #expect(several.map(\.asks) == [nil, nil] && several.map(\.holds) == [.text("Yarn, Comb"), nil])
         try await page.page("""
             for (const [name, value] of [['warmth', '9'], ['colour', '#ff0000'], ['set', '8'], ['room', 'n'], ['day', '2027-02-05'], ['at', '14:00'], ['notes', 'made up'], ['month', '2027-02']]) ask.elements[name].value = value;
             for (const o of ask.elements.extras.options) o.selected = o.value === 'b';

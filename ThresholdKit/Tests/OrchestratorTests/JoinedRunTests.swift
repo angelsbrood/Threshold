@@ -92,7 +92,7 @@ struct JoinedRunTests {
     /// A run on the invoice's own pages, wired as a scenario's pass is. `keeps`: the labels the outside agent isn't told. `record`: what the
     /// scenario's record answers.
     /// `inside`: on an outline, which the outside agent goes by as it can, and then this one.
-    static func run(_ ask: String = ask, _ facts: [WrittenFact] = asks, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], on site: KitSpec = site, presses: Bool = false, inside: (any StepProvider)? = nil, execution: Engine = .claude, declines: Bool = false,
+    static func run(_ ask: String = ask, _ facts: [WrittenFact] = asks, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], on site: KitSpec = site, set: [KitSet] = [], presses: Bool = false, inside: (any StepProvider)? = nil, execution: Engine = .claude, declines: Bool = false,
                     first: [ScriptedMove] = [], then: [ScriptedMove] = []) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-joined-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -100,6 +100,12 @@ struct JoinedRunTests {
         let made = try Hand.Asked.made([], says: Fin.says, alone: inside != nil, outlined: inside != nil, leaves: keeps, ask: ask, asks: facts, site: site), phone = DroppedFactRunTests.Noting()
         var options = made.options, told: [String] = [], heard: [String] = []
         options.out = out
+        if !set.isEmpty {
+            var its = site
+            its.variants += [KitVariant(name: "already", set: set)]
+            let family = try GroundFamily.kit(its, variant: "already")
+            (options.ground, options.family) = (Ground.standard.adding(family), family.name)
+        }
         options.execution = execution
         options.claudeBudget = try ClaudeBudget(ledger: ClaudeLedger(url: out.appending(path: "use.jsonl")), pass: "p", cap: 60, milestoneCap: 100)
         options.local = .scripted
@@ -230,6 +236,20 @@ struct JoinedRunTests {
             let sent = ran.forms.compactMap(\.body).joined(separator: "\n")
             #expect(sent.contains("operation") && !sent.contains("bell") && ran.approved == 1 && ran.committed?.contains("Note: \(aside)") == isSaid, "\(ran.committed ?? [])\n\(ran.report)")
             #expect(ran.beside.last?.map(\.entered) == (isSaid ? nil : [SheetLines.Entered("Note", aside, .said)]), "\(ran.beside)")
+        }
+    }
+
+    @Test("Orchestrator: an extra the site ticked on the way and nobody touched is on the approval sheet as the site's own, with its price; where the last page has it set as well, that says it")
+    func setOnTheWay() async throws {
+        let extra = "Reminder letter, $6", first = try Self.moves(by: "Hour"), then = Array(try Self.moves(by: "Day").suffix(Self.onTheSecond))
+        // On the first form alone, which has two boxes of its own; and on the last page too.
+        for set in [[], [KitSet(extra)]] {
+            let ran = try await FakeFormHold.$more.withValue({ form in
+                form.boxes.contains { $0.asks?.question == "What is it for" } ? [HeldBox(place: form.boxes.count, asks: FormBox("Reminder letter", .tick), onSheet: FormBox(extra, .tick), holds: .tick, field: "letter", sends: "on")] : []
+            }) { try await Self.run(keeps: ["Charged by the"], record: [:], on: Self.site, set: set, first: first, then: then) }
+            #expect(ran.forms.count == 2 && ran.approved == 1 && ran.beside.last?.map(\.entered) == (set.isEmpty ? [SheetLines.Entered(extra, "Yes", .site)] : nil), "\(ran.beside)\n\(ran.report)")
+            #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
+            if set.isEmpty { #expect(!ran.report.contains("Reminder letter"), "no report has the site's words") }
         }
     }
 
