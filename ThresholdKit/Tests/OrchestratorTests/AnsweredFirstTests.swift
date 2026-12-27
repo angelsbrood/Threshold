@@ -127,14 +127,14 @@ struct AnsweredFirstTests {
     // MARK: In the site's forms
 
     /// The form an agent told `told` sends with `holds` in the box, held for someone who answered `answered`; the reader would pick `reads`.
-    static func holds(_ holds: BoxValue?, told: String = "Task: translate the contract.\nCertified: Certified", _ answered: [Answered] = [no], choices: [SiteChoice] = [certified], box: FormBox = box, reads: BoxPick? = BoxPick(words: "Certified", answer: 0), gate: Bool = true, fails: Bool = false,
+    static func holds(_ holds: BoxValue?, told: String = "Task: translate the contract.\nCertified: Certified", _ answered: [Answered] = [no], lists: [String: [String]] = ["Certified": ["Certified", asks]], box: FormBox = box, reads: BoxPick? = BoxPick(words: "Certified", answer: 0), gate: Bool = true, fails: Bool = false,
                       goesOn: Bool = false, prepare: (inout HeldForm) -> Void = { _ in }) async throws -> (order: [String], line: RunHold.Line?, entries: [HandEntries.Entry], ended: String?) {
         var form = Holds.form([(box, holds)]), order: [String] = []
         prepare(&form)
         let page = Holds.Page([form]), picker = Holds.Asked(reads.map { [box.question: $0] } ?? [:])
         picker.fails = fails
         var home = Holds.home(told: told)
-        (home.picker, home.answered, home.choices) = (picker, answered, choices)
+        (home.picker, home.answered, home.lists) = (picker, answered, lists)
         if gate { home.handsBack = { order.append("shut after \(page.done.count) acts") } }
         let hold = Holds.hold(page, home)
         if goesOn { hold.goesOn() }
@@ -183,22 +183,45 @@ struct AnsweredFirstTests {
 
     @Test("It's the box that has all the question's answers, and of two questions with the same ones the one whose name it begins with; no other box, and none where nobody can say which")
     func whichBox() {
-        func given(_ box: FormBox, _ answered: [Answered] = [Self.no], _ choices: [SiteChoice] = [Self.certified], told: String = "") -> RunHold.Home.Answer? {
+        func given(_ box: FormBox, _ answered: [Answered] = [Self.no], _ lists: [String: [String]] = ["Certified": ["Certified", Self.asks]], told: String = "") -> RunHold.Home.Answer? {
             var home = Holds.home(told: told)
-            (home.answered, home.choices) = (answered, choices)
+            (home.answered, home.lists) = (answered, lists)
             return home.given(to: box)
         }
         #expect(given(Self.box)?.value == .answer(1) && given(Self.box)?.by == .answered && given(Self.box, told: "Certified: Not certified")?.by == .told)
-        #expect(given(FormBox("Anything", .list, answers: ["Please choose", "not certified", "certified"]))?.value == .answer(1), "its place in the box, not in the question")
+        #expect(given(FormBox("Certified (optional)", .list, answers: ["Please choose", "not certified", "certified"]))?.value == .answer(1), "its place in the box, not in the question")
         #expect(given(FormBox(Self.asks, .list, answers: ["Certified", "Sworn"])) == nil && given(FormBox(Self.asks, .words)) == nil && given(Self.box, []) == nil)
-        let extra = SiteChoice(label: "Gift wrap", options: ["Yes", "No"]), insured = SiteChoice(label: "Insured", options: ["Yes", "No"]), both = [extra, insured]
-        let mine = Answered(choice: insured, option: 0, names: ["Insured", "Shall we insure it?"])
+        let extra = SiteChoice(label: "Gift wrap", options: ["Yes", "No"]), insured = SiteChoice(label: "Insured", options: ["Yes", "No"]), both = ["Gift wrap": ["Gift wrap", "Shall we wrap it?"], "Insured": ["Insured", "Shall we insure it?"]]
+        let mine = Answered(choice: insured, option: 0, names: ["Insured", "Shall we insure it?"]), wrap = Answered(choice: extra, option: 1, names: ["Gift wrap", "Shall we wrap it?"])
         func yesNo(_ question: String) -> FormBox { FormBox(question, .list, answers: ["Yes", "No"]) }
         for (question, value) in [("Shall we insure it?", BoxValue.answer(0)), ("Insured (it's free)", .answer(0)), ("Shall we insure it? We'd say so.", .answer(0)), ("Shall we wrap it?", nil), ("Insuredness", nil)] as [(String, BoxValue?)] {
             #expect(given(yesNo(question), [mine], both)?.value == value, "\(question)")
         }
-        // Alone with those answers it's that question under any name, and one they answered no such question of is nobody's.
-        #expect(given(yesNo("Cover"), [mine], [insured])?.value == .answer(0) && given(yesNo("Shall we wrap it?"), [mine, Answered(choice: extra, option: 1, names: ["Gift wrap", "Shall we wrap it?"])], both)?.value == .answer(1))
+        // Under a name that isn't its own it's the reader's, though it's the only one with those answers that the record keeps.
+        #expect(given(yesNo("Cover"), [mine], ["Insured": both["Insured"]!]) == nil && given(yesNo("Shall we wrap it?"), [mine, wrap], both)?.value == .answer(1))
+        // "Gift wrap" isn't "Gift wrap card": the longest name the box begins with is its own, whoever answered what; and a name two of them have is nobody's.
+        let card = both.merging(["Gift wrap card": ["Gift wrap card"]]) { $1 }
+        #expect(given(yesNo("Gift wrap card"), [wrap], card) == nil && given(yesNo("Gift wrap card"), [wrap], both)?.value == .answer(1), "the control has no such list")
+        #expect(given(yesNo("Gift wrap"), [wrap], card)?.value == .answer(1))
+        let same = Answered(choice: SiteChoice(label: "Wrapped", options: ["Yes", "No"]), option: 0, names: ["Wrapped", "Gift wrap"])
+        #expect(given(yesNo("Gift wrap"), [wrap, same], both) == nil && given(yesNo("Gift wrap"), [wrap], ["Wrapped": ["Wrapped", "Gift wrap"]]) == nil)
+        // Every list of the site's pages is among them, one its record keeps nothing of too.
+        var spec = Self.site
+        for index in spec.pages.indices { if case .questions(let questions) = spec.pages[index] { spec.pages[index] = .questions(questions + [KitQuestion(id: "card", label: "A card with it", style: .choice, choices: ["Led", "Not led"])]) } }
+        #expect(spec.lists["Led"] == ["Led", "Would you like it led? It costs no more."] && spec.lists["A card with it"]?.contains("A card with it") == true && spec.lists["Group"] == ["Group", "Group"], "\(spec.lists)")
+    }
+
+    @Test("Home's reader is handed their answers as the person's own words; the reading of what the agent was told never is")
+    func theirsToHomesReader() async throws {
+        let other = FormBox("Sworn", .words, isRequired: true), picker = Holds.Asked([other.question: BoxPick(words: "Not certified")])
+        var home = Holds.home(told: "Task: translate the contract."), shut = 0
+        (home.picker, home.answered) = (picker, [Self.no])
+        home.handsBack = { shut += 1 }
+        let page = Holds.Page([Holds.form([(other, nil)])]), hold = Holds.hold(page, home)
+        try await hold.act(Holds.click)
+        #expect(picker.asks.map(\.ask) == ["Task: translate the contract.", Holds.ask + " Certified: Not certified."] && shut == 1 && page.done == ["enter 0", "goes"], "\(picker.asks.map(\.ask)) \(page.done)")
+        home.answered = []
+        #expect(home.askedOfHome == home.asked)
     }
 
     // MARK: A whole run

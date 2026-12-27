@@ -1452,7 +1452,7 @@ public enum Orchestrator {
                             let tie = SiteTie.of(family.host, origin: family.origin, ask: options.task, saved: (draw?.compartment.signIns ?? []).map(\.origin))
                             // Where one inside finishes the run, the run's own one way to end the outside agent's part.
                             let handsBack: (@MainActor () async throws -> Void)? = if options.finisher != nil { { endTheOutsidePart() } } else { options.handsBack }
-                            return RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), barred: brief?.barred(names: draw?.names ?? []) ?? [], told: settings.brief, unsaid: brief?.toldUnsaid.map(\.line) ?? [], answered: brief?.made?.answered ?? [], choices: brief?.made?.choices ?? [], picker: boxes, person: options.boxAsker, handsBack: handsBack, tie: tie)
+                            return RunHold.Home(asked: asked, errands: Set(writerNotes.indices), askFirst: Set(plain.count..<notes.count), barred: brief?.barred(names: draw?.names ?? []) ?? [], told: settings.brief, unsaid: brief?.toldUnsaid.map(\.line) ?? [], answered: brief?.made?.answered ?? [], lists: family.site?.lists ?? [:], picker: boxes, person: options.boxAsker, handsBack: handsBack, tie: tie)
                         }()
                     } else { nil }
                     let loopScreen: any Screen

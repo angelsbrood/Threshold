@@ -1126,6 +1126,12 @@ extension KitSpec {
         return Dictionary(grouping: its, by: \.label).compactMapValues { all in Set(all.map(\.field)).count == 1 ? all[0].field : nil }
     }
 
+    /// What each list on its pages may be called, by the label its record has for it, or its own where the record keeps nothing of it.
+    var lists: [String: [String]] {
+        let asked = questions.filter { $0.choices != nil }.map { [label(of: $0), $0.label] }, own = commitment.filter { $0.from == "line.option" }.flatMap { entry in items.compactMap(\.option).map { [entry.label ?? $0.label, $0.label] } }
+        return Dictionary((asked + own).map { ($0[0], $0) }) { $0 + $1 }
+    }
+
     /// What the choice of this label may be called: the label, and its question as the page asks it.
     func names(of label: String) -> [String] { [label] + (choiceFields[label].flatMap { field in questions.first { $0.id == field }?.label }.map { $0 == label ? [] : [$0] } ?? []) }
 

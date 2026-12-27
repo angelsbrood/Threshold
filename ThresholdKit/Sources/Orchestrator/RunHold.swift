@@ -126,15 +126,22 @@ extension RunHold.Home {
     }
 
     /// What the person answered before the start to the question `box` asks, by code and before anything's read for it; nil where they
-    /// weren't asked that. A list is of the question that has all its answers. Where two questions of the site's have the same, it's the one whose name it begins with.
+    /// weren't asked that. A list is of the question whose name it is or begins with, the longest of all the names the site's lists have, and it
+    /// has all that question's answers. Under any other name it's the reader's: two lists of a site may have the same answers (track C, 2026-12-27).
     func given(to box: FormBox) -> Answer? {
         guard box.kind == .list, !answered.isEmpty else { return nil }
         let its = box.answers.map(Rule.folded), question = Rule.folded(box.question)
-        func isAsked(_ choice: SiteChoice) -> Bool { choice.options.allSatisfy { its.contains(Rule.folded($0)) } }
-        let mine = answered.filter { isAsked($0.choice) }, others = choices.filter { choice in isAsked(choice) && !mine.contains { $0.choice.label == choice.label } }
-        let one = mine.count + others.count == 1 ? mine : mine.filter { $0.names.contains { name in question == Rule.folded(name) || question.hasPrefix(Rule.folded(name) + " ") } }
-        guard one.count == 1, let place = its.firstIndex(of: Rule.folded(one[0].words)) else { return nil }
-        return (.answer(place), one[0].isTold(in: told) ? .told : .answered, .said)
+        let all = answered.map { ($0.names, Optional($0)) } + lists.filter { list in !answered.contains { $0.choice.label == list.key } }.map { ($0.value, nil) }
+        let fits = all.flatMap { names, one in names.map(Rule.folded).filter { question == $0 || question.hasPrefix($0 + " ") }.map { (length: $0.count, of: one) } }, longest = fits.map(\.length).max()
+        let owners = fits.filter { $0.length == longest }.map(\.of)
+        guard let one = owners.first ?? nil, owners.allSatisfy({ $0 == one }), one.choice.options.allSatisfy({ its.contains(Rule.folded($0)) }), let place = its.firstIndex(of: Rule.folded(one.words)) else { return nil }
+        return (.answer(place), one.isTold(in: told) ? .told : .answered, .said)
+    }
+    /// What home's reader is handed: with what the person answered as theirs, for a box under a name that isn't their question's.
+    var askedOfHome: FormAsk {
+        var asked = asked
+        asked.ask = ([asked.ask] + answered.map { "\($0.choice.label): \($0.words)." }).joined(separator: " ")
+        return asked
     }
 
     /// Whether what goes in `box`, or the words it rests on, says something kept back on purpose, as row 18 looks for it.
@@ -181,9 +188,9 @@ final class RunHold: Screen {
         var unsaid: [String] = []
         /// What it was told that the person asked for.
         var toldOfTheAsk: String { told.split(separator: "\n", omittingEmptySubsequences: false).filter { !unsaid.contains(String($0)) }.joined(separator: "\n") }
-        /// What the person answered before the start, and all the questions the site has with answers of its own.
+        /// What the person answered before the start, and the names of all the lists the site has (`KitSpec.lists`).
         var answered: [Answered] = []
-        var choices: [SiteChoice] = []
+        var lists: [String: [String]] = [:]
         var picker: any BoxPicker
         /// Who's asked what the site needs and nobody said; nil when there's nobody.
         var person: (any BoxAsker)?
@@ -323,7 +330,7 @@ final class RunHold: Screen {
         self.log = log
         self.patience = patience
         hasAsked = home.hasAsked
-        atHome = Reading(asked: home.asked)
+        atHome = Reading(asked: home.askedOfHome)
         // Nothing of home's: not whose details it keeps, nor which.
         outside = Reading(asked: FormAsk(site: home.asked.site, line: home.asked.line, ask: home.toldOfTheAsk, entries: AutofillField.allCases.map { FormAsk.Entry(Self.name($0), whose: "") },
                                          today: home.asked.today, calendar: home.asked.calendar))
