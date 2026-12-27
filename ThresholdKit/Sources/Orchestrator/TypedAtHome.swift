@@ -14,7 +14,7 @@ final class TypedAtHome {
     /// How often it was right, gave way to home's answer, and was kept out.
     private(set) var right = 0, gaveWay = 0, keptOut = 0
     /// What went in each box, by its page, the later where one was filled twice: for the approval sheet, at home alone, never written.
-    private var lines: [(place: [String], line: HandLine)] = []
+    private var lines: [(place: [String], words: String, line: HandLine)] = []
     /// The most characters of the page's own words read beside a box.
     private static let shown = 2000
 
@@ -24,13 +24,14 @@ final class TypedAtHome {
     func reads(_ typed: String, _ box: PageElement, on page: PageRead) async throws -> String? {
         guard let its = try await answer(typed, box, on: page) else {
             keptOut += 1
+            if isPreset(box, on: page) { throw RunHold.nobodyGave(Self.asks(box)) }
             return nil
         }
         if its.words == typed { right += 1 } else { gaveWay += 1 }
         if let line = its.line {
             let place = [page.address, box.text]
             lines.removeAll { $0.place == place }
-            lines.append((place, line))
+            lines.append((place, its.words, line))
         }
         return its.words
     }
@@ -42,13 +43,26 @@ final class TypedAtHome {
         return its.isEmpty ? nil : its
     }
 
+    /// Whether the site's own preset stands in `box`, which its form would send for an answer though the agent found it wants another one
+    /// (`RunHold.isPreset`). On an outline nobody's asked. What home let in there, or the outside agent was told, is no preset, and nor is
+    /// what stands in a search or a detail of the person's.
+    private func isPreset(_ box: PageElement, on page: PageRead) -> Bool {
+        guard !Self.isSearch(box), !Self.isDetail(box), case .text(let now) = box.value, now.contains(where: { !$0.isWhitespace }) else { return false }
+        let holds = BoxValue.text(now)
+        if let mine = lines.last(where: { $0.place == [page.address, box.text] }), HoldAct.isSame(holds, .text(mine.words)) { return false }
+        return !home.hasCrossed(holds, in: Self.asks(box))
+    }
+
+    private static func isDetail(_ box: PageElement) -> Bool { !box.structure.autocomplete.allSatisfy(["on", "off"].contains) || ["email", "tel", "password"].contains(box.structure.control) }
+    private static func isSearch(_ box: PageElement) -> Bool { box.structure.apart || box.structure.control == "search" }
+    private static func asks(_ box: PageElement) -> FormBox { FormBox(box.text, box.kind == .field(.number) ? .number : .words, isRequired: box.structure.required) }
+
     private func answer(_ typed: String, _ box: PageElement, on page: PageRead) async throws -> (words: String, line: HandLine?)? {
-        let its = box.structure
         // A detail of the person's is for their approval.
-        guard its.autocomplete.allSatisfy(["on", "off"].contains), !["email", "tel", "password"].contains(its.control) else { return nil }
-        let isNumber = box.kind == .field(.number), asks = FormBox(box.text, isNumber ? .number : .words, isRequired: its.required), holds = BoxValue.text(typed)
+        guard !Self.isDetail(box) else { return nil }
+        let asks = Self.asks(box), holds = BoxValue.text(typed)
         // Nothing is filled in in a search: what the outside agent was told it may have typed there itself.
-        let isSearch = its.apart || its.control == "search"
+        let isSearch = Self.isSearch(box)
         if isSearch, home.hasCrossed(holds, in: asks) { return (typed, nil) }
         var asked = home.asked
         asked.page = page.elements.first { if case .heading = $0.kind { true } else { false } }?.text ?? ""

@@ -241,6 +241,9 @@ final class RunHold: Screen {
         /// The agent had it itself: it was told it, or wrote it where home's reader has the same.
         var isTold = false
     }
+    /// The boxes of the form at hand that something came out of again, by their field: what the agent wrote, or an answer the page wouldn't
+    /// take. What stands in one then is the site's own preset, which nobody gave for an answer.
+    private var emptied: Set<String> = []
     /// What it entered in the forms that went, and what an agent wrote there that home let in, for the approval sheet, in the order it first did; at home alone, never written.
     private var handLines: [(question: Question, line: HandLine)] = []
     /// What the hand entered over `holds` that the last page doesn't say itself (`HeldForms.beside(_:)`).
@@ -320,20 +323,34 @@ final class RunHold: Screen {
     /// Looks at a held form and lets it go. Whether it went: a page's own check may keep it, and then the agent sees why.
     private func look(_ held: HeldForm) async throws -> Bool {
         let started = ContinuousClock.now
+        emptied = []
         var form = held, acts: [Int: HoldAct] = [:], by: [Int: String] = [:], passed: String?, card: BoxCard?, tooLong: Int?
         if form.isSearch { passed = "a search" } else if form.asksForAPassword { passed = "a sign-in" } else if form.origin != origin || form.sentTo != origin { passed = "another site's" }
         if passed != nil {
-            if isInside { try await takeOut(form, &acts) }
+            if isInside {
+                try await takeOut(form, &acts)
+                // A search only looks something up. Any other isn't sent with a preset for an answer, and nobody's asked about it here.
+                if !form.isSearch, let now = try await page.again(), now.boxes.contains(where: { isPreset($0, on: now.page) }) {
+                    lines.append(line(form, acts, by, passed: passed, card: nil, tooLong: nil, since: started))
+                    try write()
+                    throw Self.nobodyGave(nil)
+                }
+            }
         } else {
             ended = nil
-            // What's entered may bring more boxes on.
+            // What's entered may bring more boxes on, or take the page elsewhere with its form.
+            var isThere = true
             for _ in 0..<3 {
                 let before = Set(form.boxes.compactMap(\.asks))
-                guard try await settle(form, &acts, &by), let again = try await page.again() else { break }
+                guard try await settle(form, &acts, &by) else { break }
+                guard let again = try await page.again() else {
+                    isThere = false
+                    break
+                }
                 form = again
                 if Set(form.boxes.compactMap(\.asks)).isSubset(of: before) { break }
             }
-            do { (card, tooLong) = try await require(form, &acts, &by) } catch let stop as Unanswered {
+            do { if isThere { (card, tooLong) = try await require(form, &acts, &by) } } catch let stop as Unanswered {
                 lines.append(line(form, acts, by, card: stop.card, tooLong: stop.tooLong, since: started))
                 try write()
                 throw stop.stop
@@ -415,7 +432,7 @@ final class RunHold: Screen {
                 if let pick, let asks = box.asks { entered[Question(asks, on: form.page)] = Hand(value: value, by: pick.by.rawValue, source: pick.source, isTold: pick.by == .told) }
             case .putBack:
                 if let pick, pick.by.waits { by[box.place] = pick.by.rawValue }
-                try await page.putBack(box)
+                try await putBack(box)
                 changed = true
             }
         }
@@ -432,7 +449,7 @@ final class RunHold: Screen {
             let pick = pick(for: box, on: form.page), isDetail = isDetail(box, on: form.page)
             let why: HoldAct.Why? = isDetail ? nil : pick.map { !$0.by.waits && HoldAct.isSame(box.holds, $0.value) } == true ? .right : hasCrossed(box) ? .told : nil
             acts[box.place] = why.map(HoldAct.leave) ?? .putBack
-            if why == nil { try await page.putBack(box) }
+            if why == nil { try await putBack(box) }
         }
     }
 
@@ -487,8 +504,24 @@ final class RunHold: Screen {
     /// Enters `value`. Whether the box took it: one that doesn't goes back to what the site sent.
     private func enter(_ value: BoxValue, in box: HeldBox) async throws -> Bool {
         let took = try await page.enter(value, in: box)
-        if !took { try await page.putBack(box) }
+        if took { emptied.remove(Self.field(box)) } else { try await putBack(box) }
         return took
+    }
+
+    private func putBack(_ box: HeldBox) async throws {
+        try await page.putBack(box)
+        emptied.insert(Self.field(box))
+    }
+
+    private static func field(_ box: HeldBox) -> String { box.field.isEmpty ? box.asks?.question ?? "" : box.field }
+
+    /// Whether `box` would send the site's own preset for an answer: it's back after something came out, or stands where the person answered
+    /// otherwise before. Whether the site needs the box doesn't matter, as it sends it either way. A detail of the person's is for their approval.
+    private func isPreset(_ box: HeldBox, on page: String) -> Bool {
+        guard box.isShown, let holds = box.holds, !isDetail(box, on: page) else { return false }
+        if emptied.contains(Self.field(box)) { return true }
+        guard let mine = box.asks.flatMap({ entered[Question($0, on: page)] }), mine.by == Self.byThePerson else { return false }
+        return !HoldAct.isSame(holds, mine.value)
     }
 
     /// What the hand entered in `form` and the page still has in it: each a line for the approval sheet, and with the field it's
@@ -508,10 +541,11 @@ final class RunHold: Screen {
                           value: sends.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n"), by: way == byThePerson ? .person : .localLayer, at: .distantPast, way: way)
     }
 
-    /// The boxes the site needs that nothing answered: the person's to answer, all on one card, before the form goes. Where they
-    /// can't be asked, the page says so itself the first time and the agent goes on from there; the second, the run ends for it.
+    /// The boxes the site needs that nothing answered, or that hold its own preset where an answer came out: the person's to answer, all on
+    /// one card, before the form goes. Where they can't be asked, the page says so itself the first time and the agent goes on from there;
+    /// the second, the run ends for it. Of a preset no page says anything, so there it ends at once.
     private func require(_ form: HeldForm, _ acts: inout [Int: HoldAct], _ by: inout [Int: String]) async throws -> (BoxCard?, Int?) {
-        var open = form.boxes.filter { $0.isShown && $0.holds == nil && !isDetail($0, on: form.page) && $0.asks?.isRequired == true }
+        var open = form.boxes.filter { ($0.isShown && $0.holds == nil && !isDetail($0, on: form.page) && $0.asks?.isRequired == true) || isPreset($0, on: form.page) }
         guard !open.isEmpty else { return (nil, nil) }
         var card = BoxCard.nobody, tooLong: Int?
         if home.handsBack != nil {
@@ -530,16 +564,19 @@ final class RunHold: Screen {
         // Two of the form's own that read the same are both missing for the first time.
         let before = missed
         for box in open {
-            guard let asks = box.asks, card == .unanswered || before.contains(Question(asks, on: form.page)) else {
-                if let asks = box.asks { missed.insert(Question(asks, on: form.page)) }
+            if card != .unanswered, box.holds == nil, let asks = box.asks, !before.contains(Question(asks, on: form.page)) {
+                missed.insert(Question(asks, on: form.page))
                 continue
             }
             // One the person gave and the agent wasn't told isn't missing: the card mustn't say so.
             let isHome = pick(for: box, on: form.page).map { $0.by != .told } ?? false
-            throw Unanswered(card: card, tooLong: tooLong, stop: isHome ? OutlineHandlers.Stop(description: "the site's form needs an answer the web agent wasn't told")
-                : OutlineHandlers.Stop(description: "the site's form needs an answer nobody gave", missing: asks.kind == .number ? .count : [.day, .time].contains(asks.kind) ? .dateAndTime : nil))
+            throw Unanswered(card: card, tooLong: tooLong, stop: isHome ? OutlineHandlers.Stop(description: "the site's form needs an answer the web agent wasn't told") : Self.nobodyGave(box.asks))
         }
         return (card, tooLong)
+    }
+
+    static func nobodyGave(_ asks: FormBox?) -> OutlineHandlers.Stop {
+        OutlineHandlers.Stop(description: "the site's form needs an answer nobody gave", missing: asks?.kind == .number ? .count : [.day, .time].contains(asks?.kind) ? .dateAndTime : nil)
     }
 
     /// Asks the person for `open`, every box `form` still needs, and enters what they answer. What a card can ask is code's:

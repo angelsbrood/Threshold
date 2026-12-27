@@ -322,6 +322,33 @@ struct JoinedRunTests {
         #expect(typing.beside(nil)?.entered == [SheetLines.Entered("Note", aside, .said), SheetLines.Entered("Note to us", "6 people", .said)])
     }
 
+    @Test("Where what an agent inside types on an outline stays out and the site's own preset stands in the box, the run ends: its form would send that for an answer. Not in a search or a detail's box, nor over what home let in or the outside agent was told")
+    func presetOnAnOutline() async throws {
+        typealias Hold = RunHoldTests
+        func box(_ holds: String?, _ kind: OutlineFieldKind = .number, control: String = "number", required: Bool = true, apart: Bool = false) -> PageElement {
+            PageElement(kind: .field(kind), text: "Note", value: holds.map(PageElement.Value.text) ?? PageElement.Value.none, structure: PageStructure(control: control, required: required, apart: apart))
+        }
+        func reads(_ typed: String, _ box: PageElement, by typing: TypedAtHome? = nil) async throws -> String? {
+            let page = PageRead(origin: "http://loom.threshold.test", path: "/ask", elements: [box])
+            return try await (typing ?? TypedAtHome(Hold.home())).reads(typed, box, on: page)
+        }
+        for (its, missing) in [(box("1"), .count), (box("1", required: false), .count), (box("As before", .text, control: "text"), nil)] as [(PageElement, OutlineHandlers.Kind?)] {
+            await #expect(throws: OutlineHandlers.Stop(description: "the site's form needs an answer nobody gave", missing: missing), "\(its.structure)") { _ = try await reads("46", its) }
+        }
+        for its in [box(nil), box(" "), box("1", control: "search"), box("1", apart: true), box("1", .text, control: "tel"), box("in the north room", .text, control: "text")] {
+            #expect(try await reads("46", its) == nil, "\(its)")
+        }
+        // What home let in stands there now, as the page writes it, and then the agent tries another.
+        let picker = Hold.Asked(["Note": BoxPick(words: "6 people")])
+        var home = Hold.home()
+        home.picker = picker
+        let going = TypedAtHome(home)
+        #expect(try await reads("6", box("1"), by: going) == "6")
+        picker.fails = true
+        #expect(try await reads("46", box("6.00"), by: going) == nil)
+        await #expect(throws: OutlineHandlers.Stop.self) { _ = try await reads("46", box("1"), by: going) }
+    }
+
     // MARK: The stand-in alone
 
     static func folder() throws -> URL {
