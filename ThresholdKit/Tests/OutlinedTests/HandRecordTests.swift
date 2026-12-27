@@ -82,7 +82,7 @@ struct HandRecordTests {
         _ = try await screen.screenshot()
         let at = try OutlineScreenTests.point(screen, 0)
         try await screen.act(.click(x: at.x, y: at.y, button: .left, count: 1))
-        screen.reads = { typed, _, _ in typed == "Quillon" ? "Merrow" : typed }
+        screen.reads = { typed, _, _ in typed == "Tolvane" ? (typed, .person) : (typed == "Quillon" ? "Merrow" : typed, .localLayer) }
         for words in ["Merrow", "Quillon"] {
             site.page.elements[0].focused = true
             _ = try await screen.act(.wait(milliseconds: 0))
@@ -90,6 +90,11 @@ struct HandRecordTests {
             #expect(site.page.elements[0].value == .text("Merrow"))
         }
         #expect(handlers.entered.map(\.value) == ["Merrow"] && handlers.entered.map(\.place) == [.field(form: "/answers", name: "note")] && handlers.entered.map(\.by) == [.localLayer])
+        // An answer of the person's is theirs, also where the agent typed the same.
+        site.page.elements[0].focused = true
+        _ = try await screen.act(.wait(milliseconds: 0))
+        try await screen.act(.type(text: "Tolvane"))
+        #expect(handlers.entered.map(\.value) == ["Merrow", "Tolvane"] && handlers.entered.last?.by == .person)
     }
 
     @Test("A link or a button marked for the agent is on record as it's marked, the link by its address on the site; another site's link isn't")

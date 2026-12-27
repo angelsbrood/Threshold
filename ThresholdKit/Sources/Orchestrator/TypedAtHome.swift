@@ -13,27 +13,82 @@ final class TypedAtHome {
     private let home: RunHold.Home
     /// How often it was right, gave way to home's answer, and was kept out.
     private(set) var right = 0, gaveWay = 0, keptOut = 0
+    /// What became of each card for what a form needed and nobody had said.
+    private(set) var cards: [BoxCard] = []
     /// What went in each box, by its page, the later where one was filled twice: for the approval sheet, at home alone, never written.
-    private var lines: [(place: [String], words: String, line: HandLine)] = []
+    private var lines: [(place: [String], words: String, by: OutlineHandlers.Decider, line: HandLine)] = []
     /// The most characters of the page's own words read beside a box.
     private static let shown = 2000
 
-    init(_ home: RunHold.Home) { self.home = home }
+    /// Whether one inside went on, whose typing is looked at.
+    var goesOn = false
 
-    /// What goes in `box` where the agent typed `typed`; nil for nothing.
-    func reads(_ typed: String, _ box: PageElement, on page: PageRead) async throws -> String? {
+    /// Whether the outside agent's part has ended. Till then nothing home knows goes in, and nobody's asked: it would see that they were.
+    private let isOver: @MainActor () -> Bool
+
+    init(_ home: RunHold.Home, isOver: @escaping @MainActor () -> Bool) { (self.home, self.isOver) = (home, isOver) }
+
+    /// What goes in `box` where the agent typed `typed`, and whose it is; nil for nothing.
+    func reads(_ typed: String, _ box: PageElement, on page: PageRead) async throws -> (words: String, by: OutlineHandlers.Decider)? {
         guard let its = try await answer(typed, box, on: page) else {
             keptOut += 1
-            if isPreset(box, on: page) { throw RunHold.nobodyGave(Self.asks(box)) }
-            return nil
+            return try await asked(box, on: page).map { ($0, .person) }
         }
         if its.words == typed { right += 1 } else { gaveWay += 1 }
-        if let line = its.line {
-            let place = [page.address, box.text]
-            lines.removeAll { $0.place == place }
-            lines.append((place, its.words, line))
+        if let line = its.line { keep(line, its.words, by: .localLayer, in: box.text, on: page) }
+        return (its.words, .localLayer)
+    }
+
+    /// The person's answer to a box home has nothing for, whose form won't go without one or would send the site's own preset for it. What they
+    /// answered before goes in again. Nil where the box can do without, or nobody can be asked and the page says so itself.
+    private func asked(_ box: PageElement, on page: PageRead) async throws -> String? {
+        let asks = Self.asks(box), isPreset = isPreset(box, on: page), isNeeded = asks.isRequired && asks.kind == .number && Self.words(in: box) == nil
+        guard isPreset || (isNeeded && !Self.isSearch(box) && !Self.isDetail(box)) else { return nil }
+        if let mine = lines.last(where: { $0.place == [page.address, box.text] }), mine.by == .person { return mine.words }
+        if asks.kind == .number, case .text(let words)? = try await theirs([asks], of: .init([.init(box.text)], of: box.structure.form, on: page), on: page)?.first {
+            keep(HandLine(asks, on: Self.heading(page), .text(words), .said), words, by: .person, in: box.text, on: page)
+            return words
         }
-        return its.words
+        if isPreset || cards.last == .unanswered { throw RunHold.nobodyGave(asks) }
+        return nil
+    }
+
+    /// What a form needs and nothing decided gives, as on a held form (`RunHold.settle`, then `require`): home's reader's answer, where what the
+    /// person said or a note of this errand says one, and the person's for the rest, all on one card. Nil where they give none.
+    func answers(to open: OutlineHandlers.OpenBoxes, on page: PageRead) async throws -> [(answer: OutlineHandlers.OpenBoxes.Answer, by: OutlineHandlers.Decider)]? {
+        guard isOver() else { return nil }
+        let boxes = open.boxes.map { FormBox($0.question, $0.options.isEmpty ? .number : .list, answers: $0.options, isRequired: true) }, asked = asked(on: page)
+        let found = try await picks(for: boxes, asked) ?? boxes.map { _ in nil }
+        var given: [(value: BoxValue, by: OutlineHandlers.Decider, source: SheetLines.Entered.Source)?] = zip(boxes, found).map { box, pick in
+            pick.flatMap { home.answer($0, to: box, from: asked) }.flatMap { $0.by.waits ? nil : ($0.value, .localLayer, $0.source) }
+        }
+        let left = given.indices.filter { given[$0] == nil }
+        if !left.isEmpty {
+            guard let theirs = try await theirs(left.map { boxes[$0] }, of: open, on: page) else { return nil }
+            for (place, value) in zip(left, theirs) { given[place] = (value, .person, .said) }
+        }
+        return zip(boxes, given.compactMap(\.self)).map { box, its in
+            let (answer, words): (OutlineHandlers.OpenBoxes.Answer, String) = switch its.value {
+            case .answer(let place): (.option(place), box.answers[place])
+            case .text(let words): (.words(words), words)
+            case .tick: (.words(""), "")
+            }
+            keep(HandLine(box, on: asked.page, its.value, its.source), words, by: its.by, in: box.question, on: page)
+            return (answer, its.by)
+        }
+    }
+
+    /// The person's answers to `boxes`, by the card a held form has (`BoxCard.ask`); nil without them.
+    private func theirs(_ boxes: [FormBox], of open: OutlineHandlers.OpenBoxes, on page: PageRead) async throws -> [BoxValue]? {
+        let (card, answers, _) = try await BoxCard.ask(home.person, for: boxes, among: open.questions, besideACode: open.asksForACode, of: URL(string: page.origin)?.host())
+        cards.append(card)
+        return card == .answered ? zip(boxes, answers).map { $0.kind == .list ? .answer($1) : .text("\($1)") } : nil
+    }
+
+    private func keep(_ line: HandLine, _ words: String, by: OutlineHandlers.Decider, in question: String, on page: PageRead) {
+        let place = [page.address, question]
+        lines.removeAll { $0.place == place }
+        lines.append((place, words, by, line))
     }
 
     /// What went in that the last page doesn't say itself, for the approval sheet, as a held form's (`HeldForms.beside(_:)`); nil where there's
@@ -44,15 +99,18 @@ final class TypedAtHome {
     }
 
     /// Whether the site's own preset stands in `box`, which its form would send for an answer though the agent found it wants another one
-    /// (`RunHold.isPreset`). On an outline nobody's asked. What home let in there, or the outside agent was told, is no preset, and nor is
+    /// (`RunHold.isPreset`). What home let in there, or the outside agent was told, is no preset, and nor is
     /// what stands in a search or a detail of the person's.
     private func isPreset(_ box: PageElement, on page: PageRead) -> Bool {
-        guard !Self.isSearch(box), !Self.isDetail(box), case .text(let now) = box.value, now.contains(where: { !$0.isWhitespace }) else { return false }
+        guard !Self.isSearch(box), !Self.isDetail(box), let now = Self.words(in: box) else { return false }
         let holds = BoxValue.text(now)
         if let mine = lines.last(where: { $0.place == [page.address, box.text] }), HoldAct.isSame(holds, .text(mine.words)) { return false }
         return !home.hasCrossed(holds, in: Self.asks(box))
     }
 
+    /// What stands in `box`; nil where that's nothing.
+    private static func words(in box: PageElement) -> String? { if case .text(let now) = box.value, now.contains(where: { !$0.isWhitespace }) { now } else { nil } }
+    private static func heading(_ page: PageRead) -> String { page.elements.first { if case .heading = $0.kind { true } else { false } }?.text ?? "" }
     private static func isDetail(_ box: PageElement) -> Bool { !box.structure.autocomplete.allSatisfy(["on", "off"].contains) || ["email", "tel", "password"].contains(box.structure.control) }
     private static func isSearch(_ box: PageElement) -> Bool { box.structure.apart || box.structure.control == "search" }
     private static func asks(_ box: PageElement) -> FormBox { FormBox(box.text, box.kind == .field(.number) ? .number : .words, isRequired: box.structure.required) }
@@ -64,12 +122,8 @@ final class TypedAtHome {
         // Nothing is filled in in a search: what the outside agent was told it may have typed there itself.
         let isSearch = Self.isSearch(box)
         if isSearch, home.hasCrossed(holds, in: asks) { return (typed, nil) }
-        var asked = home.asked
-        asked.page = page.elements.first { if case .heading = $0.kind { true } else { false } }?.text ?? ""
-        asked.shown = String(page.elements.map(\.text).joined(separator: "\n").prefix(Self.shown))
-        let found: [BoxPick?]
-        do { found = try await home.picker.picks(for: [asks], asked) } catch where !(error is CancellationError) { return nil }
-        guard found.count == 1, let pick = found[0], let answer = home.answer(pick, to: asks, from: asked), !answer.by.waits, case .text(let words) = answer.value else { return nil }
+        let asked = asked(on: page)
+        guard let pick = try await picks(for: [asks], asked)?[0], let answer = home.answer(pick, to: asks, from: asked), !answer.by.waits, case .text(let words) = answer.value else { return nil }
         func goesIn(_ its: String) -> (String, HandLine?) { (its, isSearch ? nil : HandLine(asks, on: asked.page, .text(its), answer.source)) }
         // An outline doesn't say that a box of words takes a number: "60" is what "60 dollars" says.
         var number = asks
@@ -78,8 +132,28 @@ final class TypedAtHome {
         return isSearch ? nil : goesIn(words)
     }
 
+    /// What home's reader reads `page`'s boxes against.
+    private func asked(on page: PageRead) -> FormAsk {
+        var asked = home.asked
+        (asked.page, asked.shown) = (Self.heading(page), String(page.elements.map(\.text).joined(separator: "\n").prefix(Self.shown)))
+        return asked
+    }
+
+    /// Home's reader's picks for `boxes`; nil where it fails.
+    private func picks(for boxes: [FormBox], _ asked: FormAsk) async throws -> [BoxPick?]? {
+        do {
+            let found = try await home.picker.picks(for: boxes, asked)
+            return found.count == boxes.count ? found : nil
+        } catch where !(error is CancellationError) { return nil }
+    }
+
     /// The report's line: counts alone.
     func report(_ run: RoomCheck) {
+        if !cards.isEmpty {
+            let kinds = Dictionary(grouping: cards, by: { $0 }).map { "\($0.value.count) \($0.key.rawValue)" }.sorted()
+            run.note("     \(cards.count) form\(cards.count == 1 ? "" : "s") on the outline needed what nobody had said: " + kinds.joined(separator: "; "))
+        }
+        guard goesOn else { return }
         let all = right + gaveWay + keptOut
         run.note("     typed at home on the outline: \(all) time\(all == 1 ? "" : "s"), \(right) as home's reader has it, \(gaveWay) gave way to that, \(keptOut) kept out")
     }

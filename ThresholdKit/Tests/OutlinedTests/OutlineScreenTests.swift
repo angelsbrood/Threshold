@@ -134,7 +134,7 @@ struct OutlineScreenTests {
         var asked: [String] = [], home: String? = "AB12"
         screen.reads = { typed, box, page in
             asked.append("\(typed) in \(box.text) on \(page.path)")
-            return home
+            return home.map { ($0, .localLayer) }
         }
         try await screen.act(.type(text: "AB12"))
         #expect(site.fieldValue == "AB12" && screen.typed == ["AB12"] && screen.outline?.elements[3].value == .typed(index: 0))

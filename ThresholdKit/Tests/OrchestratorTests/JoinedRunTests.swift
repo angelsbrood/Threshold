@@ -50,6 +50,13 @@ struct JoinedRunTests {
         its.pages = its.pages.map { if case .questions(let asked) = $0, asked.contains(where: { $0.id == "due" }) { .questions(asked + [KitQuestion(id: "note", label: "Note", style: .text, optional: true)]) } else { $0 } }
         return its
     }()
+    static let grace = "Grace to settle"
+    /// One with a number to type on its second page, by a label the outline doesn't write whole, so its box is Threshold's.
+    static let numbered: KitSpec = {
+        var its = Hand.invoices
+        its.pages = its.pages.map { if case .questions(let asked) = $0, asked.contains(where: { $0.id == "due" }) { .questions([KitQuestion(id: "due", label: grace, style: .quantity, unit: "days")]) } else { $0 } }
+        return its
+    }()
     /// The same site with a last page that leaves that line out.
     static func quiet(_ site: KitSpec) -> KitSpec {
         var its = site
@@ -81,7 +88,7 @@ struct JoinedRunTests {
     /// A run on the invoice's own pages, wired as a scenario's pass is. `keeps`: the labels the outside agent isn't told. `record`: what the
     /// scenario's record answers.
     /// `inside`: on an outline, which the outside agent goes by as it can, and then this one.
-    static func run(_ ask: String = ask, _ facts: [WrittenFact] = asks, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], on site: KitSpec = site, presses: Bool = false, inside: (any StepProvider)? = nil, declines: Bool = false,
+    static func run(_ ask: String = ask, _ facts: [WrittenFact] = asks, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], on site: KitSpec = site, presses: Bool = false, inside: (any StepProvider)? = nil, execution: Engine = .claude, declines: Bool = false,
                     first: [ScriptedMove] = [], then: [ScriptedMove] = []) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-joined-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -89,7 +96,7 @@ struct JoinedRunTests {
         let made = try Hand.Asked.made([], says: Fin.says, alone: inside != nil, outlined: inside != nil, leaves: keeps, ask: ask, asks: facts, site: site), phone = DroppedFactRunTests.Noting()
         var options = made.options, told: [String] = []
         options.out = out
-        options.execution = .claude
+        options.execution = execution
         options.claudeBudget = try ClaudeBudget(ledger: ClaudeLedger(url: out.appending(path: "use.jsonl")), pass: "p", cap: 60, milestoneCap: 100)
         options.local = .scripted
         options.room = RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere"))
@@ -272,6 +279,154 @@ struct JoinedRunTests {
         #expect(ran.held.last?.card == .unanswered && ran.held.last?.went == false && ran.record.stop == .numberMissing, "\(ran.held) \(String(describing: ran.record.stop))")
     }
 
+    // MARK: What nobody said on an outline
+
+    static let few = "Invoice Wickersby Dental for layout, by the day.", fewer = Array(Hand.invoiced.dropLast())
+
+    @Test("Orchestrator: on an outline too, what a form needs and nobody said is asked on the card, once the outside agent's part has ended, and the run goes on with the answer to the end")
+    func aCardOnAnOutline() async throws {
+        let ran = try await Self.run(Self.few, Self.fewer, keeps: Set(Self.fewer.dropFirst().map(\.label)), picks: Self.known, record: ["due": "14"], on: Self.numbered, inside: MaskedRunTests.Going())
+        #expect(ran.committed == ["Client: Wickersby Dental", "What is it for: Layout", "Charged by the: Day", "\(Self.grace): 14 days"] && ran.approved == 1, "\(ran.committed ?? [])\n\(ran.report)")
+        #expect(ran.cards.map(\.questions) == [1] && ran.cards.map(\.known) == [1] && ran.report.contains("1 form on the outline needed what nobody had said: 1 answered"), "\(ran.cards)\n\(ran.report)")
+        #expect(!ran.outside.contains { $0.contains("14") } && AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
+        // The site's last page says it, so the sheet needn't.
+        #expect(ran.beside.last?.map(\.entered) == nil)
+    }
+
+    @Test("Orchestrator: without their answer the run on an outline ends for what it needs, as before: nothing goes and nothing's approved; and with nobody to ask, too")
+    func noCardOnAnOutline() async throws {
+        let ran = try await Self.run(Self.few, Self.fewer, keeps: Set(Self.fewer.dropFirst().map(\.label)), picks: Self.known, record: [:], on: Self.numbered, inside: MaskedRunTests.Going())
+        #expect(ran.committed == nil && ran.approved == 0 && ran.cards.map(\.known) == [0] && ran.forms.count == 1 && ran.record.stop == .numberMissing, "\(ran.cards) \(ran.forms.count) \(String(describing: ran.record.stop))\n\(ran.report)")
+        #expect(ran.report.contains("1 form on the outline needed what nobody had said: 1 not answered"), "\(ran.report)")
+    }
+
+    @Test("Orchestrator: an outside agent told all that was said goes on to the box nobody spoke of; its part ends there, and only then is somebody asked")
+    func notYet() async throws {
+        let ran = try await Self.run(Self.few, Self.fewer, keeps: [], picks: Self.known, record: ["due": "14"], on: Self.numbered, inside: MaskedRunTests.Going())
+        #expect(ran.committed?.last == "\(Self.grace): 14 days" && ran.cards.map(\.known) == [1] && ran.record.finished != nil, "\(ran.committed ?? []) \(ran.cards)\n\(ran.report)")
+        #expect(!ran.outside.isEmpty && !ran.outside.contains { $0.contains("14") } && AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
+    }
+
+    @Test("While the outside agent's part goes on nothing home knows goes in on an outline, and nobody's asked")
+    func notWhileItLooks() async throws {
+        typealias Hold = RunHoldTests
+        let page = PageRead(origin: "http://loom.threshold.test", path: "/ask", elements: [PageElement(kind: .field(.number), text: Hold.people.question, structure: PageStructure(control: "number", required: true, form: 0))])
+        let open = OutlineHandlers.OpenBoxes([.init(Hold.people.question)], of: 0, on: page)
+        for (picks, by) in [([:], OutlineHandlers.Decider.person), ([Hold.people.question: BoxPick(words: "6 people")], .localLayer)] {
+            var isOver = false
+            let person = Hold.Person([4]), typing = TypedAtHome(Hold.asking(person, picks)) { isOver }
+            #expect(try await typing.answers(to: open, on: page) == nil)
+            #expect(person.asked.isEmpty && typing.cards.isEmpty && typing.beside(nil) == nil)
+            isOver = true
+            #expect(try await typing.answers(to: open, on: page)?.map(\.by) == [by])
+        }
+    }
+
+    @Test("Orchestrator: what the ask says already isn't asked: home's reader gives the box its answer, as on a held form, and nobody sees a card")
+    func whatTheAskSays() async throws {
+        let ran = try await Self.run(Hand.invoice, Hand.invoiced, keeps: Set(Hand.invoiced.dropFirst().map(\.label)), picks: Self.known.merging([Self.grace: BoxPick(words: "14 days")]) { $1 }, record: ["due": "30"], on: Self.numbered, inside: MaskedRunTests.Going())
+        #expect(ran.committed == ["Client: Wickersby Dental", "What is it for: Layout", "Charged by the: Day", "\(Self.grace): 14 days"] && ran.cards.isEmpty, "\(ran.committed ?? []) \(ran.cards)\n\(ran.report)")
+        #expect(!ran.report.contains("on the outline needed") && !ran.outside.contains { $0.contains("14") } && AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
+    }
+
+    static func asking(_ person: RunHoldTests.Person?, _ picks: [String: BoxPick] = [:]) -> TypedAtHome {
+        var home = RunHoldTests.home(picks)
+        home.person = person
+        return TypedAtHome(home) { true }
+    }
+
+    @Test("The card on an outline is the held form's: a list's answers and short numbers, three at most, each by a question that reads like no other on the form, and never beside a code or a card. Its answers are on the approval sheet as the person's")
+    func whatACardAsks() async throws {
+        typealias Hold = RunHoldTests
+        typealias Boxes = OutlineHandlers.OpenBoxes
+        func page(_ labels: [String], token: String = "") -> PageRead {
+            PageRead(origin: "http://loom.threshold.test", path: "/ask", elements: [PageElement(kind: .heading(level: 1), text: "Ask us")] + labels.map {
+                PageElement(kind: .field(.number), text: $0, structure: PageStructure(autocomplete: [token], control: "number", required: true, form: 0))
+            })
+        }
+        func asked(_ boxes: [Boxes.Box], _ labels: [String], token: String = "", _ person: Hold.Person?) async throws -> (answers: [Boxes.Answer]?, card: BoxCard?, lines: SheetLines?) {
+            let typing = Self.asking(person), page = page(labels, token: token), answers = try await typing.answers(to: Boxes(boxes, of: 0, on: page), on: page)
+            #expect(answers?.allSatisfy { $0.by == .person } != false)
+            return (answers?.map(\.answer), typing.cards.last, typing.beside(nil))
+        }
+        let person = Hold.Person([4]), one = try await asked([.init("How many")], ["How many", "Loom"], person)
+        #expect(one.answers == [.words("4")] && one.card == .answered && person.asked == [[.init("How many", .number)]] && person.sites == ["loom.threshold.test"])
+        #expect(one.lines?.entered == [SheetLines.Entered("How many", "4", .said)])
+        for (boxes, labels, token, card) in [([.init("How many")], ["How many", "How  many"], "", .unclear), ([.init("Loom")], ["How many"], "", .unclear), ([.init("How many")], ["How many"], "one-time-code", .code), ([.init("How many")], ["How many"], "cc-csc", .code),
+                                             ((0..<4).map { .init("\($0)") }, (0..<4).map { "\($0)" }, "", .tooMany)] as [([Boxes.Box], [String], String, BoxCard)] {
+            let person = Hold.Person([1, 1, 1, 1]), its = try await asked(boxes, labels, token: token, person)
+            #expect(its.answers == nil && its.card == card && person.asked.isEmpty && its.lines == nil, "\(labels) \(String(describing: its.card))")
+        }
+        for (person, card) in [(Hold.Person(), .unanswered), (Hold.Person([1000]), .unanswered), (Hold.Person([1, 2]), .unanswered), (nil, .nobody)] as [(Hold.Person?, BoxCard)] {
+            let its = try await asked([.init("How many")], ["How many"], person)
+            #expect(its.answers == nil && its.card == card && its.lines == nil, "\(String(describing: its.card))")
+        }
+        // A list's answer is on the sheet in the site's words.
+        let typing = Self.asking(Hold.Person([1])), option = PageElement(kind: .option, text: "South room", structure: PageStructure(form: 0, group: 1, legend: "Which room")), room = PageRead(origin: "http://loom.threshold.test", path: "/ask", elements: [option])
+        #expect(try await typing.answers(to: Boxes([.init("Which room", options: ["South room", "North room"])], of: 0, on: room), on: room)?.map(\.answer) == [.option(1)] && typing.beside(nil)?.entered == [SheetLines.Entered("Which room", "North room", .said)])
+    }
+
+    @Test("Home's reader answers first: what the ask or a note of this errand says goes in unasked, and the card has the rest alone. A note that waits for the person, and what the reader can't read, is on the card")
+    func homeFirst() async throws {
+        typealias Hold = RunHoldTests
+        typealias Boxes = OutlineHandlers.OpenBoxes
+        let rooms = ["South room", "North room"], labels = ["How many people", "Loom number", "Which room"]
+        let elements = labels.prefix(2).map { PageElement(kind: .field(.number), text: $0, structure: PageStructure(control: "number", required: true, form: 0)) }
+            + rooms.map { PageElement(kind: .option, text: $0, structure: PageStructure(required: true, form: 0, group: 1, legend: labels[2])) }
+        let page = PageRead(origin: "http://loom.threshold.test", path: "/ask", elements: [PageElement(kind: .heading(level: 1), text: "Ask us")] + elements), open = Boxes([.init(labels[0]), .init(labels[1]), .init(labels[2], options: rooms)], of: 0, on: page)
+        let picks = [labels[0]: BoxPick(words: "6 people"), labels[2]: BoxPick(words: "in the north room", answer: 1)]
+        let person = Hold.Person([12]), typing = Self.asking(person, picks), given = try await typing.answers(to: open, on: page)
+        #expect(given?.map(\.answer) == [.words("6"), .words("12"), .option(1)] && given?.map(\.by) == [.localLayer, .person, .localLayer], "\(String(describing: given))")
+        #expect(person.asked.map { $0.map(\.question) } == [[labels[1]]] && typing.cards == [.answered])
+        #expect(typing.beside(nil)?.entered == [SheetLines.Entered(labels[0], "6", .said), SheetLines.Entered(labels[1], "12", .said), SheetLines.Entered(labels[2], rooms[1], .said)], "\(String(describing: typing.beside(nil)))")
+        // Without the person's part nothing goes, nor is on the sheet.
+        let silent = Self.asking(Hold.Person(), picks)
+        #expect(try await silent.answers(to: open, on: page) == nil && silent.beside(nil) == nil && silent.cards == [.unanswered])
+        // All of it answered: no card.
+        let one = Boxes([.init(labels[0])], of: 0, on: page), nobody = Hold.Person([1]), known = Self.asking(nobody, picks)
+        #expect(try await known.answers(to: one, on: page)?.map(\.answer) == [.words("6")] && nobody.asked.isEmpty && known.cards.isEmpty)
+        // A note: this errand's goes in, as the site needs the box; any other waits, and so the person's asked.
+        for (errands, asks) in [([0], false), ([], true)] as [(Set<Int>, Bool)] {
+            var home = Hold.home([labels[0]: BoxPick(words: "for 8 people", note: 1)])
+            home.asked.notes.append("My group is for 8 people.")
+            let person = Hold.Person([5])
+            (home.errands, home.person) = (errands.isEmpty ? [] : [1], person)
+            let given = try await TypedAtHome(home) { true }.answers(to: one, on: page)
+            #expect(given?.map(\.answer) == [.words(asks ? "5" : "8")] && person.asked.isEmpty != asks, "\(String(describing: given))")
+        }
+        // The reader fails: the person has all of it.
+        var home = Hold.home()
+        let picker = Hold.Asked(picks), each = Hold.Person([1, 2, 0])
+        picker.fails = true
+        (home.picker, home.person) = (picker, each)
+        #expect(try await TypedAtHome(home) { true }.answers(to: open, on: page)?.map(\.answer) == [.words("1"), .words("2"), .option(0)] && each.asked.first?.count == 3)
+        #expect(picker.asks.first?.page == "Ask us" && picker.asks.first?.shown.contains(labels[2]) == false && picker.asks.first?.shown.contains(rooms[0]) == true)
+    }
+
+    @Test("What an agent inside types stays out of a number box the site needs, or that has the site's own preset: the person gives theirs, once, and it goes in again where the agent tries again. A box the site can do without is left")
+    func theirNumber() async throws {
+        typealias Hold = RunHoldTests
+        func box(_ holds: String, required: Bool = true, _ kind: OutlineFieldKind = .number, control: String = "number") -> PageElement {
+            PageElement(kind: .field(kind), text: "How many", value: .text(holds), structure: PageStructure(control: control, required: required, form: 0))
+        }
+        func page(_ box: PageElement) -> PageRead { PageRead(origin: "http://loom.threshold.test", path: "/ask", elements: [box]) }
+        for its in [box(""), box("1"), box("1", required: false)] {
+            let person = Hold.Person([4]), typing = Self.asking(person)
+            for typed in ["46", "47"] {
+                let given = try await typing.reads(typed, its, on: page(its))
+                #expect(given?.words == "4" && given?.by == .person && person.asked.count == 1, "\(String(describing: given))")
+            }
+            #expect(typing.beside(nil)?.entered == [SheetLines.Entered("How many", "4", .said)] && typing.keptOut == 2)
+            await #expect(throws: OutlineHandlers.Stop.self) { _ = try await Self.asking(Hold.Person()).reads("46", its, on: page(its)) }
+        }
+        for its in [box("", required: false), box("", .text, control: "text"), box("", control: "search"), box("", control: "tel")] {
+            let person = Hold.Person([4])
+            #expect(try await Self.asking(person).reads("46", its, on: page(its)) == nil && person.asked.isEmpty, "\(its.structure)")
+        }
+        // Nobody to ask: a page with nothing in the box says so itself.
+        #expect(try await Self.asking(nil).reads("46", box(""), on: page(box(""))) == nil)
+    }
+
     // MARK: A box on an outline
 
     @Test("What an agent inside types on an outline goes in where home's reader gives that box the same, gives way to what it gives, or stays out: a detail, a note in a box the site can do without, and where the reader fails")
@@ -285,8 +440,9 @@ struct JoinedRunTests {
             home.picker = picker
             if waits { home.errands = [] }
             let box = PageElement(kind: .field(kind), text: "Note", structure: PageStructure(autocomplete: autocomplete, control: control, required: required, apart: apart))
-            let typing = TypedAtHome(home), page = PageRead(origin: "http://loom.threshold.test", path: "/ask", elements: [PageElement(kind: .heading(level: 1), text: "Ask us"), box])
-            let its = try await typing.reads(words, box, on: page), isSearch = apart || control == "search"
+            let typing = TypedAtHome(home) { true }, page = PageRead(origin: "http://loom.threshold.test", path: "/ask", elements: [PageElement(kind: .heading(level: 1), text: "Ask us"), box])
+            let given = try await typing.reads(words, box, on: page), its = given?.words, isSearch = apart || control == "search"
+            #expect(given == nil || given?.by == .localLayer)
             let lines = typing.beside(nil)?.entered
             #expect(lines == (its == nil || isSearch ? nil : [SheetLines.Entered("Note", its ?? "", pick?.stretches.contains { $0.note != nil } == true ? .note : .said)]))
             #expect((typing.right, typing.gaveWay, typing.keptOut) == (its == words ? 1 : 0, its != nil && its != words ? 1 : 0, its == nil ? 1 : 0))
@@ -317,7 +473,7 @@ struct JoinedRunTests {
         var home = Hold.home()
         home.picker = Hold.Asked(["Note": BoxPick(words: aside), "Note to us": BoxPick(words: "6 people")])
         let boxes = ["Note", "Note to us"].map { PageElement(kind: .field(.text), text: $0, structure: PageStructure(control: "text")) }, page = PageRead(origin: "http://loom.threshold.test", path: "/ask", elements: boxes)
-        let typing = TypedAtHome(home)
+        let typing = TypedAtHome(home) { true }
         for (words, box) in [("whenever", 0), (aside, 0), ("6 people", 1)] { _ = try await typing.reads(words, boxes[box], on: page) }
         #expect(typing.beside(nil)?.entered == [SheetLines.Entered("Note", aside, .said), SheetLines.Entered("Note to us", "6 people", .said)])
     }
@@ -330,7 +486,7 @@ struct JoinedRunTests {
         }
         func reads(_ typed: String, _ box: PageElement, by typing: TypedAtHome? = nil) async throws -> String? {
             let page = PageRead(origin: "http://loom.threshold.test", path: "/ask", elements: [box])
-            return try await (typing ?? TypedAtHome(Hold.home())).reads(typed, box, on: page)
+            return try await (typing ?? TypedAtHome(Hold.home()) { true }).reads(typed, box, on: page)?.words
         }
         for (its, missing) in [(box("1"), .count), (box("1", required: false), .count), (box("As before", .text, control: "text"), nil)] as [(PageElement, OutlineHandlers.Kind?)] {
             await #expect(throws: OutlineHandlers.Stop(description: "the site's form needs an answer nobody gave", missing: missing), "\(its.structure)") { _ = try await reads("46", its) }
@@ -342,7 +498,7 @@ struct JoinedRunTests {
         let picker = Hold.Asked(["Note": BoxPick(words: "6 people")])
         var home = Hold.home()
         home.picker = picker
-        let going = TypedAtHome(home)
+        let going = TypedAtHome(home) { true }
         #expect(try await reads("6", box("1"), by: going) == "6")
         picker.fails = true
         #expect(try await reads("46", box("6.00"), by: going) == nil)

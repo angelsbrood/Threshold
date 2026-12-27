@@ -39,6 +39,24 @@ enum BoxCard: String, Codable, Equatable {
     case code = "beside a code or a card"
 }
 
+extension BoxCard {
+    /// Asks `person` for `open`, all that a form of `site`'s still needs, on one card. What a card can ask is code's: a list's answers or a short
+    /// number, each by a question that reads like no other of `questions`, the form's own, and never beside a box for a code or a card. Their
+    /// answers in order come with `.answered` alone.
+    @MainActor
+    static func ask(_ person: (any BoxAsker)?, for open: [FormBox?], among questions: [String], besideACode: Bool, of site: String?) async throws -> (card: BoxCard, answers: [Int], tooLong: Int?) {
+        guard let person, person.canAsk, let site else { return (.nobody, [], nil) }
+        guard !besideACode else { return (.code, [], nil) }
+        guard open.count <= LinkWire.BoxAsk.mostBoxes else { return (.tooMany, [], nil) }
+        guard open.allSatisfy({ [.list, .number].contains($0?.kind) }) else { return (.kind, [], nil) }
+        let boxes = open.compactMap { $0.flatMap(LinkWire.BoxAsk.Box.init) }, all = questions.map(SheetLines.oneLine)
+        guard boxes.count == open.count, boxes.allSatisfy({ box in all.count { $0 == box.question } == 1 }) else { return (.unclear, [], nil) }
+        let reply = try await person.answers(to: boxes, of: site)
+        guard let answers = reply.answers, answers.count == boxes.count, zip(boxes, answers).allSatisfy({ $0.admits($1) }) else { return (.unanswered, [], reply.tooLong) }
+        return (.answered, answers, reply.tooLong)
+    }
+}
+
 /// What the hand entered in one box of a form that went, for the approval sheet: the site's question and the answer, in the
 /// words the person knows them by. At home alone, never written.
 struct HandLine: Equatable {

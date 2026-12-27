@@ -1449,6 +1449,11 @@ public enum Orchestrator {
                     let loopScreen: any Screen
                     if let outline {
                         loopScreen = outline.screen
+                        if let homesBoxes, options.finisher != nil {
+                            let typing = TypedAtHome(homesBoxes) { changedAt != nil }
+                            outline.screen.handlers?.answersOpen = { try await typing.answers(to: $0, on: $1) }
+                            typedAtHome = typing
+                        }
                     } else if let homesBoxes {
                         // Its log's rule has the forms its pages send before the last step.
                         let sends = Set(endpoint.open.forms.keys)
@@ -1526,10 +1531,9 @@ public enum Orchestrator {
                                 let finish = Finisher(agent, gate: inside, after: outcome, at: changedAt, held: Finisher.held(decision), told: Finisher.told(brief, names: draw?.names ?? []), settings: settings, endpoint: endpoint)
                                 finishing = finish
                                 heldForms?.goesOn()
-                                if let outline, let homesBoxes {
-                                    let typing = TypedAtHome(homesBoxes)
+                                if let outline, let typing = typedAtHome {
                                     outline.screen.reads = { try await typing.reads($0, $1, on: $2) }
-                                    typedAtHome = typing
+                                    typing.goesOn = true
                                 }
                                 run.note("     → the outside agent's part ends here, and its gate has shut: \(agent.name) goes on from the page as it stands")
                                 outcome = try await finish.go(on: outcome, screen: loopScreen, checkout: checkout, frames: frames)

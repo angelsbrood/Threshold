@@ -580,18 +580,12 @@ final class RunHold: Screen {
         OutlineHandlers.Stop(description: "the site's form needs an answer nobody gave", missing: asks?.kind == .number ? .count : [.day, .time].contains(asks?.kind) ? .dateAndTime : nil)
     }
 
-    /// Asks the person for `open`, every box `form` still needs, and enters what they answer. What a card can ask is code's:
-    /// a list's answers or a short number, each by a question that reads like no other on the form, and never beside a box
-    /// for a code or a card.
+    /// Asks the person for `open`, every box `form` still needs (`BoxCard.ask`), and enters what they answer.
     private func ask(_ open: [HeldBox], of form: HeldForm, _ acts: inout [Int: HoldAct], _ by: inout [Int: String]) async throws -> (BoxCard, Int?) {
-        guard let person = home.person, person.canAsk, let site = URL(string: form.origin)?.host() else { return (.nobody, nil) }
-        guard !form.asksForACode else { return (.code, nil) }
-        guard open.count <= LinkWire.BoxAsk.mostBoxes else { return (.tooMany, nil) }
-        guard open.allSatisfy({ [.list, .number].contains($0.asks?.kind) && !isDetail($0, on: form.page) }) else { return (.kind, nil) }
-        let boxes = open.compactMap { $0.asks.flatMap(LinkWire.BoxAsk.Box.init) }, questions = form.boxes.filter(\.isShown).compactMap { ($0.asks?.question).map(SheetLines.oneLine) }
-        guard boxes.count == open.count, boxes.allSatisfy({ box in questions.count { $0 == box.question } == 1 }) else { return (.unclear, nil) }
-        let reply = try await person.answers(to: boxes, of: site)
-        guard let answers = reply.answers, answers.count == boxes.count, zip(boxes, answers).allSatisfy({ $0.admits($1) }) else { return (.unanswered, reply.tooLong) }
+        // A detail of the person's is never on a card.
+        let (card, answers, tooLong) = try await BoxCard.ask(home.person, for: open.map { isDetail($0, on: form.page) ? nil : $0.asks }, among: form.boxes.filter(\.isShown).compactMap(\.asks?.question), besideACode: form.asksForACode,
+                                                             of: URL(string: form.origin)?.host())
+        guard card == .answered else { return (card, tooLong) }
         // The page may have gone on, or asked something else there, while they answered.
         guard let now = try await page.again() else { throw OutlineHandlers.Stop(description: "the site's page moved on while the person was asked") }
         for (box, answer) in zip(open, answers) {
@@ -603,7 +597,7 @@ final class RunHold: Screen {
             (acts[box.place], by[box.place]) = (.enter(value), Self.byThePerson)
             entered[Question(asks, on: form.page)] = Hand(value: value, by: Self.byThePerson, source: .said)
         }
-        return (.answered, reply.tooLong)
+        return (card, tooLong)
     }
 
     /// What lets in the person's own answer to a site's question.

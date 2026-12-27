@@ -52,7 +52,7 @@ public final class OutlineScreen: Screen {
     public var handlers: OutlineHandlers?
     /// What goes in a box in place of what an agent inside typed there, once it has taken over (milestone 9, stepping in): the same, what home
     /// has for that box, or nothing. Nil: what's typed goes in.
-    public var reads: (@MainActor (_ typed: String, _ box: PageElement, _ page: PageRead) async throws -> String?)?
+    public var reads: (@MainActor (_ typed: String, _ box: PageElement, _ page: PageRead) async throws -> (words: String, by: OutlineHandlers.Decider)?)?
     public private(set) var outline: Outline?
     private var handles: [OutlineElement.ID: Int] = [:]
     /// Threshold's own read of the page the outline was built from: its words stay on Threshold's
@@ -138,8 +138,8 @@ public final class OutlineScreen: Screen {
                     guard let its = try await reads(text, read.elements[box], read) else {
                         throw Door.ActionError("Threshold looked at this field, and that doesn't go there: leave it as it is and go on")
                     }
-                    if its != text { handlers?.enter(read.elements[box], its, by: .localLayer, on: read) }
-                    words = its
+                    if its.words != text || its.by == .person { handlers?.enter(read.elements[box], its.words, by: its.by, on: read) }
+                    words = its.words
                 }
                 act = .type
                 try await site.insert(words)

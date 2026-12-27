@@ -421,6 +421,37 @@ public final class OutlineHandlers {
         }
     }
 
+    /// What a form on the page won't go without and nothing decided gives, to be answered as a held form's: by home's reader of its boxes, and what
+    /// that doesn't have by the person, all on one card (milestone 9, stepping in; the planner, 2026-12-26).
+    public struct OpenBoxes: Sendable, Equatable {
+        public struct Box: Sendable, Equatable {
+            public var question: String
+            /// The site's own answers; none for a box that takes a number.
+            public var options: [String]
+            public init(_ question: String, options: [String] = []) { (self.question, self.options) = (question, options) }
+        }
+        /// One of the box's options by its place, or what goes in it.
+        public enum Answer: Sendable, Equatable { case option(Int), words(String) }
+        public var boxes: [Box]
+        /// Every question the form asks, as the page writes them, one for each box and each list: one that reads like another isn't clear by itself.
+        public var questions: [String]
+        /// Whether the form has a box for a code that was sent to the person, or for a card's details.
+        public var asksForACode: Bool
+
+        /// `boxes`, of the form `form` on `page`.
+        public init(_ boxes: [Box], of form: Int?, on page: PageRead) {
+            let its = page.elements.filter { $0.structure.form == form }
+            // A list's options each have its question.
+            let fields = its.filter { if case .field(let kind) = $0.kind { kind != .choice } else { false } }.map(\.text)
+            let lists = Dictionary(its.compactMap { one in one.structure.legend.map { (one.structure.group, $0) } }, uniquingKeysWith: { first, _ in first })
+            self.boxes = boxes
+            questions = fields + lists.values
+            asksForACode = its.contains { $0.structure.autocomplete.contains { $0 == "one-time-code" || $0.hasPrefix("cc-") } }
+        }
+    }
+    /// The answers to them in order, and whose each is; nil: the run stops there, as without this.
+    public var answersOpen: (@MainActor (_ open: OpenBoxes, _ page: PageRead) async throws -> [(answer: OpenBoxes.Answer, by: Decider)]?)?
+
     public let list: WordList
     /// The origin of the site's entry in the vault's sign-ins compartment, or nil: no sign-in.
     public let signInOrigin: String?
@@ -969,6 +1000,8 @@ public final class OutlineHandlers {
         var decided: [String: Int] = [:]
         var put: [String: Int] = [:]
         static let most = 2
+        /// The questions left open till the page's others are settled, each with what the run stops for where nobody answers it.
+        var open: [String: Stop] = [:]
         /// Of a page's times where the person's iPhone is asked: each of its three asks may come back
         /// to a time that has gone meanwhile, and then the person picks (milestone 9).
         static let mostTimes = 4
@@ -1184,6 +1217,13 @@ public final class OutlineHandlers {
         var lone: [(key: String, item: Found)] = []
         // The forms that went with what Threshold put in them, on a page that came back empty.
         var spent: Set<Int?> = []
+        // What nothing decided answers, once the page's other questions are settled.
+        var asking: [(key: String, item: Found, stop: Stop)] = []
+        func leave(_ key: String, _ item: Found, orThrow stop: Stop) throws {
+            guard answersOpen != nil, Self.isUnanswered(item, on: page) else { return try leaveOpen(key, item, stop, on: page, &marks) }
+            tries.open[key] = stop
+            asking.append((key, item, stop))
+        }
         for (key, item) in Self.keyed(found, on: page) {
             if item.lone {
                 lone.append((key, item))
@@ -1245,6 +1285,10 @@ public final class OutlineHandlers {
                     }
                     open[key] = nil
                 }
+                if let stop = tries.open[key], Self.isUnanswered(item, on: page) {
+                    asking.append((key, item, stop))
+                    continue
+                }
                 if item.options.isEmpty {
                     // A free field: a value of its kind.
                     guard let index = item.elements.first, case .field(let field) = page.elements[index].kind else { continue }
@@ -1276,7 +1320,7 @@ public final class OutlineHandlers {
                         guard let made = try await deciders.pick?(Choice(kind: .count, options: options, whens: options.map { _ in nil }, heading: label)),
                               options.indices.contains(made.index) else {
                             if let further = beyond(item, on: page, &tries) { return further }
-                            try leaveOpen(key, item, Stop(description: "nothing picked a count the agent can't fill"), on: page, &marks)
+                            try leave(key, item, orThrow: Stop(description: "nothing picked a count the agent can't fill"))
                             continue
                         }
                         (words, by) = (options[made.index], made.by)
@@ -1287,8 +1331,8 @@ public final class OutlineHandlers {
                         var set = false
                         if case .text(let words) = page.elements[index].value { set = !words.trimmingCharacters(in: .whitespaces).isEmpty }
                         guard set || !page.elements[index].structure.required else {
-                            try leaveOpen(key, item, Stop(description: "nothing decided a \(item.kind == .count ? "count" : "date or time") the agent can't fill",
-                                                          missing: item.kind == .count ? .count : .dateAndTime), on: page, &marks)
+                            try leave(key, item, orThrow: Stop(description: "nothing decided a \(item.kind == .count ? "count" : "date or time") the agent can't fill",
+                                                               missing: item.kind == .count ? .count : .dateAndTime))
                             continue
                         }
                         marks[index] = .handledElsewhere
@@ -1392,6 +1436,8 @@ public final class OutlineHandlers {
                         if item.options.allSatisfy({ page.elements[$0].kind == .option }) {
                             choice.preset = item.options.firstIndex { page.elements[$0].value == .selected(true) }
                             choice.required = (item.elements + item.options).contains { page.elements[$0].structure.required }
+                            // One that only asks for a choice is no answer, where one can be had.
+                            if answersOpen != nil, choice.required, Self.isUnanswered(item, on: page) { choice.preset = nil }
                         }
                     }
                     // Links to times, and so in no form that could go with one.
@@ -1475,8 +1521,9 @@ public final class OutlineHandlers {
                         continue
                     }
                     guard let made = found, item.options.indices.contains(made.index) else {
-                        try leaveOpen(key, item, Stop(description: "nothing picked a \(item.kind == .choice ? "choice" : item.kind == .count ? "count" : "time") the agent can't read"),
-                                      on: page, &marks)
+                        let stop = Stop(description: "nothing picked a \(item.kind == .choice ? "choice" : item.kind == .count ? "count" : "time") the agent can't read")
+                        // Not asked again where the person was asked for this pick already, and gave none.
+                        if found == nil, !asksThem, free == nil { try leave(key, item, orThrow: stop) } else { try leaveOpen(key, item, stop, on: page, &marks) }
                         continue
                     }
                     decide(key, item, made, on: page)
@@ -1492,6 +1539,11 @@ public final class OutlineHandlers {
                 }
                 for index in item.elements { marks[index] = .handledElsewhere }
             }
+        }
+        if !asking.isEmpty {
+            let answered = try await answered(asking, on: page, site)
+            for one in asking where decided[one.key] != nil { tries.open[one.key] = nil }
+            return .again(answered, put: false)
         }
         if !spent.isEmpty {
             spentPages.insert(pages)
@@ -1559,6 +1611,46 @@ public final class OutlineHandlers {
     private func mark(open item: Found, _ stop: Stop, _ marks: inout [Int: PageElement.Handling]) {
         for index in item.elements + item.options { marks[index] = .handledElsewhere }
         if notSettled == nil { notSettled = stop }
+    }
+
+    /// Whether `item` is a box for a number or a list of a form's own that the page won't do without and that nothing stands in.
+    private static func isUnanswered(_ item: Found, on page: PageRead) -> Bool {
+        guard item.options.isEmpty else {
+            let its = answers(item, on: page)
+            return !its.isEmpty && (item.elements + item.options).contains { page.elements[$0].structure.required } && item.options.allSatisfy { page.elements[$0].kind == .option } && !its.contains { page.elements[item.options[$0]].value == .selected(true) }
+        }
+        return item.elements.first.map { page.elements[$0].kind } == .field(.number) && isWaiting(item, on: page)
+    }
+
+    /// The options of a list that answer it, by their place: one that sends nothing only asks for a choice.
+    private static func answers(_ item: Found, on page: PageRead) -> [Int] { item.options.indices.filter { page.elements[item.options[$0]].structure.sends != "" } }
+
+    /// Has the open questions of one form, that of the first, answered all at once, and decides each by that. What the page asks has to be the same
+    /// once the person has answered.
+    private func answered(_ open: [(key: String, item: Found, stop: Stop)], on page: PageRead, _ site: any OutlineSite) async throws -> PageRead {
+        func form(_ item: Found) -> Int? { (item.elements + item.options).first.flatMap { page.elements[$0].structure.form } }
+        func place(_ item: Found) -> Int { (item.elements + item.options).min() ?? 0 }
+        // In the order they stand on the page, as on a held form.
+        let its = form(open[0].item), mine = open.filter { form($0.item) == its }.sorted { place($0.item) < place($1.item) }
+        let boxes = mine.map { one in
+            let first = page.elements[(one.item.options + one.item.elements)[0]]
+            return OpenBoxes.Box(one.item.options.isEmpty ? first.text : first.structure.legend ?? "", options: Self.answers(one.item, on: page).map { page.elements[one.item.options[$0]].text })
+        }
+        guard let answers = try await answersOpen?(OpenBoxes(boxes, of: its, on: page), page), answers.count == mine.count else { throw open[0].stop }
+        let now = try await same(page, site), there = Self.keyed(try find(now), on: now)
+        for (one, answer) in zip(mine, answers) {
+            guard let item = there.first(where: { $0.key == one.key })?.item, Self.isUnanswered(item, on: now), Self.asked(item, on: now) == Self.asked(one.item, on: page) else {
+                throw Stop(description: "the site's page moved on while the person was asked")
+            }
+            let places = Self.answers(item, on: now)
+            switch answer.answer {
+            case .option(let place) where places.indices.contains(place): decide(one.key, item, Pick(index: places[place], by: answer.by), on: now)
+            case .words(let words) where item.options.isEmpty: decide(one.key, item, Pick(index: 0, by: answer.by), words: words, on: now)
+            case .option, .words: throw one.stop
+            }
+            log(item, by: answer.by, .draft)
+        }
+        return now
     }
 
     /// Every time of a page's is one the person isn't free for, or can't be: past, or in the hours to
