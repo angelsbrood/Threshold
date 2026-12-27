@@ -50,6 +50,31 @@ struct BoxPickerTests {
         #expect(value("half past two", .day) == nil)
     }
 
+    /// Asking of each day of the year took 47 seconds for eight words and a day.
+    @Test func `A long stretch is read for its day in no time, and so is a list whose answers are no days`() {
+        let words = "Starting the day the old loan of the loom runs out", ask = FormAsk(ask: words + ", 17 April", today: Self.today, calendar: Self.calendar), clock = ContinuousClock()
+        var day: BoxValue?, none: BoxValue?, isWhen = true
+        let took = clock.measure {
+            day = BoxPicks.value(BoxPick(words: words + ", 17 April"), for: FormBox("From", .day), ask)
+            none = BoxPicks.value(BoxPick(words: words), for: FormBox("From", .day), ask)
+            isWhen = BoxPicks.isWhen(FormBox("How", .list, answers: ["Brought to the door by the hall's own carrier in the week after"]), today: Self.today, calendar: Self.calendar)
+        }
+        #expect(day == .text("2027-04-17") && none == nil && !isWhen)
+        // A second on a quiet Mac; the tests run beside many others.
+        #expect(took < .seconds(10), "\(took)")
+    }
+
+    /// `BoxPicks.dated` asks only of the days the words could say: the first two it finds are the first two of the whole year.
+    @Test(arguments: ["on 18 March", "18/3 or 3/18", "2027-04-17", "17 4", "April the seventeenth", "the twenty first of May", "17th April, 2nd May", "the 17th", "the 1st", "may 5", "mayor 5", "Sept 9 2027",
+                      "9 September 2028", "tomorrow", "this evening", "a week on Saturday", "not 3 June but 4 June", "29 February", "31 April", "1 March 2028", "February", "half past two", "5/6", "12/24/27", "March 3rd of 3"])
+    func `The days read are those the whole year gives`(_ words: String) {
+        for said in [Said(words, today: Self.today, calendar: Self.calendar), Said(words, today: Self.today, calendar: Self.calendar).asOne] {
+            let start = Self.calendar.startOfDay(for: Self.today), years = Grounding.words(said.folded).filter { $0.count == 4 }.compactMap(Int.init).filter { (1900...2199).contains($0) }
+            let year = (0...365).map { Self.calendar.dateComponents([.year, .month, .day], from: Self.calendar.date(byAdding: .day, value: $0, to: start)!) }
+            #expect(BoxPicks.dated(in: said, from: start, calendar: Self.calendar) == Array(year.filter { Grounding.dated($0, in: said) && years.allSatisfy([$0.year].contains) }.prefix(2)))
+        }
+    }
+
     @Test func `A time is read from the words, and only where they say which half of the day`() {
         #expect(value("half past two in the afternoon", .time) == .text("14:30"))
         #expect(value("half past two", .time) == nil)

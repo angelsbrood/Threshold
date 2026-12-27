@@ -157,7 +157,7 @@ public enum BoxPicks {
         return box.kind == .list && !box.answers.isEmpty && box.answers.allSatisfy { answer in
             let said = Said(answer, today: today, calendar: calendar)
             if said.times.contains(where: { $0.number == nil }) { return true }
-            return (0...365).contains { isDated(calendar.dateComponents([.year, .month, .day], from: calendar.date(byAdding: .day, value: $0, to: start)!), in: said) }
+            return !dated(in: said, from: start, calendar: calendar).isEmpty
         }
     }
 
@@ -214,9 +214,8 @@ public enum BoxPicks {
     /// The one day they say, as a date box holds it: a day of the coming year by its date, or by its weekday's name alone the next one.
     private static func day(_ words: String, today: Date, calendar: Calendar) -> String? {
         let said = Said(words, today: today, calendar: calendar).asOne, start = calendar.startOfDay(for: today)
-        func parts(_ ahead: Int) -> DateComponents { calendar.dateComponents([.year, .month, .day], from: calendar.date(byAdding: .day, value: ahead, to: start)!) }
-        let year = (0...365).map(parts), dated = year.filter { isDated($0, in: said) }
-        let found = dated.isEmpty && Grounding.words(words).count == 1 ? Array(year[1...7].filter { Grounding.day($0, in: said) }) : dated
+        let dated = dated(in: said, from: start, calendar: calendar)
+        let found = dated.isEmpty && Grounding.words(words).count == 1 ? (1...7).map { parts($0, from: start, calendar) }.filter { Grounding.day($0, in: said) } : dated
         guard found.count == 1, let one = found.first, let date = calendar.date(from: one) else { return nil }
         // "Friday or 18 March" is two days.
         let names = Grounding.calendar.weekdaySymbols, own = calendar.component(.weekday, from: date) - 1
@@ -224,10 +223,34 @@ public enum BoxPicks {
         return String(format: "%04d-%02d-%02d", one.year!, one.month!, one.day!)
     }
 
-    /// Whether the words say that day itself, in its own year where they write one.
-    private static func isDated(_ day: DateComponents, in said: Said) -> Bool {
-        let years = Grounding.words(said.folded).filter { $0.count == 4 }.compactMap(Int.init).filter { (1900...2199).contains($0) }
-        return Grounding.dated(day, in: said) && years.allSatisfy { $0 == day.year }
+    private static func parts(_ ahead: Int, from start: Date, _ calendar: Calendar) -> DateComponents {
+        calendar.dateComponents([.year, .month, .day], from: calendar.date(byAdding: .day, value: ahead, to: start)!)
+    }
+
+    /// The days of the coming year that the words say themselves (`Grounding.dated`), each in its own year where they write one: the
+    /// first two, as two are no one day. For each day it's asked about, `Grounding.dated` reads every number the words spell anew, a
+    /// tenth of a second for ten words. So it's asked only about the days they could say.
+    static func dated(in said: Said, from start: Date, calendar: Calendar) -> [DateComponents] {
+        let text = said.rest, years = Grounding.words(said.folded).filter { $0.count == 4 }.compactMap(Int.init).filter { (1900...2199).contains($0) }
+        let digits = Set(text.split { !isDigit($0) }.compactMap { Int($0) })
+        let named = Set(Grounding.calendar.monthSymbols.enumerated().filter { text.contains(Grounding.folded($1)) || Grounding.hasName($1, in: text) }.map { $0.offset + 1 })
+        let spelled = named.isEmpty ? [] : Set(Grounding.spoken(in: text).map(\.value))
+        // "The 17th" says as much of each month they don't name, so one of those answers for all.
+        var nth: [Int: Bool] = [:], found: [DateComponents] = []
+        for ahead in 0...365 where found.count < 2 {
+            let one = parts(ahead, from: start, calendar)
+            guard let year = one.year, let month = one.month, let day = one.day, years.allSatisfy({ $0 == year }) else { continue }
+            let isWhole = calendar.date(from: one).map(said.days.contains) == true || Grounding.named(dayAhead: ahead).contains { Grounding.has($0, in: text) }
+                || (digits.isSuperset(of: [month, day]) && (Grounding.slashed(one, in: text) || text.contains(String(format: "%04d-%02d-%02d", year, month, day))))
+            if isWhole || (named.contains(month) && (digits.contains(day) || spelled.contains(day) || said.says(Decimal(day)) { _ in true })) {
+                if Grounding.dated(one, in: said) { found.append(one) }
+            } else if digits.contains(day), ["st", "nd", "rd", "th"].contains(where: { text.contains("\(day)\($0)") }) {
+                let isSaid = nth[day] ?? Grounding.dated(one, in: said)
+                nth[day] = isSaid
+                if isSaid { found.append(one) }
+            }
+        }
+        return found
     }
 
     /// The one time of day they say, as a time box holds it; none where they leave the half of the day open.
