@@ -44,6 +44,10 @@ struct SwitchLinesTests {
             }
             return folder
         },
+        // An ask that hangs on what only the person can say starts, since they keep the pick.
+        Acting(name: .tellsChoices, place: "start") { try await ChosenToldTests.folder(hanging: true).url },
+        // The outside agent hears which they picked, and goes on.
+        Acting(name: .tellsChoices, place: "question") { try await ChosenToldTests.folder(hanging: false).url },
     ]
 
     static func hanging() async throws -> URL {

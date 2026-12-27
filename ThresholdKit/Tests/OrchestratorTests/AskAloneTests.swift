@@ -37,14 +37,25 @@ struct AskAloneTests {
         var asked = 0
         /// How sure it is, under the sieve, that a line says nothing of anyone.
         var lets = 0.0
+        /// What it says of a line that holds a choice of the person's instead (`ChosenTold`).
+        var ofChoices: (@Sendable (String) throws -> Double)?
+        /// How likely it is that an ask hangs on the person's own life; nil for no answer.
+        var life: Double? = 0
         var name: String { "judging" }
         init(leaves: Set<String> = []) { kit = Kit.Leaving(labels: leaves) }
         func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { asked += site.requests(facts.count); return try await kit.needs(facts, site: site) }
         func tells(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { asked += 1; return try await kit.tells(facts, site: site) }
         func reads(_ facts: [DecidedFact], left: [String], site: NeedsSite) async throws -> BriefRead { asked += 1; return try await kit.reads(facts, left: left, site: site) }
         func goesOut(_ question: String, beside: [String], ask: String, site: String?) async throws -> Double { asked += 1; return 1 }
-        func ownWords(_ line: String, site: String?) async throws -> Double { asked += 1; return lets }
-        func hangsOnThem(_ line: String, site: String?) async throws -> Double { asked += 1; return 0 }
+        func ownWords(_ line: String, site: String?) async throws -> Double {
+            asked += 1
+            return if let ofChoices, line.contains("Chosen") { try ofChoices(line) } else { lets }
+        }
+        func hangsOnThem(_ line: String, site: String?) async throws -> Double {
+            asked += 1
+            guard let life else { throw FakeRoomError("no answer") }
+            return life
+        }
     }
 
     /// A household of `entries`, whose person says yes to all.

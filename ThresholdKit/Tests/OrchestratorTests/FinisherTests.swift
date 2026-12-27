@@ -106,13 +106,13 @@ struct FinisherTests {
     }
 
     /// The outside agent's deciders and the run's own, for a walk on a household of `entries`.
-    static func deciders(_ entries: [Compartment.Entry] = [], ask: String = "Book me on the ridge walk", asks: [WrittenFact]? = nil, says: [String: WrittenFact] = MaskedRunTests.says, picks: Bool = true) async throws
+    static func deciders(_ entries: [Compartment.Entry] = [], ask: String = "Book me on the ridge walk", asks: [WrittenFact]? = nil, says: [String: WrittenFact] = MaskedRunTests.says, picks: Bool = true, draws: (@MainActor (Int) -> Int)? = nil) async throws
         -> (its: OutlineHandlers.Deciders, only: BriefOnly, check: OfferedCheck, boxes: PageFacts, brief: RunBrief) {
         let made = try Asked.made(entries, says: says, alone: true, ask: ask, asks: asks), brief = try await made.brief(alone: true), chooser = RunChooser((ScriptedOptionChooser(), nil))
         let check = OfferedCheck(decided: brief.decidedForPages, pairer: ScriptedPairer(), spec: Asked.site, calendar: KitCalendar(today: RunHomeNotesTests.today, timeZone: .current)), boxes = PageFacts(brief, chooser: chooser), only = BriefOnly()
         var full = OutlineHandlers.Deciders(pick: { _ in OutlineHandlers.Pick(index: 1, by: .person) })
         full.offered = { try await check.check($0) }
-        return (only.deciders(before: full, brief: brief, check: check, boxes: boxes, chooser: chooser, picks: picks, asksFree: false), only, check, boxes, brief)
+        return (only.deciders(before: full, brief: brief, check: check, boxes: boxes, chooser: chooser, picks: picks, asksFree: false, draws: draws), only, check, boxes, brief)
     }
 
     @Test("An outside agent's pages are decided by what its brief says: what only home knows settles nothing there, whichever it says; what the brief says does, by code or by the local layer's reading of it, but never which time, nor where the pick is the person's")
