@@ -14,14 +14,17 @@ import Foundation
 public struct HeldLimits: Sendable, Equatable {
     /// Each with its note's entry as its source.
     public var facts: [DecidedFact]
-    /// How many more were written and lost, by grounding or for want of a type: nothing can check them, so
-    /// no page is known to fit.
+    /// How many more were written and lost both times, by grounding or for want of a type. Code can't hold a
+    /// page to them, so no page is known to fit until the page's reader has read it beside `unread`.
     public var lost: Int
+    /// The notes those came from, as they stand, for that reader alone. It's on this Mac, and nothing else is
+    /// given one.
+    public var unread: [HomeNotes.Note]
     /// The requests reading them made (section 6's row 14).
     public var requests: Int
 
-    public init(facts: [DecidedFact] = [], lost: Int = 0, requests: Int = 0) {
-        (self.facts, self.lost, self.requests) = (facts, lost, requests)
+    public init(facts: [DecidedFact] = [], lost: Int = 0, unread: [HomeNotes.Note] = [], requests: Int = 0) {
+        (self.facts, self.lost, self.unread, self.requests) = (facts, lost, unread, requests)
     }
 
     public var isEmpty: Bool { facts.isEmpty && lost == 0 }
@@ -30,9 +33,35 @@ public struct HeldLimits: Sendable, Equatable {
     public var lines: [String] { facts.map(FactLines.line) }
 
     /// What `notes` rule out or require for `ask` on `site`: written, grounded and typed as the ask's own
-    /// facts are. What one only says of the person is left to the judge of needs, as in a brief.
+    /// facts are. What one only says of the person is left to the judge of needs, as in a brief. Where a limit
+    /// is lost the notes are read once more, by the same request; a note that then gives no fewer limits than it
+    /// was read to have, and loses none, is settled by that, and any other is `unread`.
     public static func read(_ notes: [HomeNotes.Note], ask: String, site: NeedsSite, choices: [SiteChoice], facts layer: FactsLayer, today: Date, zone: TimeZone = .current) async throws -> HeldLimits {
         guard !notes.isEmpty else { return HeldLimits() }
+        let first = try await drawn(notes, ask: ask, site: site, choices: choices, facts: layer, today: today, zone: zone)
+        guard !first.lost.isEmpty else { return HeldLimits(facts: first.facts, requests: first.requests) }
+        let again = try await drawn(notes, ask: ask, site: site, choices: choices, facts: layer, today: today, zone: zone)
+        var facts = first.facts, unread: [HomeNotes.Note] = [], places: Set<Int?> = [nil]
+        // A limit that names no note of these can't be laid to one, so each of them may be its own.
+        for (place, note) in notes.enumerated() where first.lost.contains(place) || first.lost.contains(nil) {
+            func held(_ draw: Draw) -> [DecidedFact] { draw.facts.filter { $0.source == .entry(note.id) } }
+            let more = held(again).filter { !facts.contains($0) }, wanted = held(first).count + first.lost.count { $0 == place || $0 == nil }
+            facts += more
+            guard again.lost.contains(place) || again.lost.contains(nil) || held(again).count < wanted else { continue }
+            unread.append(note)
+            places.insert(place)
+        }
+        return HeldLimits(facts: facts, lost: unread.isEmpty ? 0 : first.lost.count(where: places.contains), unread: unread, requests: first.requests + again.requests)
+    }
+
+    /// One reading of the notes: the limits held, and for each one lost, the place of the note it names.
+    private struct Draw {
+        var facts: [DecidedFact]
+        var lost: [Int?]
+        var requests: Int
+    }
+
+    private static func drawn(_ notes: [HomeNotes.Note], ask: String, site: NeedsSite, choices: [SiteChoice], facts layer: FactsLayer, today: Date, zone: TimeZone) async throws -> Draw {
         let words = notes.map(\.words), calendar = Grounding.calendar(in: zone)
         let written = try await layer.decided.decide(ask: ask, notes: words, today: today, site: site.line, commits: true, calendar: calendar).facts
         let grounded = Grounding.ground(written, ask: ask, notes: words, today: today, calendar: calendar)
@@ -42,8 +71,9 @@ public struct HeldLimits: Sendable, Equatable {
         let plain = limits.filter { $0.relation == .equal }, needs = plain.isEmpty ? [] : try await layer.needs.judged(plain, site: site)
         let needless = zip(plain, needs).filter { $1.answer != .line }.map(\.0)
         limits.removeAll(where: needless.contains)
-        let lost = (grounded.dropped.map(\.fact).filter { $0.source != "ask" } + typed.unplaced).count { $0.relation != .equal }
-        return HeldLimits(facts: limits, lost: lost, requests: 1 + periods + (plain.isEmpty ? 0 : site.requests(plain.count)))
+        let lost = (grounded.dropped.map(\.fact).filter { $0.source != "ask" } + typed.unplaced).filter { $0.relation != .equal }
+            .map { fact in Grounding.note(fact.source).flatMap { notes.indices.contains($0) ? $0 : nil } }
+        return Draw(facts: limits, lost: lost, requests: 1 + periods + (plain.isEmpty ? 0 : site.requests(plain.count)))
     }
 
     /// Of `said`, what's decided of an errand, the notes' own facts that are limits: every one but a plain

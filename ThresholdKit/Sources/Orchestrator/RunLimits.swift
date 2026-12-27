@@ -1,5 +1,6 @@
 import Facts
 import Foundation
+import Household
 import Local
 import MockKit
 
@@ -19,7 +20,7 @@ extension RunBrief {
         guard limits.requests > 0 || !limits.isEmpty else { return nil }
         return "from notes the writer wasn't given, what they rule out or require, held at the last page and in no line of the brief: "
             + (limits.facts.isEmpty ? "none" : "\(limits.facts.count) (\(limits.facts.map(\.label).joined(separator: ", ")))")
-            + (limits.lost == 0 ? "" : ", and \(limits.lost) lost, which nothing can check") + "; \(limits.requests) more requests"
+            + (limits.lost == 0 ? "" : ", and \(limits.lost) lost both times, so only the last page's reader can tell, with the note as it stands") + "; \(limits.requests) more requests"
     }
 }
 
@@ -27,6 +28,24 @@ extension Orchestrator {
     /// What `notes` rule out or require for `ask` on `spec`'s site, as a run reads it, for measuring.
     public static func limits(of notes: [HomeNotes.Note], ask: String, spec: KitSpec, facts: FactsLayer, today: Date, zone: TimeZone = .current) async throws -> HeldLimits {
         try await HeldLimits.read(notes, ask: ask, site: NeedsSite(line: "\(spec.name): \(spec.tagline)", record: spec.recordLabels, form: spec.fields), choices: spec.choices, facts: facts, today: today, zone: zone)
+    }
+
+    /// `held`, a last page of `spec`'s site, read whole beside `ask` and `limits` as a run's page is with no other
+    /// note and nothing answered, for measuring: each reading's answer, in order.
+    @MainActor
+    public static func readings(of held: [Fact], ask: String, limits: HeldLimits, in compartment: Compartment, spec: KitSpec, reader: any PageReader, today: Date, zone: TimeZone = .current) async throws -> [PageReading.Answer] {
+        let page = RunPageCheck.question(ask: ask, notes: limits.said(of: compartment), decided: [], today: today, on: spec, calendar: KitCalendar(today: today, timeZone: zone), holding: held, showtimes: nil)
+        var answers: [PageReading.Answer] = []
+        while answers.count < PageSpec.readings, answers.last != .different { answers.append(try await reader.read(page).answer) }
+        return answers
+    }
+}
+
+extension HeldLimits {
+    /// For the last page's reader, on this Mac: each limit, and a note a limit of which was lost as the person
+    /// wrote it in `compartment`.
+    func said(of compartment: Compartment?) -> [String] {
+        lines + (compartment.map { RunPageCheck.plain(unread.map(\.words), entries: unread.map(\.id), of: $0) } ?? unread.map(\.words))
     }
 }
 
@@ -59,12 +78,16 @@ extension RunJudgment.Line {
         var lost: Int
         var against: [String]
 
-        /// Whether the page may go on.
-        var isKept: Bool { lost == 0 && against.isEmpty }
+        /// Whether the page may go on. Code can say nothing of a limit that was lost: then every one of
+        /// `readings`, the whole page read at home beside the note as it stands, has to have called it what was
+        /// asked for.
+        func isKept(_ readings: [RunJudgment.Line.Reading]?) -> Bool {
+            against.isEmpty && (lost == 0 || RunJudgment.Line.Reading.allAsked(readings))
+        }
 
         /// For the run's report.
         var said: String {
-            "the limits of the notes kept at home: \(held) held" + (lost == 0 ? "" : ", \(lost) lost, so no page is known to fit")
+            "the limits of the notes kept at home: \(held) held" + (lost == 0 ? "" : ", \(lost) lost, so only the whole page read beside the note can tell")
                 + (against.isEmpty ? "; nothing on the page goes against one" : "; against one: " + against.map { "\"\($0)\"" }.joined(separator: ", "))
         }
     }

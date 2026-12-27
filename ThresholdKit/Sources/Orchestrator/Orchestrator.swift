@@ -1224,13 +1224,13 @@ public enum Orchestrator {
                 // match by meaning (milestone 9; the planner, 2026-12-23).
                 if let kit = endpoint.kit { judgment?.readsOffers = { SiteAnswers(spec: kit.spec, calendar: kit.calendar).offers(in: $0) } }
                 // Every last page the rule finds nothing wrong with, read whole beside the whole ask, the notes
-                // the writer had and the limits of those it hadn't, and what the person and their calendar answered by then (milestone 9, the
+                // the writer had and the limits of those it hadn't (a note as it stands where one was lost), and what the person and their calendar answered by then (milestone 9, the
                 // switch `understand`; the person, 2026-12-24).
                 // A site with no record is read, and its sheet marked, from what its signal holds alone.
                 let recorded: (spec: KitSpec, calendar: KitCalendar)? = endpoint.kit.map { ($0.spec, $0.calendar) }
                     ?? (layer.facts?.pages == nil ? nil : (RunPageCheck.unrecorded(family.host), KitCalendar(today: options.today ?? startedAt, timeZone: .current)))
                 if let recorded, let reader = layer.facts?.pages, judgment?.rule != nil {
-                    let notes = (draw.map { RunPageCheck.plain($0.notes, entries: $0.draw.noteEntries($0.compartment), of: $0.compartment) } ?? []) + (grants?.notes ?? []) + brief.limits.lines, decided = brief.decided, day = options.today ?? startedAt
+                    let notes = (draw.map { RunPageCheck.plain($0.notes, entries: $0.draw.noteEntries($0.compartment), of: $0.compartment) } ?? []) + (grants?.notes ?? []) + brief.limits.said(of: draw?.compartment), decided = brief.decided, day = options.today ?? startedAt
                     judgment?.pageCheck = RunPageCheck(reader: reader) { [showtimes, freeTime, ask = options.task] held in
                         RunPageCheck.question(ask: ask, notes: notes + [freeTime?.note].compactMap(\.self), decided: decided, today: day, on: recorded.spec, calendar: recorded.calendar, holding: held, showtimes: showtimes)
                     }

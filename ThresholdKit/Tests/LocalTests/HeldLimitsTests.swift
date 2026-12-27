@@ -8,13 +8,14 @@ import Testing
 struct HeldLimitsTests {
     /// Gives `limits` to a reading of the notes, and nothing to any other; keeps what it was given.
     final class Writer: DecidedWriter, @unchecked Sendable {
-        let facts: [WrittenFact]
+        let draws: [[WrittenFact]]
         var given: [(ask: String, notes: [String])] = []
-        init(_ facts: [WrittenFact]) { self.facts = facts }
+        /// One list for each reading, the last for any after it.
+        init(_ draws: [[WrittenFact]]) { self.draws = draws }
         var name: String { "told" }
         func decide(ask: String, notes: [String], today: Date, site: String?, commits: Bool, calendar: Calendar) async throws -> DecidedTask {
             given.append((ask, notes))
-            return DecidedTask(action: "book", facts: facts)
+            return DecidedTask(action: "book", facts: draws[min(given.count, draws.count) - 1])
         }
     }
     struct Needing: FactNeeds {
@@ -47,8 +48,8 @@ struct HeldLimitsTests {
                           WrittenFact(label: "Reason", relation: .equal, type: .text, value: "my gums", source: "note 1"),
                           WrittenFact(label: "Visit", relation: .equal, type: .text, value: "polish", source: "ask")]
 
-    static func read(_ facts: [WrittenFact] = written, notes: [HomeNotes.Note] = [note], needs: Set<String> = []) async throws -> (limits: HeldLimits, writer: Writer) {
-        let writer = Writer(facts), layer = FactsLayer(decided: writer, needs: Needing(labels: needs), pairer: ScriptedPairer())
+    static func read(_ facts: [WrittenFact] = written, again: [WrittenFact]? = nil, notes: [HomeNotes.Note] = [note], needs: Set<String> = []) async throws -> (limits: HeldLimits, writer: Writer) {
+        let writer = Writer([facts] + (again.map { [$0] } ?? [])), layer = FactsLayer(decided: writer, needs: Needing(labels: needs), pairer: ScriptedPairer())
         return (try await HeldLimits.read(notes, ask: ask, site: NeedsSite(line: "Pellow: a dentist"), choices: choices, facts: layer, today: Date(timeIntervalSince1970: 1_797_163_200), zone: .gmt), writer)
     }
 
@@ -66,14 +67,39 @@ struct HeldLimitsTests {
         #expect(none.limits == HeldLimits() && none.limits.isEmpty && none.writer.given.isEmpty)
     }
 
-    @Test("A limit code can't ground in the note or type is counted as lost, so no page is known to fit; an answer lost the same way isn't")
+    @Test("A limit code can't ground in the note or type is counted as lost, and its note kept as it stands for the page's reader; an answer lost the same way isn't, and asks nothing twice")
     func lost() async throws {
         let ungrounded = WrittenFact(label: "Paste", relation: .noneOf, type: .text, value: "peppermint oil", source: "note 1"), untyped = WrittenFact(label: "Length", relation: .atMost, type: .duration, value: "gums", source: "note 1")
         let answer = WrittenFact(label: "Service", relation: .equal, type: .text, value: "zinc", source: "note 1")
         for (facts, lost) in [([ungrounded], 1), ([untyped], 1), ([ungrounded, untyped, Self.written[1]], 2), ([answer], 0)] {
-            let limits = try await Self.read(facts).limits
+            let (limits, writer) = try await Self.read(facts)
+            #expect(limits.unread == (lost == 0 ? [] : [Self.note]) && writer.given.count == (lost == 0 ? 1 : 2) && writer.given.allSatisfy { $0.ask == Self.ask && $0.notes == [Self.note.words] }, "\(facts.map(\.value))")
+            #expect(limits.requests == writer.given.count && limits.lines.count == limits.facts.count)
             #expect(limits.lost == lost && limits.isEmpty == (lost == 0) && limits.facts.count == facts.count - max(lost, facts == [answer] ? 1 : 0), "\(facts.map(\.value))")
         }
+    }
+
+    @Test("A lost limit is read once more: a reading that gives the note as many limits as it was read to have, and loses none, settles it; one that gives fewer, or none, leaves the note to the page's reader, with what either held still held")
+    func readOnceMore() async throws {
+        let lost = WrittenFact(label: "Paste", relation: .noneOf, type: .text, value: "peppermint oil", source: "note 1"), paste = Self.written[1], length = Self.written[2]
+        for (name, first, again, held, isSettled) in [("found", [lost], [paste], ["Paste"], true), ("found beside another", [length, lost], [paste, length], ["Length", "Paste"], true),
+                                                      ("found, and another lost", [lost], [paste, WrittenFact(label: "Length", relation: .atMost, type: .duration, value: "gums", source: "note 1")], ["Paste"], false),
+                                                      ("not written", [lost], [], [], false), ("only the other", [length, lost], [length], ["Length"], false),
+                                                      ("lost in the other's place", [length, lost], [paste, WrittenFact(label: "Length", relation: .atMost, type: .duration, value: "gums", source: "note 1")], ["Length", "Paste"], false)] as [(String, [WrittenFact], [WrittenFact], [String], Bool)] {
+            let (limits, writer) = try await Self.read(first, again: again)
+            #expect(limits.facts.map(\.label) == held && writer.given.count == 2 && limits.requests == 2, "\(name): \(limits.facts.map(\.label))")
+            #expect(limits.lost == (isSettled ? 0 : 1) && limits.unread == (isSettled ? [] : [Self.note]), "\(name)")
+        }
+        // Another note, all of whose limits were read, isn't the reader's, whatever a second reading says of it; a limit laid to no note may be any one's.
+        let other = HomeNotes.Note(id: UUID(), words: "[circumstance] Nothing before noon, and no lift."), lift = WrittenFact(label: "Lift", relation: .noneOf, type: .text, value: "lift", source: "note 2")
+        for again in [[lost, lift], [lost]] {
+            let limits = try await Self.read([lost, lift], again: again, notes: [Self.note, other]).limits
+            #expect(limits.unread == [Self.note] && limits.facts.map(\.label) == ["Lift"], "\(again.count)")
+        }
+        var unlaid = lost
+        unlaid.source = "note 7"
+        let either = try await Self.read([unlaid, lift], notes: [Self.note, other]).limits
+        #expect(either.unread == [Self.note, other] && either.lost == 1 && either.facts.map(\.label) == ["Lift"])
     }
 
     static func limit(_ label: String, _ relation: DecidedFact.Relation, _ values: Fact.Value...) -> DecidedFact { DecidedFact(label, relation, values, source: .entry(note.id)) }

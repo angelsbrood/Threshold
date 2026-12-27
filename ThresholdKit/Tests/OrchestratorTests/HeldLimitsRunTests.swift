@@ -56,7 +56,7 @@ struct HeldLimitsRunTests {
         #expect(phone.asked.allSatisfy { !$0.question.contains("Ground") && !$0.rows.contains { $0.contains("scree") } })
         #expect(made.limitsSaid == "from notes the writer wasn't given, what they rule out or require, held at the last page and in no line of the brief: 1 (Ground); 1 more requests")
         let lost = try await Self.made([WrittenFact(label: "Ground", relation: .noneOf, type: .text, value: "boulders", source: "note 1")], phone: phone)
-        #expect(lost.limits.lost == 1 && lost.limitsSaid?.contains("none, and 1 lost, which nothing can check") == true)
+        #expect(lost.limits.lost == 1 && lost.limitsSaid?.contains("none, and 1 lost both times, so only the last page's reader can tell") == true)
         #expect(try await Self.made(phone: phone, commits: false).limits == HeldLimits())
     }
 
@@ -85,7 +85,7 @@ struct HeldLimitsRunTests {
     }
 
     static func run(_ limits: [WrittenFact] = [limit], set: [KitSet] = [], books: Int = 0, reader: PageReadingRunTests.Reader? = nil, private asks: Bool = true) async throws
-        -> (record: RunRecord, report: String, lines: [RunJudgment.Line], approvals: Int, questions: [String], written: [[String]]) {
+        -> (record: RunRecord, report: String, lines: [RunJudgment.Line], approvals: Int, questions: [String], written: [[String]], switches: [SwitchLine]) {
         var file = try RunOfferedTests.clinic("ferncroft-dental")
         let check = try #require(file.site.items[0].services?.first)
         file.site.items[0].services = [("gentle", "Gentle polish"), ("bright", "Whitening finish")].map { id, name in var service = check; (service.id, service.name) = (id, name); return service }
@@ -98,10 +98,11 @@ struct HeldLimitsRunTests {
             (options.ground, options.family, options.task, options.today) = (Ground.standard.adding(family), family.name, ask, file.calendar.today)
             (options.context, options.chooser, options.factsFixes) = (Person(answering: answering, text: words), phone, asks ? [.homeNotes, .askPrivate, .mendLines] : [.homeNotes])
             options.facts = FactsLayer(decided: writer, needs: ScriptedFactNeeds(), pairer: Holding(), pages: reader)
+            options.notesSwitches = true
         }
         defer { try? FileManager.default.removeItem(at: out) }
         let judged = out.appending(path: "judgment.jsonl")
-        return (record, report, FileManager.default.fileExists(atPath: judged.path) ? try JSONLines<RunJudgment.Line>.read(judged) : [], stub.notHeld.count, phone.asked.map(\.question), writer.given)
+        return (record, report, FileManager.default.fileExists(atPath: judged.path) ? try JSONLines<RunJudgment.Line>.read(judged) : [], stub.notHeld.count, phone.asked.map(\.question), writer.given, try SwitchLog.read(out).filter { $0.name == .understand })
     }
 
     @Test("Orchestrator: a page that fits what the note rules out goes on; one whose form already has it set stops before the phone is asked, by the site's name for it and with nothing the note says on the card, in the report or in the log; the person's own pick wins over the note")
@@ -126,11 +127,13 @@ struct HeldLimitsRunTests {
         #expect(picked.approvals == 1 && picked.record.footprint?.noted == nil, "\(picked.report)")
     }
 
-    @Test("Orchestrator: a limit that was lost stops the run, since no page is known to fit; without the switch that keeps the note home none is read")
+    @Test("Orchestrator: a limit that was lost stops the run where nobody reads the page, saying only that it couldn't be read; without the switch that keeps the note home none is read")
     func lostAndOff() async throws {
         let lost = try await Self.run([WrittenFact(label: "Treatment", relation: .noneOf, type: .text, value: "bleaching", source: "note 1")])
         guard case .judged(let judged)? = lost.record.endState else { Issue.record("\(lost.report)"); return }
-        #expect(judged.reason == .againstANote && judged.unconfirmed && judged.failed == nil && lost.approvals == 0 && lost.record.footprint?.noted == nil && lost.record.footprint?.unconfirmed == nil, "\(lost.report)")
+        #expect(judged.reason == .noteNotRead && judged.card == "A limit in one of your notes couldn't be read" && judged.failed == nil && lost.approvals == 0 && lost.record.footprint?.noted == nil && lost.record.footprint?.unconfirmed == nil, "\(lost.report)")
+        #expect(lost.report.contains("the card says \"A limit in one of your notes couldn't be read\"") && !lost.report.contains("doesn't fit something you've noted") && !lost.report.contains("gums"), "\(lost.report)")
+        #expect(lost.written.count == 3 && lost.written[1] == lost.written[2] && lost.lines.last { $0.point == .checkoutSignal }?.limits == .init(held: 0, lost: 1, against: []), "\(lost.written)")
         // There the note asks first, as it does today, and this person hasn't said yes: the run stops at that, before the last page.
         let off = try await Self.run(private: false)
         #expect(off.approvals == 0 && off.lines.allSatisfy { $0.limits == nil } && !off.report.contains("what they rule out or require"), "\(off.report)")
@@ -140,11 +143,27 @@ struct HeldLimitsRunTests {
     @Test("Orchestrator: the page's reader is given what the note rules out, and never the note")
     func toldToTheReader() async throws {
         let reader = PageReadingRunTests.Reader(PageReadingRunTests.asked, requests: 0), ran = try await Self.run(reader: reader)
-        #expect(ran.approvals == 1 && reader.pages.count == 2, "\(ran.report)")
+        #expect(ran.approvals == 1 && reader.pages.count == 2 && ran.switches.map(\.without) == [.same], "\(ran.switches) \(ran.report)")
         #expect(reader.pages.allSatisfy { page in page.notes.contains { $0.contains("Treatment") && $0.contains("whitening") } && !page.notes.contains { $0.contains("gums") } }, "\(reader.pages.map(\.notes))")
         // A page that goes against it isn't read at all: code has stopped it.
         let unread = PageReadingRunTests.Reader(PageReadingRunTests.asked, requests: 0), stopped = try await Self.run(set: [KitSet("Whitening kit")], reader: unread)
         #expect(stopped.approvals == 0 && stopped.record.footprint?.noted == "Whitening kit" && unread.pages.count == 2, "\(stopped.report)")
+    }
+
+    @Test("Orchestrator: where a limit was lost twice the page's reader is given the note as the person wrote it, and only two readings that call the page what was asked for let the run go on; the brief, the report, the log and the card say nothing of it")
+    func lostToTheReader() async throws {
+        let lost = WrittenFact(label: "Treatment", relation: .noneOf, type: .text, value: "bleaching", source: "note 1"), asked = PageReadingRunTests.asked, person = PageReading(answer: .person), different = PageReading(answer: .different, line: "Service", places: [0])
+        for (name, says, goesOn) in [("both", [asked], true), ("the second is the person's", [asked, person], false), ("different", [different], false), ("the second fails", [asked, nil], false)] as [(String, [PageReading?], Bool)] {
+            let reader = PageReadingRunTests.Reader(says: says), ran = try await Self.run([lost], reader: reader)
+            #expect(ran.approvals == (goesOn ? 1 : 0) && !reader.pages.isEmpty, "\(name): \(ran.report)")
+            #expect(reader.pages.allSatisfy { $0.notes.contains(Self.words) && !$0.notes.contains { $0.contains("bleaching") } }, "\(name): \(reader.pages.map(\.notes))")
+            #expect(ran.written.first?.contains { $0.contains("gums") } == false && ran.record.footprint?.noted == nil, "\(name)")
+            let kept = String(decoding: try JSONEncoder().encode(ran.lines) + JSONEncoder().encode(ran.record.footprint), as: UTF8.self) + ran.report
+            #expect(!kept.contains("gums") && !kept.contains("bleaching") && !kept.contains("Treatment") && kept.contains("1 lost both times"), "\(name): \(ran.report)")
+            // Without the reader it would have stopped for the limit, so only a page that went on is the reader's doing.
+            #expect(ran.switches.map(\.without) == [goesOn ? .ended : .same] && ran.switches.first?.reason == (goesOn ? "noteNotRead" : nil), "\(name): \(ran.switches)")
+            if goesOn { #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))") }
+        }
     }
 
     @Test("Going back says nothing of a line the reader found where all the brief says of it stands, since a limit held at home may be what it saw; a line that isn't what the brief says is told as before")
@@ -179,24 +198,28 @@ struct HeldLimitsRunTests {
 }
 
 extension RunJudgmentTests {
-    @Test("Held limits at the signal: a page that fits goes on, one that doesn't or a lost limit stops before the reader; what the ask says wins; a page the rule refuses is refused for that, with no limit read; each line and row 13 say which")
+    @Test("Held limits at the signal: a page that fits goes on, one that doesn't stops before the reader; with a lost limit only every reading calling it what was asked for lets it go on, and with no reader it stops; what the ask says wins; a page the rule refuses is refused for that, with no limit read; each line and row 13 say which")
     func pageAgainstHeldLimits() async throws {
         func limit(_ value: String) -> HeldLimits { HeldLimits(facts: [DecidedFact("Kind", .noneOf, [.text(value)], source: .entry(UUID()))]) }
         typealias Kept = RunJudgment.Line.Limits
-        let asked = PageReading(answer: .asked), cases: [(name: String, limits: HeldLimits, held: [Fact], expected: RunJudgment.Decision, kept: Kept?, row: Bool?, reads: Int)] = [
-            ("it fits", limit("glue"), Self.right, .goOn, Kept(held: 1, lost: 0, against: []), true, 2),
-            ("a note's word in a box nobody asked about", limit("cracked"), Self.repair(), Self.stop(.againstANote, "Notes"), Kept(held: 1, lost: 0, against: ["Notes"]), false, 0),
-            ("what the ask itself says", limit("screen repair"), Self.right, .goOn, Kept(held: 1, lost: 0, against: []), true, 2),
-            ("one lost", HeldLimits(lost: 1), Self.right, Self.stop(.againstANote, unconfirmed: true), Kept(held: 0, lost: 1, against: []), false, 0),
-            ("none", HeldLimits(), Self.right, .goOn, nil, nil, 2),
-            ("the rule refuses it", limit("cracked"), Self.repair(2), Self.stop(.ruleDidNotHold, "Device, is", unconfirmed: true), nil, false, 0),
+        let asked = PageReading(answer: .asked), cases: [(name: String, limits: HeldLimits, held: [Fact], expected: RunJudgment.Decision, kept: Kept?, row: Bool?, reads: Int, says: [PageReading?]?)] = [
+            ("it fits", limit("glue"), Self.right, .goOn, Kept(held: 1, lost: 0, against: []), true, 2, [asked]),
+            ("a note's word in a box nobody asked about", limit("cracked"), Self.repair(), Self.stop(.againstANote, "Notes"), Kept(held: 1, lost: 0, against: ["Notes"]), false, 0, [asked]),
+            ("what the ask itself says", limit("screen repair"), Self.right, .goOn, Kept(held: 1, lost: 0, against: []), true, 2, [asked]),
+            ("one lost, and no reader", HeldLimits(lost: 1), Self.right, Self.stop(.noteNotRead), Kept(held: 0, lost: 1, against: []), false, 0, nil),
+            ("one lost, and both readings call it what was asked for", HeldLimits(lost: 1), Self.right, .goOn, Kept(held: 0, lost: 1, against: []), true, 2, [asked]),
+            ("one lost, and one of them doesn't", HeldLimits(lost: 1), Self.right, Self.stop(.forThePerson), Kept(held: 0, lost: 1, against: []), false, 2, [asked, PageReading(answer: .person)]),
+            ("one lost, and one of them fails", HeldLimits(lost: 1), Self.right, Self.stop(.notJudged), Kept(held: 0, lost: 1, against: []), false, 2, [asked, nil]),
+            ("one lost and another broken", HeldLimits(facts: limit("cracked").facts, lost: 1), Self.repair(), Self.stop(.againstANote, "Notes"), Kept(held: 1, lost: 1, against: ["Notes"]), false, 0, [asked]),
+            ("none", HeldLimits(), Self.right, .goOn, nil, nil, 2, [asked]),
+            ("the rule refuses it", limit("cracked"), Self.repair(2), Self.stop(.ruleDidNotHold, "Device, is", unconfirmed: true), nil, false, 0, [asked]),
         ]
         for one in cases {
-            let out = try folder(), what = Comment(rawValue: one.name), reader = Reader(asked), judging = try judging(reader, in: out)
+            let out = try folder(), what = Comment(rawValue: one.name), reader = one.says.map { Reader(says: $0) }, judging = try judging(reader, in: out)
             judging.rule?.limits = one.limits
             #expect(try await signal(judging, one.held, in: out) == one.expected, what)
-            #expect(judging.lines.last?.limits == one.kept && judging.judged.last?.limitsKept == one.row && reader.pages.count == one.reads, what)
-            #expect(judging.againstANote == one.kept?.against.first && (one.kept?.isKept != false || judging.unconfirmed == nil), what)
+            #expect(judging.lines.last?.limits == one.kept && judging.judged.last?.limitsKept == one.row && (reader?.pages.count ?? 0) == one.reads, what)
+            #expect(judging.againstANote == one.kept?.against.first && (one.kept?.against.isEmpty != false || judging.unconfirmed == nil), what)
         }
     }
 }
