@@ -76,6 +76,9 @@ struct AnsweredFirstTests {
         for made in [try await Self.made(goes: [line: 0.9]), try await Self.made(goes: [line: 0.97], marked: true), try await Self.made([], goes: [line: 0.97]), try await Self.made([Self.yes], goes: [line: 0.97])] {
             #expect(!made.providerText.contains("Not certified"), "\(made.providerText)")
         }
+        // What said otherwise is gone all the same where theirs can't stand in its place.
+        let noted = try await Self.made(goes: [line: 0.97], marked: true)
+        #expect(!noted.providerText.contains("ertified") && noted.told?.went.map(\.label) == ["Pages"], "\(noted.providerText)")
         // Not told before, so not told now.
         #expect(try await !Self.made(goes: [line: 0.97, "Certified: Certified": 0.5]).providerText.contains("ertified"))
     }
@@ -109,6 +112,10 @@ struct AnsweredFirstTests {
         #expect(same.providerText == before.providerText)
         let ask = "Have the contract certified, eight pages", own = try await Self.made(goes: [ask: 0.97], ask: ask)
         #expect(own.told?.first == .whole && own.providerText.hasPrefix("Task: Have the contract certified, eight pages.") && !own.providerText.contains("Certified: Certified"), "\(own.providerText)")
+        // Their words went whole, and still home knows the agent wasn't told what they answered.
+        func isTold(_ brief: RunBrief) -> Bool? { brief.toldPlaces?.contains { brief.decided[$0].label == "Certified" } }
+        let unanswered = try await Self.made([], goes: [ask: 0.97], ask: ask)
+        #expect(unanswered.told?.first == .whole && isTold(unanswered) == true && isTold(own) == false, "\(unanswered.decided) \(own.decided)")
     }
 
     @Test("Which of a question's answers words say is told word after word, the longer before one inside it; a line tells their answer only under the question's name")
@@ -198,6 +205,7 @@ struct AnsweredFirstTests {
         }
         #expect(given(Self.box)?.value == .answer(1) && given(Self.box)?.by == .answered && given(Self.box, told: "Certified: Not certified")?.by == .told)
         #expect(given(FormBox("Certified (optional)", .list, answers: ["Please choose", "not certified", "certified"]))?.value == .answer(1), "its place in the box, not in the question")
+        #expect(given(FormBox(Self.asks, .list, answers: ["Not certified", "Sworn"])) == nil, "their answer is among them, and the other isn't")
         #expect(given(FormBox(Self.asks, .list, answers: ["Certified", "Sworn"])) == nil && given(FormBox(Self.asks, .words)) == nil && given(Self.box, []) == nil)
         let extra = SiteChoice(label: "Gift wrap", options: ["Yes", "No"]), insured = SiteChoice(label: "Insured", options: ["Yes", "No"]), both = ["Gift wrap": ["Gift wrap", "Shall we wrap it?"], "Insured": ["Insured", "Shall we insure it?"]]
         let mine = Answered(choice: insured, option: 0, names: ["Insured", "Shall we insure it?"]), wrap = Answered(choice: extra, option: 1, names: ["Gift wrap", "Shall we wrap it?"])
@@ -211,6 +219,11 @@ struct AnsweredFirstTests {
         let card = both.merging(["Gift wrap card": ["Gift wrap card"]]) { $1 }
         #expect(given(yesNo("Gift wrap card"), [wrap], card) == nil && given(yesNo("Gift wrap card"), [wrap], both)?.value == .answer(1), "the control has no such list")
         #expect(given(yesNo("Gift wrap"), [wrap], card)?.value == .answer(1))
+        // Both answered: each box gets its own, in whichever order they answered.
+        let cards = Answered(choice: SiteChoice(label: "Gift wrap card", options: ["Yes", "No"]), option: 0, names: ["Gift wrap card"])
+        for answered in [[wrap, cards], [cards, wrap]] {
+            #expect(given(yesNo("Gift wrap card"), answered, card)?.value == .answer(0) && given(yesNo("Gift wrap"), answered, card)?.value == .answer(1), "\(answered.map(\.choice.label))")
+        }
         let same = Answered(choice: SiteChoice(label: "Wrapped", options: ["Yes", "No"]), option: 0, names: ["Wrapped", "Gift wrap"])
         #expect(given(yesNo("Gift wrap"), [wrap, same], both) == nil && given(yesNo("Gift wrap"), [wrap], ["Wrapped": ["Wrapped", "Gift wrap"]]) == nil)
         // Every list of the site's pages is among them, one its record keeps nothing of too.
