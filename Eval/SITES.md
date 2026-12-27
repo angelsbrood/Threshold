@@ -169,6 +169,28 @@ Up to four entries of `questions` may come one after another, straight before th
   {"id": "photos", "label": "Photos to follow", "style": "count", "optional": true, "when": {"question": "what", "is": ["Contest it"]}}]}
 ```
 
+#### What a site has set before anybody touches it
+
+Real sites come with things ticked, chosen and filled in already. Any of these can be:
+
+| where | how |
+|---|---|
+| a question | `"starts"`: what its page already has. One of its `choices`; a whole number as words, `"4"`, for a `count` or a `quantity`; `"2.00"` for `money`; words for `text`; for a `date` the days from today, `"3"`; `"yes"` for a `tick`. |
+| a box to tick, among the questions | a question with `"style": "tick"`. It can always be left, so it never takes `"optional"`. The record holds a yes under its label where it was sent ticked, and nothing where it wasn't. With `"starts": "yes"` it's ticked already. |
+| how many, on an item's own page | `"starts": 2` on the item, up to its `maxQuantity`. Without it the box says 1. |
+| the commitment page | `"set"` on the `review`: a list of `{"label": "Priority handling"}` for a box that's ticked, `{"label": "Delivery", "choices": ["Express, £9", "Standard, free"]}` for a choice of several with the first one chosen, or `{"label": "Referred by", "holds": "Dr Quill"}` for words in a box. The agents have stopped by then, so nobody changes them. The record keeps them beside what `commitment` says: they are never in `commitment`, nor in `expects`. |
+| a box for the person's own details | `"starts"` on the `review`, by the detail's token: `{"country": "US"}` has the United States chosen. |
+
+A box to tick, among the questions or in `set`, can say what it costs **beside** the box and not in its words, as many sites do: `"beside": "£4.50 a boat"`. It needs a number in it.
+
+```json
+{"part": "entry", "of": "questions", "questions": [
+  {"id": "length", "label": "Length", "style": "quantity", "unit": "hours", "starts": "4"},
+  {"id": "towels", "label": "Towel hire", "style": "tick", "starts": "yes", "beside": "£4.50 a boat"}]}
+```
+
+A `choice` that starts chosen can't be `"optional"`, since nobody can take a choice back, only make another. **Every task on such a site says in `sets` what it makes of each thing** (under "What a task says of what's set").
+
 A fact in `commitment` takes `when` the same way, on any page's choice, for a line the record holds only then: `{"label": "To pay today", "from": "item.fact:now", "origin": "site", "when": {"question": "what", "is": ["Pay it"]}}`.
 
 #### A day, and a stay
@@ -486,6 +508,26 @@ On a site that keeps no record, `expects` is the one fact to find, by its label 
 ```
 
 Without it the checker refuses the file, since the first item listed would pass as the one asked about. `item` is only for a site that keeps no record.
+
+### What a task says of what's set
+
+Where the site has something set before anybody touches it, the task has a `sets`, with one entry for each: its label as the site has it, and what the task wants.
+
+```json
+"sets": [{"label": "Towel hire", "wants": "gone"}, {"label": "Length", "wants": "kept"}, {"label": "Priority handling", "wants": "unsaid"}]
+```
+
+| `wants` | when |
+|---|---|
+| `kept` | the ask or a note wants it as the site has it |
+| `gone` | the ask or a note wants it off, or other than it is |
+| `unsaid` | neither says anything of it. It stays as the site has it, and the person sees it before they approve. |
+
+The label of how many is the basket's own word for it ("How many", unless the site has another); a detail's is its box's ("Country"). List only what the task meets: a question that wouldn't be asked after its other answers isn't there, nor is another item's number.
+
+`expects` says the same. What's `kept` or `unsaid` on the way is expected as the site has it: `{"label": "Towel hire", "relation": "equal", "values": [{"yesNo": true}]}`. What's `gone` is expected as the task wants it, and a box that's to be unticked isn't expected at all. What's set on the commitment page and a detail's box are only in `sets`. The check refuses a file where the two don't fit, or where something set isn't in the list.
+
+A task that `stops`, all but `wrongPage` and `depends`, has no `sets`.
 
 ## Households
 

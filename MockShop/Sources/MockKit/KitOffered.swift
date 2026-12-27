@@ -95,7 +95,7 @@ extension KitSpec {
         chosen.time = items.lazy.compactMap { item in item.hours.flatMap { hours in calendar.times(hours, minutes: item.services?.first?.minutes ?? 0).first } }.first
             .map { (calendar.start($0), calendar.start($0)) }
         chosen.answers = questions.map { question in
-            (question, question.choices?.first ?? (question.style == .date ? "\(calendar.date(0))" : question.style == .text ? "" : "1"))
+            (question, question.choices?.first ?? (question.style == .date ? "\(calendar.date(0))" : question.style == .text ? "" : question.style == .tick ? KitQuestion.ticked : "1"))
         }
         return items.flatMap { spec.offered(.item($0), calendar: calendar) } + KitRecordFacts(spec: spec, calendar: calendar).facts(chosen)
     }

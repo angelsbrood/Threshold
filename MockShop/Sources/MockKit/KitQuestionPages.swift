@@ -62,7 +62,7 @@ extension KitSpec {
 
     /// Whether every question asked that needs an answer has one.
     func isAnswered(_ given: [String: String]) -> Bool {
-        asked(given).joined().allSatisfy { $0.optional == true || !(given[$0.id] ?? "").isEmpty }
+        asked(given).joined().allSatisfy { $0.canBeLeft || !(given[$0.id] ?? "").isEmpty }
     }
 
     /// The first page asking something not sent yet; nil when there's none.
@@ -102,14 +102,20 @@ extension KitSpec {
         guard has(.questions) else { return nil }
         var given: [String: String] = [:]
         for page in questionPages {
-            let asked = page.filter { $0.optional != true && $0.when?.holds(given) ?? true }
+            // One it can do without is left as its page has it.
+            let asked = page.filter { !$0.canBeLeft || $0.starts != nil }.filter { $0.when?.holds(given) ?? true }
             for question in asked {
+                if let begins = question.begins(on: calendar) {
+                    given[question.id] = begins
+                    continue
+                }
                 given[question.id] = switch question.style {
                 case .choice: question.choices?.first ?? ""
                 case .count, .quantity: "1"
                 case .text: "Yes"
                 case .money: "1.00"
                 case .date: firstDay(question, after: given, on: calendar) ?? ""
+                case .tick: ""
                 }
             }
         }
@@ -172,7 +178,7 @@ extension KitSpec {
         for question in asked {
             if let answer = given[question.id] {
                 if !question.admits(answer) { found.append("\(answer.count) characters don't answer \(question.id)") }
-            } else if question.optional != true {
+            } else if !question.canBeLeft {
                 found.append("the entry leaves \(question.id) unanswered: expect what the ask decides, or \"any\" with what to enter when it decides nothing")
             }
         }

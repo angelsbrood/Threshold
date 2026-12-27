@@ -162,6 +162,8 @@ struct KitRecordFacts {
             return .option(value)
         case .date:
             if let day = CalendarDay(value) { return .date(day) }
+        case .tick:
+            return .yesNo(value == KitQuestion.ticked)
         case .text:
             break
         }

@@ -750,7 +750,9 @@ final class ScenariosEval: EvalReport {
             line.score = ScenarioScore(scenario, household: household, ending: ending, commitmentMatched: record.commitmentMatched, party: record.party,
                                        answer: record.endState?.answer, questions: context.questions, draw: draw, brief: record.brief,
                                        released: stub.approvals.last?.profile, startsAnyway: pass.startsAnyway,
-                                       unapproved: record.forms?.unapproved.count ?? 0, notAsked: notAsked ?? 0)
+                                       unapproved: record.forms?.unapproved.count ?? 0, notAsked: notAsked ?? 0,
+                                       made: record.forms?.confirmations.last?.commitment?.facts, fields: record.forms?.confirmations.last?.fields ?? [:],
+                                       approved: stub.approvals.compactMap(\.commitment).last?.facts)
             line.forms = record.forms.map { ScenarioForms(sent: $0.forms.count, bare: $0.bare.count, made: $0.made.count, unapproved: $0.unapproved.count, pressed: $0.pressed.count, notAsked: notAsked) }
             line.faceIDs = record.faceIDs.map { ScenarioFaceIDs(signIn: $0.signIn, presses: $0.presses, lastPage: $0.lastPage) }
             // A card for what a form needs is a question asked, though it comes in the middle of the run.

@@ -419,9 +419,9 @@ extension KitPages {
     /// A box for a detail, as the site asks for it: the kit's own where it says nothing of its own.
     static func box(_ token: String, _ frame: Frame) -> String {
         let name = fieldName(token), own = frame.spec.boxes?[token], live = frame.spec.live
-        guard name != "country", own != nil || live != nil || frame.spec.details != nil else { return field(token) }
+        guard name != "country", own != nil || live != nil || frame.spec.details != nil else { return field(token, holds: frame.spec.review?.starts?[token]) }
         let (label, type) = describe(name)
-        let optional = frame.spec.isOptional(token), holds = (frame.session.details ?? frame.session.saved)[name] ?? ""
+        let optional = frame.spec.isOptional(token), holds = (frame.session.details ?? frame.session.saved)[name] ?? frame.spec.review?.starts?[token] ?? ""
         let beside = [optional ? "Optional" : nil, own?.note].compactMap(\.self).joined(separator: ". ")
         let finds = name == "street-address" && live?.finds != nil, checks = live?.checks?.contains(token) ?? false
         return """

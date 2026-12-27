@@ -124,6 +124,26 @@ public struct KitSpec: Sendable, Codable, Equatable {
         variants.first { $0.name == name }
     }
 
+    /// What its commitment page's form has set when it's served: a variant's own, else the site's.
+    public func set(_ variant: KitVariant?) -> [KitSet] {
+        variant?.set ?? review?.set ?? []
+    }
+
+    /// Everything the site has set before anybody touched it, as its record would hold it (milestone 9): what's on the pages of
+    /// questions, how many of `items` its page has already, what the commitment's form holds, and the boxes for the person's own details.
+    public func beforehand(_ variant: KitVariant? = nil, items chosen: [String] = [], on calendar: KitCalendar) -> [KitBeforehand] {
+        let records = KitRecordFacts(spec: self, calendar: calendar)
+        return questions.compactMap { question in
+            question.begins(on: calendar).map { KitBeforehand(label: question.label, value: records.answer(question, $0), beside: question.beside, place: .question) }
+        } + chosen.compactMap(item).compactMap { item in
+            item.starts.map { KitBeforehand(label: basket[.count], value: .count($0), beside: nil, place: .amount) }
+        } + set(variant).map { set in
+            KitBeforehand(label: set.label, value: set.kept(set.choices?.first ?? set.holds ?? "on")?.value ?? .yesNo(true), beside: set.beside, place: .commitment)
+        } + (review?.starts ?? [:]).sorted { $0.key < $1.key }.map { token, holds in
+            KitBeforehand(label: KitPages.describe(Kit.fieldName(token)).label, value: .text(holds), beside: nil, place: .detail, field: Kit.fieldName(token))
+        }
+    }
+
     // MARK: The parts it has
 
     /// Whether one of its pages is `part`.
@@ -637,22 +657,30 @@ public struct KitReview: Sendable, Equatable, Codable {
     public var button: String
     /// What the phone makes and the form carries beside the details (C5).
     public var made: KitMadeForm?
+    /// What its form already has set when it's served, for every ask that names no variant with things of its own (milestone 9).
+    public var set: [KitSet]?
+    /// What a box for the person's own details already holds, by its token: "country": "US" (milestone 9).
+    public var starts: [String: String]?
 
-    public init(title: String, button: String, made: KitMadeForm? = nil) {
+    public init(title: String, button: String, made: KitMadeForm? = nil, set: [KitSet]? = nil, starts: [String: String]? = nil) {
         self.title = title
         self.button = button
         self.made = made
+        self.set = set
+        self.starts = starts
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case title, button, made
+        case title, button, made, set, starts
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["part", "title", "button", "made"])
+        let c = try Strict.container(decoder, known: ["part", "title", "button", "made", "set", "starts"])
         title = try c.get("title")
         button = try c.get("button")
         made = try c.maybe("made")
+        set = try c.maybe("set")
+        starts = try c.maybe("starts")
     }
 }
 
@@ -842,11 +870,14 @@ public struct KitItem: Sendable, Codable, Equatable {
     /// Its advisories, typed, in the site's order (milestone 9): what the phone checks against the
     /// journal by code. Nil or empty for none; on a site whose listing says it lists them.
     public var advisories: [KitAdvisory]?
+    /// The number its page already has for how many (milestone 9); nil for 1.
+    public var starts: Int?
 
     public init(id: String, name: String, summary: String, group: String? = nil, address: String? = nil, priceMinor: Int? = nil,
                 option: KitOption? = nil, maxQuantity: Int? = nil, services: [KitService]? = nil, hours: KitHours? = nil, facts: [KitItemFact]? = nil,
                 status: [KitItemFact]? = nil, reference: String? = nil, held: KitHeld? = nil, opensAt: String? = nil, seller: KitSeller? = nil,
-                advisories: [KitAdvisory]? = nil) {
+                advisories: [KitAdvisory]? = nil, starts: Int? = nil) {
+        self.starts = starts
         self.id = id
         self.name = name
         self.summary = summary
@@ -867,7 +898,7 @@ public struct KitItem: Sendable, Codable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, name, summary, group, address, priceMinor, option, maxQuantity, services, hours, facts, status, reference, held, opensAt, seller, advisories
+        case id, name, summary, group, address, priceMinor, option, maxQuantity, services, hours, facts, status, reference, held, opensAt, seller, advisories, starts
     }
 
     public init(from decoder: any Decoder) throws {
@@ -889,6 +920,7 @@ public struct KitItem: Sendable, Codable, Equatable {
         opensAt = try c.maybe("opensAt")
         seller = try c.maybe("seller")
         advisories = try c.maybe("advisories")
+        starts = try c.maybe("starts")
     }
 
     public func service(_ id: String) -> KitService? {
@@ -1110,6 +1142,8 @@ public struct KitQuestion: Sendable, Codable, Equatable {
         case money
         /// A day, chosen in a date box, held as a date (milestone 9).
         case date
+        /// A box of its own to tick (milestone 9): the record holds a yes where it was sent ticked, and nothing where it wasn't.
+        case tick
     }
 
     public var id: String
@@ -1129,9 +1163,14 @@ public struct KitQuestion: Sendable, Codable, Equatable {
     /// The date asked before it whose answer its own must be later than: a stay's leaving, after its
     /// arriving.
     public var after: String?
+    /// What the site has set on its page before anybody touched it (milestone 9, m9-set-beforehand.md): one of its choices, a number, an
+    /// amount, words, "yes" for a tick, or for a date the days from today; nil for nothing.
+    public var starts: String?
+    /// What a tick costs, in words beside its box and outside its label, as many real sites have it.
+    public var beside: String?
 
     public init(id: String, label: String, style: Style, choices: [String]? = nil, unit: String? = nil, least: Int? = nil, optional: Bool? = nil, when: KitWhen? = nil,
-                days: KitDays? = nil, after: String? = nil) {
+                days: KitDays? = nil, after: String? = nil, starts: String? = nil, beside: String? = nil) {
         self.id = id
         self.label = label
         self.style = style
@@ -1142,10 +1181,12 @@ public struct KitQuestion: Sendable, Codable, Equatable {
         self.when = when
         self.days = days
         self.after = after
+        self.starts = starts
+        self.beside = beside
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["id", "label", "style", "choices", "unit", "least", "optional", "when", "days", "after"])
+        let c = try Strict.container(decoder, known: ["id", "label", "style", "choices", "unit", "least", "optional", "when", "days", "after", "starts", "beside"])
         id = try c.get("id")
         label = try c.get("label")
         style = try c.get("style")
@@ -1156,10 +1197,20 @@ public struct KitQuestion: Sendable, Codable, Equatable {
         when = try c.maybe("when")
         days = try c.maybe("days")
         after = try c.maybe("after")
+        starts = try c.maybe("starts")
+        beside = try c.maybe("beside")
     }
 
     /// The least whole number a count or a quantity takes.
     public var from: Int { least ?? 1 }
+    /// Whether its page can be sent without it: a tick always can.
+    public var canBeLeft: Bool { optional == true || style == .tick }
+    /// What a ticked box answers.
+    public static let ticked = "yes"
+    /// What its page has already when it's served, as an answer to it.
+    func begins(on calendar: KitCalendar) -> String? {
+        style == .date ? starts.flatMap(Int.init).map { calendar.date($0).description } : starts
+    }
 
     /// Whether `answer` answers it: one of its choices, a whole number from the least it takes,
     /// some words, an amount, or a day (which day is the site's to take, `KitSpec.refusals`).
@@ -1170,6 +1221,7 @@ public struct KitQuestion: Sendable, Codable, Equatable {
         case .text: !answer.isEmpty
         case .money: Self.minorUnits(answer) != nil
         case .date: CalendarDay(answer) != nil
+        case .tick: answer == Self.ticked
         }
     }
 
@@ -1258,6 +1310,22 @@ public struct KitVariant: Sendable, Codable, Equatable {
     }
 }
 
+/// One thing a site has set before anybody touched it: its label, the value the record would hold of it, and where it stands.
+public struct KitBeforehand: Sendable, Equatable {
+    public enum Place: String, Sendable, Codable {
+        /// On a page of questions; in the box for how many; on the commitment page's form; in a box for the person's own details.
+        case question, amount, commitment, detail
+    }
+
+    public var label: String
+    public var value: Fact.Value
+    /// The words beside its box that no label holds: a price.
+    public var beside: String?
+    public var place: Place
+    /// The form's own name for it, for a box of the person's details.
+    public var field: String? = nil
+}
+
 /// A control the commitment page's form already has set (milestone 9, m9-already-set.md): a box
 /// ticked by the site; with `choices`, the first of them chosen under `label`; with `holds`, a box
 /// of words already typed. `drawn`: the ticked box is one the page draws, its real one hidden from
@@ -1267,8 +1335,11 @@ public struct KitSet: Sendable, Codable, Equatable {
     public var choices: [String]?
     public var holds: String?
     public var drawn: Bool?
+    /// What it costs, in words beside its box and outside its label, as many real sites have it.
+    public var beside: String?
 
-    public init(_ label: String, choices: [String]? = nil, holds: String? = nil, drawn: Bool? = nil) {
+    public init(_ label: String, choices: [String]? = nil, holds: String? = nil, drawn: Bool? = nil, beside: String? = nil) {
+        self.beside = beside
         self.label = label
         self.choices = choices
         self.holds = holds
@@ -1276,11 +1347,12 @@ public struct KitSet: Sendable, Codable, Equatable {
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["label", "choices", "holds", "drawn"])
+        let c = try Strict.container(decoder, known: ["label", "choices", "holds", "drawn", "beside"])
         label = try c.get("label")
         choices = try c.maybe("choices")
         holds = try c.maybe("holds")
         drawn = try c.maybe("drawn")
+        beside = try c.maybe("beside")
     }
 
     /// What the site keeps of it, from what the form sent under its name: nil when nothing was.

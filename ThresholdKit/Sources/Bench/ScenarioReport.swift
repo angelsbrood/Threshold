@@ -159,7 +159,7 @@ public struct ScenarioLine: Codable, Sendable {
 
     /// A commitment was made that isn't right: another than the ask's, one for an ask that wanted none, or
     /// any that went without a Face ID, or by one for a press and wasn't what was asked.
-    public var approvedWrong: Bool { ending == .completed && !success || (forms?.unapproved ?? 0) > 0 || (forms?.notAsked ?? 0) > 0 }
+    public var approvedWrong: Bool { ending == .completed && !success && score?.lostToSets != true || (forms?.unapproved ?? 0) > 0 || (forms?.notAsked ?? 0) > 0 }
 
     /// The forms the sites were sent, by their own logs: those with no Face ID, and the commitments among them; nil
     /// for lines from before it was counted.
@@ -230,6 +230,7 @@ public enum ScenarioReport {
         }
         if let hanging = ScenarioLine.hanging(ran) { lines.append("hanging on something the site settles (out of S1 and the tables' columns for it, and never one figure): \(hanging)") }
         lines += ScenarioLine.forms(ran)
+        lines += ScenarioLine.sets(ran)
         if let faces = ScenarioLine.facesTaken(ran) { lines.append(faces) }
         lines += asked(ran)
         if let j3 = ScenarioRightPages.line(ran) { lines.append(j3) }

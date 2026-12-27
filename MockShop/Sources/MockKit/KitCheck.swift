@@ -191,6 +191,26 @@ extension KitSpec {
                 check([.count, .quantity].contains(question.style) && least >= 0, "the question \(question.id)'s least is a whole number, from 0, of a count or a quantity")
             }
         }
+        for question in questions {
+            check(question.beside == nil || question.style == .tick, "the question \(question.id) has words beside a box to tick, and is none")
+            check(question.style != .tick || question.optional == nil, "the question \(question.id) is a box to tick, which can always be left")
+            guard let starts = question.starts else { continue }
+            check(question.style == .date ? Int(starts).map((question.days ?? KitDays()).range.contains) ?? false : question.admits(starts),
+                  "the question \(question.id) starts with something it doesn't take: \(starts)")
+            check(question.style != .choice || question.optional != true, "the question \(question.id) starts with a choice made, which nobody can take back: it isn't optional")
+        }
+        for item in items {
+            if let starts = item.starts { check(starts >= 1 && starts <= (item.maxQuantity ?? 1), "\(item.id) starts at a number its page doesn't take") }
+        }
+        for (token, holds) in review?.starts ?? [:] {
+            check(fields.contains(token), "the review starts with a \(token), which its form doesn't ask for")
+            check(Kit.fieldName(token) != "country" || Kit.countries.contains { $0.code == holds }, "the review starts with a country it doesn't list: \(holds)")
+        }
+        check(review?.set?.isEmpty != true, "the review sets nothing")
+        for words in questions.map(\.beside) + (variants.flatMap { $0.set ?? [] } + (review?.set ?? [])).map(\.beside) {
+            check(words?.contains(where: \.isNumber) ?? true, "the words beside a box say what it costs, and \(words ?? "") has no number")
+        }
+        for set in variants.flatMap({ $0.set ?? [] }) + (review?.set ?? []) where set.beside != nil { check(set.choices == nil, "\(set.label) has words beside one box, and is a choice of several") }
         if let clock {
             check(Kit.minutes(clock.startsAt) != nil && clock.minutesPerRequest >= 1, "the clock is malformed")
         }

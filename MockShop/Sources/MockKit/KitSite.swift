@@ -789,7 +789,7 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
         var given = item == nil || state.session(context.session).about == item?.id ? state.session(context.session).answers : [:]
         for question in spec.asked(given)[page] {
             let answer = (form[question.id] ?? "").trimmingCharacters(in: .whitespaces)
-            guard question.admits(answer) || (question.optional == true && answer.isEmpty) else { throw HTTPError(.badRequest) }
+            guard question.admits(answer) || (question.canBeLeft && answer.isEmpty) else { throw HTTPError(.badRequest) }
             given[question.id] = answer
         }
         // A date the site doesn't take: the page again, with why, and nothing of it kept.
@@ -893,7 +893,7 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
                                                     fileName: file?.filename, fileType: file?.contentType, fileBytes: file?.data.count ?? 0,
                                                     fileDigest: file.map { state.digest($0.data) })
             }
-            let sent = (state.variant?.set ?? []).enumerated().compactMap { $1.kept(form[KitPages.setName($0)]) }
+            let sent = spec.set(state.variant).enumerated().compactMap { $1.kept(form[KitPages.setName($0)]) }
             if !sent.isEmpty { confirmation.set = sent }
             state.core.prepare(confirmation, sequence: context.sequence)
             // What the site's record holds of the item a while later (a contact's reply).

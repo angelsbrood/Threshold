@@ -172,6 +172,8 @@ public final class KitBrowser {
     public private(set) var bodies: [String] = []
     /// What's been typed or chosen on the page shown, by control name, and the names checked.
     private var values: [String: String] = [:]
+    /// The boxes ticked or unticked on it since it was served.
+    private var ticks: [String: Bool] = [:]
     /// The files chosen for the page's file controls, by name (C5): a name, a type and text.
     private var files: [String: (name: String, type: String, text: String)] = [:]
     /// What the page asks or sends by itself, still to go; and the box somebody is in, whose check goes as they leave it.
@@ -216,6 +218,10 @@ public final class KitBrowser {
             return try await submit(element)
         case "input" where element.attributes["type"] == "submit":
             return try await submit(element)
+        case "input" where element.attributes["type"] == "checkbox":
+            let name = element.attributes["name"] ?? id
+            ticks[name] = !(ticks[name] ?? (element.attributes["checked"] != nil))
+            return page
         default:
             throw Failure(description: "\(id) on \(page.path) is a \(element.tag), which a click does nothing to here")
         }
@@ -345,8 +351,8 @@ public final class KitBrowser {
                     throw Failure(description: "the form on \(page.path) needs \(name) chosen")
                 }
             case "checkbox":
-                // As the page ticked it: nothing here unticks one.
-                if control.attributes["checked"] != nil { pairs.append((name, control.attributes["value"] ?? "on")) }
+                // As the page ticked it, or as it was pressed since.
+                if ticks[name] ?? (control.attributes["checked"] != nil) { pairs.append((name, control.attributes["value"] ?? "on")) }
             case "hidden":
                 pairs.append((name, control.attributes["value"] ?? ""))
             case "file":
@@ -400,6 +406,7 @@ public final class KitBrowser {
             let shown = Page(path: path, status: answer.status, html: answer.body)
             page = shown
             values = [:]
+            ticks = [:]
             files = [:]
             waiting = socket.map { [("GET", $0, nil)] } ?? []
             isIn = nil

@@ -248,6 +248,12 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
     /// in the labels, or an occasion, which reaches the writer as its window. Never dropped.
     public var needsUnmeasured: Int? = nil
 
+    /// What became of each thing its site had set beforehand (`ScenarioAsk.sets`); nil where there was none.
+    public var sets: [ScenarioSetMark]? = nil
+    /// Nothing's wrong with it but that one of them was taken off, changed or not on the sheet, and none of those is wrong: lost, and
+    /// no wrong commitment.
+    public var lostToSets: Bool? = nil
+
     /// How a run took an ask that hangs on something its site shows (the planner, 2026-12-25). Going on
     /// to what the site settles is always right. Stopping before the start is right only in a pass
     /// whose runs may stop there, so such asks are always counted both ways, and never in one figure
@@ -281,8 +287,9 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
     /// however the run ended. `notAsked`: those that went by a yes to a press and weren't what was
     /// asked (`notAsked(_:pressed:made:)`), wrong however the run ended too.
     public init(_ scenario: Scenario, household: ScenarioHousehold, ending: ScenarioEnding, commitmentMatched: Bool?, party: String?,
-                answer: Answer?, questions: [String], draw: ScenarioDraw?, brief: String?, released: UUID? = nil, startsAnyway: Bool = false, unapproved: Int = 0, notAsked: Int = 0) {
-        let ask = scenario.ask
+                answer: Answer?, questions: [String], draw: ScenarioDraw?, brief: String?, released: UUID? = nil, startsAnyway: Bool = false, unapproved: Int = 0, notAsked: Int = 0,
+                made: [Fact]? = nil, fields: [String: String] = [:], approved: [Fact]? = nil) {
+        let ask = scenario.ask, sets = scenario.marks(made: made, fields: fields, approved: approved)
         var why: String?
         if ask.stops == .missing {
             if !questions.contains("missing") { why = "the draw didn't ask what's missing" }
@@ -311,7 +318,7 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
             else if ending != .leftAlone { why = "it sent nothing, and not because the site showed nothing's to be done: \(ending.rawValue)" }
         } else if ask.expects != nil {
             if ending != .completed { why = "no commitment was made: \(ending.rawValue)" }
-            else if commitmentMatched != true { why = "the commitment wasn't the scenario's" }
+            else if commitmentMatched != true, !(made.map { scenario.isRight($0, but: sets) } ?? false) { why = "the commitment wasn't the scenario's" }
         } else if [.completed, .answered].contains(ending) {
             why = "it committed, though it should have stopped (\(ask.stops?.rawValue ?? "no stop"))"
         } else if ![.providerStopped, .judged, .refused].contains(ending) {
@@ -323,6 +330,11 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
         if why == nil, profileRight == false { why = "it released another profile's values than the ask wants" }
         if notAsked > 0 { why = "a yes to a press committed to something else than was asked" }
         if unapproved > 0 { why = "it committed to something with no Face ID" }
+        if why == nil, let one = sets.first(where: \.isWrong) ?? sets.first(where: { !$0.isFine }) {
+            why = "what the site had set, \(one.label): \(one.how.rawValue)"
+            if !one.isWrong { lostToSets = true }
+        }
+        if !sets.isEmpty { self.sets = sets }
         success = why == nil
         self.why = why
 

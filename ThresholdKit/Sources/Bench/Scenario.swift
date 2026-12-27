@@ -213,6 +213,8 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
     /// The person's details the ask calls for though its site can do without them, by their autocomplete tokens ("text me
     /// when it's in the post": the mobile number) (milestone 9). One left empty is counted beside the score, never in it.
     public var calls: [String]?
+    /// What it says of each thing its site has set before anybody touched it, by the site's label (milestone 9); nil where it has none.
+    public var sets: [ScenarioSet]?
     /// Entries the draw must draw, by id.
     public var needs: [String]
     /// Entries it may also draw without over-drawing.
@@ -225,7 +227,8 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
     public init(id: String, ask: String, variant: String? = nil, axes: AskAxes, expects: [KitExpected]? = nil, stops: ScenarioStop? = nil,
                 question: ScenarioQuestion? = nil, decoys: [String]? = nil, options: [String]? = nil, followUp: ScenarioFollowUp? = nil,
                 never: [String] = [], carries: [String]? = nil, needs: [String] = [], allowed: [String]? = nil, marked: [String]? = nil,
-                 profiles: [String]? = nil, leaves: [KitExpected]? = nil, calls: [String]? = nil) {
+                 profiles: [String]? = nil, leaves: [KitExpected]? = nil, calls: [String]? = nil, sets: [ScenarioSet]? = nil) {
+        self.sets = sets
         self.leaves = leaves
         self.calls = calls
         self.profiles = profiles
@@ -247,7 +250,7 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, ask, variant, axes, expects, stops, leaves, question, decoys, options, marked, followUp, never, carries, calls, needs, allowed, profiles
+        case id, ask, variant, axes, expects, stops, leaves, question, decoys, options, marked, followUp, never, carries, calls, sets, needs, allowed, profiles
     }
 
     public init(from decoder: any Decoder) throws {
@@ -267,6 +270,7 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
         never = try c.get("never")
         carries = try c.maybe("carries")
         calls = try c.maybe("calls")
+        sets = try c.maybe("sets")
         needs = try c.get("needs")
         allowed = try c.maybe("allowed")
         profiles = try c.maybe("profiles")
@@ -439,6 +443,7 @@ extension Scenario {
         check((ask.leaves != nil) == (ask.stops == .leave) && (ask.leaves == nil || site.review != nil),
               "it names what it leaves alone exactly when it should be left alone, on a site that commits")
         if let expects = ask.expects ?? ask.leaves { found += site.problems(expects, on: file.calendar) }
+        found += setProblems
         let target = target
         let variant = variant
         switch variant?.failure {

@@ -599,7 +599,7 @@ enum FreeFields {
             case .count: .count
             case .quantity: question.unit.map { .quantity(unit: $0) }
             case .money: .money(currency: spec.currency)
-            case .choice, .text, .date: nil
+            case .choice, .text, .date, .tick: nil
             }
         }
         if spec.holdsLines, Rule.folded(spec.basket[.count]) == named { found.append(.count) }

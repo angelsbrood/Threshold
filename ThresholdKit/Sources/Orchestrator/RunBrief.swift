@@ -1186,6 +1186,7 @@ extension KitSpec {
             case .choice: .option(question.choices?.first ?? "x")
             case .text: .text("x")
             case .date: .date(CalendarDay(year: 1970, month: 1, day: 1)!)
+            case .tick: .yesNo(true)
             }
         }
         // A span from one date's answer to another's is one window.

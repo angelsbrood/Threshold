@@ -29,6 +29,8 @@ public struct FormsSent: Sendable, Equatable {
     }
 
     public private(set) var forms: [Form]
+    /// The commitments the site made, by its own record. Never written.
+    public let confirmations: [GroundConfirmation]
     /// What each commitment that went by a yes to a press was, by the site's own record; nil where it can't say. Never written.
     public private(set) var pressed: [Commitment?] = []
 
@@ -43,6 +45,7 @@ public struct FormsSent: Sendable, Equatable {
     /// left answers for the first form that went after it. `yeses`: what the person's yes to a press let go, each the next
     /// request of its kind in the log. All that one press sent went by its one yes.
     init(_ requests: [LoggedRequest], host: String, confirmations: [GroundConfirmation], approvals: [(at: Date, commitment: Commitment?)], yeses: [PressYes] = []) {
+        self.confirmations = confirmations
         let made = Dictionary(confirmations.map { ($0.seq, $0.commitment) }) { first, _ in first }
         let sent = requests.filter { request in
             made[request.seq] != nil || request.authority == host && !["GET", "HEAD"].contains(request.method) && !request.target.hasPrefix("/__layout")

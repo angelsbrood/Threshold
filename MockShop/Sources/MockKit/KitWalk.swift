@@ -137,7 +137,7 @@ public enum KitWalk {
                     if spec.pickedCount(item) != nil {
                         // Picked among whole numbers, where the site's item pages say so.
                         steps.append(.click("count-\(max(line.quantity, 1))", on: page))
-                    } else if item.maxQuantity != nil, line.quantity > 1 {
+                    } else if item.maxQuantity != nil, line.quantity != (item.starts ?? 1) {
                         steps.append(.type("\(line.quantity)", into: "quantity", on: page))
                     }
                     steps.append(.click("add-to-basket", on: page, to: spec.path(.basket)))
@@ -298,11 +298,19 @@ public enum KitWalk {
         let paths = pages.map { spec.questionPath($0.offset, item: target.item) } + [spec.path(spec.between.first ?? .review)]
         return zip(pages, zip(paths, paths.dropFirst())).flatMap { page, path in
             page.element.compactMap { question -> KitStep? in
-                guard let answer = given[question.id] else { return nil }
+                if question.style == .tick {
+                    // Pressed only where it stands otherwise than it's to be sent.
+                    return (given[question.id] == KitQuestion.ticked) == (question.starts == KitQuestion.ticked) ? nil : .click("q-\(question.id)", on: path.0)
+                }
+                guard let answer = given[question.id] else {
+                    // What the site put in, and nobody wants, is taken out.
+                    return question.starts == nil || question.optional != true || question.style == .choice ? nil : .type("", into: "q-\(question.id)", on: path.0)
+                }
                 return switch question.style {
                 case .choice: .click("q-\(question.id)-\(KitPages.slug(answer))", on: path.0)
                 case .count, .quantity, .text, .money: .type(answer, into: "q-\(question.id)", on: path.0)
                 case .date: CalendarDay(answer).map { .date($0, into: "q-\(question.id)", on: path.0) }
+                case .tick: nil
                 }
             } + [.click(spec.continueID(page.offset), on: path.0, to: path.1)]
         }

@@ -286,6 +286,12 @@ extension KitSpec {
         guard [.equal, .atMost, .atLeast, .within, .oneOf, .any].contains(fact.relation), let value = fact.values.first else {
             throw KitWalk.Refusal(description: "the walk can't answer \(question.label) \(fact.relation.rawValue) a value")
         }
+        if question.style == .tick {
+            guard case .held(.yesNo(true)) = value, [.equal, .any].contains(fact.relation) else {
+                throw KitWalk.Refusal(description: "\(question.label) is a box to tick: a yes, or nothing expected of it")
+            }
+            return KitQuestion.ticked
+        }
         if question.style == .money {
             guard case .held(.money(let money)) = value, money.currency == currency else {
                 throw KitWalk.Refusal(description: "\(question.label) is an amount in \(currency)")

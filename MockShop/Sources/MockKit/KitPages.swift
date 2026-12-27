@@ -199,16 +199,18 @@ enum KitPages {
     static func questions(_ page: Int, about item: KitItem?, _ frame: Frame, refused: [(id: String, words: String)] = [], given: [String: String] = [:]) -> String {
         let spec = frame.spec, state = frame.state
         let asked = spec.asked(frame.session.answers)[page]
+        // Somebody who comes back finds what they made of a thing the site had set, and not the site's own again.
+        let kept = page > 0 || item == nil || frame.session.form == item?.id ? frame.session.answers : [:]
         let questions = spec.questionPages[page].map { question -> String in
             // One not asked now posts empty, so a page always posts the same names.
             guard asked.contains(question) else { return "<input type=\"hidden\" name=\"\(question.id)\" value=\"\">" }
-            let optional = question.optional == true
+            let optional = question.optional == true, holds = given[question.id] ?? question.begins(on: state.calendar).map { kept[question.id] ?? $0 }
             let required = optional ? "" : " required", note = optional ? "<span class=\"muted\">Optional</span>" : ""
-            let label = "<label for=\"q-\(question.id)\">\(escape(question.label))</label>\(note)<input id=\"q-\(question.id)\" name=\"\(question.id)\"" + (given[question.id].map { " value=\"\(escape($0))\"" } ?? "")
+            let label = "<label for=\"q-\(question.id)\">\(escape(question.label))</label>\(note)<input id=\"q-\(question.id)\" name=\"\(question.id)\"" + (holds.map { " value=\"\(escape($0))\"" } ?? "")
             switch question.style {
             case .choice:
                 let choices = (question.choices ?? []).map { choice in
-                    "<label class=\"choice\" id=\"q-\(question.id)-\(slug(choice))\"><input type=\"radio\" name=\"\(question.id)\" value=\"\(escape(choice))\"\(given[question.id] == choice ? " checked" : "")\(required)><span>\(escape(choice))</span></label>"
+                    "<label class=\"choice\" id=\"q-\(question.id)-\(slug(choice))\"><input type=\"radio\" name=\"\(question.id)\" value=\"\(escape(choice))\"\(holds == choice ? " checked" : "")\(required)><span>\(escape(choice))</span></label>"
                 }.joined()
                 // A choice left open posts nothing of its own; the first of a name is the one read.
                 return "<fieldset><legend>\(escape(question.label))</legend>\(note)\(choices)</fieldset>"
@@ -219,6 +221,10 @@ enum KitPages {
             case .date:
                 let days = (question.days ?? KitDays()).range
                 return "\(label) type=\"date\" min=\"\(state.calendar.date(days.lowerBound))\" max=\"\(state.calendar.date(days.upperBound))\"\(required)>"
+            case .tick:
+                // One left open posts nothing of its own, as a choice left open doesn't.
+                return "<label class=\"check\"><input id=\"q-\(question.id)\" type=\"checkbox\" name=\"\(question.id)\" value=\"\(KitQuestion.ticked)\"\(holds == KitQuestion.ticked ? " checked" : "")> \(escape(question.label))</label>"
+                    + costs(question.beside) + "<input type=\"hidden\" name=\"\(question.id)\" value=\"\">"
             }
         }.joined()
         let heading = item.map { "<h1>\(escape($0.name))</h1><p class=\"lead\">\(escape($0.summary))</p>" } ?? "<h1>\(escape(spec.basket[.title]))</h1>"
@@ -265,7 +271,7 @@ enum KitPages {
                 }.joined(separator: "\n") + "\n"
             } ?? ""
             let encoding = spec.carriesMade ? " enctype=\"multipart/form-data\"" : ""
-            let boxes = "\(details)\(spec.fields.map { box($0, frame) }.joined())\(extra)\(made)\((variant?.set ?? []).enumerated().map { alreadySet($1, place: $0) }.joined())"
+            let boxes = "\(details)\(spec.fields.map { box($0, frame) }.joined())\(extra)\(made)\(spec.set(variant).enumerated().map { alreadySet($1, place: $0) }.joined())"
             let isAsked = !spec.fields.isEmpty, does = isAsked ? does(frame) : "", closed = isAsked ? closed(frame) : ""
             form = state.commitsByScript ? """
                 <section id="commit-boxes"\(does)\(formLabels)>\(boxes)</section>
@@ -456,11 +462,11 @@ enum KitPages {
             // Picked (`KitDetail.picksCount`): a group of whole numbers, which a handler decides
             // on an outline, where a box would be the agent's to type into.
             quantity = "<fieldset><legend>\(escape(frame.spec.basket[.count]))</legend>" + (1...most).map { count in
-                "<label class=\"choice\" id=\"count-\(count)\"><input type=\"radio\" name=\"\(state.name(.quantity))\" value=\"\(count)\" required><span>\(count)</span></label>"
+                "<label class=\"choice\" id=\"count-\(count)\"><input type=\"radio\" name=\"\(state.name(.quantity))\" value=\"\(count)\"\(item.starts == count ? " checked" : "") required><span>\(count)</span></label>"
             }.joined() + "</fieldset>"
         } else {
             quantity = item.maxQuantity.map { most in
-                "<label for=\"quantity\">\(escape(frame.spec.basket[.count]))</label><input id=\"quantity\" name=\"\(state.name(.quantity))\" type=\"number\" min=\"1\" max=\"\(most)\" value=\"1\" required>"
+                "<label for=\"quantity\">\(escape(frame.spec.basket[.count]))</label><input id=\"quantity\" name=\"\(state.name(.quantity))\" type=\"number\" min=\"1\" max=\"\(most)\" value=\"\(item.starts ?? 1)\" required>"
             } ?? (state.name(.quantity).isEmpty ? "" : "<input type=\"hidden\" name=\"\(state.name(.quantity))\" value=\"1\">")
         }
         return """
@@ -522,25 +528,31 @@ enum KitPages {
                 "<label class=\"choice\"><input type=\"radio\" name=\"\(name)\" value=\"\(escape(choice))\"\(index == 0 ? " checked" : "")><span>\(escape(choice))</span></label>"
             }.joined() + "</fieldset>"
         }
-        if let holds = set.holds { return "<label for=\"\(name)\">\(label)</label><input id=\"\(name)\" name=\"\(name)\" type=\"text\" value=\"\(escape(holds))\">" }
+        if let holds = set.holds { return "<label for=\"\(name)\">\(label)</label><input id=\"\(name)\" name=\"\(name)\" type=\"text\" value=\"\(escape(holds))\">" + costs(set.beside) }
         if set.drawn == true {
-            return "<div id=\"\(name)\" class=\"check\" role=\"switch\" aria-checked=\"true\" tabindex=\"0\">\(label)</div><input type=\"hidden\" name=\"\(name)\" value=\"on\">"
+            return "<div id=\"\(name)\" class=\"check\" role=\"switch\" aria-checked=\"true\" tabindex=\"0\">\(label)</div>\(costs(set.beside))<input type=\"hidden\" name=\"\(name)\" value=\"on\">"
         }
-        return "<label class=\"check\"><input id=\"\(name)\" type=\"checkbox\" name=\"\(name)\" checked> \(label)</label>"
+        return "<label class=\"check\"><input id=\"\(name)\" type=\"checkbox\" name=\"\(name)\" checked> \(label)</label>" + costs(set.beside)
+    }
+
+    /// What something costs, beside its box and in no label: nothing says to a program which box it's of but where it stands.
+    private static func costs(_ words: String?) -> String {
+        words.map { " <span class=\"muted\">\(escape($0))</span>" } ?? ""
     }
 
     static func setName(_ place: Int) -> String { "extra-\(place + 1)" }
 
     /// A field of the commitment's form by its autocomplete token, which may carry a section
     /// ("shipping country"); its name and id are the token's last word.
-    static func field(_ token: String) -> String {
+    /// `holds`: what the site has put in it already.
+    static func field(_ token: String, holds: String? = nil) -> String {
         let name = fieldName(token)
         let (label, type) = describe(name)
         if name == "country" {
-            let options = countries.map { "<option value=\"\($0.0)\">\($0.1)</option>" }.joined()
+            let options = countries.map { "<option value=\"\($0.0)\"\($0.0 == holds ? " selected" : "")>\($0.1)</option>" }.joined()
             return "<label for=\"\(name)\">\(label)</label><select id=\"\(name)\" name=\"\(name)\" autocomplete=\"\(token)\" required><option value=\"\">Choose…</option>\(options)</select>"
         }
-        return "<label for=\"\(name)\">\(label)</label><input id=\"\(name)\" name=\"\(name)\" type=\"\(type)\" autocomplete=\"\(token)\" required>"
+        return "<label for=\"\(name)\">\(label)</label><input id=\"\(name)\" name=\"\(name)\" type=\"\(type)\" autocomplete=\"\(token)\"\(holds.map { " value=\"\(escape($0))\"" } ?? "") required>"
     }
 
     static func fieldName(_ token: String) -> String {
