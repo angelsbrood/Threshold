@@ -49,6 +49,10 @@ public enum TaskLoop {
         public var propose: (@MainActor @Sendable () async throws -> String)?
         /// Whether an agent going round is told so, then ends the loop (`Rounds`; milestone 9).
         public var endsRounds = false
+        /// Whether it ends at the same action on the same screen for the third time, where another goes on after it, and whether after
+        /// eight steps in which the page and its boxes stayed as they were too (`Rounds.circle`, `unchanged`; the planner, 2026-12-27).
+        public var endsCircles = false
+        public var endsStill = false
 
         public static let defaultMaxSteps = 30
         public static let defaultSettle = Duration.milliseconds(500)
@@ -216,6 +220,7 @@ public enum TaskLoop {
         if previous == nil, let startURL = settings.startURL { try await open(startURL, screen: screen, settle: settings.settle) }
         var latest = try await frame(screen)
         rounds.starts(at: latest.sha256)
+        if settings.endsStill { rounds.starts(on: try await screen.state()) }
         if let last = said.last, last.step == previous?.lastStep { rounds.replied() }
 
         for step in first...settings.maxSteps {
@@ -246,8 +251,8 @@ public enum TaskLoop {
             case .toolCall(let requested):
                 call = requested
             }
-            let times = settings.endsRounds ? rounds.tried(call, on: latest.sha256) : 0
-            if times >= Rounds.ends {
+            let times = settings.endsRounds || settings.endsCircles ? rounds.tried(call, on: latest.sha256) : 0
+            if times >= (settings.endsCircles ? Rounds.circle : Rounds.ends) {
                 timings.append(timing)
                 return outcome(.wentRound)
             }
@@ -273,7 +278,7 @@ public enum TaskLoop {
             } catch let refusal as Door.ActionError {
                 result = "refused: \(refusal)"
             }
-            if times == Rounds.told { result += (result.hasSuffix(".") ? " " : ". ") + Rounds.line }
+            if settings.endsRounds, times == Rounds.told { result += (result.hasSuffix(".") ? " " : ". ") + Rounds.line }
             let shooting = ContinuousClock.now
             latest = try await frame(screen)
             timing.screenshot = shooting.duration(to: .now)
@@ -281,6 +286,7 @@ public enum TaskLoop {
             timings.append(timing)
             // Never once the signal has fired: the page it asked for came.
             if settings.endsRounds, rounds.showed(latest.sha256), !checkout.fired { return outcome(.wentRound) }
+            if settings.endsStill, rounds.stands(try await screen.state()), !checkout.fired { return outcome(.wentRound) }
             // Oversight every k steps (milestone 7, A4), never once the signal has fired.
             if let checkpoint = settings.checkpoint, step % checkpoint.every == 0, step < settings.maxSteps, !checkout.fired {
                 // The frame the overseer sees goes in the frame log first, as every frame shown does.

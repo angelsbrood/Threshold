@@ -95,6 +95,9 @@ struct RunHoldTests {
         func asksSomething() async throws -> Bool { !forms.isEmpty }
         func stop() async throws { done.append("stops") }
         func close() {}
+        /// The page at each look at it, the last of them for good.
+        var nows: [Result<PageNow, any Error>] = []
+        func now() async throws -> PageNow? { try (nows.count > 1 ? nows.removeFirst() : nows.first)?.get() }
     }
 
     /// A screen on which every click presses the form's button.
@@ -159,6 +162,41 @@ struct RunHoldTests {
     static func check() -> RoomCheck { RoomCheck(out: FileManager.default.temporaryDirectory, tag: "test", host: "loom.threshold.test") }
 
     static let click = Door.Action.click(x: 200, y: 300, button: .left, count: 1)
+
+    // MARK: What a box holds, told to the one inside (the planner, 2026-12-27, after the 50)
+
+    @Test("The one inside is told what the box it typed in holds once the last key is there, or its time is up; the next step says nothing of it, one outside never hears it, and a page that can't be read costs no more than that word, but a run that's stopped stops")
+    func holdsWhatWasTyped() async throws {
+        struct Away: Error {}
+        func made(_ nows: [Result<PageNow, any Error>], tells: Bool = true, patience: Duration = .seconds(20)) -> (Page, RunHold) {
+            let page = Page([Self.form([(Self.loom, nil)])])
+            page.nows = nows
+            return (page, RunHold(Pressing(page), page: page, origin: "http://loom.threshold.test", home: Self.home(), tellsBoxes: tells, patience: patience))
+        }
+        func now(_ holds: String?) -> Result<PageNow, any Error> { .success(PageNow(state: "one", holds: holds)) }
+        let words = Door.Action.type(text: "Harrisville"), (page, hold) = made([now("My Harr"), now("My Harrisville")])
+        try await hold.act(words)
+        #expect(hold.told == nil && page.nows.count == 2, "one outside: nobody looks")
+        hold.goesOn()
+        try await hold.act(words)
+        #expect(hold.told == RunHold.says("My Harrisville"))
+        #expect(try await hold.state() == "one")
+        try await hold.act(.wait(milliseconds: 0))
+        #expect(hold.told == nil)
+        for (nows, patience, told) in [([now("Harr")], .zero, RunHold.says("Harr")), ([now("")], .zero, RunHold.says("")), ([now(nil)], .zero, nil), ([.failure(Away())], .zero, nil), ([], .zero, nil)] as [([Result<PageNow, any Error>], Duration, String?)] {
+            let (_, hold) = made(nows, patience: patience)
+            hold.goesOn()
+            try await hold.act(words)
+            #expect(hold.told == told)
+        }
+        let (_, away) = made([.failure(Away())]), (_, stopped) = made([.failure(CancellationError())]), (_, off) = made([now("Harrisville")], tells: false)
+        for hold in [away, stopped, off] { hold.goesOn() }
+        #expect(try await away.state() == nil)
+        await #expect(throws: CancellationError.self) { try await stopped.act(words) }
+        await #expect(throws: CancellationError.self) { try await stopped.state() }
+        try await off.act(words)
+        #expect(off.told == nil)
+    }
 
     // MARK: What becomes of a box
 

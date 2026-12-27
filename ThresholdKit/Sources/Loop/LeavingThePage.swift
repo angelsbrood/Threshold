@@ -72,6 +72,7 @@ public final class PageOnly: Screen {
     public var height: Int { screen.height }
     public func screenshot() async throws -> Door.Image { try await screen.screenshot() }
     public var told: String? { screen.told }
+    public func state() async throws -> String? { try await screen.state() }
 
     @discardableResult
     public func act(_ action: Door.Action) async throws -> Door.ActResult {

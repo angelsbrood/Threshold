@@ -14,10 +14,14 @@ public protocol Screen: AnyObject {
     func act(_ action: Door.Action) async throws -> Door.ActResult
     /// What the agent is told of the last action beside that it was done, in Threshold's own words; nil for nothing.
     var told: String? { get }
+    /// The page as it is now with what its boxes hold, as a hash: the same for as long as neither changes, whatever is in view. Nil where the
+    /// screen can't tell.
+    func state() async throws -> String?
 }
 
 extension Screen {
     public var told: String? { nil }
+    public func state() async throws -> String? { nil }
 }
 
 extension Room: Screen {

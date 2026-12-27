@@ -17,6 +17,8 @@ struct OutlineScreenTests {
         var reads = 0
         var calls: [String] = []
         var fieldValue = ""
+        /// What the site adds to whatever is typed.
+        var adds = ""
         var focused: Int?
         var handled: [Int: PageElement.Handling] = [:]
 
@@ -54,7 +56,7 @@ struct OutlineScreenTests {
 
         func insert(_ text: String) async throws {
             calls.append("insert")
-            if focused == 3 { fieldValue = text }
+            if focused == 3 { fieldValue = text + adds }
         }
 
         func press(_ key: OutlineKey) async throws { calls.append("press \(key.rawValue)") }
@@ -445,5 +447,59 @@ struct OutlineScreenTests {
         site.go("/list")
         try await screen.act(.wait(milliseconds: 0))
         #expect(!screen.isWhereChosenLed && screen.read?.elements[1].handled == .chosenByYou)
+    }
+
+    // MARK: For an agent inside that goes on (the planner, 2026-12-27, after the 50)
+
+    @Test("What the box it typed in holds is said where one inside is told so, and only where all it holds is what the agent typed; the next step says nothing of it")
+    func saysWhatABoxHolds() async throws {
+        let site = FakeSite(), screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        _ = try await screen.screenshot()
+        func typing(_ words: String) async throws -> String? {
+            let at = try Self.point(screen, 3)
+            try await screen.act(.click(x: at.x, y: at.y, button: .left, count: 1))
+            #expect(screen.told == nil)
+            try await screen.act(.type(text: words))
+            return screen.told
+        }
+        #expect(try await typing("AB12") == nil, "the control: nobody inside is told so")
+        screen.says = { "now: " + $0 }
+        #expect(try await typing("a line that's longer than its box") == "now: a line that's longer than its box")
+        try await screen.act(.key(combination: "Tab"))
+        #expect(screen.told == nil)
+        // The site adds something of its own, which the agent isn't shown.
+        site.adds = " for Ros"
+        #expect(try await typing("AB12") == nil)
+        site.adds = ""
+        #expect(try await typing("CD34") == "now: CD34")
+    }
+
+    @Test("What the page is compared by changes with its words, its boxes and its address, and not with the focus or what's in view")
+    func state() async throws {
+        let site = FakeSite(), screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        #expect(try await screen.state() == nil, "nothing has been read")
+        _ = try await screen.screenshot()
+        let first = try await screen.state(), at = try Self.point(screen, 3), next = try Self.point(screen, 2)
+        #expect(first != nil)
+        try await screen.act(.click(x: at.x, y: at.y, button: .left, count: 1))
+        try await screen.act(.scroll(x: 10, y: 100, direction: .down, amount: 1))
+        #expect(site.focused == 3 && screen.steps.count == 2 && screen.steps.allSatisfy { $0.act != .refused })
+        #expect(try await screen.state() == first)
+        try await screen.act(.type(text: "AB12"))
+        let typed = try await screen.state()
+        #expect(typed != first)
+        try await screen.act(.click(x: next.x, y: next.y, button: .left, count: 1))
+        #expect(try await screen.state() != typed)
+    }
+
+    @Test("An outline keeps words from the agent where a label of the page's own isn't on the list, not where all of them are")
+    func hidesWords() async throws {
+        let site = FakeSite(), screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        #expect(!screen.hidesWords)
+        _ = try await screen.screenshot()
+        #expect(screen.hidesWords, "the clinic's name")
+        let next = try Self.point(screen, 2)
+        try await screen.act(.click(x: next.x, y: next.y, button: .left, count: 1))
+        #expect(site.path == "/review" && !screen.hidesWords)
     }
 }

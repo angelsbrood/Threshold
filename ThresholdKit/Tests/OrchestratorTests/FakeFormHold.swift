@@ -90,6 +90,11 @@ final class FakeFormHold: FormHold {
         browser.document.descendants.contains { form in form.name == "form" && read(form).contains { let its = box($0, at: 0); return its.asks != nil && its.isShown && !its.isDetail } }
     }
 
+    func now() async throws -> PageNow? {
+        let node = browser.focused.flatMap { FakeBrowser.takesText($0) ? $0 : nil }
+        return PageNow(state: browser.now, holds: node.flatMap { FakeBrowser.type(of: $0) == "password" ? nil : $0.value ?? "" })
+    }
+
     func stop() async throws { browser.holder = nil }
     /// As in Chromium, the page goes on holding what it was told to.
     func close() { isClosed = true }

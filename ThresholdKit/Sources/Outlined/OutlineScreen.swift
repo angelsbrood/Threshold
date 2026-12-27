@@ -77,6 +77,9 @@ public final class OutlineScreen: Screen {
     public private(set) var steps: [StepRecord] = []
     private var picture: Data?
     private var nextID: UInt32 = 1
+    /// Whether the agent is told what the box it typed in holds: one inside, once it has taken over (milestone 9; the planner, 2026-12-27).
+    public var says: (@MainActor (_ holds: String) -> String?)?
+    public private(set) var told: String?
     /// The page shown in place of the one a list's question will be settled with, while it's shown (milestone 9, handing back), and
     /// what came of it, for the report.
     private var looking: Looking?
@@ -135,6 +138,7 @@ public final class OutlineScreen: Screen {
     @discardableResult
     public func act(_ action: Door.Action) async throws -> Door.ActResult {
         let started = ContinuousClock.now
+        told = nil
         try action.validate(width: width, height: height)
         if outline == nil { try await rebuild(navigated: true) }
         guard let outline else { throw Stop(description: "no outline") }
@@ -176,6 +180,7 @@ public final class OutlineScreen: Screen {
                 act = .type
                 try await shown.insert(words)
                 try await rebuild(navigated: try await shown.settle())
+                if let says, let holds = typedNow { told = says(holds) }
             case .key(let combination):
                 guard let key = OutlineKey(combination: combination) else {
                     throw Door.ActionError("Threshold's outline takes only Tab, shift+Tab, Return, BackSpace, Delete, space, Escape and the arrow keys")
@@ -208,6 +213,31 @@ public final class OutlineScreen: Screen {
         }
         record(act, row: row, started: started)
         return Door.ActResult(milliseconds: Self.milliseconds(since: started))
+    }
+
+    /// What the box with the focus holds, where all of it is what the agent typed: anything else there it isn't shown either.
+    private var typedNow: String? {
+        guard let element = read?.elements.first(where: \.focused), element.handled == nil, case .text(let holds) = element.value else { return nil }
+        let rest = typed.sorted { $0.count > $1.count }.reduce(holds) { $0.replacing($1, with: "") }
+        return rest.allSatisfy(\.isWhitespace) ? holds : nil
+    }
+
+    /// The page as it was last read, less where the focus is.
+    public func state() async throws -> String? {
+        read.map { page in
+            Self.sha256(Data((page.address + page.elements.map { element in
+                var element = element
+                element.focused = false
+                return "\n\(element)"
+            }.joined()).utf8))
+        }
+    }
+
+    /// Whether the outline of the page as it is now keeps any of its words from the agent: the page's own, not those round it.
+    public var hidesWords: Bool {
+        guard let outline, let read else { return false }
+        let own = Set(read.own)
+        return outline.elements.contains { element in element.label.contains(.unlisted) && handles[element.id].map(own.contains) == true }
     }
 
     /// A handler's element isn't the agent's to act on, but for a link or button Threshold chose,

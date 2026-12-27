@@ -340,6 +340,34 @@ struct FormHoldTests {
         }
     }
 
+    @Test("The page as it is now: all that the box with the focus holds, however much of it shows, and never a detail's; and what's the same until the page or a box of it changes, wherever it's scrolled to", .timeLimit(.minutes(1)))
+    func now() async throws {
+        let page = try await Page("<style>#loom2 { width: 60px } body { height: 4000px }</style><input id=\"loom2\" name=\"loom2\">" + Self.request + "<div id=\"drawn\" role=\"checkbox\" aria-checked=\"false\">Extra</div><p id=\"words\">Free on Monday</p>")
+        func now() async throws -> (state: String?, holds: JSONValue?) { let read = try await page.hold("hold.now()"); return (read["state"]?.string, read["holds"]) }
+        var before = try await now()
+        #expect(before.state != nil && before.holds == .null, "nothing has the focus")
+        let long = "Arthur. The garden is still yours, and so are we. Always, the family."
+        try await page.page("const e = document.getElementById('loom2'); e.focus(); e.value = '\(long)'")
+        #expect(try await now().holds == .string(long))
+        /// Whether `script` changes what's compared.
+        func changes(_ script: String) async throws -> Bool {
+            before = try await now()
+            try await page.page(script)
+            return try await now().state != before.state
+        }
+        for script in ["window.scrollTo(0, 900)", "document.getElementById('more').focus()", "document.activeElement.blur()"] { #expect(try await !changes(script), "\(script)") }
+        #expect(try await now().holds == .null)
+        for script in ["document.getElementById('more').value = 'one line'", "document.getElementById('yarn').checked = true", "document.querySelector('[name=room][value=n]').checked = true", "document.getElementById('loom').value = 'f'",
+                       "document.getElementById('drawn').setAttribute('aria-checked', 'true')", "document.getElementById('words').textContent = 'Free on Tuesday'", "document.getElementById('words').hidden = true", "document.getElementById('mail').value = 'ada@example.test'"] {
+            #expect(try await changes(script), "\(script)")
+        }
+        try await page.page("document.getElementById('mail').focus()")
+        let detail = try await now()
+        #expect(detail.holds == .null && detail.state?.contains("ada@") == false, "a detail's own words are never read")
+        try await page.page("document.getElementById('more').focus()")
+        #expect(try await now().holds == .string("one line"))
+    }
+
     @Test("The page's own scripts see nothing of the hold", .timeLimit(.minutes(1)))
     func apart() async throws {
         let page = try await Page("<form><button id=\"go\">Go</button></form>")

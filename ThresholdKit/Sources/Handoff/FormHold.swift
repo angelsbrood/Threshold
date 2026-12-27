@@ -1,6 +1,7 @@
 import CleanRoom
 import Fields
 import Foundation
+import Providers
 
 // Every form a web agent is about to send is held in the page before its site gets anything (milestone 9, stepping
 // in; the planner, 2026-12-25), so Threshold can look at it and enter what the agent wasn't told. That it's held is
@@ -100,6 +101,16 @@ public struct HeldForm: Sendable, Equatable {
 }
 
 /// The page an agent works on, with its forms held: Chromium over a DevTools session, or a test's stand-in.
+/// The page in front as it is now, for an agent inside that goes on from it (milestone 9; the planner, 2026-12-27).
+public struct PageNow: Sendable, Equatable {
+    /// Its address, its words and what its boxes hold, as a hash.
+    public var state: String
+    /// What the box that has the focus holds, whole; nil where none that takes words does, and for a detail of the person's.
+    public var holds: String?
+
+    public init(state: String, holds: String? = nil) { (self.state, self.holds) = (state, holds) }
+}
+
 @MainActor
 public protocol FormHold: AnyObject {
     /// Makes sure the page in front holds its forms. Throws when it can't: then nothing is pressed.
@@ -120,6 +131,8 @@ public protocol FormHold: AnyObject {
     func tabStays(back: Bool) async throws -> Bool
     /// Whether the page in front has a form that asks something nobody's details answer: a question about a box is about one of its own.
     func asksSomething() async throws -> Bool
+    /// The page in front as it is now; nil where it can't say.
+    func now() async throws -> PageNow?
     /// The forms the page sent that weren't held: by its own script, or from a frame.
     var unheld: Int { get }
     /// Holds every request the browser is about to send as well, over the same way to the page. Before the site opens: a page
@@ -132,6 +145,7 @@ public protocol FormHold: AnyObject {
 }
 
 extension FormHold {
+    public func now() async throws -> PageNow? { nil }
     public func holdPresses() async throws -> any PressHold { throw FillerPageError(description: "this page's requests can't be held") }
     public func takeOut(_ box: HeldBox, for answer: Int?) async throws -> Bool { false }
 }
@@ -331,6 +345,14 @@ enum FormHoldScript {
                 return !isSearch(form, its) && its.map(told).some(b => b.kind && b.shown && !b.detail);
               });
             },
+            now() {
+              const e = document.activeElement, isText = e instanceof HTMLTextAreaElement || (e instanceof HTMLInputElement && e.type in kinds);
+              // Of a detail's box no more than how much it holds.
+              const holds = e => isDetail(e) ? e.value.length : ['radio', 'checkbox'].includes(e.type) ? e.checked : e.type === 'select-multiple' ? [...e.selectedOptions].map(o => o.index) : e.value;
+              const boxes = [...document.querySelectorAll('input, select, textarea')].map(holds);
+              const drawn = [...document.querySelectorAll('[aria-checked], [aria-selected], [aria-pressed]')].map(e => ['checked', 'selected', 'pressed'].map(a => e.getAttribute('aria-' + a)));
+              return {state: JSON.stringify([location.href, document.body?.innerText, boxes, drawn]), holds: isText && !isDetail(e) ? e.value : null};
+            },
             tabStays(back) {
               if (!document.hasFocus()) return false;
               const all = [...document.querySelectorAll('a[href], area[href], button, input, select, textarea, summary, iframe, audio[controls], video[controls], [contenteditable], [tabindex]')]
@@ -488,6 +510,11 @@ public final class DevToolsFormHold: FormHold {
     public func tabStays(back: Bool) async throws -> Bool { try await evaluate("globalThis.hold?.tabStays(\(back)) ?? false", within: .seconds(1)).bool ?? false }
 
     public func asksSomething() async throws -> Bool { try await evaluate("globalThis.hold?.asks() ?? false", within: .seconds(1)).bool ?? false }
+
+    public func now() async throws -> PageNow? {
+        let read = try await evaluate("globalThis.hold?.now() ?? null", within: .seconds(1))
+        return read["state"]?.string.map { PageNow(state: Data($0.utf8).sha256, holds: read["holds"]?.string) }
+    }
 
     public func stop() async throws {
         // First no later page gets it, then the page in front lets go, which closing the pipe alone doesn't make it do.

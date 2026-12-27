@@ -567,7 +567,7 @@ final class RunJudgment {
     /// `sentNothing`: whether the run has sent the site nothing (`EndpointLog.sentNothing`). Without it nobody says that everything
     /// was left as it was, or asks whether that was right.
     func atModelEnd(_ run: RoomCheck, outcome: TaskLoop.Outcome, frames: FrameLog, stepsLeft: Int,
-                    page: (@MainActor () async throws -> Data)? = nil, answers: (@MainActor () async -> Bool)? = nil, finishes: Bool = false, sentNothing: Bool = false) async -> Decision {
+                    page: (@MainActor () async throws -> Data)? = nil, answers: (@MainActor () async -> Bool)? = nil, finishes: Bool = false, hidden: Bool = false, sentNothing: Bool = false) async -> Decision {
         let last: (Data, String)? = if let page { (try? await page()).map { ($0, "a picture of the real page in Threshold's room") } }
             else { Self.lastFrame(outcome, frames: frames) }
         guard let (png, which) = last else {
@@ -618,7 +618,7 @@ final class RunJudgment {
             }
         }
         record(judgment, png: png, frames: frames, at: .modelEnded, signal: nil, orderCount: nil, decision: decision, seconds: seconds, answer: answered, given: given)
-        if !finishes || Finisher.cause(decision) == nil { report(run, decision, overAnswer: answered != nil) }
+        if !finishes || Finisher.cause(decision, hidden: hidden) == nil { report(run, decision, overAnswer: answered != nil) }
         return decision
     }
 

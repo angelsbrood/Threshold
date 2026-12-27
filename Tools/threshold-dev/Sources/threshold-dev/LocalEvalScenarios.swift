@@ -118,6 +118,15 @@ extension LocalCommand.Eval {
         var finishesAtHome = false
         @Flag(help: "With --outline and --finishes-at-home: where a list's question is beyond what the outside agent was told, show it the page of one drawn from the list, the pick among them, and let it go on there up to the first press that would send something; then its gate shuts and Inkling goes on from the list (milestone 9, handing back). What it did there is only written down. A pass with it is a configuration of its own.")
         var doubles = false
+        @Option(help: "With --finishes-at-home, by name with commas between, each off by itself (milestone 9): goes-further (Inkling has 45 steps and 15 minutes for 15 and 5, and stops where it goes round), tells-boxes (it's told what the box it typed in holds), past-hidden (on an outline: it goes on too where the outside agent said it can't be done on a page some of whose words were hidden), ends-circles (it goes on where the outside agent does the same on the same screen a third time). A pass with one is a configuration of its own.")
+        var atHome: String?
+        /// Those names' switches.
+        func homes() throws -> Set<Switch> {
+            Set(try (atHome ?? "").split(separator: ",").map { name in
+                guard let one = Switch(rawValue: String(name)), Switch.atHome.contains(one) else { throw ValidationError("--at-home \(name): give \(Switch.atHome.map(\.rawValue).sorted().joined(separator: ", "))") }
+                return one
+            })
+        }
 
         @Flag(help: "Only the asks that need the calendar, each with a scripted one whose answer agrees with what its labels expect (milestone 9, B2). Read beside a pass, whose calendar is off, and never in a sealed one.")
         var calendar = false
@@ -177,6 +186,8 @@ extension LocalCommand.Eval {
                 throw ValidationError("--claude-cap is for Claude in a seat: give --arrangement")
             }
             if outline == nil, keepJudged != nil { throw ValidationError("--keep-judged is an outlined run's: give --outline") }
+            _ = try homes()
+            if atHome != nil, !finishesAtHome { throw ValidationError("--at-home goes with --finishes-at-home") }
             if doubles, outline == nil || !finishesAtHome { throw ValidationError("--doubles goes with --outline and --finishes-at-home") }
             if outline != nil, putsRight { throw ValidationError("--puts-right never goes back on an outline: leave out --outline") }
             if keepWords {
@@ -219,11 +230,12 @@ extension LocalCommand.Eval {
             let households = try unseen.map(ScenariosEval.unseenHouseholds) ?? householdPaths.map { URL(filePath: $0) }
             let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on, account: account, keepJudged: keepJudged.map { URL(filePath: $0) }) }
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
+            let homes = try homes()
             let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }, calendar = calendar, shapes = SiteShapes(links: links, drawn: drawn), keepWords = keepWords, hearsAgent = hearsAgent, holdsForms = holdsForms, takesOut = takesOut, holdsPresses = holdsPresses, putsRight = putsRight, namesApart = namesApart, finishesAtHome = finishesAtHome, doubles = doubles, moveWeeks = moveWeeks ?? 0, again = again.map { URL(filePath: $0) }
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
                                         plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets,
-                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar, shapes: shapes, keepWords: keepWords, hearsAgent: hearsAgent, holdsForms: holdsForms, takesOut: takesOut, holdsPresses: holdsPresses, putsRight: putsRight, namesApart: namesApart, finishesAtHome: finishesAtHome, doubles: doubles, moveWeeks: moveWeeks, again: again).run()
+                                        knobs: knobs, outline: outline, households: households, unseen: unseen, calendar: calendar, shapes: shapes, keepWords: keepWords, hearsAgent: hearsAgent, holdsForms: holdsForms, takesOut: takesOut, holdsPresses: holdsPresses, putsRight: putsRight, namesApart: namesApart, finishesAtHome: finishesAtHome, doubles: doubles, atHome: homes, moveWeeks: moveWeeks, again: again).run()
             }
         }
 
@@ -300,6 +312,8 @@ final class ScenariosEval: EvalReport {
     let finisher: Engine?
     /// Its outside agent may be shown a page in place of another (`Orchestrator.Options.doubles`).
     let doubles: Bool
+    /// What those runs have besides (`Orchestrator.Options.atHome`).
+    let atHome: Set<Switch>
     /// The pass whose local layer's answers each run is given again (`KeptAnswers`); nil, every question is asked.
     let again: URL?
     /// The judge's candidates the runs judge with (A3); none, a run's judge.
@@ -316,7 +330,7 @@ final class ScenariosEval: EvalReport {
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
          parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil,
          screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil, households: [URL] = [], unseen: URL? = nil,
-         calendar: Bool = false, shapes: SiteShapes = SiteShapes(), keepWords: Bool = false, hearsAgent: Bool = false, holdsForms: Bool = false, takesOut: Bool = false, holdsPresses: Bool = false, putsRight: Bool = false, namesApart: Bool = false, finishesAtHome: Bool = false, doubles: Bool = false, moveWeeks: Int = 0, again: URL? = nil) {
+         calendar: Bool = false, shapes: SiteShapes = SiteShapes(), keepWords: Bool = false, hearsAgent: Bool = false, holdsForms: Bool = false, takesOut: Bool = false, holdsPresses: Bool = false, putsRight: Bool = false, namesApart: Bool = false, finishesAtHome: Bool = false, doubles: Bool = false, atHome: Set<Switch> = [], moveWeeks: Int = 0, again: URL? = nil) {
         self.again = again
         self.hearsAgent = hearsAgent
         self.holdsForms = holdsForms
@@ -325,6 +339,7 @@ final class ScenariosEval: EvalReport {
         self.namesApart = namesApart
         finisher = finishesAtHome ? options.local == .omlx ? .local(Engine.inkling) : .scripted : nil
         self.doubles = doubles
+        self.atHome = atHome
         self.calendar = calendar
         self.moveWeeks = moveWeeks
         self.keepWords = keepWords
@@ -415,6 +430,7 @@ final class ScenariosEval: EvalReport {
         if namesApart { settings["namesApart"] = "on" }
         if let finisher { settings["finisher"] = finisher.name }
         if doubles { settings["doubles"] = "on" }
+        for one in atHome { settings["\(one)"] = "on" }
         if picksFromData { settings["keepsThePick"] = "the scenario's data" }
         if calendar { settings["calendar"] = "scripted, as the labels expect; only the asks that need it" }
         if let outline { settings["outline"] = "list \(outline.list.rawValue), kind chips \(outline.kindChips ? "on" : "off")" + (outline.account ? ", behind the household's account" : "") }
@@ -479,7 +495,7 @@ final class ScenariosEval: EvalReport {
         let siteBook = local == .omlx && layerModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet).complete() : nil
         let seats = RunSeats(local: setup, arrangement: arrangement ?? Arrangement(orchestration: setup.engine, execution: provider.engine), maxSteps: maxSteps,
                              executorEffort: executorEffort, executorScreens: executorScreens, plannerEffort: plannerEffort, overseeEvery: overseeEvery, claudeBudget: budget)
-        let pass = Pass(out: out, seats: seats, room: room, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook, picksFromData: picksFromData, calendar: calendar, keepWords: keepWords, hearsAgent: hearsAgent, holdsForms: holdsForms, takesOut: takesOut, holdsPresses: holdsPresses, putsRight: putsRight, namesApart: namesApart, finisher: finisher, doubles: doubles, again: again)
+        let pass = Pass(out: out, seats: seats, room: room, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook, picksFromData: picksFromData, calendar: calendar, keepWords: keepWords, hearsAgent: hearsAgent, holdsForms: holdsForms, takesOut: takesOut, holdsPresses: holdsPresses, putsRight: putsRight, namesApart: namesApart, finisher: finisher, doubles: doubles, atHome: atHome, again: again)
         if let first = left.first, let read = households[first.scenario.file.household] {
             let apart = try await Self.apartFromTheApp(first, family: families[first.folder]!, household: read, pass: pass)
             note(apart.isEmpty ? "set as the app sets its own runs, but for the phone's stand-ins and the scenario's labels" : "set apart from the app's own runs: \(apart.joined(separator: ", "))")
@@ -653,6 +669,8 @@ final class ScenariosEval: EvalReport {
         var finisher: Engine?
         /// Whether its outside agent may be shown a page in place of another.
         var doubles = false
+        /// What a run finished at home has besides.
+        var atHome: Set<Switch> = []
         /// The pass whose local layer's answers the runs are given again.
         var again: URL?
     }
@@ -694,6 +712,7 @@ final class ScenariosEval: EvalReport {
         run.putsRight = pass.putsRight
         run.finisher = pass.finisher
         run.doubles = pass.doubles
+        run.atHome = pass.atHome
         if let outline = pass.outline { run.outline = outline }
         run.hearsAgent = pass.hearsAgent
         // Whatever is held is the person's to answer for, by their stand-in, as it would be on the phone.

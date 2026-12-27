@@ -72,6 +72,70 @@ struct RoundsTests {
         #expect(before.endState == .modelEnded("out of script") && screen.acted == 9 && !before.history.contains { $0.outcome != "done" } && before.rounds.isUnused)
     }
 
+    // MARK: Where another goes on after it (the planner, 2026-12-27, after the 50)
+
+    /// A screen whose page a test sets by how many actions there were; every picture of it is another.
+    final class Page: Screen {
+        let width = 1280, height = 800
+        private(set) var acted = 0
+        var state: (Int) -> String?
+        init(_ state: @escaping (Int) -> String?) { self.state = state }
+        func screenshot() async throws -> Door.Image { Door.Image(width: width, height: height, png: Data("\(acted)".utf8)) }
+        func act(_ action: Door.Action) async throws -> Door.ActResult {
+            acted += 1
+            return Door.ActResult(milliseconds: 1)
+        }
+        func state() async throws -> String? { state(acted) }
+    }
+
+    func circles(_ provider: Says, _ screen: some Screen, still: Bool = false, rounds: Bool = false, checkout: CheckoutWatch = CheckoutWatch(), after previous: TaskLoop.Outcome? = nil) async throws -> TaskLoop.Outcome {
+        let out = FileManager.default.temporaryDirectory.appending(path: "circles-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        var settings = TaskLoop.Settings(task: "the brief", maxSteps: 30, settle: .zero)
+        (settings.endsCircles, settings.endsStill, settings.endsRounds) = (!still, still, rounds)
+        return try await TaskLoop.run(settings, screen: screen, provider: provider, checkout: checkout, frames: try FrameLog(folder: out.appending(path: "frames"), index: out.appending(path: "frames.jsonl")),
+                                      requests: try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: ["CANARY"]), continuing: previous)
+    }
+
+    @Test("Where another goes on after it, the same action on the very same picture ends the loop at the third time, before it's carried out, and nothing is said of it; looking isn't acting, and another action or picture isn't the same")
+    func endsSooner() async throws {
+        let still = Shows { _ in "still" }, outcome = try await circles(Says(Array(repeating: Self.click(1), count: 9)), still)
+        #expect(outcome.endState == .wentRound && still.acted == 2 && outcome.requests == 3 && outcome.history.map(\.outcome) == ["done", "done"])
+        // To and fro between two pages, as a ticket and its form: the third time on the first of them.
+        let twoPages = Shows { "page \($0 % 2)" }, fro = try await circles(Says((0..<30).map { Self.click($0 % 2) }), twoPages)
+        #expect(fro.endState == .wentRound && fro.requests == 5)
+        let look = StepReply.toolCall(ToolCall(name: "screenshot", arguments: [:]))
+        for (says, screen) in [(Says(Array(repeating: look, count: 9)), Shows { _ in "still" }), (Says((1...9).map(Self.click)), Shows { _ in "still" }), (Says(Array(repeating: Self.click(1), count: 9)), Shows { "screen \($0)" })] {
+            #expect(try await circles(says, screen).endState == .modelEnded("out of script"))
+        }
+        // With the other rule too, it isn't told to do something else at the third: it ends there.
+        #expect(try await circles(Says(Array(repeating: Self.click(1), count: 9)), Shows { _ in "still" }, rounds: true).history.map(\.outcome) == ["done", "done"])
+    }
+
+    @Test("One inside ends after eight steps in a row that leave the page and its boxes as they were, whatever it scrolls or looks at; a change starts the count again, a page that can't be read counts as one, and the signal comes first")
+    func endsStill() async throws {
+        let look = StepReply.toolCall(ToolCall(name: "screenshot", arguments: [:]))
+        func scroll(_ amount: Int) -> StepReply { .toolCall(ToolCall(name: "scroll", arguments: ["x": 5, "y": 5, "direction": "down", "amount": .int(amount)])) }
+        let varied = [look] + (1...20).map(scroll), page = Page { _ in "the page" }, outcome = try await circles(Says(varied), page, still: true)
+        #expect(outcome.endState == .wentRound && outcome.requests == 8 && outcome.history.count == 8 && page.acted == 7)
+        // The seventh action changes it: eight more from there.
+        #expect(try await circles(Says((1...20).map(scroll)), Page { $0 < 7 ? "before" : "after" }, still: true).requests == 15)
+        for state in [{ "\($0)" }, { _ in nil }, { $0 % 5 == 0 ? nil : "the page" }] as [(Int) -> String?] {
+            #expect(try await circles(Says((1...12).map(scroll)), Page(state), still: true).endState == .modelEnded("out of script"))
+        }
+        #expect(try await circles(Says((1...12).map(scroll)), Page { _ in "the page" }).endState == .modelEnded("out of script"), "the control: without it")
+        // A pass that goes on from there counts on, and its beginning is no step.
+        let says = Says([]), seven = try await circles(says.then((1...7).map(scroll)), Page { _ in "the page" }, still: true)
+        #expect(seven.endState == .modelEnded("out of script"))
+        let again = try await circles(says.then((1...7).map(scroll)), Page { _ in "the page" }, still: true, after: seven)
+        #expect(again.endState == .wentRound && again.history.count == 8)
+        let elsewhere = try await circles(says.then((1...7).map(scroll)), Page { _ in "another" }, still: true, after: seven)
+        #expect(elsewhere.endState == .modelEnded("out of script"))
+        let checkout = CheckoutWatch(), signalled = Says((1...20).map(scroll)), last = Page { _ in "the page" }
+        last.state = { acted in if acted == 8 { checkout.fire() }; return "the page" }
+        #expect(try await circles(signalled, last, still: true, checkout: checkout).endState == .readyForAuthorization)
+    }
+
     @Test("Waiting for a slow page, or looking again, isn't going round, however often; what it does between the waits is, and so is a wait that's refused")
     func waiting() async throws {
         let wait = StepReply.toolCall(ToolCall(name: "wait", arguments: ["seconds": 5])), look = StepReply.toolCall(ToolCall(name: "screenshot", arguments: [:])), still = Shows { _ in "still" }

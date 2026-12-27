@@ -166,11 +166,23 @@ final class RunHold: Screen {
     /// Said to an agent inside alone, before the site's questions where what it wrote came out: it would write the same there again. The
     /// outside one never learns what became of what it wrote.
     static let cameOut = "What you wrote was taken out where nobody had given that for an answer. Don't write it there again, and go on without it. The site's boxes it was in: "
+    /// Said to an agent inside alone, after it typed: what the box now holds, whole, before the words in quotes. A picture shows only the end of a
+    /// line that's longer than its box (the planner, 2026-12-27, after pellmere-courier-a3, whose agent typed the same words three times).
+    static let nowHolds = "The box you typed in now holds, whole, though the picture may show only a part of it: "
     /// Threshold's own words this adds to a request, which no screen looks for a detail in.
     static let own = fromTheStart + "\n" + afterEach + "\n" + cameOut
 
-    /// What an agent was told of a step, as a report has it: with none of the site's questions.
-    static func unnamed(_ outcome: String) -> String { outcome.range(of: cameOut).map { outcome[..<$0.upperBound] + "…" } ?? outcome }
+    /// What an agent was told of a step, as a report has it: with none of the site's questions, nor of what a box holds.
+    static func unnamed(_ outcome: String) -> String {
+        [cameOut, nowHolds].compactMap { outcome.range(of: $0) }.min { $0.lowerBound < $1.lowerBound }.map { outcome[..<$0.upperBound] + "…" } ?? outcome
+    }
+
+    /// What an agent inside is told that the box it typed in `holds`; nil for more than it can use, and for nothing read.
+    static func says(_ holds: String?) -> String? {
+        guard let holds else { return nil }
+        return holds.isEmpty ? nowHolds + "nothing." : Finisher.quoted(holds, longest: longestHeld).map { nowHolds + $0 }
+    }
+    static let longestHeld = 1000
 
     /// The person's side of a box: what they said, and what the agent was told of it.
     struct Home {
@@ -251,6 +263,8 @@ final class RunHold: Screen {
     private let home: Home
     private let log: URL?
     private let patience: Duration
+    /// Whether an agent inside is told what the box it typed in holds.
+    private let tellsBoxes: Bool
     private(set) var lines: [Line] = []
     /// The words a form's boxes are read against, what a page asked and what answered it, so a form sent again isn't asked about again.
     private struct Reading {
@@ -329,7 +343,7 @@ final class RunHold: Screen {
     private var shown: [String] = []
     private(set) var hasAsked: Bool
 
-    init(_ screen: any Screen, page: any FormHold, presses: RunPress? = nil, origin: String, home: Home, log: URL? = nil, patience: Duration = .milliseconds(300)) {
+    init(_ screen: any Screen, page: any FormHold, presses: RunPress? = nil, origin: String, home: Home, tellsBoxes: Bool = false, log: URL? = nil, patience: Duration = .milliseconds(300)) {
         self.screen = screen
         self.page = page
         self.presses = presses
@@ -337,6 +351,7 @@ final class RunHold: Screen {
         self.home = home
         self.log = log
         self.patience = patience
+        self.tellsBoxes = tellsBoxes
         hasAsked = home.hasAsked
         atHome = Reading(asked: home.askedOfHome)
         // Nothing of home's: not whose details it keeps, nor which.
@@ -363,7 +378,11 @@ final class RunHold: Screen {
         told = nil
         if let back = Self.tabs(action), try await !page.tabStays(back: back) { throw Door.ActionError("there's nothing further on the page that way: click what you want instead") }
         try await presses?.begins(action)
-        guard Self.canSend(action) else { return try await screen.act(action) }
+        guard Self.canSend(action) else {
+            let result = try await screen.act(action)
+            if case .type(let text) = action, tellsBoxes, isInside { told = Self.says(try await holds(text)) }
+            return result
+        }
         try await page.ready()
         let result = try await screen.act(action)
         if let form = try await page.held(within: patience) {
@@ -374,6 +393,22 @@ final class RunHold: Screen {
         try await presses?.settled()
         return result
     }
+
+    /// What the box `text` was typed in holds, once the last key is there or it has had its time.
+    private func holds(_ text: String) async throws -> String? {
+        let until = ContinuousClock.now + patience
+        while true {
+            let holds = try await now()?.holds
+            if holds?.contains(text) == true || .now >= until { return holds }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    /// The page as it is now; nil where it can't be read, such as while it goes to another. That costs the agent a word, and never the run.
+    private func now() async throws -> PageNow? {
+        do { return try await page.now() } catch where !(error is CancellationError) { return nil }
+    }
+    func state() async throws -> String? { try await now()?.state }
 
     /// Whether an action can press a button or Return: any but those that only move, look, wait or type words.
     static func canSend(_ action: Door.Action) -> Bool {
@@ -860,11 +895,13 @@ final class HeldForms {
     private var home: RunHold.Home
     /// Whether what a press sets off is held too, and home's side of that.
     private let presses: RunPress.Home?
+    private let tellsBoxes: Bool
     private var holds: [RunHold] = []
     private var reported = 0
 
-    init(room: any RunRoom, origin: String, home: RunHold.Home, presses: RunPress.Home? = nil, log: URL) {
+    init(room: any RunRoom, origin: String, home: RunHold.Home, presses: RunPress.Home? = nil, tellsBoxes: Bool = false, log: URL) {
         self.presses = presses
+        self.tellsBoxes = tellsBoxes
         self.room = room
         self.origin = origin
         self.home = home
@@ -881,7 +918,7 @@ final class HeldForms {
             let presses: RunPress? = if let home = presses {
                 RunPress(try await page.holdPresses(), home: home, log: log.deletingLastPathComponent().appending(path: "held-presses.jsonl")) { room.narrowEgress(to: Self.nobody) }
             } else { nil }
-            let hold = RunHold(room, page: page, presses: presses, origin: origin, home: home, log: log)
+            let hold = RunHold(room, page: page, presses: presses, origin: origin, home: home, tellsBoxes: tellsBoxes, log: log)
             holds.append(hold)
             return PageOnly(hold)
         } catch {

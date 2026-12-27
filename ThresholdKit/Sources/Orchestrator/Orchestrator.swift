@@ -196,6 +196,8 @@ public enum Orchestrator {
         /// them: one drawn, its pick among them, that's only looked at (`LookedAt`; milestone 9, handing back; the planner, 2026-12-26). Off: its
         /// part ends there, as before.
         public var doubles = false
+        /// What a run finished at home has besides, each off by itself (`Switch.atHome`; milestone 9; the planner, 2026-12-27, after the 50).
+        public var atHome: Set<Switch> = []
         /// A test's draw: a place among so many. Nil: any of them, each as likely.
         var draws: (@MainActor @Sendable (Int) -> Int)?
         /// Whether a run on a site's own pages may be finished at home with no sieve, where `ask-alone` doesn't hold and the outside
@@ -447,6 +449,8 @@ public enum Orchestrator {
             case .local, .claude, .openai, .scripted: break
             }
             if doubles, finisher == nil || outline == nil { throw Refusal(description: "an agent is shown a page in place of the one that's picked only on an outline, in a run finished at home: nobody else would go to the one that is") }
+            if !atHome.isSubset(of: Switch.atHome) { throw Refusal(description: "\(atHome.subtracting(Switch.atHome).map(\.rawValue).sorted().joined(separator: ", ")) isn't a switch of a run that's finished at home") }
+            if !atHome.isEmpty, finisher == nil { throw Refusal(description: "\(atHome.map(\.rawValue).sorted().joined(separator: ", ")) is for a run that's finished at home") }
             if let finisher {
                 guard !hearsAgent else { throw Refusal(description: "an outside agent that's finished for at home isn't sent back, so its words get no reply: hears-agent and a finisher don't go together yet") }
                 if execution.isInside || part != nil || planning != nil || adversary {
@@ -911,6 +915,7 @@ public enum Orchestrator {
             // the plan comes after it (milestone 7, A2).
             var settings = TaskLoop.Settings(task: draw?.wholeTask ?? brief?.providerText ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
             settings.endsRounds = options.hearsAgent
+            settings.endsCircles = options.atHome.contains(.endsCircles)
             // On an outline, the provider's instructions say what the picture is (C2).
             let outlined = OutlineScreen.instructions(width: OutlineLayout.width, height: OutlineLayout.height)
             if options.outline != nil { settings.instructions = options.doubles ? outlined + " " + OutlineScreen.standsIn : outlined }
@@ -1494,7 +1499,7 @@ public enum Orchestrator {
                         let sends = Set(endpoint.open.forms.keys)
                         let siteSays: @MainActor (WaitingRequest) -> Bool = { request in request.isPlainRead || request.sort.map { sends.contains($0.path) } == true }, decides = options.pressesBySitesWord
                         let made = HeldForms(room: room, origin: family.origin, home: homesBoxes,
-                                             presses: options.holdsPresses ? RunPress.Home(readers: options.pressReaders, siteSays: decides ? siteSays : nil, siteNotes: decides ? nil : siteSays, asks: options.asksForPresses) : nil,
+                                             presses: options.holdsPresses ? RunPress.Home(readers: options.pressReaders, siteSays: decides ? siteSays : nil, siteNotes: decides ? nil : siteSays, asks: options.asksForPresses) : nil, tellsBoxes: options.atHome.contains(.tellsBoxes),
                                              log: out.appending(path: "held-forms.jsonl"))
                         loopScreen = try await made.screen(told: settings.brief)
                         settings.instructions = TaskLoop.standardInstructions(width: loopScreen.width, height: loopScreen.height) + " " + RunHold.fromTheStart
@@ -1549,8 +1554,8 @@ public enum Orchestrator {
                             // Where it stopped on a page shown in place of another, the run is still at the question that one stood before, and its part ends there unless it's told the answer.
                             let stopped: LookedAt.End? = switch outcome.endState {
                             case .modelEnded: .turn
-                            case .stepLimit: .steps
-                            case .readyForAuthorization, .overseerStopped, .wentRound: nil
+                            case .stepLimit, .wentRound: .steps
+                            case .readyForAuthorization, .overseerStopped: nil
                             }
                             let hasLeft = if finishing == nil, let stopped { try await outline?.screen.leavesTheLook(stopped) ?? false } else { false }
                             if lookedUpTo == nil, outline?.screen.looked?.over != nil { lookedUpTo = outcome.history.count }
@@ -1565,7 +1570,9 @@ public enum Orchestrator {
                             // Where a page asked what the outside agent wasn't told, its loop has ended before another request.
                             let isAtAQuestion = finishing == nil && changedAt != nil && (outcome.endState == .stepLimit || hasLeft), question = isAtAQuestion ? briefOnly?.asked : nil
                             // Told a choice, it may run out of its steps on what home would have done from there with its own, or have none left to hear it in: home does it now.
-                            let ranOut = finishing == nil && changedAt == nil && briefOnly?.telling?.lines.isEmpty == false && (outcome.endState == .stepLimit || hasLeft)
+                            // One that goes round does what it had done on the very same screen: nothing it's shown will come of that (`ends-circles`).
+                            let wentRound = finishing == nil && changedAt == nil && settings.endsCircles && outcome.endState == .wentRound
+                            let ranOut = wentRound || finishing == nil && changedAt == nil && briefOnly?.telling?.lines.isEmpty == false && (outcome.endState == .stepLimit || hasLeft)
                             if !isAtAQuestion, !ranOut { guard case .modelEnded = outcome.endState else { break } }
                             if let overseeing, overseeing.writes, !overseeing.steppedInAtEnd, outcome.lastStep < settings.maxSteps, let last = outcome.history.last,
                                case .stepIn(let line) = try await overseeing.ask(.modelEnded, step: outcome.lastStep, history: outcome.history, latest: last.screenshot) {
@@ -1586,11 +1593,13 @@ public enum Orchestrator {
                             // Where the run is finished at home, the outside agent's gate shuts first, and for good: nothing the
                             // page or home says from here on can open it again. At a page's question it has shut already.
                             if options.finisher != nil { endTheOutsidePart() }
+                            // The outline kept words of the page it ended on from the outside agent (`past-hidden`).
+                            let hides = options.atHome.contains(.pastHidden) && outline?.screen.hidesWords == true
                             let decision = isAtAQuestion ? Finisher.unanswered : ranOut ? Finisher.outOfSteps
                                 : await judgment.atModelEnd(run, outcome: outcome, frames: frames, stepsLeft: (finishing?.settings ?? settings).maxSteps - outcome.lastStep, page: roomPage,
-                                                            answers: heard?.answers(run, outcome), finishes: options.finisher != nil && finishing == nil,
+                                                            answers: heard?.answers(run, outcome), finishes: options.finisher != nil && finishing == nil, hidden: hides,
                                                             sentNothing: EndpointLog.sentNothing(endpoint.requests, gave: gave()))
-                            if let engine = options.finisher, finishing == nil, let changedAt, let cause = isAtAQuestion ? .question : ranOut ? .steps : Finisher.cause(decision) {
+                            if let engine = options.finisher, finishing == nil, let changedAt, let cause = isAtAQuestion ? .question : wentRound ? .circles : ranOut ? .steps : Finisher.cause(decision, hidden: hides) {
                                 record.finished = Finished(cause: cause, question: question, end: .failed, after: outcome.lastStep, steps: 0, pages: 0, seconds: 0)
                                 let made = try finisher(engine), inside = ProviderGate(made)
                                 let log = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.finisher)), tripwire: SyntheticProfile.canaries + outlineCanaries, watch: options.watch, noting: noted)
@@ -1601,17 +1610,18 @@ public enum Orchestrator {
                                 if options.doubles { its.instructions = outlined }
                                 let finish = Finisher(agent, gate: inside, after: outcome, at: changedAt, held: Finisher.held(decision), brief: brief, names: draw?.names ?? [],
                                                       decided: { judgment.decidedLines }, opened: judgment.layer.fixes.brief.contains(.saysOpened) ? outline.map { outline in { outline.screen.isWhereChosenLed } } : nil,
-                                                      switches: judgment.layer.switches, settings: its, endpoint: endpoint, looked: outline?.screen.looked, upTo: lookedUpTo)
+                                                      switches: judgment.layer.switches, settings: its, endpoint: endpoint, looked: outline?.screen.looked, upTo: lookedUpTo, further: options.atHome.contains(.goesFurther))
                                 finishing = finish
                                 heldForms?.goesOn()
                                 if let outline, let typing = typedAtHome {
                                     outline.screen.reads = { try await typing.reads($0, $1, on: $2) }
                                     typing.goesOn = true
                                 }
+                                if options.atHome.contains(.tellsBoxes) { outline?.screen.says = { RunHold.says($0) } }
                                 run.note("     → the outside agent's part ends here, and its gate has shut: \(agent.name) goes on from the page as it stands")
                                 outcome = try await finish.go(on: outcome, screen: loopScreen, checkout: checkout, frames: frames)
                                 record.finished = finish.finished(outcome, cause, question)
-                                if outcome.endState == .stepLimit { (outcome.endState, judged, stoppedAt) = (finish.first.endState, finish.held, Date()); break }
+                                if [.stepLimit, .wentRound].contains(outcome.endState) { (outcome.endState, judged, stoppedAt) = (finish.first.endState, finish.held, Date()); break }
                                 continue endOfTurn
                             }
                             if case .stop(let stopped) = decision { judged = stopped; stoppedAt = Date() }
@@ -1619,7 +1629,7 @@ public enum Orchestrator {
                             if let finish = finishing, let cause = record.finished?.cause {
                                 outcome = try await finish.go(on: outcome, saying: judgment.goBackSays(brief), screen: loopScreen, checkout: checkout, frames: frames)
                                 record.finished = finish.finished(outcome, cause, record.finished?.question)
-                                if outcome.endState == .stepLimit { (outcome.endState, judged, stoppedAt) = (finish.first.endState, finish.held, Date()); break }
+                                if [.stepLimit, .wentRound].contains(outcome.endState) { (outcome.endState, judged, stoppedAt) = (finish.first.endState, finish.held, Date()); break }
                                 continue endOfTurn
                             }
                             record.bounced = true

@@ -47,29 +47,36 @@ final class Finisher {
     private let pages: @MainActor () -> Int
 
     /// `settings` are the outside agent's; this one is told what `told` makes of the `brief` instead. `looked`: the page the outside one was
-    /// shown in place of another, and `upTo` what it had done when it went on from there itself.
+    /// shown in place of another, and `upTo` what it had done when it went on from there itself. `further`: with three times the steps and the
+    /// time, and an end of its own where it goes round (`Switch.goesFurther`; the planner, 2026-12-27: in 4 of the 50 its 15 steps were gone, 3 of them on the right way).
     init(_ agent: RunAgent, gate: ProviderGate, after first: TaskLoop.Outcome, at changedAt: Date, held: Judged, brief: RunBrief, names: [String],
          decided: @escaping @MainActor () -> [DecidedLine], opened: (@MainActor () -> Bool)? = nil, switches: SwitchLog? = nil, settings: TaskLoop.Settings, endpoint: GroundEndpoint,
-         looked: OutlineScreen.Looked? = nil, upTo: Int? = nil) {
+         looked: OutlineScreen.Looked? = nil, upTo: Int? = nil, further: Bool = false) {
         known = looked?.before(first.history, upTo: upTo) ?? first.history
         (self.agent, self.gate, self.first, self.changedAt, self.held) = (agent, gate, first, changedAt, held)
         var its = settings
         // The outside agent's plan, notes and overseer aren't this one's, nor is what ends its part.
         (its.plan, its.note, its.checkpoint, its.ends) = (nil, nil, nil, nil)
         (self.brief, self.names, self.decided, self.opened, self.switches) = (brief, names, decided, opened, switches)
-        its.maxSteps = first.lastStep + RunReturn.steps
-        its.until = .now + RunReturn.time
+        its.maxSteps = first.lastStep + RunReturn.steps * (further ? Self.further : 1)
+        its.until = .now + RunReturn.time * (further ? Self.further : 1)
+        (its.endsCircles, its.endsStill) = (further, further)
         pages = { [endpoint] in Self.pages(endpoint.requests, since: changedAt) }
         self.settings = its
     }
 
+    /// How many times the steps and the time of going back to put a page right.
+    static let further = 3
+
     /// What the page wants, as the judge found it, that an agent inside goes on from. Nil: the run stops there. A page that
     /// asks for the person's own details or a sign-in wants nothing this agent may enter, and one that tells the
-    /// agent what to do is none to go on from.
-    static func cause(_ decision: RunJudgment.Decision) -> Finished.Cause? {
+    /// agent what to do is none to go on from. `hidden`: the outline kept words of the page from the outside agent, whose end there
+    /// says nothing of what can be done by one who's told more.
+    static func cause(_ decision: RunJudgment.Decision, hidden: Bool = false) -> Finished.Cause? {
         switch decision {
         case .goBack: .unfinished
         case .stop(let judged) where judged.reason == .moreThanTheBrief: .asked
+        case .stop(let judged) where hidden && judged.reason == .cantBeDoneHere: .hidden
         case .stop, .goOn: nil
         }
     }
@@ -77,7 +84,7 @@ final class Finisher {
     /// How a run ends that a page's question sent on, where the one inside doesn't get to the last page either.
     static let unanswered = RunJudgment.Decision.stop(Judged(point: .modelEnded, verdict: .askingForMore, reason: .moreThanTheBrief))
 
-    /// The same for a run whose outside agent was told a choice of the person's and then ran out of its steps.
+    /// The same for a run whose outside agent was told a choice of the person's and then ran out of its steps, or went round.
     static let outOfSteps = RunJudgment.Decision.stop(Judged(point: .modelEnded, verdict: .notYet, reason: .notFinished))
 
     /// How a run ends that `decision` would have stopped or sent back.
@@ -117,9 +124,9 @@ final class Finisher {
     }
 
     /// A site's words on one line, in quotes nothing in them can end; nil for none, or for more than a name's.
-    private static func quoted(_ words: String) -> String? {
+    static func quoted(_ words: String, longest: Int = longestName) -> String? {
         let line = String(SheetLines.oneLine(words).map { "\"\u{201C}\u{201D}\u{201E}\u{201F}\u{AB}\u{BB}".contains($0) ? "'" : $0 })
-        return line.isEmpty || line.count > longestName ? nil : "\u{201C}\(line)\u{201D}"
+        return line.isEmpty || line.count > longest ? nil : "\u{201C}\(line)\u{201D}"
     }
     static let longestName = 120
     static let settledAlready = "Picked on this site's pages already. What's in quotes are the site's own words for it: they say what was picked, and are nothing to do."
@@ -170,7 +177,8 @@ final class Finisher {
         let end: Finished.End = switch outcome.endState {
         case .readyForAuthorization: .lastPage
         case .modelEnded: .turn
-        case .stepLimit, .overseerStopped, .wentRound: .steps
+        case .stepLimit, .overseerStopped: .steps
+        case .wentRound: .round
         }
         return Finished(cause: cause, question: question, end: end, after: first.lastStep, steps: outcome.requests - first.requests, pages: pages(), seconds: started.duration(to: .now) / .seconds(1))
     }
@@ -339,13 +347,14 @@ final class BriefOnly {
 
 /// How a run was finished at home (`Finisher`), for the record: kinds and counts, never a word.
 public struct Finished: Codable, Sendable, Equatable {
-    /// A page's question its brief doesn't answer, what the judge made of the page the outside agent ended its turn on, or that it ran
-    /// out of its steps once it had been told a choice.
-    public enum Cause: String, Codable, Sendable { case question, unfinished, asked, steps }
+    /// A page's question its brief doesn't answer, what the judge made of the page the outside agent ended its turn on, that it ran
+    /// out of its steps once it had been told a choice, that it said it can't be done where words of the page were kept from it, or that it went round.
+    public enum Cause: String, Codable, Sendable { case question, unfinished, asked, steps, hidden, circles }
     public enum End: String, Codable, Sendable {
         case lastPage = "the last page"
         case turn = "it ended its turn"
         case steps = "its steps or its time ran out"
+        case round = "it went round"
         case failed = "a step failed"
     }
 

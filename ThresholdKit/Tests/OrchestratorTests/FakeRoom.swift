@@ -40,6 +40,8 @@ final class FakeRooms: RoomOpener {
     var sendsByItself: String?
     /// Its rooms give no picture of the screen, so a run stops before the agent's first step.
     var blind = false
+    /// A page, and each state of its boxes, has a picture of its own, as a real one has; otherwise all of them have one picture.
+    var tellsApart = false
     /// What its pages call an option in place of what the option sends, by what it sends, as a site that sends a code for it does.
     var calls: [String: String] = [:]
     /// The words every page of its browser's shows, for a test of what's read off the screen.
@@ -63,7 +65,7 @@ final class FakeRooms: RoomOpener {
         room.browser.opensALine = opensALine
         room.browser.sendsByItself = sendsByItself
         room.browser.calls = calls
-        room.blind = blind
+        (room.blind, room.tellsApart) = (blind, tellsApart)
         if !words.isEmpty { room.browser.page = FakeBrowser.picture(page: true, words: words) }
         room.opensForTheHandoff = opensForTheHandoff
         opened.append(room)
@@ -96,7 +98,7 @@ final class FakeRoom: RunRoom {
     private let watch: TrafficWatch
     private(set) var lifted = false
     var opensForTheHandoff = true
-    var blind = false
+    var blind = false, tellsApart = false
     private(set) var holds: [FakeFormHold] = []
 
     init(settings: RoomManager.Settings) {
@@ -119,7 +121,7 @@ final class FakeRoom: RunRoom {
 
     func screenshot() async throws -> Door.Image {
         guard !blind else { throw FakeRoomError("the room shows nothing") }
-        return Door.Image(width: width, height: height, png: browser.url == nil ? FakeBrowser.blank : browser.page)
+        return Door.Image(width: width, height: height, png: (browser.url == nil ? FakeBrowser.blank : browser.page) + (tellsApart ? Data(browser.now.utf8) : Data()))
     }
 
     @discardableResult
@@ -433,7 +435,12 @@ final class FakeBrowser {
     }
     /// A page a test already has, as if this tab had asked for it.
     func holds(_ html: String, at path: String) { (url, status, document) = (URL(string: "http://site.test" + path), 200, MiniHTML.parse(html)) }
-    private var focused: Node? { didSet { typedDate = "" } }
+    /// Its page and what its boxes hold.
+    var now: String {
+        let boxes = document.descendants.filter { ["input", "select", "textarea"].contains($0.name) }
+        return "\(url?.absoluteString ?? "") \(boxes.map { "\($0.value ?? "") \($0.checked)" })"
+    }
+    private(set) var focused: Node? { didSet { typedDate = "" } }
     /// The keys typed in the focused date box, as the room's browser takes them: its month, its day
     /// and its year in turn. The box holds a date once they make one, and nothing before.
     private var typedDate = ""

@@ -30,6 +30,17 @@ public enum Switch: String, Codable, Sendable, CaseIterable {
     case finisher = "finishes-at-home"
     case doubles
     case tellsChoices = "tells-choices"
+    /// An agent inside that finishes a run (`finisher`) gets three times the steps and the time, and ends where it goes round.
+    case goesFurther = "goes-further"
+    /// It's told what the box it typed in holds.
+    case tellsBoxes = "tells-boxes"
+    /// It goes on too where the outside agent said that it can't be done and the outline kept words of that page from it.
+    case pastHidden = "past-hidden"
+    /// It goes on where the outside agent goes round, without waiting for its steps to run out.
+    case endsCircles = "ends-circles"
+
+    /// Those of a run that's finished at home.
+    public static let atHome: Set<Switch> = [.goesFurther, .tellsBoxes, .pastHidden, .endsCircles]
 
     /// The switches whose code writes their lines, each with every place it has its chance in. One
     /// that isn't here did what nobody can tell, so its asks aren't scored: its silence would read as
