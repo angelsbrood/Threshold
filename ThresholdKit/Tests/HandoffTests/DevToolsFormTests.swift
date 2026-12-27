@@ -52,6 +52,9 @@ private final class StandInChromium: @unchecked Sendable {
           hasAttribute(name) { return name in this.attributes; }
           getBoundingClientRect() { return {left: 10, top: 10, right: 150, bottom: 30, width: 140, height: 20}; }
           checkVisibility() { return true; }
+          // No words stand beside a box here.
+          getClientRects() { return []; }
+          contains(other) { return other === this || other.form === this; }
         }
         // A method as a form or a button states it: GET for a word the standard doesn't know.
         const stated = word => ['post', 'dialog'].includes(word.toLowerCase()) ? word.toLowerCase() : 'get';
@@ -81,7 +84,7 @@ private final class StandInChromium: @unchecked Sendable {
         class FormData { keys() { return []; } }
 
         const forms = [], controls = [], sent = [], held = [];
-        const document = {forms, documentElement: {scrollWidth: 1280, scrollHeight: 800}, querySelectorAll: () => controls, getElementById: () => null};
+        const document = {forms, documentElement: {scrollWidth: 1280, scrollHeight: 800}, querySelectorAll: () => controls, getElementById: () => null, createTreeWalker: () => ({nextNode: () => null})}, NodeFilter = {SHOW_TEXT: 4};
         const window = {scrollX: 0, scrollY: 0};
         const location = {origin: 'http://shop.threshold.test', pathname: '/order'};
         const performance = {getEntriesByType: () => [{responseStatus: 200}]};
@@ -263,7 +266,7 @@ struct DevToolsFormTests {
                 <form><input name=""></form>
                 <form><label><input type=checkbox name=insurance> Add insurance, $5</label></form>
                 <form><input type=hidden name=token value=k3><input name=note dirname=note.dir><input type=checkbox name=news><select name=size><option>M</option></select>
-                <own-box>In no name</own-box><own-box name=wrap role=checkbox aria-checked=true>Gift wrap, $4</own-box><button name=act value=yes>Book</button></form>
+                <own-box>In no name</own-box><p><own-box name=wrap role=checkbox aria-checked=true>Gift wrap, $4</own-box></p><button name=act value=yes>Book</button></form>
                 <script>
                   customElements.define('own-box', class extends HTMLElement {
                     static formAssociated = true;

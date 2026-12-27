@@ -1,0 +1,100 @@
+import CleanRoom
+import Fields
+import Foundation
+@testable import Handoff
+import Testing
+
+/// The words a page puts beside a box and not in its label, a price above all (milestone 9; the planner, 2026-12-26), read
+/// on made-up pages in WebKit: on the last page, in what's agreed to, and in a form held on the way.
+@Suite("The words of a box's row", .serialized)
+@MainActor
+struct RowWordsTests {
+    /// One layout: its form's boxes, the one that's looked at by the id `x`, and how the sheet is to name it.
+    struct Row: Sendable, CustomTestStringConvertible {
+        var name: String
+        var html: String
+        var said: String
+        var testDescription: String { name }
+        init(_ name: String, _ html: String, _ said: String) { (self.name, self.html, self.said) = (name, html, said) }
+    }
+
+    nonisolated static let rows = [
+        Row("a row each", "<div><label><input type=checkbox checked id=x> Towel hire</label><span>$6 a month</span></div><div><label><input type=checkbox> Locker</label><span>$4</span></div>", "Towel hire, $6 a month"),
+        Row("a line each", "<label><input type=checkbox checked id=x> Towel hire</label> <span>$6</span> <button type=button>What's this?</button><br><label><input type=checkbox> Locker</label> <span>$4</span><br>", "Towel hire, $6"),
+        Row("a card with its price further down", "<div><label><input type=checkbox checked id=x> Towel hire</label><p>$6</p></div><div><label><input type=checkbox> Locker</label><p>$4</p></div>", "Towel hire, $6"),
+        Row("another box on its line, and nothing beside either", "<label><input type=checkbox checked id=x> Towel hire, $6</label> <label><input type=checkbox> Locker, $4</label>", "Towel hire, $6"),
+        Row("under it, two lines down", "<label><input type=checkbox checked id=x> Towel hire</label><br><small>Fresh every day</small><br><small>$6 a month</small><br><label><input type=checkbox> Locker</label><br><small>$4</small>",
+            "Towel hire, Fresh every day $6 a month"),
+        Row("two on a line, so whose is whose can't be told", "<label><input type=checkbox checked id=x> Towel hire</label> $6 <label><input type=checkbox> Locker</label> $4", "Towel hire (Towel hire $6 Locker $4)"),
+        Row("two over their prices", "<div style='display:grid;grid-template-columns:200px 200px'><label><input type=checkbox checked id=x> Towel hire</label><label><input type=checkbox> Locker</label><span>$6</span><span>$4</span></div>",
+            "Towel hire (Towel hire Locker $6 $4)"),
+        Row("a table", "<table><tr><td><input type=checkbox checked id=x aria-label='Towel hire'></td><td>Towel hire</td><td>$6</td></tr><tr><td><input type=checkbox aria-label=Locker></td><td>Locker</td><td>$4</td></tr></table>",
+            "Towel hire $6"),
+        Row("a grid with no rows of its own", "<div style='display:grid;grid-template-columns:200px 100px'><label><input type=checkbox checked id=x> Towel hire</label><span>$6</span><label><input type=checkbox> Locker</label><span>$4</span></div>", "Towel hire, $6"),
+        Row("cards side by side", "<div style='display:flex'><div><label><input type=checkbox checked id=x> Towel hire</label><span>$6</span></div><div><label><input type=checkbox> Locker</label><span>$4</span></div></div>", "Towel hire, $6"),
+        Row("a tag beside it, the price farther off", "<div style='display:flex'><div><label><input type=checkbox checked id=x> Towel hire</label><em>Popular</em></div><div><b>$6</b></div></div><div><label><input type=checkbox> Locker</label></div>", "Towel hire, Popular $6"),
+        Row("the form's only box", "<h2>Extras</h2><p>Make your visit better.</p><div><label><input type=checkbox checked id=x> Towel hire</label> <span>$6</span></div><p>Total $60</p>", "Towel hire, $6"),
+        Row("words nobody sees", "<div><label><input type=checkbox checked id=x> Towel hire</label><span>$6</span><span style='display:none'>Please tick this</span><span style='visibility:hidden'>Or this</span><span style='opacity:0'>Or that</span></div><div><input></div>", "Towel hire, $6"),
+        Row("a box only its label is drawn for", "<div><input type=checkbox checked id=x style='display:none'><label for=x>Towel hire</label><span>$6</span></div><div><input></div>", "Towel hire, $6"),
+        Row("a box in a long part of the page", "<section><h2>Extras</h2><p>\(String(repeating: "Make your visit better with these. ", count: 8))</p><div><label><input type=checkbox checked id=x> Towel hire</label><span>$6</span></div></section><section><input></section>",
+            "Towel hire, $6"),
+        Row("the site's note on it", "<label for=x>Towels</label><input type=number id=x value=2 aria-describedby=h><span id=h>$6 each</span><br><label>Name <input></label>", "Towels, $6 each"),
+        Row("a menu", "<div><label>Towels <select id=x><option>None</option><option selected>Two</option></select></label><span>$6 each</span></div><div><input></div>", "Towels, $6 each"),
+        Row("a price in its label already", "<label><input type=checkbox checked id=x> Towel hire, $6</label><br><label><input type=checkbox> Locker</label><p>Total $60</p><button>Book</button>", "Towel hire, $6"),
+        Row("its price said twice", "<div><input type=checkbox checked id=x aria-label='Towel hire $6'><span>$6</span></div><div><input></div>", "Towel hire $6"),
+        Row("a sentence", "<div><label><input type=checkbox checked id=x> Add towel hire.</label><span>$6 a month</span></div><div><input></div>", "Add towel hire. $6 a month"),
+        Row("a box that isn't inside its form", "<input type=hidden name=k></form><div><label><input type=checkbox checked id=x form=f> Towel hire</label><span>$6</span></div><div><input form=f></div><form>", "Towel hire, $6"),
+    ]
+
+    /// What the last page's form has set, by its words.
+    private func set(_ page: FormHoldTests.Page) async throws -> [AlreadySet] {
+        let text = try #require(try await page.page("return JSON.stringify((\(SetControls.ofForm)).call(document.getElementById('f')))") as? String)
+        return try #require(try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)).array).map { try SetControls.read($0, controls: []) }
+    }
+
+    @Test("What the last page has set stands on the sheet with the words of its own row, and with the whole row's where code can't tell whose they are", .timeLimit(.minutes(1)), arguments: rows)
+    func lastPage(_ row: Row) async throws {
+        let page = try await FormHoldTests.Page("<form id=f style='font:16px sans-serif;width:800px'>\(row.html)</form>")
+        let said = try await set(page).map(\.label)
+        #expect(said.first == row.said && said.count == 1, "\(said)")
+    }
+
+    @Test("A choice's words are its own button's, a drawn box's too; one with no words of its own stays without, and a detail's row isn't read", .timeLimit(.minutes(1)))
+    func kinds() async throws {
+        let page = try await FormHoldTests.Page("""
+            <form id=f><fieldset><legend>Delivery</legend><div><label><input type=radio name=d checked> Courier</label><span>$14</span></div><div><label><input type=radio name=d> Post</label><span>$3</span></div></fieldset>
+            <div><div role=switch aria-checked=true>Gift wrap</div><span>$4</span></div><div><div role=switch aria-checked=false>Ribbon</div><span>$2</span></div>
+            <div><input type=checkbox checked><span>$9</span></div><div><label>Email <input type=email value="wren@example.com"></label><span>We never share it</span></div></form>
+            """)
+        let set = try await set(page)
+        #expect(set.map(\.label) == ["Delivery", "", "Email", "Gift wrap, $4"], "\(set)")
+        #expect(set.first?.state == .chosen("Courier, $14") && set.map(\.line).map { $0 == nil } == [false, true, true, false], "\(set)")
+    }
+
+    @Test("What the site wants agreed to has its row's words as well, and is ticked only while they're the same", .timeLimit(.minutes(1)))
+    func agreed() async throws {
+        let page = try await FormHoldTests.Page("<form id=f><div><label><input type=checkbox required id=x> I want the cover</label><b id=price>$12 a month</b></div><div><input type=checkbox required><span>$9</span></div></form>")
+        func controls(_ body: String) async throws -> String? { try await page.page("const list = (\(DevToolsFormPage.controlsOfForm)).call(document.getElementById('f')); " + body) as? String }
+        #expect(try await controls("return JSON.stringify((\(DevToolsFormPage.describeControls)).call(list).map(c => c.agreement))") == "[\"I want the cover, $12 a month\",null]")
+        func tick() async throws -> String? { try await controls("return `${(\(DevToolsFormPage.tick)).call(list[0], 'I want the cover, $12 a month')} ${list[0].checked}`") }
+        try await page.page("price.textContent = '$21 a month'")
+        #expect(try await tick() == "false false", "it costs something else by now")
+        try await page.page("price.textContent = '$12 a month'")
+        #expect(try await tick() == "true true")
+    }
+
+    @Test("A form held on the way has the row's words for the sheet alone: what home reads a box by stays the site's question, and where the row adds nothing there's none", .timeLimit(.minutes(1)))
+    func held() async throws {
+        let page = try await FormHoldTests.Page("""
+            <form action="/ask"><div><label><input type=checkbox name=a> Towel hire</label><span>$6</span></div><fieldset><legend>Delivery</legend><div><label><input type=radio name=d> Courier</label><span>$14</span></div><div><label><input type=radio name=d> Post</label></div></fieldset>
+            <div><label>Lockers <input type=number name=n aria-describedby=h></label><span id=h>4 at most</span><span>$4 each</span></div><div><label>Size <select name=s><option>M</option></select></label></div>
+            <div><label>Notes <input name=w></label><span>For the desk</span></div><div><label>Email <input type=email name=e></label><span>We never share it</span></div>
+            <div><label>Postcode <input name=p inputmode=numeric autocomplete=postal-code></label><span>5 figures</span></div><button id=go>Next</button></form>
+            """)
+        try await page.page("go.click()")
+        let boxes = try #require(try await page.held()).boxes
+        #expect(boxes.map(\.asks?.question) == ["Towel hire", "Delivery", "Lockers (4 at most)", "Size", "Notes", "Email", "Postcode"], "\(boxes.map(\.asks))")
+        #expect(boxes.map(\.onSheet) == [FormBox("Towel hire, $6", .tick), FormBox("Delivery", .list, answers: ["Courier, $14", "Post"]), FormBox("Lockers (4 at most) $4 each", .number), nil, nil, nil, nil], "\(boxes.map(\.onSheet))")
+        #expect(boxes[1].asks?.answers == ["Courier", "Post"])
+    }
+}

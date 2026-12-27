@@ -544,7 +544,7 @@ final class RunHold: Screen {
         now.boxes.compactMap { box in
             guard let asks = box.asks, let mine = entered[Question(asks, on: now.page)], HoldAct.isSame(box.holds, mine.value) else { return nil }
             let entry = box.sends.flatMap { box.field.isEmpty || mine.isTold ? nil : Self.entry($0, in: box, of: now, by: mine.by) }
-            return (Question(asks, on: now.page), HandLine(asks, on: now.page, mine.value, mine.source), entry)
+            return (Question(asks, on: now.page), HandLine(asks, row: box.onSheet, on: now.page, mine.value, mine.source), entry)
         }
     }
 

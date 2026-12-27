@@ -13,6 +13,8 @@ public struct HeldBox: Sendable, Equatable {
     public var place: Int
     /// What it asks; nil for a kind nothing here can fill, such as a file or a month.
     public var asks: FormBox?
+    /// The same with the words of its row, as the approval sheet shows it (`RowWords`): what it costs, say. Nil where they add nothing.
+    public var onSheet: FormBox?
     /// What it holds; nil when it's empty.
     public var holds: BoxValue?
     /// Whether it's as the site sent it: nobody has touched it.
@@ -33,9 +35,10 @@ public struct HeldBox: Sendable, Equatable {
     /// What it's known by from one look at the form to the next, wherever it stands by then.
     public var key: String { "\(name) \(nth)" }
 
-    public init(place: Int, asks: FormBox?, holds: BoxValue? = nil, isSites: Bool = true, isShown: Bool = true, isDetail: Bool = false, isLines: Bool = false, field: String = "", sends: String? = nil) {
+    public init(place: Int, asks: FormBox?, onSheet: FormBox? = nil, holds: BoxValue? = nil, isSites: Bool = true, isShown: Bool = true, isDetail: Bool = false, isLines: Bool = false, field: String = "", sends: String? = nil) {
         self.place = place
         self.asks = asks
+        self.onSheet = onSheet
         self.holds = holds
         self.isSites = isSites
         self.isShown = isShown
@@ -160,6 +163,7 @@ enum FormHoldScript {
             const token = words(e.getAttribute('autocomplete')).toLowerCase();
             return ['email', 'tel', 'password'].includes(e.type) || !['', 'on', 'off'].includes(token);
           };
+          \(RowWords.script)
           const kinds = {text: 'words', search: 'words', url: 'words', textarea: 'words', email: 'words', tel: 'words', password: 'words', number: 'number', range: 'number', date: 'day', time: 'time'};
           // A box of words that asks for a number's keys is one for a number.
           const kind = e => e.type === 'text' && ['decimal', 'numeric'].includes(e.inputMode) ? 'number' : kinds[e.type] ?? null;
@@ -188,6 +192,11 @@ enum FormHoldScript {
             return result;
           };
           const isSearch = (form, boxes) => form.getAttribute('role') === 'search' || !!form.closest('[role=search], search') || boxes.some(b => b.type === 'search');
+          // A box as `told` has it, with the words of its row: a tick, a choice or a number, whose price may stand there.
+          const onSheet = (rows, {type, elements}, box) => ({
+            question: type === 'radio' || !['tick', 'list', 'number'].includes(box.kind) ? box.question : rows(elements[0], box.question, true),
+            answers: type === 'radio' ? elements.map((e, i) => rows(e, box.answers[i], true)) : box.answers,
+          });
           const told = ({type, elements}, place) => {
             const e = elements[0], box = {place, name: e.name, detail: isDetail(e), required: elements.some(e => e.required) || group(e)?.getAttribute('aria-required') === 'true', answers: []};
             if (type === 'radio') {
@@ -231,8 +240,8 @@ enum FormHoldScript {
               const {form, button} = held, of = name => Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, name).get.call(form);
               const to = new URL(button?.hasAttribute('formaction') ? button.formAction : of('action'), location.href), way = button?.hasAttribute('formmethod') ? button.formMethod : of('method');
               boxes = read(form);
-              const heads = [...document.querySelectorAll('h1')].find(isSeen);
-              return {page: words(heads?.textContent) || words(document.title), shown: (document.querySelector('main') ?? document.body).innerText.slice(0, \(shown)), origin: location.origin, to: to.origin, path: to.pathname, method: way.toUpperCase(), boxes: boxes.map(told),
+              const rows = rowsOf(form), heads = [...document.querySelectorAll('h1')].find(isSeen);
+              return {page: words(heads?.textContent) || words(document.title), shown: (document.querySelector('main') ?? document.body).innerText.slice(0, \(shown)), origin: location.origin, to: to.origin, path: to.pathname, method: way.toUpperCase(), boxes: boxes.map(told).map((box, i) => box.shown && !box.detail ? {...box, sheet: onSheet(rows, boxes[i], box)} : box),
                       search: isSearch(form, boxes),
                       password: [...form.elements].some(e => e.type === 'password'),
                       code: [...form.elements].some(e => words(e.getAttribute('autocomplete')).toLowerCase().split(' ').some(t => t === 'one-time-code' || t.startsWith('cc-')))};
@@ -305,7 +314,11 @@ enum FormHoldScript {
             case .tick: box["ticked"]?.bool == true ? .tick : nil
             default: box["text"]?.string.map(BoxValue.text)
             }
-            return HeldBox(place: place, asks: kind.map { FormBox(box["question"]?.string ?? "", $0, answers: (box["answers"]?.array ?? []).map { $0.string ?? "" }, isRequired: box["required"]?.bool ?? false) },
+            func asks(_ said: JSONValue?) -> FormBox? {
+                kind.map { FormBox(said?["question"]?.string ?? "", $0, answers: (said?["answers"]?.array ?? []).map { $0.string ?? "" }, isRequired: box["required"]?.bool ?? false) }
+            }
+            let onSheet = box["sheet"].flatMap(asks)
+            return HeldBox(place: place, asks: asks(box), onSheet: onSheet == asks(box) ? nil : onSheet,
                            // What the read didn't give counts as touched, as not shown and as a detail.
                            holds: holds, isSites: box["sites"]?.bool ?? false, isShown: box["shown"]?.bool ?? false, isDetail: box["detail"]?.bool ?? true, isLines: box["lines"]?.bool ?? false, field: box["name"]?.string ?? "", sends: box["sends"]?.string)
         })

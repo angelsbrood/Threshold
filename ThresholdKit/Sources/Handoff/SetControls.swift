@@ -20,7 +20,7 @@ enum SetControls {
     /// page they are and whether or not they're shown, since a site often hides the real box and draws
     /// its own; then the boxes it draws that state they're on (`aria-checked`) and hold no real one. A
     /// disabled control isn't sent. The words are the page's: a control's label, else what the page
-    /// tells a screen reader, less those of any control inside it. A box for a detail of the person's,
+    /// tells a screen reader, less those of any control inside it, with those beside it (`RowWords`). A box for a detail of the person's,
     /// by its type or its token, says only that it holds one.
     ///
     /// Then what the form would send that none of them is, as the browser itself has it: a site's own
@@ -30,6 +30,8 @@ enum SetControls {
         function() {
           const sent = [...new Set(new FormData(this).keys())];
           \(wording)
+          \(RowWords.script)
+          const rows = rowsOf(this);
           const heading = e => {
             const group = e.parentElement?.closest('[role=radiogroup], [role=group], fieldset');
             const legend = group?.querySelector(':scope > legend');
@@ -40,14 +42,14 @@ enum SetControls {
           const set = controls.flatMap((e, place) => {
             const type = e.type;
             if (e.matches(':disabled') || ['hidden', 'submit', 'button', 'reset', 'image', 'file'].includes(type)) return [];
-            if (type === 'checkbox' || type === 'radio') return e.checked ? [isOn(e, place, type, type === 'radio', label(e))] : [];
+            if (type === 'checkbox' || type === 'radio') return e.checked ? [isOn(e, place, type, type === 'radio', rows(e, label(e)))] : [];
             if (e instanceof HTMLSelectElement) {
-              return [...e.selectedOptions].filter(o => o.value !== '' && !o.disabled).map(o => ({place, type, state: 'chosen', label: label(e), words: words(o.text)}));
+              return [...e.selectedOptions].filter(o => o.value !== '' && !o.disabled).map(o => ({place, type, state: 'chosen', label: rows(e, label(e)), words: words(o.text)}));
             }
             if (words(e.value) === '') return [];
             const token = words(e.getAttribute('autocomplete')).toLowerCase();
             const isDetail = ['email', 'tel', 'password'].includes(type) || !['', 'on', 'off'].includes(token);
-            return [isDetail ? {place, type, state: 'detail', label: label(e)} : {place, type, state: 'holds', label: label(e), words: e.value.trim()}];
+            return [isDetail ? {place, type, state: 'detail', label: label(e)} : {place, type, state: 'holds', label: rows(e, label(e)), words: e.value.trim()}];
           });
           const drawn = [...this.querySelectorAll('[aria-checked=true]:not(input):not([aria-disabled=true])')].filter(e => !e.querySelector('input'));
           // A box can send the direction of its words too, under a name of its own.
@@ -55,7 +57,7 @@ enum SetControls {
           const unread = sent.filter(name => name === '' || !known.includes(name));
           return set.concat(drawn.map(e => {
             const role = words(e.getAttribute('role'));
-            return isOn(e, null, role, role === 'radio' || role === 'menuitemradio', said(e) || own(e));
+            return isOn(e, null, role, role === 'radio' || role === 'menuitemradio', rows(e, said(e) || own(e)));
           }), unread.map(() => ({place: null, type: '', state: 'on', label: ''})));
         }
         """

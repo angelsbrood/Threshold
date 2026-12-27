@@ -61,23 +61,37 @@ extension BoxCard {
 /// words the person knows them by. At home alone, never written.
 struct HandLine: Equatable {
     var line: SheetLines.Entered
-    /// The answer as the form holds it.
-    var held: String
+    /// What the last page would say of it: the site's question with the answer as the form holds it, and the same with the words of its row.
+    private var bare: Said, whole: Said
+    private struct Said: Equatable {
+        var question: String, held: String
+        /// How many figures it has: a price has some.
+        var figures: Int { (question + held).count(where: \.isNumber) }
+    }
 
-    init(_ box: FormBox, on page: String, _ value: BoxValue, _ source: SheetLines.Entered.Source) {
-        held = switch value {
-        case .text(let text): text
-        case .answer(let place): box.answers.indices.contains(place) ? box.answers[place] : ""
-        case .tick: "yes"
+    /// `row` is the box with the words the site has beside it, where there are any (`HeldBox.onSheet`).
+    init(_ box: FormBox, row: FormBox? = nil, on page: String, _ value: BoxValue, _ source: SheetLines.Entered.Source) {
+        func said(_ box: FormBox) -> Said {
+            let held = switch value {
+            case .text(let text): text
+            case .answer(let place): box.answers.indices.contains(place) ? box.answers[place] : ""
+            case .tick: "yes"
+            }
+            return Said(question: SheetLines.oneLine(box.question).isEmpty ? page : box.question, held: held)
         }
+        (bare, whole) = (said(box), said(row ?? box))
+        let held = whole.held
         // A day as people write it, and not as a form holds it.
         let day = box.kind == .day ? CalendarDay(held).flatMap { Calendar(identifier: .gregorian).date(from: DateComponents(year: $0.year, month: $0.month, day: $0.day)) } : nil
         let answer = day.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? (value == .tick ? "Yes" : held)
-        line = SheetLines.Entered(SheetLines.oneLine(box.question).isEmpty ? page : box.question, answer, source)
+        line = SheetLines.Entered(whole.question, answer, source)
     }
 
-    /// Whether the last page says it itself: the same words beside the same answer. Where that isn't plain it's a line of its own.
-    func isSaid(by last: Commitment?) -> Bool {
+    /// Whether the last page says it itself: the same words beside the same answer, and every figure its row has. Where that isn't plain it's
+    /// a line of its own.
+    func isSaid(by last: Commitment?) -> Bool { says(whole, last) || (whole.figures == bare.figures && says(bare, last)) }
+
+    private func says(_ said: Said, _ last: Commitment?) -> Bool {
         last?.facts.contains { fact in
             let value: String? = switch fact.value {
             case .number(let number): "\(number)"
@@ -87,7 +101,7 @@ struct HandLine: Equatable {
             case .date(let day): day.description
             default: fact.value.words.map(SheetLines.oneLine)
             }
-            return SheetLines.oneLine(fact.label) == line.question && value == SheetLines.oneLine(held)
+            return SheetLines.oneLine(fact.label) == SheetLines.oneLine(said.question) && value == SheetLines.oneLine(said.held)
         } ?? false
     }
 }

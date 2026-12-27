@@ -156,7 +156,8 @@ final class DevToolsFormPage: FillerPage {
     static let tick = """
         function(sentence) {
           \(SetControls.wording)
-          if (label(this) !== sentence) return false;
+          \(RowWords.script)
+          if (rowsOf(this.form)(this, label(this)) !== sentence) return false;
           if (!this.checked) this.click();
           return this.checked;
         }
@@ -234,6 +235,7 @@ final class DevToolsFormPage: FillerPage {
     static let describeControls = """
         function() {
           \(SetControls.wording)
+          \(RowWords.script)
           const d = document.documentElement, isSeen = e => e.checkVisibility({opacityProperty: true, visibilityProperty: true});
           const asks = e => e.type === 'checkbox' && e.required && !e.checked && !e.matches(':disabled') && [e, ...(e.labels ?? [])].some(isSeen);
           return this.map(e => {
@@ -249,7 +251,7 @@ final class DevToolsFormPage: FillerPage {
               width: r.width,
               height: r.height,
               inPage: r.right + window.scrollX > 0 && r.bottom + window.scrollY > 0 && r.left + window.scrollX < d.scrollWidth && r.top + window.scrollY < d.scrollHeight,
-              agreement: asks(e) ? label(e) || null : null
+              agreement: asks(e) ? rowsOf(e.form)(e, label(e)) || null : null
             };
           });
         }

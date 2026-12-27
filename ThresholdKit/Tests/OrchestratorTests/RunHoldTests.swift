@@ -952,6 +952,27 @@ struct RunHoldTests {
         }
     }
 
+    @Test("A line for what went in on the way has the words of the box's row, its price among them; the last page saying the answer without its price doesn't leave it out")
+    func priced() async throws {
+        var form = Self.form([(Self.people, nil), (Self.room, nil)])
+        form.boxes[0].onSheet = FormBox("How many people, $12 each", .number, isRequired: Self.people.isRequired)
+        form.boxes[1].onSheet = FormBox(Self.room.question, .list, answers: Self.room.answers.map { "\($0), $5" }, isRequired: Self.room.isRequired)
+        let page = Page([form]), hold = Self.hold(page, Self.asking(Person([4]), [Self.room.question: BoxPick(words: "in the north room", answer: 1)]))
+        try await hold.act(Self.click)
+        let bare = Commitment(facts: [Fact("How many people", .count(4), origin: .site), Fact("Which room", .text("North room"), origin: .site)])
+        for last in [nil, bare] {
+            #expect(RunHold.beside([hold], last)?.entered == [.init("How many people, $12 each", "4", .said), .init("Which room", "North room, $5", .said)], "\(last == nil)")
+        }
+        let whole = Commitment(facts: [Fact("How many people, $12 each", .count(4), origin: .site), Fact("Which room", .text("North room, $5"), origin: .site)])
+        #expect(RunHold.beside([hold], whole) == nil)
+        // Words without a figure cost nothing to leave out where the last page has the answer, and stand on the sheet where it hasn't.
+        form.boxes[0].onSheet = FormBox("How many people, Optional", .number, isRequired: Self.people.isRequired)
+        form.boxes[1].onSheet = nil
+        let other = Self.hold(Page([form]), Self.asking(Person([4]), [Self.room.question: BoxPick(words: "in the north room", answer: 1)]))
+        try await other.act(Self.click)
+        #expect(RunHold.beside([other], bare) == nil && RunHold.beside([other], nil)?.entered.map(\.question) == ["How many people, Optional", "Which room"])
+    }
+
     @Test("What the hand entered and the last page doesn't show is on the approval sheet, by whose words it was, once, and only from a form that went")
     func sheet() async throws {
         let page = Page([Self.form([(Self.people, nil), (Self.loom, nil), (Self.room, nil)])]), person = Person([4])
