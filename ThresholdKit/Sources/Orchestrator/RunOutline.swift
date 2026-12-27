@@ -177,6 +177,7 @@ public final class RunOutline {
         if let slowest = page.loads.max() {
             run.note("outline: \(page.loads.count) page\(page.loads.count == 1 ? "" : "s") loaded, the slowest in \(slowest.brief)")
         }
+        if let looked = screen.looked { run.note(Doubled(looked).said) }
         let steps = screen.steps
         guard !steps.isEmpty else { return }
         let elements = steps.map(\.elements), unlisted = steps.map(\.unlistedTokens)
@@ -523,6 +524,8 @@ private final class ToldPage: OutlineSite {
     func set(_ value: String, in element: Int) async throws -> Bool { try await page.set(value, in: element) }
     func press(_ key: OutlineKey) async throws { try await page.press(key) }
     func settle() async throws -> Bool { try await page.settle() }
+    /// What's looked at there is told to whoever decides on it (`OutlineHandlers.Deciders.Look`), never here.
+    func beside() async throws -> (any SideTab)? { try await page.beside() }
 }
 
 /// The local layer's chooser for an outlined run's choices (C3), with its own wire to Clef:

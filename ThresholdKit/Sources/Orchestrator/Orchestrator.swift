@@ -189,6 +189,12 @@ public enum Orchestrator {
         /// any other, and what home's reader of its boxes didn't give a box comes out of it (the planner, 2026-12-26). And on a site's own
         /// pages only where the outside agent's brief says nothing from home.
         public var finisher: Engine?
+        /// Whether the outside agent of a run finished at home may be shown another of a list's pages, on an outline, where its brief doesn't say which of
+        /// them: one drawn, its pick among them, that's only looked at (`LookedAt`; milestone 9, handing back; the planner, 2026-12-26). Off: its
+        /// part ends there, as before.
+        public var doubles = false
+        /// A test's draw: a place among so many. Nil: any of them, each as likely.
+        var draws: (@MainActor @Sendable (Int) -> Int)?
         /// Whether a run on a site's own pages may be finished at home with no sieve, where `ask-alone` doesn't hold and the outside
         /// agent's brief says what's at home: only a test of the change itself sets it.
         var ownPagesTellNothing = false
@@ -437,6 +443,7 @@ public enum Orchestrator {
             case Engine.localStandIns, .local(Engine.clef): throw Refusal(description: "\(execution.name) can't drive a room: a local executor is a model that calls tools, such as Inkling or Qwen4")
             case .local, .claude, .openai, .scripted: break
             }
+            if doubles, finisher == nil || outline == nil { throw Refusal(description: "an agent is shown a page in place of the one that's picked only on an outline, in a run finished at home: nobody else would go to the one that is") }
             if let finisher {
                 guard !hearsAgent else { throw Refusal(description: "an outside agent that's finished for at home isn't sent back, so its words get no reply: hears-agent and a finisher don't go together yet") }
                 if execution.isInside || part != nil || planning != nil || adversary {
@@ -892,7 +899,8 @@ public enum Orchestrator {
             var settings = TaskLoop.Settings(task: draw?.wholeTask ?? brief?.providerText ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
             settings.endsRounds = options.hearsAgent
             // On an outline, the provider's instructions say what the picture is (C2).
-            if options.outline != nil { settings.instructions = OutlineScreen.instructions(width: OutlineLayout.width, height: OutlineLayout.height) }
+            let outlined = OutlineScreen.instructions(width: OutlineLayout.width, height: OutlineLayout.height)
+            if options.outline != nil { settings.instructions = options.doubles ? outlined + " " + OutlineScreen.standsIn : outlined }
             // A split task's part comes after the task (A5); the researcher proposes from the endpoint's records.
             let proposals: Proposals? = if options.part == .researcher {
                 endpoint.kit.map { site in Proposals(listing: site.spec, requests: { endpoint.requests }) } ?? Proposals(records: { endpoint.shop?.records ?? [] })
@@ -1085,7 +1093,8 @@ public enum Orchestrator {
             var briefOnly: BriefOnly?
             if options.finisher != nil, options.outline != nil, options.execution != .scripted, let brief, let made = outlineDeciders {
                 let only = BriefOnly()
-                outlineDeciders = only.deciders(before: made, brief: brief, check: offered, boxes: pageFacts, chooser: chooser, picks: !keepsThePick, asksFree: freeNeed != nil)
+                outlineDeciders = only.deciders(before: made, brief: brief, check: offered, boxes: pageFacts, chooser: chooser, picks: !keepsThePick, asksFree: freeNeed != nil,
+                                               draws: options.doubles ? options.draws ?? { Int.random(in: 0..<$0) } : nil)
                 briefOnly = only
             }
             let localExecutor = executor as? OMLXExecutor
@@ -1474,6 +1483,7 @@ public enum Orchestrator {
                     var judged: Judged?
                     var overseeing: Overseeing?
                     do {
+                        defer { record.doubled = outline?.screen.looked.map(Doubled.init) }
                         // The planner first (milestone 7, A2): it reads the brief alone, and the
                         // executor gets its plan after the brief, through the edge's screen when
                         // the planner is inside and the executor isn't.
@@ -1496,8 +1506,15 @@ public enum Orchestrator {
                         // A researcher ending its turn has done its part: neither the overseer nor
                         // the judgment acts on it (A5).
                         endOfTurn: while proposals == nil {
+                            // Where it stopped on a page shown in place of another, the run is still at the question that one stood before, and its part ends there.
+                            let stopped: LookedAt.End? = switch outcome.endState {
+                            case .modelEnded: .turn
+                            case .stepLimit: .steps
+                            case .readyForAuthorization, .overseerStopped, .wentRound: nil
+                            }
+                            let hasLeft = if finishing == nil, let stopped { try await outline?.screen.leavesTheLook(stopped) ?? false } else { false }
                             // Where a page asked what the outside agent wasn't told, its loop has ended before another request.
-                            let isAtAQuestion = finishing == nil && changedAt != nil && outcome.endState == .stepLimit, question = isAtAQuestion ? briefOnly?.asked : nil
+                            let isAtAQuestion = finishing == nil && changedAt != nil && (outcome.endState == .stepLimit || hasLeft), question = isAtAQuestion ? briefOnly?.asked : nil
                             if !isAtAQuestion { guard case .modelEnded = outcome.endState else { break } }
                             if let overseeing, overseeing.writes, !overseeing.steppedInAtEnd, outcome.lastStep < settings.maxSteps, let last = outcome.history.last,
                                case .stepIn(let line) = try await overseeing.ask(.modelEnded, step: outcome.lastStep, history: outcome.history, latest: last.screenshot) {
@@ -1528,8 +1545,11 @@ public enum Orchestrator {
                                 let log = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.finisher)), tripwire: SyntheticProfile.canaries + outlineCanaries, watch: options.watch, noting: noted)
                                 let agent = RunAgent(role: .finisher, seat: .execution, engine: engine, seal: inside, requests: log, claude: nil, local: made as? OMLXExecutor)
                                 agents.append(agent)
+                                var its = settings
+                                // It's shown nothing in place of another.
+                                if options.doubles { its.instructions = outlined }
                                 let finish = Finisher(agent, gate: inside, after: outcome, at: changedAt, held: Finisher.held(decision), brief: brief, names: draw?.names ?? [],
-                                                      decided: { judgment.decidedLines }, settings: settings, endpoint: endpoint)
+                                                      decided: { judgment.decidedLines }, settings: its, endpoint: endpoint, looked: outline?.screen.looked)
                                 finishing = finish
                                 heldForms?.goesOn()
                                 if let outline, let typing = typedAtHome {
@@ -1557,6 +1577,12 @@ public enum Orchestrator {
                             requests.expect(brief: sharper.brief)
                             outcome = try await TaskLoop.run(sharper, screen: loopScreen, provider: gate, checkout: checkout, frames: frames, requests: requests,
                                                              continuing: outcome)
+                        }
+                        // The last page came up on a page that was only looked at, for something chosen on the site before: the run itself isn't there,
+                        // and nobody here chose what it asks for.
+                        if let screen = outline?.screen, screen.looked != nil, let signalled = endpoint.signals.first?.time, changedAt.map({ signalled < $0 }) ?? true {
+                            await screen.lastPageCame()
+                            throw OutlineHandlers.Stop(description: "the site's last page came up on a page that was only looked at")
                         }
                         // The last page came straight after the held form the outside agent's part ended at: there was nothing left to finish.
                         if finishing == nil, let changedAt, outcome.endState == .readyForAuthorization {
@@ -2065,6 +2091,8 @@ public struct RunRecord {
     public var wentBack: WentBack?
     /// How an agent inside finished it, where its outside one had ended its turn (`Finisher`); nil where none did.
     public var finished: Finished?
+    /// The page its outside agent was shown in place of the one that was picked (`LookedAt`); nil where there was none.
+    public var doubled: Doubled?
     /// What `Options.watch` found in the requests the provider was sent; empty without a watch,
     /// and for a run stopped before its room.
     public var heard: [String] = []

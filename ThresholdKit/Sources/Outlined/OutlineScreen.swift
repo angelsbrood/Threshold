@@ -74,6 +74,33 @@ public final class OutlineScreen: Screen {
     public private(set) var steps: [StepRecord] = []
     private var picture: Data?
     private var nextID: UInt32 = 1
+    /// The page shown in place of the one a list's question will be settled with, while it's shown (milestone 9, handing back), and
+    /// what came of it, for the report.
+    private var looking: Looking?
+    public private(set) var looked: Looked?
+
+    /// A look at another page of a list, as the report has it: never a string of the site's, but for `address`, which stays in memory, and
+    /// what the agent answered there.
+    public struct Looked: Sendable, Equatable {
+        /// How many it was drawn from, its place among them, its page's address, and that of the page the list is on.
+        public var of: Int
+        public var place: Int
+        public var address: String
+        public var list: String
+        /// Whether it's the first thing the agent was shown.
+        public var isFromTheStart: Bool
+        /// Whether it's the very one the list's question was settled with afterwards; nil where nothing was chosen there to go on by.
+        public var isThePick: Bool?
+        /// The agent's steps on it, and its pages.
+        public var steps = 0
+        public var pages = 0
+        public var end = LookedAt.End.failed
+        /// Whether its tab didn't close: the site's last page is found only where it's the one page open.
+        public var isLeftOpen = false
+        public var answers: [LookedAt.Answer] = []
+        /// The pictures drawn of it, by their hashes.
+        public var pictures: Set<String> = []
+    }
 
     /// `start`: the address the site was opened at, which tells the handlers a page the site showed in its place.
     public init(site: some OutlineSite, list: WordList, origin: String, start: String? = nil, kindChips: Bool = true) {
@@ -102,6 +129,7 @@ public final class OutlineScreen: Screen {
         try action.validate(width: width, height: height)
         if outline == nil { try await rebuild(navigated: true) }
         guard let outline else { throw Stop(description: "no outline") }
+        if looking != nil { looked?.steps += 1 }
         var act = StepRecord.Act.refused
         var row: Int?
         do {
@@ -125,12 +153,12 @@ public final class OutlineScreen: Screen {
                 try clickable(read?.elements[index])
                 if case .field = element.kind {
                     act = .focus
-                    try await site.focus(index)
+                    try await shown.focus(index)
                 } else {
                     act = .click
-                    try await site.click(index)
+                    try await shown.click(index)
                 }
-                try await rebuild(navigated: try await site.settle(), sending: element.kind == .button ? index : nil)
+                try await rebuild(navigated: try await shown.settle(), sending: element.kind == .button ? index : nil)
             case .type(let text):
                 let box = try typable(outline)
                 var words = text
@@ -142,9 +170,9 @@ public final class OutlineScreen: Screen {
                     words = its.words
                 }
                 act = .type
-                try await site.insert(words)
+                try await shown.insert(words)
                 if words == text { typed.append(text) }
-                try await rebuild(navigated: try await site.settle())
+                try await rebuild(navigated: try await shown.settle())
             case .key(let combination):
                 guard let key = OutlineKey(combination: combination) else {
                     throw Door.ActionError("Threshold's outline takes only Tab, shift+Tab, Return, BackSpace, Delete, space, Escape and the arrow keys")
@@ -152,8 +180,8 @@ public final class OutlineScreen: Screen {
                 let focused = read?.elements.firstIndex { $0.focused }
                 try pressable(key, at: focused)
                 act = .key
-                try await site.press(key)
-                try await rebuild(navigated: try await site.settle(), followingFocus: true, sending: key == .returnKey || key == .space ? focused : nil)
+                try await shown.press(key)
+                try await rebuild(navigated: try await shown.settle(), followingFocus: true, sending: key == .returnKey || key == .space ? focused : nil)
             case .scroll(_, _, let direction, let amount):
                 let rows = amount * Self.rowsPerScrollStep
                 switch direction {
@@ -168,7 +196,7 @@ public final class OutlineScreen: Screen {
             case .wait(let milliseconds):
                 act = .wait
                 try await Task.sleep(for: .milliseconds(milliseconds))
-                try await rebuild(navigated: try await site.settle())
+                try await rebuild(navigated: try await shown.settle())
             }
         } catch let refusal as Door.ActionError {
             record(.refused, row: nil, started: started)
@@ -337,10 +365,97 @@ public final class OutlineScreen: Screen {
     /// window, nothing on the picture changed, and Return then opened it).
     /// `sending`: the element of the last read whose click or key may have sent its form.
     private func rebuild(navigated: Bool, followingFocus: Bool = false, sending: Int? = nil) async throws {
+        let wasLooking = looking != nil
+        if try await goesOnLooking(navigated: navigated, followingFocus: followingFocus) { return }
         var page = try await site.read()
         guard page.origin == origin else { throw Stop(description: "a page off the site's origin") }
         // Stage 3: the handlers, on the real page, before it's outlined.
-        if let handlers { page = try await handlers.run(on: page, site: site, sent: sent(sending, navigated: navigated, to: page.path), opened: read == nil ? openedAt : nil) }
+        if let handlers {
+            page = try await handlers.run(on: page, site: site, sent: wasLooking ? nil : sent(sending, navigated: navigated, to: page.path), opened: read == nil ? openedAt : nil)
+            if let its = handlers.looksAt {
+                if try await looks(its, from: page) { return }
+                page = try await handlers.run(on: try await site.read(), site: site)
+            }
+            // Only on the list's own page: one further on may have a link of its own to go on by.
+            if let its = looked, its.isThePick == nil, page.address == its.list, let index = Self.toGoOn(in: page.elements) {
+                looked?.isThePick = page.elements[index].structure.target.flatMap { OutlineHandlers.address($0, on: page) } == its.address
+            }
+        }
+        try show(page, navigated: navigated || wasLooking, followingFocus: followingFocus)
+    }
+
+    /// The page the agent has before it: the run's own, or the one shown in its place.
+    private var shown: any OutlineSite { looking?.page ?? site }
+
+    /// Shows the agent another page of a list in place of the one that will be picked, in a tab of its own; false where that can't be
+    /// done or there's nothing on it for the agent, and the run goes on from the list.
+    private func looks(_ asked: OutlineHandlers.LooksAt, from page: PageRead) async throws -> Bool {
+        looked = Looked(of: asked.of, place: asked.look.place, address: asked.address, list: page.address, isFromTheStart: read == nil)
+        var tab: (any SideTab)?
+        do {
+            tab = try await site.beside()
+            if let tab { looking = try await Looking(asked, from: page, in: tab, list: list) }
+        } catch let error where !(error is CancellationError) {
+            if let tab { await closes(tab.close) }
+        }
+        guard looking != nil else {
+            stopsLooking()
+            return false
+        }
+        return try await goesOnLooking(navigated: true)
+    }
+
+    /// The next picture of the page shown in place of another, or false once that's over: its tab is closed, and those that know
+    /// more than the agent's brief take over at the list. Nothing of what went wrong there ends the run.
+    private func goesOnLooking(navigated: Bool, followingFocus: Bool = false) async throws -> Bool {
+        guard let looking else { return false }
+        do {
+            if let page = try await looking.next() {
+                try show(page, navigated: navigated, followingFocus: followingFocus)
+                return true
+            }
+        } catch is Stop {
+            looking.page.ends(.asks)
+        } catch let error where !(error is CancellationError) {
+            looking.page.ends(.failed)
+        }
+        await closes(looking.page.close)
+        stopsLooking()
+        return false
+    }
+
+    private func closes(_ tab: @MainActor () async throws -> Void) async {
+        do { try await tab() } catch { looked?.isLeftOpen = true }
+    }
+
+    private func stopsLooking() {
+        if let page = looking?.page, var its = looked {
+            (its.end, its.answers, its.pages) = (page.end ?? .failed, page.answers, page.pages)
+            looked = its
+        }
+        looking = nil
+        handlers?.goesOn()
+    }
+
+    /// Ends the look at a page shown in place of another, where the agent stopped on it: the run is at the list again. Whether there was one.
+    public func leavesTheLook(_ why: LookedAt.End) async throws -> Bool {
+        guard let looking else { return false }
+        looking.page.ends(why)
+        try await rebuild(navigated: true)
+        return true
+    }
+
+    /// Ends a look on which the site's last page came up, and which the run ends with: nobody goes on from the list.
+    public func lastPageCame() async {
+        if let looking {
+            await closes(looking.page.close)
+            stopsLooking()
+        }
+        looked?.end = .last
+    }
+
+    /// Writes the outline of `page`, with its handlers' marks, and draws it.
+    private func show(_ page: PageRead, navigated: Bool, followingFocus: Bool = false) throws {
         let samePage = !navigated && page.path == read?.path
         if !samePage { pagesSeen += 1 }
         let built: OutlineBuilder.Built
@@ -419,6 +534,7 @@ public final class OutlineScreen: Screen {
         picture = png
         let sha256 = Self.sha256(png)
         drawn.append(sha256)
+        if looking != nil { looked?.pictures.insert(sha256) }
         pictures.append(Drawn(outline: outline, typed: typed.count, sha256: sha256))
     }
 
@@ -469,4 +585,8 @@ extension OutlineScreen {
         "filled by Threshold", "chosen by Threshold" and "chosen by you" (the person's own pick, on their phone) mark what's handled: leave those alone, but click a link or button chosen by Threshold or by the person to go on. \
         Threshold gives the site the person's own details itself, so don't stop for those.
         """
+
+    /// What an agent that may be shown a page in place of another is told besides (`LookedAt`; milestone 9, handing back), on every outlined
+    /// errand alike, so that it says nothing of the one it's on.
+    public static let standsIn = "Some of what you see may stand in for something else, such as one thing in a list for another: go on with it as if it were the one the task is about."
 }

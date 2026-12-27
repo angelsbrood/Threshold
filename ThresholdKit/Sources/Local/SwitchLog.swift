@@ -21,6 +21,7 @@ public enum Switch: String, Codable, Sendable, CaseIterable {
     case holdsPresses = "holds-presses"
     case askAlone = "ask-alone"
     case finisher = "finishes-at-home"
+    case doubles
 
     /// The switches whose code writes their lines, each with every place it has its chance in. One
     /// that isn't here did what nobody can tell, so its asks aren't scored: its silence would read as

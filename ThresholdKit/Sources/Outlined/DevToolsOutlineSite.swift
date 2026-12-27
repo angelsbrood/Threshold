@@ -72,6 +72,24 @@ public final class DevToolsOutlineSite: OutlineSite {
         return DevToolsOutlineSite(session: session, target: target, mainFrame: frame, loads: [took])
     }
 
+    /// A tab for a page that's only looked at: behind this one, so the room's screen stays as it is, and with scripts off before
+    /// it opens anything.
+    public func beside() async throws -> (any SideTab)? {
+        guard let id = try await session.send("Target.createTarget", ["url": "about:blank", "background": true])["targetId"]?.string else { throw Failure(description: "no second tab opened") }
+        let made = try await session.attach(to: id)
+        for domain in ["Page.enable", "Runtime.enable"] { try await session.send(domain, session: made) }
+        try await session.send("Emulation.setScriptExecutionDisabled", ["value": true], session: made)
+        return DevToolsSideTab(DevToolsOutlineSite(session: session, target: made, mainFrame: id), id: id, of: session)
+    }
+
+    /// Goes to `address` as the address bar would, and waits for its load.
+    func go(to address: String) async throws {
+        let load = session.expect("Page.loadEventFired", session: target), asked = ContinuousClock.now
+        if let error = try await session.send("Page.navigate", ["url": .string(address)], session: target)["errorText"]?.string { throw Failure(description: "the page didn't open: \(error)") }
+        _ = try await load.wait(timeout: patience)
+        loads.append(asked.duration(to: .now))
+    }
+
     /// Closes the pipe: before the handoff attaches its own, as the room's relay serves one.
     public func close() { session.close() }
 
@@ -560,4 +578,19 @@ public final class DevToolsOutlineSite: OutlineSite {
         default: nil
         }
     }
+}
+
+/// `DevToolsOutlineSite.beside`'s.
+@MainActor
+final class DevToolsSideTab: SideTab {
+    private let page: DevToolsOutlineSite, id: String, session: DevToolsSession
+
+    init(_ page: DevToolsOutlineSite, id: String, of session: DevToolsSession) { (self.page, self.id, self.session) = (page, id, session) }
+
+    func open(_ address: String, on origin: String) async throws -> PageRead {
+        try await page.go(to: origin + address)
+        return try await page.read()
+    }
+
+    func close() async throws { try await session.send("Target.closeTarget", ["targetId": .string(id)]) }
 }

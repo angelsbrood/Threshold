@@ -39,12 +39,16 @@ final class Finisher {
     let settings: TaskLoop.Settings
     /// What it's told is made of these (`told`): the layer's brief, the draw's names, and the lines decided on the site's pages so far.
     private let brief: RunBrief, names: [String], decided: @MainActor () -> [DecidedLine]
+    /// What the outside agent did, but on a page it was shown in place of another (`LookedAt`): this one goes on from the page that was picked.
+    private let known: [HistoryEntry]
     private let started = ContinuousClock.now
     private let pages: @MainActor () -> Int
 
-    /// `settings` are the outside agent's; this one is told what `told` makes of the `brief` instead.
+    /// `settings` are the outside agent's; this one is told what `told` makes of the `brief` instead. `looked`: the page the outside one was
+    /// shown in place of another.
     init(_ agent: RunAgent, gate: ProviderGate, after first: TaskLoop.Outcome, at changedAt: Date, held: Judged, brief: RunBrief, names: [String],
-         decided: @escaping @MainActor () -> [DecidedLine], settings: TaskLoop.Settings, endpoint: GroundEndpoint) {
+         decided: @escaping @MainActor () -> [DecidedLine], settings: TaskLoop.Settings, endpoint: GroundEndpoint, looked: OutlineScreen.Looked? = nil) {
+        known = looked?.before(first.history) ?? first.history
         (self.agent, self.gate, self.first, self.changedAt, self.held) = (agent, gate, first, changedAt, held)
         var its = settings
         // The outside agent's plan, notes and overseer aren't this one's, nor is what ends its part.
@@ -120,8 +124,8 @@ final class Finisher {
 
     /// Whether the agent before this one did anything: at least one act of its went through. One whose part ended at the first page's
     /// question did nothing, and "done already" would send this one looking for what isn't there.
-    static func began(_ outcome: TaskLoop.Outcome) -> Bool {
-        outcome.history.contains { entry in
+    static func began(_ history: [HistoryEntry]) -> Bool {
+        history.contains { entry in
             guard case .act? = try? ToolSet.command(for: entry.call) else { return false }
             return entry.outcome.hasPrefix(TaskLoop.actionDone)
         }
@@ -136,10 +140,14 @@ final class Finisher {
     func go(on outcome: TaskLoop.Outcome, saying more: String? = nil, screen: any Screen, checkout: CheckoutWatch, frames: FrameLog) async throws -> TaskLoop.Outcome {
         var its = settings
         // A page may bring another choice while it goes on, which it's told from the next step on.
-        let now: @MainActor @Sendable () -> String = { [brief, names, decided, first] in Self.told(brief, names: names, decided: decided(), began: Self.began(first)) + (more.map { "\n\n" + $0 } ?? "") }
+        let now: @MainActor @Sendable () -> String = { [brief, names, decided, known] in Self.told(brief, names: names, decided: decided(), began: Self.began(known)) + (more.map { "\n\n" + $0 } ?? "") }
         (its.task, its.taskNow) = (now(), now)
         agent.requests.expect(brief: its.brief)
-        return try await TaskLoop.run(its, screen: screen, provider: gate, checkout: checkout, frames: frames, requests: agent.requests, continuing: outcome)
+        var from = outcome
+        from.history = known + outcome.history.dropFirst(first.history.count)
+        var made = try await TaskLoop.run(its, screen: screen, provider: gate, checkout: checkout, frames: frames, requests: agent.requests, continuing: from)
+        made.history = outcome.history + made.history.dropFirst(from.history.count)
+        return made
     }
 
     /// What it came to, for the record.
@@ -199,10 +207,37 @@ final class BriefOnly {
 
     /// The deciders for the outside agent's pages. `full`: the run's own, which take over at that question, and `check` and `boxes` theirs.
     /// `picks`: whether the local layer may pick what `brief` answers, which it may not where the pick is the person's.
-    func deciders(before full: OutlineHandlers.Deciders, brief: RunBrief, check: OfferedCheck?, boxes: PageFacts?, chooser: RunChooser?, picks: Bool, asksFree: Bool) -> OutlineHandlers.Deciders {
+    /// `draws`: a place among so many, where it may first be shown another page of a list that its brief leaves open (`LookedAt`); nil: never.
+    func deciders(before full: OutlineHandlers.Deciders, brief: RunBrief, check: OfferedCheck?, boxes: PageFacts?, chooser: RunChooser?, picks: Bool, asksFree: Bool,
+                  draws: (@MainActor (Int) -> Int)? = nil) -> OutlineHandlers.Deciders {
         // Under the sieve, what it was told is made from a brief of its own, and so is what it's shown.
         let brief = brief.outside ?? brief
         var its = full
+        (facts, reads) = settle(&its, by: brief, check: check, chooser: chooser, picks: picks, asksFree: asksFree, tells: check)
+        its.beyond = { [self] question in
+            asked = question
+            ends()
+            if let facts { boxes?.goOn(from: facts) }
+            return full
+        }
+        if let draws {
+            its.looks = { [self] count in
+                // The page of one drawn is decided by its brief alone too, by facts and a check that nothing of the run's own hears of. What
+                // they don't settle is left open there, or the agent's, and what it can't be left ends the look. Of the run's own it has by name
+                // what the site's records say, so one that asks home or the person is never on it unnoticed.
+                var there = OutlineHandlers.Deciders()
+                (there.listing, there.asksTheRest, there.names, there.ownBox, there.leavesOpen) = (full.listing, full.asksTheRest, full.names, full.ownBox, { true })
+                let reads = settle(&there, by: brief, check: check, chooser: chooser, picks: picks, asksFree: asksFree, tells: nil).reads
+                return OutlineHandlers.Deciders.Look(place: draws(count), deciders: there, onRead: reads)
+            }
+        }
+        return its
+    }
+
+    /// Has `its` settle what `brief` answers and nothing else. `tells`: the run's own check, which is to know of each pick; nil: none is.
+    private func settle(_ its: inout OutlineHandlers.Deciders, by brief: RunBrief, check: OfferedCheck?, chooser: RunChooser?, picks: Bool, asksFree: Bool, tells: OfferedCheck?)
+        -> (facts: PageFacts?, reads: (@MainActor (PageRead) -> Void)?) {
+        var made: (facts: PageFacts?, reads: (@MainActor (PageRead) -> Void)?) = (nil, nil)
         (its.pick, its.value, its.offered) = (nil, nil, { _ in .unchecked })
         if let check {
             let all = brief.saidPlaces.sorted().map { brief.decided[$0] }, said = asksFree ? RunFreeTime.forPages(all, quiet: [], told: []).decided : all
@@ -213,7 +248,7 @@ final class BriefOnly {
             its.offered = { try await own.check($0) }
             if let chooser, let text {
                 let facts = PageFacts(decided: said, ask: text, chooser: chooser)
-                (self.facts, reads) = (facts, OfferedCheck.onRead(facts, own))
+                made = (facts, OfferedCheck.onRead(facts, own))
                 let value = FreeFields.decider(facts, zone: check.calendar.timeZone) { [spec = check.spec] in FreeFields.measure($0, spec: spec) }
                 // A value that can't go in its box settles nothing here either.
                 its.value = { do { return try await value($0, $1, $2) } catch is OutlineHandlers.Stop { return nil } }
@@ -225,17 +260,12 @@ final class BriefOnly {
                     }
                     // The run's own check is to know of it too: what it proves later is never beside another, unless the person
                     // named it, who may have said more than the brief does.
-                    its.pick = check.remembering(own.remembering(pick), byABrief: true)
+                    let remembered = own.remembering(pick)
+                    its.pick = tells.map { $0.remembering(remembered, byABrief: true) } ?? remembered
                 }
             }
         }
-        its.beyond = { [self] question in
-            asked = question
-            ends()
-            if let facts { boxes?.goOn(from: facts) }
-            return full
-        }
-        return its
+        return made
     }
 }
 

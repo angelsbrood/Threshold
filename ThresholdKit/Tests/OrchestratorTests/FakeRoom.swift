@@ -387,6 +387,15 @@ final class FakeBrowser {
     private(set) var visits: [String] = []
     var opensALine = false
     private var cookies: [String: [String: String]] = [:]
+    /// The tabs opened beside its own to look at a page, signed in as it is, and whether this is one that's closed again.
+    private(set) var looks: [FakeBrowser] = []
+    var isClosed = false
+    func beside() -> FakeBrowser {
+        let made = FakeBrowser(egress: egress)
+        (made.cookies, made.calls, made.sendsByItself) = (cookies, calls, sendsByItself)
+        looks.append(made)
+        return made
+    }
     private var focused: Node? { didSet { typedDate = "" } }
     /// The keys typed in the focused date box, as the room's browser takes them: its month, its day
     /// and its year in turn. The box holds a date once they make one, and nothing before.

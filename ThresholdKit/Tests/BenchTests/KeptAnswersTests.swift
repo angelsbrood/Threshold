@@ -195,8 +195,8 @@ struct SwitchScoreTests {
 
     @Test("What a pass had on is read from its settings: a fix by its name, an option by its own")
     func on() {
-        let settings = ["fixes": "over-asks,facts,understand,own-cut,ask-alone", "putsRight": "on", "holdsForms": "on", "holdsPresses": "a stand-in's yes to each", "finisher": "Inkling", "maxSteps": "30"]
-        #expect(Set(Switch.allCases.filter { $0.isOn(in: settings) }) == [.understand, .ownCut, .putsRight, .holdsForms, .holdsPresses, .askAlone, .finisher])
+        let settings = ["fixes": "over-asks,facts,understand,own-cut,ask-alone", "putsRight": "on", "holdsForms": "on", "holdsPresses": "a stand-in's yes to each", "finisher": "Inkling", "doubles": "on", "maxSteps": "30"]
+        #expect(Set(Switch.allCases.filter { $0.isOn(in: settings) }) == [.understand, .ownCut, .putsRight, .holdsForms, .holdsPresses, .askAlone, .finisher, .doubles])
         #expect(!Switch.allCases.contains { $0.isOn(in: ["fixes": "stock"]) || $0.isOn(in: [:]) })
     }
 }

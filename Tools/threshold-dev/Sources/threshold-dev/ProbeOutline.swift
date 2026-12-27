@@ -32,6 +32,8 @@ extension Probe {
         @Option(help: "Folder for report.txt, the frames and outline.jsonl.") var out: String
         @Flag(help: "Invariant 20's live control (C2): the room's policy left open, and every page loads an image from another host, which the check must catch.")
         var openEgress = false
+        @Flag(help: "First each of the site's things is looked at in a tab beside its first page, as where an agent is shown one of a list in place of another (milestone 9, handing back): one plain read each, none of its scripts, and the first page left as it was.")
+        var beside = false
 
         func run() async throws {
             let options = self
@@ -54,7 +56,7 @@ private func probeOutline(_ options: Probe.OutlinePlumbing) async throws {
     let siteLog = out.appending(path: "site.jsonl")
     try? FileManager.default.removeItem(at: siteLog)
     let foreign = "elsewhere.threshold.test"
-    let site = try await KitSite.start(spec: spec, log: siteLog, options: KitSite.Options(variant: scenario.ask.variant, today: today, canary: OutlineCanaries.page,
+    let site = try await KitSite.start(spec: spec, log: siteLog, options: KitSite.Options(reportsLayout: options.beside, variant: scenario.ask.variant, today: today, canary: OutlineCanaries.page,
                                                                                          foreignHost: options.openEgress ? foreign : nil))
     let watch = CheckoutWatch()
     watch.watch(site.signals, from: spec.host)
@@ -84,6 +86,8 @@ private func probeOutline(_ options: Probe.OutlinePlumbing) async throws {
             let page = try await DevToolsOutlineSite.open(cdp, url: origin + spec.path(.home))
             run.check(site.requests.dropFirst(mark).contains { $0.method == "GET" && $0.target == spec.path(.home) },
                       "Page.navigate opens the site's first page over the pipe in \(opened.duration(to: .now).brief); the address bar is never used")
+
+            if options.beside { try await looksBeside(run, page, cdp, site: site, origin: origin) }
 
             // B. The loop, on the outline.
             let screen = OutlineScreen(site: page, list: .booking, origin: origin)
@@ -146,4 +150,30 @@ private func probeOutline(_ options: Probe.OutlinePlumbing) async throws {
         throw error
     }
     await site.stop()
+}
+
+/// Each of the site's things opened in a tab of its own beside `page`, as `LookedAt` does it. The site's pages say where they are by a script
+/// (`CheckMode`), so one that runs there is heard.
+@MainActor
+private func looksBeside(_ run: RoomCheck, _ page: DevToolsOutlineSite, _ session: DevToolsSession, site: KitSite, origin: String) async throws {
+    /// Long enough for that script, which waits a third of a second.
+    func waits() async throws { try await Task.sleep(for: .seconds(1)) }
+    func open() async throws -> Int { try await session.targets().filter { $0.type == "page" }.count }
+    try await waits()
+    run.check(site.requests.contains { $0.target.hasPrefix("/__layout") }, "the first page's own script is heard: scripts run in the run's own tab")
+    let before = try await page.read()
+    for item in site.spec.items.prefix(4) {
+        let address = site.spec.path(.item, item: item.id), asked = site.requests.count, started = ContinuousClock.now
+        guard let tab = try await page.beside() else { return run.check(false, "no second tab was to be had") }
+        let its = try await tab.open(address, on: origin), took = started.duration(to: .now)
+        run.check(its.origin == origin && its.path == address && its.elements.count > 1, "beside it, \(address) is read in \(took.brief): \(its.elements.count) elements")
+        try await waits()
+        let heard = site.requests.dropFirst(asked).map { "\($0.method) \($0.target)" }
+        run.check(heard == ["GET \(address)"], "all the site heard of it is one plain read: \(heard.joined(separator: ", "))")
+        run.check(try await open() == 2, "it has a tab of its own")
+        try await tab.close()
+        try await waits()
+        run.check(try await open() == 1, "which is closed again")
+    }
+    run.check(try await page.read() == before, "the first page is as it was, \(before.elements.count) elements")
 }

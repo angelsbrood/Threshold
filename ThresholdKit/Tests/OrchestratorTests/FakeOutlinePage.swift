@@ -171,4 +171,17 @@ final class FakeOutlinePage: OutlinePage {
     func index(ofLinkTo path: String) async throws -> Int? { nodes.firstIndex { $0.name == "a" && $0.attributes["href"] == path } }
     func elementIDs(withPrefix prefix: String) async throws -> [String] { nodes.compactMap { $0.attributes["id"] }.filter { $0.hasPrefix(prefix) } }
     func close() {}
+    func beside() async throws -> (any SideTab)? { Beside(browser.beside(), watch: watch) }
+
+    /// A tab beside the run's own. (The fake browser runs no script, so there's none to switch off.)
+    final class Beside: SideTab {
+        let page: FakeOutlinePage
+        init(_ browser: FakeBrowser, watch: TrafficWatch) { page = FakeOutlinePage(browser, watch: watch) }
+        func open(_ address: String, on origin: String) async throws -> PageRead {
+            guard let url = URL(string: origin + address) else { throw FakeRoomError("no address") }
+            try await page.browser.load(url, method: "GET", body: nil)
+            return try await page.read()
+        }
+        func close() async throws { page.browser.isClosed = true }
+    }
 }

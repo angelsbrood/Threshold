@@ -20,6 +20,22 @@ public protocol OutlineSite: AnyObject {
     /// Returns once the page has settled after an action; reports whether it navigated.
     @discardableResult
     func settle() async throws -> Bool
+    /// A second tab of the same browser, to look at another page of the site in while this one stays as it is
+    /// (milestone 9, handing back); nil where there's none to be had.
+    func beside() async throws -> (any SideTab)?
+}
+
+extension OutlineSite {
+    public func beside() async throws -> (any SideTab)? { nil }
+}
+
+/// A tab beside the run's own, for a page that's only looked at (`LookedAt`; milestone 9, handing back): it runs none of a page's
+/// scripts, so what its site learns of it is that the page was asked for, and nothing after.
+@MainActor
+public protocol SideTab: AnyObject {
+    /// Opens a page of `origin` by its address, which is a plain read of it and presses nothing, and reads it.
+    func open(_ address: String, on origin: String) async throws -> PageRead
+    func close() async throws
 }
 
 /// One read of the real page.

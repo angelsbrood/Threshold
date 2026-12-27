@@ -406,6 +406,22 @@ public final class OutlineHandlers {
         /// 2026-12-25): then these know what its brief says and no more, and the first question of a page's they don't settle
         /// goes to those this gives, for good, with every one after it. Whoever sets it sees to it that no such agent is shown a page again.
         public var beyond: (@MainActor (Unsettled) -> Deciders)?
+        /// With `beyond`: where such a question is which of a list's pages to go on to, the agent may first be shown one of them, drawn
+        /// from so many (milestone 9, handing back; the planner, 2026-12-26). Asked before anybody hears of the question, so nothing
+        /// of it says whether home has an answer. Nil: never.
+        public var looks: (@MainActor (_ count: Int) -> Look?)?
+
+        /// The one drawn, by its place, and who decides on its pages: those that know what the brief says and nothing else.
+        public struct Look {
+            public var place: Int
+            public var deciders: Deciders
+            /// Told each page read there.
+            public var onRead: (@MainActor (PageRead) -> Void)?
+
+            public init(place: Int, deciders: Deciders, onRead: (@MainActor (PageRead) -> Void)? = nil) {
+                (self.place, self.deciders, self.onRead) = (place, deciders, onRead)
+            }
+        }
 
         public init(credential: (@MainActor (String, Set<AutofillField>) async throws -> Credential?)? = nil, pick: (@MainActor (Choice) async throws -> Pick?)? = nil,
                     value: (@MainActor (Kind, OutlineFieldKind, String) async throws -> FreeValue?)? = nil, offered: (@MainActor (Choice) async throws -> Offered)? = nil,
@@ -537,6 +553,15 @@ public final class OutlineHandlers {
     /// checked again and another question at the same place is (review 3, finding 4: a form whose
     /// steps share one address).
     private var leftToAgent: [String: Choice] = [:]
+    /// The page to show the agent in place of the one a list's question will be settled with, till `goesOn` (`Deciders.looks`).
+    struct LooksAt {
+        var address: String
+        /// How many it was drawn from.
+        var of: Int
+        var look: Deciders.Look
+        fileprivate var question: Unsettled
+    }
+    private(set) var looksAt: LooksAt?
     /// Those of them left to an agent that picks by what its brief says (`Deciders.beyond`).
     private var leftByItsBrief: Set<String> = []
     /// Pages whose one item was put to the person: there it stays their choice once they've picked
@@ -1111,6 +1136,8 @@ public final class OutlineHandlers {
         /// Something was decided, or `put` on the page: the page as it is since.
         case again(PageRead, put: Bool)
         case signedIn
+        /// Another page is to be shown in its place first (`looksAt`).
+        case looks
     }
 
     /// The most looks one run of the handlers takes at a page: two for each choice and one more, on a
@@ -1163,6 +1190,8 @@ public final class OutlineHandlers {
             case .again(let next, let put):
                 now = next
                 moved = moved || put
+            case .looks:
+                return now
             case .signedIn:
                 // Signed in, the site goes on to its next page: its handlers run there, and it's what
                 // the agent first sees. The same page back (a refused sign-in) isn't asked again.
@@ -1182,8 +1211,9 @@ public final class OutlineHandlers {
 
     /// Where the deciders are an outside agent's, those that know more take their place, for a question theirs don't settle: the page is
     /// looked at again, and decided as in any run. Nil where there are none such, and the question is settled as ever.
-    private func beyond(_ item: Found, on page: PageRead, items: Bool = false, _ tries: inout Tries) -> Pass? {
-        guard let beyond = deciders.beyond else { return nil }
+    /// `places`: the options its brief doesn't rule out; nil: all of them.
+    private func beyond(_ item: Found, on page: PageRead, items: Bool = false, among places: [Int]? = nil, _ tries: inout Tries) -> Pass? {
+        guard deciders.beyond != nil else { return nil }
         let asked = item.elements + item.options
         let preset = asked.contains { index in
             switch page.elements[index].value {
@@ -1192,10 +1222,30 @@ public final class OutlineHandlers {
             default: false
             }
         }
-        reopen()
-        deciders = beyond(Unsettled(kind: item.kind, required: asked.contains { page.elements[$0].structure.required }, preset: preset, readable: item.readable, items: items))
+        let question = Unsettled(kind: item.kind, required: asked.contains { page.elements[$0].structure.required }, preset: preset, readable: item.readable, items: items)
+        if item.kind == .choice, let looks = deciders.looks {
+            let leads = (places ?? Array(item.options.indices)).compactMap { LookedAt.leads(page.elements[item.options[$0]], on: page) }
+            // Each to a page of its own, or it's no list to draw from.
+            if leads.count > 1, leads.count == (places ?? item.options).count, Set(leads).count == leads.count, let look = looks(leads.count), leads.indices.contains(look.place) {
+                looksAt = LooksAt(address: leads[look.place], of: leads.count, look: look, question: question)
+                return .looks
+            }
+        }
+        goesOn(from: question)
         tries = Tries()
         return .again(page, put: false)
+    }
+
+    private func goesOn(from question: Unsettled) {
+        reopen()
+        if let beyond = deciders.beyond { deciders = beyond(question) }
+    }
+
+    /// The look at another page is over, or there could be none: those that know more take over at the question it stood before.
+    func goesOn() {
+        guard let looksAt else { return }
+        self.looksAt = nil
+        goesOn(from: looksAt.question)
     }
 
     /// Whoever takes over may know better what was decided for an agent that knew less, or picked by it (the planner, 2026-12-26): each
@@ -1449,7 +1499,7 @@ public final class OutlineHandlers {
                         // 2026-12-23): they're left alone and the run goes on, if the page has a way
                         // (`leadsOn`), or if it has its time already and these are others.
                         guard links else {
-                            if let further = beyond(item, on: page, &tries) { return further }
+                            if let further = beyond(item, on: page, among: places, &tries) { return further }
                             throw none
                         }
                         ruledOut[key] = Self.asked(item, on: page)
@@ -1492,7 +1542,7 @@ public final class OutlineHandlers {
                     if item.readable, checked == nil, !asksThem {
                         // An outside agent picks what its brief answers.
                         if deciders.beyond != nil, try await Self.pick(among: places, of: choice, narrowed: byChooser, by: deciders.pick) == nil,
-                           let further = beyond(item, on: page, &tries) { return further }
+                           let further = beyond(item, on: page, among: places, &tries) { return further }
                         if deciders.beyond != nil { leftByItsBrief.insert(key) }
                         leftToAgent[key] = Self.asked(item, on: page)
                         if asksTheRest { menusLeft.append(choice.options.map(asListed)) }
@@ -1504,7 +1554,7 @@ public final class OutlineHandlers {
                         // The earliest of those that hold, when several do.
                         if held, found?.rule == .earliest { found?.rule = .earliestHolding }
                     }
-                    if found == nil, let further = beyond(item, on: page, &tries) { return further }
+                    if found == nil, let further = beyond(item, on: page, among: places, &tries) { return further }
                     // Whoever took over knows no better than what was chosen before: it stays.
                     if found == nil, self.made[key]?.isOpen == true, var before = decided[key], let place = place(of: key, item, on: page), places.contains(place) {
                         before.index = place
@@ -1743,7 +1793,7 @@ public final class OutlineHandlers {
     /// Where a link on the page's own site leads: its path as the browser writes it, with its query
     /// where it has one. Nil for anywhere else.
     static func address(_ target: String, on page: PageRead) -> String? {
-        guard let base = URL(string: page.origin + page.path), let url = URL(string: target, relativeTo: base)?.absoluteURL,
+        guard let base = URL(string: page.origin + page.address), let url = URL(string: target, relativeTo: base)?.absoluteURL,
               url.scheme == base.scheme, url.host() == base.host(), url.port == base.port else { return nil }
         let path = url.path(percentEncoded: true)
         return (path.isEmpty ? "/" : path) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")

@@ -61,6 +61,8 @@ struct HandOverTests {
         var record: RunRecord
         /// How many requests went to the outside agent, and to the one inside, and what this one was told.
         var outside: Int, inside: Int
+        /// Each request to the outside agent, by its bytes' hash.
+        var sent: [String]
         /// And to a second agent outside, which only a run that goes back has.
         var second: Int
         /// Each page the site served, in order, and each form sent to it.
@@ -80,6 +82,7 @@ struct HandOverTests {
     /// A run of `ask`, which says `facts`; `keeps`, the labels left out of the outside agent's brief, for Threshold's own hand; `calls`, what
     /// the site's pages call an option in place of what it sends.
     static func run(_ site: KitSpec, _ ask: String, _ facts: [WrittenFact], keeps: Set<String> = [], notes: [Compartment.Entry] = [], outlined: Bool, picks: [String: BoxPick] = [:], calls: [String: String] = [:], putsRight: Bool = false, ended: Standing = .askingForMore,
+                    with: @MainActor (inout Orchestrator.Options) -> Void = { _ in },
                     first: @escaping @MainActor (any StepProvider) throws -> any StepProvider, then: @escaping @MainActor (any StepProvider) throws -> any StepProvider) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-handed-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -107,11 +110,12 @@ struct HandOverTests {
             rooms.calls = calls
             return rooms
         }
+        with(&options)
         let record = try await Orchestrator.run(options, authorizer: phone)
         func log(_ role: RunAgent.Role) -> Int { ((try? RequestLog.read(out.appending(path: RunAgent.requestLogName(role)))) ?? []).count }
         let logged = try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil).filter { $0.pathExtension == "jsonl" }.compactMap { try? JSONLines<KitRecord>.read($0) }.joined()
         let requests = logged.compactMap(\.loggedRequest).sorted { $0.seq < $1.seq }
-        return Ran(record: record, outside: log(.executor), inside: log(.finisher), second: log(.second), pages: requests.filter { $0.method == "GET" && $0.status == 200 && !$0.path.hasPrefix("/__") }.map(\.path),
+        return Ran(record: record, outside: log(.executor), inside: log(.finisher), sent: ((try? RequestLog.read(out.appending(path: RunAgent.requestLogName(.executor)))) ?? []).map(\.sha256), second: log(.second), pages: requests.filter { $0.method == "GET" && $0.status == 200 && !$0.path.hasPrefix("/__") }.map(\.path),
                    forms: requests.filter { $0.method == "POST" && !$0.path.hasPrefix("/__") }.map(\.path), committed: logged.compactMap(\.confirmation).first?.facts.map { "\($0.label): \($0.value.shown)" }, marked: phone.undecided.last)
     }
 
@@ -290,7 +294,7 @@ struct HandOverTests {
     func began() {
         func after(_ steps: (tool: String, outcome: String)...) -> Bool {
             let history = steps.enumerated().map { HistoryEntry(step: $0 + 1, call: ToolCall(name: $1.tool, arguments: $1.tool == "type" ? ["text": "Layout"] : [:]), outcome: $1.outcome, screenshot: RunBriefTests.frame) }
-            return Finisher.began(TaskLoop.Outcome(endState: .modelEnded(""), requests: steps.count + 1, history: history, timings: [], droppedReply: false))
+            return Finisher.began(history)
         }
         let looked = ("screenshot", TaskLoop.screenshotDone), refused = ("type", "refused: that doesn't go there"), typed = ("type", TaskLoop.actionDone)
         #expect(!after() && !after(looked) && !after(refused) && !after(looked, refused))
