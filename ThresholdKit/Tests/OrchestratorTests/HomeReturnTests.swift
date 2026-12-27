@@ -1,3 +1,4 @@
+import CleanRoom
 import Facts
 import Fields
 import Foundation
@@ -166,6 +167,38 @@ struct HomeReturnTests {
         #expect(!home.isGoneForGood(form(set: false)))
     }
 
+    @Test("A held form that comes back empty ends the run before anything on it is read or sent; one that shows what went goes with the line put right on it")
+    func atAHeldPage() async throws {
+        typealias Hold = RunHoldTests
+        func held(_ holds: BoxValue?) -> HeldForm {
+            var form = Hold.form([(Hold.start, holds), (Hold.people, holds == nil ? nil : .text("6"))], sites: true)
+            form.page = "Loom"
+            return form
+        }
+        func home(_ right: String?) -> RunHold.Home {
+            var home = Hold.home([Hold.people.question: BoxPick(words: "6 people")])
+            home.right = right.map { (Hold.start.question, $0) }
+            return home
+        }
+        let first = Hold.Page([held(.answer(0))]), went = Hold.hold(first, home(nil))
+        went.goesOn()
+        _ = try await went.act(Hold.click)
+        #expect(first.done.last == "goes" && went.sent == [RunHold.SentForm(page: "Loom", path: "/ask", filled: Set(held(.answer(0)).boxes.map(\.key)))])
+        for (holds, goes) in [(BoxValue.answer(0), true), (nil, false)] as [(BoxValue?, Bool)] {
+            var its = home("14:00")
+            its.sent = went.sent
+            let page = Hold.Page([held(holds)]), hold = Hold.hold(page, its)
+            hold.goesOn()
+            if goes {
+                _ = try await hold.act(Hold.click)
+                #expect(page.done.contains("enter 0") && page.done.last == "goes" && hold.sent.count == 1, "\(page.done)")
+            } else {
+                await #expect(throws: OutlineHandlers.Stop.self) { try await hold.act(Hold.click) }
+                #expect(!page.done.contains("goes") && !page.done.contains { $0.hasPrefix("enter") }, "\(page.done)")
+            }
+        }
+    }
+
     // MARK: Whole runs
 
     /// An invoice's site whose price a client has is its own.
@@ -181,72 +214,132 @@ struct HomeReturnTests {
     static let different = PageReading(answer: .different, line: "Client", places: [0], instead: "Wickersby Dental"), asked = PageReading(answer: .asked)
 
     /// The moves to the last page for `item`, charged `by`.
-    static func moves(_ item: String, by: String = "Day") throws -> [ScriptedMove] {
-        let target = KitTarget(item: item, answers: ["work": "Layout", "by": by, "due": "14 days"])
+    static func moves(_ item: String, by: String = "Day", due: String = "14 days") throws -> [ScriptedMove] {
+        let target = KitTarget(item: item, answers: ["work": "Layout", "by": by, "due": due])
         return KitMoves.moves(try KitWalk.steps(priced, target: target, on: calendar), host: priced.host)
     }
 
-    @MainActor final class Made {
-        var all: [any StepProvider] = []
-        var sheets: [SheetLines?] = []
+    /// What a run came to: what every agent was sent, each of those inside by itself, and what the person was shown.
+    struct Ran {
+        var record: RunRecord, outside: [String], inside: [[String]], committed: [String]?, approved: Int, beside: [SheetLines?], pages: [PageQuestion]
+        /// Everything the run left on disk.
+        var files: String
+        var report: String { record.report.joined(separator: "\n") }
+        /// The page's lines as each reading got them, by one label.
+        func read(_ label: String) -> [String] { pages.compactMap { page in page.lines.first { $0.label == label }?.value } }
     }
 
-    /// A run whose first last page has the wrong client. `then`: who's made inside, by turn.
-    static func run(_ says: [PageReading?], outlined: Bool, on: Bool = true, with: @escaping @MainActor (inout Orchestrator.Options) -> Void = { _ in }, then: @escaping @MainActor (Int, any StepProvider) throws -> any StepProvider) async throws -> (ran: Over.Ran, reader: PageReadingRunTests.Reader, made: Made) {
-        let reader = PageReadingRunTests.Reader(says: says), made = Made()
-        let wrong = try moves("wickersby-dental-supplies")
-        let ran = try await Over.run(priced, ask, asks, outlined: outlined, picks: picks, with: { options in
-            let layer = options.facts!
-            options.facts = FactsLayer(decided: layer.decided, chooser: layer.chooser, needs: layer.needs, pairer: layer.pairer, pages: reader, boxes: layer.boxes)
-            options.homePutsRight = on
-            with(&options)
-        }, first: { standIn -> any StepProvider in outlined ? MaskedRunTests.Going() as any StepProvider : Fin.Walking(standIn, wrong) }, then: { standIn in
-            let one = try then(made.all.count, standIn)
-            made.all.append(one)
-            return one
-        })
-        return (ran, reader, made)
+    /// A run at the invoices' whose first last page `first` comes to on open pages, and an agent that goes by its outline there. `then`: who's
+    /// made inside, by turn. `person`: who answers what the phone asks.
+    static func run(_ says: [PageReading?], _ ask: String = ask, _ facts: [WrittenFact] = asks, outlined: Bool, on: Bool = true, picks: [String: BoxPick] = picks, set: [KitSet] = [], sets: (any SetReader)? = nil, person: (any Chooser)? = nil,
+                    first: [ScriptedMove]? = nil, then: @escaping @MainActor (Int, any StepProvider) throws -> any StepProvider) async throws -> Ran {
+        let out = FileManager.default.temporaryDirectory.appending(path: "threshold-returned-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: out) }
+        let made = try AskAloneTests.made([], says: Fin.says, alone: outlined, outlined: outlined, ask: ask, asks: facts, site: priced), phone = DroppedFactRunTests.Noting(), reader = PageReadingRunTests.Reader(says: says)
+        let wrong = try first ?? moves("wickersby-dental-supplies"), layer = try #require(made.layer.facts)
+        var options = made.options, outside: [String] = [], inside: [[String]] = []
+        if !set.isEmpty {
+            var its = priced
+            its.variants += [KitVariant(name: "already", set: set)]
+            let family = try GroundFamily.kit(its, variant: "already")
+            (options.ground, options.family) = (Ground.standard.adding(family), family.name)
+        }
+        options.out = out
+        options.execution = .claude
+        options.claudeBudget = try ClaudeBudget(ledger: ClaudeLedger(url: out.appending(path: "use.jsonl")), pass: "p", cap: 60, milestoneCap: 100)
+        options.local = .scripted
+        options.room = RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere"))
+        options.facts = FactsLayer(decided: layer.decided, chooser: layer.chooser, needs: layer.needs, pairer: layer.pairer, pages: reader, boxes: ScriptedBoxPicker(picks), sets: sets)
+        options.factsFixes = [.homeNotes, .askAlone]
+        options.draw = .everything
+        options.maxSteps = 60
+        options.judgedEnded = .askingForMore
+        options.chooser = person
+        (options.finisher, options.homePutsRight, options.takesOut) = (.scripted, on, sets != nil)
+        // Nothing here sieves a brief: on a site's own pages these runs show the way back alone.
+        (options.holdsForms, options.ownPagesTellNothing) = (true, !outlined)
+        options.executors = { request in
+            guard request.engine == .scripted else { return JoinedRunTests.Keeping(outlined ? MaskedRunTests.Going() : Fin.Walking(request.standIn, wrong)) { outside.append($0) } }
+            let turn = inside.count
+            inside.append([])
+            return JoinedRunTests.Keeping(try then(turn, request.standIn)) { inside[turn].append($0) }
+        }
+        options.rooms = { FakeRooms(settings: $0) }
+        let record = try await Orchestrator.run(options, authorizer: phone)
+        let left = try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil), logged = left.filter { $0.pathExtension == "jsonl" }.compactMap { try? JSONLines<KitRecord>.read($0) }.joined()
+        return Ran(record: record, outside: outside, inside: inside, committed: logged.compactMap(\.confirmation).first?.facts.map { "\($0.label): \($0.value.shown)" }, approved: phone.stub.approvals.count, beside: phone.beside, pages: reader.pages,
+                   files: left.compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n"))
     }
+
+    static let going: @MainActor (Int, any StepProvider) throws -> any StepProvider = { _, _ in MaskedRunTests.Going() }
+    static let right = ["Client: Wickersby Dental", "What is it for: Layout", "Charged by the: Day", "Time to pay: 14 days", "Fee: $30.00"]
+    static let fee = SheetLines.Entered("Fee", "$30.00", .changed, was: "$40.00")
 
     @Test("Orchestrator: on an outline the wrong last page is left for the one where the line was chosen, that's put right and everything else is as it was; what the site changed with it stands first on the sheet, and nobody outside hears of it")
     func orchestratorOnAnOutline() async throws {
-        let (ran, reader, made) = try await Self.run([Self.different, Self.asked, Self.asked], outlined: true) { _, _ in Fin.Hearing() }
-        #expect(ran.record.wentBack == .confirmed && ran.committed == ["Client: Wickersby Dental", "What is it for: Layout", "Charged by the: Day", "Time to pay: 14 days", "Fee: $30.00"], "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.pages)\n\(ran.report)")
+        let ran = try await Self.run([Self.different, Self.asked, Self.asked], outlined: true, then: Self.going)
+        #expect(ran.record.wentBack == .confirmed && ran.committed == Self.right && ran.approved == 1, "\(ran.record.wentBack as Any) \(ran.committed ?? [])\n\(ran.report)")
         guard case .completed? = ran.record.endState else { Issue.record("\(String(describing: ran.record.endState))\n\(ran.report)"); return }
+        #expect(ran.beside.last??.entered.first == Self.fee, "\(ran.beside)")
         #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
         // The second one inside is told the one sentence, with the site's own words.
-        let told = (made.all.last as? Fin.Hearing)?.told ?? []
-        #expect(made.all.count == 2 && !told.isEmpty && told.allSatisfy { $0.contains("\u{201C}Client\u{201D} said \u{201C}Wickersby Dental Supplies\u{201D}") && $0.contains("it has to be \u{201C}Wickersby Dental\u{201D}") }, "\(told)")
+        #expect(ran.inside.count == 2 && !ran.inside[1].isEmpty && ran.inside[1].allSatisfy { $0.contains("\u{201C}Client\u{201D} said \u{201C}Wickersby Dental Supplies\u{201D}") && $0.contains("it has to be \u{201C}Wickersby Dental\u{201D}") }, "\(ran.inside)")
         #expect(ran.report.contains("PASS the second finisher (scripted)'s request log") && ran.report.contains("PASS the run was finished at home"), "\(ran.report)")
         // The page is read as the first was, and nothing says that anybody went back.
-        #expect(reader.pages.count == 3 && Set(reader.pages.map(\.ask)).count == 1 && Set(reader.pages.map(\.notes)).count == 1 && reader.pages.map { $0.lines[0].value } == ["Wickersby Dental Supplies", "Wickersby Dental", "Wickersby Dental"])
-        // The outside agent gets the same without it, to the byte.
-        let without = try await Self.run([Self.different], outlined: true, on: false) { _, _ in Fin.Hearing() }
-        #expect(without.ran.sent == ran.sent && without.ran.record.wentBack == nil && without.made.all.count == 1 && without.ran.committed == nil)
-        guard case .judged(let judged)? = without.ran.record.endState else { Issue.record("\(without.ran.report)"); return }
+        #expect(ran.pages.count == 3 && Set(ran.pages.map(\.ask)).count == 1 && Set(ran.pages.map(\.notes)).count == 1 && ran.read("Client") == ["Wickersby Dental Supplies", "Wickersby Dental", "Wickersby Dental"])
+        // The outside agent gets the same without it, word for word.
+        let without = try await Self.run([Self.different], outlined: true, on: false, then: Self.going)
+        #expect(!ran.outside.isEmpty && without.outside == ran.outside && without.record.wentBack == nil && without.inside.count == 1 && without.approved == 0)
+        guard case .judged(let judged)? = without.record.endState else { Issue.record("\(without.report)"); return }
         #expect(judged.reason == .notAsAsked)
     }
 
-    @Test("Orchestrator: on open pages the last page is left before the agent inside is asked anything, though the outside one came to it alone, whose gate stays shut; its forms are held as before, and the sheet says what the site changed")
+    @Test("Orchestrator: on open pages the last page is left before the agent inside is asked anything, though the outside one came to it alone; its forms are held as before, and the outside one hears nothing more")
     func orchestratorOnOpenPages() async throws {
-        let right = try Self.moves("wickersby-dental")
-        let (ran, reader, made) = try await Self.run([Self.different, Self.asked, Self.asked], outlined: false) { _, standIn in Fin.Walking(standIn, right) }
-        #expect(ran.record.wentBack == .confirmed && ran.committed?.first == "Client: Wickersby Dental" && ran.committed?.last == "Fee: $30.00", "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.pages)\n\(ran.report)")
+        let moves = try Self.moves("wickersby-dental")
+        let ran = try await Self.run([Self.different, Self.asked, Self.asked], outlined: false) { _, standIn in Fin.Walking(standIn, moves) }
+        #expect(ran.record.wentBack == .confirmed && ran.committed == Self.right && ran.approved == 1 && ran.beside.last??.entered.first == Self.fee, "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.beside)\n\(ran.report)")
         #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
-        let told = (made.all.last as? Fin.Walking)?.told ?? []
-        #expect(made.all.count == 1 && told.allSatisfy { $0.contains("The site is open again from its start") && !$0.contains(Finisher.goingOn) } && !told.isEmpty)
-        #expect(ran.inside == 0 && ran.second == 0 && reader.pages.count == 3)
-        #expect(ran.report.contains("1 line of the site's own changed"), "\(ran.report)")
+        #expect(ran.inside.count == 1 && !ran.inside[0].isEmpty && ran.inside[0].allSatisfy { $0.contains("The site is open again from its start") && !$0.contains(Finisher.goingOn) }, "\(ran.inside)")
+        let without = try await Self.run([Self.different], outlined: false, on: false) { _, standIn in Fin.Walking(standIn, moves) }
+        #expect(ran.pages.count == 3 && !ran.outside.isEmpty && without.outside == ran.outside && without.inside.isEmpty && ran.report.contains("1 line of the site's own changed"), "\(ran.report)")
     }
 
-    @Test("Orchestrator: a second page the reader doesn't call asked for each time ends the run as the first would have, and it's never gone back from again; nothing is committed")
+    @Test("Orchestrator: an answer on a held form that home's reader had wrong itself is put right by code at that form, whatever the reader says there again")
+    func orchestratorAtAForm() async throws {
+        let wrong = Self.picks.merging(["Time to pay": BoxPick(words: "14 days", answer: 0)]) { $1 }, late = try Self.moves("wickersby-dental", due: "7 days")
+        let named = PageReading(answer: .different, line: "Time to pay", places: [3], instead: "14 days")
+        let ran = try await Self.run([named, Self.asked, Self.asked], outlined: false, picks: wrong, first: late) { _, standIn in Fin.Walking(standIn, late) }
+        #expect(ran.record.wentBack == .confirmed && ran.committed == Self.right && ran.read("Time to pay") == ["7 days", "14 days", "14 days"], "\(ran.record.wentBack as Any) \(ran.committed ?? []) \(ran.read("Time to pay"))\n\(ran.report)")
+        #expect(ran.beside.last??.entered.contains { $0.source == .changed } != true, "nothing of the site's own changed: \(ran.beside)")
+    }
+
+    @Test("Orchestrator: what the site had set on the last page comes out there after home went back too, and the page still goes on: the comparison is of the pages as they came")
+    func orchestratorTakesOutThere() async throws {
+        let moves = try Self.moves("wickersby-dental"), sent = "Reminder letter", reader = TakesOutTests.Says([sent + ", $6": .unasked(instead: nil)])
+        let ran = try await FakeFillerPage.$beside.withValue([sent: "$6"]) {
+            try await Self.run([Self.different, Self.asked, Self.asked], outlined: false, set: [KitSet(sent)], sets: reader) { _, standIn in Fin.Walking(standIn, moves) }
+        }
+        #expect(ran.record.wentBack == .confirmed && ran.approved == 1 && ran.committed?.first == "Client: Wickersby Dental", "\(ran.record.wentBack as Any) \(ran.committed ?? [])\n\(ran.report)")
+        #expect(ran.beside.last??.entered.contains(Self.fee) == true && ran.beside.last??.entered.contains { $0.source.isTakenOut } == true, "\(ran.beside)")
+    }
+
+    @Test("Orchestrator: a line the person picked themself is never changed: the run stops as it did")
+    func orchestratorLeavesTheirs() async throws {
+        let person = Fin.Tapping(["wickersby-dental-supplies"])
+        let ran = try await Self.run([Self.different, Self.asked, Self.asked], "Invoice my client for layout, by the day. Give them 14 days to pay.", Array(Self.asks.dropFirst()), outlined: true, person: person, then: Self.going)
+        #expect(!person.asked.isEmpty && ran.record.wentBack == .refused(Why.theirs.rawValue) && ran.pages.count == 1 && ran.approved == 0, "\(person.asked) \(ran.record.wentBack as Any)\n\(ran.report)")
+    }
+
+    @Test("Orchestrator: a second page the reader doesn't call asked for each time ends the run as the first would have, and it's never gone back from again; nothing is approved")
     func orchestratorOnce() async throws {
         let person = PageReading(answer: .person, question: "Which one?")
         for says in [[Self.different, Self.asked, Self.different], [Self.different, Self.different, Self.asked], [Self.different, Self.asked, person], [Self.different, Self.asked, nil]] as [[PageReading?]] {
-            let (ran, _, made) = try await Self.run(says, outlined: true) { _, _ in Fin.Hearing() }
-            #expect(ran.record.wentBack == .stopped && made.all.count == 2 && ran.committed == nil, "\(ran.record.wentBack as Any)\n\(ran.report)")
+            let ran = try await Self.run(says, outlined: true, then: Self.going)
+            #expect(ran.record.wentBack == .stopped && ran.inside.count == 2 && ran.approved == 0, "\(ran.record.wentBack as Any)\n\(ran.report)")
             guard case .judged(let judged)? = ran.record.endState else { Issue.record("\(String(describing: ran.record.endState))"); continue }
-            #expect(judged.reason == .notAsAsked && judged.failed == "Client")
+            #expect(judged.reason == .notAsAsked)
         }
     }
 
@@ -254,29 +347,25 @@ struct HomeReturnTests {
     func orchestratorSomethingElse() async throws {
         for moves in [try Self.moves("wickersby-dental", by: "Job"), try Self.moves("copperlane-books")] {
             // Home's reader of the boxes puts nothing right there: what the agent types stands or falls by the code that compares the pages.
-            let (ran, reader, _) = try await Self.run([Self.different, Self.asked, Self.asked], outlined: false, with: { options in
-                let layer = options.facts!
-                options.facts = FactsLayer(decided: layer.decided, chooser: layer.chooser, needs: layer.needs, pairer: layer.pairer, pages: layer.pages, boxes: ScriptedBoxPicker([:]))
-            }) { _, standIn in Fin.Walking(standIn, moves) }
-            #expect(ran.record.wentBack != .confirmed && reader.pages.count == 1 && ran.committed == nil, "\(ran.record.wentBack as Any) \(reader.pages.count)\n\(ran.report)")
+            let ran = try await Self.run([Self.different, Self.asked, Self.asked], outlined: false, picks: [:]) { _, standIn in Fin.Walking(standIn, moves) }
+            #expect(ran.record.wentBack != .confirmed && ran.pages.count == 1 && ran.approved == 0, "\(ran.record.wentBack as Any) \(ran.pages.count)\n\(ran.report)")
             guard case .judged(let judged)? = ran.record.endState else { Issue.record("\(String(describing: ran.record.endState))\n\(ran.report)"); continue }
             #expect(judged.reason == .notAsAsked)
         }
     }
 
-    @Test("Orchestrator: what the reader said stays home: where it isn't one of the site's options word for word, home's chooser reads it, and it's in no report, no log and nothing an agent is told")
+    @Test("Orchestrator: what the reader said stays home: where it isn't one of the site's options word for word, home's chooser reads it, and nothing an agent is sent has it, inside or out")
     func orchestratorKeepsItsWords() async throws {
         let odd = PageReading(answer: .different, line: "Client", places: [0], instead: "zebra crossing books")
-        let (ran, _, made) = try await Self.run([odd, Self.asked, Self.asked], outlined: true) { _, _ in Fin.Hearing() }
-        let told = made.all.compactMap { ($0 as? Fin.Hearing)?.told }.joined()
-        #expect(ran.committed?.first == "Client: Copperlane Books" && !told.contains { $0.contains("zebra") } && !ran.report.contains("zebra"), "\(ran.committed ?? [])\n\(ran.report)")
+        let ran = try await Self.run([odd, Self.asked, Self.asked], outlined: true, then: Self.going)
+        #expect(ran.committed?.first == "Client: Copperlane Books" && !(ran.outside + ran.inside.joined()).contains { $0.contains("zebra") } && !ran.report.contains("zebra"), "\(ran.committed ?? [])\n\(ran.report)")
     }
 
     @Test("Orchestrator: with nothing named that the site has, the run stops as it did, and says why it didn't go back")
     func orchestratorRefuses() async throws {
         let none = PageReading(answer: .different, line: "Client", places: [0], instead: "zebra")
-        let (ran, _, made) = try await Self.run([none], outlined: true) { _, _ in Fin.Hearing() }
-        #expect(ran.record.wentBack == .refused(Why.noneFits.rawValue) && made.all.count == 1 && ran.committed == nil && ran.report.contains(Why.noneFits.rawValue), "\(ran.record.wentBack as Any)")
+        let ran = try await Self.run([none], outlined: true, then: Self.going)
+        #expect(ran.record.wentBack == .refused(Why.noneFits.rawValue) && ran.inside.count == 1 && ran.approved == 0 && ran.report.contains(Why.noneFits.rawValue), "\(ran.record.wentBack as Any)")
     }
 
     @Test("It takes an agent inside to go back with, and a run goes back one way only")

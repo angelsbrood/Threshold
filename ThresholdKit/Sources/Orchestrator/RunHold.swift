@@ -324,7 +324,8 @@ final class RunHold: Screen {
     /// What each form that went was sent with, box by box, and its line for the approval sheet, if any: what the hand entered, what an agent
     /// wrote there that home let in, and what the site had set (`left`). At home alone, never written.
     private var gone: [[Sent]] = []
-    fileprivate private(set) var sent: [SentForm] = []
+    /// The forms that went through this hold, for `Home.sent` where home goes back.
+    private(set) var sent: [SentForm] = []
     struct Sent {
         var question: Question
         /// Which of the form's boxes it was, where several ask the same.
