@@ -119,6 +119,18 @@ struct GoingBackTests {
             #expect(throws: Handlers.Stop(description: Handlers.notAsItWas)) { try handlers.goesAgain(by: button, on: after) }
         }
         await #expect(throws: Handlers.Stop(description: Handlers.notSaid)) { _ = try await back({ _ in nil }, Self.named()) }
+        // A question it didn't ask before is put to nobody, and it doesn't go with it; nor without one it had, though nobody had answered that.
+        var asks = Self.named()
+        asks.insert(contentsOf: Reopened.options(["Wick", "Thorne"], group: 2, legend: "Osmund").map { element in
+            var element = element
+            (element.structure.posts, element.structure.name, element.structure.sends, element.structure.action) = (true, "Osmund", element.text, "/item")
+            return element
+        }, at: asks.count - 1)
+        for page in [asks, Self.named().filter { $0.text != "Aldine" }] {
+            let (handlers, _, asked, after) = try await back({ $0 }, page), button = try #require(after.elements.last)
+            #expect(asked.choices.isEmpty && after.elements.filter { ["Wick", "Thorne"].contains($0.text) }.allSatisfy { $0.handled == .handledElsewhere })
+            #expect(throws: Handlers.Stop(description: Handlers.notAsItWas)) { try handlers.goesAgain(by: button, on: after) }
+        }
     }
 
     @Test("The screen lets nobody press the button of a form that isn't as it was, by a click or by a key")
@@ -155,6 +167,13 @@ struct GoingBackTests {
         site.open(list(["Sabran", "Ilvane", "Ferrowyn"]), path: "/")
         let after = try await handlers.run(on: site.page, site: site)
         #expect(after.elements.filter { OutlineScreen.isChosen($0.handled) }.map(\.text) == ["Sabran"] && asked.choices.count == before && site.calls.isEmpty)
+
+        // The one that was taken first stands before it in the list, and is as any other now.
+        let again = Reopened.Site(list(["Ferrowyn", "Sabran", "Ilvane"]), path: "/")
+        let taking = try OutlineHandlersTests.handlers(deciders: .init(pick: { _ in nil }, offered: { $0.options == ["Ferrowyn"] ? .one(0) : .unchecked }))
+        #expect(try await taking.run(on: again.page, site: again).elements.filter { OutlineScreen.isChosen($0.handled) }.map(\.text) == ["Ferrowyn"])
+        taking.goBack(putting: .init(try #require(taking.shown.first), place: 1))
+        #expect(try await taking.run(on: again.page, site: again).elements.filter { OutlineScreen.isChosen($0.handled) }.map(\.text) == ["Sabran"])
     }
 
     @Test("An answer put right on one form makes no later one another item's: one that went from there and comes back empty still ends the run")

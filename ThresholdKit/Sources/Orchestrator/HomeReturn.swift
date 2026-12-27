@@ -202,6 +202,23 @@ struct HomeReturn {
         return .success(changed)
     }
 
+    /// The page home came to: what was put right on the first one, the lines of both, and what the first would have ended the run with.
+    struct Second {
+        var plan: Plan
+        var first: [Fact]
+        var second: [Fact]
+        var judged: Judged
+
+        /// How the run goes on from it. `stopped`: what it was stopped with, nil where it wasn't. `last`: its lines as they stand by now.
+        /// It goes on only where they're held to the first page's once more and each reading of it called it what was asked for
+        /// (`isAskedEachTime`); else the run ends for what was wrong with the first.
+        @MainActor func ends(stopped: Judged?, last: [Fact], isAskedEachTime: Bool) -> (wentBack: WentBack, judged: Judged?, changed: [SheetLines.Entered]) {
+            guard stopped == nil else { return (.stopped, judged, []) }
+            guard isAskedEachTime, case .success(let changed) = changes(plan, from: first, to: second, last: last) else { return (.held, judged, []) }
+            return (.confirmed, nil, changed)
+        }
+    }
+
     // MARK: What the agent inside is told
 
     /// One fixed sentence with the site's own words in it, after everything it's told of the ask.

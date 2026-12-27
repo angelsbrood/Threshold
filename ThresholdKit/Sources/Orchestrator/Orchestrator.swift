@@ -1760,7 +1760,7 @@ public enum Orchestrator {
                     var cameBack = false, formRead = false
                     // By home alone, where the page's reader named what should have stood in a line (`HomeReturn`). What the page it comes to
                     // is held to, and how the run ends if that isn't met: as the first page would have ended it.
-                    var putRight: (plan: HomeReturn.Plan, first: [Fact], second: [Fact], judged: Judged)?, changedBySite: [SheetLines.Entered] = []
+                    var putRight: HomeReturn.Second?, changedBySite: [SheetLines.Entered] = []
                     if options.homePutsRight, let first = judged, first.reason == .notAsAsked || first.reason == .ruleDidNotHold, let judgment, let off = judgment.off, off.judge == .reader, off.instead != nil,
                        let rule = judgment.rule, let brief, let signal = atSignal, let engine = options.finisher, let kit = endpoint.kit {
                         // Nobody outside is asked anything from here on, and that comes before anything the reader said is used.
@@ -1843,7 +1843,7 @@ public enum Orchestrator {
                                 stop = "home's way back ended"
                             } else if let signal = endpoint.signals.last {
                                 // The new last page is judged from the start, once code finds nothing else of it another.
-                                (atSignal, cameBack, putRight) = (signal, true, (plan, held, signal.commitment.facts, first))
+                                (atSignal, cameBack, putRight) = (signal, true, HomeReturn.Second(plan: plan, first: held, second: signal.commitment.facts, judged: first))
                                 if isOwn {
                                     let back = HomeReturn.TakenBack(plan)
                                     record.tookBack = back
@@ -1954,14 +1954,11 @@ public enum Orchestrator {
                         atSignal = now
                     }
                     if cameBack, let putRight, let signal = atSignal {
-                        // Home's own way back: the page as it stands by now is held to the first once more, and each reading of it has to call it
-                        // what was asked for. Else the run ends for what was wrong with the first.
-                        if judged == nil {
-                            if case .success(let changed) = HomeReturn.changes(putRight.plan, from: putRight.first, to: putRight.second, last: signal.commitment.facts), judgment?.isAskedEachTime == true {
-                                (record.wentBack, changedBySite) = (.confirmed, changed)
-                                run.note("     the page home came to goes on: the line says what was picked, everything else chosen is as it was, \(changed.count) line\(changed.count == 1 ? "" : "s") of the site's own changed, and each reading calls it what was asked for")
-                            } else { (record.wentBack, judged) = (.held, putRight.judged) }
-                        } else { (record.wentBack, judged) = (.stopped, putRight.judged) }
+                        let end = putRight.ends(stopped: judged, last: signal.commitment.facts, isAskedEachTime: judgment?.isAskedEachTime == true)
+                        (record.wentBack, judged, changedBySite) = (end.wentBack, end.judged, end.changed)
+                        if case .confirmed = end.wentBack {
+                            run.note("     the page home came to goes on: the line says what was picked, everything else chosen is as it was, \(end.changed.count) line\(end.changed.count == 1 ? "" : "s") of the site's own changed, and each reading calls it what was asked for")
+                        }
                     } else if cameBack, let signal = atSignal {
                         // It goes on only when the rule holds and a reader of the ask itself says so too, of the
                         // page as it stands, with what its form has set: with none, it stops here.

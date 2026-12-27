@@ -2077,7 +2077,17 @@ public final class OutlineHandlers {
     /// Each of them on the run's own pages, as it was last shown there, in the order they first came. On Threshold's side alone.
     public private(set) var shown: [Shown] = []
 
+    /// The boxes each form had when a page last showed it, by the page's path and where the form goes.
+    private var boxes: [[String]: Set<[String]>] = [:]
+    private static func boxes(of form: Int, on page: PageRead) -> (place: [String], its: Set<[String]>) {
+        let its = page.elements.filter { $0.structure.form == form && $0.kind != .button }
+        return ([page.path, its.lazy.compactMap(\.structure.action).first ?? ""], Set(its.map { [$0.structure.name ?? $0.text, $0.structure.control] }))
+    }
+
     private func note(_ found: [Found], shownOn page: PageRead) {
+        if goingBack == nil {
+            for form in Set(page.elements.compactMap(\.structure.form)) { let had = Self.boxes(of: form, on: page); boxes[had.place] = had.its }
+        }
         let keyed = Self.keyed(found, on: page)
         var all = keyed.filter { !$0.item.lone && !$0.item.options.isEmpty && [.choice, .dateAndTime, .count].contains($0.item.kind) }
             .map { Shown(address: page.address, asked: Self.choice($0.item, on: page), key: $0.key) }
@@ -2186,6 +2196,9 @@ public final class OutlineHandlers {
         // One that asks nothing sends nothing that was entered.
         guard its.contains(where: \.structure.posts) else { return }
         guard let action = its.lazy.compactMap(\.structure.action).first else { throw Stop(description: Self.notAsItWas) }
+        // One that asks something else now, or no longer asks something, isn't the form that went.
+        let asks = Self.boxes(of: form, on: page)
+        guard boxes[asks.place] == asks.its else { throw Stop(description: Self.notAsItWas) }
         func sent(_ entries: some Sequence<Entry>) -> Set<[String]> {
             Set(entries.compactMap { entry in if case .field(form: action, let name) = entry.place { [name, entry.value] } else { nil } })
         }
