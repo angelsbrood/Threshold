@@ -26,7 +26,7 @@ struct AnsweredFirstTests {
     // MARK: What the agent outside is told
 
     /// A brief whose writer, or the pick of the site's options where `picks`, says "Certified" of an ask that doesn't, answered `answered` at home.
-    static func made(_ answered: [Answered] = [no], says: String = "Certified", label: String = "Certified", line: String = "Task: translate the contract.", goes: [String: Double] = [:], picks: Bool = false, notes: [String] = ["I like a view"], ask: String? = nil, marked: Bool = false) async throws -> RunBrief {
+    static func made(_ answered: [Answered] = [no], says: String = "Certified", label: String = "Certified", line: String = "Task: translate the contract.", goes: [String: Double] = [:], picks: Bool = false, notes: [String] = ["I like a view"], ask: String? = nil, marked: Bool = false, atHome: Bool = false) async throws -> RunBrief {
         // What the writer says has to stand in the ask; what the model picks of the site's options needn't.
         let ask = ask ?? "Translate the contract, eight pages" + (picks ? "" : ", \(says) or not")
         let facts = [RunToldTests.fact("Pages", "eight")] + (picks ? [] : [RunToldTests.fact(label, says)])
@@ -34,6 +34,11 @@ struct AnsweredFirstTests {
         var made = try await RunToldTests.made(judge, ask: ask, action: String(line.dropFirst(6).dropLast()), alone: String(line.dropFirst(6).dropLast()),
                                                facts, notes: notes, choices: [certified], aloneSays: facts, chooser: AsksOwnTests.Apart(alone: picks ? says : nil, beside: nil))
         made.made?.answered = answered
+        // As the run writes home's own brief once they've answered.
+        if atHome, var home = made.made {
+            for index in home.facts.indices where home.facts[index].label == certified.label { home.facts[index] = DecidedFact(certified.label, .equal, [certified.values[1]], source: .person) }
+            made.write(home)
+        }
         if marked { made.home = HomeChoices(); made.home?.marked = ["Certified": [UUID()]] }
         try await made.heed(by: FactsLayer(decided: ScriptedDecidedWriter(fixtures: [:]), chooser: ScriptedOptionChooser(), needs: judge, pairer: ScriptedPairer()))
         return made
@@ -79,6 +84,11 @@ struct AnsweredFirstTests {
         // What said otherwise is gone all the same where theirs can't stand in its place.
         let noted = try await Self.made(goes: [line: 0.97], marked: true)
         #expect(!noted.providerText.contains("ertified") && noted.told?.went.map(\.label) == ["Pages"], "\(noted.providerText)")
+        // Home knows whether the agent was told what they answered, and so what mustn't be seen outside.
+        for (goes, tells) in [(0.97, true), (0.9, false)] {
+            let made = try await Self.made(goes: [line: goes], atHome: true), place = try #require(made.decided.firstIndex { $0.label == "Certified" && $0.source == .person })
+            #expect(made.toldPlaces?.contains(place) == tells && made.untold?.contains(place) == !tells, "\(goes): \(made.decided)")
+        }
         // Not told before, so not told now.
         #expect(try await !Self.made(goes: [line: 0.97, "Certified: Certified": 0.5]).providerText.contains("ertified"))
     }
@@ -112,10 +122,6 @@ struct AnsweredFirstTests {
         #expect(same.providerText == before.providerText)
         let ask = "Have the contract certified, eight pages", own = try await Self.made(goes: [ask: 0.97], ask: ask)
         #expect(own.told?.first == .whole && own.providerText.hasPrefix("Task: Have the contract certified, eight pages.") && !own.providerText.contains("Certified: Certified"), "\(own.providerText)")
-        // Their words went whole, and still home knows the agent wasn't told what they answered.
-        func isTold(_ brief: RunBrief) -> Bool? { brief.toldPlaces?.contains { brief.decided[$0].label == "Certified" } }
-        let unanswered = try await Self.made([], goes: [ask: 0.97], ask: ask)
-        #expect(unanswered.told?.first == .whole && isTold(unanswered) == true && isTold(own) == false, "\(unanswered.decided) \(own.decided)")
     }
 
     @Test("Which of a question's answers words say is told word after word, the longer before one inside it; a line tells their answer only under the question's name")
