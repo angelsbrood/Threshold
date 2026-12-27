@@ -201,6 +201,38 @@ struct FormHoldTests {
         #expect(try await page.held()?.boxes[1...2].map(\.holds) == [nil, nil])
     }
 
+    @Test("What nobody touched is the site's, a slider's and a colour's own value and a list of several among them, and each goes back to that: a menu, round buttons, a tick, a day and a time too", .timeLimit(.minutes(1)))
+    func untouched() async throws {
+        let page = try await Page("""
+            <h1>Ask</h1><form id=ask method=post action=/ask>
+            <label>Warmth <input type=range name=warmth min=0 max=10></label><label>Colour <input type=color name=colour></label><label>Set <input type=range name=set value=3 max=10></label>
+            <label>Extras <select name=extras multiple><option value=a selected>Yarn<option value=b>Bobbin<option value=c selected>Comb</select></label><label>None <select name=none multiple><option>One</select></label>
+            <label>Room <select name=room><option value=s>South<option value=n>North</select></label>
+            <fieldset><legend>Loom</legend><label><input type=radio name=loom value=t checked>Table</label><label><input type=radio name=loom value=f>Floor</label></fieldset>
+            <label><input type=checkbox name=news checked>News</label><label>Day <input type=date name=day value=2027-01-04></label><label>From <input type=time name=at value=10:00></label>
+            <label>Notes <textarea name=notes>One\r\ntwo</textarea></label><label>Month <input type=month name=month value=2027-01></label><button id=go>Ask</button></form>
+            """)
+        let sent = "warmth=5&colour=%23000000&set=3&extras=a&extras=c&room=s&loom=t&news=on&day=2027-01-04&at=10%3A00&notes=One%0D%0Atwo&month=2027-01"
+        try await page.page("go.click()")
+        let first = try #require(try await page.held()).boxes
+        #expect(first.map(\.isSites) == first.map { _ in true })
+        let several = first.filter { ["extras", "none"].contains($0.field) }
+        #expect(several.map(\.asks) == [nil, nil] && several.map(\.holds) == [.text(""), nil])
+        try await page.page("""
+            for (const [name, value] of [['warmth', '9'], ['colour', '#ff0000'], ['set', '8'], ['room', 'n'], ['day', '2027-02-05'], ['at', '14:00'], ['notes', 'made up'], ['month', '2027-02']]) ask.elements[name].value = value;
+            for (const o of ask.elements.extras.options) o.selected = o.value === 'b';
+            ask.elements.none.options[0].selected = true; ask.elements.loom[1].click(); ask.elements.news.click(); go.click()
+            """)
+        let touched = try #require(try await page.held()).boxes
+        #expect(touched.map(\.isSites) == touched.map { _ in false })
+        for box in touched { _ = try await page.hold("(hold.putBack(\(box.place)), true)") }
+        let back = try #require(try await page.held()).boxes
+        #expect(back == first, "\(back.map(\.holds))")
+        #expect(try await page.letGo() == true)
+        let body = String(decoding: page.sent.first?.httpBody ?? Data(), as: UTF8.self)
+        #expect(body == sent, "\(body)")
+    }
+
     @Test("A value the box doesn't take isn't held to be entered, and a form its own page finds wanting stays there", .timeLimit(.minutes(1)))
     func refuses() async throws {
         let page = try await Page(Self.request)

@@ -27,6 +27,11 @@ public struct HeldBox: Sendable, Equatable {
     /// The field it's sent as, and what the form would send in it now; nil for one it doesn't send, and for a detail, which is never read.
     public var field: String
     public var sends: String?
+    /// How many of the form's boxes before it go by the same name, as the rows of a list may.
+    public fileprivate(set) var nth = 0
+    fileprivate var name: String { field.isEmpty ? asks?.question ?? "" : field }
+    /// What it's known by from one look at the form to the next, wherever it stands by then.
+    public var key: String { "\(name) \(nth)" }
 
     public init(place: Int, asks: FormBox?, holds: BoxValue? = nil, isSites: Bool = true, isShown: Bool = true, isDetail: Bool = false, isLines: Bool = false, field: String = "", sends: String? = nil) {
         self.place = place
@@ -72,6 +77,11 @@ public struct HeldForm: Sendable, Equatable {
         self.asksForAPassword = asksForAPassword
         self.asksForACode = asksForACode
         self.boxes = boxes
+        var seen: [String: Int] = [:]
+        for index in boxes.indices {
+            self.boxes[index].nth = seen[boxes[index].name, default: 0]
+            seen[boxes[index].name, default: 0] += 1
+        }
     }
 }
 
@@ -154,6 +164,13 @@ enum FormHoldScript {
           // A box of words that asks for a number's keys is one for a number.
           const kind = e => e.type === 'text' && ['decimal', 'numeric'].includes(e.inputMode) ? 'number' : kinds[e.type] ?? null;
           const listed = select => [...select.options].filter(o => o.value !== '' && !o.disabled);
+          // What the browser makes of the site's own value: it gives a slider and a colour one where the site gave none.
+          const sent = e => {
+            const its = document.createElement(e.localName);
+            for (const name of ['type', 'min', 'max', 'step']) if (e.hasAttribute(name)) its.setAttribute(name, e.getAttribute(name));
+            its.value = e.defaultValue;
+            return its.value;
+          };
           const first = select => [...select.options].find(o => o.defaultSelected) ?? [...select.options].find(o => !o.disabled) ?? null;
 
           // The form's boxes in order: a group of round buttons is one, with the site's answers its buttons.
@@ -184,10 +201,15 @@ enum FormHoldScript {
               const answers = listed(e), on = answers.indexOf(e.selectedOptions[0]);
               return {...box, kind: 'list', question, answers: answers.map(o => words(o.text)), answer: on < 0 ? null : on, sends: on < 0 ? null : e.value, sites: (e.selectedOptions[0] ?? null) === first(e), shown: isSeen(e)};
             }
+            // A list of which several can be chosen: nothing here answers one, but the site's own choices are the site's.
+            if (type === 'select-multiple') {
+              const all = [...e.options];
+              return {...box, kind: null, question, text: all.some(o => o.selected) ? '' : null, sends: null, sites: all.every(o => o.selected === o.defaultSelected), shown: isSeen(e)};
+            }
             // What a detail's box holds is never read.
             const holds = words(e.value) !== '';
             return {...box, kind: kind(e), lines: e.type === 'textarea', question, text: box.detail || !(type in kinds) ? (holds ? '' : null) : holds ? e.value : null, sends: box.detail || !(type in kinds) || !holds ? null : e.value,
-                    sites: e.value === e.defaultValue, shown: isSeen(e)};
+                    sites: e.value === sent(e), shown: isSeen(e)};
           };
           const set = (e, value) => {
             const proto = e instanceof HTMLSelectElement ? HTMLSelectElement.prototype : e instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -228,6 +250,7 @@ enum FormHoldScript {
               if (type === 'radio') for (const e of elements) { if (e.checked !== e.defaultChecked) { e.checked = e.defaultChecked; changed(e); } }
               else if (type === 'checkbox') press(e, e.defaultChecked);
               else if (type === 'select-one') option(e, first(e));
+              else if (type === 'select-multiple') { for (const o of e.options) o.selected = o.defaultSelected; changed(e); }
               else set(e, e.defaultValue);
             },
             letGo() {

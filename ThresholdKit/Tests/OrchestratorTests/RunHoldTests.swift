@@ -38,8 +38,8 @@ struct RunHoldTests {
         var stays = false, unheld = 0
         /// A box put back takes the page elsewhere.
         var leaves = false
-        /// What the page itself does to its form once something's been entered.
-        var changes: ((inout HeldForm) -> Void)?
+        /// What the page itself does to its form once something's been entered, and once a box is put back.
+        var changes: ((inout HeldForm) -> Void)?, hides: ((inout HeldForm) -> Void)?
         private(set) var done: [String] = []
         private var isHeld = false
 
@@ -71,6 +71,7 @@ struct RunHoldTests {
             done.append("put back \(box.place)")
             forms[0].boxes[box.place].holds = sent[box.place]
             forms[0].boxes[box.place].isSites = true
+            hides?(&forms[0])
             if leaves { isHeld = false }
         }
         func letGo() async throws -> Bool {
@@ -748,15 +749,21 @@ struct RunHoldTests {
             }
         }
         // What no card can ask ends it as well: words, and a kind nothing here reads.
-        for box in [Self.loom, Self.words, nil] {
+        for box in [Self.loom, Self.words, FormBox("Which day", .day), FormBox("From", .time), nil] {
             let person = Person([1]), (hold, page) = Self.preset(box, held: .text("made up"), Self.asking(person))
             await #expect(throws: OutlineHandlers.Stop.self, "\(String(describing: box))") { try await hold.act(Self.click) }
             #expect(person.asked.isEmpty && page.done == ["put back 0"] && hold.lines.map(\.card) == [.kind], "\(String(describing: box)): \(page.done)")
         }
+        // Nor is a detail of the person's ever on a card, though a list like the others: where the site's own stands in place of a made-up one, that ends it too.
+        for box in [Self.people, room] {
+            let person = Person([1]), (hold, page) = Self.preset(box, held: box.kind == .list ? .answer(1) : .text("46"), preset: box.kind == .list ? .answer(0) : .text("1"), Self.asking(person)) { $0.boxes[0].isDetail = true }
+            await #expect(throws: OutlineHandlers.Stop.self) { try await hold.act(Self.click) }
+            #expect(person.asked.isEmpty && page.done == ["put back 0"] && hold.lines.map(\.card) == [.kind], "\(box): \(page.done)")
+        }
         // The controls: a preset nobody touched, a box that's empty again, one of the person's details, and one the page doesn't show go as they did.
         let person = Person([1])
         for (box, preset, done, prepare) in [(Self.people, .text("1"), ["goes"], { ($0.boxes[0].holds, $0.boxes[0].isSites) = (.text("1"), true) }), (optional, nil, ["put back 0", "goes"], { _ in }),
-                                             (Self.people, .text("1"), ["put back 0", "goes"], { $0.boxes[0].isDetail = true }), (Self.people, .text("1"), ["goes"], { $0.boxes[0].isShown = false })] as [(FormBox, BoxValue?, [String], (inout HeldForm) -> Void)] {
+                                             (Self.people, nil, ["put back 0", "goes"], { $0.boxes[0].isDetail = true }), (Self.people, .text("1"), ["goes"], { $0.boxes[0].isShown = false })] as [(FormBox, BoxValue?, [String], (inout HeldForm) -> Void)] {
             let (hold, page) = Self.preset(box, held: .text("46"), preset: preset, Self.asking(person), prepare: prepare)
             try await hold.act(Self.click)
             #expect(page.done == done && person.asked.isEmpty, "\(page.done)")
@@ -766,6 +773,55 @@ struct RunHoldTests {
         page.forms.append(Self.form([(optional, .text("1"))], sites: true))
         for _ in 0..<2 { try await hold.act(Self.click) }
         #expect(page.done == ["put back 0", "goes", "goes"] && person.asked.isEmpty, "\(page.done)")
+    }
+
+    @Test("The last look is just before a form goes: the site's preset stays nobody's answer where the person's own answer brought its box back on, or where the page put it in place of home's; what the page only writes another way goes")
+    func presetsAtTheDoor() async throws {
+        let slot = FormBox("How many hours", .number)
+        for (standing, goes) in [(BoxValue.text("1"), false), (nil, true)] {
+            let page = Page([Self.form([(Self.people, .text("46")), (slot, .text("9"))])]), person = Person([4]), hold = Self.hold(page, Self.asking(person))
+            page.sent = [0: .text("1")].merging(standing.map { [1: $0] } ?? [:]) { $1 }
+            page.hides = { $0.boxes[1].isShown = false }
+            page.changes = { $0.boxes[1].isShown = true }
+            hold.goesOn()
+            if goes { try await hold.act(Self.click) } else { await #expect(throws: RunHold.nobodyGave(slot)) { try await hold.act(Self.click) } }
+            #expect(page.done == ["put back 0", "put back 1", "enter 0"] + (goes ? ["goes"] : []) && hold.lines.map(\.card) == [.answered] && hold.lines.map(\.went) == [goes], "\(page.done)")
+        }
+        // Home's own answer, six, stands there until the person's goes in elsewhere.
+        let room = FormBox(Self.room.question, .list, answers: Self.room.answers, isRequired: true)
+        for (says, isSites, goes) in [("1", true, false), ("6 people", false, true), ("6", true, true)] {
+            let page = Page([Self.form([(Self.people, .text("46")), (room, nil)])]), person = Person([1])
+            let hold = Self.hold(page, Self.asking(person, [Self.people.question: BoxPick(words: "6 people")]))
+            page.changes = { form in if form.boxes[1].holds != nil { (form.boxes[0].holds, form.boxes[0].isSites) = (.text(says), isSites) } }
+            hold.goesOn()
+            if goes { try await hold.act(Self.click) } else {
+                await #expect(throws: OutlineHandlers.Stop(description: "the site's form needs an answer the web agent wasn't told")) { try await hold.act(Self.click) }
+            }
+            #expect(page.done == ["enter 0", "enter 1"] + (goes ? ["goes"] : []) && person.asked.map(\.count) == [1], "\(says): \(page.done)")
+        }
+    }
+
+    @Test("Two boxes sent by one name are two boxes: a right answer in one doesn't settle the other, and a guess in one says nothing of the other's preset")
+    func oneName() async throws {
+        let loom = FormBox("How many looms", .number), shed = FormBox("How many sheds", .number)
+        func form(_ boxes: [(FormBox?, BoxValue?)]) -> HeldForm {
+            HeldForm(origin: "http://loom.threshold.test", path: "/ask", method: "POST", boxes: Self.form(boxes).boxes.map { box in
+                var its = box
+                (its.field, its.isSites) = ("how[]", box.holds == .text("1"))
+                return its
+            })
+        }
+        for (held, picks, done) in [("46", [shed.question: BoxPick(words: "6 people")], ["put back 0", "enter 1", "enter 0", "goes"]), ("1", [:], ["put back 0", "enter 0", "goes"])] {
+            let page = Page([form([(loom, .text("46")), (shed, .text(held))])]), person = Person([4]), hold = Self.hold(page, Self.asking(person, picks))
+            page.sent = [0: .text("1"), 1: .text("1")]
+            hold.goesOn()
+            try await hold.act(Self.click)
+            #expect(person.asked.map { $0.map(\.question) } == [[loom.question]] && page.done == done, "\(page.done)")
+        }
+        #expect(form([(loom, nil), (shed, nil)]).boxes.map(\.key) == ["how[] 0", "how[] 1"])
+        // One with no name goes by its question.
+        let nameless = HeldForm(origin: "", boxes: [loom, shed, loom].map { HeldBox(place: 0, asks: $0) })
+        #expect(nameless.boxes.map(\.key) == ["How many looms 0", "How many sheds 0", "How many looms 1"])
     }
 
     @Test("Nor is the preset an answer where the box didn't take what home entered, or where the person gave another: that goes in again, and isn't asked for twice")
