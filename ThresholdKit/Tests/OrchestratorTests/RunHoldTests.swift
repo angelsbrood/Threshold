@@ -1049,16 +1049,20 @@ struct RunHoldTests {
 
     @Test("What asks no person anything has no line: a detail, one with no words that nobody sees, an answer with no words, a search. One that's shown goes by its page's heading, and a sign-in's or another kind's box counts too")
     func notAQuestion() async throws {
-        func lines(_ box: HeldBox, _ change: (inout HeldForm) -> Void = { _ in }) async throws -> [SheetLines.Entered]? {
+        func lines(_ box: HeldBox, home: RunHold.Home = Self.home(), _ change: (inout HeldForm) -> Void = { _ in }) async throws -> [SheetLines.Entered]? {
             var form = HeldForm(page: "Your visit", origin: "http://loom.threshold.test", path: "/ask", method: "POST", boxes: [box])
             change(&form)
-            let hold = Self.hold(Page([form]), Self.home())
+            let hold = Self.hold(Page([form]), home)
             try await hold.act(Self.click)
             return RunHold.beside([hold], nil)?.entered
         }
         func box(_ asks: FormBox?, _ holds: BoxValue, row: FormBox? = nil, isShown: Bool = true, isDetail: Bool = false) -> HeldBox { HeldBox(place: 0, asks: asks, onSheet: row, holds: holds, isShown: isShown, isDetail: isDetail) }
         let bare = FormBox("", .words)
         #expect(try await lines(box(Self.words, .text(""), isDetail: true)) == nil)
+        // One the page doesn't mark, which home's reader finds to be asking for a detail: what the site has in it was read, and isn't said.
+        let who = FormBox("Who's coming", .words, isRequired: true)
+        #expect(try await lines(box(who, .text("Wren")), home: Self.home([who.question: BoxPick([], entry: 0)])) == nil)
+        #expect(try await lines(box(who, .text("Wren"))) == [.init(who.question, "Wren", .site)])
         #expect(try await lines(box(bare, .text("k3"), isShown: false)) == nil)
         #expect(try await lines(box(FormBox("Room", .list, answers: ["\u{2014}"]), .answer(0))) == nil)
         #expect(try await lines(box(Self.towels, .tick)) { $0.isSearch = true } == nil)

@@ -39,6 +39,7 @@ struct RowWordsTests {
         Row("a box in a long part of the page", "<section><h2>Extras</h2><p>\(String(repeating: "Make your visit better with these. ", count: 8))</p><div><label><input type=checkbox checked id=x> Towel hire</label><span>$6</span></div></section><section><input></section>",
             "Towel hire, $6"),
         Row("the site's note on it", "<label for=x>Towels</label><input type=number id=x value=2 aria-describedby=h><span id=h>$6 each</span><br><label>Name <input></label>", "Towels, $6 each"),
+        Row("a note on another box of its line, which is told whose it is", "<label><input type=checkbox checked id=x> Towel hire</label> $6 <label><input type=checkbox aria-describedby=h> Locker</label> <span id=h>Bring a lock</span>", "Towel hire (Towel hire $6 Locker)"),
         Row("a menu", "<div><label>Towels <select id=x><option>None</option><option selected>Two</option></select></label><span>$6 each</span></div><div><input></div>", "Towels, $6 each"),
         Row("a price in its label already", "<label><input type=checkbox checked id=x> Towel hire, $6</label><br><label><input type=checkbox> Locker</label><p>Total $60</p><button>Book</button>", "Towel hire, $6"),
         Row("its price said twice", "<div><input type=checkbox checked id=x aria-label='Towel hire $6'><span>$6</span></div><div><input></div>", "Towel hire $6"),
