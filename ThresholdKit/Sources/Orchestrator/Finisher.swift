@@ -71,22 +71,31 @@ final class Finisher {
     }
 
     /// What the agent inside is told: the ask as the person wrote it, the layer's own brief as it is at home, whatever the outside
-    /// agent was given of it, what was left out of it that this one may enter where a site asks for it (`RunBrief.placesInside`), and that
-    /// the first part is done. What was kept back on purpose isn't said here either: it needs the person's own tap. An ask that says some
-    /// of it, in whatever form, stays out, found as row 18 finds a detail (`SentText`), and where what to do hangs on something, which is
+    /// agent was given of it, what was left out of it that this one may enter where a site asks for it (`RunBrief.placesInside`), and, where
+    /// the outside agent did something (`began`), that the first part is done. What was kept back on purpose isn't said here either: it
+    /// needs the person's own tap. An ask that says some of it, in whatever form, stays out, found as row 18 finds a detail (`SentText`), and where what to do hangs on something, which is
     /// said in the ask's own words, what the outside agent was told stands in its place.
     /// `names`: the draw's.
-    static func told(_ brief: RunBrief, names: [String] = []) -> String {
+    static func told(_ brief: RunBrief, names: [String] = [], began: Bool = true) -> String {
         let isWhole = !brief.keptBack.contains { brief.decided[$0].source == .ask } && !brief.barred(names: names).contains(where: SentText(brief.task).says)
         let isAsOutside = brief.hangs && !isWhole
         let lines = brief.placesInside.filter { isAsOutside || brief.besideHomeText.contains($0) }.map { "- " + FactLines.line(brief.decided[$0]) }
         let known = lines.isEmpty ? [] : ["", alsoKnown] + lines
-        return ((isWhole && !brief.hangs ? [inTheirWords, brief.task, ""] : []) + [isAsOutside ? brief.providerText : brief.homeText] + known + ["", goingOn]).joined(separator: "\n")
+        return ((isWhole && !brief.hangs ? [inTheirWords, brief.task, ""] : []) + [isAsOutside ? brief.providerText : brief.homeText] + known + (began ? ["", goingOn] : [])).joined(separator: "\n")
     }
     static let inTheirWords = "What the person asked for, in their own words:"
     static let alsoKnown = "Also known for this task. Use one only where a page asks for it:"
     /// Whoever did the first part was told less than this one is.
     static let goingOn = "The first part of this is done already: go on from the page as it stands, and don't begin again. Change what's chosen or filled in there only where it isn't what the person asked for."
+
+    /// Whether the agent before this one did anything: at least one act of its went through. One whose part ended at the first page's
+    /// question did nothing, and "done already" would send this one looking for what isn't there.
+    static func began(_ outcome: TaskLoop.Outcome) -> Bool {
+        outcome.history.contains { entry in
+            guard case .act? = try? ToolSet.command(for: entry.call) else { return false }
+            return entry.outcome.hasPrefix(TaskLoop.actionDone)
+        }
+    }
 
     /// How many of the site's pages came after `changedAt`, each counted once.
     static func pages(_ requests: [LoggedRequest], since changedAt: Date) -> Int {

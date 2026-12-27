@@ -8,7 +8,7 @@ import Handoff
 import Household
 import Invariants
 @testable import Local
-import Loop
+@testable import Loop
 import MockEndpoint
 @testable import MockKit
 @testable import Orchestrator
@@ -119,7 +119,10 @@ struct HandOverTests {
 
     @Test("Orchestrator: at a list whose answer its brief doesn't have, the outside agent isn't asked anything, and the one inside goes on from that list to the last page: the client the ask names, and every answer it gives")
     func orchestratorAtAList() async throws {
-        let ran = try await Self.run(Self.invoices, Self.invoice, Self.invoiced, keeps: Set(Self.invoiced.map(\.label)), outlined: true, first: Self.going, then: Self.going)
+        let inside = Fin.Hearing()
+        let ran = try await Self.run(Self.invoices, Self.invoice, Self.invoiced, keeps: Set(Self.invoiced.map(\.label)), outlined: true, first: Self.going, then: { _ in inside })
+        // Nothing was done before it, so it isn't told that something was.
+        #expect(!inside.told.isEmpty && inside.told.allSatisfy { !$0.contains("done already") }, "\(inside.told)")
         #expect(ran.record.finished?.cause == .question && ran.record.finished?.question?.kind == .choice && ran.outside == 0 && ran.before == 1 && ran.isOneWay, "\(ran.pages) \(ran.outside)\n\(ran.report)")
         // It has two forms, and goes on after the first.
         #expect(ran.end == .lastPage && ran.committed == ["Client: Wickersby Dental", "What is it for: Layout", "Charged by the: Day", "Time to pay: 14 days"] && ran.marked == [], "\(ran.committed ?? []) \(ran.marked ?? [])\n\(ran.report)")
@@ -129,7 +132,9 @@ struct HandOverTests {
 
     @Test("Orchestrator: at a form it has no answer for, the outside agent has gone as far as its brief goes, and the one inside goes on from that form: neither the list nor the client's page is opened again")
     func orchestratorAtAForm() async throws {
-        let ran = try await Self.run(Self.invoices, Self.invoice, Self.invoiced, keeps: Set(Self.invoiced.dropFirst().map(\.label)), outlined: true, first: Self.going, then: Self.going)
+        let inside = Fin.Hearing()
+        let ran = try await Self.run(Self.invoices, Self.invoice, Self.invoiced, keeps: Set(Self.invoiced.dropFirst().map(\.label)), outlined: true, first: Self.going, then: { _ in inside })
+        #expect(!inside.told.isEmpty && inside.told.allSatisfy { $0.hasSuffix(Finisher.goingOn) }, "\(inside.told)")
         #expect(ran.record.finished?.question?.said == "choice, required" && ran.outside > 0 && ran.before == 3 && ran.isOneWay && ran.end == .lastPage, "\(ran.pages) \(ran.outside)\n\(ran.report)")
         #expect(ran.committed?.first == "Client: Wickersby Dental" && ran.committed?.last == "Time to pay: 14 days" && ran.marked == [], "\(ran.committed ?? []) \(ran.marked ?? [])")
         #expect(AgentRunTests.unexpected(ran.report).isEmpty, "\(AgentRunTests.unexpected(ran.report))")
@@ -281,6 +286,17 @@ struct HandOverTests {
 
     // MARK: What it's told
 
+    @Test("Something was done before the agent inside where an act of the outside agent's went through, not where it only looked, was refused, or had no step at all")
+    func began() {
+        func after(_ steps: (tool: String, outcome: String)...) -> Bool {
+            let history = steps.enumerated().map { HistoryEntry(step: $0 + 1, call: ToolCall(name: $1.tool, arguments: $1.tool == "type" ? ["text": "Layout"] : [:]), outcome: $1.outcome, screenshot: RunBriefTests.frame) }
+            return Finisher.began(TaskLoop.Outcome(endState: .modelEnded(""), requests: steps.count + 1, history: history, timings: [], droppedReply: false))
+        }
+        let looked = ("screenshot", TaskLoop.screenshotDone), refused = ("type", "refused: that doesn't go there"), typed = ("type", TaskLoop.actionDone)
+        #expect(!after() && !after(looked) && !after(refused) && !after(looked, refused))
+        #expect(after(typed) && after(refused, looked, typed) && after(("type", TaskLoop.actionDone + ". Threshold looked at this form before it went.")))
+    }
+
     @Test("The agent inside is told the whole ask in the person's words, what was left out for Threshold's own hand, and that the first part is done; an ask that says something kept back for the person's own tap isn't told")
     func told() async throws {
         let ask = "Book me on the ridge walk, for Tilly's sake", brief = try await Asked.made([Fin.slow], says: Fin.says, alone: true, ask: ask).brief(alone: true), told = Finisher.told(brief)
@@ -289,6 +305,7 @@ struct HandOverTests {
         let kept = Finisher.told(brief, names: ["Tilly"])
         #expect(!kept.contains("Tilly") && kept.contains(brief.brief.text) && kept.contains("- Group: Slow") && kept.hasSuffix(Finisher.goingOn))
         #expect(Finisher.told(brief, names: ["Ros"]) == told)
+        #expect(Finisher.told(brief, began: false) + "\n\n" + Finisher.goingOn == told, "all but that, where nothing was done")
         // A detail of the ask's own that's kept back on purpose, however the ask words it.
         var back = brief
         let walk = try #require(back.decided.firstIndex { $0.label == "Walk" })
