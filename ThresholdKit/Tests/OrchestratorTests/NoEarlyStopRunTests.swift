@@ -41,7 +41,7 @@ struct NoEarlyStopRunTests {
     }
 
     struct Ran {
-        var record: RunRecord, report: String, readings: [RunJudgment.Line.Reading], notHeld: [[DecidedFact]], rooms: Int
+        var record: RunRecord, report: String, readings: [RunJudgment.Line.Reading], notHeld: [[DecidedFact]], rooms: Int, out: URL
         /// The report less the line that quotes the task, which every run's has.
         /// What the site was asked and sent, by its own log: the report's one line of it.
         var requests: String { report.split(separator: "\n").first { $0.contains(" requests: GET /") }.map(String.init) ?? "" }
@@ -64,7 +64,7 @@ struct NoEarlyStopRunTests {
 
     /// A scripted run at the clinic of an ask that hangs on something, by `depends`; the brief's facts are of one branch. `leaves`: the agent ends
     /// its turn, by which `way`. `onTheirYes`: its forms and presses are held, and each goes on the person's yes. `sendsLate`: see `Late`.
-    static func run(_ reader: (any PageReader)?, goes: Double = 0.97, life: Double? = 0, fixes: Set<BriefFix> = on, depends: Double = 1, leaves: Bool = false, way: Way = .opens, onTheirYes: Bool = false, sendsLate: Bool = false, putsRight: Bool = false) async throws -> Ran {
+    static func run(_ reader: (any PageReader)?, goes: Double = 0.97, life: Double? = 0, fixes: Set<BriefFix> = on, depends: Double = 1, leaves: Bool = false, way: Way = .opens, onTheirYes: Bool = false, sendsLate: Bool = false, putsRight: Bool = false, notesSwitches: Bool = false) async throws -> Ran {
         var file = try RunOfferedTests.clinic(clinic)
         let host = file.site.host, opened = GeneralityTests.Opened()
         switch way {
@@ -98,14 +98,15 @@ struct NoEarlyStopRunTests {
                 (options.holdsForms, options.holdsPresses, options.asksForPresses) = (true, true, { _, _ in true })
                 (options.boxAsker, options.handsBack) = (RunHoldTests.Person([4]), {})
             }
-            options.putsRight = putsRight
+            (options.putsRight, options.notesSwitches) = (putsRight, notesSwitches)
             // An agent that looks at the site's first page and ends its turn.
             if leaves { options.executors = { ScriptedProvider(layout: ($0.standIn as! ScriptedProvider).layout, moves: moves) } }
             options.rooms = { opened.rooms.append(FakeRooms(settings: $0)); opened.rooms.last!.words = shows; return opened.rooms.last! }
         }
-        defer { try? FileManager.default.removeItem(at: out) }
+        // Scored by its switches, whoever reads their lines takes the folder away.
+        defer { if !notesSwitches { try? FileManager.default.removeItem(at: out) } }
         let lines = (try? JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl"))) ?? []
-        return Ran(record: record, report: report, readings: lines.flatMap { $0.readings ?? [] }, notHeld: phone.notHeld, rooms: opened.rooms.map(\.opened.count).reduce(0, +))
+        return Ran(record: record, report: report, readings: lines.flatMap { $0.readings ?? [] }, notHeld: phone.notHeld, rooms: opened.rooms.map(\.opened.count).reduce(0, +), out: out)
     }
 
     @Test("Orchestrator: it starts with the whole ask and no line of the branch the writer picked, and goes on only when both readings of the page, beside what the site showed, call it asked; the sheet has the ask's own words")

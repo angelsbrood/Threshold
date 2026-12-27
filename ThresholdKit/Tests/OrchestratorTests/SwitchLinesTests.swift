@@ -1,5 +1,6 @@
 import Foundation
-import Local
+@testable import Local
+@testable import Orchestrator
 import Testing
 
 /// Every place a switch writes its line from, with a run in which it acts there (milestone 9). A switch
@@ -28,7 +29,26 @@ struct SwitchLinesTests {
             try await PageReadingRunTests.ran(PageReadingRunTests.theUsual, ask: PageReadingRunTests.usual, reader: PageReadingRunTests.Reader(PageReadingRunTests.asked, requests: 0),
                                               notesSwitches: true, adding: [.readGuesses], pairer: PageReadingRunTests.Guessing()).out
         },
+        // An ask that hangs on something starts, told in its own words.
+        Acting(name: .noEarlyStop, place: "start") { try await hanging() },
+        Acting(name: .ownWords, place: "brief") { try await hanging() },
+        // An ask that says who likes them goes without it.
+        Acting(name: .ownCut, place: "brief") {
+            let ask = "Rooms by the weir", judge = RunOwnWordsTests.Judge([ask: 1])
+            judge.place = nil
+            let folder = FileManager.default.temporaryDirectory.appending(path: "switch-lines-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            _ = try await AskReadingRunTests.run(ask + ", Juno likes them", asks: nil) { options in
+                options.facts = FactsLayer(decided: RunOwnWordsTests.Writer(task: DecidedTask(action: "book"), cut: ask, place: nil), needs: judge, pairer: ScriptedPairer(), asks: ScriptedAskReader())
+                (options.factsFixes, options.notesSwitches, options.out) = ([.ownWords, .ownCut], true, folder)
+            }
+            return folder
+        },
     ]
+
+    static func hanging() async throws -> URL {
+        try await NoEarlyStopRunTests.run(PageReadingRunTests.Reader(NoEarlyStopRunTests.asked, requests: 0), notesSwitches: true).out
+    }
 
     @Test("The list of switches that write and these runs name the same places")
     func everyPlaceHasItsRun() {

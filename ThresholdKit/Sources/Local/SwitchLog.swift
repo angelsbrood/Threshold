@@ -27,7 +27,7 @@ public enum Switch: String, Codable, Sendable, CaseIterable {
     /// that isn't here did what nobody can tell, so its asks aren't scored: its silence would read as
     /// a switch that changed nothing. An entry goes in with all its calls, and with a run for each
     /// place in `SwitchLinesTests` in which it acts there and leaves its line.
-    public static let places: [Switch: [String]] = [.understand: ["last page"], .readGuesses: ["last page"]]
+    public static let places: [Switch: [String]] = [.understand: ["last page"], .readGuesses: ["last page"], .ownWords: ["brief"], .ownCut: ["brief"], .noEarlyStop: ["start"]]
 
     public var writes: Bool { Self.places[self] != nil }
 }
