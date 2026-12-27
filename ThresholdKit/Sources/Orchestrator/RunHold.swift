@@ -308,7 +308,7 @@ final class RunHold: Screen {
         var wrote: [Question: [String: (holds: BoxValue, line: HandLine?)]] = [:]
         for form in gone {
             // Only what was sent last stands, and nothing of a box that went empty then, but that home took out what was in it.
-            let out = all.filter { $0.line.line.source == .takenOut }
+            let out = all.filter { $0.line.line.source.isTakenOut }
             all.removeAll { one in form.contains { $0.question == one.question } }
             for box in form {
                 if box.isWritten { wrote[box.question, default: [:]][box.key] = box.holds.map { ($0, box.line) } }
@@ -318,7 +318,7 @@ final class RunHold: Screen {
             }
         }
         // The last page can say what nobody asked for as it says the rest, and what came out it doesn't say at all.
-        let lines = SheetLines().adding(all.map(\.line).filter { [.unasked, .takenOut].contains($0.line.source) || !$0.isSaid(by: last) }.map(\.line))
+        let lines = SheetLines().adding(all.map(\.line).filter { $0.line.source.standsFirst || $0.line.source.isTakenOut || !$0.isSaid(by: last) }.map(\.line))
         return lines.isEmpty ? nil : lines
     }
     private var isStopped = false

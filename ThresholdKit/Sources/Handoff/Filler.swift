@@ -57,6 +57,12 @@ public protocol FillerPage: AnyObject {
     func asHeld(_ form: PageForm) async throws -> HeldForm?
     /// Takes out what the site had set in a box of `form` (`FormHold.takeOut`). Whether the box took it.
     func takeOut(_ box: HeldBox, for answer: Int?, of form: PageForm) async throws -> Bool
+    /// What the page says, line by line as it shows it; nil where that can't be read.
+    func words() async throws -> [String]?
+    /// Heeds what the page asks its site for from here on.
+    func listens() async throws
+    /// Whether something it asked for since is still to come.
+    var isWaiting: Bool { get }
 }
 
 extension FillerPage {
@@ -67,6 +73,9 @@ extension FillerPage {
     public func agree(to control: FormControl) async throws -> Bool { false }
     public func asHeld(_ form: PageForm) async throws -> HeldForm? { nil }
     public func takeOut(_ box: HeldBox, for answer: Int?, of form: PageForm) async throws -> Bool { false }
+    public func words() async throws -> [String]? { nil }
+    public func listens() async throws {}
+    public var isWaiting: Bool { false }
 }
 
 /// A form's submit button, and what pressing it sends.

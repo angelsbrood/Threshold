@@ -1234,6 +1234,9 @@
     "Set" : {
       "comment" : "A profile field's row: it holds a value, not yet shown."
     },
+    "Set by the site, not by you" : {
+      "comment" : "The release sheet's header, before anything else on it, over what a site had ticked, chosen or filled in by itself that the person didn't ask for, or that nobody can say they did, such as an extra that costs money. It goes with the rest if they approve."
+    },
     "Settings" : {
       "comment" : "The settings screen's title, and the button that opens it."
     },
@@ -1350,6 +1353,12 @@
     },
     "Switch on a calendar above to allow this." : {
       "comment" : "The grant sheet, in place of Allow Once while no calendar is switched on."
+    },
+    "Taken out for you. The site had: %@" : {
+      "comment" : "Under a row of the release sheet: the site had something set that the person didn't ask for, such as an extra that costs money, and Threshold took it out of the form. The row says what stands there now, and the variable what the site had, in the site's words or as Yes."
+    },
+    "Taken out, but the total didn't change. The site had: %@" : {
+      "comment" : "Under a row at the top of the release sheet: the site had something with a price set that the person didn't ask for, and Threshold took it out of the last page's form, but no amount on that page changed. The variable is what the site had, in the site's words or as Yes."
     },
     "Task" : {
       "comment" : "The Shortcuts action's parameter: the words of the task."

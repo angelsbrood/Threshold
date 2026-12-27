@@ -70,6 +70,7 @@ struct RunHoldTests {
         }
         func takeOut(_ box: HeldBox, for answer: Int?) async throws -> Bool {
             done.append("take out \(box.place)" + (answer.map { " for \($0)" } ?? ""))
+            sent[box.place] = box.holds
             guard !refused.contains(box.place) else { return false }
             forms[0].boxes[box.place].holds = answer.map(BoxValue.answer)
             forms[0].boxes[box.place].isSites = false

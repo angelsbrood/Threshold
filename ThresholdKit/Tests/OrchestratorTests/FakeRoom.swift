@@ -287,7 +287,16 @@ final class FakeFillerPage: FillerPage {
         }
         return its
     }
-    func takeOut(_ box: HeldBox, for answer: Int?, of form: PageForm) async throws -> Bool { try await reading.takeOut(box, for: answer) }
+    func takeOut(_ box: HeldBox, for answer: Int?, of form: PageForm) async throws -> Bool {
+        let took = try await reading.takeOut(box, for: answer)
+        try await Self.follows(browser)
+        return took
+    }
+    /// What the page and its site do of themselves once something came out of the form.
+    @TaskLocal static var follows: @MainActor @Sendable (FakeBrowser) async throws -> Void = { _ in }
+    func words() async throws -> [String]? {
+        browser.document.descendants.filter { $0.name == "#text" && $0.ancestor("script") == nil && $0.ancestor("style") == nil }.map(words).filter { !$0.isEmpty }
+    }
     private lazy var reading = FakeFormHold(browser, holds: false)
     /// Whether a page's form can be read box by box.
     @TaskLocal static var readsAsHeld = true

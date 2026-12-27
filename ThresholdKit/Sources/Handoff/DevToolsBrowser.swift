@@ -215,7 +215,30 @@ final class DevToolsFormPage: FillerPage {
         return EndpointAnswer(status: answer["status"]?.int ?? 0, url: answer["url"]?.string ?? "")
     }
 
+    func words() async throws -> [String]? { try await evaluate(FormHoldScript.words).array?.compactMap(\.string) }
+
+    private var waiting: Set<String> = []
+    private var listening: Task<Void, Never>?
+    var isWaiting: Bool { !waiting.isEmpty }
+
+    func listens() async throws {
+        guard listening == nil else { return }
+        let events = session.events(), target = target
+        listening = Task { @MainActor [weak self] in
+            for await event in events where event.session == target {
+                guard let self, let id = event.params["requestId"]?.string else { continue }
+                switch event.method {
+                case "Network.requestWillBeSent": waiting.insert(id)
+                case "Network.loadingFinished", "Network.loadingFailed": waiting.remove(id)
+                default: break
+                }
+            }
+        }
+        try await session.send("Network.enable", ["maxTotalBufferSize": 0, "maxResourceBufferSize": 0], session: target)
+    }
+
     func close() async {
+        listening?.cancel()
         _ = try? await session.send("Runtime.releaseObjectGroup", ["objectGroup": .string(Self.group)], session: target, timeout: .seconds(5))
         _ = try? await session.send("Target.detachFromTarget", ["sessionId": .string(target)], timeout: .seconds(5))
     }

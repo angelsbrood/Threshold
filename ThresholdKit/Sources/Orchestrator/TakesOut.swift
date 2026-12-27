@@ -1,5 +1,6 @@
 import Facts
 import Fields
+import Foundation
 import Handoff
 import Local
 import Outlined
@@ -52,12 +53,18 @@ final class TakesOut {
     private(set) var unanswered = 0
     /// What the last page's form has of it, for the approval sheet: that page says neither what came out nor what nobody asked for.
     private(set) var ofTheLast: [SheetLines.Entered] = []
-    /// It was begun, and not every box of it is settled.
-    private var isUnread = false
+    /// The site's record of the last page, read again after something was changed there. What was read of it before counts for nothing.
+    private(set) var reread: Commitment?
+    /// Something came out there, and no amount in that record is another.
+    private var isSameTotal = false
+    /// Why nobody can be shown the last page as it now stands; nil where they can, or it wasn't looked at.
+    private var unsaid: String?
+    /// How long there is between two looks at a page that's to come to rest, and how long it may take.
+    private let rest: (pause: Duration, patience: Duration)
     /// The most changes one form is given.
     static let most = 20
 
-    init(_ reader: any SetReader) { self.reader = reader }
+    init(_ reader: any SetReader, rest: (pause: Duration, patience: Duration) = (.milliseconds(500), .seconds(10))) { (self.reader, self.rest) = (reader, rest) }
 
     /// A form has come: what came out of it before may be back.
     func begins() { tried = [] }
@@ -147,32 +154,108 @@ final class TakesOut {
             if case .out(let mine) = mark.became { return mine }
             if mark.became == .stays { return line }
         }
-        // A page can leave something else there than either was. That's nobody's either.
-        guard var its = line, its.line.source == .site || (mark?.became == .top && its.line.source == .chosen) else { return line }
+        // A page can leave something else there than either was, at once or later. That's nobody's either.
+        guard var its = line, its.line.source == .site || (mark.map { $0.became != .stays } == true && its.line.source == .chosen) else { return line }
         its.line.source = .unasked
         return its
     }
 
     /// The last page's own form, which nobody holds: it's sent on the person's Face ID. Looked at as a held one is, once every agent is gone.
-    func clear(_ page: any FillerPage, _ form: PageForm, _ asked: FormAsk) async throws {
+    ///
+    /// The person approves what stands on that page, its total among it. So once anything was changed there, what was read before counts for
+    /// nothing: when the page has come to rest it's read again whole, its words, its form and the site's own record of it (`record`), and
+    /// that's what the rule, the page's reader and the sheet get (`reread`). Where that can't be, or more changed than the boxes home was
+    /// at, the run ends (`hasReadTheLast`).
+    func clear(_ page: any FillerPage, _ form: PageForm, _ asked: FormAsk, signalled: Commitment, record: () -> Commitment?) async throws {
         begins()
-        isUnread = true
-        let hand = Hand(takeOut: { try await page.takeOut($0, for: $1, of: form) }, putBack: { _ in }, again: { try await page.asHeld(form) })
-        func sites(_ box: HeldBox, of form: HeldForm) -> HandLine? { RunHold.left(in: box, of: form) { _, _ in .chosen } }
-        changes: for _ in 0...Self.most {
-            guard let its = try await page.asHeld(form) else { break }
-            for box in its.boxes + its.drawn where isNew(box, on: its.page) && sites(box, of: its)?.line.source == .site {
-                if try await settle(box, of: its, asked, by: hand) { continue changes }
+        (unsaid, reread, isSameTotal, ofTheLast) = ("the last page's form couldn't be read box by box", nil, false, [])
+        guard let first = try await page.asHeld(form) else { return }
+        var words: [String]?
+        let hand = Hand(takeOut: { box, answer in
+            if words == nil {
+                guard let said = try await page.words() else { throw OutlineHandlers.Stop(description: "the last page's words couldn't be read") }
+                try await page.listens()
+                words = said
             }
-            ofTheLast = (its.boxes + its.drawn).compactMap { line(sites($0, of: its), for: $0, on: its.page)?.line }.filter { $0.source == .unasked || $0.source == .takenOut }
-            isUnread = false
-            return
+            return try await page.takeOut(box, for: answer, of: form)
+        }, putBack: { _ in }, again: { try await page.asHeld(form) })
+        func sites(_ box: HeldBox, of form: HeldForm) -> HandLine? { RunHold.left(in: box, of: form) { _, _ in .chosen } }
+        var its = first
+        while let box = (its.boxes + its.drawn).first(where: { isNew($0, on: its.page) && sites($0, of: its)?.line.source == .site }) {
+            guard try await settle(box, of: its, asked, by: hand) else { continue }
+            guard let now = try await page.asHeld(form), isSame(now, as: first) else { return unsaid = Self.other }
+            its = now
+        }
+        if let words {
+            guard let last = try await atRest(page, form) else { return unsaid = "the last page didn't come to rest after something was taken out of its form" }
+            guard isSame(last.form, as: first) else { return unsaid = Self.other }
+            guard let now = record(), Self.fit(words, last.words, signalled, now) else {
+                return unsaid = "after something was taken out of the last page's form, the page and the site's own record of it don't say the same"
+            }
+            (its, reread, isSameTotal) = (last.form, now, !Self.amounts(now).isEmpty && Self.amounts(now) == Self.amounts(signalled))
+        }
+        ofTheLast = (its.boxes + its.drawn).compactMap { line(sites($0, of: its), for: $0, on: its.page)?.line }.filter { $0.source == .unasked || $0.source == .takenOut }.map { line in
+            guard isSameTotal, line.source == .takenOut, SheetLines.namesMoney("\(line.question) \(line.was ?? "")") else { return line }
+            var line = line
+            line.source = .takenOutSameTotal
+            return line
+        }
+        unsaid = nil
+    }
+    private static let other = "more of the last page's form changed than what was taken out of it"
+
+    /// The last page as it stands once nothing it asked for is still to come and it says the same three times; nil where that takes too long,
+    /// or it can't be read.
+    private func atRest(_ page: any FillerPage, _ form: PageForm) async throws -> (form: HeldForm, words: [String])? {
+        var last: (form: HeldForm, words: [String])?, times = 0
+        let end = ContinuousClock.now + rest.patience
+        repeat {
+            let wasWaiting = page.isWaiting
+            guard let form = try await page.asHeld(form), let words = try await page.words() else { return nil }
+            let isSame = last.map { $0.form == form && $0.words == words } ?? false
+            times = isSame && !wasWaiting && !page.isWaiting ? times + 1 : 0
+            last = (form, words)
+            if times == 2 { return last }
+            try await Task.sleep(for: rest.pause)
+        } while ContinuousClock.now < end
+        return nil
+    }
+
+    /// Whether `now` is the form `first` was, but for what the boxes home was at hold.
+    private func isSame(_ now: HeldForm, as first: HeldForm) -> Bool {
+        var now = now
+        now.shown = first.shown
+        for place in now.boxes.indices where first.boxes.indices.contains(place) && tried.contains(Box(first.boxes[place], on: first.page)) {
+            let box = first.boxes[place]
+            (now.boxes[place].holds, now.boxes[place].isSites, now.boxes[place].sends) = (box.holds, box.isSites, box.sends)
+        }
+        return now == first
+    }
+
+    /// Whether what the page says since (`now`) and the site's own record of it go together. Where the record is as it was, the page may say
+    /// something new, but nothing less and no other amount. Where it isn't, the page has changed too, and shows each of the record's amounts.
+    private static func fit(_ before: [String], _ now: [String], _ old: Commitment, _ new: Commitment) -> Bool {
+        let priced = now.filter(SheetLines.namesMoney)
+        if old == new { return now.difference(from: before).removals.isEmpty && priced == before.filter(SheetLines.namesMoney) }
+        return now != before && amounts(new).allSatisfy { amount in priced.contains { stands(amount, in: $0) } }
+    }
+
+    private static func amounts(_ commitment: Commitment) -> [Money] { commitment.facts.compactMap { if case .money(let amount) = $0.value { amount } else { nil } } }
+
+    /// Whether `line` has `amount` for one of its numbers, with its smaller unit or, where that's none, without.
+    private static func stands(_ amount: Money, in line: String) -> Bool {
+        func digits(_ words: some StringProtocol) -> String { String(words.compactMap(\.wholeNumberValue).map(String.init).joined().drop { $0 == "0" }) }
+        let shown = amount.shown(locale: Locale(identifier: "en_US")), smaller = shown.lastIndex(of: ".").map { shown.distance(from: $0, to: shown.endIndex) - 1 } ?? 0
+        return line.matches(of: /\p{N}+(?:[.,'’\x{A0}\x{202F}]\p{N}+)*/).contains { number in
+            let last = number.output.split { !$0.isNumber }
+            let hasSmaller = smaller > 0 && last.count > 1 && last.last?.count == smaller
+            return digits(number.output) + (hasSmaller ? "" : String(repeating: "0", count: smaller)) == digits(shown)
         }
     }
 
-    /// Ends the run where the last page's form couldn't be read box by box, or went on changing: something may have come out that no line says.
+    /// Ends the run where nobody could be shown the last page as it now stands.
     func hasReadTheLast() throws {
-        if isUnread { throw OutlineHandlers.Stop(description: "the last page's form couldn't be read box by box, so nobody can be shown what the site had set there, or what was taken out of it") }
+        if let unsaid { throw OutlineHandlers.Stop(description: unsaid + ", so nobody can be shown what it now says") }
     }
 
     /// For a form's line in the log, in the order of its boxes: what became of each that was looked at.
@@ -191,6 +274,6 @@ final class TakesOut {
     var said: String {
         let all = marks.values.map(\.became), out = all.count { if case .out = $0 { true } else { false } }
         return "what the site had set by itself: \(all.count) looked at; \(all.count { $0 == .stays }) stay, \(out) taken out, \(all.count { $0 == .top }) at the top of the sheet; "
-            + "\(asked.count) question\(asked.count == 1 ? "" : "s") to \(reader.name), \(unanswered) without an answer"
+            + "\(asked.count) question\(asked.count == 1 ? "" : "s") to \(reader.name), \(unanswered) without an answer" + (reread == nil ? "" : "; the last page read again after a change" + (isSameTotal ? ", its amounts as they were" : ""))
     }
 }

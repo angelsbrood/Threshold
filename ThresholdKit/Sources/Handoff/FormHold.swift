@@ -360,6 +360,8 @@ enum FormHoldScript {
         """
     /// A form nobody holds, such as the last page's, read as a held one is.
     static let ofForm = "function() { \(reading)\n return look({form: this, button: null}, read(this)); }"
+    /// What a page says, line by line as it shows it.
+    static let words = "document.body.innerText.split('\\n').map(line => line.split(/\\s+/).join(' ').trim()).filter(line => line)"
     /// Takes something out of one of its boxes (`FormHold.takeOut`).
     static let takeOut = "function(place, answer) { \(reading)\n const box = read(this)[place]; return !!box && takeOut(box, answer); }"
 

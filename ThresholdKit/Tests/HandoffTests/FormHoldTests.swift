@@ -204,8 +204,8 @@ struct FormHoldTests {
     @Test("What the site had set comes out by the hand, on a held form and on one nobody holds: a tick comes off and another answer of its own stands, as the page's own script hears; the rest of the form stays, and nothing is typed", .timeLimit(.minutes(1)), arguments: [true, false])
     func takesOut(isHeld: Bool) async throws {
         let page = try await Page("""
-            <h1>Ask</h1><form id=ask method=post action=/ask><label>People <input type=number name=people value=2></label>
-            <label><input type=checkbox name=cover checked> Cover</label> <span>$9</span>
+            <h1>Ask</h1><form id=ask method=post action=/ask><p><label>People <input type=number name=people value=2></label></p>
+            <p><label><input type=checkbox name=cover checked> Cover</label> <span>$9</span></p>
             <fieldset><legend>Card</legend><label><input type=radio name=card value=c checked>Courier</label><label><input type=radio name=card value=p>Post</label></fieldset>
             <label>Room <select name=room><option value="">Choose<option value=s selected>South<option value=n>North</select></label><button id=go>Send</button></form>
             <script>window.heard = 0; document.querySelectorAll('input, select').forEach(e => e.addEventListener('change', () => heard += 1))</script>
@@ -221,12 +221,25 @@ struct FormHoldTests {
             return isHeld ? try await page.hold("hold.takeOut(\(place), \(answer))").bool : try await page.page("return (\(FormHoldScript.takeOut)).call(document.getElementById('ask'), \(place), \(answer))") as? Bool
         }
         let first = try await now()
-        #expect(first.boxes.map(\.holds) == [.text("2"), .tick, .answer(0), .answer(0)] && first.boxes.allSatisfy { $0.wasSet && $0.isSites } && first.boxes[1].onSheet?.question == "Cover, $9" && first.page == "Ask", "\(first)")
+        #expect(first.boxes.map(\.holds) == [.text("2"), .tick, .answer(0), .answer(0)] && first.boxes.allSatisfy { $0.wasSet && $0.isSites } && first.boxes[1].onSheet?.question.contains("$9") == true && first.boxes[1].asks?.question == "Cover" && first.page == "Ask", "\(first)")
         for (place, answer) in [(1, nil), (2, 1), (3, 1)] as [(Int, Int?)] { #expect(try await takeOut(place, answer) == true, "\(place)") }
         for (place, answer) in [(0, nil), (0, 1), (1, 0), (2, nil), (3, nil)] as [(Int, Int?)] { #expect(try await takeOut(place, answer) == false, "\(place) \(String(describing: answer))") }
         let then = try await now()
         #expect(then.boxes.map(\.holds) == [.text("2"), nil, .answer(1), .answer(1)] && then.boxes.map(\.isSites) == [true, false, false, false], "\(then.boxes)")
         #expect(try await page.page("return heard") as? Int == 3)
+    }
+
+    @Test("What a page says is read line by line, as it's shown: nothing hidden, no script, each line's spaces as one", .timeLimit(.minutes(1)))
+    func words() async throws {
+        let page = try await Page("""
+            <h1>Your  visit</h1><table><tr><td>Table for</td><td>4</td></tr><tr><td>Total</td><td id=total>$49.00</td></tr></table><p hidden>Not yet</p><p style="display:none">$3</p>
+            <form method=post action=/ask><label><input type=checkbox name=cover checked> Cover, $9</label></form><script>window.said = "$5"</script>
+            """)
+        func words() async throws -> [String]? { try await page.page("return \(FormHoldScript.words)") as? [String] }
+        let first = try await words()
+        #expect(first == ["Your visit", "Table for 4", "Total $49.00", "Cover, $9"], "\(String(describing: first))")
+        try await page.page("document.getElementById('total').textContent = '$40.00'")
+        #expect(try await words() == ["Your visit", "Table for 4", "Total $40.00", "Cover, $9"])
     }
 
     @Test("What nobody touched is the site's, a slider's and a colour's own value and a list of several among them, and each goes back to that: a menu, round buttons, a tick, a day and a time too", .timeLimit(.minutes(1)))

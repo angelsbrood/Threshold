@@ -114,14 +114,17 @@ struct TakesOutTests {
         #expect(theirs.asked.isEmpty && theirs.done == ["goes"] && theirs.log.map(\.set) == [["stays"]], "\(theirs)")
     }
 
-    @Test("The outside agent learns nothing: what's set is read beside what it was told alone, and stays with it at work; where that doesn't settle it, its gate is shut before anything at home is read or comes out")
+    @Test("The outside agent learns nothing: its gate is shut before anything comes out. What it could have answered for ends its part anyway; what the site draws itself is read beside what it was told alone, and only where that settles it does it go on")
     func outside() async throws {
-        let stays = try await Self.ran([Self.form([Self.box(Self.cover)])], ["Cover": .harmless], gate: true)
+        let shown = try await Self.ran([Self.form([Self.box(Self.cover)])], ["Cover": .unasked(instead: nil)], gate: true)
+        #expect(shown.shut.map(\.done) == [0] && shown.shut.map(\.asked) == [0] && shown.asked.map(\.asked.notes) == [[Hold.note]] && shown.done == ["take out 0", "goes"], "\(shown)")
+        let drawn = Self.form([], drawn: [Self.box(nil, row: Self.priced)])
+        let stays = try await Self.ran([drawn], ["Cover, $9": .harmless], gate: true)
         #expect(stays.shut.isEmpty && stays.done == ["goes"] && stays.asked.map(\.asked.notes) == [[]] && stays.asked.map(\.asked.ask) == [Hold.told], "\(stays)")
-        for says in [["Cover": SetReading.unasked(instead: nil)], ["Cover": .unsure], [:]] {
-            let ran = try await Self.ran([Self.form([Self.box(Self.cover)])], says, gate: true)
+        for says in [["Cover, $9": SetReading.unasked(instead: nil)], ["Cover, $9": .unsure], [:]] {
+            let ran = try await Self.ran([drawn], says, gate: true)
             #expect(ran.shut.map(\.done) == [0] && ran.shut.map(\.asked) == [1] && ran.asked.map(\.asked.notes) == [[], [Hold.note]] && ran.log.map(\.ended) == [.set], "\(ran)")
-            #expect(ran.done == (says["Cover"] == .unasked(instead: nil) ? ["take out 0", "goes"] : ["goes"]))
+            #expect(ran.done == ["goes"] && ran.lines == [Line("Cover, $9", "Yes", .unasked)], "\(ran)")
         }
         // One inside knows it all from the start.
         let inside = try await Self.ran([Self.form([Self.box(Self.cover)])], ["Cover": .harmless], gate: true, inside: true)
@@ -144,9 +147,10 @@ struct TakesOutTests {
             page.changes = { form in if form.boxes.count == 1 { form.boxes = Self.form([form.boxes[0], wash]).boxes } }
         }
         #expect(brings.done == ["take out 0", "take out 1", "goes"] && brings.lines == [Line("Cover", "No", .takenOut, was: "Yes"), Line("Wash, $30", "No", .takenOut, was: "Yes")], "\(brings)")
-        // A box the site now needs is filled in from what was said, or the run ends for it.
-        let needs = try await Self.ran([Self.form([Self.box(Self.cover)])], ["Cover": .unasked(instead: nil)], picks: ["How many people": BoxPick(words: "6 people")]) { page in
-            page.changes = { form in if form.boxes.count == 1 { form.boxes = Self.form([form.boxes[0], Self.box(Hold.people, nil, field: "p")]).boxes } }
+        // A box the site then needs is filled in from what was said.
+        let room = FormBox("Which room", .list, answers: Hold.room.answers, isRequired: true)
+        let needs = try await Self.ran([Self.form([Self.box(Self.cover)])], ["Cover": .unasked(instead: nil)], picks: ["Which room": BoxPick(words: "in the north room", answer: 1)]) { page in
+            page.changes = { form in if form.boxes.count == 1 { form.boxes = Self.form([form.boxes[0], Self.box(room, nil, field: "r")]).boxes } }
         }
         #expect(needs.done == ["take out 0", "enter 1", "goes"], "\(needs)")
         // The page ticks it again by itself: once is enough, and it's said.
@@ -165,6 +169,143 @@ struct TakesOutTests {
         #expect(left.done == ["take out 0", "goes", "goes"] && left.lines == line, "\(left)")
         let first = Self.form([Self.box(Hold.room, .answer(0))]), other = Self.form([Self.box(Hold.room, .answer(1))]), reader = try await Self.ran([first, other], ["Which room": .harmless])
         #expect(reader.asked.map(\.holds) == [.answer(0), .answer(1)], "\(reader)")
+    }
+
+    // MARK: The last page, read again
+
+    /// A last page: its form, what it says, and the site's own record of it.
+    final class LastPage: FillerPage {
+        static let its = PageForm(handle: "f", method: .post, address: "", buttons: [], controls: [])
+        var form: HeldForm?, says: [String]?, isWaiting = false, record: Commitment?, done: [String] = []
+        /// What it does of itself once something came out, and then at each look at it.
+        var follows: (LastPage) -> Void, later: [(LastPage) -> Void] = [], always: (LastPage) -> Void = { _ in }
+        init(_ form: HeldForm, _ says: [String]?, _ record: Commitment, follows: @escaping (LastPage) -> Void) { (self.form, self.says, self.record, self.follows) = (form, says, record, follows) }
+
+        func asHeld(_ form: PageForm) async throws -> HeldForm? {
+            if !done.isEmpty { if later.isEmpty { always(self) } else { later.removeFirst()(self) } }
+            return self.form
+        }
+        func takeOut(_ box: HeldBox, for answer: Int?, of _: PageForm) async throws -> Bool {
+            done.append("take out \(box.place)")
+            form?.boxes[box.place].holds = answer.map(BoxValue.answer)
+            form?.boxes[box.place].isSites = false
+            follows(self)
+            return true
+        }
+        func words() async throws -> [String]? { says }
+        func listens() async throws { done.append("listens") }
+        func origin() async throws -> String { "" }
+        func forms() async throws -> [PageForm] { [] }
+        func fill(_ fill: Fill) async throws {}
+        func readBack(_ control: FormControl) async throws -> ReadBack { throw CancellationError() }
+        func isValid(_ form: PageForm) async throws -> Bool { false }
+        func again(_ form: PageForm) async throws -> PageForm { form }
+        func submit(_ form: PageForm, timeout: Duration) async throws -> EndpointAnswer { throw CancellationError() }
+        func close() async {}
+    }
+
+    static func costs(_ minor: Int, _ more: Fact...) -> Commitment { Commitment(facts: [Fact("Total", .money(Money(minorUnits: minor, currency: "USD")), origin: .site)] + more) }
+    static let says = ["Your visit", "Table for 4", "Cover, $9", "Total $49.00"]
+    /// What stands on the sheet of a last page with a cover ticked for $9, what of it goes on to the rule, and why the run ends, if it does.
+    static func last(_ box: HeldBox = box(cover, row: priced), words: [String]? = says, _ record: Commitment = costs(4900), patience: Duration = .seconds(20), prepare: (LastPage) -> Void = { _ in },
+                     follows: @escaping (LastPage) -> Void = { _ in }) async -> (lines: [Line], reread: Commitment?, stop: String?, done: [String], said: String) {
+        let page = LastPage(form([box, Self.box(Hold.people, .text("4"), isSites: false, field: "p")]), words, record, follows: follows)
+        prepare(page)
+        let sets = TakesOut(Says(["Cover, $9": .unasked(instead: nil), "Cover": .unasked(instead: nil), "Your card": .unasked(instead: 1)]), rest: (.zero, patience))
+        try? await sets.clear(page, LastPage.its, Hold.home([:]).asked, signalled: record) { page.record }
+        var stop: String?
+        do { try sets.hasReadTheLast() } catch { stop = "\(error)" }
+        return (sets.ofTheLast, sets.reread, stop, page.done, sets.said)
+    }
+
+    @Test("Once something came out on the last page it's read again when it has come to rest, and only that goes on: a total that fell with it, whenever that comes, and one that didn't, which the top of the sheet says")
+    func readAgain() async throws {
+        let out = Line("Cover, $9", "No", .takenOut, was: "Yes"), same = Line("Cover, $9", "No", .takenOutSameTotal, was: "Yes")
+        func falls(_ page: LastPage) { (page.says, page.record) = (["Your visit", "Table for 4", "Cover, $9", "Total $40.00"], Self.costs(4000)) }
+        let fell = await Self.last(follows: falls)
+        #expect(fell.lines == [out] && fell.reread == Self.costs(4000) && fell.stop == nil && fell.done == ["listens", "take out 0"] && fell.said.hasSuffix("; the last page read again after a change"), "\(fell)")
+        // It's still asking its site when it's first looked at, and says the new total only then.
+        let late = await Self.last(prepare: { $0.later = [{ _ in }, { _ in }, { _ in }, { _ in }, { _ in }, { falls($0); $0.isWaiting = false }] }, follows: { $0.isWaiting = true })
+        #expect(late.lines == [out] && late.reread == Self.costs(4000) && late.stop == nil, "\(late)")
+        let stays = await Self.last()
+        #expect(stays.lines == [same] && stays.reread == Self.costs(4900) && stays.stop == nil && stays.said.hasSuffix(", its amounts as they were"), "\(stays)")
+        let more = await Self.last(follows: { $0.says?.append("Taken off") })
+        #expect(more.lines == [same] && more.stop == nil, "\(more)")
+        let card = await Self.last(Self.box(Self.card, .answer(0), row: Self.cardPriced))
+        #expect(card.lines == [Line("Your card", "Post, free", .takenOutSameTotal, was: "Courier, $14")] && card.stop == nil, "\(card)")
+        // Nothing with a price came out, or the page names no amount: there's nothing to say of a total.
+        let free = await Self.last(Self.box(Self.cover)), none = await Self.last(words: ["Your visit"], Commitment(facts: [Fact("Table for", .count(4), origin: .site)]))
+        #expect(free.lines == [Line("Cover", "No", .takenOut, was: "Yes")] && free.stop == nil && none.lines == [out] && none.stop == nil, "\(free) \(none)")
+        // It ticks the box again once nobody looks: that's said, not that it's out.
+        let back = await Self.last(prepare: { $0.later = [{ _ in }, { _ in }, { $0.form?.boxes[0].holds = .tick; $0.form?.boxes[0].isSites = true }] })
+        #expect(back.lines == [Line("Cover, $9", "Yes", .unasked)] && back.stop == nil, "\(back)")
+        // Or it puts another answer there than either was.
+        var three = Self.card, dearer = Self.cardPriced
+        (three.answers, dearer.answers) = (three.answers + ["By hand"], dearer.answers + ["By hand, $22"])
+        let other = await Self.last(Self.box(three, .answer(0), row: dearer), prepare: { $0.later = [{ _ in }, { _ in }, { $0.form?.boxes[0].holds = .answer(2) }] })
+        #expect(other.lines == [Line("Your card", "By hand, $22", .unasked)] && other.stop == nil, "\(other)")
+        // Nothing came out: nothing's read again.
+        let asks = await Self.last(Self.box(FormBox("Cover", .tick, isRequired: true), row: FormBox("Cover, $9", .tick, isRequired: true)))
+        #expect(asks.lines == [Line("Cover, $9", "Yes", .unasked)] && asks.reread == nil && asks.done.isEmpty && asks.stop == nil, "\(asks)")
+    }
+
+    @Test("The run ends where the last page can't be read again, never comes to rest, has more changed in its form than what came out, or doesn't say what the site's own record says")
+    func cannotReadAgain() async throws {
+        let unread = "couldn't be read box by box", other = "more of the last page's form changed", apart = "don't say the same", rest = "didn't come to rest"
+        let cases: [(String, String, (LastPage) -> Void)] = [
+            ("the page names another total and the record doesn't", apart, { $0.says?[3] = "Total $40.00" }),
+            ("the page names one more amount", apart, { $0.says?.append("Fee $2.00") }),
+            ("the page says less", apart, { $0.says?.remove(at: 1) }),
+            ("the record has another total and the page doesn't", apart, { $0.record = Self.costs(4000) }),
+            ("the two have other totals", apart, { $0.says?[3] = "Total $41.00"; $0.record = Self.costs(4000) }),
+            ("the site has no record any more", apart, { $0.record = nil }),
+            ("another box holds something else", other, { $0.form?.boxes[1].holds = .text("5") }),
+            ("another box came", other, { $0.form?.boxes.append(Self.box(Hold.room, nil, field: "r")) }),
+            ("it goes elsewhere", other, { $0.form?.path = "/elsewhere" }),
+            ("its form is gone", unread, { $0.form = nil }),
+            ("its words are gone", rest, { $0.says = nil }),
+        ]
+        for (name, why, follows) in cases {
+            let ran = await Self.last(follows: follows)
+            #expect(ran.stop?.contains(name == "its form is gone" ? other : why) == true, "\(name): \(ran)")
+        }
+        let late = await Self.last(prepare: { $0.later = [{ _ in }, { _ in }, { $0.form?.boxes[1].holds = .text("5") }] })
+        #expect(late.stop?.contains(other) == true, "\(late)")
+        var turn = 0
+        let restless = await Self.last(patience: .milliseconds(50), prepare: { $0.always = { turn += 1; $0.says?[0] = "\(turn)" } }), waits = await Self.last(patience: .milliseconds(50), follows: { $0.isWaiting = true })
+        #expect(restless.stop?.contains(rest) == true && waits.stop?.contains(rest) == true, "\(restless) \(waits)")
+        let wordless = await Self.last(words: nil)
+        #expect(wordless.stop?.contains(unread) == true && wordless.done.isEmpty, "nothing is changed on a page that can't be read: \(wordless)")
+    }
+
+    @Test("An amount of the site's record stands on the page however its number is written, and no other does", arguments: [
+        ("Total $1,234.50", 123_450, "USD", true), ("Total 1.234,50 €", 123_450, "EUR", true), ("Total 1 234,50 EUR", 123_450, "EUR", false), ("To pay: $40", 4_000, "USD", true), ("To pay: £40.00.", 4_000, "GBP", true),
+        ("Total ¥1,200", 1_200, "JPY", true), ("Total $0.40", 40, "USD", true), ("Total $40", 40, "USD", false), ("Total $14.00", 4_000, "USD", false), ("Total $400.00", 4_000, "USD", false), ("4000 people", 4_000, "USD", false),
+    ])
+    func stands(_ line: String, _ minor: Int, _ currency: String, _ isThere: Bool) async throws {
+        let ran = await Self.last(follows: { $0.says?[3] = line; $0.record = Commitment(facts: [Fact("Total", .money(Money(minorUnits: minor, currency: currency)), origin: .site)]) })
+        #expect((ran.stop == nil) == isThere, "\(ran)")
+    }
+
+    @Test("Orchestrator: what the last page and its site say after something came out is what the rule, the page's reader and the sheet get, though nothing is left set on it")
+    func goesOn() async throws {
+        typealias Joined = JoinedRunTests
+        let first = try Joined.moves(by: "Hour"), then = Array(try Joined.moves(by: "Day").suffix(Joined.onTheSecond))
+        func ran(_ due: String, _ note: String) async throws -> (Joined.Ran, [PageQuestion]) {
+            let pages = PageReadingRunTests.Reader(.init(answer: .asked), .init(answer: .asked), .init(answer: .asked), .init(answer: .asked), requests: 0)
+            let its = try await FakeFillerPage.$follows.withValue({ browser in
+                // Its site is told another answer of the second page's, and the page says so.
+                let site = try #require(browser.url)
+                try await browser.beside().load(try #require(URL(string: Joined.remarks.answersPath(1), relativeTo: site)?.absoluteURL), method: "POST", body: "many=3&due=\(due)&note=\(note)")
+                try #require(browser.document.descendants.first { $0.name == "#text" && $0.text == "14 days" }).text = "Changed"
+            }) { try await Joined.run(keeps: ["Charged by the"], record: [:], on: Joined.remarks, set: [KitSet(Self.sent)], pages: pages, sets: Says([Self.sent: .unasked(instead: nil)]), first: first, then: then) }
+            return (its, pages.pages)
+        }
+        let (other, _) = try await ran("30", "")
+        #expect(other.approved == 0 && other.submitted == 0 && other.report.contains("the rule once more"), "the ask gives them 14 days: \(other.report)")
+        let (goes, pages) = try await ran("14", "Paper")
+        #expect(goes.approved == 1 && goes.signed.contains { $0.label == "Note" && $0.value.shown == "Paper" } && goes.committed?.contains("Note: Paper") == true && goes.alsoSent.isEmpty, "\(goes.signed) \(goes.report)")
+        #expect(pages.first.map { "\($0)".contains("Paper") } == false && pages.last.map { "\($0)".contains("Paper") } == true, "\(pages.count)")
     }
 
     static let sent = "Reminder letter"

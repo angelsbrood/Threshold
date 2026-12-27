@@ -416,7 +416,7 @@ struct ReleaseSheet: View {
                 Section {
                     ReleaseHeader(review: review, task: link.task(of: review.ask), title: review.title)
                 }
-                if let entered = review.ask.beside?.entered, entered.contains(where: { $0.source == .unasked }) { EnteredRows(lines: entered, unasked: true) }
+                if let entered = review.ask.beside?.entered, entered.contains(where: \.source.standsFirst) { EnteredRows(lines: entered, unasked: true) }
                 if let words = review.words {
                     if !words.lines.isEmpty { WordedLines(lines: words.lines, addresses: [review.host], hidden: review.hidesLines, id: "release.line") }
                     if !review.undecided.isEmpty || !review.noted.isEmpty {
@@ -914,10 +914,10 @@ struct EnteredRows: View {
     var unasked = false
 
     var body: some View {
-        let places = lines.indices.filter { (lines[$0].source == .unasked) == unasked }, ours = places.filter { lines[$0].source.isOurs || lines[$0].source == .takenOut }, sites = places.filter { !ours.contains($0) }
+        let places = lines.indices.filter { lines[$0].source.standsFirst == unasked }, ours = places.filter { lines[$0].source.isOurs || lines[$0].source.isTakenOut }, sites = places.filter { !ours.contains($0) }
         if unasked {
             Section {
-                rows(sites)
+                rows(places)
             } header: {
                 Text("Set by the site, not by you", comment: "The release sheet's header, before anything else on it, over what a site had ticked, chosen or filled in by itself that the person didn't ask for, or that nobody can say they did, such as an extra that costs money. It goes with the rest if they approve.")
             }
@@ -946,7 +946,11 @@ struct EnteredRows: View {
                     Text(verbatim: line.answer)
                 }
                 if let was = line.was {
-                    if phase == .active {
+                    if phase == .active, line.source == .takenOutSameTotal {
+                        Text("Taken out, but the total didn't change. The site had: \(was)", comment: "Under a row at the top of the release sheet: the site had something with a price set that the person didn't ask for, and Threshold took it out of the last page's form, but no amount on that page changed. The variable is what the site had, in the site's words or as Yes.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else if phase == .active {
                         Text("Taken out for you. The site had: \(was)", comment: "Under a row of the release sheet: the site had something set that the person didn't ask for, such as an extra that costs money, and Threshold took it out of the form. The row says what stands there now, and the variable what the site had, in the site's words or as Yes.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)

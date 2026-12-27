@@ -845,10 +845,10 @@ final class Fixture {
     /// agreed to, and whether it was sent once already.
     nonisolated static func beside(for text: String) -> SheetLines? {
         guard text.contains("workshop") else { return nil }
-        // Two things the site had set that nobody asked for: one that's needed there, and one that came out.
+        // Three things the site had set that nobody asked for: one that's needed there, one that came out, and one the total didn't follow.
         if text.contains("extras") {
             return SheetLines(entered: [.init("How many people are coming?", "4", .said)])
-                .adding([.init("Extras: Loom hire, $6 a person", "No", .takenOut, was: "Yes"), .init("Materials: Wool pack, $18", "Yes", .unasked), .init("Which room", "South room", .site)])
+                .adding([.init("Extras: Loom hire, $6 a person", "No", .takenOut, was: "Yes"), .init("Materials: Wool pack, $18", "Yes", .unasked), .init("Lunch: Set menu, $11", "No", .takenOutSameTotal, was: "Yes"), .init("Which room", "South room", .site)])
         }
         let terms = ["I'll be there ten minutes before the start and leave the loom as I found it."]
             + (text.contains("long terms") ? [longTerms(text.contains("very long") ? SheetLines.longestAgreed - 77 : 1_260)] : [])

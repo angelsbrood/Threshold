@@ -1307,12 +1307,16 @@ final class MomentsShots: XCTestCase {
         let app = launch(.linked, extra: household)
         toRelease("Book a weaving workshop for the studio, extras, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
-        let first = app.descendants(matching: .any).matching(identifier: "release.entered.0").firstMatch, out = app.descendants(matching: .any).matching(identifier: "release.entered.2").firstMatch
-        let words = app.descendants(matching: .any).matching(identifier: "release.line.0").firstMatch
+        // The audit takes a sheet as it opens: at the largest size the rows are further down.
+        shoot("117-release-unasked", app)
+        let first = app.descendants(matching: .any).matching(identifier: "release.entered.0").firstMatch, out = app.descendants(matching: .any).matching(identifier: "release.entered.3").firstMatch
+        let same = app.descendants(matching: .any).matching(identifier: "release.entered.1").firstMatch, words = app.descendants(matching: .any).matching(identifier: "release.line.0").firstMatch
         XCTAssert(reveal(first, in: app, seconds: 30))
         XCTAssert(first.label.contains("Wool pack, $18") && first.label.contains("Yes") && app.staticTexts["Set by the site, not by you"].firstMatch.exists, "what nobody asked for, with its price")
         if !largest { XCTAssert(words.exists && first.frame.maxY <= words.frame.minY, "above the commitment's own lines") }
-        shoot("117-release-unasked", app)
+        shoot("117-release-unasked-set", app)
+        XCTAssert(reveal(same, in: app, seconds: 30))
+        XCTAssert(same.label.contains("Set menu, $11") && same.label.contains("Taken out, but the total didn't change. The site had: Yes"), "what came out while the total stayed")
         XCTAssert(reveal(out, in: app, seconds: 30) && reach(out, in: app))
         XCTAssert(out.label.contains("Loom hire, $6 a person") && out.label.contains("No") && out.label.contains("Taken out for you. The site had: Yes"), "what came out, and what the site had")
         shoot("117-release-unasked-out", app)

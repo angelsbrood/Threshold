@@ -86,14 +86,16 @@ struct SheetLinesTests {
         let cover = SheetLines.Entered("Cover, $9", "Yes", .unasked), card = SheetLines.Entered("Your card", "Post", .takenOut, was: "Courier,  $14"), people = SheetLines.Entered("How many", "4", .said)
         let lines = SheetLines(entered: [people]).adding([card, cover])
         #expect(lines.entered == [cover, people, card] && card.was == "Courier, $14" && !card.source.isOurs && !cover.source.isOurs && lines.isShowable && lines.setWithAPrice == 1)
-        #expect(SheetLines(entered: [card]).setWithAPrice == nil)
+        let same = SheetLines.Entered("Lunch, $11", "No", .takenOutSameTotal, was: "Yes"), first = lines.adding([same])
+        #expect(first.entered == [cover, same, people, card] && first.isShowable && first.setWithAPrice == 1 && !same.source.isOurs)
+        #expect(SheetLines(entered: [card, same]).setWithAPrice == nil)
         #expect(try JSONDecoder().decode(SheetLines.self, from: JSONEncoder().encode(lines)) == lines)
-        for (question, answer, source, was) in [("Your card", "Post", SheetLines.Entered.Source.takenOut, "Email"), ("Your card", "Post", .takenOut, ""), ("Your card", "Post", .site, nil)] as [(String, String, SheetLines.Entered.Source, String?)] {
+        for (question, answer, source, was) in [("Your card", "Post", SheetLines.Entered.Source.takenOut, "Email"), ("Your card", "Post", .takenOut, ""), ("Your card", "Post", .site, nil), ("Your card", "Post", .takenOutSameTotal, "Courier, $14")] as [(String, String, SheetLines.Entered.Source, String?)] {
             var other = lines
             other.entered[2] = SheetLines.Entered(question, answer, source, was: was)
             #expect(other.digest != lines.digest)
         }
-        for wrong in [SheetLines.Entered("Your card", "Post", .takenOut), .init("Your card", "Post", .site, was: "Courier"), .init("Your card", "Post", .takenOut, was: ""), .init("Your card", "Post", .takenOut, was: String(repeating: "a", count: 301))] {
+        for wrong in [SheetLines.Entered("Your card", "Post", .takenOut), .init("Your card", "Post", .site, was: "Courier"), .init("Your card", "Post", .takenOut, was: ""), .init("Your card", "Post", .takenOutSameTotal), .init("Your card", "Post", .takenOut, was: String(repeating: "a", count: 301))] {
             #expect(!SheetLines(entered: [wrong]).isShowable, "\(wrong)")
         }
     }

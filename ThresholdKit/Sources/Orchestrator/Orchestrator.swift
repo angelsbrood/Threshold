@@ -678,7 +678,7 @@ public enum Orchestrator {
         if options.takesOut, !options.holdsForms || setReader == nil {
             throw Refusal(description: "what a site had set comes out only of a form that's held, by a local reader of what it is to the person: --takes-out goes with --holds-forms")
         }
-        let takesOut = options.takesOut ? setReader.map(TakesOut.init) : nil
+        let takesOut = options.takesOut ? setReader.map { TakesOut($0) } : nil
         if options.holdsForms, boxes == nil { throw Refusal(description: "holding forms needs a reader of a form's boxes, and this local layer has none") }
         // An ask that keeps the pick for the person (milestone 9, C3; the planner, 2026-12-22): the
         // phone's choice is on the outline alone, so its run goes there. The facts layer reads that
@@ -1814,18 +1814,23 @@ public enum Orchestrator {
                     var formSet: [AlreadySet] = []
                     var alreadySet: [Fact] { formSet.compactMap(\.line) }
                     var setAsRead: [Fact] { formSet.compactMap(\.lineRead) }
-                    if let atSignal, judged == nil || judgment?.lacksALine == true, !options.stopAtCheckout {
+                    if var now = atSignal, judged == nil || judgment?.lacksALine == true, !options.stopAtCheckout {
                         outline?.close()
                         formRead = true
                         // Every agent is gone by now, so all that home knows may be read for it.
                         try await typedAtHome?.readsWhatWasSet()
-                        let clearing: (@MainActor (any FillerPage, PageForm) async throws -> Void)? = if let takesOut, let homesBoxes { { try await takesOut.clear($0, $1, homesBoxes.askedOfHome) } } else { nil }
-                        formSet = try await RunHandoff.readForm(run, room: room, seals: agents.map(\.seal), signal: atSignal, signalledBy: ending.firedBy ?? endpoint.host,
+                        let signalled = now.commitment
+                        let clearing: (@MainActor (any FillerPage, PageForm) async throws -> Void)? = if let takesOut, let homesBoxes { { try await takesOut.clear($0, $1, homesBoxes.askedOfHome, signalled: signalled) { endpoint.signals.last?.commitment } } } else { nil }
+                        formSet = try await RunHandoff.readForm(run, room: room, seals: agents.map(\.seal), signal: now, signalledBy: ending.firedBy ?? endpoint.host,
                                                                    endpoint: endpoint, claudes: claudes, answerable: authorizer.choices?.asked ?? [], rowWords: handoffOptions.rowWords, clearing: clearing)
                         if let takesOut { run.note("     " + takesOut.said) }
-                        if !alreadySet.isEmpty, let judgment {
-                            judged = if case .stop(let stopped) = await judgment.lookAgain(run, signal: atSignal, with: setAsRead) { stopped } else { nil }
+                        try takesOut?.hasReadTheLast()
+                        // Where something came out there, what the page said before it counts for nothing from here on.
+                        if let reread = takesOut?.reread { now.commitment = reread }
+                        if !alreadySet.isEmpty || takesOut?.reread != nil, let judgment {
+                            judged = if case .stop(let stopped) = await judgment.lookAgain(run, signal: now, with: setAsRead) { stopped } else { nil }
                         }
+                        atSignal = now
                     }
                     if cameBack, let signal = atSignal {
                         // It goes on only when the rule holds and a reader of the ask itself says so too, of the
@@ -1863,7 +1868,6 @@ public enum Orchestrator {
                         // The room's relay serves one pipe at a time: the outline's closes first (C2).
                         outline?.close()
                         try typedAtHome?.hasReadAll()
-                        try takesOut?.hasReadTheLast()
                         // What the last page's form has set is said there already.
                         let last = atSignal?.commitment.adding(alreadySet)
                         var beside = heldForms?.beside(last) ?? typedAtHome?.beside(last, entered: outline?.screen.handlers?.entered ?? [], signedIn: outline?.screen.handlers?.signInPlaces ?? [])

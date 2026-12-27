@@ -12,7 +12,7 @@ import Testing
     @Test("The reader is given the whole ask, every note, the box with all its words and each of the site's answers, and which of them the site chose; the site's words can't end their own line")
     func text() {
         let head = """
-            Today is Saturday 4 September 2027.
+            Today is Friday 3 September 2027.
 
             What the person asked for:
             "Store Pipit for the winter, and call her 'Pipit'."
