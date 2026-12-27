@@ -330,6 +330,8 @@ final class RunJudgment {
     /// Whether every last page is to be read, by the layer's own switch and not by who's there to read it: a page
     /// that then wasn't, whatever kept it from it, doesn't go on by the rule alone. Nor does one where what to do hangs on something.
     private var mustRead: Bool { layer.fixes.brief.contains(.understand) || hanging != nil }
+    /// Whether a page only a model's guess, or a number that pairs with nothing, speaks against is read too (the switch `read-guesses`).
+    private var readsGuesses: Bool { pageCheck != nil && layer.fixes.brief.contains(.readGuesses) }
     /// The decided facts the ask alone gave, by place, where what to do hangs on something (`RunBrief.hanging`); nil for
     /// any other ask. The rule then settles nothing by itself: a page goes on only by its readings.
     var hanging: Set<Int>?
@@ -794,11 +796,17 @@ final class RunJudgment {
     /// Before that reading, the page (`signalled`, how many of it the site's record gave) is held to the limits of the notes kept at home (`RunRule.limits`).
     ///
     /// In a run scored by its switches, each page the reader had is a line of its switch's: without it the rule alone decides, so a page
-    /// the rule holds goes on, and any other stops there. One that stops either way is the same.
+    /// the rule holds goes on, and any other stops there. One that stops either way is the same. `read-guesses` has a line for every last
+    /// page: without it one that's read by its word alone stops there.
     private func hold(_ run: RoomCheck, _ held: [Fact], to rule: RunRule, page: [Fact]? = nil, signalled: Int? = nil) async throws -> (check: RuleCheck, limits: Line.Limits?, read: [Line.Reading]?, decision: Decision) {
         let looked = try await look(run, held, to: rule, page: page, signalled: signalled)
         guard let switches = layer.switches else { return looked }
         let stop: Judged.Reason? = if case .stop(let judged) = looked.decision { judged.reason } else { nil }
+        if readsGuesses {
+            let opened = !looked.check.holds && !looked.check.canNotTell(rule.decided, held: held, hanging: hanging ?? [])
+            let ended = opened && stop == nil
+            switches.note(.readGuesses, at: "last page", step: signalStep, without: ended ? .ended : .same, reason: ended ? Judged.Reason.ruleDidNotHold.rawValue : nil)
+        }
         // A page nobody was there to read, though the switch is on, is one it had, too.
         guard looked.read != nil || stop == .notJudged else { return looked }
         switch (looked.check.holds, stop) {
@@ -818,7 +826,7 @@ final class RunJudgment {
                                               offerings: rule.site?.offerings(in: held) ?? [], items: rule.site?.itemNames ?? [],
                                               about: rule.about(held), offers: readsOffers?(held) ?? [], totals: rule.site?.totals(in: held) ?? [], action: rule.site?.actionHeld(in: held), dropped: rule.dropped,
                                               picks: rule.picks(held), picked: rule.picked(held), notes: rule.notes, either: rule.either, pairer: counted)
-        let canGoOn = check.holds || (pageCheck != nil && check.canNotTell(rule.decided, held: held, hanging: hanging ?? []))
+        let canGoOn = check.holds || (pageCheck != nil && check.canNotTell(rule.decided, held: held, hanging: hanging ?? [], guesses: readsGuesses))
         let limits = canGoOn ? try await rule.limits(check, held, signalled: signalled ?? held.count, pairer: counted) : nil
         if let limits, !limits.isKept {
             return (check, limits, nil, .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .againstANote, failed: limits.against.first, unconfirmed: limits.against.isEmpty)))

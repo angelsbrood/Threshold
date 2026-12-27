@@ -89,7 +89,7 @@ struct PageReadingRunTests {
     }
 
     /// The same, with its folder left for the caller to read and remove; `notesSwitches`, its switches write their lines.
-    static func ran(_ facts: [WrittenFact], ask: String, reader: (any PageReader)?, set: [KitSet] = [], oneTime: Bool = false, notesSwitches: Bool = false, adding: Set<BriefFix> = []) async throws -> (record: RunRecord, report: String, out: URL, phone: DroppedFactRunTests.Noting) {
+    static func ran(_ facts: [WrittenFact], ask: String, reader: (any PageReader)?, set: [KitSet] = [], oneTime: Bool = false, notesSwitches: Bool = false, adding: Set<BriefFix> = [], pairer: any Pairer = ScriptedPairer()) async throws -> (record: RunRecord, report: String, out: URL, phone: DroppedFactRunTests.Noting) {
         var file = try RunOfferedTests.clinic(clinic)
         if oneTime {
             let day = try #require(Calendar(identifier: .gregorian).dateComponents(in: file.calendar.timeZone, from: file.calendar.day(1)).weekday)
@@ -102,7 +102,7 @@ struct PageReadingRunTests {
         let (record, report, out) = try await AgentRunTests.run("L·–·S", authorizer: phone) { options in
             (options.ground, options.family, options.task, options.today, options.notesSwitches) = (Ground.standard.adding(family), family.name, ask, file.calendar.today, notesSwitches)
             options.factsFixes = adding
-            options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: "book a check-up", facts: facts)]), needs: ScriptedFactNeeds(), pairer: ScriptedPairer(), pages: reader)
+            options.facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [ask: DecidedTask(action: "book a check-up", facts: facts)]), needs: ScriptedFactNeeds(), pairer: pairer, pages: reader)
         }
         return (record, report, out, phone)
     }
@@ -192,6 +192,40 @@ struct PageReadingRunTests {
         let quiet = try await Self.ran(exact, ask: Self.plain, reader: Reader(asked, requests: 0))
         defer { try? FileManager.default.removeItem(at: quiet.out) }
         #expect(!FileManager.default.fileExists(atPath: quiet.out.appending(path: SwitchLog.name).path) && failsOnly([], quiet.report), "\(quiet.report)")
+    }
+
+    /// The stand-in, but in its choice among the site's items it takes any words that aren't an item's name for the second item.
+    struct Guessing: Pairer {
+        let name = "guessing", plain = ScriptedPairer()
+        func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] { try await plain.pair(decided, held: held) }
+        func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] { try await plain.same(pairs) }
+        func named(_ decided: [DecidedFact], items: [String]) async throws -> [[Double]] { decided.map { _ in items.indices.map { $0 == 1 ? 0.7 : 0.1 } + [0.1] } }
+    }
+    static let usual = "Book me a check-up at my usual place"
+    static let theUsual = [WrittenFact(label: "Where", relation: .equal, type: .party, value: "my usual place", source: "ask")]
+
+    @Test("Orchestrator: with the switch for guesses, a right page a model took for another of the site's items is read, and goes on only when both readings call it asked; without the switch, and where the ask names the other item, nobody reads it")
+    func orchestratorReadsAGuess() async throws {
+        let different = PageReading(answer: .different, line: "Where", places: [0]), ends = "FAIL the run ended as the \(Self.clinic) endpoint expects"
+        let another = try RunOfferedTests.clinic(Self.clinic).site.items[1].name, theirs = [WrittenFact(label: "Where", relation: .equal, type: .party, value: another, source: "ask")]
+        typealias Line = [SwitchLine.Without]
+        let cases: [(name: String, ask: String, facts: [WrittenFact], on: Bool, says: [PageReading?], reads: Int, goesOn: Bool, lines: Line, understand: Line)] = [
+            ("asked twice", Self.usual, Self.theUsual, true, [Self.asked], 2, true, [.ended], [.ended]),
+            ("different the second time", Self.usual, Self.theUsual, true, [Self.asked, different], 2, false, [.same], [.same]),
+            ("without the switch", Self.usual, Self.theUsual, false, [Self.asked], 0, false, [], []),
+            ("the other item by its name", "Book me a check-up at \(another)", theirs, true, [Self.asked], 0, false, [.same], []),
+            ("the rule holds", Self.plain, try Self.exact(), true, [Self.asked], 2, true, [.same], [.same]),
+        ]
+        for one in cases {
+            let reader = Reader(says: one.says)
+            let ran = try await Self.ran(one.facts, ask: one.ask, reader: reader, notesSwitches: true, adding: one.on ? [.readGuesses] : [], pairer: Guessing())
+            defer { try? FileManager.default.removeItem(at: ran.out) }
+            let lines = try SwitchLog.read(ran.out), what = Comment(rawValue: "\(one.name): \(lines)\n\(ran.report)"), failed = AgentRunTests.unexpected(ran.report)
+            #expect(reader.pages.count == one.reads && ran.phone.notHeld.count == (one.goesOn ? 1 : 0), what)
+            #expect(lines.filter { $0.name == .readGuesses }.map(\.without) == one.lines && lines.filter { $0.name == .understand }.map(\.without) == one.understand, what)
+            #expect(lines.allSatisfy { ($0.without == .ended) == ($0.reason == "ruleDidNotHold") && $0.place == "last page" && $0.step != nil }, what)
+            #expect(one.goesOn ? failed.isEmpty : failed.count == 1 && failed[0].hasPrefix(ends), what)
+        }
     }
 
     @Test("Orchestrator: where the form already has something set, the page is read twice more with it, whether the rule holds or can't tell, and that's the word that counts: an extra nobody asked for stops the run before the phone is asked", arguments: [true, false])

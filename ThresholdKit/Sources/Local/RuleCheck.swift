@@ -446,14 +446,23 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// nothing read.
     /// `hanging`: the facts the ask alone gave, on an ask that hangs on something: written before anyone knew which way
     /// it was, they show nothing of a page either way.
-    public func canNotTell(_ decided: [DecidedFact], held: [Fact], hanging: Set<Int> = []) -> Bool {
+    /// `guesses`, the switch `read-guesses` (the planner, 2026-12-26): a choice a model made among the site's items is a guess
+    /// like its judgment of meaning, and a number with no unit that pairs with nothing says nothing of the page's other
+    /// numbers. Neither shows the page wrong then. What code compared still does: the very name of another item, and any pair that fails.
+    public func canNotTell(_ decided: [DecidedFact], held: [Fact], hanging: Set<Int> = [], guesses: Bool = false) -> Bool {
         guard let failure, act?.isAnother != true || act.map({ hanging.contains($0.decided) }) == true else { return false }
         let open = pairs.filter { !$0.stands && !hanging.contains($0.decided) }
         if case .decided(let index, _, _, _) = failure, several == nil, !hanging.contains(index), !open.contains(where: { $0.decided == index }) { return false }
         return !open.contains { pair in
             if pair.overTotal != nil { return false }
-            guard pair.held != nil else { return decided.indices.contains(pair.decided) ? Self.contradicted(decided[pair.decided], held) : true }
-            if pair.itemChosen || pair.outcome == .holds || pair.outcome == .fails { return true }
+            guard pair.held != nil else {
+                guard decided.indices.contains(pair.decided) else { return true }
+                let fact = decided[pair.decided]
+                return Self.contradicted(fact, guesses && Self.isBareNumber(fact) ? held.filter { ![.number, .count].contains($0.value.type) } : held)
+            }
+            if pair.outcome == .holds || pair.outcome == .fails { return true }
+            // One nobody read is no guess.
+            if pair.itemChosen { return !guesses || pair.choice == nil }
             return pair.outcome == .textDiffers && pair.same == nil
         }
     }
@@ -782,6 +791,12 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         let outcomes = held.map { (typed: ![.text, .party].contains($0.value.type), outcome: Rule.check(fact, against: $0.value), same: Rule.likeness(fact, to: $0.value) == .same) }
         if fact.relation == .noneOf { return outcomes.contains { $0.outcome == .fails } }
         return outcomes.contains { $0.typed && ($0.outcome == .fails || ($0.outcome == .incomparable && $0.same)) } && !outcomes.contains { $0.outcome == .holds }
+    }
+
+    /// Whether `fact` is a number and nothing more, neither how many nor of what: a year, a page, a size. A count, a limit or
+    /// one with a unit is about something the page would hold too.
+    static func isBareNumber(_ fact: DecidedFact) -> Bool {
+        fact.relation == .equal && !fact.values.isEmpty && fact.values.allSatisfy { if case .held(.number) = $0 { true } else { false } }
     }
 
     /// The page's total, where it breaks a limit that one of its other amounts meets, or that pairs with

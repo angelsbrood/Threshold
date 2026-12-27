@@ -203,11 +203,13 @@ struct PageReadingTests {
     struct ByLabel: Pairer {
         let name = "by label"
         var same = 0.2
+        /// What the choice among the site's items scores each, then none; nil: none.
+        var items: [Double]?
         func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] {
             decided.map { fact in (0...held.count).map { $0 == (held.firstIndex { $0.label == fact.label } ?? held.count) ? 1 : 0 } }
         }
         func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] { pairs.map { _ in same } }
-        func named(_ decided: [DecidedFact], items: [String]) async throws -> [[Double]] { decided.map { _ in items.map { _ in 0 } + [1] } }
+        func named(_ decided: [DecidedFact], items: [String]) async throws -> [[Double]] { decided.map { _ in self.items ?? items.map { _ in 0 } + [1] } }
     }
 
     @Test("The rule can't tell where it holds nothing against the page: other words, a wish the page has no line for, a line nobody asked for; it can where a number, a day or the action is another")
@@ -239,5 +241,52 @@ struct PageReadingTests {
         check.act = RuleCheck.Act(decided: 1, held: 1, action: 0, named: [0.02, 0.96, 0.02])
         #expect(check.act?.isAnother == true && !check.canNotTell([count, clay], held: held(2)), "another of the site's actions")
         #expect(check.canNotTell([count, clay], held: held(2), hanging: [1]), "an action the ask alone gave, on an ask that hangs on something")
+    }
+
+    @Test("With the switch for guesses, a model's choice of another of the site's items and a number with no unit that pairs with nothing leave the page to the reader; what code compared shuts it as before, each thing by itself and beside a guess")
+    func guesses() async throws {
+        let items = ["Glazed bowl", "Plain bowl", "Tall jug"], other = [0.2, 0.7, 0, 0.1]
+        func text(_ words: String, _ label: String = "Piece") -> DecidedFact { DecidedFact(label, .equal, [.text(words)], source: .ask) }
+        func number(_ value: Decimal, _ relation: DecidedFact.Relation = .equal, _ label: String = "Year") -> DecidedFact { DecidedFact(label, relation, [.number(value)], source: .ask) }
+        func pounds(_ value: Int) -> Fact.Value { .money(Money(minorUnits: value * 100, currency: "GBP")) }
+        let guess = text("the one she liked"), year = number(1911), day = DecidedFact("Day", .equal, [.date(CalendarDay("2026-12-10")!)], source: .ask)
+        let page = [Fact("Piece", .text("Glazed bowl"), origin: .chosen), Fact("Copies", .count(1), origin: .entered)]
+        func read(_ decided: [DecidedFact], _ more: [Fact] = [], page: [Fact] = page, _ change: (inout RuleCheck) -> Void = { _ in }) async throws -> (holds: Bool, before: Bool, now: Bool) {
+            let held = page + more
+            var check = try await RuleCheck.check(decided, needed: Set(decided.indices), held: held, offerings: [0], items: items, pairer: ByLabel(items: other))
+            change(&check)
+            return (check.holds, check.canNotTell(decided, held: held), check.canNotTell(decided, held: held, guesses: true))
+        }
+        // What it opens.
+        #expect(try await read([guess]) == (false, false, true), "a model took it for another item")
+        #expect(try await read([year]) == (false, false, true), "a year, beside how many copies")
+        #expect(try await read([year], [Fact("Shelf", .number(12), origin: .site)]) == (false, false, true), "a year, beside another bare number")
+        #expect(try await read([guess, year]) == (false, false, true), "both")
+        // What still shuts it, alone and beside a guess, which never outweighs it.
+        let shut: [(String, DecidedFact, [Fact])] = [
+            ("the very name of another item", text("plain bowl"), []),
+            ("another number on its own line", number(1911), [Fact("Year", .number(1912), origin: .site)]),
+            ("another count, which pairs with nothing", DecidedFact("Prints", .equal, [.count(3)], source: .ask), []),
+            ("a limit in a number, which pairs with nothing", number(0, .atMost), []),
+            ("one number of two", DecidedFact("Year", .oneOf, [.number(1911), .number(1912)], source: .ask), []),
+            ("another amount with the same unit", DecidedFact("Length", .equal, [.quantity(8, unit: "pages")], source: .ask), [Fact("Pages", .quantity(9, unit: "pages"), origin: .site)]),
+            ("another day", day, [Fact("Day", .date(CalendarDay("2026-12-11")!), origin: .chosen)]),
+            ("another day, which pairs with nothing", day, [Fact("Collected", .date(CalendarDay("2026-12-11")!), origin: .chosen)]),
+            ("over a limit in money", DecidedFact("Budget", .atMost, [pounds(30)], source: .ask), [Fact("Total", pounds(40), origin: .site)]),
+        ]
+        for (what, fact, more) in shut {
+            #expect(try await read([fact], more) == (false, false, false), "\(what)")
+            // The guess stands on a line of its own label, so each fact pairs as it does alone.
+            #expect(try await read([guess.source == fact.source && fact.label != guess.label ? guess : year, fact], more).now == false, "\(what), beside a guess")
+        }
+        #expect(try await read([guess]) { $0.pairs[0].named = nil } == (false, false, false), "nobody read which item it names")
+        #expect(try await read([guess]) { $0.act = RuleCheck.Act(decided: 0, held: 0, action: 0, named: [0.02, 0.96, 0.02]) }.now == false, "another of the site's actions")
+        #expect(try await read([guess]) { $0.pairs[0].decided = 7 }.now == false, "a fact that isn't there")
+        // The page's other words: a guess at the item leaves the judgment of meaning where it was.
+        let glaze = text("matt", "Glaze"), shiny = [Fact("Glaze", .text("Shiny"), origin: .chosen)]
+        #expect(try await read([guess, glaze], shiny) == (false, false, true), "in other words")
+        #expect(try await read([guess, glaze], shiny) { $0.pairs[1].same = nil }.now == false, "nobody read those words")
+        // Where the rule holds there's nothing to settle.
+        #expect(try await read([text("glazed bowl")]) == (true, false, false))
     }
 }

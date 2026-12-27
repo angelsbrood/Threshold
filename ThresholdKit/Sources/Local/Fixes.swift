@@ -96,6 +96,11 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// Face ID, only when two readings both call it what was asked for. Only with `facts`. The requests there
     /// were stay as they are. Outside `chosen`.
     case understand
+    /// Milestone 9's (the planner, 2026-12-26, after two right last pages the reader was never asked about): what only a
+    /// model made of the site's items, and a number with no unit that pairs with nothing on the page, don't show a page
+    /// wrong by themselves, so that page is read too (`RuleCheck.canNotTell`). It still goes on only by both readings, and
+    /// the rule holds and fails as it did. Only with `understand`. Outside `chosen`.
+    case readGuesses = "read-guesses"
     /// Milestone 9's (B2; the planner, 2026-12-25): on a site that commits to nothing, the question's judge gets
     /// the lines the brief carries with it, so a name that only points out what a line already gives holds the
     /// question back. A question with no line beside it is judged as before. Only with `facts`. Outside `chosen`.
@@ -123,7 +128,7 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     public static let checks: Set<BriefFix> = [.leftOutForms, .conditionForms]
 
     /// The fixes that act on the brief from facts and after it.
-    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .questionBeside, .askAlone, .ownWords, .ownCut, .noEarlyStop]
+    static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .readGuesses, .questionBeside, .askAlone, .ownWords, .ownCut, .noEarlyStop]
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown && !Self.afterFacts.contains(self) && !Self.checks.contains(self) }

@@ -23,6 +23,11 @@ struct SwitchLinesTests {
         Acting(name: .understand, place: "last page") {
             try await PageReadingRunTests.ran(PageReadingRunTests.quick, ask: PageReadingRunTests.ask, reader: PageReadingRunTests.Reader(PageReadingRunTests.asked, requests: 0), notesSwitches: true).out
         },
+        // A page a model took for another of the site's items goes on by the reader's word.
+        Acting(name: .readGuesses, place: "last page") {
+            try await PageReadingRunTests.ran(PageReadingRunTests.theUsual, ask: PageReadingRunTests.usual, reader: PageReadingRunTests.Reader(PageReadingRunTests.asked, requests: 0),
+                                              notesSwitches: true, adding: [.readGuesses], pairer: PageReadingRunTests.Guessing()).out
+        },
     ]
 
     @Test("The list of switches that write and these runs name the same places")
