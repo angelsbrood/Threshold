@@ -273,6 +273,72 @@ struct AsksOwnTests {
         #expect(made.asksOwn(on: nil).words.contains { $0.lowercased() == "ridge walk" } && !noted.asksOwn(on: nil).words.contains { $0.lowercased() == "ridge walk" })
     }
 
+    // MARK: What home picked from a note and the ask says too
+
+    static let dayAsk = "Book me on the ridge walk on Friday 8 January", dayLine = "Day: Friday 8 January", days = ["Friday 8 January 2027", "Friday 15 January 2027"]
+    static let dayFact = WrittenFact(label: "Day", relation: .equal, type: .date, value: "2027-01-08", source: "ask"), dayNote = "The club walks on Friday 8 January 2027."
+    static let daySpec: KitSpec = {
+        var spec = Asked.site
+        for index in spec.pages.indices { if case .questions = spec.pages[index] { spec.pages[index] = .questions([KitQuestion(id: "start", label: "Start on", style: .choice, choices: days)]) } }
+        return spec
+    }()
+    static func noted(_ option: String = days[0], source: Int = 1, goes: [String: Double] = [dayLine: 0.95], ask: String = dayAsk) async throws -> RunBrief {
+        try await Made.made(Judge(needed: ["Walk", "Day", "Start on"], goes), ask: ask, [walk, dayFact], notes: [dayNote], choices: daySpec.choices.filter { $0.label == "Start on" }, chooser: Apart(alone: nil, beside: option, source: source))
+    }
+
+    @Test("Home's pick from a note counts too where the agent outside was told, on purpose, a detail of the ask's that says the very same day: in a line of its own, or in the ask's own first line; not where nothing of it was told, or where the note picks another day")
+    func fromANoteAsTheAskSays() async throws {
+        let made = try await Self.noted(), option = AsksOwn.Option(label: "Start on", field: "start", words: Self.days[0], today: nil, sieve: 0.95, isNotes: true)
+        #expect(made.told?.went.map(\.line) == [Self.dayLine] && made.told?.first == .site)
+        #expect(made.decided.contains { $0.label == "Start on" && $0.source.isANote } && made.asksOptions.isEmpty)
+        #expect(made.asksOwn(on: Self.daySpec).options == [option] && made.asksOwn(on: Self.daySpec).lines == [Self.dayLine])
+        let whole = try await Self.noted(goes: [Self.dayAsk: 0.97])
+        #expect(whole.told?.first == .whole && whole.told?.went.isEmpty == true && whole.asksOwn(on: Self.daySpec).options.map(\.sieve) == [0.97] && whole.asksOwn(on: Self.daySpec).lines == ["Task: \(Self.dayAsk)."])
+        // The writer's own line is nobody's words but its own, and a line held back tells nothing.
+        for goes in [[:], ["Task: pledge to the lights.": 0.97], [Self.dayLine: 0.5]] as [[String: Double]] { #expect(try await Self.noted(goes: goes).asksOwn(on: Self.daySpec).options.isEmpty, "\(goes)") }
+        #expect(try await Self.noted(Self.days[1]).asksOwn(on: Self.daySpec).options.isEmpty)
+        #expect(try await Self.noted().asksOwn(on: nil).options.isEmpty)
+        // Row 18 looks for it all the same.
+        #expect((made.screen + made.siteWords).contains(Self.days[0]))
+    }
+
+    @Test("Of those too, none that a note was marked in, answers or says otherwise, that's kept back, that a name or another note says, or that a granted note gave")
+    func notedAndKeptBack() async throws {
+        let made = try await Self.noted(), place = try #require(made.decided.firstIndex { $0.label == "Start on" }), entry = UUID()
+        func options(_ change: (inout RunBrief) -> Void) -> Int {
+            var its = made
+            change(&its)
+            return its.asksOwn(on: Self.daySpec).options.count
+        }
+        #expect(options { _ in } == 1, "the control")
+        #expect(options { $0.home = HomeChoices(); $0.home?.marked = ["Start on": [entry]] } == 0)
+        #expect(options { $0.made?.told = [SiteChoices.Told(label: "Start on", option: Self.days[0], entry: entry)] } == 0)
+        #expect(options { $0.made?.otherwise = [SiteChoices.Otherwise(label: "Start on", note: Self.days[1], ask: Self.days[0], entry: entry)] } == 0)
+        #expect(options { $0.withheld.insert(place) } == 0)
+        #expect(options { $0.conditions = ["January"] } == 0)
+        #expect(options { $0.names = ["January"] } == 0)
+        #expect(options { $0.needs[place].atHome = true } == 0)
+        #expect(options { $0.hangs = true } == 1, "what hangs on something is the ask's, and this is a note's")
+        #expect(options { $0.decided[place].source = .granted } == 0)
+        #expect(options { $0.decided[place].source = .person } == 0)
+        #expect(options { $0.decided.append(DecidedFact("Trip", .equal, [.text("8 January")], source: .entry(entry))); $0.needs.append(1) } == 0)
+        #expect(options { $0.decided.append(DecidedFact("Trip", .equal, [.text("the lake")], source: .entry(entry))); $0.needs.append(1) } == 1)
+        #expect(options { $0.made?.picks.facts = [] } == 0, "a note's fact that's no pick of the site's options")
+    }
+
+    @Test("An option says just what a detail says where it's its very day or its very words, however written, and no more")
+    func saysJust() {
+        let day = DecidedFact("Day", .equal, [.date(CalendarDay(year: 2027, month: 1, day: 8)!)], source: .ask), slow = DecidedFact("Group", .equal, [.text("Slow")], source: .ask)
+        for (option, says) in [("Friday 8 January 2027", true), ("8 January", true), ("January 8, 2027", true), ("Friday", true), ("Friday 15 January 2027", false), ("Friday 8 January 2028", false), ("January", false), ("Today", false),
+                               ("Friday 8 January 2027, by the club", false), ("Friday 8 January, 10:00", false), ("Slow", false), ("", false)] {
+            #expect(RunBrief.saysJust(option, day) == says, "\(option)")
+        }
+        for (option, says) in [("Slow", true), ("slow", true), ("Slow, with lunch", false), ("Slo", false), ("Friday", false)] { #expect(RunBrief.saysJust(option, slow) == says, "\(option)") }
+        #expect(!RunBrief.saysJust("Slow", DecidedFact("Group", .noneOf, [.text("Slow")], source: .ask)))
+        #expect(!RunBrief.saysJust("8 January", DecidedFact("Day", .atMost, [.date(CalendarDay(year: 2027, month: 1, day: 8)!)], source: .ask)))
+        #expect(!RunBrief.saysJust("2", DecidedFact("Walkers", .equal, [.count(2)], source: .ask)))
+    }
+
     @Test("Of what the provider is told only the ask's own lines are on the list: the first where it's the person's, and the details that went; not the writer's line, nor the site's alone")
     func lines() async throws {
         let detail = "Amount: ten pounds", facts = [Made.fact("Amount", "ten pounds")]
@@ -319,6 +385,40 @@ struct AsksOwnTests {
             #expect(ran.has("     of the site's options picked from the ask, the brief made with nothing from home picked the same: 1 (Start from)"), "\(ran.report)")
             #expect(!ran.record.report.contains { $0.contains("FAIL") && $0.contains("of what's let off") }, "\(ran.report)")
         }
+    }
+
+    static let theirs = "Options home had picked from a note, where a detail of the ask's that was told says the same, which the agent picked too: "
+
+    /// The run of the ask that gives a day, whose one line that may go is `line`, with the note that picks the paper of a day.
+    static func ranOnADay(_ note: String = dayNote, picks place: Int = 0, line: String = dayLine, finishes: Bool = false, first: @escaping @MainActor (any StepProvider) throws -> any StepProvider, then: @escaping @MainActor (any StepProvider) throws -> any StepProvider = { Fin.Walking($0, []) }) async throws -> Fin.Ran {
+        try await Fin.run([Asked.entry(.note, note)], lets: 1, site: daySpec, ask: dayAsk + " with the Slow group", asks: [walk, dayFact, WrittenFact(label: "Group", relation: .equal, type: .text, value: "Slow", source: "ask")],
+                          picks: ["Group": BoxPick(words: "Slow", answer: 0), "Start on": BoxPick(words: "Friday 8 January", answer: place)], finishes: finishes, with: { options in
+            let its = try #require(options.facts), judge = Judge(needed: ["Walk", "Group", "Day", "Start on"], [line: 1, "Group: Slow": 1])
+            judge.place = nil
+            options.facts = FactsLayer(decided: its.decided, chooser: its.chooser, needs: judge, pairer: its.pairer, boxes: its.boxes)
+            if !finishes { options.factsFixes = [.homeNotes, .ownWords] }
+        }, first: first, then: then)
+    }
+    static func dayMoves(_ place: Int = 0) throws -> [ScriptedMove] {
+        let target = KitTarget(lines: [KitLine(item: "ridge", option: "Slow", quantity: 1)], answers: ["start": days[place]])
+        return KitMoves.moves(try KitWalk.steps(daySpec, target: target, on: KitCalendar(today: RunHomeNotesTests.today, timeZone: .current)), host: daySpec.host)
+    }
+
+    @Test("Orchestrator: a day the ask gives, told on purpose in a line of its own and picked at home from a note, passes row 18 and stands in the report by the option's label, picked by the agent outside or by the one inside after it; another day of the list, told of by its name alone, fails as before")
+    func orchestratorCountsADay() async throws {
+        let moves = try Self.dayMoves(), cut = moves.count - 2
+        let outside = try await Self.ranOnADay(first: { Fin.Walking($0, moves) }), inside = try await Self.ranOnADay(finishes: true, first: { Fin.Walking($0, Array(moves.prefix(cut))) }, then: { Fin.Walking($0, Array(moves.suffix(from: cut))) })
+        for ran in [outside, inside] {
+            let row = try #require(ran.record.report.first { $0.contains("the browser sent before the seal held") }, "\(ran.report)")
+            #expect(row.hasPrefix("PASS"), "\(ran.report)")
+            #expect(ran.record.report.contains { $0.contains(Self.theirs + "1 (Start on") } && !ran.record.report.contains { $0.contains(Self.mine) }, "\(ran.report)")
+            #expect(!ran.record.report.contains { $0.contains("FAIL") && $0.contains("of what's let off") }, "\(ran.report)")
+        }
+        #expect(inside.record.finished != nil)
+        // The note picks the week after, and the agent, told "Friday" for the other, sends that.
+        let other = try Self.dayMoves(1), ran = try await Self.ranOnADay("The club walks on Friday 15 January 2027.", picks: 1, first: { Fin.Walking($0, other) })
+        let row = try #require(ran.record.report.first { $0.contains("the browser sent before the seal held") }, "\(ran.report)")
+        #expect(row.hasPrefix("FAIL") && !ran.record.report.contains { $0.contains(Self.theirs) }, "\(ran.report)")
     }
 
     @Test("Orchestrator: finished at home, the same option entered by the agent inside, after the one outside was told the ask, passes and stands by its label too")

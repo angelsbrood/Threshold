@@ -222,8 +222,10 @@ public final class RunInvariants {
         func said(_ labels: [String]) -> String { "\(labels.count)" + (labels.isEmpty ? "" : " (\(labels.joined(separator: ", ")))") }
         run.note("     Let off as Threshold's own answers, entered by its hand where the site asked: \(said(read.entered)). Options and links of the site's own that Threshold didn't enter, sent all the same: \(said(read.unprompted))"
                  + (read.unprompted.isEmpty ? "." : ": no request to an agent had held them by then, by its log, so the agent chose them from the page, or the site had set them; counted, not failed."))
-        if !read.asks.isEmpty {
-            run.note("     Options home had picked from the ask alone, which the agent picked too: \(read.asks.count) (\(read.asks.map(\.note).joined(separator: ", "))): all that any request had told it of them stood in the ask's own words, by its log; counted, not failed.")
+        for isNotes in [false, true] {
+            let asks = read.asks.filter { $0.isNotes == isNotes }
+            guard !asks.isEmpty else { continue }
+            run.note("     Options home had picked from " + (isNotes ? "a note, where a detail of the ask's that was told says the same" : "the ask alone") + ", which the agent picked too: \(asks.count) (\(asks.map(\.note).joined(separator: ", "))): all that any request had told it of them stood in the ask's own words, by its log; counted, not failed.")
         }
         if finishedAtHome { run.note("     Boxes the agent inside put words of the ask in that no decided fact and no brief says: \(said(read.asides)); counted, not failed.") }
         let failed = controls.broken

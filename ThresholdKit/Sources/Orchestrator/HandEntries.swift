@@ -52,7 +52,7 @@ struct HandEntries {
     private let sought: [String]
     /// The words of the ask that nobody took (`RunBrief.asideWords`).
     private let asideWords: [String]
-    /// The options home picked from the ask alone, and the ask's words as a request log knows them (`RunBrief.asksOwn`).
+    /// The options home picked from the ask alone, or as the ask says, and the ask's words as a request log knows them (`RunBrief.asksOwn`).
     private let asksOwn: AsksOwn
     /// The entries that haven't gone yet.
     private var waiting: [Entry]
@@ -137,7 +137,7 @@ struct HandEntries {
         }
     }
 
-    /// The option home picked from the ask alone that `value` is, sent to the field of `place` at `sent` with Threshold never having entered it,
+    /// The option home picked from the ask alone, or as a told detail of the ask's says it, that `value` is, sent to the field of `place` at `sent` with Threshold never having entered it,
     /// where the agents had been told of it, and in the ask's own words alone (`RequestLog.isInTheAsksWords`); nil for any other. In a run
     /// finished at home it's what they'd been told before the change that counts. All that row 18 looks for in it has to be the ask's.
     func isTheAsks(_ value: String, at place: Entry.Place, sent: Date) -> AsksOwn.Option? {
@@ -235,7 +235,7 @@ struct HandEntries {
         /// The answers let off, and the options sent that Threshold didn't enter, by the site's label.
         var entered: [String] = []
         var unprompted: [String] = []
-        /// The options home picked from the ask alone that the agent, told the ask's own words, picked too: counted by name, not failed.
+        /// The options home picked from the ask alone, or as a told detail of the ask's says them, that the agent, told the ask's own words, picked too: counted by name, not failed.
         var asks: [AsksOwn.Option] = []
         /// The boxes the agent inside put words of the ask in that nobody took, by the site's label, and its searches: counted, not failed.
         /// A known limit on open pages: not an address it typed, nor a form that isn't the site's own (the planner, 2026-12-26).
