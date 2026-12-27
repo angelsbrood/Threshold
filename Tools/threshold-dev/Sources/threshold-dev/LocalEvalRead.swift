@@ -34,6 +34,8 @@ extension LocalCommand.Eval {
         var pages = false
         @Option(help: "With --pages: settled-apart, objection-alone, long-reading, or some of them, comma-separated.")
         var mends: String?
+        @Flag(help: "With --pages: write each page's text as the reader would have it, and ask no model.")
+        var textsAlone = false
 
         func validate() throws {
             if options.sealed || options.split != .dev { throw ValidationError("read is a development pass") }
@@ -41,7 +43,7 @@ extension LocalCommand.Eval {
             if let thinking, DeliberationEffort(rawValue: thinking) == nil { throw ValidationError("--thinking is minimal, low or medium") }
             if key != nil, words != nil { throw ValidationError("--key counts what the run's own reading says: without --words") }
             if pages, words != nil { throw ValidationError("--pages reads in the run's own words: without --words") }
-            if mends != nil, !pages { throw ValidationError("--mends goes with --pages") }
+            if mends != nil || textsAlone, !pages { throw ValidationError("--mends and --texts-alone go with --pages") }
             _ = try Self.mends(mends)
             if words == nil, thinking != nil { throw ValidationError("without --words the pages are read at the run's own effort") }
         }
@@ -55,8 +57,8 @@ extension LocalCommand.Eval {
 
         func run() async throws {
             if pages {
-                let options = options, texts = URL(filePath: texts), key = key.map { URL(filePath: $0) }, mends = try Self.mends(mends)
-                return try await Interrupt.cancelling(tag: "eval") { try await WholePagesEval(options, texts: texts, key: key, mends: mends).run() }
+                let options = options, texts = URL(filePath: texts), key = key.map { URL(filePath: $0) }, mends = try Self.mends(mends), textsAlone = textsAlone
+                return try await Interrupt.cancelling(tag: "eval") { try await WholePagesEval(options, texts: texts, key: key, mends: mends, textsAlone: textsAlone).run() }
             }
             let options = options, texts = URL(filePath: texts), words = words.map { URL(filePath: $0) }, key = key.map { URL(filePath: $0) }, effort = words == nil ? PageSpec.effort : thinking.flatMap(DeliberationEffort.init)
             try await Interrupt.cancelling(tag: "eval") { try await ReadEval(options, texts: texts, words: words, key: key, effort: effort).run() }

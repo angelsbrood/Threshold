@@ -319,10 +319,9 @@ public enum PageSpec {
         """
     /// Inkling's thinking effort.
     public static let effort = DeliberationEffort.minimal
-    /// Said before what the person settled, where it's told apart from the lines to judge (`PageQuestion.Line.settled`). A draft, as
-    /// `ObjectionSpec`'s words are.
+    /// Said before what the person settled, where it's told apart from the lines to judge (`PageQuestion.Line.settled`).
     public static let settled = "What the person settled themselves when asked. The page holds each of these just as they gave it, so they're not among the lines below:"
-    /// Said of a line the person's pick brought along (`PageQuestion.Line.settled`, false), in the place of who chose it. A draft, too.
+    /// Said of a line the person's pick brought along (`PageQuestion.Line.settled`, false), in the place of who chose it.
     public static let broughtAlong = "came with what the person picked; they didn't choose it by itself"
     /// How long a reading may take: after it there's none, and the run stops.
     public static let limit = Duration.seconds(60)

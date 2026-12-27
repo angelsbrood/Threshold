@@ -44,8 +44,7 @@ public struct PageObjection: Sendable, Equatable {
     }
 }
 
-/// The words of the look at one objection. A draft, never put to a model yet: they're fixed once the 50 runs with
-/// Claude have been read, since what's turned down there belongs to the design (the planner, 2026-12-27).
+/// The words of the look at one objection, fixed on 2026-12-27 before any page was read with them (`PageObjectionTests.measured`).
 public enum ObjectionSpec {
     public static let instructions = """
         A person asked their assistant to do something on a website. The assistant has filled everything in and stands before the last step, which can't be undone. Someone read the site's last page for the person and raised one objection. You're given what the person asked for, their own notes that bear on it, what they said when asked, today's date, and the one thing the objection is about, a line of the page or a question. Decide whether it really keeps the page from being what the person asked for.

@@ -15,6 +15,14 @@ struct PageObjectionTests {
         return page
     }
 
+    @Test("The words are the ones that were measured: a change of any is a new look, to be read on its pages again")
+    func measured() {
+        let field = (ObjectionSpec.words.fields ?? []).map { "\($0.name): \($0.description) \(($0.choices ?? []).joined(separator: ","))" }
+        let told = [PageSpec.settled, PageSpec.broughtAlong, ObjectionSpec.line(on: "S"), ObjectionSpec.question(on: "S")]
+        #expect(Data(ObjectionSpec.instructions.utf8).sha256.hasPrefix("df494a5d179e") && Data(field.joined(separator: "\n").utf8).sha256.hasPrefix("951822f7cb95") && Data(told.joined(separator: "\n").utf8).sha256.hasPrefix("8573aa9735f5"))
+        #expect(PageSpec.longLimit == .seconds(180))
+    }
+
     @Test("What the person settled stands beside their ask with its label and value alone, and not among the lines; told apart or not, the rest of the text is the same")
     func toldApart() {
         let text = Self.apart.text.components(separatedBy: "\n"), whole = Self.apart.whole.text.components(separatedBy: "\n")
