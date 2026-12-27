@@ -146,13 +146,17 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// the person wrote it, not the lines of its limits, which leave out why the person has them (`HeldLimits.said`). Code holds the page to those
     /// limits as before. It never leaves this Mac. Only with `understand`. Outside `chosen`.
     case wholeNotes = "whole-notes"
+    /// Milestone 9's (the planner, 2026-12-27, after kestrelrow-ballots-a2): on a page with several lines under the same labels, what was
+    /// decided is held to the line it's about (`RuleCheck.inItsLine`); where that can't be told, the rule can't tell and the page's reader is
+    /// asked. Only with `understand`. Outside `chosen`.
+    case withinGroups = "within-groups"
 
     /// The fixes that change only the run's check of a brief.
     public static let checks: Set<BriefFix> = [.leftOutForms, .conditionForms]
 
     /// The fixes that act on the brief from facts and after it.
     static let afterFacts: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .readGuesses, .questionBeside, .askAlone, .ownWords, .ownCut, .noEarlyStop, .tellsChoices, .saysOpened,
-                                           .settledApart, .objectionAlone, .longReading, .wholeNotes]
+                                           .settledApart, .objectionAlone, .longReading, .wholeNotes, .withinGroups]
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown && !Self.afterFacts.contains(self) && !Self.checks.contains(self) }

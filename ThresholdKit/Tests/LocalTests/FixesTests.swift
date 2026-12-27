@@ -54,7 +54,7 @@ struct FixesTests {
         #expect(!Spec.unshown(notes: ["[size] M in most brands.", "[occasion] Needed within 3 days."], fixes: fixes))
         #expect(!Spec.unshown(notes: [], fixes: fixes))
         #expect(!Spec.unshown(notes: ["[preference] Muted colours."], fixes: [.wishes, .deadline]))
-        let after: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .readGuesses, .questionBeside, .askAlone, .ownWords, .ownCut, .noEarlyStop, .tellsChoices, .saysOpened, .settledApart, .objectionAlone, .longReading, .wholeNotes]
+        let after: Set<BriefFix> = [.homeNotes, .askPrivate, .mendLines, .quietMarks, .understand, .readGuesses, .questionBeside, .askAlone, .ownWords, .ownCut, .noEarlyStop, .tellsChoices, .saysOpened, .settledApart, .objectionAlone, .longReading, .wholeNotes, .withinGroups]
         #expect(after.allSatisfy { !$0.changesTheWriter }, "what acts after the writer changes no request of its")
         #expect(!BriefFix.unshown.changesTheWriter && BriefFix.checks == [.leftOutForms, .conditionForms] && !BriefFix.checks.contains(where: \.changesTheWriter)
                 && BriefFix.allCases.filter { !after.union([.unshown]).contains($0) && !BriefFix.checks.contains($0) }.allSatisfy(\.changesTheWriter))

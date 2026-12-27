@@ -351,6 +351,7 @@ final class RunJudgment {
     /// that then wasn't, whatever kept it from it, doesn't go on by the rule alone. Nor does one where what to do hangs on something.
     private var mustRead: Bool { layer.fixes.brief.contains(.understand) || hanging != nil }
     /// Whether a page only a model's guess, or a number that pairs with nothing, speaks against is read too (the switch `read-guesses`).
+    private var pairsInLines: Bool { pageCheck != nil && layer.fixes.brief.contains(.withinGroups) }
     private var readsGuesses: Bool { pageCheck != nil && layer.fixes.brief.contains(.readGuesses) }
     /// Whether an objection to a page the rule holds is looked at by itself (the switch `objection-alone`). Never where what to do hangs on
     /// something: there the rule settles nothing.
@@ -832,6 +833,16 @@ final class RunJudgment {
             switches.note(.readGuesses, at: "last page", step: signalStep, without: ended ? .ended : .same, reason: ended ? Judged.Reason.ruleDidNotHold.rawValue : nil)
         }
         noteReader(looked, stop, held: page ?? held, switches)
+        if pairsInLines {
+            // By code alone: what the first pairing's own line held. Without the switch a page it didn't meet there ends, and one it met goes on.
+            let moved = looked.check.pairs.filter { $0.was != nil || ($0.untold && $0.outcome != .holds) }
+            let met = moved.filter { pair in (pair.was ?? pair.held).map { Rule.check(rule.decided[pair.decided], against: held[$0].value) == .holds } == true }
+            switch stop {
+            case nil where met.count < moved.count: switches.note(.withinGroups, at: "last page", step: signalStep, without: .ended, reason: Judged.Reason.ruleDidNotHold.rawValue)
+            case let stop? where !moved.isEmpty && met.count == moved.count: switches.note(.withinGroups, at: "last page", step: signalStep, without: .otherwise, went: Data(stop.rawValue.utf8), wouldHave: Data("on".utf8))
+            default: switches.note(.withinGroups, at: "last page", step: signalStep, without: .same)
+            }
+        }
         // A page nobody was there to read, though the switch is on, is one it had, too.
         guard looked.read != nil || stop == .notJudged else { return looked }
         let alone: Judged.Reason? = !looked.check.holds ? .ruleDidNotHold : (looked.limits?.lost ?? 0) > 0 ? .noteNotRead : nil
@@ -862,7 +873,7 @@ final class RunJudgment {
             switches.note(.wholeNotes, at: "last page", step: signalStep, without: briefly == page ? .same : .otherwise,
                           went: briefly == page ? nil : Data(page.text.utf8), wouldHave: briefly == page ? nil : Data(briefly.text.utf8))
         }
-        if looksAgain, looked.check.holds {
+        if looksAgain, looked.check.holds, !looked.check.hasUntold {
             let fell = stop == nil ? read.first { $0.alone == .falls } : nil
             switches.note(.objectionAlone, at: "last page", step: signalStep, without: fell == nil ? .same : .ended,
                           reason: fell.map { ($0.answer == .person ? Judged.Reason.forThePerson : .notAsAsked).rawValue })
@@ -881,15 +892,16 @@ final class RunJudgment {
         let check = try await RuleCheck.check(rule.decided, needed: rule.needed, carried: rule.carried, held: held,
                                               offerings: rule.site?.offerings(in: held) ?? [], items: rule.site?.itemNames ?? [],
                                               about: rule.about(held), offers: readsOffers?(held) ?? [], totals: rule.site?.totals(in: held) ?? [], action: rule.site?.actionHeld(in: held), dropped: rule.dropped,
-                                              picks: rule.picks(held), picked: rule.picked(held), notes: rule.notes, either: rule.either, pairer: counted)
+                                              picks: rule.picks(held), picked: rule.picked(held), notes: rule.notes, either: rule.either, inLines: pairsInLines, pairer: counted)
         let canGoOn = check.holds || (pageCheck != nil && check.canNotTell(rule.decided, held: held, hanging: hanging ?? [], guesses: readsGuesses))
         let limits = canGoOn ? try await rule.limits(check, held, signalled: signalled ?? held.count, pairer: counted) : nil
         if let against = limits?.against.first {
             return (check, limits, nil, .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .againstANote, failed: against)))
         }
         var read: [Line.Reading]?
-        // Where a note's limit was lost code hasn't held the page to it, so nothing the reader says is taken back.
-        if canGoOn, let pageCheck { read = await readPage(run, pageCheck, held: page ?? held, holds: check.holds && (limits?.lost ?? 0) == 0) }
+        // Where a note's limit was lost code hasn't held the page to it, and where a line can't be told what it holds may be another's: there
+        // nothing the reader says is taken back.
+        if canGoOn, let pageCheck { read = await readPage(run, pageCheck, held: page ?? held, holds: check.holds && (limits?.lost ?? 0) == 0 && !check.hasUntold) }
         if canGoOn, mustRead, read == nil {
             run.fail("the local layer read the whole last page beside the whole ask: nobody was asked to")
             return (check, limits, nil, .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged)))

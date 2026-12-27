@@ -62,6 +62,8 @@ struct SwitchLinesTests {
         },
         // The reader has the note itself, not its limit's line.
         Acting(name: .wholeNotes, place: "last page") { try await ObjectionRunTests.noted(ObjectionRunTests.Looking([PageReadingRunTests.asked]), adding: [.wholeNotes]).out },
+        // A vote is held to the line it's about, and a right page goes on to the reader.
+        Acting(name: .withinGroups, place: "last page") { try await RunJudgmentTests().ballot(on: true).out },
     ]
 
     static func hanging() async throws -> URL {

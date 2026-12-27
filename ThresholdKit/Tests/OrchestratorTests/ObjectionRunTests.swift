@@ -226,3 +226,44 @@ extension RunJudgmentTests {
         }
     }
 }
+
+extension RunJudgmentTests {
+    /// A ballot of two motions, both voted on as asked, whose scores take each vote for the other motion's; and a reader who calls it what was asked for.
+    func ballot(on: Bool, places: [Int] = [3, 1], says: PageReading = PageReadingRunTests.asked) async throws
+        -> (decision: RunJudgment.Decision, judging: RunJudgment, reader: ObjectionRunTests.Looking, lines: [SwitchLine], out: URL) {
+        let out = try folder(), reader = ObjectionRunTests.Looking([says], looks: [.falls])
+        var layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: Fixed(Self.judgment(.ready)), wire: nil,
+                               fixes: LocalFixes(brief: on ? [.facts, .understand, .objectionAlone, .withinGroups] : [.facts, .understand, .objectionAlone]))
+        layer.switches = SwitchLog(in: out)
+        let judging = try RunJudgment(layer, brief: Brief(text: Self.fixture.text, count: nil), log: out.appending(path: "judgment.jsonl"))
+        judging.rule = RunRule(decided: LinesApart.decided, needed: [0, 1], pairer: LinesApart(places: places))
+        judging.readsOffers = { held in held.map { $0.label == "Your vote" ? [.option("For"), .option("Against")] : [] } }
+        judging.pageCheck = RunPageCheck(reader: reader) { held in PageQuestion(ask: "a", today: Date(timeIntervalSince1970: 0), timeZone: .gmt, site: "s", lines: held.map { PageQuestion.Line(label: $0.label, value: $0.value.shown, origin: $0.origin) }) }
+        let held = [Fact("Question", .text("Motion 1"), origin: .site, group: 1), Fact("Your vote", .option("For"), origin: .chosen, group: 1), Fact("Question", .text("Motion 2"), origin: .site, group: 2), Fact("Your vote", .option("Against"), origin: .chosen, group: 2)]
+        let decision = try await signal(judging, held, in: out)
+        return (decision, judging, reader, try SwitchLog.read(out).filter { $0.name == .withinGroups }, out)
+    }
+
+    struct LinesApart: Pairer {
+        static let decided = [DecidedFact("Solar panels", .equal, [.text("For")], source: .ask), DecidedFact("Rent rise", .equal, [.text("Against")], source: .ask)]
+        var places: [Int]
+        var name: String { "lines" }
+        func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] { decided.indices.map { fact in (0...held.count).map { $0 == places[fact] ? 0.9 : 0.01 } } }
+        func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] { try await ScriptedPairer().same(pairs) }
+    }
+
+    @Test("At the signal: a right page whose votes the scores mixed up is stopped by the rule without the switch, and read with it, going on only by the reader's word; no objection to it is taken back; and the switch's line says the run would have ended")
+    func votesInTheirLines() async throws {
+        let off = try await ballot(on: false)
+        #expect(off.decision != .goOn && off.reader.pages.isEmpty && off.lines.isEmpty)
+        let on = try await ballot(on: true)
+        #expect(on.decision == .goOn && on.reader.pages.count == 2 && on.lines.map(\.without) == [.ended] && on.lines.first?.reason == "ruleDidNotHold", "\(on.lines)")
+        // Whether the reader's word goes on to stop it, or the page is as the scores had it, the line says what changed.
+        let person = PageReading(answer: .person, question: "zebra?"), stopped = try await ballot(on: true, says: person)
+        #expect(stopped.decision != .goOn && stopped.reader.objections.isEmpty && stopped.lines.map(\.without) == [.same])
+        // Each vote where the scores had it, met there, and nobody can say whose it is: an objection isn't taken back.
+        let held = try await ballot(on: true, places: [1, 3], says: person)
+        #expect(held.decision != .goOn && held.reader.pages.count == 2 && held.reader.objections.isEmpty && held.judging.judged.last?.objectionsGone == 0)
+        for ran in [off, on, stopped, held] { try? FileManager.default.removeItem(at: ran.out) }
+    }
+}

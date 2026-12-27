@@ -22,6 +22,7 @@ public enum Switch: String, Codable, Sendable, CaseIterable {
     case objectionAlone = "objection-alone"
     case longReading = "long-reading"
     case wholeNotes = "whole-notes"
+    case withinGroups = "within-groups"
     case holdsForms = "holds-forms"
     case holdsPresses = "holds-presses"
     case askAlone = "ask-alone"
@@ -35,7 +36,7 @@ public enum Switch: String, Codable, Sendable, CaseIterable {
     /// place in `SwitchLinesTests` in which it acts there and leaves its line.
     public static let places: [Switch: [String]] = [.understand: ["last page"], .readGuesses: ["last page"], .ownWords: ["brief"], .ownCut: ["brief"], .noEarlyStop: ["start"], .tellsChoices: ["start", "question"], .saysOpened: ["next step"],
                                                   .settledApart: ["last page"], .objectionAlone: ["last page"], .longReading: ["last page"],
-                                                  .wholeNotes: ["last page"]]
+                                                  .wholeNotes: ["last page"], .withinGroups: ["last page"]]
 
     public var writes: Bool { Self.places[self] != nil }
 }

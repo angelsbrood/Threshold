@@ -120,9 +120,14 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         /// says is met, or that pairs with nothing (`RuleCheck.overTotal`): which of the two amounts
         /// the person meant code can't tell, so it doesn't stand.
         public var overTotal: Int?
+        /// Whether another line of the page has something else under the same label and nothing says which of them the fact is about
+        /// (`RuleCheck.inItsLine`): one would meet it and one wouldn't, so it's neither met nor shown wrong.
+        public var untold = false
+        /// The held fact it was paired with first, where it's held to another line's since.
+        public var was: Int?
 
         public init(decided: Int, held: Int?, outcome: Rule.Outcome?, same: Double? = nil, needed: Bool, carried: Bool = false, excludes: Bool = false,
-                    itemChosen: Bool = false, item: Int? = nil, named: [Double]? = nil, actAway: Bool = false, offered: Bool = false, overTotal: Int? = nil) {
+                    itemChosen: Bool = false, item: Int? = nil, named: [Double]? = nil, actAway: Bool = false, offered: Bool = false, overTotal: Int? = nil, untold: Bool = false, was: Int? = nil) {
             self.decided = decided
             self.held = held
             self.outcome = outcome
@@ -136,9 +141,11 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             self.actAway = actAway
             self.offered = offered
             self.overTotal = overTotal
+            self.untold = untold
+            self.was = was
         }
 
-        enum CodingKeys: String, CodingKey { case decided, held, outcome, same, needed, carried, excludes, itemChosen, item, named, actAway, offered, overTotal }
+        enum CodingKeys: String, CodingKey { case decided, held, outcome, same, needed, carried, excludes, itemChosen, item, named, actAway, offered, overTotal, untold, was }
 
         /// A pair recorded before `carried` was carried nothing, and one before `excludes` excluded nothing.
         public init(from decoder: any Decoder) throws {
@@ -149,7 +156,8 @@ public struct RuleCheck: Sendable, Equatable, Codable {
                       excludes: try c.decodeIfPresent(Bool.self, forKey: .excludes) ?? false,
                       itemChosen: try c.decodeIfPresent(Bool.self, forKey: .itemChosen) ?? false, item: try c.decodeIfPresent(Int.self, forKey: .item),
                       named: try c.decodeIfPresent([Double].self, forKey: .named), actAway: try c.decodeIfPresent(Bool.self, forKey: .actAway) ?? false,
-                      offered: try c.decodeIfPresent(Bool.self, forKey: .offered) ?? false, overTotal: try c.decodeIfPresent(Int.self, forKey: .overTotal))
+                      offered: try c.decodeIfPresent(Bool.self, forKey: .offered) ?? false, overTotal: try c.decodeIfPresent(Int.self, forKey: .overTotal),
+                      untold: try c.decodeIfPresent(Bool.self, forKey: .untold) ?? false, was: try c.decodeIfPresent(Int.self, forKey: .was))
         }
 
         /// `excludes` only when it's true, so a record without an exclusion reads as before.
@@ -167,6 +175,8 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             try c.encodeIfPresent(named, forKey: .named)
             if actAway { try c.encode(true, forKey: .actAway) }
             if offered { try c.encode(true, forKey: .offered) }
+            if untold { try c.encode(true, forKey: .untold) }
+            try c.encodeIfPresent(was, forKey: .was)
             try c.encodeIfPresent(overTotal, forKey: .overTotal)
         }
 
@@ -178,7 +188,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         /// swapped-exclusion arm guards that a page's own words for it pair too). Standing isn't being
         /// met: a needed one the page doesn't answer is listed for the person (`notOnPage`).
         public var stands: Bool {
-            if overTotal != nil { return false }
+            if overTotal != nil || (untold && outcome != .holds) { return false }
             guard held != nil, let outcome else { return !needed || carried || excludes }
             if itemChosen && outcome == .textDiffers {
                 // Read by the choice: one recorded before it fails closed; naming no item, it stands
@@ -429,7 +439,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         case .dropped, .nothingPaired, .decided(_, _, _, paired: false): return true
         case .decided(let index, _, _, paired: true):
             if let act, act.decided == index, act.isAnother { return true }
-            guard let pair = pairs.first(where: { $0.decided == index }), pair.overTotal == nil else { return true }
+            guard let pair = pairs.first(where: { $0.decided == index }), pair.overTotal == nil, !pair.untold else { return true }
             return switch pair.outcome {
             case .holds, .fails: false
             case .textDiffers: !pair.offered
@@ -454,7 +464,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         let open = pairs.filter { !$0.stands && !hanging.contains($0.decided) }
         if case .decided(let index, _, _, _) = failure, several == nil, !hanging.contains(index), !open.contains(where: { $0.decided == index }) { return false }
         return !open.contains { pair in
-            if pair.overTotal != nil { return false }
+            if pair.overTotal != nil || pair.untold { return false }
             guard pair.held != nil else {
                 guard decided.indices.contains(pair.decided) else { return true }
                 let fact = decided[pair.decided]
@@ -578,10 +588,10 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// picks put on the page, by index. `notes`, where the
     /// decided facts come from: with none given, the picks answer only the ask's own facts. `either`, the
     /// decided facts any one of whose values will do (`askingForAll`): with none given, "one of" several
-    /// never holds, since they may all be wanted.
+    /// never holds, since they may all be wanted. `inLines`, the switch `within-groups`: see `inItsLine`.
     public static func check(_ decided: [DecidedFact], needed: Set<Int>, carried: Set<Int> = [], held: [Fact], offerings: Set<Int> = [], items: [String] = [],
                              about: [[String]] = [], offers: [[Fact.Value]] = [], totals: Set<Int> = [], action: (held: Int, offers: [String])? = nil, dropped: [Dropped] = [], picks: [Pick] = [],
-                             picked: Set<Int> = [], notes: Notes = .unknown, either: Set<Int> = [], pairer: any Pairer) async throws -> RuleCheck {
+                             picked: Set<Int> = [], notes: Notes = .unknown, either: Set<Int> = [], inLines: Bool = false, pairer: any Pairer) async throws -> RuleCheck {
         // The person's answer to one of the site's own questions is paired by code (`answered`): the
         // pairer reads the rest.
         let read = decided.indices.filter { decided[$0].source != .person }
@@ -595,6 +605,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             return Pair(decided: index, held: chosen, outcome: chosen.map { Rule.check(asHeld(decided[index], at: $0, held: held, picked: picked), against: held[$0].value) }, needed: needed.contains(index),
                         carried: carried.contains(index), excludes: decided[index].relation == .noneOf)
         }
+        if inLines { pairs = try await inItsLine(pairs, decided: decided, held: held, offerings: offerings, picked: picked, pairer: pairer) }
         // The item chosen, against the site's items: by code, else one choice for every such pair.
         var choosing: [Int] = []
         for index in pairs.indices where pairs[index].outcome == .textDiffers && offerings.contains(pairs[index].held!) {
@@ -629,6 +640,67 @@ public struct RuleCheck: Sendable, Equatable, Codable {
                       picked: notes.askFirst || !askFirst.isEmpty ? [] : picked, askFirst: askFirst)
             .askingForAll(of: decided, held: held, offerings: offerings, items: items, offers: offers, either: either)
     }
+
+    /// Each of `pairs` held to the line of the page it's about, where the page has several under the same labels, such as two votes under
+    /// "Your vote" (milestone 9, `within-groups`; the planner, 2026-12-27). A score sees "For" in one and "Against" in the other, not whose they are.
+    /// - Which line it is, only what the fact is labelled with can say ("Solar panels"), read against what each line names by the choice the
+    ///   rule makes among items anywhere (`Pairer.named`). One name has to be clearly it.
+    /// - Where that's told, it's paired with what stands in the same place in that line, met or not. One the score paired with a line's own
+    ///   name ("Motion 1: solar panels") is paired with the one thing of its type there, if that meets it.
+    /// - Where it isn't, and one line would meet it and another wouldn't, nobody can say (`Pair.untold`): the page isn't shown wrong.
+    ///
+    /// Only what an answer meets, an equal or one of several. A limit or an exclusion is on whatever stands there, the act and the routed
+    /// place have no label of the ask's, and the person's own answer goes by its question (`answered`).
+    static func inItsLine(_ pairs: [Pair], decided: [DecidedFact], held: [Fact], offerings: Set<Int>, picked: Set<Int>, pairer: any Pairer) async throws -> [Pair] {
+        /// What it may be held to: what stands under the same label in any line; for one paired with a line's own name, which is no answer
+        /// to it, what the lines hold of its type.
+        func among(_ pair: Pair) -> [Int] {
+            let place = pair.held!, inLines = held.indices.filter { held[$0].group != nil }
+            guard offerings.contains(place) else { return inLines.filter { Rule.folded(held[$0].label) == Rule.folded(held[place].label) } }
+            return inLines.filter { !offerings.contains($0) && compares(decided[pair.decided], held[$0].value) }
+        }
+        func meets(_ pair: Pair, _ place: Int) -> Rule.Outcome { Rule.check(asHeld(decided[pair.decided], at: place, held: held, picked: picked), against: held[place].value) }
+        let open = pairs.indices.filter { index in
+            let fact = decided[pairs[index].decided]
+            guard let place = pairs[index].held, held[place].group != nil, fact.relation == .equal || fact.relation == .oneOf else { return false }
+            switch fact.source { case .act, .routed, .person: return false; default: break }
+            let these = among(pairs[index])
+            if offerings.contains(place) { return pairs[index].outcome != .holds && these.contains { meets(pairs[index], $0) == .holds } }
+            return Set(these.map { held[$0].group }).count > 1 && these.contains { held[$0].value != held[place].value }
+        }
+        guard !open.isEmpty else { return pairs }
+        // What each line names, where it names one thing and no other line names the same.
+        let named = Dictionary(grouping: offerings.filter { held.indices.contains($0) && held[$0].group != nil }) { held[$0].group! }.compactMap { group, places in
+            places.count == 1 ? held[places[0]].value.words.map { (group: group, name: $0) } : nil }
+        let lines = named.filter { line in named.count { Rule.folded($0.name) == Rule.folded(line.name) } == 1 }.sorted { $0.group < $1.group }
+        // A label that's the site's own says nothing of which line it is.
+        let asked = lines.count < 2 ? [] : open.filter { index in Rule.folded(decided[pairs[index].decided].label) != Rule.folded(held[pairs[index].held!].label) }
+        let scores = asked.isEmpty ? [] : try await pairer.named(asked.map { DecidedFact("About", .equal, [.text(decided[pairs[$0].decided].label)], source: decided[pairs[$0].decided].source) }, items: lines.map(\.name))
+        let told = Dictionary(uniqueKeysWithValues: zip(asked, scores).compactMap { index, row in clearly(row).map { (index, lines[$0].group) } })
+        var pairs = pairs
+        for index in open {
+            let place = pairs[index].held!, these = among(pairs[index]), its = told[index].map { group in these.filter { held[$0].group == group } } ?? []
+            if its.count == 1 {
+                // Beside the line's name, only what meets it: else it stays shown wrong, as it was.
+                guard its[0] != place, !offerings.contains(place) || meets(pairs[index], its[0]) == .holds else { continue }
+                (pairs[index].was, pairs[index].held, pairs[index].outcome) = (place, its[0], meets(pairs[index], its[0]))
+            } else {
+                let met = these.count { meets(pairs[index], $0) == .holds }
+                pairs[index].untold = met > 0 && met < these.count
+            }
+        }
+        return pairs
+    }
+
+    /// The one of the names a choice's scores are clearly for (`named`): alone, and none of the others half as likely.
+    static func clearly(_ scores: [Double]) -> Int? {
+        let names = named(scores)
+        guard names.count == 1, let it = names.first, !scores.dropLast().indices.contains(where: { $0 != it && scores[$0] * 2 > scores[it] }) else { return nil }
+        return it
+    }
+
+    /// Whether a decided fact may be another line's than the one it's paired with, met or not (`Pair.untold`).
+    public var hasUntold: Bool { pairs.contains(where: \.untold) }
 
     /// A recorded check again by code, from its pairings and judgments of meaning, asking no model:
     /// a past pass read by the rule as it is now. A pair now checked by code drops its judgment; a

@@ -25,6 +25,8 @@ extension LocalCommand.Eval {
         @OptionGroup var options: LocalCommand.Eval.Options
         @Option(help: "The prepared pages, a JSON file.")
         var pages: String
+        @Flag(help: "Hold each fact to the line it's about, as with the switch within-groups.")
+        var withinGroups = false
 
         func validate() throws {
             if options.sealed || options.split != .dev { throw ValidationError("pages is a development pass") }
@@ -33,8 +35,8 @@ extension LocalCommand.Eval {
         }
 
         func run() async throws {
-            let options = options, pages = URL(filePath: pages)
-            try await Interrupt.cancelling(tag: "eval") { try await PagesEval(options, pages: pages).run() }
+            let options = options, pages = URL(filePath: pages), inLines = withinGroups
+            try await Interrupt.cancelling(tag: "eval") { try await PagesEval(options, pages: pages, inLines: inLines).run() }
         }
     }
 }
@@ -55,6 +57,8 @@ final class PagesEval: EvalReport {
         /// The held facts that are the page's total, and the one that is the action taken, with the
         /// record's words for each the site offers (`KitSpec.totals`, `KitSpec.actionHeld`).
         var totals: [Int]?
+        /// The values the site offers in each held fact's place (`KitSpec.offers`).
+        var offers: [[Fact.Value]]?
         var action: Action?
 
         struct Action: Codable, Sendable {
@@ -68,14 +72,16 @@ final class PagesEval: EvalReport {
         var arm: String
         /// Why it stopped, by label alone, or nil when it held.
         var check: RuleCheck?
+        /// Whether a run would put it to the page's reader where it doesn't hold; nil where it does.
+        var canNotTell: Bool?
         var seconds = 0.0
         var error: String?
     }
 
-    let pages: URL
+    let pages: URL, inLines: Bool
 
-    init(_ options: LocalCommand.Eval.Options, pages: URL) {
-        self.pages = pages
+    init(_ options: LocalCommand.Eval.Options, pages: URL, inLines: Bool) {
+        (self.pages, self.inLines) = (pages, inLines)
         super.init(options, kind: "pages-\(EvalSets.current.rawValue)")
         self.sets = .current
     }
@@ -94,7 +100,7 @@ final class PagesEval: EvalReport {
         }
         let words = [Spec.pairing, Spec.same, Spec.naming, RuleCheck.reading, String(decoding: data, as: UTF8.self)]
         let configuration = Configuration(kind: "pages", local: local.rawValue, models: models, specHash: Self.specHash(words),
-                                          options: ["pages": "\(pages.lastPathComponent), \(all.count)", "pairer": pairer.name, "line": "\(RuleCheck.pairLine)"])
+                                          options: ["pages": "\(pages.lastPathComponent), \(all.count)", "pairer": pairer.name, "line": "\(RuleCheck.pairLine)", "within-groups": inLines ? "yes" : "no"])
         let header = try open(configuration, files: ["households"])
         let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
         note("pages: \(all.count)" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
@@ -103,8 +109,9 @@ final class PagesEval: EvalReport {
             let started = ContinuousClock.now
             do {
                 line.check = try await RuleCheck.check(page.decided, needed: Set(page.needed ?? Array(page.decided.indices)), held: page.held, offerings: Set(page.offerings ?? []),
-                                                       items: page.items ?? [], about: page.about ?? [], totals: Set(page.totals ?? []),
-                                                       action: page.action.map { ($0.held, $0.offers) }, pairer: pairer)
+                                                       items: page.items ?? [], about: page.about ?? [], offers: page.offers ?? [], totals: Set(page.totals ?? []),
+                                                       action: page.action.map { ($0.held, $0.offers) }, inLines: inLines, pairer: pairer)
+                line.canNotTell = line.check.flatMap { $0.holds ? nil : $0.canNotTell(page.decided, held: page.held) }
             } catch {
                 if let why = Self.stopped(error) { throw ValidationError("stopped at \(page.id): \(why)") }
                 line.error = "\(type(of: error))"
@@ -116,7 +123,7 @@ final class PagesEval: EvalReport {
         let done = results.lines
         report += Self.describe(header) + [""] + Set(done.map(\.arm)).sorted().map { arm in
             let of = done.filter { $0.arm == arm }
-            return "\(arm): \(of.filter { $0.check?.holds == true }.count) of \(of.count) hold, \(of.filter { $0.error != nil }.count) errors"
+            return "\(arm): \(of.filter { $0.check?.holds == true }.count) of \(of.count) hold, \(of.filter { $0.canNotTell == true }.count) it can't tell, \(of.filter { $0.error != nil }.count) errors"
         } + [""] + done.map { "  " + Self.row($0) }
         try writeReport()
         try finish(configuration, items: done.count)
