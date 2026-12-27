@@ -592,6 +592,43 @@ struct RunHoldTests {
         #expect(kept.done == ["stays"], "typing alone presses nothing")
     }
 
+    @Test("An agent inside is told what it wrote that came out and where, by the site's question, whether the form went or not: not what was right, gave way to home's answer or the person's. The outside one hears the same as ever")
+    func cameOut() async throws {
+        func hears(_ boxes: [(FormBox?, BoxValue?)], _ picks: [String: BoxPick] = [:], goesOn: Bool = true, stays: Bool = false, refuses: Bool = false, person: Person? = nil, prepare: (inout HeldForm) -> Void = { _ in }) async throws -> String? {
+            var form = Self.form(boxes)
+            prepare(&form)
+            let page = Page([form]), hold = Self.hold(page, Self.asking(person ?? Person(), picks))
+            (page.stays, page.refused) = (stays, refuses ? [0] : [])
+            if goesOn { hold.goesOn() }
+            try await hold.act(Self.click)
+            return hold.told
+        }
+        let made = BoxValue.text("made up"), search = FormBox("Search", .words), says = RunHold.cameOut + "\u{201C}Search\u{201D}", both = RunHold.afterEach + " " + says
+        #expect(try await hears([(search, made)]) == both)
+        #expect(try await hears([(search, made)]) { $0.isSearch = true } == both)
+        #expect(try await hears([(search, made)], stays: true) == says)
+        #expect(try await hears([(search, made), (Self.words, made), (nil, made)]) == both + ", \u{201C}\(Self.words.question)\u{201D}, one with no name")
+        #expect(try await hears([(FormBox("Loom\n" + String(repeating: "a", count: 200), .words), made)]) == RunHold.afterEach + " " + RunHold.cameOut + "\u{201C}Loom " + String(repeating: "a", count: 75) + "\u{201D}")
+        // Nothing of its own came out.
+        #expect(try await hears([(search, .text("I don't mind when"))], [search.question: BoxPick(words: "I don't mind when")]) == RunHold.afterEach)
+        #expect(try await hears([(Self.people, .text("46"))], [Self.people.question: BoxPick(words: "6 people")]) == RunHold.afterEach)
+        #expect(try await hears([(Self.people, .text("46"))], person: Person([4])) == RunHold.afterEach)
+        #expect(try await hears([(search, nil)]) == RunHold.afterEach)
+        #expect(try await hears([(FormBox("How many people", .number), nil)], [Self.people.question: BoxPick(words: "6 people")], refuses: true) == RunHold.afterEach, "it was home's own answer the box didn't take")
+        #expect(try await hears([(search, nil)], stays: true) == nil)
+        for stays in [false, true] {
+            #expect(try await hears([(search, made)], goesOn: false, stays: stays) == (stays ? nil : RunHold.afterEach), "the outside agent")
+        }
+        // A form later nothing is left of it.
+        let page = Page([Self.form([(search, made)]), Self.form([(search, nil)])]), hold = Self.hold(page, Self.asking(Person()))
+        hold.goesOn()
+        for told in [both, RunHold.afterEach] {
+            try await hold.act(Self.click)
+            #expect(hold.told == told)
+        }
+        #expect(RunHold.unnamed("done. " + both) == "done. " + RunHold.afterEach + " " + RunHold.cameOut + "…" && RunHold.unnamed("done. " + RunHold.afterEach) == "done. " + RunHold.afterEach)
+    }
+
     @Test("A search, a sign-in and a form of another site's or to one pass as they are, and the log says which")
     func passes() async throws {
         let guess: [HeldBox] = [HeldBox(place: 0, asks: Self.people, holds: .text("2"), isSites: false)], own = "http://loom.threshold.test"

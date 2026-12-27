@@ -2232,7 +2232,7 @@ private struct RunReport {
     func write() {
         for (entry, timing) in zip(outcome.history, outcome.timings) {
             let action = timing.action.map { ", action \($0.brief)" } ?? ""
-            run.note("     step \(entry.step): \(entry.call) → \(entry.outcome); provider \(timing.provider.brief)\(action), screenshot \(timing.screenshot?.brief ?? "none")")
+            run.note("     step \(entry.step): \(entry.call) → \(RunHold.unnamed(entry.outcome)); provider \(timing.provider.brief)\(action), screenshot \(timing.screenshot?.brief ?? "none")")
         }
         if outcome.timings.count > outcome.history.count, let last = outcome.timings.last {
             run.note("     step \(last.step): provider \(last.provider.brief); the reply wasn't acted on")

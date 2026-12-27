@@ -139,8 +139,14 @@ final class RunHold: Screen {
     static let fromTheStart = "Where a form asks something you weren't told, leave it as it is and press on. Threshold looks at every form before it goes."
     /// Said after every form, whether anything in it changed or not.
     static let afterEach = "Threshold looked at this form before it went. Go on from the screen as it is now."
+    /// Said to an agent inside alone, before the site's questions where what it wrote came out: it would write the same there again. The
+    /// outside one never learns what became of what it wrote.
+    static let cameOut = "What you wrote was taken out where nobody had given that for an answer. Don't write it there again, and go on without it. The site's boxes it was in: "
     /// Threshold's own words this adds to a request, which no screen looks for a detail in.
-    static let own = fromTheStart + "\n" + afterEach
+    static let own = fromTheStart + "\n" + afterEach + "\n" + cameOut
+
+    /// What an agent was told of a step, as a report has it: with none of the site's questions.
+    static func unnamed(_ outcome: String) -> String { outcome.range(of: cameOut).map { outcome[..<$0.upperBound] + "…" } ?? outcome }
 
     /// The person's side of a box: what they said, and what the agent was told of it.
     struct Home {
@@ -244,6 +250,8 @@ final class RunHold: Screen {
     /// The boxes of the form at hand that something came out of again (`HeldBox.key`): what the agent wrote, or an answer the page wouldn't
     /// take. What stands in one then is the site's own preset, which nobody gave for an answer.
     private var emptied: Set<String> = []
+    /// Those the agent inside had written in, with the site's question.
+    private var written: [(field: String, question: String)] = []
     /// What it entered in the forms that went, and what an agent wrote there that home let in, for the approval sheet, in the order it first did; at home alone, never written.
     private var handLines: [(question: Question, line: HandLine)] = []
     /// What the hand entered over `holds` that the last page doesn't say itself (`HeldForms.beside(_:)`).
@@ -298,7 +306,11 @@ final class RunHold: Screen {
         guard Self.canSend(action) else { return try await screen.act(action) }
         try await page.ready()
         let result = try await screen.act(action)
-        if let form = try await page.held(within: patience), try await look(form) { told = Self.afterEach }
+        if let form = try await page.held(within: patience) {
+            let went = try await look(form), out = written.filter { emptied.contains($0.field) }.map { $0.question.isEmpty ? "one with no name" : "\u{201C}\($0.question)\u{201D}" }
+            let says = (went ? [Self.afterEach] : []) + (out.isEmpty ? [] : [Self.cameOut + out.joined(separator: ", ")])
+            told = says.isEmpty ? nil : says.joined(separator: " ")
+        }
         try await presses?.settled()
         return result
     }
@@ -323,7 +335,7 @@ final class RunHold: Screen {
     /// Looks at a held form and lets it go. Whether it went: a page's own check may keep it, and then the agent sees why.
     private func look(_ held: HeldForm) async throws -> Bool {
         let started = ContinuousClock.now
-        emptied = []
+        (emptied, written) = ([], [])
         var form = held, acts: [Int: HoldAct] = [:], by: [Int: String] = [:], passed: String?, card: BoxCard?, tooLong: Int?
         if form.isSearch { passed = "a search" } else if form.asksForAPassword { passed = "a sign-in" } else if form.origin != origin || form.sentTo != origin { passed = "another site's" }
         if passed != nil {
@@ -511,7 +523,11 @@ final class RunHold: Screen {
     private func putBack(_ box: HeldBox) async throws {
         try await page.putBack(box)
         emptied.insert(box.key)
+        if isInside, box.isWritten { written.append((box.key, String(SheetLines.oneLine(box.asks?.question ?? "").prefix(Self.mostNamed)))) }
     }
+
+    /// The most of a site's question an agent is told.
+    private static let mostNamed = 80
 
     /// Whether `box` would send the site's own preset for an answer: it's back after something came out, a made-up detail among them, or stands
     /// where another answer went in or the person gave one before. Whether the site needs the box doesn't matter, as it sends it either way.

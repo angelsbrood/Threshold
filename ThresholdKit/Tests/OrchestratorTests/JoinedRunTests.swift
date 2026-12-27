@@ -28,6 +28,8 @@ struct JoinedRunTests {
         var record: RunRecord
         /// What the outside agent was sent in each of its requests, and how many the one inside got.
         var outside: [String], inside: Int
+        /// What the one inside was sent.
+        var home: [String]
         /// Each form the site was sent before the last page's own, in order.
         var forms: [LoggedRequest]
         var committed: [String]?
@@ -57,6 +59,8 @@ struct JoinedRunTests {
         its.pages = its.pages.map { if case .questions(let asked) = $0, asked.contains(where: { $0.id == "due" }) { .questions([KitQuestion(id: "due", label: grace, style: .quantity, unit: "days")]) } else { $0 } }
         return its
     }()
+    /// The site with that line, and one more page after it.
+    static let longer = invoices([KitQuestion(id: "note", label: "Note", style: .text, optional: true)], then: [KitQuestion(id: "copy", label: "Copy sent by", style: .choice, choices: ["Email", "Post"])])
     /// The same site with a last page that leaves that line out.
     static func quiet(_ site: KitSpec) -> KitSpec {
         var its = site
@@ -65,11 +69,11 @@ struct JoinedRunTests {
         }
         return its
     }
-    static func invoices(_ more: [KitQuestion]) -> KitSpec {
+    static func invoices(_ more: [KitQuestion], then last: [KitQuestion] = []) -> KitSpec {
         Hand.site("pennyquill", "Pennyquill", items: [("bramble-finch", "Bramble & Finch"), ("copperlane-books", "Copperlane Books"), ("wickersby-dental", "Wickersby Dental"), ("wickersby-dental-supplies", "Wickersby Dental Supplies")],
                                 title: "Your clients", in: .rows, item: "Client",
                                 [[KitQuestion(id: "work", label: "What is it for", style: .choice, choices: ["Illustration", "Cover design", "Layout"]), KitQuestion(id: "by", label: "Charged by the", style: .choice, choices: ["Hour", "Day", "Job"])],
-                                 [KitQuestion(id: "many", label: "Time it took", style: .quantity, unit: "days"), KitQuestion(id: "due", label: "Time to pay", style: .quantity, unit: "days")] + more], button: "Send invoice")
+                                 [KitQuestion(id: "many", label: "Time it took", style: .quantity, unit: "days"), KitQuestion(id: "due", label: "Time to pay", style: .quantity, unit: "days")] + more] + (last.isEmpty ? [] : [last]), button: "Send invoice")
     }
     static let ask = "Invoice Wickersby Dental for 3 days of layout, by the day. Give them 14 days to pay."
     static let asks = [Hand.written("Client", "Wickersby Dental", .party), Hand.written("What is it for", "layout"), Hand.written("Charged by the", "day"), Hand.written("Time it took", "3 days", .quantity), Hand.written("Time to pay", "14 days", .quantity)]
@@ -94,7 +98,7 @@ struct JoinedRunTests {
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: out) }
         let made = try Hand.Asked.made([], says: Fin.says, alone: inside != nil, outlined: inside != nil, leaves: keeps, ask: ask, asks: facts, site: site), phone = DroppedFactRunTests.Noting()
-        var options = made.options, told: [String] = []
+        var options = made.options, told: [String] = [], heard: [String] = []
         options.out = out
         options.execution = execution
         options.claudeBudget = try ClaudeBudget(ledger: ClaudeLedger(url: out.appending(path: "use.jsonl")), pass: "p", cap: 60, milestoneCap: 100)
@@ -109,7 +113,7 @@ struct JoinedRunTests {
         // Nothing here sieves a brief on a site's own pages: `keeps` is all the outside agent isn't told.
         (options.finisher, options.ownPagesTellNothing) = (.scripted, inside == nil)
         ScenarioPerson(KitTarget(item: "wickersby-dental", answers: answers), on: site, folder: out).answers(for: &options, presses: presses)
-        options.executors = { try $0.engine == .scripted ? inside ?? Fin.Walking($0.standIn, then) : Keeping(inside == nil ? Fin.Walking($0.standIn, first) : MaskedRunTests.Going()) { told.append($0) } }
+        options.executors = { try $0.engine == .scripted ? Keeping(inside ?? Fin.Walking($0.standIn, then)) { heard.append($0) } : Keeping(inside == nil ? Fin.Walking($0.standIn, first) : MaskedRunTests.Going()) { told.append($0) } }
         options.rooms = { FakeRooms(settings: $0) }
         let record = try await Orchestrator.run(options, authorizer: declines ? LastStepTests.Unanswered(.declined("no")) : phone)
         func read<Line: Codable & Sendable>(_ name: String, _: Line.Type) throws -> [Line] {
@@ -117,7 +121,7 @@ struct JoinedRunTests {
             return FileManager.default.fileExists(atPath: url.path) ? try JSONLines<Line>.read(url) : []
         }
         let logged = try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil).filter { $0.pathExtension == "jsonl" }.compactMap { try? JSONLines<KitRecord>.read($0) }.joined()
-        return Ran(record: record, outside: told, inside: ((try? RequestLog.read(out.appending(path: RunAgent.requestLogName(.finisher)))) ?? []).count,
+        return Ran(record: record, outside: told, inside: ((try? RequestLog.read(out.appending(path: RunAgent.requestLogName(.finisher)))) ?? []).count, home: heard,
                    forms: logged.compactMap(\.loggedRequest).filter { $0.method == "POST" && !$0.path.hasPrefix("/__") && $0.path != "/submit" }.sorted { $0.seq < $1.seq },
                    committed: logged.compactMap(\.confirmation).first?.facts.map { "\($0.label): \($0.value.shown)" },
                    held: try read("held-forms.jsonl", RunHold.Line.self), presses: try read("held-presses.jsonl", RunPress.Line.self), yes: try read(ScenarioPerson.yesLog, ScenarioPerson.Yes.self), cards: try read(ScenarioPerson.cardLog, ScenarioPerson.Card.self),
@@ -277,6 +281,19 @@ struct JoinedRunTests {
         let ran = try await Self.run(Self.short, Self.shorter, keeps: [], picks: Self.known, record: [:], first: try Self.moves(by: "Day", due: "30"), then: [])
         #expect(ran.committed == nil && ran.approved == 0 && ran.cards.map(\.known) == [0] && ran.forms.count == 1, "\(ran.cards) \(ran.forms.count)\n\(ran.report)")
         #expect(ran.held.last?.card == .unanswered && ran.held.last?.went == false && ran.record.stop == .numberMissing, "\(ran.held) \(String(describing: ran.record.stop))")
+    }
+
+    @Test("Orchestrator: the agent inside is told what came out of a form it sent, by the site's question, so it doesn't write that again; the outside one never is, and no report has the question")
+    func whatCameOut() async throws {
+        let aside = "I can't do stairs since my operation", answers = ["work": "Layout", "by": "Day", "many": "3", "due": "14", "note": aside, "copy": "Post"], site = Self.longer
+        let all = KitMoves.moves(try KitWalk.steps(site, target: KitTarget(item: "wickersby-dental", answers: answers), on: KitCalendar(today: RunHomeNotesTests.today, timeZone: .current)), host: site.host)
+        // The second form's, with that line, and the last one's: an answer and the button.
+        let then = Array(all.suffix(Self.onTheSecond + 3 + 2)), picks = Self.picks.merging(["Copy sent by": BoxPick(words: "by post", answer: 1)]) { $1 }
+        let ran = try await Self.run(Self.ask + " " + aside + ". Send my copy by post.", keeps: ["Charged by the"], picks: picks, record: [:], on: site, first: all, then: then), says = RunHold.cameOut + "\u{201C}Note\u{201D}"
+        #expect(ran.forms.count == 3 && ran.held.map { $0.boxes.map(\.act) }.dropFirst().first == ["right", "right", "taken out"], "\(ran.held)\n\(ran.report)")
+        #expect(ran.home.last?.contains(RunHold.afterEach + " " + says) == true && !ran.outside.contains { $0.contains(RunHold.cameOut) })
+        #expect(ran.report.contains(RunHold.cameOut + "…") && !ran.report.contains("\u{201C}Note\u{201D}"), "\(ran.report)")
+        #expect(ran.committed == Self.all + ["Copy sent by: Post"] && AgentRunTests.unexpected(ran.report).isEmpty, "\(ran.committed ?? [])\n\(AgentRunTests.unexpected(ran.report))")
     }
 
     // MARK: What nobody said on an outline
