@@ -509,6 +509,8 @@ public final class OutlineHandlers {
     /// for row 8 and the run's record.
     public private(set) var signIns: [Set<AutofillField>] = []
     private var signInPaths: Set<String> = []
+    /// Where each of them went, by its field, with no name for a box that has none: a form that's heard as it goes has the box (milestone 9).
+    public private(set) var signInPlaces: [Entry.Place] = []
     /// Whether the site went on to a page behind its sign-in (milestone 9): the page after a password
     /// or a code of Threshold's had no box for either, nor for the name. One that refuses them asks
     /// again.
@@ -1376,6 +1378,7 @@ public final class OutlineHandlers {
                     try await site.focus(its.elements[place])
                     // Counted before it goes in: one that failed halfway may be on the page.
                     if place == 0 { signIns.append([field]) } else { signIns[signIns.count - 1].insert(field) }
+                    if let form = now.elements[its.elements[place]].structure.action { signInPlaces.append(.field(form: form, name: now.elements[its.elements[place]].structure.name ?? "")) }
                     try await site.insert(value)
                     // Read back in memory, and nothing goes on from a box that holds anything else: the
                     // page may have moved the keyboard's focus or changed what went in. Its form is

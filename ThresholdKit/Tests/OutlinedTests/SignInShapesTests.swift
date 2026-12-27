@@ -85,6 +85,16 @@ struct SignInShapesTests {
         #expect(asked.fields == [[.username, .currentPassword]] && after.path == "/home" && handlers.fired.map(\.kind) == [.signIn, .signIn])
     }
 
+    @Test("Where the name and the password went is on record, by their form and field, with no name for a box that has none")
+    func places() async throws {
+        var name = Self.name(), password = Self.password()
+        (name.elements[0].structure.action, name.elements[0].structure.name) = ("/enter", "member")
+        password.elements[0].structure.action = "/enter/2"
+        let handlers = try Self.handlers(Asked())
+        _ = try await handlers.run(on: name, site: Steps([name, password, Self.home]))
+        #expect(handlers.signInPlaces == [.field(form: "/enter", name: "member"), .field(form: "/enter/2", name: "")] && handlers.entered.isEmpty)
+    }
+
     /// A site that fails as the name goes in, or once it has gone; or is never done with it.
     final class Failing: OutlineSite {
         enum Moment { case inserting, settling, reading, never }

@@ -20,7 +20,7 @@ public struct SheetLines: Sendable, Hashable, Codable {
             /// The person's words: the ask, or an answer to a question of the site's.
             public static let said = Source(rawValue: "said")
             public static let note = Source(rawValue: "note")
-            /// The person's agent's, over something the site had set, where nothing the person said or wrote decides it.
+            /// The person's agent's, or home's: nothing the person said or wrote says it in those words.
             public static let chosen = Source(rawValue: "chosen")
             /// The site had it set, nobody touched it, and it went with the form.
             public static let site = Source(rawValue: "site")

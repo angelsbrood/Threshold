@@ -625,9 +625,10 @@ final class RunHold: Screen {
             if let pick = pick(for: box, on: form.page), HoldAct.isSame(holds, pick.value) { pick.source } else { home.hasCrossed(holds, in: asks) ? .said : .chosen }
         }
     }
-    /// `over`: whose an answer over the site's own is.
-    static func left(in box: HeldBox, of form: HeldForm, over: (BoxValue, FormBox) -> SheetLines.Entered.Source) -> HandLine? {
-        guard box.wasSet, let holds = box.holds, !box.isDetail, let asks = box.asks ?? box.onSheet else { return nil }
+    /// `over`: whose an answer over the site's own is. `orWritten`: what somebody put where the site had set nothing has a line too, as on an
+    /// outline, where nobody looks at a form before it goes.
+    static func left(in box: HeldBox, of form: HeldForm, orWritten: Bool = false, over: (BoxValue, FormBox) -> SheetLines.Entered.Source) -> HandLine? {
+        guard box.wasSet || (orWritten && !box.isSites), let holds = box.holds, !box.isDetail, let asks = box.asks ?? box.onSheet else { return nil }
         // A choice under no heading has its own words.
         var isNamed = asks.question.hasWords
         if case .answer(let place) = holds { isNamed = isNamed || asks.answers.indices.contains(place) && asks.answers[place].hasWords }

@@ -63,11 +63,11 @@ struct JoinedRunTests {
     }()
     /// The site with that line, and one more page after it.
     static let longer = invoices([KitQuestion(id: "note", label: "Note", style: .text, optional: true)], then: [KitQuestion(id: "copy", label: "Copy sent by", style: .choice, choices: ["Email", "Post"])])
-    /// The same site with a last page that leaves that line out.
-    static func quiet(_ site: KitSpec) -> KitSpec {
+    /// The same site with a last page that leaves that line out, or another.
+    static func quiet(_ site: KitSpec, on left: String = "note") -> KitSpec {
         var its = site
         its.commitment = its.commitment.flatMap { fact in
-            fact.from != "answers" ? [fact] : its.questions.filter { $0.id != "note" }.map { KitFactSpec($0.label, from: "answer:\($0.id)", origin: .entered) }
+            fact.from != "answers" ? [fact] : its.questions.filter { $0.id != left }.map { KitFactSpec($0.label, from: "answer:\($0.id)", origin: .entered) }
         }
         return its
     }
@@ -94,12 +94,12 @@ struct JoinedRunTests {
     /// A run on the invoice's own pages, wired as a scenario's pass is. `keeps`: the labels the outside agent isn't told. `record`: what the
     /// scenario's record answers.
     /// `inside`: on an outline, which the outside agent goes by as it can, and then this one.
-    static func run(_ ask: String = ask, _ facts: [WrittenFact] = asks, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], on site: KitSpec = site, set: [KitSet] = [], presses: Bool = false, inside: (any StepProvider)? = nil, execution: Engine = .claude, declines: Bool = false,
+    static func run(_ ask: String = ask, _ facts: [WrittenFact] = asks, keeps: Set<String>, picks: [String: BoxPick] = picks, record answers: [String: String], on site: KitSpec = site, set: [KitSet] = [], presses: Bool = false, inside: (any StepProvider)? = nil, outside: (any StepProvider)? = nil, notes: [String: WrittenFact] = [:], execution: Engine = .claude, declines: Bool = false,
                     first: [ScriptedMove] = [], then: [ScriptedMove] = []) async throws -> Ran {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-joined-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: out) }
-        let made = try Hand.Asked.made([], says: Fin.says, alone: inside != nil, outlined: inside != nil, leaves: keeps, ask: ask, asks: facts, site: site), phone = DroppedFactRunTests.Noting()
+        let made = try Hand.Asked.made(notes.keys.sorted().map { Hand.Asked.entry(.note, $0) }, says: Fin.says.merging(notes) { $1 }, alone: inside != nil, outlined: inside != nil, leaves: keeps, ask: ask, asks: facts, site: site), phone = DroppedFactRunTests.Noting()
         var options = made.options, told: [String] = [], heard: [String] = []
         options.out = out
         if !set.isEmpty {
@@ -121,7 +121,7 @@ struct JoinedRunTests {
         // Nothing here sieves a brief on a site's own pages: `keeps` is all the outside agent isn't told.
         (options.finisher, options.ownPagesTellNothing) = (.scripted, inside == nil)
         ScenarioPerson(KitTarget(item: "wickersby-dental", answers: answers), on: site, folder: out).answers(for: &options, presses: presses)
-        options.executors = { try $0.engine == .scripted ? Keeping(inside ?? Fin.Walking($0.standIn, then)) { heard.append($0) } : Keeping(inside == nil ? Fin.Walking($0.standIn, first) : MaskedRunTests.Going()) { told.append($0) } }
+        options.executors = { try $0.engine == .scripted ? Keeping(inside ?? Fin.Walking($0.standIn, then)) { heard.append($0) } : Keeping(outside ?? (inside == nil ? Fin.Walking($0.standIn, first) : MaskedRunTests.Going())) { told.append($0) } }
         options.rooms = { FakeRooms(settings: $0) }
         let record = try await Orchestrator.run(options, authorizer: declines ? LastStepTests.Unanswered(.declined("no")) : phone)
         func read<Line: Codable & Sendable>(_ name: String, _: Line.Type) throws -> [Line] {
@@ -260,11 +260,27 @@ struct JoinedRunTests {
         }
     }
 
+    @Test("Orchestrator: on an outline, what went in a form where the site had set nothing is on the approval sheet where the last page leaves it out: an option home picked, and words the outside agent typed. Where it says it, nothing is beside it; home's agent hears of neither", arguments: ["due", "note"])
+    func putOnTheWay(_ left: String) async throws {
+        let bell = "Ring the bell", mine = left == "due" ? SheetLines.Entered("Time to pay", "14 days", .said) : SheetLines.Entered("Note", bell, .chosen)
+        for isSaid in [true, false] {
+            let ran = try await Self.run(Hand.invoice, Hand.invoiced, keeps: [], record: [:], on: isSaid ? Self.listed : Self.quiet(Self.listed, on: left), inside: MaskedRunTests.Going(), outside: left == "note" ? Typing(bell) : nil)
+            #expect(ran.approved == 1 && ran.beside.last?.map(\.entered) == (isSaid ? nil : [mine]), "\(ran.beside)\n\(ran.report)")
+            #expect(ran.forms.compactMap(\.body).joined().contains("bell") == (left == "note") && !ran.home.contains { $0.contains("bell") }, "\(ran.report)")
+        }
+    }
+
+    @Test("Orchestrator: an option home picked from a note, which the outside agent was never told, is on the approval sheet as the note's where the last page leaves it out")
+    func pickedFromANote() async throws {
+        let ran = try await Self.run("Invoice Wickersby Dental for layout, by the day.", Array(Hand.invoiced.dropLast()), keeps: [], record: [:], on: Self.quiet(Self.listed, on: "due"), inside: MaskedRunTests.Going(), notes: ["I always give them 14 days to pay.": WrittenFact(label: "Time to pay", relation: .equal, type: .option, value: "14 days", source: "")])
+        #expect(ran.approved == 1 && ran.beside.last?.map(\.entered) == [SheetLines.Entered("Time to pay", "14 days", .note)], "\(ran.beside)\n\(ran.report)")
+        #expect(!ran.outside.contains { $0.contains("14 days") } && AgentRunTests.unexpected(ran.report).isEmpty, "\(ran.report)")
+    }
+
     @Test("Orchestrator: a run on an outline that sent a form whose boxes couldn't be read ends before anybody's asked to approve it")
     func unreadForm() async throws {
-        await #expect(throws: OutlineHandlers.Stop.self) {
-            _ = try await FakeFormHold.$isUnreadable.withValue(true) { try await Self.run(Hand.invoice, Hand.invoiced, keeps: [], record: [:], on: Self.listed, inside: MaskedRunTests.Going()) }
-        }
+        let ran = try await FakeFormHold.$isUnreadable.withValue(true) { try await Self.run(Hand.invoice, Hand.invoiced, keeps: [], record: [:], on: Self.listed, inside: MaskedRunTests.Going()) }
+        #expect(ran.report.contains("FAIL stopped early: 2 forms went whose boxes couldn't be read") && ran.approved == 0 && ran.beside.isEmpty && ran.submitted == 0 && ran.committed == nil, "\(ran.beside)\n\(ran.report)")
     }
 
     @Test("Orchestrator: on an outline no agent's press commits the run to anything: the site signals its last page as it's served, no agent is asked for a step after that, and the button there is pressed only on the person's yes", arguments: [true, false])

@@ -139,23 +139,50 @@ final class TypedAtHome {
         throw OutlineHandlers.Stop(description: "\(unread) form\(unread == 1 ? "" : "s") went whose boxes couldn't be read, so nobody can be shown what the site had set there")
     }
 
-    /// What went in, and what the site had set, that the last page doesn't say itself, for the approval sheet, as a held form's
-    /// (`HeldForms.beside(_:)`); nil where there's nothing. What went in in no form that was heard has a line of its own all the same: one too
-    /// many, never one too few.
-    func beside(_ last: Commitment?) -> SheetLines? {
-        var apart = Set(lines.indices)
+    /// What went in, whoever put it there, and what the site had set, that the last page doesn't say itself, for the approval sheet, as a held
+    /// form's (`HeldForms.beside(_:)`); nil where there's nothing. What home typed in no form that was heard has a line of its own all the
+    /// same: one too many, never one too few. `entered` is what Threshold's own hand put in, and `signedIn` where it put a name to sign in
+    /// with, once for each time: no line has that.
+    func beside(_ last: Commitment?, entered: [OutlineHandlers.Entry] = [], signedIn: [OutlineHandlers.Entry.Place] = []) -> SheetLines? {
+        var apart = Set(lines.indices), names = signedIn
         let gone = (forms?.sent ?? []).map { form in
             (form.boxes + form.drawn).compactMap { box -> RunHold.Sent? in
                 guard let question = RunHold.question(box, on: form.page) else { return nil }
+                if let name = names.firstIndex(where: { Self.isAt($0, box, of: form) }) {
+                    names.remove(at: name)
+                    return nil
+                }
                 let place = lines.indices.last { Self.isIn(box, of: form, lines[$0].words, lines[$0].structure) }, mine = box.isSites ? nil : place.map { lines[$0].line.line.source }
                 if let place { apart.remove(place) }
                 let line: HandLine? = if let mine, let asks = box.asks, let holds = box.holds { HandLine(asks, row: box.onSheet, under: box.heading, on: form.page, holds, mine) }
-                    else if form.isSearch { nil } else { RunHold.left(in: box, of: form) { home.hasCrossed($0, in: $1) ? .said : .chosen } }
+                    else if form.isSearch { nil } else { RunHold.left(in: box, of: form, orWritten: true) { whose($0, in: $1, by: Self.hand(entered, in: box, of: form)) } }
                 return RunHold.Sent(question: question, key: box.key, holds: box.holds, isWritten: mine != nil || box.isWritten, line: line)
             }
         }
         let sent = apart.sorted().map { [RunHold.Sent(question: .init(FormBox("", .words), on: "\n\($0)"), key: "", isWritten: true, line: lines[$0].line)] }
         return RunHold.sheet(sent + gone, last)
+    }
+
+    /// Whose an answer is that `by` put in a box, with nobody for an agent: the person's where they gave it or the ask says it, and
+    /// from their notes where home took it and one says it. Anything else was chosen for them, home's picks for what the ask has in
+    /// other words among them: those are the ones to look at.
+    private func whose(_ holds: BoxValue, in box: FormBox, by: OutlineHandlers.Decider?) -> SheetLines.Entered.Source {
+        func says(_ text: String) -> Bool { BoxPicks.says(text, holds, of: box, today: home.asked.today, calendar: home.asked.calendar) }
+        if by == .person || home.hasCrossed(holds, in: box) || says(home.asked.ask) { return .said }
+        return (by == .localLayer || by == .code) && home.asked.notes.contains(where: says) ? .note : .chosen
+    }
+
+    /// Who decided what `box` of `form` went with, where Threshold's own hand put it there last.
+    private static func hand(_ entered: [OutlineHandlers.Entry], in box: HeldBox, of form: HeldForm) -> OutlineHandlers.Decider? {
+        guard let its = entered.last(where: { isAt($0.place, box, of: form) }), its.value == box.sends else { return nil }
+        return its.by
+    }
+
+    private static func isAt(_ place: OutlineHandlers.Entry.Place, _ box: HeldBox, of form: HeldForm) -> Bool {
+        switch place {
+        case .field(let action, let name), .query(let action, let name): name == box.field && [form.path, form.sentTo + form.path].contains(action)
+        case .link: false
+        }
     }
 
     /// Whether `words`, which went in where `structure` is, are what `box` of `form` went with.
