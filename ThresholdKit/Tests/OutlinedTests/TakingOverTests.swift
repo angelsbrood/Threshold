@@ -48,6 +48,19 @@ struct TakingOverTests {
         }
     }
 
+    @Test("A link chosen to go on by, on a page opened again: with none from those who know more it stays, where nothing on the page says what was chosen; another takes its place")
+    func aLink() async throws {
+        let list = Reopened.options(["Ferrowyn", "Sabran"], kind: .link)
+        for (home, chosen) in [(["Tolva"], "Sabran"), (["Ferrowyn", "Tolva"], "Ferrowyn")] {
+            let site = Reopened.Site(list, path: "/one"), handlers = try Self.handlers("Sabran", home: home, asked: Reopened.Asked())
+            #expect(Reopened.chosen(try await handlers.run(on: site.page, site: site)) == ["Sabran"])
+            site.open(Reopened.options(["Merrin", "Tolva"], group: 1, legend: "Corvanne"), path: "/two")
+            _ = try await handlers.run(on: site.page, site: site)
+            site.open(list, path: "/one")
+            #expect(Reopened.chosen(try await handlers.run(on: site.page, site: site)) == [chosen] && site.calls == ["click Tolva"], "\(site.calls)")
+        }
+    }
+
     @Test("What the person decided before isn't asked again")
     func thePersons() async throws {
         let asked = Reopened.Asked(), site = Reopened.Site(Self.page), handlers = try Self.handlers("Sabran", by: .person, home: ["Ferrowyn", "Tolva"], asked: asked)

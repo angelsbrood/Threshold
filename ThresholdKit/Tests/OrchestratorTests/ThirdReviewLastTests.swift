@@ -47,6 +47,11 @@ struct ThirdReviewLastTests {
         // The walk is no aside where the brief leaves it out: a decided fact says it. Nor is what the brief says, in another form.
         let left = try await Asked.made([], alone: true, leaves: ["Walk"], ask: Self.asideAsk).brief(alone: true)
         #expect(!left.providerText.contains("idge") && left.asideWords == aside, "\(left.asideWords)\n\(left.providerText)")
+        // Nor is what the outside agent alone was told, in another form too.
+        var wool = try await Asked.made([], alone: true, ask: "Book me on the ridge walk. I'm allergic to wool.").brief(alone: true)
+        let before = wool.asideWords
+        wool.told = Told(line: "Task: a walk, with an allergy.", site: nil, closing: "Go on.")
+        #expect(Set(before).isSuperset(of: ["allergic", "wool"]) && !wool.homeText.contains("allerg") && wool.asideWords == before.filter { $0 != "allergic" }, "\(before), then \(wool.asideWords)")
         #expect(sent(Self.aside).asides.count == 1 && sent("operations").asides.count == 1 && sent("The ridge walk").asides.isEmpty && !sent(Self.aside).failed, "\(aside)")
     }
 

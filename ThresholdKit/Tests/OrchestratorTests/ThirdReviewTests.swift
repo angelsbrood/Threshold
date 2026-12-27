@@ -43,7 +43,7 @@ struct ThirdReviewTests {
     }
 
     @Test("2: a \"&\" may be sent as a small word, and a small word as a \"&\", whichever it is", arguments: [
-        ("Bed & breakfast", ["/stay/bed-breakfast", "/stay/bed-and-breakfast", "/search?q=bed+and+breakfast", "/search?q=bed+%26+breakfast", "/stay/bed-und-breakfast"], ["/stay/bed", "/stay/bed-with-a-breakfast", "/stay/breakfast-and-dinner"]),
+        ("Bed & breakfast", ["/stay/bed-breakfast", "/stay/bed-and-breakfast", "/search?q=bed+and+breakfast", "/search?q=bed+%26+breakfast", "/stay/bed-und-breakfast"], ["/stay/bed", "/stay/bed-with-a-breakfast", "/stay/bed-without-breakfast", "/stay/breakfast-and-dinner"]),
         ("Bed and breakfast", ["/stay/bed-and-breakfast", "/search?q=bed+%26+breakfast", "/search?q=Bed%26breakfast"], ["/stay/bed-or-breakfast", "/search?q=breakfast+%26+dinner"]),
     ])
     func ampersand(_ detail: String, _ sent: [String], _ other: [String]) {

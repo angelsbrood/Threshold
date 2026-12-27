@@ -447,6 +447,13 @@ struct FinisherTests {
         #expect(long.record.brief?.contains("Slow") == true && long.sent.count > short.sent.count && long.record.finished == nil && long.has("PASS the loop reached"), "\(long.report)")
     }
 
+    @Test("Orchestrator: where no agent inside can be had once the outside one's part has ended, the run stops there, and says so: its gate's shutting isn't the signal's seal")
+    func orchestratorHasNobodyInside() async throws {
+        struct NotThere: Error {}
+        let ran = try await Self.run(outlined: true, first: { _ in MaskedRunTests.Going() }, then: { _ in throw NotThere() })
+        #expect(ran.finishers.isEmpty && !ran.sent.isEmpty && ran.has("PASS all \(ran.sent.count) requests went before a step ended the run, short of the seal"), "\(ran.report)")
+    }
+
     @Test("Orchestrator: one that ends its own turn is judged as an agent is; done, the run says it can't be done here")
     func orchestratorEndsItsTurn() async throws {
         let cut = try Self.cut()
