@@ -184,7 +184,8 @@ final class Finisher {
     }
 
     /// Its steps in the report, and that every request of its came after the change and before the signal, one a step.
-    func report(_ run: RoomCheck, _ outcome: TaskLoop.Outcome, signal: Date?) {
+    func report(_ run: RoomCheck, _ outcome: TaskLoop.Outcome, signal: Date?, heldBack: (another: Int, unread: Int)? = nil) {
+        if let heldBack { run.note("     presses of \(agent.name)'s not made on the outline: \(heldBack.another) on another thing than the one picked, \(heldBack.unread) on a link it can't read") }
         let records = agent.requests.records, asked = records.filter { $0.retry != true }.map(\.step), next = first.lastStep + 1
         let inOrder = asked == Array(next ..< next + asked.count) && asked.count == outcome.requests - first.requests
         let inTime = records.allSatisfy { record in record.time >= changedAt && signal.map { record.time < $0 } ?? true }

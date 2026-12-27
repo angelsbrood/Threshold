@@ -395,6 +395,9 @@ public final class OutlineHandlers {
         /// known of the site's records, and a group of links with a word the agent can't read needs
         /// a pick, as before.
         public var names: (@MainActor (String) -> Bool)?
+        /// Which of the site's things a record of its names at this address (`PickedEntries`). Nil: nothing is known of the site's records,
+        /// and the addresses its pages write say it alone.
+        public var thing: (@MainActor (String) -> PickedEntries.Thing?)?
         /// With `listing`: whether the person is asked about the other groups left open too (their
         /// ask keeps the pick), or about the site's items alone (milestone 9).
         public var asksTheRest = true
@@ -533,6 +536,8 @@ public final class OutlineHandlers {
     /// let its form go no further time.
     public var sentAlready: Int { spentPages.count }
     private var spentPages: Set<Int> = []
+    /// What was picked from the site's lists, and what stood beside it.
+    private(set) var pickedEntries = PickedEntries()
 
     /// A form the agent sent, by the page it was on and its place there; nil: no form of its own.
     public struct Sent: Sendable, Equatable {
@@ -974,11 +979,45 @@ public final class OutlineHandlers {
         if let its = handedOn, its.key == key { handedOn?.answer = Self.answered(item, pick, words: words, items: its.items, on: page) }
         made[key] = Made(seen: [(Self.asked(item, on: page), pick.index)], words: words, isPut: before?.isPut ?? false, shown: before?.shown, path: page.path,
                          form: (item.elements + item.options).first.flatMap { page.elements[$0].structure.form })
+        if item.kind == .choice, pick.by != .site, pick.by != .handoff { keep(key, item.options, picked: item.options.indices.contains(pick.index) ? [item.options[pick.index]] : [], on: page) }
         // A link or a button is marked, and the agent presses it: it's entered here. An option is, once it's chosen (`put`).
         if pick.by != .site, item.options.indices.contains(pick.index), page.elements[item.options[pick.index]].kind != .option {
             enter(page.elements[item.options[pick.index]], by: pick.by, on: page)
         }
     }
+
+    /// Keeps which of a list's links and buttons were picked, and the rest of them.
+    private func keep(_ key: String, _ options: [Int], picked: [Int], on page: PageRead) {
+        func ways(_ indices: [Int]) -> [String] { indices.compactMap { Self.ways(page.elements[$0], on: page).first } }
+        let (its, others) = (ways(picked), ways(options.filter { !picked.contains($0) }))
+        guard !its.isEmpty || !others.isEmpty else { return }
+        pickedEntries.keep(key, picked: its, others: others)
+    }
+
+    /// Where pressing `element` leads, as the page writes it: a link's address, or a button's form with what it sends of its own, then the form alone.
+    static func ways(_ element: PageElement, on page: PageRead) -> [String] {
+        let its = element.structure
+        switch element.kind {
+        case .link: return its.target.flatMap { address($0, on: page) }.map { [$0] } ?? []
+        case .button:
+            guard let form = its.action else { return [] }
+            guard let name = its.name, let value = its.sends, !value.isEmpty else { return [form] }
+            return [form + (form.contains("?") ? "&" : "?") + name + "=" + value, form]
+        default: return []
+        }
+    }
+
+    /// What a press on `element` leads to, for an agent that's held to what was picked (`PickedEntries`); nil: nothing against it. A link home
+    /// can't read is one back to where the run has been, or it's no way for an agent that can't tell what it is.
+    func leads(_ element: PageElement, on page: PageRead) -> PickedEntries.Leads? {
+        let ways = Self.ways(element, on: page), found = ways.lazy.compactMap { self.pickedEntries.leads($0) { self.deciders.thing?($0) } }.first
+        if let found { return found }
+        guard element.kind == .link, !readable(element.text), !ways.contains(where: seen.contains) else { return nil }
+        return .unread
+    }
+
+    /// Whether `page` is the page of what was picked.
+    func isPicked(_ page: PageRead) -> Bool { pickedEntries.leads(page.address) { self.deciders.thing?($0) } == .picked }
 
     /// Records what `page` calls each option whose form sends something else for it.
     private func note(codesOn page: PageRead) {
@@ -1820,7 +1859,7 @@ public final class OutlineHandlers {
     }
 
     /// Whether `address` is `other`, or the same page with more in its query.
-    static func leads(_ address: String, to other: String) -> Bool {
+    nonisolated static func leads(_ address: String, to other: String) -> Bool {
         func parts(_ address: String) -> (path: Substring, query: Set<Substring>) {
             let halves = address.split(separator: "?", maxSplits: 1)
             return (halves.first ?? "", halves.count > 1 ? Set(halves[1].split(separator: "&")) : [])
@@ -1863,7 +1902,7 @@ public final class OutlineHandlers {
     }
 
     /// A path without the slash it may end with: the same page either way.
-    static func trimmed(_ path: String) -> Substring { path.hasSuffix("/") ? path.dropLast() : path[...] }
+    nonisolated static func trimmed(_ path: String) -> Substring { path.hasSuffix("/") ? path.dropLast() : path[...] }
 
     /// Where a link on the page's own site leads: its path as the browser writes it, with its query
     /// where it has one. Nil for anywhere else.
@@ -1948,6 +1987,11 @@ public final class OutlineHandlers {
             if case .one(0) = verdict, mayGoOn { proven.append((key, item)) } else { leftToAgent[key] = Self.asked(item, on: page) }
         }
         guard !goingOn else { return nil }
+        if !proven.isEmpty {
+            // Each that holds what was decided may be one of several the errand is for; the rest of their list are others.
+            let all = things(lone, on: page)?.things.map { $0.item.options[0] } ?? []
+            keep("\(page.address)#lone", all, picked: proven.map { $0.item.options[0] }, on: page)
+        }
         if proven.count == 1 {
             decide(proven[0].key, proven[0].item, Pick(index: 0, by: .code, rule: .holds), on: page)
             log(proven[0].item, by: .code, rule: .holds, .draft)

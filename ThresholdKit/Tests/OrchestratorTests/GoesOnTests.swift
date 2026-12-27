@@ -228,9 +228,51 @@ struct GoesOnTests {
         }
     }
 
+    // MARK: 5, what was picked
+
+    /// By its pictures: opens what's marked on the list it takes over at, searches from there for `words`, and presses the links of what's found
+    /// from the last one up, till one of them opens something.
+    final class Searching: StepProvider {
+        let name = "scripted", words: String
+        private(set) var outcomes: [String] = []
+        private var did = 0, tried = 0, before: Int?
+        init(_ words: String) { self.words = words }
+        func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+            before = before ?? request.history.count
+            outcomes = request.history.dropFirst(before!).map(\.outcome)
+            try log.record(provider: name, request: request, body: try ScriptedProvider.body(request))
+            let rows = MaskedRunTests.Going.controls(try #require(NSBitmapImageRep(data: request.screenshot.png)))
+            func click(_ y: Int?) throws -> StepReply { .toolCall(ToolCall(name: "click", arguments: ["x": 60, "y": .int(try #require(y))])) }
+            did += 1
+            switch did {
+            case 1: return try click(rows.links.last(where: \.isMarked)?.y)
+            case 2: return try click(rows.buttons.first.map { $0.y - OutlineLayout.rowHeight })
+            case 3: return GoesOnTests.typed(words)
+            case 4: return try click(rows.buttons.first?.y)
+            default:
+                guard tried < rows.links.count, tried == 0 || !outcomes.last!.hasPrefix(TaskLoop.actionDone) else { return .endTurn("I've stopped here.") }
+                tried += 1
+                return try click(rows.links[rows.links.count - tried].y)
+            }
+        }
+    }
+
+    @Test("Orchestrator: once home has picked one of the site's things, the agent inside opens no other, wherever the site lists it again, and is told so; without keeps-picked it opens the other, as it did")
+    func orchestratorKeepsWhatWasPicked() async throws {
+        var site = Over.invoices
+        site.pages[0] = .listing(KitListing(style: .rows, title: "Your clients", search: true))
+        for switches in [[.keepsPicked, .goesFurther], [.goesFurther]] as [Set<Switch>] {
+            let inside = Searching("Wickersby")
+            let ran = try await Over.run(site, Over.invoice, Over.invoiced, keeps: ["Client"], outlined: true, picks: ["Search": BoxPick(words: "Wickersby")], with: { $0.atHome = switches }, first: Over.going, then: { _ in inside })
+            let keeps = switches.contains(.keepsPicked), told = inside.outcomes.count { $0.contains("isn't for the one that was picked") }
+            #expect(ran.pages.contains("/item/wickersby-dental") && ran.pages.contains("/item/wickersby-dental-supplies") != keeps && (told > 0) == keeps, "\(ran.pages) \(inside.outcomes)")
+            #expect(ran.report.contains("not made on the outline: \(told) on another thing than the one picked") == keeps, "\(ran.report)")
+        }
+    }
+
     // MARK: What an agent outside is sent
 
-    @Test("Orchestrator: with all four, what the agent outside is sent is the same to the byte whatever is at home, on a site's own pages and on an outline, and the same as without them")
+    @Test("Orchestrator: with all five, what the agent outside is sent is the same to the byte whatever is at home, on a site's own pages and on an outline, and the same as without them")
     func orchestratorSendsTheSame() async throws {
         let cut = try Fin.cut(), typed = Self.typed("a quiet one")
         // One that ends its turn at once, one that types and gets to the last questions, and one that goes round.
@@ -265,9 +307,9 @@ struct GoesOnTests {
 
     // MARK: What it takes
 
-    @Test("They're four, each named for a pass's settings, and for a run that's finished at home alone, on an outline or a site's own pages: a run may take an outline of its own accord once it has read the ask")
+    @Test("They're five, each named for a pass's settings, and for a run that's finished at home alone, on an outline or a site's own pages: a run may take an outline of its own accord once it has read the ask")
     func refuses() throws {
-        #expect(Set(Switch.atHome.map(\.rawValue)) == ["goes-further", "tells-boxes", "past-hidden", "ends-circles"])
+        #expect(Set(Switch.atHome.map(\.rawValue)) == ["goes-further", "tells-boxes", "past-hidden", "ends-circles", "keeps-picked"])
         var options = Orchestrator.Options(task: "Book it", execution: .scripted, out: URL(filePath: "/nowhere"), room: RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere")))
         options.factsFixes = [.homeNotes, .askAlone, .ownWords]
         options.local = .scripted

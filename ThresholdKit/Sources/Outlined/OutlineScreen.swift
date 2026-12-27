@@ -80,6 +80,11 @@ public final class OutlineScreen: Screen {
     /// Whether the agent is told what the box it typed in holds: one inside, once it has taken over (milestone 9; the planner, 2026-12-27).
     public var says: (@MainActor (_ holds: String) -> String?)?
     public private(set) var told: String?
+    /// Whether the agent opens nothing else once something was picked from a list of the site's, and nothing it can't read: one inside, once it
+    /// has taken over (milestone 9; the planner, 2026-12-27).
+    public var keepsPicked = false
+    /// The presses it didn't make for that: on another thing than the one picked, and on a link it can't read.
+    public private(set) var heldBack = (another: 0, unread: 0)
     /// The page shown in place of the one a list's question will be settled with, while it's shown (milestone 9, handing back), and
     /// what came of it, for the report.
     private var looking: Looking?
@@ -169,6 +174,7 @@ public final class OutlineScreen: Screen {
                     try await shown.focus(index)
                 } else {
                     act = .click
+                    try stays(read?.elements[index])
                     try await shown.click(index)
                 }
                 try await rebuild(navigated: try await shown.settle(), sending: element.kind == .button ? index : nil, pressing: index)
@@ -259,6 +265,34 @@ public final class OutlineScreen: Screen {
         }
     }
 
+    /// What a press on `element` leads to, where the agent is held to what was picked; nil: it may be made. What Threshold or the person
+    /// chose for it to follow is itself a pick.
+    private func strays(_ element: PageElement?) -> PickedEntries.Leads? {
+        guard keepsPicked, let element, element.handled == nil, let read, let its = handlers?.leads(element, on: read), its != .picked else { return nil }
+        return its
+    }
+
+    /// Refuses a press on another thing than the one picked, or on a link the agent can't read, and says which one was picked.
+    private func stays(_ element: PageElement?) throws {
+        guard let its = strays(element) else { return }
+        if its == .another { heldBack.another += 1 } else { heldBack.unread += 1 }
+        let says = its == .another ? "that \(Self.noun(element?.kind)) isn't for the one that was picked, so it wasn't pressed" : "Threshold can't show you what that link is, so it wasn't pressed"
+        let here = read.map { handlers?.isPicked($0) == true } == true ? "the one that was picked is this page's: go on from here" : nil
+        throw Door.ActionError(says + ((try pointToChosen() ?? here ?? pointToPicked()).map { ": " + $0 } ?? ""))
+    }
+
+    /// Where on the page the one that was picked is, in a refusal's words; nil where the page is its own, or has no way to it, or the agent isn't
+    /// held to it.
+    private func pointToPicked() throws -> String? {
+        guard keepsPicked, let read, let handlers, let outline, !handlers.isPicked(read) else { return nil }
+        let row = outline.elements.firstIndex { element in
+            guard let its = handles[element.id].map({ read.elements[$0] }), its.kind == .link || its.kind == .button, (try? clickable(its)) != nil else { return false }
+            return handlers.leads(its, on: read) == .picked
+        }
+        guard let row, let shown = try reveal(row) else { return nil }
+        return "the one that was picked is the \(Self.noun(shown.element.kind)) \u{201C}\(OutlineRenderer.labelDrawn(shown, list: list))\u{201D}, at \(Int(shown.target.midX)), \(Int(shown.target.midY))"
+    }
+
     /// A key does no more than a click may (milestone 9): Return on a link or a button, or Space on
     /// a button or a choice, is a click on it, an arrow moves a choice to another of its options and a
     /// number or a day to the next, and Return in a form's field presses one of the form's buttons, so
@@ -269,10 +303,14 @@ public final class OutlineScreen: Screen {
         let element = read.elements[focused]
         let isLinkOrButton = element.kind == .link || element.kind == .button
         switch key {
-        case .returnKey where isLinkOrButton: try clickable(element)
+        case .returnKey where isLinkOrButton, .space where element.kind == .button:
+            try clickable(element)
+            try stays(element)
         case .returnKey:
-            if let form = element.structure.form { for button in read.elements where button.kind == .button && button.structure.form == form { try clickable(button) } }
-        case .space where element.kind == .button: try clickable(element)
+            for button in read.elements where button.kind == .button && element.structure.form != nil && button.structure.form == element.structure.form {
+                try clickable(button)
+                try stays(button)
+            }
         case .space, .up, .down, .left, .right, .backSpace, .delete:
             switch element.kind {
             case .option, .checkbox, .field: try clickable(element)
@@ -306,13 +344,13 @@ public final class OutlineScreen: Screen {
         if rows.first(where: { $0.rect.minY <= at && at < $0.rect.maxY })?.element.label.contains(.unlisted) == true {
             says.append("\u{201C}▢\u{201D} on that row stands for words Threshold can't show you and isn't a button")
         }
-        if let pointer = try pointToChosen() {
+        if let pointer = try pointToChosen() ?? pointToPicked() {
             says.append(pointer)
         } else if let read {
             let own = Set(read.own), clicked = outline.window + (y - OutlineLayout.header) / OutlineLayout.rowHeight
             let takes = outline.elements.indices.filter { row in
                 let element = outline.elements[row]
-                return element.isActionable && handles[element.id].map { own.contains($0) && (try? clickable(read.elements[$0])) != nil } ?? false
+                return element.isActionable && handles[element.id].map { own.contains($0) && (try? clickable(read.elements[$0])) != nil && strays(read.elements[$0]) == nil } ?? false
             }
             let inView = takes.filter { row in rows.contains { $0.element.id == outline.elements[row].id } }
             if let nearest = (inView.isEmpty ? takes : inView).min(by: { abs($0 - clicked) < abs($1 - clicked) }), let row = try reveal(nearest) {

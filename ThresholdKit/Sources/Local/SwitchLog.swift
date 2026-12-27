@@ -39,8 +39,11 @@ public enum Switch: String, Codable, Sendable, CaseIterable {
     /// It goes on where the outside agent goes round, without waiting for its steps to run out.
     case endsCircles = "ends-circles"
 
+    /// It opens nothing else once something was picked from a list of the site's, nor what it can't read.
+    case keepsPicked = "keeps-picked"
+
     /// Those of a run that's finished at home.
-    public static let atHome: Set<Switch> = [.goesFurther, .tellsBoxes, .pastHidden, .endsCircles]
+    public static let atHome: Set<Switch> = [.goesFurther, .tellsBoxes, .pastHidden, .endsCircles, .keepsPicked]
 
     /// The switches whose code writes their lines, each with every place it has its chance in. One
     /// that isn't here did what nobody can tell, so its asks aren't scored: its silence would read as

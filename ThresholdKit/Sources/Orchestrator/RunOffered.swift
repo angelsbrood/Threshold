@@ -317,6 +317,21 @@ final class OfferedCheck {
         return Set(choice.options.map(Rule.folded)).isDisjoint(with: own.options.map(Rule.folded))
     }
 
+    /// What the site's records name at `address`, for an agent that's held to what was picked (`PickedEntries`).
+    static func thing(at address: String, spec: KitSpec, calendar: KitCalendar, check: OfferedCheck?) -> PickedEntries.Thing? {
+        func thing(_ item: KitItem, _ isWhole: Bool) -> PickedEntries.Thing { PickedEntries.Thing(id: item.id, isWhole: isWhole, isAsked: check?.asksFor(item) ?? false) }
+        return switch spec.named(at: address, calendar: calendar) ?? spec.named(at: String(address.prefix { $0 != "?" }), calendar: calendar) {
+        case .item(let item): thing(item, true)
+        case .service(let item, _): thing(item, false)
+        default: nil
+        }
+    }
+
+    /// Whether an errand for several of the site's items, which holds a line for each, has one decided fact that names this one and no other.
+    private func asksFor(_ item: KitItem) -> Bool {
+        spec.holdsLines && decided.contains { fact in fact.relation == .equal && spec.items.filter { Rule.check(fact, against: .text($0.name)) == .holds }.map(\.id) == [item.id] }
+    }
+
     /// The items a choice's options lead to, on a site whose record is a basket's lines; nil for
     /// any other choice.
     private func basketItems(_ choice: OutlineHandlers.Choice) -> [KitItem]? {

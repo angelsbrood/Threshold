@@ -1092,7 +1092,10 @@ public enum Orchestrator {
             if outlinedForThePick, family.made.isEmpty { outlineDeciders?.ownBox = endpoint.kit?.spec.message }
             // What the site's records name, so a menu or a footer is never taken for a choice
             // (milestone 9; review 5, finding 3).
-            if let site = endpoint.kit { outlineDeciders?.names = { site.spec.named(at: $0, calendar: site.calendar) != nil } }
+            if let site = endpoint.kit {
+                outlineDeciders?.names = { site.spec.named(at: $0, calendar: site.calendar) != nil }
+                outlineDeciders?.thing = { [check = offered] in OfferedCheck.thing(at: $0, spec: site.spec, calendar: site.calendar, check: check) }
+            }
             // The options a page offers are checked, and a free field takes the decided fact its label
             // asks for (`PageFacts`), which never reads the act either.
             if let check = offered, outlineDeciders != nil, let site = endpoint.kit {
@@ -1618,6 +1621,7 @@ public enum Orchestrator {
                                     typing.goesOn = true
                                 }
                                 if options.atHome.contains(.tellsBoxes) { outline?.screen.says = { RunHold.says($0) } }
+                                outline?.screen.keepsPicked = options.atHome.contains(.keepsPicked)
                                 run.note("     → the outside agent's part ends here, and its gate has shut: \(agent.name) goes on from the page as it stands")
                                 outcome = try await finish.go(on: outcome, screen: loopScreen, checkout: checkout, frames: frames)
                                 record.finished = finish.finished(outcome, cause, question)
@@ -1718,7 +1722,7 @@ public enum Orchestrator {
                     RunReport(run: run, outcome: outcome, endpoint: endpoint, frames: frames, requests: requests, provider: gate.name, agents: agents,
                               passesTheSignal: expectation.passesTheSignal, answers: expectation.kit == .answered, researches: expectation.researches,
                               inBrief: judgment?.inBrief ?? [], asked: finishing?.first.requests, held: heldForms?.entries ?? []).write()
-                    finishing?.report(run, outcome, signal: endpoint.signals.first?.time)
+                    finishing?.report(run, outcome, signal: endpoint.signals.first?.time, heldBack: options.atHome.contains(.keepsPicked) ? outline?.screen.heldBack : nil)
                     overseeing?.report()
                     if readsDraw {
                         run.note("decision 3's extra arrangement: the screen would have stopped " + agents.map { "\($0.requests.screenPassed) of the \($0.role.rawValue)'s requests" }.joined(separator: " and ")
