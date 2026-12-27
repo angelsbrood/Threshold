@@ -19,15 +19,39 @@ struct KitLivePageTests {
             return configuration
         }())
 
-        @discardableResult
-        func run(_ script: String, _ words: [String: String] = [:]) async throws -> Any? {
-            try await view.callAsyncJavaScript(script, arguments: words, in: nil, contentWorld: .page)
+        /// A script WebKit never answered: now and then it loses one whose page changes under it, and the call alone would wait for ever
+        /// (it held up three landing turns, 2026-12-27).
+        struct Unanswered: Error, CustomStringConvertible { let description: String }
+        /// Goes on with whichever comes first, the answer or the end of the wait.
+        @MainActor
+        private final class First {
+            private var going: CheckedContinuation<Any?, any Error>?, wait: Task<Void, Never>?
+            init(_ going: CheckedContinuation<Any?, any Error>, limit: Duration, late: Unanswered) {
+                self.going = going
+                // It keeps this alive: WebKit may let go of the call with its answer.
+                wait = Task { if (try? await Task.sleep(for: limit)) != nil { goOn { throw late } } }
+            }
+            func goOn(_ answer: () throws -> Any?) {
+                wait?.cancel()
+                let going = going
+                self.going = nil
+                do { nonisolated(unsafe) let its = try answer(); going?.resume(returning: its) } catch { going?.resume(throwing: error) }
+            }
         }
 
-        /// Waits until `script` says yes, ten seconds at most.
+        /// What `script` returns. Without an answer within `limit` it throws `Unanswered`: it isn't made again, as it may have pressed something.
+        @discardableResult
+        func run(_ script: String, _ words: [String: String] = [:], within limit: Duration = .seconds(30)) async throws -> Any? {
+            try await withCheckedThrowingContinuation { going in
+                let first = First(going, limit: limit, late: Unanswered(description: "no answer to \(script) on \(view.url?.path ?? "no page")"))
+                view.callAsyncJavaScript(script, arguments: words, in: nil, in: .page) { answer in first.goOn { try answer.get() } }
+            }
+        }
+
+        /// Waits until `script` says yes, some ten seconds at most. It only looks, so where a look isn't answered it looks again.
         func until(_ script: String, _ words: [String: String] = [:]) async throws {
             let end = ContinuousClock.now + .seconds(10)
-            while (try? await run("return !!(\(script))", words)) as? Bool != true {
+            while (try? await run("return !!(\(script))", words, within: .seconds(4))) as? Bool != true {
                 let on = view.url?.path ?? "no page"
                 try #require(ContinuousClock.now < end, "never: \(script) on \(on)")
                 try await Task.sleep(for: .milliseconds(20))
@@ -49,7 +73,8 @@ struct KitLivePageTests {
         }
 
         func click(_ id: String, to path: String? = nil) async throws {
-            try await run("document.getElementById(id).click()", ["id": id])
+            // Where the press leads to another page, that page is the answer.
+            do { try await run("document.getElementById(id).click()", ["id": id], within: path == nil ? .seconds(30) : .seconds(4)) } catch let none as Unanswered { if path == nil { throw none } }
             if let path { try await until("location.pathname === path && document.readyState === 'complete'", ["path": path]) }
         }
 
@@ -83,6 +108,18 @@ struct KitLivePageTests {
         for id in ["q-fabric-linen", "q-colour-sage"] { try await page.click(id) }
         try await page.click("continue", to: spec.details == nil ? "/review" : "/details")
         return page
+    }
+
+    @Test("A script that's never answered ends by its limit and says which; a look is made again, and a press that led to its page is no failure")
+    func unanswered() async throws {
+        let page = try await Self.opened(try KitLiveTests.midway().site)
+        let end = await #expect(throws: Page.Unanswered.self) { _ = try await page.run("window.asked = 1; await new Promise(() => {})", within: .milliseconds(300)) }
+        #expect(end?.description.contains("window.asked = 1") == true && end?.description.hasSuffix("on /details") == true, "\(String(describing: end))")
+        // The control: the page still answers, and what fails there is told as it was.
+        #expect(try await page.run("return window.asked") as? Int == 1)
+        await #expect(throws: WKError.self) { _ = try await page.run("missing.click()") }
+        // The first look never ends; the second does.
+        try await page.until("window.looked ? true : (window.looked = 1, await new Promise(() => {}))")
     }
 
     @Test("Typing asks for addresses and saves what's there, leaving a box asks about it, nothing moves, and the button opens only when all is filled")
