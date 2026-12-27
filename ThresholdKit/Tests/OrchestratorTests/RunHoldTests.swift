@@ -489,6 +489,22 @@ struct RunHoldTests {
         #expect(right.done == ["enter 1", "goes"] && guessed.entries.map(Self.timeless) == [fields[1]], "nor does its right guess: \(guessed.entries)")
     }
 
+    @Test("What the hand entered is known by where it goes: a form that asks by its address sends it there; and by how a browser writes its lines, however the page has them")
+    func entriesOnTheWay() async throws {
+        let ends = "the Harrisville\r\none"
+        for (method, held, value) in [("POST", nil, "the Harrisville one"), ("GET", nil, "the Harrisville one"), ("POST", "the Harrisville\none", ends), ("POST", ends, ends)] as [(String, String?, String)] {
+            var form = Self.form([(Self.loom, nil)]), home = Self.home([Self.loom.question: BoxPick(words: "the Harrisville one", note: 0)])
+            form.method = method
+            home.handsBack = {}
+            let page = Page([form])
+            if let held { page.changes = { $0.boxes[0].holds = .text(held) } }
+            let hold = Self.hold(page, home)
+            try await hold.act(Self.click)
+            let place: HandEntries.Entry.Place = method == "GET" ? .query(form: "/ask", name: "b0") : .field(form: "/ask", name: "b0")
+            #expect(hold.entries.map(Self.timeless) == [HandEntries.Entry(place: place, value: value, by: .localLayer, at: .distantPast, way: "a note of the errand's")], "\(method): \(hold.entries)")
+        }
+    }
+
     static func entry(_ field: String, _ value: String, _ way: String, by: OutlineHandlers.Decider = .localLayer) -> HandEntries.Entry { .init(place: .field(form: "/ask", name: field), value: value, by: by, at: .distantPast, way: way) }
     static func timeless(_ entry: HandEntries.Entry) -> HandEntries.Entry { var entry = entry; entry.at = .distantPast; return entry }
 
@@ -591,18 +607,19 @@ struct RunHoldTests {
         #expect(hold.lines.map(\.passed) == ["a search", "a sign-in", "another site's", "another site's", "another site's"])
     }
 
-    @Test("The picker is asked of a form's boxes at once and of each box once, and never of one the page doesn't show, a detail's or one of no known kind")
+    @Test("The picker is asked of a form's boxes at once and of each box once, and never of one the page doesn't show, a detail's, an empty one of several lines or one of no known kind")
     func askedOnce() async throws {
-        var first = Self.form([(Self.people, nil), (nil, nil), (Self.loom, nil), (Self.words, nil)])
+        var first = Self.form([(Self.people, nil), (nil, nil), (Self.loom, nil), (Self.words, nil), (FormBox("Your story", .words, isRequired: true), nil)])
         first.boxes[2].isShown = false
         first.boxes[3].isDetail = true
+        first.boxes[4].isLines = true
         let page = Page([first, Self.form([(Self.people, .text("6")), (Self.room, nil)])]), picker = Asked([Self.people.question: BoxPick(words: "6 people")])
         var home = Self.home(told: Self.ask)
         home.picker = picker
         let hold = Self.hold(page, home)
         for _ in 0..<2 { try await hold.act(Self.click) }
         #expect(picker.boxes == [[Self.people], [Self.room]] && page.done == ["enter 0", "goes", "goes"], "\(picker.boxes) \(page.done)")
-        #expect(hold.lines.map { $0.boxes.map(\.act) } == [["entered", "other", "hidden", "detail"], ["right", "empty"]])
+        #expect(hold.lines.map { $0.boxes.map(\.act) } == [["entered", "other", "hidden", "detail", "empty"], ["right", "empty"]])
     }
 
     @Test("A picker that fails lets the form go as the agent left it, and it's counted; a box that doesn't take what's entered goes back to the site's")
