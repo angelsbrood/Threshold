@@ -206,7 +206,10 @@ private let canary = "Ottoline Quaxby 4242424242424242"
         #expect(sent["params"]?["text"]?.string == canary)
         try relay.send(["id": sent["id"]!, "result": ["echo": .string(canary)]])
         _ = try await typed
-        let log = String(decoding: try JSONEncoder().encode(session.log), as: UTF8.self)
+        // Times as words: as a number of seconds one of them has "4242" among its digits now and then (a landing turn, 2026-12-27).
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let log = String(decoding: try encoder.encode(session.log), as: UTF8.self)
         #expect(log.contains("Input.insertText"))
         #expect(!log.contains("Quaxby") && !log.contains("4242"))
         #expect(!"\(session.log)".contains("Quaxby"))
