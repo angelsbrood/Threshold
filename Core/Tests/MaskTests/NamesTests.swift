@@ -55,8 +55,10 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         for real in messenger(one, people) {
             let page = try await key.shown(real)
             shown += page.told
-            for (line, was) in zip(page.lines, real.lines) where !line.words.contains(covered) {
-                #expect(try await key.real(line.words, for: line) == was.words)
+            #expect(Set(page.lines.map(\.place)) == Set(real.lines.map(\.place)))
+            for line in page.lines where !line.words.contains(covered) {
+                let back = try await key.real(line.words, for: line)
+                #expect(back == real.lines.first { $0.place == line.place }!.words)
             }
         }
         let secrets = people.flatMap { [$0.given, $0.family] } + ["Ottoline", "Quarrie"]

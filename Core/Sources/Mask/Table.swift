@@ -2,13 +2,23 @@ import Foundation
 
 /// One entry of the key: a real detail and the made-up one that stands for it.
 struct Pair: Sendable {
-    enum Kind: Sendable { case name }
+    enum Kind: Sendable {
+        case name, place
+        /// One of a closed set, all of them moved round at once: "sister" for "aunt", "Mr" for "Ms".
+        case kin
+        /// A fact, exchanged with another of its kind.
+        case fact
+        /// A text of the person's that goes as it is, swapped whole.
+        case text
+    }
     let kind: Kind
     let real: String
     let made: String
     /// Whether the real one is an ordinary word too ("Will", "Banks"): then it stands for the person only
     /// where the words around it say so.
     var isOrdinary = false
+    /// What of the made-up one is looked for in what goes to the site; nil for all of it.
+    var marks: [String]?
 }
 
 /// The key's entries, read both ways. A text is gone through once, the longest entry first, so two that
@@ -18,23 +28,28 @@ struct Table: Sendable {
     enum Sureness { case yes, no, unsure }
 
     private(set) var pairs: [Pair] = []
-    private var byReal: [[String]: Int] = [:]
-    private var byMade: [[String]: Int] = [:]
-    private var longest = 1
+    /// Each side's entries by their first word, the longest first.
+    private var byReal: [String: [Side]] = [:]
+    private var byMade: [String: [Side]] = [:]
+    private struct Side { let words: [String]; let pair: Int }
 
     static func key(_ text: String) -> [String] { text.words.map(\.folded) }
 
     mutating func add(_ pair: Pair) {
         let real = Self.key(pair.real), made = Self.key(pair.made)
-        guard !real.isEmpty, !made.isEmpty, byReal[real] == nil, byMade[made] == nil else { return }
+        guard !real.isEmpty, !made.isEmpty, self.pair(real: real) == nil, self.pair(made: made) == nil else { return }
         pairs.append(pair)
-        byReal[real] = pairs.count - 1
-        byMade[made] = pairs.count - 1
-        longest = max(longest, real.count, made.count)
+        func file(_ words: [String], in sides: inout [String: [Side]]) {
+            var held = sides[words[0]] ?? []
+            held.insert(Side(words: words, pair: pairs.count - 1), at: held.firstIndex { $0.words.count < words.count } ?? held.count)
+            sides[words[0]] = held
+        }
+        file(real, in: &byReal)
+        file(made, in: &byMade)
     }
 
-    func pair(real words: [String]) -> Pair? { byReal[words].map { pairs[$0] } }
-    func pair(made words: [String]) -> Pair? { byMade[words].map { pairs[$0] } }
+    func pair(real words: [String]) -> Pair? { byReal[words.first ?? ""]?.first { $0.words == words }.map { pairs[$0.pair] } }
+    func pair(made words: [String]) -> Pair? { byMade[words.first ?? ""]?.first { $0.words == words }.map { pairs[$0.pair] } }
 
     /// `text` with every entry's other side in its place. `isSure` is asked about each real word found:
     /// what it says no to stays, and what it's unsure of is covered.
@@ -63,10 +78,9 @@ struct Table: Sendable {
     }
 
     private func longestMatch(_ words: [Word], from start: Int, in text: String, _ way: Way) -> (Pair, Int)? {
-        for count in stride(from: min(longest, words.count - start), through: 1, by: -1) {
-            let found = words[start..<(start + count)]
-            guard let at = (way == .made ? byReal : byMade)[found.map(\.folded)], Self.isJoined(found, in: text) else { continue }
-            return (pairs[at], count)
+        for side in (way == .made ? byReal : byMade)[words[start].folded] ?? [] where start + side.words.count <= words.count {
+            let found = words[start..<(start + side.words.count)]
+            if zip(found, side.words).allSatisfy({ $0.folded == $1 }), pairs[side.pair].kind == .text || Self.isJoined(found, in: text) { return (pairs[side.pair], found.count) }
         }
         return nil
     }
@@ -83,9 +97,9 @@ struct Table: Sendable {
     /// capital. An entry of as many words keeps what stood between them.
     private static func written(_ entry: String, for other: String, like found: ArraySlice<Word>, in text: String) -> String {
         let new = entry.words, old = other.words
-        guard new.count == found.count, new.count > 1 else {
+        guard new.count == found.count, new.count > 1, entry.count < 60 else {
             let first = found.first!.range.lowerBound, last = found.last!.range.upperBound
-            return styled(entry, for: other, like: String(text[first..<last]))
+            return other.count > 60 ? entry : styled(entry, for: other, like: String(text[first..<last]))
         }
         var written = "", end = found.first!.range.lowerBound
         for ((word, was), stood) in zip(zip(new, old), found) {
