@@ -31,7 +31,7 @@ public struct RecordCheck: Sendable, Codable, Equatable {
 
     public init(of folder: URL) throws {
         let secrets = try JSONDecoder().decode(Record.Secrets.self, from: Data(contentsOf: folder.appending(path: "secrets.json")))
-        let real = secrets.real.map { Spelling($0) }, madeUp = secrets.madeUp.map { Spelling($0) } + Set(Self.madeUp(in: folder)).subtracting(secrets.madeUp).sorted().map { Spelling($0, isWhole: $0.count < 6) }
+        let real = secrets.real.map { Spelling($0) }, madeUp = secrets.madeUp.map { Spelling($0, isWhole: $0.count < 5) } + Set(Self.madeUp(in: folder)).subtracting(secrets.madeUp).sorted().map { Spelling($0, isWhole: $0.count < 6) }
         guard let files = FileManager.default.enumerator(at: folder.appending(path: "claude"), includingPropertiesForKeys: [.isRegularFileKey]) else { throw CocoaError(.fileReadNoSuchFile) }
         for case let file as URL in files where (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
             guard let words = file.pathExtension == "png" ? Self.read(file) : try? String(contentsOf: file, encoding: .utf8) else { unread.append(file.lastPathComponent); continue }

@@ -92,9 +92,10 @@ struct Run: AsyncParsableCommand {
         }
         do {
             let table = FixedKey(ask: errand.ask, notes: errand.notes, details: stage.person.labelled, pairs: stage.person.pairs, fault: keyFault)
-            // The real words are whoever's made them up; what the key makes of them the check finds by itself.
             let isAsked = ["key", "both"].contains(local), key: any Masking = fixed || keyFault != nil || !isAsked && (fault != nil || script != nil) ? table : Key(errand, picker: isAsked ? asked("key").quick : nil, careful: isAsked ? asked("key").careful : nil)
-            try record.secrets(.init(real: table.secrets.real + stage.person.kept, madeUp: key is FixedKey ? table.secrets.madeUp : []))
+            // The real words are whoever's made them up. The key makes up more with every page, so its list is only whole at the end, however that comes.
+            func keepSecrets() throws { try record.secrets(.init(real: table.secrets.real + stage.person.kept, madeUp: (key as? Key)?.everyMadeUp ?? table.secrets.madeUp)) }
+            try keepSecrets()
             let doing: any Doing
             if let script { doing = Scripted(script == "own" ? stage.script : try String(contentsOfFile: script, encoding: .utf8)) } else {
                 var settings = Places.claude, budget = ClaudeBudget.milestone10
@@ -117,9 +118,15 @@ struct Run: AsyncParsableCommand {
                     print("--- instructions\n\(asking.instructions)\n--- words\n\(asking.words)")
                     return nil
                 }
-                let ending = try await run.run()
-                await room.leave()
-                return ending
+                do {
+                    let ending = try await run.run()
+                    await room.leave()
+                    try keepSecrets()
+                    return ending
+                } catch {
+                    try keepSecrets()
+                    throw error
+                }
             }
             await stage.stop()
             guard let ending else { return }
