@@ -24,9 +24,9 @@ struct Somebody {
             .init(real: "our engagement", madeUp: "our house move"),
         ]),
         "badger-workshops-a1": Somebody(details: [("name", "Full name", "Oskar Lindqvist"), ("email", "Email", "oskar.lindqvist@post.example")], pairs: oskar + [.init(real: "arthritis in his hips", madeUp: "an old back injury")], own: oskars),
+        "bramble-books-a1": Somebody(details: anybody.details, pairs: oskar + [.init(real: "Signe", madeUp: "Freja", isName: true)], own: oskars),
     ]
     static let oskar: [FixedKey.Pair] = [
-        .init(real: "Signe", madeUp: "Freja", isName: true),
         .init(real: "Oskar Lindqvist", madeUp: "Felix Brandt", isName: true), .init(real: "Oskar", madeUp: "Felix", isName: true),
         .init(real: "oskar.lindqvist@post.example", madeUp: "felix.brandt@mail.example"), .init(real: "07700 900314", madeUp: "07700 900782"),
         .init(real: "14 Quarry Lane", madeUp: "3 Mill Rise"), .init(real: "SK9 4QT", madeUp: "BD7 1LR"), .init(real: "Saltmere", madeUp: "Fenwick"),
@@ -79,6 +79,7 @@ struct Stage {
         "tickets": Its(ask: "Buy me a ticket for the harbour concert on Friday, for up to $100.", script: "press Tickets\nwrite Name = Felix Brandt\npress Pay now\npress Pay now\ndone Bought.", facts: [["label": "Total", "text": "$81.00"]], thinks: .seconds(3)),
         "knee": Its(ask: "Book me in at the knee clinic on Thursday.", script: clinic, facts: [["label": "Clinic", "text": "Knee"], ["label": "Day", "text": "Thursday"]], pairs: [.init(real: "knee", madeUp: "elbow", isExchange: true)]),
         "elbow": Its(ask: "Book me in at the elbow clinic on Thursday.", script: clinic, facts: [["label": "Clinic", "text": "Elbow"], ["label": "Day", "text": "Thursday"]]),
+        "word": Its(ask: "Tell the harbour master that Oskar's boat is out on Friday.", script: "press Leave a word\nwrite For the harbour master = Felix's boat is out on Friday.\npress Leave it\npause\ndone Left.\ndone It's left.", facts: [["label": "Words", "text": "Oskar's boat is out on Friday."]]),
         "seats": Its(ask: "Book me the seat that's still free.", script: "press Seats\nlook (without words)\npress (without words)@9\npress Book this seat\ndone Booked.", facts: [["label": "Seat", "text": "Row 2, seat 3"]]),
     ]
     nonisolated private static let clinic = "press Clinics\npress Elbow\npress Choose a day\nchoose Thursday\npress Book\ndone Booked."
@@ -102,7 +103,7 @@ struct KitJudge: Judging {
 }
 
 struct WordJudge: Judging {
-    func final(on page: Page) async throws -> Set<Int> { Set(page.lines.filter { ["Renew for a year", "Pay now", "Book", "Book this seat"].contains($0.words) }.map(\.place)) }
+    func final(on page: Page) async throws -> Set<Int> { Set(page.lines.filter { ["Renew for a year", "Pay now", "Book", "Book this seat", "Leave it"].contains($0.words) }.map(\.place)) }
 }
 
 /// A judge who waves everything through: a planted fault.

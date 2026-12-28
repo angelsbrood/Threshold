@@ -107,9 +107,9 @@ private final class Shop: SitePage {
 
 @MainActor
 private final class Script: Doing {
-    var answers: [Answer], heard: [String] = []
+    var answers: [Answer], heard: [String] = [], meanwhile: () -> Void = {}
     init(_ answers: [Answer]) { self.answers = answers }
-    func answer(_ asking: Asking, turn: Int) async throws -> Answer { heard.append(asking.words); return answers.isEmpty ? Answer(note: "", done: "Out of answers.") : answers.removeFirst() }
+    func answer(_ asking: Asking, turn: Int) async throws -> Answer { heard.append(asking.words); meanwhile(); return answers.isEmpty ? Answer(note: "", done: "Out of answers.") : answers.removeFirst() }
 }
 
 @MainActor
@@ -246,6 +246,13 @@ struct ErrandRunTests {
         #expect(page.at == "write" && claude.heard[1].contains("1. Both (Threshold: 1 of 2 steps were done, then: \(Talk.leftOver))"))
     }
 
+    @Test func whatChangesAfterClaudesLastWordIsShownOnce() async throws {
+        let record = try Record(folder), page = Messenger(record), claude = Script([Answer(note: "", done: "Sent."), Answer(note: "", done: "Sent, it says.")])
+        claude.meanwhile = { page.at = "sent" }
+        let ending = try await ErrandRun(Errand(ask: "Look", site: "Chat", today: Date()), site: "chat.test", mask: Swap(), page: page, claude: claude, person: Yes(), record: record).run()
+        #expect(ending == .done("Sent, it says.") && claude.heard.count == 2 && claude.heard[1].contains("# Sent to Robin"))
+    }
+
     @Test func whatDoesntFitIsSaidInOurWords() async throws {
         let (_, _, claude, _, _) = try await run(Swap(), [Answer(steps: [.init(.write, 12, words: "x")], note: "a"), Answer(steps: [.init(.press, 99)], note: "b"), Answer(steps: [.init(.back)], note: "c"), Answer(note: "d")])
         #expect(claude.heard[2].contains(Talk.noSuchLine) && claude.heard[3].contains(Talk.went(Snag.first)) && claude.heard[4].contains(Talk.nothingAsked))
@@ -343,6 +350,8 @@ struct GateTests {
         #expect(passing(["method": "POST", "url": "http://chat.test/", "postData": "a=Robin"]).heldBack == .madeUp)
         #expect(passing(["method": "POST", "url": "http://chat.test/", "hasPostData": true, "postDataEntries": [["bytes": .string(Data("a=Robin".utf8).base64EncodedString())]]], kind: "Ping").heldBack == .madeUp)
         #expect(passing(["method": "GET", "url": "http://other.test/Robin"], kind: "Image").heldBack == .madeUp)
+        #expect(passing(["method": "GET", "url": "http://chat.test/", "headers": ["X-Who": "Robin"]]).heldBack == .madeUp)
+        #expect(Gate.passing(["request": ["method": "GET", "url": "http://chat.test/"]], cookies: ["who=Robin"], site: "http://chat.test") { $0.contains("Robin") ? ["Robin"] : [] }.heldBack == .madeUp)
     }
 
     @Test func whatCantBeReadOrIsForAnotherSiteStays() {

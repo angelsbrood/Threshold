@@ -129,7 +129,7 @@ final class Stand: Approving {
 
 /// Claude's stand-in, for a run that costs no request: it does the lines of a file in order, by the words it finds in what it's
 /// told and nothing else. A line is `press Words`, `choose Words`, `final Words`, `write Box = words`, `back` or `done words`.
-/// `look Words` asks for a picture. A `@9` at the end means the ninth called so.
+/// `look Words` asks for a picture, and `pause` lets two seconds pass. A `@9` at the end means the ninth called so.
 @MainActor
 final class Scripted: Doing {
     struct Lost: Error, CustomStringConvertible { var description: String }
@@ -140,6 +140,10 @@ final class Scripted: Doing {
         guard let line = left.first else { return Answer(note: "nothing left", done: "The script is over.") }
         left.removeFirst()
         let verb = String(line.prefix { $0 != " " }), rest = line.dropFirst(verb.count).trimmingCharacters(in: .whitespaces)
+        if verb == "pause" {
+            try await Task.sleep(for: .seconds(2))
+            return try await answer(asking, turn: turn)
+        }
         if verb == "done" { return Answer(note: "over", done: rest) }
         guard let kind = Answer.Step.Kind(rawValue: verb) else { throw Lost(description: "no such step: \(verb)") }
         if kind == .back { return Answer(steps: [Answer.Step(.back)], note: "back") }

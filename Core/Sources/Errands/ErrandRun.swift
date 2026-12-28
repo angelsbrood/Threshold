@@ -129,7 +129,7 @@ public final class ErrandRun {
 
     private func turns() async throws -> Ending {
         let told = try await record.timing("mask") { try await mask.told() }
-        var lookAt: Int?
+        var lookAt: Int?, wasLate = false
         for turn in 1...mostTurns {
             let real = try await signedIn(), its = try await decoy?.read()
             // Judged while Claude thinks.
@@ -146,7 +146,14 @@ public final class ErrandRun {
             try record.asked(asking, turn: turn)
             let answer = try await record.timing("claude") { try await claude.answer(asking, turn: turn) }
             try record.answered(answer, turn: turn)
-            if let done = answer.done, answer.steps.isEmpty { return .done(try await mask.real(done, for: nil)) }
+            if let done = answer.done, answer.steps.isEmpty {
+                // A page may send only a while after its press: the person's no to that ends the errand, and Claude gets to see, once, what came of a yes.
+                let last = try await record.timing("page") { try await page.read() }
+                if wasLate || Self.isSame(last, real) { return .done(try await mask.real(done, for: nil)) }
+                wasLate = true
+                soFar.append(Talk.Done(note: answer.note, went: Talk.leftOver))
+                continue
+            }
             var went: String?
             if answer.steps.isEmpty { went = Talk.nothingAsked }
             for (index, step) in answer.steps.enumerated() {

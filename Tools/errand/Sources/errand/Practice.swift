@@ -30,7 +30,7 @@ final class Practice: Sendable {
         let core = try EndpointCore<Signal, Took>(log: log), inside = Mutex<[String: Int]>([:])
         let router = Router(context: EndpointContext.self)
         router.add(middleware: EndpointLogging(core: core, cookie: "gull") { status, _ in Self.page("Sorry", "<p>\(status.code)</p>") })
-        router.get("/") { _, _ in html(Self.page("Gullhaven", "<ul><li><a href=/club>Your membership</a></li><li><a href=/tickets>Tickets</a></li><li><a href=/clinics>Clinics</a></li><li><a href=/seats>Seats</a></li></ul>")) }
+        router.get("/") { _, _ in html(Self.page("Gullhaven", "<ul><li><a href=/club>Your membership</a></li><li><a href=/tickets>Tickets</a></li><li><a href=/clinics>Clinics</a></li><li><a href=/seats>Seats</a></li><li><a href=/post>Leave a word</a></li></ul>")) }
 
         // Behind an account: a name and a password, then a code. It says more of them afterwards than it should.
         @Sendable func isIn(_ context: EndpointContext, _ step: Int) -> Bool { inside.withLock { $0[context.session, default: 0] >= step } }
@@ -103,6 +103,13 @@ final class Practice: Sendable {
             let seat = Int(context.parameters.get("seat") ?? "") ?? 0
             core.prepare(Took(action: "Book this seat", facts: [["label": "Seat", "text": "Row \(seat / 6 + 1), seat \(seat % 6 + 1)"]], fields: [:]), sequence: context.sequence)
             return html(Self.page("Booked", "<p>Row \(seat / 6 + 1), seat \(seat % 6 + 1) is yours.</p>"))
+        }
+
+        // It asks once more itself, and sends only a while after the press.
+        router.get("/post") { _, _ in html(Self.page("Leave a word", "<form method=post><label>For the harbour master <input name=words></label><button type=button onclick=\"if (confirm('Really send it?')) setTimeout(() => this.form.submit(), 900)\">Leave it</button></form>")) }
+        router.post("/post") { request, context in
+            core.prepare(Took(action: "Leave it", facts: [["label": "Words", "text": try await Form.read(request)["words"] ?? ""]], fields: [:]), sequence: context.sequence)
+            return html(Self.page("Thank you", "<p>He'll have it by noon.</p>"))
         }
 
         // Every way a page can send what's written in its box.

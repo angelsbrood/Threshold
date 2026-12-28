@@ -166,7 +166,7 @@ public final class RoomPage: SitePage {
     /// a moment. One that never holds still, as a clock doesn't, is taken as it is after three seconds without a request.
     private func rest() async throws {
         var started = ContinuousClock.now, busy = started
-        if !hasMoved, !gate.isBusy, let state = try? await evaluate("threshold.rest()"), state["ready"]?.bool == true, state["quiet"].flatMap(Self.number) ?? 0 > 150 { return }
+        if !hasMoved, !gate.isBusy, !gate.isAsking, let state = try? await evaluate("threshold.rest()"), state["ready"]?.bool == true, state["quiet"].flatMap(Self.number) ?? 0 > 150 { return }
         defer { hasMoved = false }
         while true {
             try await Task.sleep(for: .milliseconds(25))
