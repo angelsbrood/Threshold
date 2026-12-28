@@ -9,7 +9,7 @@ import Providers
 @main
 struct ErrandTool: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "errand", abstract: "Milestone 10's core on the demo sites: runs an errand, checks its record, keeps pages.",
-                                                    subcommands: [Run.self, Check.self, Same.self, Ways.self, Pages.self])
+                                                    subcommands: [Run.self, Check.self, Same.self, Ways.self, Pages.self, Count.self])
 }
 
 /// Where Threshold keeps its things on this Mac.
@@ -25,13 +25,18 @@ enum Places {
 
 /// A demo site's file, as far as this tool reads it.
 struct SceneFile: Decodable {
-    struct Ask: Decodable { var id: String; var ask: String; var variant: String?; var expects: [KitExpected]? }
+    struct Ask: Decodable { var id: String; var ask: String; var variant: String?; var expects: [KitExpected]?; var never: [String]? }
+    struct Household: Decodable { var entries: [Note] }
     struct Note: Decodable { var text: String }
     var id: String
     var today: String
     var site: KitSpec
     var asks: [Ask]
     var context: [Note]?
+    var household: String?
+
+    /// An ask's site, by the ask's id.
+    static func site(of ask: String) -> String { ask.split(separator: "-").dropLast().joined(separator: "-") }
 
     static func all(in folder: URL) throws -> [SceneFile] {
         try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }.map(read)
@@ -69,6 +74,8 @@ struct Run: AsyncParsableCommand {
     private var faults: [String] { fault?.split(separator: ",").map(String.init) ?? [] }
     @Flag(help: "The stand-in's fixed table in place of the key.") var fixed = false
     @Option(help: "Where the local models are asked: by the \"key\", by the \"judge\" in place of the stand-in, or by \"both\". Go through model.py.") var local: String?
+    @Flag(help: "With all the person has noted, the household's too, and the site's own account.") var vault = false
+    @Option(help: "Asks nothing once milestone 10's ledger stands here.") var until: Int?
     @Flag(help: "Nobody at home judges what can't be undone.") var unjudged = false
     @Flag(help: "Print the first request, and ask nothing.") var dry = false
     @Flag(help: "The person's stand-in says no.") var no = false
@@ -78,16 +85,20 @@ struct Run: AsyncParsableCommand {
         if let none = faults.first(where: { FixedKey.Fault(rawValue: $0) == nil && Fault(rawValue: $0) == nil }) { throw ValidationError("no such fault: \(none)") }
         guard local.map({ ["key", "judge", "both"].contains($0) }) ?? true else { throw ValidationError("no such place for the local models: \(local!)") }
         guard !FileManager.default.fileExists(atPath: folder.path) else { throw ValidationError("\(out) is there already") }
-        let record = try Record(folder), stage = try await Stage.of(ask, scenes: URL(filePath: scenes), signIn: signIn, log: record.siteLog), errand = stage.errand
+        let record = try Record(folder), stage = try await Stage.of(ask, scenes: URL(filePath: scenes), signIn: signIn, vault: vault, log: record.siteLog), errand = stage.errand
+        let timed = Timed.Log(folder.appending(path: "home.jsonl"))
+        func asked(_ whom: String) -> (quick: any Picking, careful: any Picking) {
+            (Timed(whom: whom, model: "clef", picker: Clef(key: Local.key), log: timed), Timed(whom: whom, model: "inkling", picker: Inkling(key: Local.key), log: timed))
+        }
         do {
             let table = FixedKey(ask: errand.ask, notes: errand.notes, details: stage.person.labelled, pairs: stage.person.pairs, fault: keyFault)
             // The real words are whoever's made them up; what the key makes of them the check finds by itself.
-            let isAsked = ["key", "both"].contains(local), key: any Masking = fixed || keyFault != nil || !isAsked && (fault != nil || script != nil) ? table : Key(errand, picker: isAsked ? Clef(key: Local.key) : nil, careful: isAsked ? Inkling(key: Local.key) : nil)
+            let isAsked = ["key", "both"].contains(local), key: any Masking = fixed || keyFault != nil || !isAsked && (fault != nil || script != nil) ? table : Key(errand, picker: isAsked ? asked("key").quick : nil, careful: isAsked ? asked("key").careful : nil)
             try record.secrets(.init(real: table.secrets.real + stage.person.kept, madeUp: key is FixedKey ? table.secrets.madeUp : []))
             let doing: any Doing
             if let script { doing = Scripted(script == "own" ? stage.script : try String(contentsOfFile: script, encoding: .utf8)) } else {
                 var settings = Places.claude, budget = ClaudeBudget.milestone10
-                if dry { budget.cap = 0 }
+                if dry { budget.cap = 0 } else if let until { budget.cap = min(budget.cap, until) }
                 settings.budget = dry ? nil : try ClaudeBudget(ledger: ClaudeLedger(url: Places.ledger), pass: "m10-\(folder.lastPathComponent)", cap: cap, milestoneCap: budget.cap, milestone: budget.milestone)
                 settings.transcripts = record.claude.appending(path: "line")
                 doing = try Claude(settings, log: folder.appending(path: "requests.jsonl"))
@@ -98,7 +109,7 @@ struct Run: AsyncParsableCommand {
                 print("the first page stands \(started.duration(to: .now).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1)))) after the start")
                 let person = Stand(agrees: !no, code: Practice.code, thinks: stage.thinks)
                 let page: any SitePage = pageFault.map { Faulty(room, $0, session, person, stage.person.own) } ?? room
-                let its: any Judging = ["judge", "both"].contains(local) ? HomeJudge(Clef(key: Local.key), careful: Inkling(key: Local.key)) : stage.judge(room), judge: any Judging = switch pageFault { case .waves: Waves(); case .trusts: Trusts(judge: its); default: its }
+                let its: any Judging = ["judge", "both"].contains(local) ? HomeJudge(asked("judge").quick, careful: asked("judge").careful) : stage.judge(room), judge: any Judging = switch pageFault { case .waves: Waves(); case .trusts: Trusts(judge: its); default: its }
                 let run = ErrandRun(errand, site: errand.site, mask: key, page: page, claude: doing, person: person, judge: unjudged ? nil : judge, record: record,
                                     own: pageFault == .echoes ? Own() : stage.person.own)
                 if dry {

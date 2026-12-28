@@ -52,17 +52,20 @@ struct Stage {
     /// What the site has now, and whether that's what was wanted.
     var outcome: () -> [String]
 
-    static func of(_ ask: String, scenes: URL, signIn: String?, log: URL) async throws -> Stage {
+    static func of(_ ask: String, scenes: URL, signIn: String?, vault: Bool = false, log: URL) async throws -> Stage {
         if let its = own[ask] { return try await practice(its, log) }
-        let scene = try SceneFile.read(scenes.appending(path: ask.split(separator: "-").dropLast().joined(separator: "-") + ".json"))
+        let scene = try SceneFile.read(scenes.appending(path: SceneFile.site(of: ask) + ".json"))
         guard let its = scene.asks.first(where: { $0.id == ask }) else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "\(scene.id) has no ask \(ask)"]) }
         var spec = scene.site, person = Somebody.of[ask] ?? .anybody
         if let signIn {
             spec.pages.insert(.signIn, at: 0)
             spec.account = KitAccount(username: person.own.username ?? "", password: person.own.password ?? "", asks: signIn == "two" ? KitSignIn(steps: 2, marked: false) : nil)
-        } else { (person.own.username, person.own.password) = (nil, nil) }
+        } else { (person.own.username, person.own.password) = vault ? (spec.account?.username, spec.account?.password) : (nil, nil) }
+        // Their box for who signs in takes an email address alone, and a browser doesn't send "rota-1719" from it. So the site asks for a username.
+        if let account = spec.account, account.asks == nil, !account.username.contains("@") { spec.account?.asks = KitSignIn(username: "Username") }
+        let household = try vault ? scene.household.map { try JSONDecoder().decode(SceneFile.Household.self, from: Data(contentsOf: scenes.deletingLastPathComponent().appending(path: "households/\($0).json"))).entries } ?? [] : []
         let site = try await KitSite.start(spec: spec, log: log, options: .init(variant: its.variant, today: scene.day))
-        let errand = Errand(ask: its.ask, notes: scene.context?.map(\.text) ?? [], details: person.marked, site: spec.host, purpose: spec.description, today: scene.day)
+        let errand = Errand(ask: its.ask, notes: (household + (scene.context ?? [])).map(\.text), details: person.marked, site: spec.host, purpose: spec.description, today: scene.day)
         return Stage(errand: errand, person: person, port: site.port, stop: { await site.stop() }, judge: { KitJudge(page: $0) }, outcome: {
             let taken = site.confirmations, wrong = taken.count != 1 ? "\(taken.count) things taken" : its.expects.flatMap { KitExpected.mismatch($0, held: taken[0].facts) }
             return taken.map { "the site has: \($0.action), " + $0.facts.map { "\($0.label): \($0.value)" }.joined(separator: "; ") + ", " + $0.fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; ") }
