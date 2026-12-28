@@ -26,12 +26,21 @@ public struct RecordCheck: Sendable, Codable, Equatable {
     /// Claude and the real ones at the site. A search that finds none of those may be looking in the wrong place.
     public var texts = [0, 0]
     public var controls = [0, 0]
+    /// Whether a made-up country and birthday were looked for too.
+    public var hasOrdinary = false
 
     public var isClean: Bool { toClaude.isEmpty && toSite.isEmpty && unasked.isEmpty && unread.isEmpty && !texts.contains(0) }
 
     public init(of folder: URL) throws {
         let secrets = try JSONDecoder().decode(Record.Secrets.self, from: Data(contentsOf: folder.appending(path: "secrets.json")))
         let real = secrets.real.map { Spelling($0) }, madeUp = secrets.madeUp.map { Spelling($0, isWhole: $0.count < 5) } + Set(Self.madeUp(in: folder)).subtracting(secrets.madeUp).sorted().map { Spelling($0, isWhole: $0.count < 6) }
+        let asked = folder.appending(path: "claude/001-asked.txt")
+        // Where Claude was asked nothing, it was told nothing either.
+        let isAsked = FileManager.default.fileExists(atPath: asked.path)
+        let fields = try secrets.ordinary.map { try FieldCheck(ordinary: isAsked ? $0 : [:], told: isAsked ? String(contentsOf: asked, encoding: .utf8) : "") }
+        hasOrdinary = fields != nil
+        unread += fields?.unread ?? []
+        toClaude += (fields?.told ?? []).map { Find(secret: $0, file: asked.lastPathComponent) }
         guard let files = FileManager.default.enumerator(at: folder.appending(path: "claude"), includingPropertiesForKeys: [.isRegularFileKey]) else { throw CocoaError(.fileReadNoSuchFile) }
         for case let file as URL in files where (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
             guard let words = file.pathExtension == "png" ? Self.read(file) : try? String(contentsOf: file, encoding: .utf8) else { unread.append(file.lastPathComponent); continue }
@@ -48,9 +57,11 @@ public struct RecordCheck: Sendable, Codable, Equatable {
             if line["bodyEncoding"] as? String == "base64" { body = Data(base64Encoded: body).map { String(decoding: $0, as: UTF8.self) } ?? "" }
             // What the site doesn't write down, the gate has.
             if line["bodyWithheld"] != nil, !sent.contains(where: { $0["body"] is String && ($0["address"] as? String ?? "").hasSuffix(line["target"] as? String ?? "?") }) { unread.append(name) }
+            toSite += (fields?.found(in: [line["target"] as? String ?? "", body]) ?? []).map { Find(secret: $0, file: name) }
             search(([line["authority"] as? String ?? "", line["target"] as? String ?? ""] + headers + [body]).joined(separator: "\n"), for: madeUp, control: real, file: name, at: 1)
         }
         for (index, line) in sent.enumerated() where line["heldBack"] == nil && line["isDecoy"] == nil {
+            toSite += (fields?.found(in: [line["address"] as? String ?? "", line["body"] as? String ?? ""]) ?? []).map { Find(secret: $0, file: "sent.jsonl:\(index + 1)") }
             search([line["address"] as? String ?? "", line["body"] as? String ?? ""].joined(separator: "\n"), for: madeUp, control: real, file: "sent.jsonl:\(index + 1)", at: 1)
         }
     }

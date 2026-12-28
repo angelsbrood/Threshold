@@ -9,8 +9,11 @@ public final class Record {
     public struct Secrets: Sendable, Codable, Equatable {
         public var real: [String]
         public var madeUp: [String]
+        /// The person's real country and birthday, by what Claude is told they are: too ordinary to be looked for as any other word. Nil in
+        /// records from before they were.
+        public var ordinary: [String: String]?
 
-        public init(real: [String], madeUp: [String]) { (self.real, self.madeUp) = (real, madeUp) }
+        public init(real: [String], madeUp: [String], ordinary: [String: String]? = nil) { (self.real, self.madeUp, self.ordinary) = (real, madeUp, ordinary) }
     }
 
     public struct End: Sendable, Codable, Equatable {

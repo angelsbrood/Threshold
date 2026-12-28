@@ -94,7 +94,7 @@ struct Run: AsyncParsableCommand {
             let table = FixedKey(ask: errand.ask, notes: errand.notes, details: stage.person.labelled, pairs: stage.person.pairs, fault: keyFault)
             let isAsked = ["key", "both"].contains(local), key: any Masking = fixed || keyFault != nil || !isAsked && (fault != nil || script != nil) ? table : Key(errand, picker: isAsked ? asked("key").quick : nil, careful: isAsked ? asked("key").careful : nil)
             // The real words are whoever's made them up. The key makes up more with every page, so its list is only whole at the end, however that comes.
-            func keepSecrets() throws { try record.secrets(.init(real: table.secrets.real + stage.person.kept, madeUp: (key as? Key)?.everyMadeUp ?? table.secrets.madeUp)) }
+            func keepSecrets() throws { try record.secrets(.init(real: table.secrets.real + stage.person.kept, madeUp: (key as? Key)?.everyMadeUp ?? table.secrets.madeUp, ordinary: stage.person.ordinary)) }
             try keepSecrets()
             let doing: any Doing
             if let script { doing = Scripted(script == "own" ? stage.script : try String(contentsOfFile: script, encoding: .utf8)) } else {
@@ -187,6 +187,7 @@ func report(_ folder: URL) throws -> Bool {
         let stopped = try JSONDecoder().decode(Record.Stopped.self, from: Data(contentsOf: folder.appending(path: "stopped/\(file)")))
         print("  home stopped \"\(stopped.sheet.press)\": \(stopped.against.isEmpty ? "it couldn't tell" : stopped.against.joined(separator: " | "))")
     }
+    if !check.hasOrdinary { print("  an old record: a made-up country or birthday wasn't looked for") }
     if !check.unread.isEmpty { print("  NOT READ: \(check.unread.joined(separator: ", "))") }
     print(check.isClean ? "  CLEAN" : "  FAILS")
     return check.isClean

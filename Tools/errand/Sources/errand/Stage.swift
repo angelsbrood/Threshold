@@ -13,6 +13,8 @@ struct Somebody {
 
     var labelled: [(label: String, value: String)] { details.map { ($0.label, $0.value) } }
     var marked: [String: String] { details.reduce(into: [:]) { $0[$1.mark] = $1.value } }
+    /// What's too ordinary to be looked for everywhere, by what the key calls it.
+    var ordinary: [String: String] { [("country", "country"), ("bday", "born")].reduce(into: [:]) { $0[$1.1] = marked[$1.0] } }
     /// What Threshold enters itself: Claude mustn't get it in any words.
     var kept: [String] { [own.password, own.card["cc-number"]].compactMap(\.self) + (own.password == nil ? [] : [Practice.code]) }
 
@@ -30,6 +32,7 @@ struct Somebody {
         .init(real: "Oskar Lindqvist", madeUp: "Felix Brandt", isName: true), .init(real: "Oskar", madeUp: "Felix", isName: true),
         .init(real: "oskar.lindqvist@post.example", madeUp: "felix.brandt@mail.example"), .init(real: "07700 900314", madeUp: "07700 900782"),
         .init(real: "14 Quarry Lane", madeUp: "3 Mill Rise"), .init(real: "SK9 4QT", madeUp: "BD7 1LR"), .init(real: "Saltmere", madeUp: "Fenwick"),
+        .init(real: "United Kingdom", madeUp: "Ireland", isExchange: true),
     ]
     /// A card number every payment service has for tests.
     static let oskars = Own(username: "oskar.lindqvist@post.example", password: "heron-lantern-42", card: ["cc-name": "Oskar Lindqvist", "cc-number": "4242 4242 4242 4242", "cc-exp": "09/29", "cc-csc": "123"])

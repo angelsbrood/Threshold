@@ -38,7 +38,7 @@ struct FixedKey: DecoyMasking {
     func told() async throws -> String {
         var parts = [ask]
         if !notes.isEmpty, fault != .untold { parts.append("What's known:\n" + notes.map { "- \($0)" }.joined(separator: "\n")) }
-        if !details.isEmpty { parts.append("Details, for where the site asks:\n" + details.map { "- \($0.label): \($0.value)" }.joined(separator: "\n")) }
+        if !details.isEmpty { parts.append("The person's details, for a box that asks:\n" + details.map { "\($0.label): \($0.value)" }.joined(separator: "\n")) }
         return hidden(parts.joined(separator: "\n\n"))
     }
 
