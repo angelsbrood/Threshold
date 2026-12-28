@@ -19,7 +19,7 @@ public struct Question: Sendable {
     public let least: Double
 
     static let isName = Question(kind: .isName, context: "These lines stand on a page of a website, or in what somebody asked their assistant.",
-                                 each: "Is this word here the name of a person, or of a town, a street or a firm, and not a language, a colour, a holiday, a brand or an ordinary word?", least: 0.3)
+                                 each: "Is this word here the name of a person, a town or a street, and not a language, a colour, a holiday, a brand, what a firm does or another ordinary word?", least: 0.3)
 
     static func isPrivate(in text: String) -> Question {
         Question(kind: .isPrivate, context: """

@@ -66,7 +66,7 @@ struct Table: Sendable {
         return places
     }
 
-    /// `text` with every entry's other side in its place. `isSure` is asked about each real word found:
+    /// `text` with every entry's other side in its place. `isSure` is asked about each entry found:
     /// what it says no to stays, and what it's unsure of is covered.
     func swap(_ text: String, to way: Way, isSure: (_ pair: Pair, _ words: [Word], _ at: Range<Int>) -> Sureness = { _, _, _ in .yes }) -> String {
         let words = text.words
@@ -74,7 +74,7 @@ struct Table: Sendable {
         while index < words.count {
             guard let (pair, count) = longestMatch(words, from: index, in: text, way) else { index += 1; continue }
             let found = index..<(index + count)
-            let sureness = way == .made ? isSure(pair, words, found) : .yes
+            let sureness = isSure(pair, words, found)
             guard sureness != .no else { index += 1; continue }
             var before = String(text[end..<words[index].range.lowerBound])
             let entry = sureness == .unsure ? covered : Self.written(way == .made ? pair.made : pair.real, for: way == .made ? pair.real : pair.made, like: words[found], in: text)
@@ -92,7 +92,7 @@ struct Table: Sendable {
         return swapped + text[end...]
     }
 
-    private func longestMatch(_ words: [Word], from start: Int, in text: String, _ way: Way) -> (Pair, Int)? {
+    func longestMatch(_ words: [Word], from start: Int, in text: String, _ way: Way) -> (Pair, Int)? {
         for side in (way == .made ? byReal : byMade)[words[start].folded] ?? [] where start + side.words.count <= words.count {
             let found = words[start..<(start + side.words.count)]
             if zip(found, side.words).allSatisfy({ $0.folded == $1 }), pairs[side.pair].kind == .text || Self.isJoined(found, in: text) { return (pairs[side.pair], found.count) }

@@ -71,11 +71,10 @@ public final class Key: Masking {
     /// Whether a word that may be a name is one. Where nobody can say, it is: a made-up name for a word that's
     /// the site's own costs Claude its sense, and tells nothing.
     private func settleNames() async {
-        let unsure = state.withLock { $0.unsure }
-        guard !unsure.isEmpty else { return }
-        let things = unsure.map { "\"\($0.name.words)\" in the line: \($0.line)" }
-        let picks = try? await picker?.picks(.isName, from: things)
-        state.withLock { $0.settle(picks ?? Set(unsure.indices)) }
+        while case let unsure = state.withLock({ $0.unsure }), !unsure.isEmpty {
+            let picks = try? await picker?.picks(.isName, from: unsure.map { "\"\($0.name.words)\" in the line: \($0.line)" })
+            state.withLock { $0.settle(picks ?? Set(unsure.indices)) }
+        }
     }
 
     /// The notes that make a difference to this errand; none where nobody can say.

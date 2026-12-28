@@ -1,0 +1,211 @@
+import Foundation
+@testable import Mask
+import Testing
+
+/// Every dev scenario as the pages its errand would meet, with people nobody is in the place of its own,
+/// and what the key makes of them, counted by the kind of page.
+struct Scenario: Decodable, Sendable, CustomTestStringConvertible {
+    struct Ask: Decodable { var ask: String }
+    struct Note: Decodable { var text: String }
+    struct Item: Decodable {
+        struct Service: Decodable { var name: String; var minutes: Int?; var priceMinor: Int? }
+        struct Option: Decodable { var label: String; var values: [String] }
+        struct Fact: Decodable { struct Value: Decodable { var text: String? }; var label: String; var value: Value }
+        var name: String, summary: String?, address: String?, reference: String?, priceMinor: Int?, services: [Service]?, option: Option?, facts: [Fact]?
+    }
+    struct Part: Decodable {
+        struct Question: Decodable { var label: String; var choices: [String]? }
+        var questions: [Question]?, button: String?, title: String?
+    }
+    struct Site: Decodable { var name: String, tagline: String?, description: String?, items: [Item]?, pages: [Part] }
+    var id: String, domain: String, asks: [Ask], context: [Note], site: Site
+    var testDescription: String { id }
+
+    static let all: [Scenario] = {
+        let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../Eval/scenarios").standardized
+        return (try! FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)).filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }
+            .map { try! JSONDecoder().decode(Scenario.self, from: Data(contentsOf: $0)) }
+    }()
+    /// The people the scenarios speak of.
+    static let given = Set("Agnes Dmitri Halvard Lucan Mireille Oskar Signe Tobin Anwen Bea Bel Annabel Corin Gethin Hettie Henrietta Huw Juno Juniper Kit Kitty Morwen Otto Ottilie Pell Rhian Rhiannon Ros Rosalind".split(separator: " ").map(String.init))
+}
+
+/// One made-up household on one scenario's pages.
+struct Household {
+    /// A page's line, and the real details that stand in it.
+    typealias Written = (line: Line, secrets: [String])
+    let scenario: Scenario, person: Person, others: [(given: String, family: String)]
+    private var instead: [String: String] = [:], families: [String: String] = [:]
+
+    init(_ scenario: Scenario, seed: Int) {
+        self.scenario = scenario
+        person = Person(seed)
+        var draw = Seeded(seed &* 31 &+ 7)
+        // None of them is called like one of the scenario's own.
+        others = Array(Folk.people(20, &draw).filter { !Scenario.given.contains($0.given) }.prefix(9))
+        var free = Folk.given.filter { $0 != person.given }.shuffled(using: &draw)
+        for name in Scenario.given.sorted() where ([scenario.site.name] + scenario.asks.map(\.ask) + scenario.context.map(\.text) + (scenario.site.items ?? []).map(\.name)).contains(where: { $0.words.contains { $0.text == name } }) { instead[name] = free.removeLast() }
+        for item in scenario.site.items ?? [] where item.name.words.count == 2 && instead[item.name.words[0].text] != nil { families[item.name.words[1].text] = families[item.name.words[1].text] ?? Folk.family.randomElement(using: &draw)! }
+    }
+
+    /// `text` with this household's people in it, and which of them.
+    func written(_ text: String) -> (text: String, secrets: [String]) {
+        var secrets: [String] = [], out = "", end = text.startIndex
+        let words = text.words
+        for (index, word) in words.enumerated() {
+            guard let other = instead[word.text] ?? (index > 0 && instead[words[index - 1].text] != nil ? families[word.text] : nil) else { continue }
+            out += text[end..<word.range.lowerBound] + other
+            end = word.range.upperBound
+            secrets.append(other)
+        }
+        return (out + text[end...], secrets)
+    }
+
+    var errand: (Errand, secrets: [String]) {
+        let ask = written(scenario.asks[0].ask), notes = scenario.context.map { written($0.text) }
+        return (Errand(ask: ask.text, notes: notes.map(\.text), details: person.details, site: scenario.site.name, purpose: scenario.site.description ?? "", today: Date(timeIntervalSince1970: 1_798_400_000)), ask.secrets + notes.flatMap(\.secrets))
+    }
+
+    var pages: [(kind: String, title: Written, lines: [Written])] {
+        func price(_ minor: Int?) -> String { minor.map { "$\($0 / 100).\($0 % 100 < 10 ? "0" : "")\($0 % 100)" } ?? "Free" }
+        func line(_ kind: Line.Kind, _ words: String, question: String? = nil, holds: String? = nil, asks: [String] = [], _ secrets: [String] = []) -> Written {
+            let text = written(words)
+            return (Line(kind, text.text, question: question, group: kind == .choice ? 0 : nil, holds: holds, isOn: kind == .choice ? false : nil, place: 0, asks: asks), text.secrets + secrets)
+        }
+        let whole = "\(person.given) \(person.family)", me = [person.given, person.family], site = scenario.site, items = site.items ?? []
+        let top = [line(.link, site.name), line(.link, "Home"), line(.link, "Help and contact"), line(.link, "Sign out"), line(.link, "\(person.given)'s account", [person.given])]
+        let foot = [line(.text, "Open Monday to Saturday, 9am to 5pm. Closed on Sundays and at Christmas."), line(.link, "Terms"), line(.link, "Privacy"), line(.link, "Gift cards"), line(.text, "© 2026 \(site.name)")]
+        let first = items.first
+        let questions = site.pages.flatMap { $0.questions ?? [] }
+        let ordered = first.map { $0.name } ?? site.name
+        var details: [Written] = []
+        for item in items {
+            details += [line(.heading, item.name), line(.text, item.summary ?? "")]
+            if let address = item.address { details.append(line(.text, address)) }
+            if let reference = item.reference { details.append(line(.text, "Reference \(reference)", [reference])) }
+            for fact in item.facts ?? [] { details.append(line(.text, "\(fact.label): \(fact.value.text ?? "Yes")")) }
+            for value in item.option?.values ?? [] { details.append(line(.choice, value, question: item.option!.label)) }
+            for service in item.services ?? [] { details.append(line(.link, "\(service.name)\n\(price(service.priceMinor)) · \(service.minutes ?? 30) min")) }
+        }
+        var times: [Written] = []
+        for day in ["Monday 4 January", "Tuesday 5 January", "Friday 8 January"] {
+            times.append(line(.heading, day))
+            for time in ["09:00", "11:30", "16:15"] { times.append(line(.link, "\(time)\n\(day), with \(others[1].given)", [others[1].given])) }
+        }
+        var answers: [Written] = []
+        for question in questions { for choice in question.choices ?? [] { answers.append(line(.choice, choice, question: question.label)) } }
+        let listed = others.sorted { $0 < $1 }
+        var people: [Written] = []
+        for (index, one) in listed.enumerated() {
+            let next = listed[(index + 4) % listed.count], first = String(one.given.prefix(1)), both = first + one.family.prefix(1).uppercased()
+            let last = ["See you on Friday!", "Can \(next.given) come too?", "\(next.given): did you get the tickets?", "Photo", "You: running late, ask \(next.given)", "ok"][index % 6]
+            let avatar = index % 2 == 0 ? both : first
+            people.append(line(.link, "\(avatar)\n\(one.given) \(one.family)\n\(last)\nMonday", [one.given, one.family] + (avatar.count > 1 ? [avatar] : []) + (last.contains(next.given) ? [next.given] : [])))
+        }
+        let short = others[4], initial = String(short.given.prefix(1))
+        people.append(line(.text, "\(initial). \(short.family) has left the group", [short.family, "\(initial). \(short.family)"]))
+        people.append(line(.text, "5 stars from \(others[5].given) \(others[5].family.prefix(1).uppercased()).", [others[5].given]))
+        var pages: [(String, String, [Written])] = [
+            ("list", site.name, [line(.heading, site.tagline ?? site.name), line(.box, "Search")] + items.map { line(.link, "\($0.name)\n\(price($0.priceMinor))\n\($0.summary ?? "")") }),
+            ("detail", ordered, details + [line(.button, "Continue")]),
+            ("times", "Choose a time", times),
+            ("form", "Your details", answers + [
+                line(.box, "Full name", holds: whole, asks: ["name"], me), line(.box, "Email", holds: person.email, asks: ["email"], [person.email]), line(.box, "Mobile", holds: person.phone, asks: ["tel"], [person.phone]),
+                line(.box, "Address", holds: person.street, asks: ["street-address"], [person.street]), line(.box, "Town or city", holds: person.town, asks: ["address-level2"], [person.town]), line(.box, "Postcode", holds: person.postcode, asks: ["postal-code"], [person.postcode]),
+                line(.box, "Emergency contact", holds: "\(others[0].given) \(others[0].family)", [others[0].given, others[0].family]), line(.tick, "Send me news and offers"), line(.button, "Continue"),
+            ]),
+            ("review", "Review and submit", [
+                line(.heading, "Check your order"), line(.text, "1 × \(ordered)"), line(.text, "Total \(price(first?.priceMinor))"), line(.text, "\(whole)\n\(person.street)\n\(person.town)\n\(person.postcode)", me + [person.street, person.town, person.postcode]),
+                line(.text, "We'll send updates to \(person.email).", [person.email]), line(.text, "Card ending \(person.account.suffix(4))", [String(person.account.suffix(4))]), line(.link, "Change"), line(.button, site.pages.compactMap(\.button).first ?? "Submit"),
+            ]),
+            ("done", site.pages.last?.title ?? "Thank you", [
+                line(.heading, "Thank you, \(person.given)", [person.given]), line(.text, "Your reference is \(person.account).", [person.account]), line(.text, "A receipt is on its way to \(person.email).", [person.email]), line(.text, ordered),
+                line(.text, "Share with \(others[2].given) and \(others[3].given)", [others[2].given, others[3].given]),
+            ]),
+            ("people", "Messages", people),
+        ]
+        for index in pages.indices { pages[index].2 = top + pages[index].2 + foot }
+        return pages.map { kind, title, lines in
+            (kind, line(.text, title), lines.enumerated().map { place, one in var line = one.line; line.place = place; return (line, one.secrets) })
+        }
+    }
+}
+
+/// Says rightly what's somebody's name, and nothing else.
+private struct OnlyNames: Picking {
+    static let known = Set((Folk.given + Folk.family).flatMap(\.words).map(\.folded) + ["leeds", "tacoma", "wrexham", "duluth", "nana"])
+    func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+        question.kind == .isName ? Set(things.indices.filter { Self.known.contains(things[$0].words[0].folded) }) : []
+    }
+}
+
+@Suite struct Battery {
+    /// How many households each scenario has here; more with THRESHOLD_ROUNDS.
+    static let rounds = Int(ProcessInfo.processInfo.environment["THRESHOLD_ROUNDS"] ?? "") ?? 1
+
+    struct Count { var pages = 0, lines = 0, out = 0, changed = 0, covered = 0, back = 0 }
+
+    /// Nothing real of who and where gets out of any page of any scenario; what the site says for itself stays;
+    /// and what isn't covered comes back as it was.
+    /// With a local model that says rightly what's a name, and with none.
+    @Test(arguments: [true, false]) func everyScenariosPages(isAsked: Bool) async throws {
+        let picker = isAsked ? OnlyNames() : nil, arm = isAsked ? "asked" : "alone"
+        var counts: [String: Count] = [:], instead: [String: Int] = [:], leaks: [String] = []
+        try await withThrowingTaskGroup(of: ([String: Count], [String], [String]).self) { group in
+            for (index, scenario) in Scenario.all.enumerated() { group.addTask { try await Self.run(scenario, index, picker) } }
+            for try await (some, words, out) in group {
+                for (kind, one) in some {
+                    var sum = counts[kind] ?? Count()
+                    sum.pages += one.pages; sum.lines += one.lines; sum.out += one.out; sum.changed += one.changed; sum.covered += one.covered; sum.back += one.back
+                    counts[kind] = sum
+                }
+                for word in words { instead[word, default: 0] += 1 }
+                leaks += out
+            }
+        }
+        for (kind, one) in counts.sorted(by: { $0.key < $1.key }) { print("BATTERY \(arm) \(kind): \(one.pages) pages, \(one.lines) lines, \(one.out) with something real, \(one.changed) of the site's own changed, \(one.covered) covered, \(one.back) not back") }
+        for (word, count) in instead.sorted(by: { ($1.value, $0.key) < ($0.value, $1.key) }) { print("CHANGED \(arm) \(count) × \(word)") }
+        for leak in leaks.sorted() { print("OUT \(arm) \(leak.replacing("\n", with: " / "))") }
+        #expect(counts.values.allSatisfy { $0.out == 0 && $0.back == 0 }, "\(leaks.count) got out")
+    }
+
+    static func run(_ scenario: Scenario, _ index: Int, _ picker: (any Picking)?) async throws -> ([String: Count], [String], [String]) {
+        var counts: [String: Count] = [:], changed: [String] = [], leaks: [String] = []
+        for round in 0..<rounds {
+            let home = Household(scenario, seed: index * 100 + round), (errand, secrets) = home.errand
+            let key = Key(errand, picker: picker, draw: Seeded(index * 1000 + round))
+            let told = try await key.told()
+            for secret in Set(secrets + home.person.secrets.filter { $0.count > 3 } + [home.person.given, home.person.family]) where told.names(secret) { leaks.append("told: \(secret) in \(told)") }
+            for (kind, title, lines) in home.pages {
+                let page = Page(title: title.line.words, lines: lines.map(\.line)), shown = try await key.shown(page)
+                var count = counts[kind] ?? Count()
+                count.pages += 1
+                for line in shown.lines {
+                    count.lines += 1
+                    let (was, secrets) = lines[line.place], text = [line.words, line.question, line.holds].compactMap(\.self).joined(separator: "\n"), real = [was.words, was.question, was.holds].compactMap(\.self).joined(separator: "\n")
+                    // A made-up name may have the real one's letters by chance, as often as any others.
+                    let parts = text.split(separator: "\n"), initials = parts.count > 1 ? String(parts[1].split(separator: " ").compactMap(\.first).prefix(2)) : ""
+                    let out = secrets.filter { text.names($0) && !($0.count == 2 && $0 == initials) }
+                    if !out.isEmpty { count.out += 1; leaks.append("\(scenario.id) \(kind): \(out) in \(text)") }
+                    if text.contains(covered) { count.covered += 1; changed.append("COVERED \(kind): \(real.replacing("\n", with: " / ")) -> \(text.replacing("\n", with: " / "))") }
+                    // What stands for a letter in the place of a face says nothing back.
+                    else if !text.split(separator: "\n").contains(where: { $0.count < 3 && $0.allSatisfy(\.isUppercase) }) {
+                        let words = try await key.real(line.words, for: line), holds = line.holds == nil ? nil : try await key.real(line.holds!, for: line)
+                        if words != was.words || holds != was.holds { count.back += 1; leaks.append("\(kind), not back: \(real) from \(text) as \(words)") }
+                    }
+                    if secrets.isEmpty, text != real {
+                        count.changed += 1
+                        changed.append("\(real.replacing("\n", with: " / ")) -> \(text.replacing("\n", with: " / "))")
+                    }
+                }
+                counts[kind] = count
+            }
+        }
+        return (counts, changed, leaks)
+    }
+}
+
+extension String {
+    /// Whether a real detail stands in it: a name in the way it's written, and anything longer in any way.
+    func names(_ secret: String) -> Bool { bare(secret).count > 4 ? holds(secret) : words.contains { $0.folded == secret.folded && $0.isCapitalized } }
+}

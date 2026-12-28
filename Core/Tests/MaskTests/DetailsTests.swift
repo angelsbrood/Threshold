@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 /// Somebody nobody is, with everything a form may ask.
-private struct Person {
+struct Person {
     let given: String, family: String, email: String, phone: String, street: String, town: String, state: String, postcode: String, born: String, account: String
     var details: [String: String] {
         ["name": "\(given) \(family)", "email": email, "tel": phone, "street-address": street, "address-level2": town, "address-level1": state, "postal-code": postcode, "bday": born]
