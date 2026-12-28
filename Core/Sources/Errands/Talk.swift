@@ -62,13 +62,13 @@ enum Talk {
             question = line.kind == .choice ? (line.question, line.group) : nil
             let number = line.number.map { "[\($0)] " } ?? ""
             let words = switch line.kind {
-            case .heading: "# \(line.words)"
-            case .text: line.words
-            case .link: "\(number)link: \(line.words)"
-            case .button: "\(number)button: \(line.words.isEmpty ? "(without words)" : line.words)"
-            case .box: "\(number)box: \(line.words)\(shape(of: line)), " + (line.holds.map { $0.isEmpty ? "empty" : "holds \"\($0)\"" } ?? "empty")
-            case .tick: "\(number)tick box: \(line.words), \(line.isOn == true ? "ticked" : "not ticked")"
-            case .choice: "\(number)answer: \(line.words)\(line.isOn == true ? " (chosen)" : "")"
+            case .heading: "# \(line.said)"
+            case .text: line.said
+            case .link: "\(number)link: \(line.said)"
+            case .button: "\(number)button: \(line.words.isEmpty ? "(without words)" : line.said)"
+            case .box: "\(number)box: \(line.said)\(shape(of: line)), " + (line.holds.map { $0.isEmpty ? "empty" : "holds \"\($0)\"" } ?? "empty")
+            case .tick: "\(number)tick box: \(line.said), \(line.isOn == true ? "ticked" : "not ticked")"
+            case .choice: "\(number)answer: \(line.said)\(line.isOn == true ? " (chosen)" : "")"
             case .picture: "\(number)(a picture)"
             }
             lines.append(words)
@@ -95,11 +95,22 @@ enum Talk {
     static let noSuchLine = "there's nothing with that number to do that to"
     static let picture = "The picture shows the page's shapes and colours, with these words and numbers in their places. What's black in it is covered."
     static let nothingAsked = "you gave no step and didn't end the errand"
+    static let unsaid = "The errand is over, but how it went can't be said in words that are safe to show."
     static let leftOver = "the page changed, so the rest wasn't done"
+
+    /// `words` are the person's own, as the mask shows them: Claude learns which they are, and nothing of the real ones.
+    static func against(_ words: [String]) -> String {
+        "nothing was sent, since by the real facts that may be wrong for somebody, because of what the person said: \(words.map { "\"\($0)\"" }.joined(separator: " and ")). Find something else that fits, or end the errand and say that nothing does"
+    }
 
     static func went(_ done: Int, of all: Int, _ why: String) -> String {
         all == 1 ? why : "\(done) of \(all) steps were done, then: \(why)"
     }
+}
+
+extension Line {
+    /// Its words in one row, with a bar between pieces the page draws apart.
+    var said: String { words.replacingOccurrences(of: "\n", with: " | ") }
 }
 
 /// Claude's answer: the next steps, or that the errand is over.

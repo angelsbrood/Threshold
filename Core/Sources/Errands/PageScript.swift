@@ -127,15 +127,20 @@ enum PageScript {
           const childrenOf = e => e.matches('slot') && e.assignedNodes().length ? e.assignedNodes() : (e.shadowRoot ?? e).childNodes;
           const skipped = 'script, style, template, noscript, datalist, option, select, textarea';
           const isInline = e => { const display = getComputedStyle(e).display; return display === 'contents' || display.startsWith('inline'); };
-          // Every seen word within `e`.
+          // Every seen word within `e`, with a line break between pieces the page draws apart.
           const within = e => {
             const parts = [];
             const walk = node => {
-              if (node.nodeType === Node.TEXT_NODE) parts.push(seenWords(node));
-              else if (node.nodeType === Node.ELEMENT_NODE && !node.matches(skipped)) { if (!isInline(node)) parts.push(' '); for (const child of childrenOf(node)) walk(child); if (!isInline(node)) parts.push(' '); }
+              if (node.nodeType === Node.TEXT_NODE) parts.push(seenWords(node).replace(/\s+/g, ' '));
+              else if (node.nodeType === Node.ELEMENT_NODE && !node.matches(skipped)) {
+                const apart = node.matches('br') || !isInline(node) ? '\n' : '';
+                parts.push(apart);
+                for (const child of childrenOf(node)) walk(child);
+                parts.push(apart);
+              }
             };
             for (const child of childrenOf(e)) walk(child);
-            return squeezed(parts.join(''));
+            return parts.join('').split('\n').map(squeezed).filter(Boolean).join('\n');
           };
           const named = e => squeezed((e.getAttribute('aria-labelledby') ?? '').split(/\s+/).map(id => id && document.getElementById(id)).filter(Boolean).map(within).join(' '));
           const labelOf = e => squeezed([...(e.labels ?? [])].map(within).join(' ')) || named(e) || (['textarea', 'input'].includes(e.localName) && !e.value ? squeezed(e.placeholder) : '');
@@ -192,7 +197,7 @@ enum PageScript {
           const isClosed = e => e.matches(':disabled') || e.getAttribute('aria-disabled') === 'true' || !!e.closest('[inert]');
           const questionOf = e => {
             const set = e.closest('fieldset'), legend = set?.querySelector(':scope > legend'), group = e.closest('[role=radiogroup], [role=listbox], [role=group]');
-            return (legend ? t.within(legend) : '') || (group ? t.named(group) : '') || null;
+            return (legend ? t.squeezed(t.within(legend)) : '') || (group ? t.named(group) : '') || null;
           };
           const isOn = (e, state) => e.matches('input') ? e.checked : e.getAttribute('aria-' + state) === 'true';
 
@@ -219,7 +224,7 @@ enum PageScript {
               }
               case 'tick': case 'choice': {
                 if (!t.isDrawn(e)) return;
-                const words = t.labelOf(e) || t.within(e), on = isOn(e, e.getAttribute('role') === 'option' ? 'selected' : 'checked');
+                const words = [...(e.labels ?? [])].map(t.within).filter(Boolean).join('\n') || t.labelOf(e) || t.within(e), on = isOn(e, e.getAttribute('role') === 'option' ? 'selected' : 'checked');
                 if (closed) { add('text', words, e); return; }
                 if (kind === 'tick') add('tick', words, e, {isOn: on});
                 else add('choice', words, e, {question: questionOf(e), isOn: on, group: groupOf(e.matches('input') ? (e.form ? [...document.forms].indexOf(e.form) : '') + ':' + e.name : e.closest('[role=radiogroup], [role=listbox]') ?? e.parentElement)});

@@ -131,7 +131,8 @@ public final class RoomPage: SitePage {
             try await session.send("Page.navigateToHistoryEntry", ["entryId": .int(all[current - 1])], session: target)
         }
         try await rest()
-        if let held = gate.heldBack { throw held }
+        // Said once. What's held back later is found by the next look.
+        if let held = gate.heldBack { gate.forget(); throw held }
     }
 
     public func beside(place: Int) async throws -> (any SitePage)? {

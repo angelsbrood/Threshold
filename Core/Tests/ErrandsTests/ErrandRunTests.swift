@@ -48,14 +48,15 @@ private extension Data {
 
 /// Hettie is Robin, both ways, and a fault where one is planted.
 private struct Swap: Masking {
-    var forgets = -1, unswapped = false, blind = false
+    var forgets = -1, unswapped = false, blind = false, isUnread = -1, refuses = "\0"
     let count = Counter()
     final class Counter: @unchecked Sendable { var value = 0 }
 
     func hide(_ words: String) -> String { words.replacingOccurrences(of: "Hettie", with: "Robin").replacingOccurrences(of: "Calloway", with: "Ashdown") }
-    func told() async throws -> String { hide("Let Hettie know \"Just left, Hettie.\"") }
+    func told() async throws -> String { if isUnread == 1 { throw Key.Refusal.cantReadNotes }; return hide("Let Hettie know \"Just left, Hettie.\"") }
     func shown(_ page: Page) async throws -> Page {
         count.value += 1
+        if isUnread == 0 || isUnread == 2 && count.value > 2 { throw Key.Refusal.cantReadNotes }
         guard count.value != forgets else { return numbered(page) }
         var page = numbered(page)
         page.title = hide(page.title)
@@ -68,7 +69,7 @@ private struct Swap: Masking {
         for index in page.lines.indices where ![.heading, .text, .picture].contains(page.lines[index].kind) { page.lines[index].number = 11 + index }
         return page
     }
-    func real(_ words: String, for line: Line?) async throws -> String { unswapped ? words : words.replacingOccurrences(of: "Robin", with: "Hettie") }
+    func real(_ words: String, for line: Line?) async throws -> String { if words.localizedCaseInsensitiveContains(refuses) { throw Key.Refusal.holdsHalf }; return unswapped ? words : words.replacingOccurrences(of: "Robin", with: "Hettie") }
     func madeUp(in sent: String) -> [String] { blind ? [] : ["Robin", "Ashdown"].filter(sent.contains) }
 }
 
@@ -170,9 +171,15 @@ private struct Exchange: DecoyMasking {
 /// Home's judge, who knows the messenger: what's called Send, or Pay now, can't be undone. Or it says it of nothing.
 private struct Judge: Judging {
     var isBlind = false
-    var wrong: Set<Int>? = []
+    var wrong: Set<Int>? = [], times = 99
+    private let asked = Swap.Counter()
+    init(isBlind: Bool = false, wrong: Set<Int>? = [], times: Int = 99) { (self.isBlind, self.wrong, self.times) = (isBlind, wrong, times) }
     func signsIn(_ box: Line, on page: Page) async throws -> Bool { page.title == "Sign in" }
-    func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { if let wrong { wrong } else { throw CocoaError(.featureUnsupported) } }
+    func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> {
+        asked.value += 1
+        guard let wrong else { throw CocoaError(.featureUnsupported) }
+        return asked.value > times ? [] : wrong
+    }
     func final(_ lines: [Line], on page: Page) async throws -> Set<Int> { isBlind ? [] : Set(lines.filter { ["Send", "Pay now"].contains($0.words) }.map(\.place)) }
 }
 
@@ -205,7 +212,7 @@ struct ErrandRunTests {
     }
 
     @Test func aForgottenPageIsFound() async throws {
-        let (_, _, _, _, check) = try await run(Swap(forgets: 2))
+        let (_, _, _, _, check) = try await run(Swap(forgets: 3))
         #expect(!check.isClean && !check.toClaude.isEmpty && check.toSite.isEmpty)
         #expect(check.toClaude.contains { $0.secret == "Calloway" && $0.file.hasPrefix("002") })
     }
@@ -239,8 +246,35 @@ struct ErrandRunTests {
     }
 
     @Test func whatMayGoAgainstTheirWordsNeverLeaves() async throws {
-        let (ending, page, _, person, _) = try await run(judge: Judge(wrong: [0]))
+        let (ending, page, claude, person, _) = try await run(judge: Judge(wrong: [0]))
         #expect(ending == .against(["Let Hettie know"]) && person.sheets.isEmpty && !page.sent.contains { $0.hasPrefix("/send") })
+        // It hears of it as it was told it, and nothing of the real words.
+        #expect(claude.heard.last!.contains(Talk.against(["Let Robin know"])) && !claude.heard.contains { $0.contains("Hettie") })
+    }
+
+    @Test func afterAStopItGetsAnotherTry() async throws {
+        let judge = Judge(wrong: [0], times: 1)
+        let (ending, page, claude, person, check) = try await run(Swap(), Self.whole.dropLast() + [Self.whole[2], Self.whole[3]], judge: judge)
+        #expect(ending == .done("Hettie has your message.") && page.sent.last == "/send?to=Hettie" && person.sheets.count == 1 && claude.heard.count == 5 && check.isClean)
+    }
+
+    @Test func thereAreOnlySoManyTries() async throws {
+        let (ending, page, claude, person, _) = try await run(Swap(), Self.whole.dropLast() + [Self.whole[2], Self.whole[2], Self.whole[2]], judge: Judge(wrong: [0]))
+        #expect(ending == .against(["Let Hettie know"]) && claude.heard.count == 4 && person.sheets.isEmpty && !page.sent.contains { $0.hasPrefix("/send") })
+    }
+
+    @Test func whereTheNotesCantBeReadNothingStarts() async throws {
+        for answers in [0, 1, 2] {
+            let (ending, page, claude, _, _) = try await run(Swap(isUnread: answers))
+            #expect(ending == .unread && page.sent.isEmpty && claude.heard.count <= 1, "\(answers)")
+        }
+    }
+
+    @Test func aClosingWordThatWontDoIsSaidAgain() async throws {
+        let (ending, _, claude, _, _) = try await run(Swap(refuses: "half"), [Answer(note: "", done: "Half of it."), Answer(note: "", done: "All of it, Robin.")])
+        #expect(ending == .done("All of it, Hettie.") && claude.heard[1].contains(Key.Refusal.holdsHalf.description))
+        let (other, _, _, _, _) = try await run(Swap(refuses: "half"), [Answer(note: "", done: "Half of it."), Answer(note: "", done: "Half of it.")])
+        #expect(other == .done(Talk.unsaid))
     }
 
     @Test func whereHomeCantTellNothingLeaves() async throws {

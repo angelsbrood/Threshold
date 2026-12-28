@@ -13,8 +13,10 @@ struct FixedKey: DecoyMasking {
     }
     /// A fault planted in it, to see a check fail.
     enum Fault: String, Sendable, CaseIterable {
-        /// The second page is shown as it is.
+        /// The errand's second page is shown as it is.
         case forgets
+        /// The errand is told without what the person noted.
+        case untold
         /// What Claude writes goes on as it wrote it. The gate still looks.
         case unswapped
         /// The same, and the gate sees nothing.
@@ -35,7 +37,7 @@ struct FixedKey: DecoyMasking {
 
     func told() async throws -> String {
         var parts = [ask]
-        if !notes.isEmpty { parts.append("What's known:\n" + notes.map { "- \($0)" }.joined(separator: "\n")) }
+        if !notes.isEmpty, fault != .untold { parts.append("What's known:\n" + notes.map { "- \($0)" }.joined(separator: "\n")) }
         if !details.isEmpty { parts.append("Details, for where the site asks:\n" + details.map { "- \($0.label): \($0.value)" }.joined(separator: "\n")) }
         return hidden(parts.joined(separator: "\n\n"))
     }
@@ -47,7 +49,7 @@ struct FixedKey: DecoyMasking {
     }
 
     func shown(_ page: Page) async throws -> Page {
-        let isForgotten = await turns.next() == 2 && fault == .forgets, hide = { (words: String) in isForgotten ? words : hidden(words) }
+        let isForgotten = await turns.next() == 3 && fault == .forgets, hide = { (words: String) in isForgotten ? words : hidden(words) }
         var page = page, number = 0
         page.title = hide(page.title)
         // Two answers that stand for each other change places, so that the page still reads as it does to anybody.
@@ -128,7 +130,7 @@ final class Stand: Approving {
 }
 
 /// Claude's stand-in, for a run that costs no request: it does the lines of a file in order, by the words it finds in what it's
-/// told and nothing else. A line is `press Words`, `choose Words`, `final Words`, `write Box = words`, `back` or `done words`.
+/// told and nothing else. A line is `press Words`, `choose Words`, `write Box = words`, `back` or `done words`.
 /// `look Words` asks for a picture, and `pause` lets two seconds pass. A `@9` at the end means the ninth called so.
 @MainActor
 final class Scripted: Doing {

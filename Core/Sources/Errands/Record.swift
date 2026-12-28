@@ -29,12 +29,12 @@ public final class Record {
     private var parts: [String: Duration] = [:]
     private var within: Duration = .zero
     private var requests = 0
-    private var sheets = 0
+    private var sheets = 0, stops = 0
     private let began = ContinuousClock.now
 
     public init(_ folder: URL) throws {
         self.folder = folder
-        for name in ["claude", "pages", "sheets"] { try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true) }
+        for name in ["claude", "pages", "sheets", "stopped"] { try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true) }
     }
 
     public func secrets(_ secrets: Secrets) throws { try write(secrets, "secrets.json") }
@@ -69,6 +69,17 @@ public final class Record {
         sheets += 1
         struct Shown: Codable { var sheet: Sheet; var agreed: Bool }
         try write(Shown(sheet: sheet, agreed: agreed), "sheets/\(Self.number(sheets)).json")
+    }
+
+    /// What home's last look stopped, and the person's own words that it was because of. None of it is told as it stands here.
+    func stopped(_ sheet: Sheet, against words: [String]) throws {
+        stops += 1
+        try write(Stopped(sheet: sheet, against: words), "stopped/\(Self.number(stops)).json")
+    }
+
+    public struct Stopped: Sendable, Codable, Equatable {
+        public var sheet: Sheet
+        public var against: [String]
     }
 
     func end(_ ending: Ending) throws {

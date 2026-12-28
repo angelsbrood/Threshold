@@ -59,6 +59,9 @@ final class Gate {
     func close() { listener?.cancel() }
     func clear(_ mayLeave: MayLeave? = nil, decoy: String? = nil) { (heldBack, self.mayLeave, self.decoy) = (nil, mayLeave, decoy) }
 
+    /// Forgets what was held back, but goes on asking.
+    func forget() { heldBack = nil }
+
     /// Whether the page still waits for something. One that never ends, as a site's own listening line, stops counting.
     var isBusy: Bool { underWay.values.contains { $0.duration(to: .now) < .seconds(8) } }
 

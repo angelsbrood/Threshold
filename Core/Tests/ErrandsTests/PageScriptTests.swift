@@ -52,6 +52,15 @@ struct PageScriptTests {
         }
     }
 
+    @Test func piecesDrawnApartStayApart() async throws {
+        let contact = "<a href='/1'><b style='display:block'>Dana Whitlock</b><span style='display:block'>Last message\n on Monday</span></a>"
+        #expect(try await words(contact) == ["link: Dana Whitlock\nLast message on Monday"])
+        #expect(try await words("<a href='/1' style='display:flex'><span>Dana Whitlock</span><span>Sam Orr</span></a><button>Go <b>on</b><br>now</button>") == ["link: Dana Whitlock\nSam Orr", "button: Go on\nnow"])
+        #expect(try await words("<label><input type=radio name=a> <div>Tuesday</div><div>$40</div></label><label><div>Your</div> name <input></label>") == ["choice: Tuesday\n$40", "box: Your name"])
+        let page = Page(title: "", lines: [Line(.link, "Dana Whitlock\nSam Orr", number: 1, place: 0)])
+        #expect(Talk.words(of: page).contains("[1] link: Dana Whitlock | Sam Orr"))
+    }
+
     @Test func whatHasToBeScrolledToIsSeen() async throws {
         let far = "<p>First</p><div style='height:5000px'></div><p>Far down</p><div style='height:100px;overflow:auto'><div style='height:900px'></div><p>In a list</p></div>"
         #expect(try await words(far) == ["text: First", "text: Far down", "text: In a list"])

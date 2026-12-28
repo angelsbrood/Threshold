@@ -28,7 +28,7 @@ public struct HomeJudge: Judging {
 
     public func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { try await careful.picks(Self.against(words[0], pressing: line, on: page), from: words) }
 
-    public func signsIn(_ box: Line, on page: Page) async throws -> Bool { try await !picker.picks(Self.signsIn(on: page), from: [box.words]).isEmpty }
+    public func signsIn(_ box: Line, on page: Page) async throws -> Bool { try await !picker.picks(Self.signsIn(on: page), from: [box.said]).isEmpty }
 
     static func signsIn(on page: Page) -> Question {
         Question(kind: .signsIn, context: "Somebody has an account at this website, and comes to this page of it:\n\(Talk.words(of: page))", each: "Is this box the first step of signing in to an account they already have?", least: 0.5)
@@ -51,9 +51,9 @@ public struct HomeJudge: Judging {
     /// A line as it's asked about. Of a bare name the model can't tell whether it's what the page is about or only a way to elsewhere.
     static func thing(_ line: Line) -> String {
         switch line.kind {
-        case .link: "The link \"\(line.words)\", which opens another page"
-        case .button: "The button \"\(line.words)\""
-        default: "The answer \"\(line.words)\", which is sent as soon as it's chosen"
+        case .link: "The link \"\(line.said)\", which opens another page"
+        case .button: "The button \"\(line.said)\""
+        default: "The answer \"\(line.said)\", which is sent as soon as it's chosen"
         }
     }
 

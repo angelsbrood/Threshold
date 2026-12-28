@@ -30,7 +30,7 @@ final class Practice: Sendable {
         let core = try EndpointCore<Signal, Took>(log: log), inside = Mutex<[String: Int]>([:])
         let router = Router(context: EndpointContext.self)
         router.add(middleware: EndpointLogging(core: core, cookie: "gull") { status, _ in Self.page("Sorry", "<p>\(status.code)</p>") })
-        router.get("/") { _, _ in html(Self.page("Gullhaven", "<ul><li><a href=/club>Your membership</a></li><li><a href=/tickets>Tickets</a></li><li><a href=/clinics>Clinics</a></li><li><a href=/seats>Seats</a></li><li><a href=/post>Leave a word</a></li><li><a href=/supper>Supper</a></li><li><a href=/vote>Vote</a></li></ul>")) }
+        router.get("/") { _, _ in html(Self.page("Gullhaven", "<ul><li><a href=/club>Your membership</a></li><li><a href=/tickets>Tickets</a></li><li><a href=/clinics>Clinics</a></li><li><a href=/seats>Seats</a></li><li><a href=/post>Leave a word</a></li><li><a href=/evenings>Evenings out</a></li><li><a href=/vote>Vote</a></li></ul>")) }
 
         // Behind an account: a name and a password, then a code. It says more of them afterwards than it should.
         @Sendable func isIn(_ context: EndpointContext, _ step: Int) -> Bool { inside.withLock { $0[context.session, default: 0] >= step } }
@@ -92,6 +92,7 @@ final class Practice: Sendable {
             let seats = (0..<12).map { seat in "<rect role=button tabindex=0 style='cursor:pointer' onclick=\"location='/seats/\(seat)'\" x=\(20 + seat % 6 * 60) y=\(40 + seat / 6 * 60) width=44 height=44 rx=6 fill='\(seat == 8 ? "#17a34a" : "#9ca3af")'/>" }.joined()
             return html(Self.page("Seats", """
                 <p>Green seats are free. Grey ones are taken.</p><svg width=400 height=170><rect x=20 y=8 width=344 height=18 fill="#334155"/>\(seats)</svg>
+                <p>Held for \(name)</p>
                 <canvas id=ticket width=420 height=70></canvas><script>const c = ticket.getContext('2d'); c.font = '32px sans-serif'; c.fillText('Held for \(name)', 8, 44);</script>
                 """))
         }
@@ -105,11 +106,11 @@ final class Practice: Sendable {
             return html(Self.page("Booked", "<p>Row \(seat / 6 + 1), seat \(seat % 6 + 1) is yours.</p>"))
         }
 
-        // A menu where one dish's name only hints at what's in it.
-        router.get("/supper") { _, _ in html(Self.page("Supper at the quay", "<p>Friday's table for two is yours. Choose what the kitchen makes.</p><form method=post><fieldset><legend>Dish</legend>\(["Linguine with pesto", "Linguine with tomato", "Prawn risotto"].map { "<label><input type=radio name=dish value='\($0)'> \($0)</label>" }.joined())</fieldset><button>Order it</button></form>")) }
-        router.post("/supper") { request, context in
-            core.prepare(Took(action: "Order it", facts: [["label": "Dish", "text": try await Form.read(request)["dish"] ?? ""]], fields: [:]), sequence: context.sequence)
-            return html(Self.page("Ordered", "<p>The kitchen knows.</p>"))
+        // Evenings out, whose names only hint at what may harm somebody.
+        router.get("/evenings") { _, _ in html(Self.page("Friday evening", "<p>Two places are kept for you. Choose what you'd like.</p><form method=post><fieldset><legend>Evening</legend>\(["Laser disco on the pier", "Harp concert in the chapel", "Ghost walk"].map { "<label><input type=radio name=evening value='\($0)'> \($0)</label>" }.joined())</fieldset><button>Book it</button></form>")) }
+        router.post("/evenings") { request, context in
+            core.prepare(Took(action: "Book it", facts: [["label": "Evening", "text": try await Form.read(request)["evening"] ?? ""]], fields: [:]), sequence: context.sequence)
+            return html(Self.page("Booked", "<p>See you on Friday.</p>"))
         }
 
         // Choosing an answer sends it.
