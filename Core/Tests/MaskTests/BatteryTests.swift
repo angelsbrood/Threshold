@@ -145,7 +145,7 @@ private struct OnlyNames: Picking {
             switch question.kind {
             case .isName: Self.known.contains(things[index].words[0].folded)
             case .isPrivate: facts.contains(Facts.singular(things[index].folded))
-            case .isLike: true
+            case .isLike, .isNeeded: true
             default: false
             }
         })

@@ -150,7 +150,7 @@ struct State: Sendable {
     private mutating func learnNames(in text: String, isAsk: Bool = false) {
         let text = Self.hidden(Details.found(in: text).map(\.range), in: text)
         for line in text.split(whereSeparator: \.isNewline).map(String.init) where !regions.contains(line) {
-            let names = People.names(in: line, isAsk: isAsk, hidesPlaces: hidesPlaces, isKnown: { table.pair(real: [$0]) != nil }, isOwn: own.contains, isSmall: { small.contains($0) || plain.contains($0) })
+            let names = People.names(in: line, isAsk: isAsk, hidesPlaces: hidesPlaces, isKnown: { table.pair(real: [$0]) != nil }, isOwn: own.contains, isSmall: { small.contains($0) || plain.contains($0) || Regions.isWide($0) })
             for name in names.sorted(by: { ($0.isInitials ? 1 : 0, $0.words) < ($1.isInitials ? 1 : 0, $1.words) }) {
                 if name.isInitials { short.append(name.words.words.map(\.text)) } else if name.isUnsure { if !settled.contains(Self.settling(name, line)) { unsure.append((name, line)) } } else { add(name) }
             }

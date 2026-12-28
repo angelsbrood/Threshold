@@ -248,6 +248,13 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         }
     }
 
+    /// Europe is nobody, whatever a model takes it for.
+    @Test func aPartOfTheWorldStays() async throws {
+        let texts = ["European cover", "Europe", "Cover in Africa and Asia", "Northern Europe"], key = Key(errand("Get cover for my car"), picker: Scripted(plain: []), draw: Seeded(1))
+        let shown = try await key.shown(Page(title: "", lines: texts.enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
+        #expect(shown == texts, "\(shown)")
+    }
+
     /// Two people may have the same two letters, and a made-up name one's real ones by chance: they're never shown.
     @Test func twoLettersAreNeverTheRealOnes() async throws {
         let page = Page(title: "", lines: ["MP\nMark Price", "MP\nMei Petrov", "HM\nHettie Marlowe"].enumerated().map { Line(.link, $1, place: $0) })

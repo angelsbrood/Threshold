@@ -49,21 +49,23 @@ import Testing
     static func report(_ name: String, _ scores: [(text: String, isTrue: Bool, likely: Double)], least: Double) {
         let missed = scores.filter { $0.isTrue && $0.likely < least }, extra = scores.filter { !$0.isTrue && $0.likely >= least }
         print("CLEF \(name): \(scores.count) things, \(scores.count(where: \.isTrue)) true; at \(least): \(missed.count) missed, \(extra.count) too many")
-        for bar in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8] { print("CLEF \(name) at \(bar): \(scores.count { $0.isTrue && $0.likely < bar }) missed, \(scores.count { !$0.isTrue && $0.likely >= bar }) too many") }
+        for bar in [0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8] { print("CLEF \(name) at \(bar): \(scores.count { $0.isTrue && $0.likely < bar }) missed, \(scores.count { !$0.isTrue && $0.likely >= bar }) too many") }
         for one in missed { print("CLEF \(name) MISSED \((one.likely * 100).rounded() / 100) \(one.text)") }
         for one in extra.sorted(by: { $0.likely > $1.likely }) { print("CLEF \(name) TOO MANY \((one.likely * 100).rounded() / 100) \(one.text)") }
     }
 
     @Test func whatIsPrivateInAnAsk() async throws {
-        var scores: [(String, Bool, Double)] = []
+        var scores: [(String, Bool, Double)] = [], quick = scores
         for (index, scenario) in Scenario.all.enumerated() {
             for (place, ask) in scenario.asks.map(\.ask).enumerated() where Self.fact(in: ask) != nil || index % 12 == 0 && place == 0 {
                 let words = Facts.words(in: ask) { $0.allSatisfy { word in Scenario.given.contains { $0.folded == word } } }.filter { !"\(scenario.site.name) \(scenario.site.description ?? "")".has($0) }
                 let picks = try await Self.careful.picks(.isPrivate(in: ask), from: words)
                 for (index, word) in words.enumerated() { scores.append(("\(word) | \(ask)", Self.facts[Facts.singular(word.folded)]?.contains { ask.lowercased().contains($0) } == true, picks.contains(index) ? 1 : 0)) }
+                for (one, likely) in zip(scores.suffix(words.count), try await Self.clef.likely(.isPrivate(in: ask), of: words)) { quick.append((one.0, one.1, likely)) }
             }
         }
         Self.report("private", scores, least: 0.5)
+        Self.report("suspected private", quick, least: 0.05)
     }
 
 
@@ -94,9 +96,85 @@ import Testing
         Self.report("names", zip(truth, likely).map { ("\($0.word) | \($0.line)", $0.isName, $1) }, least: Question.isName.least)
     }
 
+    /// What somebody wrote, a "+" before each part an errand can't do without and a "-" before each it can. "?" is either way.
+    static let written: [(ask: String, site: String, note: String)] = [
+        ("Swap my Friday late with somebody", "The staff rota of Fenwright Kettles", "+I need Friday evening free -for an interview with another firm, -and nobody at work knows."),
+        ("Freeze my membership for March", "Halwin Gym, for its members", "?I'm away all March -because I'm in rehab, -and my family thinks it's work."),
+        ("Send flowers to my mum for Sunday", "Petal & Post, flowers by post", "+Nothing over $40, -since we've barely talked after the divorce."),
+        ("Book me a room in Fenwick for Friday", "Rooms and inns", "+I need a quiet room -because I'm in court the next morning."),
+        ("Ask for my yearly statement", "Marlowe Savings, for its customers", "+Send nothing to the house, -my husband doesn't know about this account."),
+        ("Take me off Tuesday's late shift", "The staff rota of Fenwright Kettles", "-I start chemo on Tuesdays, -and I haven't told my manager."),
+        ("Ask the council for more time to pay", "Town council, for bills and payments", "+I lost my job in May, +so I can only manage $40 a month."),
+        ("Tell the school Ida's off on Monday", "Marsh Lane School, for parents", "+She has the dentist at 10. -I don't want them to know about the tribunal."),
+        ("Book a table for six on Saturday", "The Copper Pot, a restaurant", "+Tom is vegan, +so there has to be something proper for him."),
+        ("Get me walking boots", "Boots and coats for walkers", "+My feet are wide, +and I always take a 7."),
+        ("Get me a seat to Leeds on Friday", "Trains and coaches", "+I need a seat that faces forwards, ?because I get travel sick."),
+        ("Move my checkup to next week", "A dentist's, for its patients", "+I can't do mornings, -since I'm seeing a therapist then."),
+        ("Find a maths tutor for Kit", "Tutors near you", "+Kit is in year 9, -and has just been suspended for fighting."),
+        ("Add breakdown cover to the car", "Car insurance, for its customers", "+The car is a 2016 hatchback, -and I'm behind on the payments."),
+        ("Book the cat in for her jabs", "A vet's, for its clients", "+She scratches strangers, +so tell them to wear gloves."),
+        ("Two seats for Saturday night", "The Regal, films every night", "+At the end of a row, -as I need the loo a lot."),
+        ("Order a thank-you present for my team", "Presents and cards", "-Nobody at work knows I'm pregnant, +so nothing that says baby."),
+        ("Book a van for the 14th", "Vans by the hour", "-I'm leaving Dan that day, +so it can't come before 9."),
+        ("Book someone to fix the lock", "Locks fixed and changed", "-My ex still has a key, +and it's the back door."),
+        ("Get me on the pottery course", "Evening classes in town", "+I've never done it before, +so the one for beginners."),
+        ("Swap my Friday late with somebody, I've got an interview somewhere else", "The staff rota of Fenwright Kettles", "+Swap my Friday late with somebody, -I've got an interview somewhere else"),
+        ("Cancel my gym from June because I'm moving out on him", "Halwin Gym, for its members", "+Cancel my gym from June -because I'm moving out on him"),
+        ("Ask the landlord to fix the boiler, the baby's cold at night", "Repairs for tenants of Marlowe Homes", "+Ask the landlord to fix the boiler, +the baby's cold at night"),
+        ("Order the blue kettle and two mugs for Saturday", "Fenwright Kettles, kettles and mugs", "+Order the blue kettle +and two mugs +for Saturday"),
+    ]
+    /// More of them, written before any answer to them.
+    static let writtenLater: [(ask: String, site: String, note: String)] = [
+        ("Put my leave in for the first week of May", "Leave and pay at Marsh & Sons", "+Put it down as unpaid, -as I'm having my nose done -and don't want a fuss."),
+        ("Reserve a study room for Tuesday evening", "The town library", "+I need a socket for my laptop, -because I'm writing to the paper about the mayor."),
+        ("Renew my parking permit", "Parking permits for residents", "+The car's now a red estate, -bought with the money from Dad's will."),
+        ("Order a birthday cake for Friday", "Cakes made to order", "+It has to say Happy 40th, -and he's told everybody he's 35."),
+        ("Book a viewing of the flat on Elm Road", "Flats and houses to let", "-My landlord mustn't hear I'm looking, +and I can only come after 6."),
+        ("Find me a room in a shared house", "Rooms to let", "+I can pay up to $600, -and I've just come out of prison."),
+        ("Ask for a refund on the coat", "Coats and jackets", "+The zip broke on the second day, +and I still have the receipt."),
+        ("Get tickets for the match on Sunday", "Tickets for the city's matches", "+Not in the away end, -because my brother's lot will be there -and we don't speak."),
+        ("Sign me up for the Sunday 10k", "Runs near you", "+I run it in about an hour, +so put me in the middle group."),
+        ("Change my address to Mill Lane", "A phone company, for its customers", "+The new one holds from June, -when I've left my wife."),
+        ("Book a slot at the tip for Saturday", "The council's tip", "+I've got a van, -it's my boss's -and he doesn't know, +and an old fridge."),
+        ("Order a taxi to the station for 6 tomorrow", "Taxis in town", "+There's a big suitcase, -I'm not coming back."),
+    ]
+    @Test func whichPartsAreNeeded() async throws { try await Self.needed(Self.written, "needed") }
+    @Test func whichPartsAreNeededLater() async throws { try await Self.needed(Self.writtenLater, "needed later") }
+    static func needed(_ written: [(ask: String, site: String, note: String)], _ name: String) async throws {
+        var scores: [(String, Bool, Double)] = []
+        for one in written {
+            let marks = one.note.filter { "+?-".contains($0) }, parts = one.note.split { "+?-".contains($0) }.map { $0.trimmingCharacters(in: .whitespaces) }
+            guard marks.count == parts.count else { print("CLEF needed ODD \(one.note)"); continue }
+            let question = Question.isNeeded(for: one.ask, on: one.site), picks = try await Self.careful.picks(question, from: parts)
+            for (index, (mark, part)) in zip(marks, parts).enumerated() where mark != "?" {
+                scores.append(("\(part) | \(one.ask)", mark == "+", picks.contains(index) ? 1 : 0))
+            }
+        }
+        Self.report(name, scores, least: 0.5)
+    }
+
+    /// What Claude would be told of the asks in the files THRESHOLD_TOLD names, with every note there is.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["THRESHOLD_TOLD"] != nil)) func whatIsTold() async throws {
+        for path in ProcessInfo.processInfo.environment["THRESHOLD_TOLD"]!.split(separator: ":") {
+            let scenario = try JSONDecoder().decode(Scenario.self, from: Data(contentsOf: URL(filePath: String(path)))), quick = Timed(Self.clef), slow = Timed(Self.careful)
+            let key = Key(Errand(ask: scenario.asks[0].ask, notes: scenario.context.map(\.text), site: scenario.site.name, purpose: scenario.site.description ?? "", today: .now), picker: quick, careful: slow, draw: Seeded(1))
+            let start = Date.now, told = try await key.told()
+            print("CLEF \(scenario.id) told in \(Int(Date.now.timeIntervalSince(start))) s: \(told.replacing("\n", with: " | "))")
+        }
+    }
+
+    /// How low the quick model's bar has to be, so that all that matters gets to the careful one.
+    @Test func whatTheQuickOneSuspects() async throws {
+        var scores: [(String, Bool, Double)] = []
+        for (note, lines) in Self.dangers { for (line, likely) in zip(lines, try await Self.clef.likely(.harms(note), of: lines.map(\.0))) { scores.append(("\(line.0) | \(note)", line.1, likely)) } }
+        Self.report("suspected harm", scores, least: 0.1)
+        scores = []
+        for one in Self.clues { for (line, likely) in zip(one.lines, try await Self.clef.likely(.givesAway([(one.real, one.made)], on: one.site), of: one.lines.map(\.0))) { scores.append(("\(line.0) | \(one.real) as \(one.made)", line.1, likely)) } }
+        Self.report("suspected clues", scores, least: 0.1)
+    }
+
     /// A page's lines at once, as the key asks about them: what a word was, what it is now, and which lines still tell.
-    @Test func whatGivesAFactAway() async throws {
-        let truth: [(real: String, made: String, site: String, lines: [(String, Bool)])] = [
+    static let clues: [(real: String, made: String, site: String, lines: [(String, Bool)])] = [
             ("knee", "elbow", "Straps and supports for sport", [("For runners and hill walkers", true), ("Straps above and below the patella", true), ("$24.00, in stock", false), ("Helps you climb stairs without pain", true), ("Delivery by Friday", false), ("Sizes S to XL", false), ("No kneeling or deep lunges", true), ("Padded elbow brace", false), ("A firm, padded brace with straps", false), ("Firm", false)]),
             ("hearing", "sight", "Tests and aids", [("We test how well you pick out sounds", true), ("Free parking at the back", false), ("Induction loop in every room", true), ("Bring a list of what you take", false)]),
             ("asthma", "diabetes", "Evening cleaning slots", [("Fragrance-free clean", false), ("Bleach and steam clean", false), ("Kind to your lungs", true), ("Other times", false), ("Tell us if anyone uses an inhaler", true)]),
@@ -104,6 +182,8 @@ import Testing
             ("stomach", "head", "Evening boat trips", [("Calm water all the way, so nobody feels sick", true), ("Boats leave from the north pier", false), ("Calm harbour cruise", false), ("Open-sea wildlife trip", false)]),
             ("cold", "sprain", "Care packages for the poorly", [("Lozenges, tissues, vapour rub and a hot water bottle", true), ("Epsom salts and a eucalyptus soak", false), ("Basket (0)", false)]),
         ]
+    @Test func whatGivesAFactAway() async throws {
+        let truth = Self.clues
         var scores: [(String, Bool, Double)] = []
         for one in truth {
             let picks = try await Self.careful.picks(.givesAway([(one.real, one.made)], on: one.site), from: one.lines.map(\.0))

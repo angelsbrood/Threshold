@@ -10,7 +10,7 @@ public protocol Picking: Sendable {
 
 /// What it's asked: one sentence for every kind of errand. None names a site or an errand's kind.
 public struct Question: Sendable {
-    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, signsIn, guards, harms }
+    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, signsIn, guards, harms, isNeeded }
     public let kind: Kind
     /// What it reads first.
     public let context: String
@@ -18,8 +18,14 @@ public struct Question: Sendable {
     public let each: String
     /// How likely a yes has to be. Low where a missed one would tell something, so that what it isn't sure of is covered.
     public let least: Double
+    /// How likely it has to be for the quick model to hand it to the careful one, or nil where that's asked of everything.
+    let suspected: Double?
 
-    public init(kind: Kind, context: String, each: String, least: Double) { (self.kind, self.context, self.each, self.least) = (kind, context, each, least) }
+    public init(kind: Kind, context: String, each: String, least: Double) { self.init(kind: kind, context: context, each: each, least: least, suspected: nil) }
+    init(kind: Kind, context: String, each: String, least: Double, suspected: Double?) { (self.kind, self.context, self.each, self.least, self.suspected) = (kind, context, each, least, suspected) }
+
+    /// The same, asked of the quick model first.
+    var sifting: Question? { suspected.map { Question(kind: kind, context: context, each: each, least: $0) } }
 
     static let isName = Question(kind: .isName, context: "These lines stand on a page of a website, or in what somebody asked their assistant.",
                                  each: "Is this word here the name of a person, a town or a street, and not a language, a colour, a holiday, a brand, what a firm does or another ordinary word?", least: 0.3)
@@ -28,7 +34,7 @@ public struct Question: Sendable {
         Question(kind: .isPrivate, context: "Somebody wrote this to their assistant:\n\(text)\n\nThese words are from it:", each: """
             Does this word name a part of somebody's body or something it does, an illness, a treatment or an aid for it, what they may or may not eat, a belief, a relationship or a trouble of theirs, \
             so that it tells something private about them? It doesn't if it's only what is to be bought, booked or done, or how.
-            """, least: 0.23)
+            """, least: 0.23, suspected: 0.1)
     }
 
     static func bears(on ask: String) -> Question {
@@ -39,12 +45,20 @@ public struct Question: Sendable {
     static let guards = Question(kind: .guards, context: "Somebody has written notes about their own life for an assistant that orders, books and arranges things for them.",
                                  each: "Could somebody be hurt or fall ill if the assistant did something without knowing this note, because it's about an allergy, an illness, a medicine, a disability or a danger?", least: 0.4)
 
+    /// Whether what somebody wrote has to be told for an errand, part by part: what isn't stays home, reasons and secrets above all.
+    static func isNeeded(for ask: String, on site: String) -> Question {
+        Question(kind: .isNeeded, context: "Somebody asked: \(ask)\nA stranger does that for them on a website (\(site)). Whatever the stranger is told may become known there. This is what they wrote, part by part:", each: """
+            Does the stranger have to be told this part, because without it they'd choose, enter, ask for or pass on something else on that website? \
+            They don't if it only says why, or if the person wouldn't want it known there.
+            """, least: 0.5)
+    }
+
     /// Whether something would harm the one a note is about, whether it says so or only implies it.
     static func harms(_ note: String) -> Question {
         Question(kind: .harms, context: "Something is chosen on a website for somebody of whom this is true: \(note)\n\nThe website offers:", each: """
             Would this harm somebody for whom that's true, by what it is or what usually goes into it? It would only if such a thing is usually bad for them, not if it's usually fine for them, \
             is there to help them or has nothing to do with it.
-            """, least: 0.5)
+            """, least: 0.5, suspected: 0.2)
     }
 
     static func isLike(_ word: String, in text: String) -> Question {
@@ -58,7 +72,7 @@ public struct Question: Sendable {
         return Question(kind: .givesAway, context: """
             This is a page of a website (\(site)). \(facts.map { "Where it really says \"\($0.real)\", it now says \"\($0.made)\"." }.joined(separator: " ")) That's so that a stranger who reads it \
             doesn't find out that somebody here has to do with \(secrets). Everything else on the page is the same for every visitor.
-            """, each: "Does this line still give \(secrets) away, because it only makes sense with \(secrets) and not with \(instead)? It doesn't if it could stand on this website anyway.", least: 0.4)
+            """, each: "Does this line still give \(secrets) away, because it only makes sense with \(secrets) and not with \(instead)? It doesn't if it could stand on this website anyway.", least: 0.4, suspected: 0.15)
     }
 }
 
@@ -119,7 +133,7 @@ final class Remembering: Picking {
     init(_ model: any Picking) { self.model = model }
 
     func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
-        let key = ["\(question.kind)", question.context, question.each] + things
+        let key = ["\(question.kind)", "\(question.least)", question.context, question.each] + things
         let answer = answers.withLock { answers in
             if let one = answers[key] { return one }
             let one = Task { [model] in try await model.picks(question, from: things) }

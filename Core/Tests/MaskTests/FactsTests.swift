@@ -15,6 +15,8 @@ struct Scripted: Picking {
     /// Words of lines that would harm somebody.
     var harms: [String] = []
     var isLike = true
+    /// Words of parts of a note the errand can do without.
+    var needless: [String] = []
     /// Capitalized words that are nobody's name, or whole lines whose word isn't.
     var plain: [String] = ["French", "Christmas", "Olive"]
     var isSilent = false
@@ -31,6 +33,7 @@ struct Scripted: Picking {
             case .harms: harms.contains { things[index].contains($0) }
             case .isLike: isLike
             case .givesAway: clues.contains { things[index].contains($0) }
+            case .isNeeded: !needless.contains { things[index].contains($0) }
             case .isFinal, .isAgainst, .signsIn: false
             }
         })
@@ -219,6 +222,77 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         for index in [0, 2, 3, 4, 6, 9] { #expect(shown[index] == lines[index].words) }
         #expect(shown[5].hasSuffix(" Yard") || !shown[5].contains("not with"), "\(shown[5])")
         #expect(shown[7].contains("(not with \(made))") && shown[8] == "\(covered) (to do with \(made))", "\(shown)")
+    }
+
+    /// A secret in a note, or in the ask itself, isn't told where the errand can do without it: not as it is, and not in part.
+    @Test func whatTheErrandCanDoWithoutIsntTold() async throws {
+        let secret = Scripted(bears: ["evening", "scratches", "job"], needless: ["interview", "nobody", "chemo"])
+        func told(_ ask: String, _ notes: [String], _ picker: Scripted? = nil) async throws -> [String] {
+            try await Key(Errand(ask: ask, notes: notes, site: "Fenwright Kettles", purpose: "The staff's rota", today: .now), picker: picker ?? secret, draw: Seeded(1)).told().components(separatedBy: "\n")
+        }
+        let note = "I need Friday evening free for an interview with another firm, and nobody at work knows."
+        #expect(try await told("Swap my Friday late", [note]).prefix(4) == ["Swap my Friday late", "", "What the person has noted that bears on it:", "I need Friday evening free \(covered)."])
+        #expect(try await told("Swap my Friday late, I've an interview somewhere else, with someone", []).first == "Swap my Friday late, \(covered), with someone")
+        #expect(try await told("Swap my Friday late", [note]).contains { $0.hasPrefix("\(covered) is ") })
+        // Of a note nothing is needed of, Claude hears nothing.
+        #expect(try await told("Swap my Friday late", ["I start chemo that evening."]) == ["Swap my Friday late"])
+        // One about safety is told whole, whatever the model says of its parts.
+        #expect(try await told("Swap my Friday late", ["I can't lift, since chemo started."], Scripted(guards: ["chemo"], needless: ["lift", "chemo"])).contains("I can't lift, since chemo started."))
+        #expect(try await told("Swap my late, I can't stand since chemo", [], Scripted(guards: ["chemo"], needless: ["chemo"])).first == "Swap my late, I can't stand since chemo")
+        // Where no model can say, nothing's told at all.
+        await #expect(throws: Key.Refusal.cantReadNotes) { try await told("Swap my Friday late", [note], Scripted(bears: ["evening"], silentOn: .isNeeded)) }
+        await #expect(throws: Key.Refusal.cantReadNotes) { try await told("Swap my Friday late, I've an interview", [], Scripted(silentOn: .isNeeded)) }
+        // Nor later on, when home's last look stopped something for it.
+        let key = Key(Errand(ask: "Swap my Friday late", notes: [note], site: "Fenwright Kettles", today: .now), picker: secret, draw: Seeded(1))
+        #expect(try await key.told(note) == "I need Friday evening free \(covered).")
+    }
+
+    @Test(arguments: [
+        ("I need Friday evening free for an interview with another firm, and nobody at work knows.", ["I need Friday evening free ", "for an interview with another firm, ", "and nobody at work knows."]),
+        ("She has the dentist at 10. I don't want them to know.", ["She has the dentist at 10. ", "I don't want them to know."]),
+        ("Kettles and mugs", ["Kettles ", "and mugs"]), ("And so on", ["And so on"]), ("Nothing over $1,350", ["Nothing over $1,350"]), ("", []),
+    ]) func aTextInParts(text: String, parts: [String]) { #expect(Facts.parts(of: text).map { String(text[$0]) } == parts) }
+
+    /// The quick model says what's suspicious, the careful one judges that alone; and where that one can't say, it's all covered.
+    @Test func onlyWhatsSuspectedIsReasonedAbout() async throws {
+        final class Careful: Picking {
+            let read = Mutex<[Question.Kind: [String]]>([:]), isSilent: Bool
+            init(isSilent: Bool) { self.isSilent = isSilent }
+            func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+                read.withLock { $0[question.kind, default: []] += things }
+                return try await Scripted(isPrivate: ["epilepsy", "knee"], clues: ["runners"], harms: ["Strobe"], isSilent: isSilent && [.givesAway, .harms].contains(question.kind)).picks(question, from: things)
+            }
+        }
+        let lines = ["Knee class for runners\n$9.00", "Strobe class\n$9.00", "Evening class\n$9.00"] + (0..<40).map { "Class \($0) in the hall\n$9.00" }
+        for isSilent in [false, true] {
+            let careful = Careful(isSilent: isSilent), quick = Scripted(isPrivate: ["epilepsy", "knee", "class"], clues: ["runners", "Evening"], bears: ["epilepsy"], guards: ["epilepsy"], harms: ["Strobe", "Evening"])
+            let key = Key(errandForKnee(["Will has epilepsy."]), picker: quick, careful: careful, draw: Seeded(1))
+            _ = try await key.told()
+            let shown = try await key.shown(Page(title: "", lines: lines.enumerated().map { Line(.link, $1, place: $0) })).lines.map(\.words), read = careful.read.withLock { $0 }
+            #expect(read[.isPrivate] == ["class", "knee", "epilepsy"])
+            #expect(read[.harms] == ["Evening class, $9.00", "Strobe class, $9.00"] && read[.givesAway]?.allSatisfy { ["runners", "Evening"].contains(where: $0.contains) } == true, "\(read)")
+            #expect(shown[1].contains("(not with ") && shown[2].contains("(not with ") == isSilent && !shown[0].has("runners") && shown[5] == "Class 2 in the hall\n$9.00", "\(shown.prefix(6))")
+        }
+    }
+
+    /// A verb that says nothing by itself stays, and what it's about is exchanged.
+    @Test func aBareVerbIsNoFact() async throws {
+        #expect(Facts.words(in: "I need to take tablets, and I took some at noon") { _ in false }.map(\.folded).filter { ["need", "take", "took"].contains($0) }.isEmpty)
+        #expect(Facts.withoutVerbs(["hurt", "back"], in: "Book a massage that won't hurt my back") == ["back"])
+        #expect(Facts.withoutVerbs(["limp", "knee"], in: "I limp, so be kind to my knee") == ["limp", "knee"])
+        let told = try await clinic("Tell them I take tablets every day", Scripted(isPrivate: ["take", "tablets"], isLike: false)).told()
+        #expect(told.contains("I take ") && !told.has("tablets"), "\(told)")
+    }
+
+    /// Whoever is exchanged, "her" and "his" still fit.
+    @Test(arguments: 0..<30) func aWomanStaysAWoman(seed: Int) async throws {
+        let women: Set = ["sister", "aunt", "niece", "wife", "girlfriend", "fiancée", "mum", "gran", "nan", "mom", "grandma", "mummy", "daughter", "granddaughter", "stepdaughter"]
+        for one in ["sister", "wife", "mum", "daughter"] {
+            let told = try await clinic("My \(one)'s borrowing the car, can you get her on the insurance?", Scripted(), seed: seed).told(), made = told.words[1].text
+            #expect(made != one && women.contains(made), "\(told)")
+        }
+        let told = try await clinic("My uncle's coming, get him a seat", Scripted(), seed: seed).told()
+        #expect(["brother", "nephew"].contains(told.words[1].text), "\(told)")
     }
 
     /// Asked early, nothing is asked again, and what Claude is told is the same; asked while a page is learned, too.

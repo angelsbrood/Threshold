@@ -16,6 +16,11 @@ enum Regions {
     /// Their full names. A code may be anything: "JO" is Jordan's, and somebody.
     static let names = Set((states + countries).map { $0[0].folded } + alsoCalled.values.joined().map(\.folded))
 
+    /// Whether `word` is a part of the world too wide to be anybody's, or what's from there: "Europe", "European".
+    static func isWide(_ word: String) -> Bool { wide.contains(word.folded) }
+    private static let wide = Set(Locale.Region.isoRegions.filter { !$0.subRegions.isEmpty }.compactMap { Locale(identifier: "en_US").localizedString(forRegionCode: $0.identifier)?.folded }
+        .filter { $0.allSatisfy(\.isLetter) && !Lexicon.given.contains($0) }.flatMap { [$0, $0 + "n", $0 + "ns", $0 + "an", $0 + "ans"] })
+
     /// Those of `lines` that are a list of regions to choose from. One or two by themselves may be a Georgia and a Jordan.
     static func listed(in lines: [String]) -> Set<String> {
         let found = Set(lines).filter { names.contains($0.folded) }

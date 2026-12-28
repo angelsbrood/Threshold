@@ -5,10 +5,11 @@ import NaturalLanguage
 /// a whole set is moved round at once: "my sister" is "my aunt" and "my aunt" is "my cousin", all through.
 enum Kin {
     static let titles = ["Mr", "Mrs", "Ms", "Miss"]
+    /// "She" and "his" stand around them, so a woman is exchanged with a woman and a man with a man.
     static let sets: [[String]] = [
-        titles, ["mum", "dad", "gran", "grandad", "nan", "mom", "grandma", "grandpa", "mummy", "daddy"], ["mother", "father", "grandmother", "grandfather", "stepmother", "stepfather"],
-        ["sister", "brother", "cousin", "aunt", "uncle", "niece", "nephew"], ["son", "daughter", "grandson", "granddaughter", "stepson", "stepdaughter"],
-        ["wife", "husband", "girlfriend", "boyfriend", "fiancé", "fiancée"], ["ex-wife", "ex-husband", "ex-girlfriend", "ex-boyfriend"],
+        titles, ["mum", "gran", "nan", "mom", "grandma", "mummy"], ["dad", "grandad", "grandpa", "daddy"], ["mother", "grandmother", "stepmother"], ["father", "grandfather", "stepfather"],
+        ["sister", "aunt", "niece"], ["brother", "uncle", "nephew"], ["cousin", "sibling", "godparent"], ["son", "grandson", "stepson"], ["daughter", "granddaughter", "stepdaughter"],
+        ["wife", "girlfriend", "fiancée"], ["husband", "boyfriend", "fiancé"], ["ex-wife", "ex-girlfriend"], ["ex-husband", "ex-boyfriend"],
     ]
 }
 
@@ -17,15 +18,43 @@ enum Facts {
     /// The words of a text that may say something of a person: its nouns, adjectives and verbs, without what
     /// has its own entry already.
     static func words(in text: String, isKnown: ([String]) -> Bool) -> [String] {
-        let tagger = NLTagger(tagSchemes: [.lexicalClass])
+        let tagger = NLTagger(tagSchemes: [.lexicalClass, .lemma])
         tagger.string = text
         var words: [String] = []
         tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitWhitespace, .omitPunctuation]) { tag, range in
             let word = String(text[range])
-            if let tag, [.noun, .adjective, .verb, .otherWord].contains(tag), word.count > 2, !word.contains(where: \.isNumber), !isKnown([word.folded]), !Lexicon.isDay(word.folded), !words.contains(where: { $0.folded == word.folded }) { words.append(word) }
+            if let tag, [.noun, .adjective, .verb, .otherWord].contains(tag), word.count > 2, !word.contains(where: \.isNumber), !isKnown([word.folded]), !Lexicon.isDay(word.folded), tag != .verb || !Lexicon.saysNothing(tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0?.rawValue ?? word), !words.contains(where: { $0.folded == word.folded }) { words.append(word) }
             return true
         }
         return words
+    }
+
+    /// A text in parts, each a thing said for itself: up to a stop, and from a word that opens a reason or another clause.
+    /// Together they're the whole text, in its order.
+    static func parts(of text: String) -> [Range<String.Index>] {
+        let opens: Set<String> = ["and", "but", "so", "or", "for", "because", "since", "as", "while", "though", "although", "if", "when", "unless", "until", "which", "who"]
+        var parts: [Range<String.Index>] = [], start = text.startIndex, end = start, said = 0
+        for word in text.words {
+            let between = text[end..<word.range.lowerBound], isStop = between.contains(where: \.isWhitespace) && between.contains(where: { ".,;:!?()–\n".contains($0) }) || between.contains("—")
+            if said > 0, isStop || opens.contains(word.folded) { parts.append(start..<word.range.lowerBound); (start, said) = (word.range.lowerBound, 0) }
+            if !opens.contains(word.folded) { said += 1 }
+            end = word.range.upperBound
+        }
+        return parts + (start < text.endIndex ? [start..<text.endIndex] : [])
+    }
+
+    /// A text of such parts, with those that aren't told covered, each run of them once: "I need Thursday evening free ▇▇▇."
+    static func told(_ parts: [(text: String, isTold: Bool)]) -> String {
+        guard parts.contains(where: \.isTold) else { return covered }
+        var text = ""
+        for (index, part) in parts.enumerated() {
+            if part.isTold { text += part.text } else if index + 1 == parts.count || parts[index + 1].isTold {
+                // The last one's stop stays, for what comes after it.
+                let own = part.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                text += covered + own.suffix(1).filter { ".,;:!?".contains($0) } + part.text.reversed().prefix(while: \.isWhitespace).reversed()
+            }
+        }
+        return text
     }
 
     /// Those of `words` that stand next to each other in `text`, two or more with nothing but a space between.
@@ -38,6 +67,21 @@ enum Facts {
             end = word.range.upperBound
         }
         return (phrases + [run]).filter { $0.count > 1 }
+    }
+
+    /// `facts` without a verb whose own thing is one, and comes after it in the same breath: in "won't hurt my back" it's the back.
+    static func withoutVerbs(_ facts: [String], in text: String) -> [String] {
+        let tagger = NLTagger(tagSchemes: [.lexicalClass]), own = Set(facts.map(\.folded))
+        tagger.string = text
+        var verbs: [String] = [], said: Set<String> = [], alone: Set<String> = []
+        tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitWhitespace]) { tag, range in
+            let word = String(text[range]).folded
+            if tag == .verb, own.contains(word) { verbs.append(word) } else if own.contains(word) { said.formUnion(verbs); verbs = [] }
+            if tag == .sentenceTerminator || tag == .punctuation || tag == .conjunction { alone.formUnion(verbs); verbs = [] }
+            return true
+        }
+        // One that stands by itself somewhere, "I limp", is a fact there.
+        return facts.filter { !said.contains($0.folded) || alone.contains($0.folded) || verbs.contains($0.folded) }
     }
 
     /// `facts`, of the `words` that could be, as a note about somebody's safety has them: in "allergic to walnuts" what

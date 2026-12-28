@@ -60,6 +60,10 @@ enum Lexicon {
         return Set((calendar.weekdaySymbols + calendar.shortWeekdaySymbols + calendar.monthSymbols + calendar.shortMonthSymbols + ["Tues", "Thur", "Thurs", "Sept"]).map(\.folded))
     }()
 
+    /// Verbs that say nothing without what they're about: in "take tablets" it's the tablets.
+    static func saysNothing(_ verb: String) -> Bool { bare.contains(verb.folded) }
+    private static let bare = Set("be have do can will need want get take give go come make put let keep use find know think say tell ask see look try bring like".split(separator: " ").map(String.init))
+
     static let titles: Set<String> = ["dr", "prof", "mr", "mrs", "ms", "mx", "st"]
 
     private static let known = Mutex<[String: Bool]>([:])
