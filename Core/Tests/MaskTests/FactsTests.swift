@@ -160,6 +160,27 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         #expect(shown[0] == texts[0] && shown[1].contains("not with") && !shown[2].has("thinners") && !shown[2].contains(covered) && !shown[3].has("blood"), "\(shown)")
     }
 
+    /// The person's own words, told once the errand is under way: a note that was read at the start, and one that wasn't.
+    @Test(arguments: 0..<20) func whatIsToldLaterGoesThroughTheKeyToo(seed: Int) async throws {
+        let picker = Scripted(isPrivate: ["epilepsy", "asthma"], guards: ["epilepsy"], isLike: seed % 2 == 0), notes = ["Ida has epilepsy.", "Will has asthma, so no bleach."]
+        let key = clinic("Book an evening out for Ida and me", notes: notes, picker, seed: seed), told = try await key.told()
+        let first = try await key.told(notes[0]), second = try await key.told(notes[1])
+        #expect(told.contains(first) && !first.has("Ida") && !first.has("epilepsy") && !first.contains(covered), "the same as at the start: \(first)")
+        #expect(!second.has("Will") && !second.has("asthma") && second.hasSuffix(", so no bleach.") && !second.contains(covered), "\(second)")
+        for (words, note) in zip([first, second], notes) { #expect(try await key.real(words, for: nil) == note) }
+        await #expect(throws: Key.Refusal.cantReadNotes) { try await clinic("Book an evening out", Scripted(guards: ["Ida"], silentOn: .isPrivate)).told(notes[0]) }
+        await #expect(throws: Key.Refusal.cantReadNotes) { try await Key(Errand(ask: "Book an evening out", site: "", today: .now)).told(notes[0]) }
+    }
+
+    /// A link without a price only leads on, so Claude may follow it; what's there is asked about there.
+    @Test func aLinkThatOnlyLeadsOnSaysSo() async throws {
+        let key = clinic("Book an evening out", notes: ["Ida has epilepsy."], Scripted(isPrivate: ["epilepsy"], guards: ["epilepsy"], harms: ["Classes", "disco"]))
+        _ = try await key.told()
+        let texts = ["Classes", "Laser disco\n$9.00", "Harp concert\n$9.00"]
+        let shown = try await key.shown(Page(title: "", lines: texts.enumerated().map { Line(.link, $1, place: $0) })).lines.sorted { $0.place < $1.place }.map(\.words)
+        #expect(shown[0].hasPrefix("\(covered) (may lead to something not with ") && shown[1].hasPrefix("\(covered)\n$9.00 (not with ") && shown[2] == texts[2], "\(shown)")
+    }
+
     /// The line Claude looks for stays findable: beside the made-up word only a word that tells is covered. What
     /// says nothing Claude doesn't know isn't asked about, nor is a danger where nothing's on offer or it was asked for by name.
     @Test func whatClaudeLooksForStaysToBeFound() async throws {

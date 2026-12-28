@@ -87,6 +87,8 @@ import Testing
             ("Rose", "Rose", true), ("Dana Banks", "Banks", true), ("Grace", "Grace", true), ("Will", "Will", true), ("Trains from Leeds, every hour", "Leeds", true), ("Bath", "Bath", true), ("Mark Price", "Price", true), ("Your driver is Faith", "Faith", true),
             ("Olive Baxter", "Olive", true), ("Marsh", "Marsh", true), ("Rose hand cream", "Rose", false), ("Purewell Hearing", "Hearing", false), ("Easter", "Easter", false), ("Spanish", "Spanish", false), ("Teazledown Podiatry", "Podiatry", false),
             ("Clearglance Opticians", "Opticians", false), ("Meet at Reading", "Reading", true), ("Hope", "Hope", true), ("Field", "Field", true),
+            ("Will sent you a photo", "Will", true), ("Grace left a message for you", "Grace", true), ("Will has asthma, so no bleach.", "Will", true), ("Rose can't stand for long.", "Rose", true), ("Mark is coming on Friday", "Mark", true), ("Frank paid $12.00", "Frank", true),
+            ("Will you need a towel?", "Will", false), ("Mark as read", "Mark", false), ("Rose garden tour", "Rose", false), ("Mark all as done", "Mark", false), ("Will it rain?", "Will", false), ("Grace period: 14 days", "Grace", false), ("Frank answers about money", "Frank", false), ("Bill by email", "Bill", false), ("Pat dry with a towel", "Pat", false), ("Jade necklace", "Jade", false),
         ]
         let likely = try await Self.clef.likely(.isName, of: truth.map { "\"\($0.word)\" in the line: \($0.line)" })
         Self.report("names", zip(truth, likely).map { ("\($0.word) | \($0.line)", $0.isName, $1) }, least: Question.isName.least)

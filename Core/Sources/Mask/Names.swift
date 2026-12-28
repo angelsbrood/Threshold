@@ -146,8 +146,8 @@ enum People {
             // Whether it's a name, or nil where it may be.
             let isName: Bool? = if isKnown(word.folded) { true }
                 else if Lexicon.isDay(word.folded) && !isTagged(word) { false }
-                // "Will you come?", "Mark as read": at the start it's a name only if it's called by it.
-                else if isGiven(word) && Lexicon.isOrdinary(word.folded) { isWhole ? (isTagged(word) ? true : nil) : !begins || ",:!".contains(after.first ?? " ") }
+                // "Will you come?", "Will sent you a photo", "Mark as read": at the start it may be either.
+                else if isGiven(word) && Lexicon.isOrdinary(word.folded) { isWhole ? (isTagged(word) ? true : nil) : !begins || ",:!".contains(after.first ?? " ") ? true : nil }
                 else if isPlace(word) && !isStrange(word) { isWhole || !begins ? nil : false }
                 else if !isStrange(word) { false }
                 else if isGiven(word) || isTagged(word) { true }

@@ -132,6 +132,19 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         #expect(!shown.contains { $0.contains("Will") }, "\(shown)")
     }
 
+    /// A name that's a word too, opening a note about somebody the ask doesn't name, or a line of a page.
+    @Test(arguments: ["Will", "Grace", "Rose", "Mark", "Frank"]) func aNameThatOpensALineIsAskedAbout(name: String) async throws {
+        let notes = ["\(name) has asthma, so no bleach.", "\(name) can't stand for long."], picker = Scripted(isPrivate: ["asthma"], guards: ["asthma", "stand"])
+        for note in notes {
+            let told = try await Key(errand("Book a cleaner for Friday", notes: [note]), picker: picker, draw: Seeded(4)).told()
+            #expect(!told.has(name) && !told.contains(covered) && told.has(note.has("asthma") ? "bleach" : "stand"), "\(told)")
+        }
+        let shown = try await Key(errand("Book a cleaner for Friday"), picker: picker, draw: Seeded(4)).shown(Page(title: "", lines: [Line(.text, "\(name) sent you a photo", place: 0)])).lines[0].words
+        #expect(!shown.has(name), "\(shown)")
+        let plain = try await Key(errand("\(name) you book a cleaner for Friday?"), picker: Scripted(plain: [name]), draw: Seeded(4)).told()
+        #expect(plain.hasPrefix(name), "\(plain)")
+    }
+
     /// In the person's own words it's swapped wherever it stands, and comes back.
     @Test(arguments: ["Ida", "Will", "Grace", "Hettie"]) func aNameThatOpensANoteIsSwapped(name: String) async throws {
         let note = "\(name) has epilepsy.", key = Key(errand("Book an evening out on Friday for \(name) and me.", notes: [note]), picker: Scripted(isPrivate: ["epilepsy"], guards: ["epilepsy"]), draw: Seeded(4))
@@ -184,7 +197,7 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
     }
 
     @Test func anOrdinaryWordStaysAnOrdinaryWord() async throws {
-        let key = Key(errand("Ask Will to call Rose"), draw: Seeded(7))
+        let key = Key(errand("Ask Will to call Rose"), picker: Scripted(plain: ["Mark"]), draw: Seeded(7))
         let page = Page(title: "Messages", lines: ["You will need a rose", "ROSE", "will.banks@mail.test", "Mark as read", "Will you come?", "Sent to Will"].enumerated().map { Line(.text, $1, place: $0) })
         let shown = try await key.shown(page).lines.map(\.words)
         #expect(shown[0] == "You will need a rose" && shown[3] == "Mark as read")

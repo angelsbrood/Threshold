@@ -60,11 +60,18 @@ struct State: Sendable {
             for line in errand.details[field]?.split(separator: "\n") ?? [] { add(String(line), as: field) }
         }
         learnTexts(in: errand.ask)
-        for text in [errand.ask] + errand.notes { learnNames(in: text, isAsk: true); learnKin(in: text) }
+        for text in [errand.ask] + errand.notes { hear(text) }
         if let title = errand.details["honorific-prefix"] { learnKin(in: title) }
     }
 
     // MARK: - Learning
+
+    /// The person's own words: a name in them is somebody's, wherever it stands.
+    mutating func hear(_ text: String) {
+        note([text])
+        learnNames(in: text, isAsk: true)
+        learnKin(in: text)
+    }
 
     /// What's new on a page joins the key, before any of it is shown.
     mutating func learn(_ texts: [String]) {
@@ -124,15 +131,18 @@ struct State: Sendable {
         for line in text.split(whereSeparator: \.isNewline).map(String.init) {
             let names = People.names(in: line, isAsk: isAsk, hidesPlaces: hidesPlaces, isKnown: { table.pair(real: [$0]) != nil }, isOwn: own.contains, isSmall: { small.contains($0) || plain.contains($0) })
             for name in names.sorted(by: { ($0.isInitials ? 1 : 0, $0.words) < ($1.isInitials ? 1 : 0, $1.words) }) {
-                if name.isInitials { short.append(name.words.words.map(\.text)) } else if name.isUnsure { if !settled.contains(name.words.folded) { unsure.append((name, line)) } } else { add(name) }
+                if name.isInitials { short.append(name.words.words.map(\.text)) } else if name.isUnsure { if !settled.contains(Self.settling(name, line)) { unsure.append((name, line)) } } else { add(name) }
             }
         }
         if isAsk, !hidesPlaces { hidesPlaces = !Lexicon.names(in: text).others.isEmpty }
     }
 
+    /// What's settled for good: a word, but one people are called by in this line alone, "Mark as read".
+    private static func settling(_ name: People.Name, _ line: String) -> String { name.words.folded + (Lexicon.given.contains(name.words.folded) ? "\n" + line : "") }
+
     /// Settles what may be a name: those at `picks` are, the others are the site's own words.
     mutating func settle(_ picks: Set<Int>) {
-        settled.formUnion(unsure.map(\.name.words.folded))
+        settled.formUnion(unsure.map(Self.settling))
         for (index, (name, _)) in unsure.enumerated() { if picks.contains(index) { add(name) } else { plain.insert(name.words.folded) } }
         unsure = []
         // Who is known now may stand in the same page another way.

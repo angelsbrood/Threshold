@@ -31,6 +31,8 @@ public struct Errand: Sendable {
 public protocol Masking: Sendable {
     /// The errand as Claude is told it.
     func told() async throws -> String
+    /// More of the person's own words, for Claude to hear while the errand is under way. Throws where a note can't be read.
+    func told(_ words: String) async throws -> String
     /// The real page as Claude is shown it, once the key has learned what's new on it. Its lines are
     /// numbered here, and each keeps its `place`. Lines may be left out, covered or put in another order.
     func shown(_ page: Page) async throws -> Page
@@ -39,6 +41,13 @@ public protocol Masking: Sendable {
     func real(_ words: String, for line: Line?) async throws -> String
     /// The made-up details `sent` holds, in whatever way it's written.
     func madeUp(in sent: String) -> [String]
+}
+
+extension Masking {
+    /// As if a page said it.
+    public func told(_ words: String) async throws -> String {
+        try await shown(Page(title: "", lines: [Line(.text, words, place: 0)])).lines.map(\.words).joined(separator: "\n")
+    }
 }
 
 /// What stands where a page's words are covered.

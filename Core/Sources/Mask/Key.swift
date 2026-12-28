@@ -45,6 +45,16 @@ public final class Key: Masking {
         }
     }
 
+    /// The person's own words, told while the errand is under way: a note home's last look stopped it for.
+    public func told(_ words: String) async throws -> String {
+        guard picker != nil else { throw Refusal.cantReadNotes }
+        state.withLock { $0.hear(words) }
+        await settleNames()
+        // One about safety has been read at the start.
+        if !state.withLock({ $0.guards.contains(words) }) { try await learnFacts(in: [words], guards: [words]) }
+        return state.withLock { $0.shown(words, isOwn: true) }
+    }
+
     public func shown(_ page: Page) async throws -> Page {
         pages.withLock { $0.append(page) }
         state.withLock { $0.learn(page.texts) }
@@ -190,7 +200,9 @@ public final class Key: Masking {
                 if !made.isEmpty, !made.contains(where: words.has) {
                     marked.lines[index].words = words.split(separator: "\n").map { $0.contains(where: \.isLetter) ? covered : String($0) }.joined(separator: "\n")
                 }
-                marked.lines[index].words += " (not with \(made.isEmpty ? "what's noted" : made.joined(separator: " and ")))"
+                // A link without a price chooses nothing yet, and what it leads to is asked about there.
+                let leadsOn = was.kind == .link && !was.words.contains(/[$£€]\s?\d/)
+                marked.lines[index].words += " (\(leadsOn ? "may lead to something " : "")not with \(made.isEmpty ? "what's noted" : made.joined(separator: " and ")))"
             }
             return marked
         }
