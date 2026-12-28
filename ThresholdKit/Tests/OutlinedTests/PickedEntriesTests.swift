@@ -233,9 +233,11 @@ struct PickedEntriesTests {
         #expect(try await Self.click(without, 1) == nil)
         #expect(try await Self.click(without, 1)?.contains("can't show you what that link is") == true)
 
+        // What they open names none of them again: nothing is picked there.
+        let after = [Self.title("Reference"), Self.link("Next", "/more")]
         func card(_ words: String, _ target: String) -> PageElement { PageElement(kind: .link, text: words, structure: PageStructure(target: target, beside: "One of them.")) }
         for (proven, opens) in [(["Ferrowyn 7"], [true, false]), (["Ferrowyn 7", "Ferrowyn 8"], [true, true]), ([], [false, false])] as [([String], [Bool])] {
-            let site = Site(["/": [Self.title("Book"), card("Ferrowyn 7", "/exam/7"), card("Ferrowyn 8", "/exam/8"), card("Ferrowyn 9", "/exam/9")], "/exam/7": Self.pages["/search"]!, "/exam/8": Self.pages["/search"]!])
+            let site = Site(["/": [Self.title("Book"), card("Ferrowyn 7", "/exam/7"), card("Ferrowyn 8", "/exam/8"), card("Ferrowyn 9", "/exam/9")], "/exam/7": after, "/exam/8": after])
             let list = try Screens.probeList(), screen = OutlineScreen(site: site, list: list, origin: site.origin)
             screen.handlers = OutlineHandlers(list: list, signInOrigin: nil, deciders: .init(offered: { proven.contains($0.options[0]) ? .one(0) : .none("Exam") }))
             screen.keepsPicked = true
