@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 @testable import Mask
 import Testing
 
@@ -25,5 +26,15 @@ import Testing
     @Test func anAnswerThatIsntWholeIsNone() async throws {
         await #expect(throws: Clef.Failure.self) { try await Self.clef(#""q0":{"type":"noul","noul":0.31}"#).picks(.bears(on: ""), from: ["a", "b"]) }
         await #expect(throws: Clef.Failure.self) { try await Self.clef("", status: 507).picks(.bears(on: ""), from: ["a"]) }
+    }
+
+    /// A model there was no room for is asked again, the same and only then; and not for ever.
+    @Test(arguments: [(507, 2, 3, 200), (507, 9, 5, 507), (500, 9, 1, 500), (200, 0, 1, 200)]) func noRoomIsAskedAgain(status: Int, times: Int, asked: Int, last: Int) async throws {
+        let sent = Mutex<[URLRequest]>([]), request = URLRequest(url: URL(string: "http://127.0.0.1:8000/v1/systemone")!)
+        let (_, response) = try await askedAgain(request, after: [1, 2, 3, 4].map { .milliseconds($0) }) { request in
+            let count = sent.withLock { $0.append(request); return $0.count }
+            return (Data(), HTTPURLResponse(url: request.url!, statusCode: count <= times ? status : 200, httpVersion: nil, headerFields: nil)!)
+        }
+        #expect(sent.withLock { $0 } == Array(repeating: request, count: asked) && (response as? HTTPURLResponse)?.statusCode == last)
     }
 }

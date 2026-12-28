@@ -43,6 +43,18 @@ enum Facts {
         return parts + (start < text.endIndex ? [start..<text.endIndex] : [])
     }
 
+    /// Whether a part of an ask is what's asked for: a question, a wish, or one that begins with what to do, "get her on the insurance".
+    static func isRequest(_ part: String) -> Bool {
+        let own = part.words.drop { ["and", "but", "so", "or", "please", "then", "also"].contains($0.folded) }
+        guard let first = own.first else { return true }
+        if ["i", "i'd", "we", "we'd"].contains(first.folded), let next = own.dropFirst().first, ["need", "want", "like", "love"].contains(next.folded) { return true }
+        if ["can", "could", "would", "will", "when", "where", "what", "which", "who", "how", "is", "are", "do", "does", "did", "should"].contains(first.folded) { return true }
+        // The tagger knows a verb by where it stands: "Book" by itself may be a book.
+        let tagger = NLTagger(tagSchemes: [.lexicalClass]), lead = "I'd like you to ", text = lead + first.folded + part[first.range.upperBound...]
+        tagger.string = text
+        return tagger.tag(at: text.index(text.startIndex, offsetBy: lead.count), unit: .word, scheme: .lexicalClass).0 == .verb
+    }
+
     /// A text of such parts, with those that aren't told covered, each run of them once: "I need Thursday evening free ▇▇▇."
     static func told(_ parts: [(text: String, isTold: Bool)]) -> String {
         guard parts.contains(where: \.isTold) else { return covered }
@@ -69,19 +81,21 @@ enum Facts {
         return (phrases + [run]).filter { $0.count > 1 }
     }
 
-    /// `facts` without a verb whose own thing is one, and comes after it in the same breath: in "won't hurt my back" it's the back.
-    static func withoutVerbs(_ facts: [String], in text: String) -> [String] {
-        let tagger = NLTagger(tagSchemes: [.lexicalClass]), own = Set(facts.map(\.folded))
-        tagger.string = text
-        var verbs: [String] = [], said: Set<String> = [], alone: Set<String> = []
-        tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitWhitespace]) { tag, range in
-            let word = String(text[range]).folded
-            if tag == .verb, own.contains(word) { verbs.append(word) } else if own.contains(word) { said.formUnion(verbs); verbs = [] }
-            if tag == .sentenceTerminator || tag == .punctuation || tag == .conjunction { alone.formUnion(verbs); verbs = [] }
-            return true
+    /// What a thing does to somebody, said after the thing itself: "a walnut allergy".
+    private static let effects: Set<String> = ["allergy", "allergies", "intolerance", "intolerances", "sensitivity"]
+
+    /// The terms of `texts` that begin with one of `words`, which have no other of their kind: exchanged by itself in "blood
+    /// pressure", the other word would tell it.
+    static func terms(of words: [String], in texts: [String]) -> [[String]] {
+        let own = Set(words.map(\.folded))
+        return texts.flatMap { text in
+            let tagger = NLTagger(tagSchemes: [.lexicalClass]), all = text.words
+            tagger.string = text
+            return zip(all, all.dropFirst()).compactMap { word, next -> [String]? in
+                guard own.contains(word.folded), !own.contains(next.folded), !effects.contains(next.folded), text[word.range.upperBound..<next.range.lowerBound] == " ", tagger.tag(at: next.range.lowerBound, unit: .word, scheme: .lexicalClass).0 == .noun else { return nil }
+                return [word.text, next.text]
+            }
         }
-        // One that stands by itself somewhere, "I limp", is a fact there.
-        return facts.filter { !said.contains($0.folded) || alone.contains($0.folded) || verbs.contains($0.folded) }
     }
 
     /// `facts`, of the `words` that could be, as a note about somebody's safety has them: in "allergic to walnuts" what
@@ -91,6 +105,11 @@ enum Facts {
         var facts = facts
         for own in guards.map({ $0.words.map(\.folded) }) {
             for at in own.indices.dropFirst() where ["can't", "cannot", "must", "mustn't", "shouldn't"].contains(own[at - 1]) || at > 1 && own[at - 1] == "to" && ["need", "needs", "have", "has"].contains(own[at - 2]) { facts.removeAll { $0.folded == own[at] } }
+            for at in own.indices.dropFirst() where effects.contains(own[at]) {
+                guard let thing = words.first(where: { $0.folded == own[at - 1] }) else { continue }
+                facts.removeAll { $0.folded == own[at] }
+                if !facts.contains(thing) { facts.append(thing) }
+            }
             for at in own.indices where at + 1 < own.count && own[at + 1] == "to" && facts.contains(where: { $0.folded == own[at] }) {
                 guard let thing = own[(at + 2)...].prefix(3).compactMap({ next in words.first { $0.folded == next } }).last else { continue }
                 facts.removeAll { $0.folded == own[at] }

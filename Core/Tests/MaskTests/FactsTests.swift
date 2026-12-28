@@ -234,6 +234,8 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         #expect(try await told("Swap my Friday late", [note]).prefix(4) == ["Swap my Friday late", "", "What the person has noted that bears on it:", "I need Friday evening free \(covered)."])
         #expect(try await told("Swap my Friday late, I've an interview somewhere else, with someone", []).first == "Swap my Friday late, \(covered), with someone")
         #expect(try await told("Swap my Friday late", [note]).contains { $0.hasPrefix("\(covered) is ") })
+        // What's asked for is told, whatever the model says of it.
+        #expect(try await told("My sister's borrowing the car. Can you get her on the insurance?", [], Scripted(needless: ["insurance"])).first?.hasSuffix(" the car. Can you get her on the insurance?") == true)
         // Of a note nothing is needed of, Claude hears nothing.
         #expect(try await told("Swap my Friday late", ["I start chemo that evening."]) == ["Swap my Friday late"])
         // One about safety is told whole, whatever the model says of its parts.
@@ -253,6 +255,23 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         ("Kettles and mugs", ["Kettles ", "and mugs"]), ("And so on", ["And so on"]), ("Nothing over $1,350", ["Nothing over $1,350"]), ("", []),
     ]) func aTextInParts(text: String, parts: [String]) { #expect(Facts.parts(of: text).map { String(text[$0]) } == parts) }
 
+    @Test(arguments: [("Can you get her on the insurance?", true), ("and get two mugs", true), ("Book a table", true), ("I need a taxi at 6", true), ("I'd like a warm coat", true), ("When's the last train", true), ("Please swap my shift", true), ("Order the kettle", true),
+                      ("I've got an interview somewhere else", false), ("because I'm moving out on him", false), ("my wife doesn't know yet", false), ("he tells everybody he's 35", false), ("it's Dad's last birthday", false), ("for a job interview", false)])
+    func whatIsAskedFor(part: String, isRequest: Bool) { #expect(Facts.isRequest(part) == isRequest) }
+
+    /// A term is one thing where its first word has no other of its kind; and a danger stays one, however it's said.
+    @Test func aTermIsOneThing() async throws {
+        let scripted = Scripted(isPrivate: ["tablets", "blood"], guards: ["blood"], isLike: false)
+        let key = clinic("Book me in for Friday", notes: ["I take tablets for my blood pressure every morning."], scripted), told = try await key.told()
+        #expect(!told.has("blood") && !told.has("pressure") && told.contains(" every morning."), "\(told)")
+        let shown = try await key.shown(Page(title: "", lines: ["Blood pressure check", "Deep pressure massage"].enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
+        #expect(!shown[0].has("pressure") && !shown[0].has("blood") && shown[1] == "Deep pressure massage", "\(shown)")
+        // In an ask the next word is what's to be booked.
+        #expect(try await clinic("Book a blood test", Scripted(isPrivate: ["blood"], isLike: false)).told().components(separatedBy: "\n")[0].hasSuffix(" test"))
+        let bea = try await clinic("Order a cake", notes: ["Bea has an acrylate allergy."], Scripted(isPrivate: ["acrylate", "allergy"], guards: ["allergy"], isLike: false)).told()
+        #expect(bea.contains(" allergy.") && !bea.has("acrylate"), "\(bea)")
+    }
+
     /// The quick model says what's suspicious, the careful one judges that alone; and where that one can't say, it's all covered.
     @Test func onlyWhatsSuspectedIsReasonedAbout() async throws {
         final class Careful: Picking {
@@ -269,7 +288,10 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
             let key = Key(errandForKnee(["Will has epilepsy."]), picker: quick, careful: careful, draw: Seeded(1))
             _ = try await key.told()
             let shown = try await key.shown(Page(title: "", lines: lines.enumerated().map { Line(.link, $1, place: $0) })).lines.map(\.words), read = careful.read.withLock { $0 }
-            #expect(read[.isPrivate] == ["class", "knee", "epilepsy"])
+            // A short list it reads whole.
+            #expect(read[.isPrivate]!.count > 3 && Set(read[.isPrivate]!).isSuperset(of: ["class", "knee", "epilepsy"]), "\(read)")
+            let few = try await key.shown(Page(title: "", lines: ["Strobe night\n$9.00", "Quiet night\n$9.00"].enumerated().map { Line(.link, $1, place: $0) })).lines.map(\.words)
+            #expect(careful.read.withLock { $0[.harms]!.contains("Quiet night, $9.00") } && few[0].contains("(not with ") && few[1] == "Quiet night\n$9.00", "\(few)")
             #expect(read[.harms] == ["Evening class, $9.00", "Strobe class, $9.00"] && read[.givesAway]?.allSatisfy { ["runners", "Evening"].contains(where: $0.contains) } == true, "\(read)")
             #expect(shown[1].contains("(not with ") && shown[2].contains("(not with ") == isSilent && !shown[0].has("runners") && shown[5] == "Class 2 in the hall\n$9.00", "\(shown.prefix(6))")
         }
@@ -278,8 +300,9 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
     /// A verb that says nothing by itself stays, and what it's about is exchanged.
     @Test func aBareVerbIsNoFact() async throws {
         #expect(Facts.words(in: "I need to take tablets, and I took some at noon") { _ in false }.map(\.folded).filter { ["need", "take", "took"].contains($0) }.isEmpty)
-        #expect(Facts.withoutVerbs(["hurt", "back"], in: "Book a massage that won't hurt my back") == ["back"])
-        #expect(Facts.withoutVerbs(["limp", "knee"], in: "I limp, so be kind to my knee") == ["limp", "knee"])
+        // Any other that's private goes, whatever comes after it.
+        let hidden = try await clinic("Book me in", notes: ["I wear hearing aids since they amputated my leg."], Scripted(isPrivate: ["hearing", "aids", "amputated", "leg"], guards: ["aids"], isLike: false)).told()
+        #expect(!["hearing", "aids", "amputated", "leg"].contains(where: hidden.has), "\(hidden)")
         let told = try await clinic("Tell them I take tablets every day", Scripted(isPrivate: ["take", "tablets"], isLike: false)).told()
         #expect(told.contains("I take ") && !told.has("tablets"), "\(told)")
     }

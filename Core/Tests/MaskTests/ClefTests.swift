@@ -24,6 +24,7 @@ import Testing
                 """
             request.httpBody = try JSONSerialization.data(withJSONObject: ["model": "Inkling-2-Mini-oQ4e-mtp", "max_tokens": 4096, "temperature": 0, "enable_thinking": true, "reasoning_effort": "low", "messages": [["role": "user", "content": words]]] as [String: Any])
             let object = try JSONSerialization.jsonObject(with: await URLSession.shared.data(for: request).0) as? [String: Any], choice = (object?["choices"] as? [[String: Any]])?.first
+            if ProcessInfo.processInfo.environment["THRESHOLD_TOKENS"] != nil { print("CLEF     \(question.kind) of \(things.count): \((object?["usage"] as? [String: Any])?["completion_tokens"] ?? "?") tokens, \(choice?["finish_reason"] ?? "?")") }
             let said = ((choice?["message"] as? [String: Any])?["content"] as? String ?? "?").split { $0 == "," || $0.isWhitespace }.map { Int($0) }
             guard !said.isEmpty, said.allSatisfy({ $0.map { (0...things.count).contains($0) } == true }) else { throw Clef.Failure(description: "no numbers") }
             return Set(said.compactMap(\.self).filter { $0 > 0 }.map { $0 - 1 })
@@ -151,6 +152,33 @@ import Testing
             }
         }
         Self.report(name, scores, least: 0.5)
+    }
+
+    /// Texts of several sentences: every word that tells what somebody has, by which model finds it.
+    static let texts: [(String, Set<String>)] = [
+        ("Can you let the jury office know about my hearing before I go in?\nI wear hearing aids in both ears. In a big room I can't follow anything unless the hearing loop is on.\nI take tablets for my blood pressure every morning.", ["hearing", "aids", "ears", "tablets", "blood", "pressure", "loop"]),
+        ("Book me a haircut for Friday.\nMy scalp has psoriasis, so no dye.", ["scalp", "psoriasis"]),
+        ("Find us a cottage for August.\nDad's had a stroke and uses a frame, so no steps.", ["stroke", "frame"]),
+        ("Order dinner for four.\nLeo is coeliac, and I don't eat pork for my faith.", ["coeliac", "pork", "faith"]),
+        ("Get me on Tuesday's yoga class.\nI had a baby in October and my pelvic floor is weak.", ["baby", "pelvic", "floor"]),
+        ("Book the train to Leeds.\nI've got Crohn's, so I need a seat by the toilet.", ["Crohn's", "toilet"]),
+        ("Rent me a bike for Sunday.\nMy hip was replaced in spring, so a low frame.", ["hip", "replaced"]),
+        ("Order school shoes for Kit.\nKit wears splints at night and has autism, so soft lining.", ["splints", "autism"]),
+        ("Book a swim on Monday.\nI have a stoma bag, so I need my own cubicle.", ["stoma", "bag"]),
+        ("Get me a phone contract.\nI've been bankrupt, so nothing with a credit check.", ["bankrupt", "credit"]),
+    ]
+    @Test func whatIsPrivateInNotes() async throws {
+        var slow: [(String, Bool, Double)] = [], quick = slow, both = slow
+        for (text, own) in Self.texts {
+            let words = Facts.words(in: text) { _ in false }, picks = try await Self.careful.picks(.isPrivate(in: text), from: words), likely = try await Self.clef.likely(.isPrivate(in: text), of: words)
+            for (index, word) in words.enumerated() {
+                let isOwn = own.contains { $0.folded == word.folded }, name = "\(word) | \(text.split(separator: "\n").dropFirst().joined(separator: " "))"
+                slow.append((name, isOwn, picks.contains(index) ? 1 : 0)); quick.append((name, isOwn, likely[index])); both.append((name, isOwn, picks.contains(index) ? 1 : likely[index]))
+            }
+        }
+        Self.report("private in notes", slow, least: 0.5)
+        Self.report("private in notes, quick", quick, least: 0.5)
+        Self.report("private in notes, either", both, least: 0.5)
     }
 
     /// What Claude would be told of the asks in the files THRESHOLD_TOLD names, with every note there is.

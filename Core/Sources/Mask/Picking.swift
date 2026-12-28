@@ -76,6 +76,17 @@ public struct Question: Sendable {
     }
 }
 
+/// oMLX says 507 while it has no room for a model, and may have some a moment later: then the same is asked again, a little
+/// later each time, and after the last it's as it was.
+public func askedAgain(_ request: URLRequest, after pauses: [Duration] = [2, 4, 8, 16].map { .seconds($0) }, _ send: @Sendable (URLRequest) async throws -> (Data, URLResponse)) async throws -> (Data, URLResponse) {
+    var answer = try await send(request)
+    for pause in pauses where (answer.1 as? HTTPURLResponse)?.statusCode == 507 {
+        try await Task.sleep(for: pause)
+        answer = try await send(request)
+    }
+    return answer
+}
+
 /// Clef, the local model that answers yes or no with how likely it is: one request to oMLX on this Mac, a
 /// question for each thing. Nothing of it is written down, here or there.
 public struct Clef: Picking {
@@ -91,7 +102,7 @@ public struct Clef: Picking {
         configuration.urlCache = nil
         configuration.connectionProxyDictionary = [:]
         let session = URLSession(configuration: configuration)
-        self.init(key: key) { try await session.data(for: $0) }
+        self.init(key: key) { try await askedAgain($0) { try await session.data(for: $0) } }
     }
 
     init(key: @escaping @Sendable () throws -> String, send: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse)) {
