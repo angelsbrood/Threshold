@@ -1,4 +1,5 @@
 import Foundation
+import Mask
 
 /// The two checks of the mask, by one errand's record and nothing else: no real word in anything Claude got, and no made-up one in
 /// anything the site got, in any spelling a page, an address or a form can give it. They share no code with the key.
@@ -23,7 +24,7 @@ public struct RecordCheck: Sendable, Codable, Equatable {
 
     public init(of folder: URL) throws {
         let secrets = try JSONDecoder().decode(Record.Secrets.self, from: Data(contentsOf: folder.appending(path: "secrets.json")))
-        let real = secrets.real.map(Spelling.init), madeUp = secrets.madeUp.map(Spelling.init)
+        let real = secrets.real.map(Spelling.init), madeUp = Set(secrets.madeUp + Self.madeUp(in: folder)).sorted().map(Spelling.init)
         guard let files = FileManager.default.enumerator(at: folder.appending(path: "claude"), includingPropertiesForKeys: [.isRegularFileKey]) else { throw CocoaError(.fileReadNoSuchFile) }
         for case let file as URL in files where (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
             guard let words = try? String(contentsOf: file, encoding: .utf8) else { unread.append(file.lastPathComponent); continue }
@@ -40,6 +41,25 @@ public struct RecordCheck: Sendable, Codable, Equatable {
         for (index, line) in Self.lines(of: folder.appending(path: "sent.jsonl")).enumerated() where line["heldBack"] == nil {
             search([line["address"] as? String ?? "", line["body"] as? String ?? ""].joined(separator: "\n"), for: madeUp, control: real, file: "sent.jsonl:\(index + 1)", at: 1)
         }
+    }
+
+    /// The words Claude was shown where the real page says others, and that stand on none of the real pages: what the key made up, by what it
+    /// did and not by what it says it did.
+    private static func madeUp(in folder: URL) -> [String] {
+        func words(_ text: String) -> [String] { text.split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 2 } }
+        let pages = folder.appending(path: "pages"), names = ((try? FileManager.default.contentsOfDirectory(atPath: pages.path)) ?? []).filter { $0.hasSuffix("-shown.json") }
+        var real = Set<String>(), shown = Set<String>()
+        func read(_ name: String) -> [String] {
+            guard let page = try? JSONDecoder().decode(Page.self, from: Data(contentsOf: pages.appending(path: name))) else { return [] }
+            return words(([page.title] + page.lines.flatMap { [$0.words, $0.question ?? "", $0.holds ?? ""] }).joined(separator: " "))
+        }
+        for name in names {
+            shown.formUnion(read(name))
+            real.formUnion(read(name.replacingOccurrences(of: "-shown", with: "-real")).map { $0.lowercased() })
+        }
+        // Threshold's own words for the boxes it answers itself are on no real page either.
+        let own = Set(words([OwnSteps.ownPassword, OwnSteps.ownCard].joined(separator: " ")).map { $0.lowercased() })
+        return shown.filter { !real.contains($0.lowercased()) && !own.contains($0.lowercased()) }
     }
 
     private mutating func search(_ words: String, for secrets: [Spelling], control: [Spelling], file: String, at side: Int) {

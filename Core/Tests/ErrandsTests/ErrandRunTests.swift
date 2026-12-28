@@ -70,6 +70,39 @@ private struct Swap: Masking {
     func madeUp(in sent: String) -> [String] { blind ? [] : ["Robin", "Ashdown"].filter(sent.contains) }
 }
 
+/// A shop behind an account, whose sign-in is on one page or two, with or without a code, and whose last page is paid on.
+@MainActor
+private final class Shop: SitePage {
+    var at: String, isMarked = true, refuses = false, hasCode = false, written: [Int: String] = [:], got: [String] = [], tries = 0
+    init(at: String) { self.at = at }
+
+    func read() async throws -> Page {
+        func box(_ label: String, _ place: Int, _ asks: [String]) -> Line { Line(.box, label, holds: written[place].map { _ in "•••" } ?? "", place: place, asks: asks) }
+        let shift = tries > 0 && refuses ? [Line(.text, "That didn't match.", place: 0)] : []
+        switch at {
+        case "both": return Page(title: "Sign in", lines: shift + [box("Email", 1 + shift.count, isMarked ? ["username", "email"] : []), box("Password", 2 + shift.count, ["password"]), Line(.button, "Sign in", place: 3 + shift.count)])
+        case "name": return Page(title: "Sign in", lines: [box("Card number", 1, ["username"]), Line(.button, "Next", place: 3)])
+        case "pin": return Page(title: "Sign in", lines: [Line(.box, "Search", holds: "", place: 0, asks: ["search"]), box("PIN", 2, ["password"]), Line(.button, "Sign in", place: 3)])
+        case "code": return Page(title: "Check", lines: [box("Code", 1, ["one-time-code"]), Line(.button, "Go on", place: 3)])
+        case "new": return Page(title: "Join", lines: [box("Password", 1, ["new-password", "password"]), Line(.button, "Join", place: 3)])
+        case "pay": return Page(title: "Pay", lines: [Line(.text, "Total $40", place: 0), box("Card number", 1, ["cc-number", "tel"]), box("Expiry", 2, ["cc-exp"]), Line(.button, "Pay now", place: 3)])
+        default: return Page(title: "Welcome", lines: [Line(.heading, "Thank you", place: 0)])
+        }
+    }
+
+    func act(_ deed: Deed) async throws {
+        switch deed {
+        case .write(let words, let place): written[place] = words
+        case .press:
+            got.append(at + ":" + written.sorted { $0.key < $1.key }.map(\.value).joined(separator: ","))
+            written = [:]
+            tries += 1
+            at = refuses ? at : at == "name" ? "pin" : hasCode && ["both", "pin"].contains(at) ? "code" : "in"
+        default: throw Snag.gone
+        }
+    }
+}
+
 @MainActor
 private final class Script: Doing {
     var answers: [Answer], heard: [String] = []
@@ -81,6 +114,7 @@ private final class Script: Doing {
 private final class Yes: Approving {
     var sheets: [Sheet] = [], agrees = true, meanwhile: () -> Void = {}
     func says(_ sheet: Sheet) async throws -> Bool { sheets.append(sheet); meanwhile(); return agrees }
+    func code(from site: String) async throws -> String? { agrees ? "481 516" : nil }
 }
 
 @MainActor
@@ -149,6 +183,51 @@ struct ErrandRunTests {
     @Test func whatDoesntFitIsSaidInOurWords() async throws {
         let (_, _, claude, _, _) = try await run(Swap(), [Answer(steps: [.init(.write, 12, words: "x")], note: "a"), Answer(steps: [.init(.press, 99)], note: "b"), Answer(steps: [.init(.back)], note: "c"), Answer(note: "d")])
         #expect(claude.heard[2].contains(Talk.noSuchLine) && claude.heard[3].contains(Talk.went(Snag.first)) && claude.heard[4].contains(Talk.nothingAsked))
+    }
+
+    private func shop(_ shop: Shop, _ answers: [Answer] = [Answer(note: "", done: "Done.")], agrees: Bool = true, own: Own? = nil) async throws -> (Ending, Script, Yes) {
+        let record = try Record(folder), claude = Script(answers), person = Yes()
+        person.agrees = agrees
+        let own = own ?? Own(username: "dana@post.example", password: "hunter-2", card: ["cc-number": "4242 4242 4242 4242", "cc-exp": "09/29"])
+        return (try await ErrandRun(Errand(ask: "Buy it", site: "Shop", today: Date()), site: "shop.test", mask: Swap(), page: shop, claude: claude, person: person, record: record, own: own).run(), claude, person)
+    }
+
+    @Test(arguments: ["both", "name"], [true, false])
+    func signingInIsNeverTold(_ first: String, _ hasCode: Bool) async throws {
+        let site = Shop(at: first)
+        site.hasCode = hasCode
+        site.isMarked = false
+        let (ending, claude, _) = try await shop(site)
+        #expect(ending == .done("Done.") && site.at == "in")
+        #expect(site.got == (first == "both" ? ["both:dana@post.example,hunter-2"] : ["name:dana@post.example", "pin:hunter-2"]) + (hasCode ? ["code:481 516"] : []))
+        #expect(claude.heard.count == 1 && !["assword", "PIN", "dana", "hunter", "481", "Sign in"].contains(where: claude.heard[0].contains))
+    }
+
+    @Test func aSignInTurnedDownIsntTriedAgain() async throws {
+        let site = Shop(at: "both")
+        site.refuses = true
+        let (ending, claude, _) = try await shop(site)
+        #expect(ending == .needsThePerson && site.got.count == 1 && claude.heard.isEmpty)
+    }
+
+    @Test func noCodeAndNoNewAccount() async throws {
+        #expect(try await shop(Shop(at: "code"), agrees: false).0 == .needsThePerson)
+        #expect(try await shop(Shop(at: "new")).0 == .needsThePerson)
+    }
+
+    @Test func withoutAnAccountTheWallIsShownWithoutItsPassword() async throws {
+        let site = Shop(at: "both"), (ending, claude, _) = try await shop(site, own: Own())
+        #expect(ending == .done("Done.") && site.got.isEmpty)
+        #expect(claude.heard[0].contains(OwnSteps.ownPassword) && !claude.heard[0].contains("box: Password"))
+    }
+
+    @Test(arguments: [Answer.Step.Kind.press, .final])
+    func payingIsThresholds(_ kind: Answer.Step.Kind) async throws {
+        let site = Shop(at: "pay"), (ending, claude, person) = try await shop(site, [Answer(steps: [.init(kind, 13)], note: "Paying"), Answer(note: "", done: "Paid.")])
+        #expect(ending == .done("Paid.") && site.got == ["pay:4242 4242 4242 4242,09/29"])
+        #expect(person.sheets.map(\.pays) == ["card ending 4242"] && person.sheets[0].lines == ["Total $40"])
+        #expect(claude.heard[0].contains(OwnSteps.ownCard) && !claude.heard.joined().contains("4242") && !claude.heard[0].contains("Card number"))
+        #expect(try await shop(Shop(at: "pay"), [Answer(steps: [.init(kind, 13)], note: "")], agrees: false).0 == .declined)
     }
 
     @Test func answersReadFromTheTool() {

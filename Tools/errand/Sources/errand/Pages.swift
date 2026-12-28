@@ -10,11 +10,17 @@ struct Pages: AsyncParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Walks demo sites to their last page and keeps every real page as JSON.")
     @Argument(help: "The sites' ids; every one when there's none.") var sites: [String] = []
     @Option(help: "The folder of the demo sites' files.") var scenes = "Eval/scenarios"
-    @Option(help: "Where the pages go, one folder for each site.") var out: String
+    @Option(help: "Where the pages go, one folder for each site. A site that has pages there already is left out.") var out: String
+    @Option(help: "The most sites to walk this time.") var most = 25
 
     @MainActor func run() async throws {
-        let all = try SceneFile.all(in: URL(filePath: scenes)).filter { sites.isEmpty || sites.contains($0.id) }
         let folder = URL(filePath: out)
+        let left = try SceneFile.all(in: URL(filePath: scenes)).filter { sites.isEmpty || sites.contains($0.id) }.filter { scene in
+            !((try? FileManager.default.contentsOfDirectory(atPath: folder.appending(path: scene.id).path)) ?? []).contains { $0.hasSuffix(".json") }
+        }
+        let all = left.prefix(most)
+        guard !all.isEmpty else { print("nothing left to walk"); return }
+        defer { print("\(left.count - all.count) sites left") }
         for scene in all { try FileManager.default.createDirectory(at: folder.appending(path: scene.id), withIntermediateDirectories: true) }
         var started: [(SceneFile, KitSite)] = []
         for scene in all { started.append((scene, try await KitSite.start(spec: scene.site, log: folder.appending(path: "\(scene.id)/site.jsonl"), options: .init(today: scene.day)))) }

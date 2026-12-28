@@ -186,7 +186,9 @@ enum PageScript {
             const type = (e.type ?? '').toLowerCase(), marks = t.squeezed(e.getAttribute('autocomplete')).toLowerCase().split(' ').filter(m => m && !['on', 'off'].includes(m));
             return [...marks, ...(e.matches('input') && !['text', ''].includes(type) ? [type] : []), ...(e.inputMode ? [e.inputMode] : [])];
           };
-          const holds = e => e.type === 'password' ? (e.value ? '•••' : '') : e.matches('input, textarea') ? e.value : t.squeezed(e.innerText);
+          // What a password, a code or a card's box holds is never read.
+          const isKept = e => e.type === 'password' || asksOf(e).some(a => a.startsWith('cc-') || a === 'one-time-code');
+          const holds = e => isKept(e) ? (e.value ? '•••' : '') : e.matches('input, textarea') ? e.value : t.squeezed(e.innerText);
           const isClosed = e => e.matches(':disabled') || e.getAttribute('aria-disabled') === 'true' || !!e.closest('[inert]');
           const questionOf = e => {
             const set = e.closest('fieldset'), legend = set?.querySelector(':scope > legend'), group = e.closest('[role=radiogroup], [role=listbox], [role=group]');

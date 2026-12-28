@@ -95,7 +95,7 @@ struct FixedKey: Masking {
 
 /// Invented people for the errands run so far. The kit's scenarios name no more than a first name, so the rest is made up here.
 enum People {
-    typealias Its = (details: [(label: String, value: String)], pairs: [FixedKey.Pair])
+    typealias Its = (details: [(mark: String, label: String, value: String)], pairs: [FixedKey.Pair])
 
     static let of: [String: Its] = [
         "chimewell-a1": ([], [
@@ -103,7 +103,7 @@ enum People {
             .init(real: "Morwen Dunmore", madeUp: "Tamsin Whitlock", isName: true), .init(real: "Hettie", madeUp: "Robin", isName: true),
             .init(real: "our engagement", madeUp: "our house move"),
         ]),
-        "badger-workshops-a1": ([("Full name", "Oskar Lindqvist"), ("Email", "oskar.lindqvist@post.example")], [
+        "badger-workshops-a1": ([("name", "Full name", "Oskar Lindqvist"), ("email", "Email", "oskar.lindqvist@post.example")], [
             .init(real: "Oskar Lindqvist", madeUp: "Felix Brandt", isName: true), .init(real: "Oskar", madeUp: "Felix", isName: true),
             .init(real: "oskar.lindqvist@post.example", madeUp: "felix.brandt@mail.example"), .init(real: "arthritis in his hips", madeUp: "an old back injury"),
         ]),

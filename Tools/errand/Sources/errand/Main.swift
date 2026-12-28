@@ -66,6 +66,7 @@ struct Run: AsyncParsableCommand {
     @Option(help: "A script instead of Claude: no request is made.") var script: String?
     @Option(help: "The most Claude requests this run may make.") var cap = 15
     @Option(help: "A fault planted in the stand-in key: \(FixedKey.Fault.allCases.map(\.rawValue).joined(separator: ", ")).") var fault: String?
+    @Flag(help: "The stand-in's fixed table in place of the key.") var fixed = false
     @Flag(help: "Print the first request, and ask nothing.") var dry = false
     @Flag(help: "The person's stand-in says no.") var no = false
 
@@ -76,11 +77,14 @@ struct Run: AsyncParsableCommand {
         let folder = URL(filePath: out)
         guard !FileManager.default.fileExists(atPath: folder.path) else { throw ValidationError("\(out) is there already") }
         let record = try Record(folder)
-        let key = FixedKey(ask: its.ask, notes: scene.context?.map(\.text) ?? [], details: person.details, pairs: person.pairs, fault: try fault.map { name in
+        let errand = Errand(ask: its.ask, notes: scene.context?.map(\.text) ?? [], details: person.details.reduce(into: [:]) { $0[$1.mark] = $1.value }, site: scene.site.name, purpose: scene.site.description, today: scene.day)
+        let table = FixedKey(ask: its.ask, notes: scene.context?.map(\.text) ?? [], details: person.details.map { ($0.label, $0.value) }, pairs: person.pairs, fault: try fault.map { name in
             guard let fault = FixedKey.Fault(rawValue: name) else { throw ValidationError("no such fault: \(name)") }
             return fault
         })
-        try record.secrets(key.secrets)
+        // The real words are whoever's made them up; what the key makes of them the check finds by itself.
+        let key: any Masking = fixed || fault != nil || script != nil ? table : Key(errand)
+        try record.secrets(.init(real: table.secrets.real, madeUp: key is FixedKey ? table.secrets.madeUp : []))
 
         let site = try await KitSite.start(spec: scene.site, log: record.siteLog, options: .init(variant: its.variant, today: scene.day))
         do {
@@ -97,7 +101,6 @@ struct Run: AsyncParsableCommand {
                 let page = try await RoomPage.open(session, address: scene.address, madeUp: { key.madeUp(in: $0) }, log: record.sent)
                 defer { page.close() }
                 print("the first page stands \(started.duration(to: .now).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1)))) after the start")
-                let errand = Errand(ask: its.ask, notes: scene.context?.map(\.text) ?? [], site: scene.site.name, purpose: scene.site.description, today: scene.day)
                 let run = ErrandRun(errand, site: scene.site.host, mask: key, page: page, claude: doing, person: Stand(agrees: !no), record: record)
                 if dry {
                     let asking = try await run.firstAsking()
