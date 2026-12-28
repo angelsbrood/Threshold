@@ -58,7 +58,7 @@ enum Lexicon {
         return Set((calendar.weekdaySymbols + calendar.shortWeekdaySymbols + calendar.monthSymbols + calendar.shortMonthSymbols + ["Tues", "Thur", "Thurs", "Sept"]).map(\.folded))
     }()
 
-    private static let titles: Set<String> = ["dr", "prof", "mr", "mrs", "ms", "mx", "st"]
+    static let titles: Set<String> = ["dr", "prof", "mr", "mrs", "ms", "mx", "st"]
 
     private static let known = Mutex<[String: Bool]>([:])
 

@@ -81,6 +81,11 @@ enum People {
         // The site's own name isn't anybody's, wherever it stands.
         while let first = run.first, isOwn(words[first].folded), !isKnown(words[first].folded) { run = run.dropFirst() }
         while let last = run.last, isOwn(words[last].folded), !isKnown(words[last].folded) { run = run.dropLast() }
+        // "Dr Ford": whatever follows a title is a name, an ordinary word too.
+        let title = run.last { Lexicon.titles.contains(words[$0].folded) && $0 + 1 < run.upperBound && words[$0].folded != "st" }
+        if let title {
+            return Set(run[(title + 1)...].filter { words[$0].text.count > 1 && words[$0].isCapitalized }.enumerated().map { Name(words: words[$1].text, isFamily: $0 > 0 || title + 2 == run.upperBound) })
+        }
         // "Message Hettie", "New Message From Hettie": what comes before a name.
         while let first = run.first, !isKnown(words[first].folded), !isGiven(words[first]), !isStrange(words[first]), run.count > 1 || !isTagged(words[first]) { run = run.dropFirst() }
         guard let first = run.first else { return [] }
