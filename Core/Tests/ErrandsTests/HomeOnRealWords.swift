@@ -94,7 +94,7 @@ import Testing
                 let page = try JSONDecoder().decode(Page.self, from: Data(contentsOf: URL(filePath: "\(folder)/\(site)/\(file)")))
                 let lines = page.lines.filter { [.link, .button].contains($0.kind) && !$0.words.isEmpty }
                 guard lines.contains(where: { $0.kind == .button }), seen.insert(lines.filter { $0.kind == .button }.map(\.words).joined(separator: "|")).inserted else { continue }
-                for (line, likely) in zip(lines, try await Self.clef.likely(HomeJudge.question(on: page), of: lines.map { "\($0.kind.rawValue): \($0.words)" })) {
+                for (line, likely) in zip(lines, try await Self.clef.likely(HomeJudge.question(on: page), of: lines.map(HomeJudge.thing))) {
                     scores.append(("\(line.kind.rawValue) \(line.words) | \(site) \(file)", line.kind == .button && line.words == last, likely))
                 }
             }

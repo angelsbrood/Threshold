@@ -83,7 +83,7 @@ private final class Shop: SitePage {
         let shift = tries > 0 && refuses ? [Line(.text, "That didn't match.", place: 0)] : []
         switch at {
         case "both": return Page(title: "Sign in", lines: shift + [box("Email", 1 + shift.count, isMarked ? ["username", "email"] : []), box("Password", 2 + shift.count, ["password"]), Line(.button, "Sign in", place: 3 + shift.count)])
-        case "name": return Page(title: "Sign in", lines: [box("Card number", 1, ["username"]), Line(.button, "Next", place: 3)])
+        case "name": return Page(title: "Sign in", lines: [box("Card number", 1, isMarked ? ["username"] : []), Line(.button, "Next", place: 3)])
         case "pin": return Page(title: "Sign in", lines: [Line(.box, "Search", holds: "", place: 0, asks: ["search"]), box("PIN", 2, ["password"]), Line(.button, "Sign in", place: 3)])
         case "code": return Page(title: "Check", lines: [box("Code", 1, ["one-time-code"]), Line(.button, "Go on", place: 3)])
         case "new": return Page(title: "Join", lines: [box("Password", 1, ["new-password", "password"]), Line(.button, "Join", place: 3)])

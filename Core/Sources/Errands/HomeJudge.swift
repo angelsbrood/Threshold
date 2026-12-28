@@ -22,7 +22,7 @@ public struct HomeJudge: Judging {
     public func final(_ lines: [Line], on page: Page) async throws -> Set<Int> {
         guard !lines.isEmpty else { return [] }
         // A button without words can't be judged by them.
-        let named = lines.filter { !$0.words.isEmpty }, picks = named.isEmpty ? [] : try await picker.picks(Self.question(on: page), from: named.map { "\($0.kind.rawValue): \($0.words)" })
+        let named = lines.filter { !$0.words.isEmpty }, picks = named.isEmpty ? [] : try await picker.picks(Self.question(on: page), from: named.map(Self.thing))
         return Set(picks.filter(named.indices.contains).map { named[$0].place } + lines.filter { $0.words.isEmpty && $0.kind != .link }.map(\.place))
     }
 
@@ -48,14 +48,24 @@ public struct HomeJudge: Judging {
                 """, least: 0.3)
     }
 
+    /// A line as it's asked about. Of a bare name the model can't tell whether it's what the page is about or only a way to elsewhere.
+    static func thing(_ line: Line) -> String {
+        switch line.kind {
+        case .link: "The link \"\(line.words)\", which opens another page"
+        case .button: "The button \"\(line.words)\""
+        default: "The answer \"\(line.words)\", which is sent as soon as it's chosen"
+        }
+    }
+
     /// Asked low: a press wrongly held costs the person a look, one wrongly let go can't be taken back.
     static func question(on page: Page) -> Question {
         Question(kind: .isFinal, context: """
             Somebody is on this web page:
             \(Talk.words(of: page))
 
-            Pressing some things only leads on: to another page, to a search's results, or to a page where it's all shown once more before it's done. Pressing others does at once what can't be \
-            taken back by going to the page before: it sends a message or an answer, books, orders, pays, signs up, changes, cancels or deletes something.
-            """, each: "Would pressing this at once do something that can't be taken back by going to the page before?", least: 0.3)
+            On the way to getting something done, most presses only lead to the next page, where it can still be changed or left. One press is the last: after it the message is sent, the thing \
+            is booked, ordered, paid, signed up for, changed, cancelled or deleted, and going to the page before doesn't take it back. Where a page with all of it to look over comes next, \
+            the press that leads there isn't the last one, whatever it's called.
+            """, each: "Is this the last press, the one that gets it done for good?", least: 0.3)
     }
 }
