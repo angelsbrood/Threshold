@@ -31,7 +31,7 @@ struct State: Sendable {
     /// The days the ask names, so that a birthday's day isn't taken from it.
     private let asked: Set<String>
     /// The words of the site's own name.
-    private let own: Set<String>
+    private let own: Set<String>, site: [String]
     /// Every word that has stood in the ask, the notes, the details or on a real page.
     private var seen: Set<String> = []
     /// Those of them that stood in small letters.
@@ -49,6 +49,7 @@ struct State: Sendable {
         details = Details(month: Calendar(identifier: .gregorian).component(.month, from: errand.today))
         asked = Set(Day.found(in: errand.ask).map { Day(year: nil, month: $0.day.month, day: $0.day.day).key })
         own = Set(errand.site.words.map(\.folded).filter { $0.count > 2 })
+        site = errand.site.words.map(\.folded)
         note([errand.ask] + errand.notes + errand.details.values)
         for (field, isFamily) in [("given-name", false), ("family-name", true), ("name", false)] {
             for (index, word) in (errand.details[field]?.words ?? []).enumerated() { add(People.Name(words: word.text, isFamily: isFamily || index > 0)) }
@@ -114,7 +115,8 @@ struct State: Sendable {
             let near = pieces[max(0, index - 2)...min(pieces.count - 1, index + 2)].joined(separator: "\n")
             guard let one = whole.first(where: { $0[0].prefix(1) + $0[1].prefix(1) == piece.folded && near.has($0[0]) && near.has($0[1]) }) else { continue }
             var made = letter(one[0]) + letter(one[1])
-            while letters.pair(made: [made.folded]) != nil { made = letter(nil) + letter(nil) }
+            // Where two people's made-up letters are the same, this one's are drawn: any but the real ones.
+            if letters.pair(made: [made.folded]) != nil { repeat { made = letter(nil) + letter(nil) } while letters.pair(made: [made.folded]) != nil || made.folded == piece.folded }
             letters.add(Pair(kind: .name, real: piece, made: made, marks: []))
         }
     }
@@ -260,12 +262,21 @@ struct State: Sendable {
         return Self.back(shown, whole.map(\.pair.made), from: 0xE800)
     }
 
+    /// Where the site's whole name stands. Claude knows which site it's on, so exchanged there, "Marsh Lane
+    /// Pharmacy" would say what somebody called Marsh is really called.
+    private func sitesName(in text: String) -> [Range<String.Index>] {
+        guard site.count > 1 else { return [] }
+        let words = text.words
+        return words.indices.filter { words[$0...].prefix(site.count).map(\.folded) == site }.map { words[$0].range.lowerBound..<words[$0 + site.count - 1].range.upperBound }
+    }
+
     private mutating func shown(piece: String, isExchanged: Bool, isOwn: Bool) -> String {
         var places = Details.found(in: piece).filter { isPrivate($0, in: piece) }.map { ($0.range, made(for: $0, in: piece)) }
+        for range in sitesName(in: piece) where !places.contains(where: { $0.0.overlaps(range) }) { places.append((range, String(piece[range]))) }
         if !isExchanged, !facts.isEmpty || !hiddenWords.isEmpty {
             for word in piece.words where tells(word) && !places.contains(where: { $0.0.overlaps(word.range) }) { places.append((word.range, covered)) }
-            places.sort { $0.0.lowerBound < $1.0.lowerBound }
         }
+        places.sort { $0.0.lowerBound < $1.0.lowerBound }
         let hidden = Self.hidden(places.map(\.0), in: piece)
         let swapped = table.swap(hidden, to: .made) { pair, words, at in
             guard pair.isOrdinary, pair.kind != .fact || !isExchanged else { return pair.kind == .fact && isExchanged ? .no : .yes }

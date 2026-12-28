@@ -127,8 +127,15 @@ enum People {
         func isTagged(_ word: Word) -> Bool { tagged.people.contains(word.folded) }
         var run = run
         // The site's own name isn't anybody's, wherever it stands.
+        let all = run
         while let first = run.first, isOwn(words[first].folded), !isKnown(words[first].folded) { run = run.dropFirst() }
         while let last = run.last, isOwn(words[last].folded), !isKnown(words[last].folded) { run = run.dropLast() }
+        // But "Hettie Marsh" and "Dr Marsh" are somebody's, at Marsh Lane Pharmacy too.
+        var surname: Int?
+        if let last = run.last, run.upperBound + 1 == all.upperBound, isGiven(words[last]) || isStrange(words[last]) || isKnown(words[last].folded) || Lexicon.titles.contains(words[last].folded) {
+            surname = run.upperBound
+            run = run.lowerBound..<all.upperBound
+        }
         // "Dr Ford": whatever follows a title is a name, an ordinary word too.
         let title = run.last { Lexicon.titles.contains(words[$0].folded) && $0 + 1 < run.upperBound && words[$0].folded != "st" }
         if let title {
@@ -162,10 +169,11 @@ enum People {
             let word = words[index]
             if !word.isCapitalized { particle = particle ?? word.range.lowerBound; continue }
             defer { particle = nil }
-            let isSurname = taken == 1 && index == run.upperBound - 1 && run.count == 2 && !isSmall(word.folded) && !isShort(word)
-            guard isKnown(word.folded) || isStrange(word) || isTagged(word) || isPlace(word) || taken > 0 && particle != nil || isGiven(word) && !Lexicon.isDay(word.folded) || isSurname, !isOwn(word.folded) || isKnown(word.folded), word.text.count > 1 else { continue }
+            let isSurname = taken == 1 && index == run.upperBound - 1 && run.count == 2 && !isShort(word)
+            guard isKnown(word.folded) || isStrange(word) || isTagged(word) || isPlace(word) || taken > 0 && particle != nil || isGiven(word) && !Lexicon.isDay(word.folded) || isSurname || index == surname, !isOwn(word.folded) || isKnown(word.folded) || index == surname, word.text.count > 1 else { continue }
             // "Latchkin Locks" may be a firm, and what it does is worth knowing; after a name people have, it's a surname.
-            let isUnsure = !isKnown(word.folded) && !isStrange(word) && !isTagged(word) && (isPlace(word) || isSurname && !isGiven(words[run.lowerBound]) && !isKnown(words[run.lowerBound].folded))
+            // "Hettie Price" may be somebody, though the page has a price too.
+            let isUnsure = !isKnown(word.folded) && !isStrange(word) && !isTagged(word) && (isPlace(word) || isSurname && (isSmall(word.folded) || !isGiven(words[run.lowerBound]) && !isKnown(words[run.lowerBound].folded)))
             names.insert(Name(words: particle.map { String(text[$0..<word.range.upperBound]) } ?? word.text, isFamily: taken > 0, isUnsure: isUnsure))
             taken += 1
         }

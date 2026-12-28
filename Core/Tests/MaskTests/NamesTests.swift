@@ -145,6 +145,26 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         #expect(plain.hasPrefix(name), "\(plain)")
     }
 
+    /// A surname that's a word in small letters somewhere: asked about after a first name, and somebody's where nobody says.
+    @Test(arguments: ["Hettie Price", "Selmer Price", "Grace Price"]) func aSurnameThatIsAWordElsewhereIsAskedAbout(name: String) async throws {
+        for picker in [Scripted(), nil] {
+            let shown = try await Key(errand("What's the price of a clean?"), picker: picker, draw: Seeded(4)).shown(Page(title: "", lines: [Line(.text, name, place: 0), Line(.text, "The price is $20", place: 1)])).lines.map(\.words)
+            #expect(!shown[0].has("Price") && shown[1] == "The price is $20", "\(shown)")
+        }
+        let shown = try await Key(errand("What's the price of a clean?"), picker: Scripted(plain: ["Price"]), draw: Seeded(4)).shown(Page(title: "", lines: [Line(.text, "Olive Price", place: 0)])).lines[0].words
+        #expect(shown.has("Price"), "\(shown)")
+    }
+
+    /// Somebody may be called like the site; the site keeps its name where it stands whole.
+    @Test(arguments: ["Tarrin Marsh", "Hettie Marsh", "Grace Marsh", "Dr Marsh"]) func whoIsCalledLikeTheSiteIsSomebody(name: String) async throws {
+        let details = name.hasPrefix("Grace") ? ["given-name": "Grace", "family-name": "Marsh"] : [:]
+        let key = Key(Errand(ask: "Order my usual from Marsh Lane Pharmacy", details: details, site: "Marsh Lane Pharmacy", purpose: "Medicines and more", today: .now), picker: Scripted(), draw: Seeded(4))
+        #expect(try await key.told().hasPrefix("Order my usual from Marsh Lane Pharmacy"))
+        let shown = try await key.shown(Page(title: "Marsh Lane Pharmacy", lines: [Line(.text, "Packed by \(name)", place: 0), Line(.heading, "Marsh Lane Pharmacy", place: 1), Line(.text, "Marsh Lane Pharmacy, open until 9", place: 2)]))
+        #expect(!shown.lines[0].words.has("Marsh"), "\(shown.lines[0].words)")
+        #expect(shown.title == "Marsh Lane Pharmacy" && shown.lines[1].words == "Marsh Lane Pharmacy" && shown.lines[2].words.hasPrefix("Marsh Lane Pharmacy,"), "\(shown)")
+    }
+
     /// That it's a word in one line says nothing of the next page's.
     @Test func aWordOfOneLineMayBeANameInAnother() async throws {
         let key = Key(errand("Book a cleaner for Friday"), picker: Scripted(plain: ["Mark as read"]), draw: Seeded(4))

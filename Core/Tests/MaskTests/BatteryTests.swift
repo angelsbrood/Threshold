@@ -228,7 +228,8 @@ private struct OnlyNames: Picking {
         for round in 0..<rounds {
             let home = Household(scenario, seed: index * 100 + round), (errand, secrets) = home.errand
             let key = Key(errand, picker: picker, draw: Seeded(index * 1000 + round))
-            let told = try await key.told()
+            // The site's own name says nothing of anybody who's called like it.
+            let told = try await key.told().replacing(scenario.site.name, with: "")
             for secret in Set(secrets + home.person.secrets.filter { $0.count > 3 } + [home.person.given, home.person.family]) where told.names(secret) { leaks.append("told: \(secret) in \(told)") }
             for (kind, title, lines) in try pages(home) {
                 let page = Page(title: title.line.words, lines: lines.map(\.line)), shown = try await key.shown(page)
