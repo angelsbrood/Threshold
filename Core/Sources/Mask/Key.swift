@@ -159,20 +159,18 @@ public final class Key: Masking {
         }
     }
 
-    /// What the careful model says of `things`, and of a long list only what the quick one suspects gets to it: it reasons
+    /// What the careful model says of `things`, where the quick one suspects any, and of a long list only of those: it reasons
     /// about each, and has no room for a whole page. Where it can't say, what's suspected stands, or `elseSuspects` is false.
     private func judged(_ question: Question, from things: [String], elseSuspects: Bool = true) async throws -> Set<Int> {
         guard let careful, !things.isEmpty else { return [] }
         guard let picker, picker !== careful, let sifting = question.sifting else { return try await careful.picks(question, from: things) }
-        // A short one it reads whole: about a line by itself it reasons longer than about the few it stands among.
-        let isShort = things.count <= Self.short
-        do {
-            if isShort { return try await careful.picks(question, from: things) }
-            guard let suspects = (try? await picker.picks(sifting, from: things))?.sorted() else { return try await careful.picks(question, from: things) }
-            return suspects.isEmpty ? [] : Set(try await careful.picks(question, from: suspects.map { things[$0] }).map { suspects[$0] })
-        } catch {
-            guard elseSuspects, let suspects = try? await picker.picks(sifting, from: things) else { throw error }
-            return suspects
+        guard let suspects = (try? await picker.picks(sifting, from: things))?.sorted() else { return try await careful.picks(question, from: things) }
+        guard !suspects.isEmpty else { return [] }
+        // Of a short list it reads all: about a line by itself it may reason longer than about the few it stands among.
+        let open = things.count <= Self.short ? Array(things.indices) : suspects
+        do { return Set(try await careful.picks(question, from: open.map { things[$0] }).map { open[$0] }) } catch {
+            guard elseSuspects else { throw error }
+            return Set(suspects)
         }
     }
     private static let short = 12

@@ -290,6 +290,8 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
             let shown = try await key.shown(Page(title: "", lines: lines.enumerated().map { Line(.link, $1, place: $0) })).lines.map(\.words), read = careful.read.withLock { $0 }
             // A short list it reads whole.
             #expect(read[.isPrivate]!.count > 3 && Set(read[.isPrivate]!).isSuperset(of: ["class", "knee", "epilepsy"]), "\(read)")
+            _ = try await key.shown(Page(title: "", lines: [Line(.link, "Day class\n$9.00", place: 0)]))
+            #expect(careful.read.withLock { !$0[.harms]!.contains("Day class, $9.00") }, "nothing's suspected there")
             let few = try await key.shown(Page(title: "", lines: ["Strobe night\n$9.00", "Quiet night\n$9.00"].enumerated().map { Line(.link, $1, place: $0) })).lines.map(\.words)
             #expect(careful.read.withLock { $0[.harms]!.contains("Quiet night, $9.00") } && few[0].contains("(not with ") && few[1] == "Quiet night\n$9.00", "\(few)")
             #expect(read[.harms] == ["Evening class, $9.00", "Strobe class, $9.00"] && read[.givesAway]?.allSatisfy { ["runners", "Evening"].contains(where: $0.contains) } == true, "\(read)")
