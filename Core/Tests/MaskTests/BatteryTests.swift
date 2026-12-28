@@ -105,6 +105,7 @@ struct Household {
         }
         let short = others[4], initial = String(short.given.prefix(1))
         people.append(line(.text, "\(initial). \(short.family) has left the group", [short.family, "\(initial). \(short.family)"]))
+        people.append(line(.text, "\(others[6].given) sent you a photo", [others[6].given]))
         people.append(line(.text, "5 stars from \(others[5].given) \(others[5].family.prefix(1).uppercased()).", [others[5].given]))
         var pages: [(String, String, [Written])] = [
             ("list", site.name, [line(.heading, site.tagline ?? site.name), line(.box, "Search")] + items.map { line(.link, "\($0.name)\n\(price($0.priceMinor))\n\($0.summary ?? "")") }),

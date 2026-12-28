@@ -145,6 +145,13 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         #expect(plain.hasPrefix(name), "\(plain)")
     }
 
+    /// That it's a word in one line says nothing of the next page's.
+    @Test func aWordOfOneLineMayBeANameInAnother() async throws {
+        let key = Key(errand("Book a cleaner for Friday"), picker: Scripted(plain: ["Mark as read"]), draw: Seeded(4))
+        #expect(try await key.shown(Page(title: "", lines: [Line(.text, "Mark as read", place: 0)])).lines[0].words == "Mark as read")
+        #expect(try await !key.shown(Page(title: "", lines: [Line(.text, "Mark sent you a photo", place: 0)])).lines[0].words.has("Mark"))
+    }
+
     /// In the person's own words it's swapped wherever it stands, and comes back.
     @Test(arguments: ["Ida", "Will", "Grace", "Hettie"]) func aNameThatOpensANoteIsSwapped(name: String) async throws {
         let note = "\(name) has epilepsy.", key = Key(errand("Book an evening out on Friday for \(name) and me.", notes: [note]), picker: Scripted(isPrivate: ["epilepsy"], guards: ["epilepsy"]), draw: Seeded(4))

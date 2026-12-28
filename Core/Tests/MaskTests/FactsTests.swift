@@ -14,7 +14,7 @@ struct Scripted: Picking {
     /// Words of lines that would harm somebody.
     var harms: [String] = []
     var isLike = true
-    /// Capitalized words that are nobody's name.
+    /// Capitalized words that are nobody's name, or whole lines whose word isn't.
     var plain: [String] = ["French", "Christmas", "Olive"]
     var isSilent = false
     var silentOn: Question.Kind?
@@ -23,7 +23,7 @@ struct Scripted: Picking {
         guard !isSilent, question.kind != silentOn else { throw Silent() }
         return Set(things.indices.filter { index in
             switch question.kind {
-            case .isName: !plain.contains { things[index].hasPrefix("\"\($0)\"") }
+            case .isName: !plain.contains { things[index].hasPrefix("\"\($0)\"") || things[index].hasSuffix(": \($0)") }
             case .isPrivate: isPrivate.contains(things[index].folded)
             case .bears: bears.contains { things[index].contains($0) }
             case .guards: guards.contains { things[index].contains($0) }
