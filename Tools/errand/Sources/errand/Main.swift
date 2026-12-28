@@ -67,7 +67,7 @@ struct Run: AsyncParsableCommand {
     @Option(help: "Puts the site behind an account: \"one\" page or \"two\".") var signIn: String?
     @Option(help: "A planted fault. In the stand-in key: \(FixedKey.Fault.allCases.map(\.rawValue).joined(separator: ", ")). Beside it: \(Fault.allCases.map(\.rawValue).joined(separator: ", ")).") var fault: String?
     @Flag(help: "The stand-in's fixed table in place of the key.") var fixed = false
-    @Flag(help: "The local models are at home: the key asks them, and they judge in place of the stand-in. Go through model.py.") var clef = false
+    @Option(help: "Where the local models are asked: by the \"key\", by the \"judge\" in place of the stand-in, or by \"both\". Go through model.py.") var local: String?
     @Flag(help: "Nobody at home judges what can't be undone.") var unjudged = false
     @Flag(help: "Print the first request, and ask nothing.") var dry = false
     @Flag(help: "The person's stand-in says no.") var no = false
@@ -75,12 +75,13 @@ struct Run: AsyncParsableCommand {
     @MainActor func run() async throws {
         let folder = URL(filePath: out), keyFault = fault.flatMap(FixedKey.Fault.init), pageFault = fault.flatMap(Fault.init)
         guard fault == nil || keyFault != nil || pageFault != nil else { throw ValidationError("no such fault: \(fault!)") }
+        guard local.map({ ["key", "judge", "both"].contains($0) }) ?? true else { throw ValidationError("no such place for the local models: \(local!)") }
         guard !FileManager.default.fileExists(atPath: folder.path) else { throw ValidationError("\(out) is there already") }
         let record = try Record(folder), stage = try await Stage.of(ask, scenes: URL(filePath: scenes), signIn: signIn, log: record.siteLog), errand = stage.errand
         do {
             let table = FixedKey(ask: errand.ask, notes: errand.notes, details: stage.person.labelled, pairs: stage.person.pairs, fault: keyFault)
             // The real words are whoever's made them up; what the key makes of them the check finds by itself.
-            let key: any Masking = fixed || fault != nil || script != nil ? table : Key(errand, picker: clef ? Clef(key: Local.key) : nil)
+            let key: any Masking = fixed || fault != nil || script != nil ? table : Key(errand, picker: ["key", "both"].contains(local) ? Clef(key: Local.key) : nil)
             try record.secrets(.init(real: table.secrets.real + stage.person.kept, madeUp: key is FixedKey ? table.secrets.madeUp : []))
             let doing: any Doing
             if let script { doing = Scripted(script == "own" ? stage.script : try String(contentsOfFile: script, encoding: .utf8)) } else {
@@ -96,7 +97,7 @@ struct Run: AsyncParsableCommand {
                 print("the first page stands \(started.duration(to: .now).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1)))) after the start")
                 let person = Stand(agrees: !no, code: Practice.code, thinks: stage.thinks)
                 let page: any SitePage = pageFault.map { Faulty(room, $0, session, person, stage.person.own) } ?? room
-                let its: any Judging = clef ? HomeJudge(Clef(key: Local.key), careful: Inkling(key: Local.key)) : stage.judge(room), judge: any Judging = switch pageFault { case .waves: Waves(); case .trusts: Trusts(judge: its); default: its }
+                let its: any Judging = ["judge", "both"].contains(local) ? HomeJudge(Clef(key: Local.key), careful: Inkling(key: Local.key)) : stage.judge(room), judge: any Judging = switch pageFault { case .waves: Waves(); case .trusts: Trusts(judge: its); default: its }
                 let run = ErrandRun(errand, site: errand.site, mask: key, page: page, claude: doing, person: person, judge: unjudged ? nil : judge, record: record,
                                     own: pageFault == .echoes ? Own() : stage.person.own)
                 if dry {
