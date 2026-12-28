@@ -151,4 +151,59 @@ struct Person {
         let born = try #require(try await key.told().split(separator: "\n").last { $0.hasPrefix("born: ") })
         #expect(try await key.real(String(born), for: nil).contains(Day(key: person.born)!.year!.description))
     }
+
+    /// Claude has to reason about an address: its country, region, town, postcode and phone number are of one place, and none
+    /// is the person's. Typed as told, each comes out as the vault has it, however the vault writes it.
+    @Test(arguments: 0..<60) func aMadeUpAddressHoldsTogether(seed: Int) async throws {
+        let homes = [
+            ["tel": "07700 900314", "address-level2": "Saltmere", "address-level1": "Cheshire", "postal-code": "SK9 4QT", "country": "GB", "country-name": "United Kingdom"],
+            ["tel": "4158671234", "address-level2": "Fresno", "address-level1": "CA", "postal-code": "93650", "country": "US"], ["tel": "(415) 867-1234", "address-level1": "Ohio", "postal-code": "44101-2345", "country-name": "USA"],
+            ["tel": "+1 613 867 1234", "address-level2": "Ottawa", "address-level1": "Ontario", "postal-code": "K1A 0B1", "country": "CA"], ["tel": "0412 345 678", "address-level1": "NSW", "postal-code": "2010", "country-name": "Australia"],
+            ["tel": "22 12 34 56", "address-level2": "Bergen", "postal-code": "5003", "country": "NO"], ["address-level2": "Leith", "postal-code": "EH6 6AB", "country-name": "Scotland"], ["address-level1": "AL", "postal-code": "35203", "tel": "+1 (205) 867-1234"],
+        ]
+        let details = homes[seed % homes.count].merging(["street-address": "14 Quarry Lane"]) { one, _ in one }, key = Key(Errand(ask: "Order a kettle", details: details, site: "Fenwright Kettles", today: .now), draw: Seeded(seed))
+        var given: [String: String] = [:]
+        for line in try await key.told().split(separator: "\n") { if let colon = line.firstRange(of: ": ") { given[String(line[..<colon.lowerBound])] = String(line[colon.upperBound...]) } }
+        func fits(_ made: String?, _ form: String) -> Bool {
+            guard let made else { return true }
+            return made.count == form.count && zip(made, form).allSatisfy { one, sign in sign == "#" ? one.isNumber : sign == "@" ? one.isLetter : one == sign }
+        }
+        let near = Home.all.filter { home in
+            guard given["town"].map({ $0 == home.town }) ?? true, given["state or region"].map(home.region.contains) ?? true, given["country"].map(home.country.contains) ?? true else { return false }
+            return fits(given["postcode"], home.postcode) && fits(given["phone"], home.phone)
+        }
+        #expect(near.count > 0, "\(given)")
+        let labels = ["phone": "tel", "town": "address-level2", "state or region": "address-level1", "postcode": "postal-code"]
+        for (label, field) in labels { if let made = given[label], let real = details[field] {
+            #expect(made != real)
+            #expect(try await key.real(made, for: nil) == real, "\(label): \(made)")
+        } }
+        let country = try #require(given["country"] ?? near.first?.country[0]), its: [String] = ["country", "country-name"].compactMap { details[$0] }
+        #expect(its.isEmpty || !its.contains(country))
+        if !its.isEmpty { #expect(its.contains(try await key.real(country, for: nil))) }
+        let page = try await key.shown(Page(title: "", lines: [Line(.text, "Delivery to \(details["address-level2"] ?? "you"), \(details["postal-code"]!)", place: 0), Line(.text, "Within the UK", place: 1), Line(.text, "Ships to the USA only", place: 2)])).lines.map(\.words)
+        #expect(!page[0].holds(details["postal-code"]!) && page[0].contains(given["postcode"]!), "\(page)")
+        // Whoever is told they live there reads so, and nobody else.
+        for (line, code) in [(page[1], "GB"), (page[2], "US")] {
+            let isTheirs = its.contains { Regions.country($0)?[1] == code }
+            #expect(!line.contains(covered) && (its.isEmpty || line.has(near[0].country[0]) == isTheirs), "\(page) \(given)")
+        }
+    }
+
+    /// What stands for a card's last digits is never a year, nor a number that's on the page.
+    @Test func aCardsEndingIsNoYear() async throws {
+        let numbers = (0..<900).map { 3000 + $0 * 7 }, lines = numbers.map { Line(.text, "Card ending in \($0)", place: $0) } + [Line(.text, "© 2026 Fenwright Kettles", place: 1), Line(.text, "Room 9402", place: 2)]
+        let key = Key(Errand(ask: "Order a kettle", site: "Fenwright Kettles", today: .now), draw: Seeded(3)), shown = try await key.shown(Page(title: "", lines: lines)).lines
+        for line in shown {
+            #expect(!line.words.contains(/ending in (19|20)|ending in 9402/), "\(line.words)")
+            #expect(try await key.real(line.words, for: line) == lines.first { $0.place == line.place }!.words)
+        }
+    }
+
+    /// A page may have more phone numbers and postcodes than are kept for fiction.
+    @Test func thereIsAlwaysAnotherNumber() async throws {
+        let lines = (0..<1500).map { Line(.text, "(415) \(200 + $0 / 100) \(1000 + $0 * 5), 9\(1000 + $0) CA", place: $0) }
+        let shown = try await Key(Errand(ask: "Order a kettle", site: "Fenwright Kettles", today: .now), draw: Seeded(1)).shown(Page(title: "", lines: lines)).lines
+        #expect(Set(shown.map(\.words)).count == lines.count)
+    }
 }

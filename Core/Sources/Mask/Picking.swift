@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// A local model that picks among numbered things, for what no lookup can know. It never writes a word that
 /// is used: code reads its picks, and does the rest.
@@ -107,6 +108,28 @@ public struct Clef: Picking {
         return try things.indices.map { index in
             guard let likely = (answers["q\(index)"]?["noul"] as? NSNumber)?.doubleValue, 0...1 ~= likely else { throw Failure(description: "the local model left a question out") }
             return likely
+        }
+    }
+}
+
+/// A model that's asked each thing once: what's asked early, or again, has its answer already or waits for the same one.
+final class Remembering: Picking {
+    private let model: any Picking
+    private let answers = Mutex<[[String]: Task<Set<Int>, any Error>]>([:])
+    init(_ model: any Picking) { self.model = model }
+
+    func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+        let key = ["\(question.kind)", question.context, question.each] + things
+        let answer = answers.withLock { answers in
+            if let one = answers[key] { return one }
+            let one = Task { [model] in try await model.picks(question, from: things) }
+            answers[key] = one
+            return one
+        }
+        do { return try await answer.value } catch {
+            // It may be there the next time.
+            answers.withLock { $0[key] = nil }
+            throw error
         }
     }
 }

@@ -41,13 +41,21 @@ struct Table: Sendable {
         let real = Self.key(pair.real), made = Self.key(pair.made)
         guard !real.isEmpty, !made.isEmpty, self.pair(real: real) == nil, self.pair(made: made) == nil else { return }
         pairs.append(pair)
-        func file(_ words: [String], in sides: inout [String: [Side]]) {
-            var held = sides[words[0]] ?? []
-            held.insert(Side(words: words, pair: pairs.count - 1), at: held.firstIndex { $0.words.count < words.count } ?? held.count)
-            sides[words[0]] = held
-        }
         file(real, in: &byReal)
         file(made, in: &byMade)
+    }
+
+    /// What else the real one of `pair` is called, "UK": it's the same made-up one that stands for it.
+    mutating func add(_ other: String, for real: String) {
+        let other = Self.key(other)
+        guard pair(real: other) == nil, let at = byReal[Self.key(real)[0]]?.first(where: { $0.words == Self.key(real) })?.pair else { return }
+        file(other, as: at, in: &byReal)
+    }
+
+    private func file(_ words: [String], as pair: Int? = nil, in sides: inout [String: [Side]]) {
+        var held = sides[words[0]] ?? []
+        held.insert(Side(words: words, pair: pair ?? pairs.count - 1), at: held.firstIndex { $0.words.count < words.count } ?? held.count)
+        sides[words[0]] = held
     }
 
     func pair(real words: [String]) -> Pair? { byReal[words.first ?? ""]?.first { $0.words == words }.map { pairs[$0.pair] } }

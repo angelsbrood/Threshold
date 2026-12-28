@@ -205,11 +205,16 @@ import Testing
             let key = Key(Errand(ask: ask, notes: scenario.context.map(\.text), details: Person(1).details, site: scenario.site.name, purpose: scenario.site.description ?? "", today: .now), picker: quick, careful: slow, draw: Seeded(1))
             let pages = try KeptPages.all(of: scenario)
             print("CLEF \(scenario.id) asked: \(ask) | \(scenario.context.map(\.text).joined(separator: " | "))")
+            let clock = ContinuousClock(), early = await clock.measure { await key.prepare() }
             _ = try await key.shown(pages[0])
+            let late = try await clock.measure { _ = try await key.told() }
+            print("CLEF \(scenario.id) took \(early) to prepare and then \(late) to be told")
             print("CLEF \(scenario.id) told: \(try await key.told().split(separator: "\n").prefix { !$0.hasPrefix("The person's details") }.joined(separator: " | "))")
             var lines = 0, held = 0
             for page in pages.prefix(4) {
-                for line in try await key.shown(page).lines {
+                let start = clock.now, shown = try await key.shown(page)
+                print("CLEF \(scenario.id) took \(clock.now - start) for a page")
+                for line in shown.lines {
                     let was = page.lines.first { $0.place == line.place }!
                     lines += 1
                     held += line.words.contains(covered) ? 1 : 0

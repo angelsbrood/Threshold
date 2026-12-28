@@ -29,6 +29,8 @@ public struct Errand: Sendable {
 /// fixed words. The site gets nothing Claude wrote but through `real`. And nothing leaves for the site
 /// while `madeUp` finds anything in it.
 public protocol Masking: Sendable {
+    /// What needs no page, asked at home while the first one is on its way, so that `told` needn't wait for it.
+    func prepare() async
     /// The errand as Claude is told it.
     func told() async throws -> String
     /// More of the person's own words, for Claude to hear while the errand is under way. Throws where a note can't be read.
@@ -44,6 +46,8 @@ public protocol Masking: Sendable {
 }
 
 extension Masking {
+    public func prepare() async {}
+
     /// As if a page said it.
     public func told(_ words: String) async throws -> String {
         try await shown(Page(title: "", lines: [Line(.text, words, place: 0)])).lines.map(\.words).joined(separator: "\n")

@@ -6,6 +6,7 @@ struct State: Sendable {
     /// What's two capital letters, a state's code or somebody's initials: "AL" isn't Al, and "WI" isn't in "Wi-fi".
     private var letters = Table()
     private(set) var details: Details
+    private let home: Home
     /// The person's texts that go as they are, each with the one that stands for it.
     private var texts = Table()
     /// The facts, exchanged each with another; and words that give one away and can't be exchanged.
@@ -57,7 +58,10 @@ struct State: Sendable {
     init(_ errand: Errand, draw: Draw) {
         self.draw = draw
         thisYear = Calendar(identifier: .gregorian).component(.year, from: errand.today)
-        details = Details(month: Calendar(identifier: .gregorian).component(.month, from: errand.today))
+        var spoken: Set<String> = []
+        for text in [errand.ask, errand.site, errand.purpose] + errand.notes + errand.details.values { spoken.formUnion(text.words.map(\.folded)) }
+        home = Home.drawn(insteadOf: errand.details, by: &self.draw) { spoken.contains($0) }
+        details = Details(month: Calendar(identifier: .gregorian).component(.month, from: errand.today), home: home)
         asked = Set(Day.found(in: errand.ask).map { Day(year: nil, month: $0.day.month, day: $0.day.day).key })
         own = Set(errand.site.words.map(\.folded).filter { $0.count > 2 })
         site = errand.site.words.map(\.folded)
@@ -129,8 +133,11 @@ struct State: Sendable {
             let near = pieces[max(0, index - 2)...min(pieces.count - 1, index + 2)].joined(separator: "\n")
             guard let one = whole.first(where: { $0[0].prefix(1) + $0[1].prefix(1) == piece.folded && near.has($0[0]) && near.has($0[1]) }) else { continue }
             var made = letter(one[0]) + letter(one[1])
-            // Where two people's made-up letters are the same, this one's are drawn: any but the real ones.
-            if letters.pair(made: [made.folded]) != nil { repeat { made = letter(nil) + letter(nil) } while letters.pair(made: [made.folded]) != nil || made.folded == piece.folded }
+            // Where two people's made-up letters are the same, this one's are drawn: any but somebody's real ones.
+            if letters.pair(made: [made.folded]) != nil {
+                let real = whole.map { String($0[0].prefix(1) + $0[1].prefix(1)) }
+                repeat { made = letter(nil) + letter(nil) } while letters.pair(made: [made.folded]) != nil || real.contains(made.folded)
+            }
             letters.add(Pair(kind: .name, real: piece, made: made, marks: []))
         }
     }
@@ -165,15 +172,16 @@ struct State: Sendable {
     /// A word in a line, however the line's numbers read.
     private static func standing(_ word: String, _ line: String) -> String { ([word] + line.words.filter(\.isLetters).map(\.text)).joined(separator: " ").folded }
 
-    /// `picks`: nil where no model says, and then all are names.
-    mutating func settle(_ picks: Set<Int>?) {
-        settled.formUnion(unsure.map(Self.settling))
-        asks.formUnion(unsure.map { Self.standing($0.name.words, $0.line) })
-        for (index, (name, line)) in unsure.enumerated() {
+    /// `asked`: what a model was asked, `unsure` as it was then. `picks`: nil where none says, and then all are names.
+    mutating func settle(_ asked: [(name: People.Name, line: String)], _ picks: Set<Int>?) {
+        settled.formUnion(asked.map(Self.settling))
+        asks.formUnion(asked.map { Self.standing($0.name.words, $0.line) })
+        for (index, (name, line)) in asked.enumerated() {
             if picks?.contains(index) == true { isThere.insert(Self.standing(name.words, line)) }
             if picks?.contains(index) != false { add(name) } else if table.pair(real: Table.key(name.words)) == nil { plain.insert(name.words.folded) }
         }
-        unsure = []
+        // A page may have come in the meantime.
+        unsure.removeAll { asks.contains(Self.standing($0.name.words, $0.line)) }
         // Who is known now may stand in the same page another way.
         for text in latest { learnNames(in: text) }
         learnInitials()
@@ -246,24 +254,50 @@ struct State: Sendable {
     }
 
     /// `like`: which sort of name stands for it, where that isn't clear from the name itself.
-    private mutating func add(_ name: People.Name, as kind: Pair.Kind = .name, like: Invented.Kind? = nil) {
+    private mutating func add(_ name: People.Name, as kind: Pair.Kind = .name, like: Invented.Kind? = nil, made: String? = nil) {
         guard table.pair(real: Table.key(name.words)) == nil else { return }
-        if name.isPlace == true, Regions.names.contains(name.words.folded), let other = Regions.exchanged(name.words, among: Regions.countries, by: &draw) ?? Regions.exchanged(name.words, among: Regions.states, by: &draw) { return exchange(other) }
+        if name.isPlace == true, Regions.names.contains(name.words.folded), let other = Regions.exchanged(name.words, among: free(Regions.countries, for: name.words), by: &draw) ?? Regions.exchanged(name.words, among: free(Regions.states, for: name.words), by: &draw) { return exchange(other) }
         let like = like ?? (kind == .place || name.isPlace == true ? .town : name.isPlace == nil ? .either : name.isFamily ? .family : .given)
         let words = name.words.folded, isShouted = name.words.count > 1 && name.words == name.words.uppercased()
-        table.add(Pair(kind: kind, real: isShouted ? name.words.capitalized : name.words, made: invent(like), isOrdinary: words.count < 3 || words.words.allSatisfy { Lexicon.isOrdinary($0.folded) }))
+        table.add(Pair(kind: kind, real: isShouted ? name.words.capitalized : name.words, made: made ?? invent(like), isOrdinary: words.count < 3 || words.words.allSatisfy { Lexicon.isOrdinary($0.folded) }))
     }
 
     /// A detail of the vault that isn't somebody's name.
     private mutating func add(_ value: String, as field: String) {
+        let kind: Detail.Kind? = ["tel": .phone, "postal-code": .postcode][field], whole = value.startIndex..<value.endIndex
         // One with a form of its own is found by it, on a page as here.
-        if let found = Details.found(in: value).first, found.could[0].key.first != "?", found.range == value.startIndex..<value.endIndex { _ = made(for: found, in: value); return }
-        if field == "address-level1", let other = Regions.exchanged(value, among: Regions.states, by: &draw) { return exchange(other) }
-        if field.hasPrefix("country"), let other = Regions.exchanged(value, among: Regions.countries, by: &draw) { return exchange(other) }
+        if var found = Details.found(in: value).first, found.could[0].key.first != "?", found.range == whole {
+            if let kind { found.could = (found.could.contains { $0.kind == kind } ? [] : [Detail(kind: kind, key: value.folded)]) + found.could.filter { $0.kind == kind } + found.could.filter { $0.kind != kind } }
+            _ = made(for: found, in: value)
+            return
+        }
         guard table.pair(real: Table.key(value)) == nil else { return }
-        if field.hasPrefix("address-level") || field.hasPrefix("country") { return add(People.Name(words: value, isFamily: true), as: .place) }
-        let word = invent(.family)
-        table.add(Pair(kind: .place, real: value, made: field == "postal-code" ? "00\(Int.random(in: 100...499, using: &draw))" : "\(Int.random(in: 2...189, using: &draw)) \(word) Lane", marks: field == "postal-code" ? nil : [word]))
+        if let kind {
+            let made = details.make(for: Details.Found(range: whole, could: [Detail(kind: kind, key: value.folded)]), real: value, names: ("", ""), by: &draw)
+            return table.add(Pair(kind: .place, real: value, made: made, marks: []))
+        }
+        switch field {
+        case "country", "country-name":
+            guard let real = Regions.country(value) else { return table.add(Pair(kind: .place, real: value, made: home.country[0], marks: [])) }
+            // "England" is how the vault says it, so that's what comes back.
+            let name = real.contains { $0.folded == value.folded } ? real[0] : value
+            exchange([(name, home.country[0]), (real[1], home.country[1])])
+            table.add(real[0], for: name)
+        case "address-level1":
+            let real = Regions.states.first { $0.contains { $0.folded == value.folded } } ?? [value]
+            // Two of a list change places on it.
+            if real.count == 2, home.country[1] == "US" { return exchange(Array(zip(real, home.region))) }
+            for (real, made) in zip(real, home.region) { real.count == 2 ? letters.add(Pair(kind: .place, real: real, made: made, marks: [])) : table.add(Pair(kind: .place, real: real, made: made)) }
+        case "address-level2": add(People.Name(words: value), as: .place, made: home.town)
+        default:
+            let word = invent(.family)
+            table.add(Pair(kind: .place, real: value, made: "\(Int.random(in: 2...189, using: &draw)) \(word) Lane", marks: [word]))
+        }
+    }
+
+    /// The regions nothing stands for yet, and `real` itself.
+    private func free(_ regions: [[String]], for real: String) -> [[String]] {
+        regions.filter { ($0 + (Regions.alsoCalled[$0[1]] ?? [])).contains { $0.folded == real.folded } || table.pair(made: Table.key($0[0])) == nil && letters.pair(made: Table.key($0[1])) == nil && $0[0] != home.country[0] }
     }
 
     private mutating func exchange(_ pairs: [(String, String)]) {
@@ -273,11 +307,13 @@ struct State: Sendable {
                 if real.count == 2 { letters.add(pair) } else { table.add(pair) }
             }
         }
+        // "Delivery within the UK" is about the same country.
+        for (name, code) in [(pairs[0].0, pairs[pairs.count - 1].0), (pairs[0].1, pairs[pairs.count - 1].1)] { for other in Regions.alsoCalled[code] ?? [] { table.add(other, for: name) } }
     }
 
     private mutating func invent(_ kind: Invented.Kind) -> String {
-        Invented.name(kind, by: &draw) { [seen, table] name in
-            seen.contains { $0.contains(name) } || table.pair(made: [name]) != nil || table.pairs.contains { [.name, .place].contains($0.kind) && $0.real.count > 2 && name.contains($0.real.folded) }
+        Invented.name(kind, by: &draw) { [seen, table, home] name in
+            name == home.town.folded || seen.contains { $0.contains(name) } || table.pair(made: [name]) != nil || table.pairs.contains { [.name, .place].contains($0.kind) && $0.real.count > 2 && name.contains($0.real.folded) }
         }
     }
 
@@ -354,7 +390,7 @@ struct State: Sendable {
 
     private mutating func made(for found: Details.Found, in text: String) -> String {
         guard let (day, written) = found.day else {
-            return details.made(for: found) ?? details.make(for: found, real: String(text[found.range]), names: (invent(.given), invent(.family)), by: &draw)
+            return details.made(for: found) ?? details.make(for: found, real: String(text[found.range]), names: (invent(.given), invent(.family)), by: &draw) { [seen] in seen.contains($0) }
         }
         // The person's own, read the other way round or without its year, is the same day.
         let whole = details.birthdays.first { $0 == day || $0 == day.turned || day.year == nil && $0.month == day.month && $0.day == day.day } ?? day

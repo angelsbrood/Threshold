@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 @testable import Mask
 import Testing
 
@@ -219,6 +220,38 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         #expect(shown[5].hasSuffix(" Yard") || !shown[5].contains("not with"), "\(shown[5])")
         #expect(shown[7].contains("(not with \(made))") && shown[8] == "\(covered) (to do with \(made))", "\(shown)")
     }
+
+    /// Asked early, nothing is asked again, and what Claude is told is the same; asked while a page is learned, too.
+    @Test(arguments: 0..<8) func whatIsAskedEarlyIsAskedOnce(seed: Int) async throws {
+        final class Counting: Picking {
+            let asked = Mutex<[String: Int]>([:]), now = Mutex<(count: Int, most: Int)>((0, 0))
+            func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+                asked.withLock { $0["\(question.kind)", default: 0] += 1 }
+                now.withLock { $0.count += 1; $0.most = max($0.most, $0.count) }
+                defer { now.withLock { $0.count -= 1 } }
+                // Each waits for the other, so that it's no matter of time.
+                for _ in 0..<500 where [.givesAway, .harms].contains(question.kind) && now.withLock({ $0.most }) < 2 { try await Task.sleep(for: .milliseconds(10)) }
+                return try await Scripted(isPrivate: ["knee", "epilepsy"], clues: ["runners"], bears: ["epilepsy"], guards: ["epilepsy"], harms: ["Strobe"]).picks(question, from: things)
+            }
+        }
+        let notes = ["Will has epilepsy."], page = Page(title: "Classes", lines: ["Knee class for runners\n$9.00", "Strobe class\n$9.00", "Will you come?", "Grace sent you a photo"].enumerated().map { Line(.link, $1, place: $0) })
+        var told: [String] = [], shown: [Page] = []
+        for isEarly in [false, true] {
+            let model = Counting(), key = Key(errandForKnee(notes), picker: model, draw: Seeded(seed))
+            async let early: Void = isEarly ? key.prepare() : ()
+            if seed % 2 == 0 { await early }
+            _ = try await key.shown(Page(title: "Welcome", lines: [Line(.text, "Grace runs it", place: 0)]))
+            told.append(try await key.told())
+            shown.append(try await key.shown(page))
+            await early
+            let asked = model.asked.withLock { $0 }
+            #expect(asked["bears"] == 1 && asked["guards"] == 1 && asked["isPrivate"] == 1 && asked["harms"] == 1, "\(asked)")
+            #expect(model.now.withLock { $0.most } == 2, "what tells and what harms are asked at once, and never three")
+        }
+        #expect(told[0].contains(" has ") && !told.contains { $0.has("epilepsy") || $0.has("knee") || $0.has("Will") }, "\(told)")
+        for page in shown { #expect(page.lines[1].words.contains("(not with ") && !page.lines[0].words.has("runners"), "\(page.lines)") }
+    }
+    private func errandForKnee(_ notes: [String]) -> Errand { Errand(ask: "Book a class for my knee with Will", notes: notes, site: "Fenwright Classes", today: .now) }
 
     /// What a note told says already isn't covered on a page: Claude knows it.
     @Test func whatClaudeWasToldStaysOnThePage() async throws {

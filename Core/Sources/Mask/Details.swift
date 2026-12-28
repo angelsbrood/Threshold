@@ -9,18 +9,19 @@ struct Detail: Hashable, Sendable {
 }
 
 /// The details with a form of their own, and what stands for each. Every made-up one of a kind looks the
-/// same whoever it's for, so it tells neither a length nor a country, and it's nobody's: numbers kept for
-/// fiction, example addresses, postcodes that aren't given out.
+/// same whoever it's for, as in the made-up home's country, so it tells neither a length nor a country. Emails are at
+/// example addresses, and phone numbers are kept for fiction.
 struct Details: Sendable {
     struct Entry: Sendable {
         let real: String, made: String
         /// What of the made-up one is looked for in what goes to the site.
         let marks: [String]
     }
-    struct Found { let range: Range<String.Index>; let could: [Detail]; var day: (Day, Day.Form)? }
+    struct Found { let range: Range<String.Index>; var could: [Detail]; var day: (Day, Day.Form)? }
 
     /// This month. A made-up birthday isn't in it or the seven after it, or it could be a day there's to choose.
     let month: Int
+    let home: Home
     private(set) var entries: [Entry] = []
     private var byReal: [Detail: Int] = [:]
     private var byMade: [Detail: Int] = [:]
@@ -33,7 +34,8 @@ struct Details: Sendable {
     private static let ending = Pattern(#"(?i)(?:[•*·x]{2,}[\s\-]*|\bend(?:ing|s)(?:\s(?:in|with))?\s)(\d{4})(?!\d)"#)
     private static let streets = "road rd street st lane ln avenue ave drive dr close crescent cres court ct place pl way terrace square sq hill grove gardens row mews walk boulevard blvd parkway pkwy highway hwy circle cir".replacing(" ", with: "|")
     private static let street = Pattern(#"(?i)(?<![\w.,£$€])\d{1,5}[a-z]?(?:-\d+)?,?\s(?-i:\p{Lu}[\p{L}'’.\-]*\s){1,4}("# + streets + #")\b\.?"#)
-    private static let postcode = Pattern(#"(?i)(?<!\w)[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}(?!\w)"#)
+    /// "LS6 2AB", and Canada's "K7L 3N6".
+    private static let postcode = Pattern(#"(?i)(?<!\w)(?:[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}|[A-Z]\d[A-Z]\s?\d[A-Z]\d)(?!\w)"#)
     /// Digits in groups or in one: "+44 7700 900123", "(202) 555-0147", "4000 1234 5678 9010".
     private static let digits = Pattern(#"(?<![\w.,£$€\-/:])(?:\+|\()?\d(?:[ .()\-]{0,2}\d){6,18}(?![\w:%]|[.,\-/]\d)"#)
     /// Letters and digits, or digits alone: "FW-2024-01934", "GB29 NWBK 6016", "#40213".
@@ -101,8 +103,8 @@ struct Details: Sendable {
     func made(for found: Found) -> String? { found.could.lazy.compactMap { byReal[$0] }.first.map { entries[$0].made } }
 
     /// Makes what stands for it from here on. `real`: as it's written here; `names`: a made-up given name
-    /// and surname to make it of.
-    mutating func make(for found: Found, real: String, names: (given: String, family: String), by draw: inout some RandomNumberGenerator) -> String {
+    /// and surname to make it of; `isSeen`: whether a number stands on a page.
+    mutating func make(for found: Found, real: String, names: (given: String, family: String), by draw: inout some RandomNumberGenerator, isSeen: (String) -> Bool = { _ in false }) -> String {
         let detail = found.could[0]
         for more in 0... {
             func digits(_ count: Int) -> String { (0..<count).map { "\(Int.random(in: ($0 == 0 ? 1 : 0)...9, using: &draw))" }.joined() }
@@ -110,12 +112,10 @@ struct Details: Sendable {
             switch detail.kind {
             case .email: let local = (names.given + names.family).lowercased() + digits(more); (made, marks) = (local + "@example." + ["com", "org", "net"].randomElement(using: &draw)!, [local])
             case .handle: let word = (names.given + names.family).lowercased() + digits(more); (made, marks) = ("@" + word, [word])
-            case .phone:
-                let area = [201, 202, 205, 209, 212, 303, 305, 312, 404, 412, 503, 512, 602, 614, 617, 702, 713, 801, 804, 916].randomElement(using: &draw)!
-                made = "(\(area)) 555-01\(Int.random(in: 10...99, using: &draw))"; marks = [made]
+            case .phone: made = home.phone(after: more, by: &draw); marks = [made]
             case .number: made = digits(8); marks = [made]
             case .ending: made = digits(4); marks = [made]
-            case .postcode: made = "00\(Int.random(in: 100...499, using: &draw))"; marks = [made]
+            case .postcode: made = home.postcode(after: more, by: &draw); marks = [made]
             case .street: let word = names.family; (made, marks) = ("\(Int.random(in: 2...189, using: &draw)) \(word) \(["Road", "Street", "Lane", "Avenue"].randomElement(using: &draw)!)", [word])
             case .day:
                 // A day past the twelfth reads one way only, however it's written.
@@ -123,10 +123,12 @@ struct Details: Sendable {
                 made = day.key; marks = []
             }
             let itself = Self.found(in: detail.kind == .ending ? "ending " + made : made).flatMap(\.could)
-            guard byMade[itself[0]] == nil, byReal[itself[0]] == nil else { continue }
+            guard itself.allSatisfy({ byMade[$0] == nil && byReal[$0] == nil }) else { continue }
+            // "© 2026" is the year, whatever a card ends in.
+            if detail.kind == .ending && ["19", "20"].contains(made.prefix(2)) || [.ending, .number].contains(detail.kind) && isSeen(made) { continue }
             entries.append(Entry(real: real, made: made, marks: marks))
-            byReal[detail] = entries.count - 1
-            for one in itself where one.kind == detail.kind { byMade[one] = entries.count - 1 }
+            for one in found.could { byReal[one] = entries.count - 1 }
+            for one in itself { byMade[one] = entries.count - 1 }
             return made
         }
         fatalError("There's always another.")
