@@ -185,9 +185,10 @@ struct GoesOnTests {
         func ran(_ switches: Set<Switch>, outlined: Bool = true, ended: Standing = .done) async throws -> Fin.Ran {
             try await Fin.run(outlined: outlined, ended: ended, with: { $0.atHome = switches }, first: { Fin.Walking($0, []) }, then: { _ in Fin.Hearing() })
         }
-        let on = try await ran([.pastHidden]), off = try await ran(Switch.atHome.subtracting([.pastHidden]))
+        let on = try await ran([.pastHidden]), off = try await ran(Switch.atHome.subtracting([.pastHidden])), stops = "→ the run stops here"
         #expect(on.record.finished?.cause == .hidden && on.record.finished?.end == .lastPage && on.sent.count == 1 && !on.finishers.isEmpty, "\(on.report)")
         #expect(on.has("PASS the run was finished at home") && AgentRunTests.unexpected(on.report).isEmpty, "\(AgentRunTests.unexpected(on.report))")
+        #expect(!on.report.contains(stops) && off.report.contains(stops), "\(on.report)")
         guard case .judged(let judged)? = off.record.endState else { Issue.record("\(off.report)"); return }
         #expect(judged.reason == .cantBeDoneHere && off.record.finished == nil && off.finishers.isEmpty && off.sent == on.sent, "\(off.report)")
         let own = try await ran([.pastHidden], outlined: false)
@@ -217,15 +218,26 @@ struct GoesOnTests {
 
     /// Walks, then does one thing over and over.
     final class Rounding: StepProvider {
-        let name = "scripted", walk: Fin.Walking, after: Int
+        let name = "scripted", walk: any StepProvider, after: Int
         private var taken = 0
-        init(_ walk: Fin.Walking, after: Int) { (self.walk, self.after) = (walk, after) }
+        init(_ walk: any StepProvider, after: Int) { (self.walk, self.after) = (walk, after) }
         func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
             taken += 1
             guard taken > after else { return try await walk.step(request, log: log) }
             try log.record(provider: name, request: request, body: try ScriptedProvider.body(request))
             return GoesOnTests.looks(1)[0]
         }
+    }
+
+    @Test("Orchestrator: where the outside agent goes round on a page it was shown in place of another, its part ends at the list it came from, and home goes on from there with what was picked")
+    func orchestratorLeavesTheDrawnPage() async throws {
+        typealias Doubled = DoubledRunTests
+        let client = "Wickersby Dental"
+        let ran = try await Over.run(Doubled.site, Doubled.ask(client), Doubled.facts(client), outlined: true, with: { options in
+            Doubled.sets(&options, 0)
+            options.atHome = [.endsCircles]
+        }, first: { _ in Rounding(Doubled.Filling(), after: 3) }, then: { _ in MaskedRunTests.Going() })
+        #expect(ran.outside == 6 && ran.record.doubled?.end == .steps && ran.record.finished?.cause == .question && ran.end == .lastPage && ran.committed?.first == "Client: \(client)", "\(ran.outside)\n\(ran.report)")
     }
 
     // MARK: 5, what was picked
@@ -330,6 +342,11 @@ struct GoesOnTests {
             other.atHome.insert(one)
             #expect(throws: Refusal.self, "\(one)") { try other.check() }
         }
+    }
+
+    @Test("Three times the steps and three times the time, or those there were")
+    func has() {
+        #expect(Finisher.has(further: true) == (45, RunReturn.time * 3) && Finisher.has(further: false) == (15, RunReturn.time))
     }
 
     @Test("What was hidden sends home on only where the judge says that it can't be done here; a box's words are said on one line, and an empty one is said to hold nothing")

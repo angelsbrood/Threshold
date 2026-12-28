@@ -26,6 +26,9 @@ struct PickedEntriesTests {
                              ("/exam", .another), ("/", .another), ("/help", nil), ("/examples", nil)] as [(String, PickedEntries.Leads?)] {
             #expect(its.leads(way) { _ in nil } == leads, "\(way)")
         }
+        // One of the others may stand under the picked one: the closest of the two says it.
+        let under = Self.kept(["/exam/7"], ["/exam/7/harp"])
+        #expect(under.leads("/exam/7/harp/enter") { _ in nil } == .another && under.leads("/exam/7/enter") { _ in nil } == .picked)
         // An address told apart by its query: more in it is the same page, another value isn't.
         let asked = Self.kept(["/exam?id=7"], ["/exam?id=8"])
         #expect(asked.leads("/exam?id=7&from=search") { _ in nil } == .picked && asked.leads("/exam?id=8") { _ in nil } == .another && asked.leads("/exam?id=9") { _ in nil } == nil)
@@ -183,6 +186,14 @@ struct PickedEntriesTests {
         #expect(try await Self.click(screen, 1)?.contains("that button isn't for the one that was picked") == true && screen.heldBack == (1, 0))
         #expect(try await Self.click(screen, 2) == nil)
         #expect(try await Self.click(screen, 3) == nil, "nothing says that it's another's")
+
+        // The site's records may know the form's address alone, whatever its button sends besides.
+        let known = ["/exam/7": "7", "/enter": "9"]
+        pages["/exam/7"] = [Self.title("Book"), Self.button("Continue", "/enter", name: "go", sends: "now")]
+        pages["/"] = Self.list
+        let (told, on) = try await Self.screen(pages: pages) { known[$0].map { .init(id: $0, isWhole: true) } }
+        #expect(try await Self.click(told, 1) == nil && on.path == "/exam/7")
+        #expect(try await Self.click(told, 1)?.contains("that button isn't for the one that was picked") == true)
 
         let (other, its) = try await Self.screen()
         its.path = "/buttons"

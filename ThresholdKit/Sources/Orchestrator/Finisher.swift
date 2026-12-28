@@ -58,15 +58,15 @@ final class Finisher {
         // The outside agent's plan, notes and overseer aren't this one's, nor is what ends its part.
         (its.plan, its.note, its.checkpoint, its.ends) = (nil, nil, nil, nil)
         (self.brief, self.names, self.decided, self.opened, self.switches) = (brief, names, decided, opened, switches)
-        its.maxSteps = first.lastStep + RunReturn.steps * (further ? Self.further : 1)
-        its.until = .now + RunReturn.time * (further ? Self.further : 1)
+        let has = Self.has(further: further)
+        (its.maxSteps, its.until) = (first.lastStep + has.steps, .now + has.time)
         (its.endsCircles, its.endsStill) = (further, further)
         pages = { [endpoint] in Self.pages(endpoint.requests, since: changedAt) }
         self.settings = its
     }
 
-    /// How many times the steps and the time of going back to put a page right.
-    static let further = 3
+    /// Its steps and its time: those of going back to put a page right, or three times as many of both.
+    static func has(further: Bool) -> (steps: Int, time: Duration) { further ? (RunReturn.steps * 3, RunReturn.time * 3) : (RunReturn.steps, RunReturn.time) }
 
     /// What the page wants, as the judge found it, that an agent inside goes on from. Nil: the run stops there. A page that
     /// asks for the person's own details or a sign-in wants nothing this agent may enter, and one that tells the

@@ -19,6 +19,8 @@ struct OutlineScreenTests {
         var fieldValue = ""
         /// What the site adds to whatever is typed.
         var adds = ""
+        /// Whether what's typed is Threshold's from then on, and whether the last page has the site's name in its banner.
+        var takesOver = false, hasBanner = false
         var focused: Int?
         var handled: [Int: PageElement.Handling] = [:]
 
@@ -34,7 +36,8 @@ struct OutlineScreenTests {
                     PageElement(kind: .button, text: "Continue"),
                 ]
             }
-            return [PageElement(kind: .heading(level: 1), text: "Review"), PageElement(kind: .button, text: "Confirm")]
+            return (hasBanner ? [PageElement(kind: .link, text: "Ferrowyn Clinic", structure: PageStructure(landmark: true))] : [])
+                + [PageElement(kind: .heading(level: 1), text: "Review"), PageElement(kind: .button, text: "Confirm")]
         }
 
         func read() async throws -> PageRead {
@@ -57,6 +60,7 @@ struct OutlineScreenTests {
         func insert(_ text: String) async throws {
             calls.append("insert")
             if focused == 3 { fieldValue = text + adds }
+            if takesOver { handled[3] = .filledByThreshold }
         }
 
         func press(_ key: OutlineKey) async throws { calls.append("press \(key.rawValue)") }
@@ -472,6 +476,9 @@ struct OutlineScreenTests {
         #expect(try await typing("AB12") == nil)
         site.adds = ""
         #expect(try await typing("CD34") == "now: CD34")
+        // It's Threshold's box from then on, whatever it holds.
+        site.takesOver = true
+        #expect(try await typing("EF56") == nil && site.fieldValue == "EF56")
     }
 
     @Test("What the page is compared by changes with its words, its boxes and its address, and not with the focus or what's in view")
@@ -501,5 +508,9 @@ struct OutlineScreenTests {
         let next = try Self.point(screen, 2)
         try await screen.act(.click(x: next.x, y: next.y, button: .left, count: 1))
         #expect(site.path == "/review" && !screen.hidesWords)
+        // The site's name round the page isn't the page's.
+        site.hasBanner = true
+        _ = try await screen.act(.wait(milliseconds: 0))
+        #expect(screen.outline?.elements.contains { $0.label.contains(.unlisted) } == true && !screen.hidesWords)
     }
 }
