@@ -11,13 +11,15 @@ struct Scripted: Picking {
     var bears: [String] = []
     var isSilent = false
 
-    func picks(_ question: String, from things: [String]) async throws -> Set<Int> {
+    func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
         guard !isSilent else { throw Silent() }
         return Set(things.indices.filter { index in
-            if question.contains("Which of these words from it") { return isPrivate.contains(things[index].folded) }
-            if question.contains("Which of these notes") { return bears.contains { things[index].contains($0) } }
-            if question.contains("the same kind of thing") { return true }
-            return clues.contains { things[index].contains($0) }
+            switch question.kind {
+            case .isPrivate: isPrivate.contains(things[index].folded)
+            case .bears: bears.contains { things[index].contains($0) }
+            case .isLike: true
+            case .givesAway: clues.contains { things[index].contains($0) }
+            }
         })
     }
 }

@@ -68,7 +68,7 @@ public final class Key: Masking {
 
     /// The notes that make a difference to this errand; none where nobody can say.
     private func notesThatBear() async -> [String] {
-        guard let picker, !errand.notes.isEmpty, let picks = try? await picker.picks(Question.bears(on: errand.ask), from: errand.notes) else { return [] }
+        guard let picker, !errand.notes.isEmpty, let picks = try? await picker.picks(.bears(on: errand.ask), from: errand.notes) else { return [] }
         return errand.notes.indices.filter(picks.contains).map { errand.notes[$0] }
     }
 
@@ -79,13 +79,13 @@ public final class Key: Masking {
         let words = state.withLock { state in Facts.words(in: text) { state.table.pair(real: $0) != nil } }
         guard !words.isEmpty else { return }
         // Where it fails, every one of them may be private, and is covered.
-        guard let picks = try? await picker.picks(Question.isPrivate(in: text), from: words) else { return state.withLock { state in words.forEach { state.addFact($0, others: []) } } }
+        guard let picks = try? await picker.picks(.isPrivate(in: text), from: words) else { return state.withLock { state in words.forEach { state.addFact($0, others: []) } } }
         for word in words.indices.filter(picks.contains).map({ words[$0] }) {
             // One the site itself offers, since Claude can work with that; else one of its kind.
             var others = Facts.offered(for: word, in: pages.withLock { $0 }).filter { !text.has($0) }
             if others.isEmpty {
                 let near = Facts.near(word).filter { !text.has($0) }
-                others = near.isEmpty ? [] : ((try? await picker.picks(Question.isLike(word, in: text), from: near)) ?? []).filter(near.indices.contains).sorted().map { near[$0] }
+                others = near.isEmpty ? [] : ((try? await picker.picks(.isLike(word, in: text), from: near)) ?? []).filter(near.indices.contains).sorted().map { near[$0] }
             }
             state.withLock { $0.addFact(word, others: others) }
         }
@@ -99,7 +99,7 @@ public final class Key: Masking {
         let pieces = Page(title: page.title, lines: page.lines.filter { !whole.contains($0.place) }).texts.flatMap { $0.split(separator: "\n").map(String.init) }
         let new = state.withLock { state in Set(pieces.filter { $0.contains(where: \.isLetter) && !state.judged.contains($0) }).sorted { pieces.firstIndex(of: $0)! < pieces.firstIndex(of: $1)! } }
         if !new.isEmpty {
-            let picks = (try? await picker.picks(Question.givesAway(facts), from: new)) ?? Set(new.indices)
+            let picks = (try? await picker.picks(.givesAway(facts), from: new)) ?? Set(new.indices)
             state.withLock { state in
                 state.telling.formUnion(new.indices.filter(picks.contains).map { new[$0] })
                 state.judged.formUnion(new)
