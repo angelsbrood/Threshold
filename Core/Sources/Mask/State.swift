@@ -11,6 +11,10 @@ struct State: Sendable {
     private var hiddenWords: Set<String> = []
     /// The lines of pages that a local model has read, by what Claude would be shown, and those that tell.
     var judged: Set<String> = [], telling: Set<String> = []
+    /// Words that may be a name, each with the line it stands in, until a local model has said; and those that aren't.
+    private(set) var unsure: [(name: People.Name, line: String)] = []
+    private var plain: Set<String> = []
+    private var hidesPlaces = false
     private var draw: Draw
     private let thisYear: Int
     /// The days the ask names, so that a birthday's day isn't taken from it.
@@ -38,6 +42,8 @@ struct State: Sendable {
             for (index, word) in (errand.details[field]?.words ?? []).enumerated() { add(People.Name(words: word.text, isFamily: isFamily || index > 0)) }
         }
         if let day = errand.details["bday"] { details.addBirthday(day) }
+        // Where the person lives is one of the places on a page about it, so the others tell too.
+        hidesPlaces = errand.details.keys.contains { $0.hasPrefix("address-") || $0.hasPrefix("street-") || $0.hasPrefix("postal-") }
         for field in ["street-address", "address-line1", "address-line2", "address-level2", "address-level1", "postal-code", "email", "tel", "country", "country-name"] {
             for line in errand.details[field]?.split(separator: "\n") ?? [] { add(String(line), as: field) }
         }
@@ -71,9 +77,18 @@ struct State: Sendable {
     }
 
     private mutating func learnNames(in text: String, isAsk: Bool = false) {
-        // An address's town isn't a person, but it's as private, so it goes the same way.
-        let names = People.names(in: Self.hidden(Details.found(in: text).map(\.range), in: text), isAsk: isAsk, isKnown: { table.pair(real: [$0]) != nil }, isOwn: own.contains, isSmall: small.contains)
-        for name in names.sorted(by: { $0.words < $1.words }) { add(name) }
+        let text = Self.hidden(Details.found(in: text).map(\.range), in: text)
+        for line in text.split(whereSeparator: \.isNewline).map(String.init) {
+            let names = People.names(in: line, isAsk: isAsk, hidesPlaces: hidesPlaces, isKnown: { table.pair(real: [$0]) != nil }, isOwn: own.contains, isSmall: { small.contains($0) || plain.contains($0) })
+            for name in names.sorted(by: { $0.words < $1.words }) { if name.isUnsure { unsure.append((name, line)) } else { add(name) } }
+        }
+        if isAsk, !hidesPlaces { hidesPlaces = !Lexicon.names(in: text).others.isEmpty }
+    }
+
+    /// Settles what may be a name: those at `picks` are, the others are the site's own words.
+    mutating func settle(_ picks: Set<Int>) {
+        for (index, (name, _)) in unsure.enumerated() { if picks.contains(index) { add(name) } else { plain.insert(name.words.folded) } }
+        unsure = []
     }
 
     /// "hettiemarlowe", "HettieM": a word that has somebody's name in it gets an invented one of its own.

@@ -119,6 +119,19 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         #expect(told.contains(ask.words[0].text))
     }
 
+    @Test(arguments: ["No", "Yes", "Wednesdays", "Old price", "Page 2", "Part 1", "Price", "Real wood", "List", "Wednesdays and Fridays", "Case", "Total", "The Think Tank"])
+    func anOrdinaryWordThatThisMacListsAsANameStays(text: String) async throws {
+        #expect(try await Key(errand("Put Oskar down for it"), draw: Seeded(8)).shown(Page(title: "", lines: [Line(.text, text, place: 0)])).lines[0].words == text)
+    }
+
+    @Test func whatMayBeANameIsAskedAboutAndIsOneWhereNobodySays() async throws {
+        let page = Page(title: "", lines: ["French", "Christmas", "Olive", "Marlowe"].enumerated().map { Line(.choice, $1, place: $0) })
+        let asked = try await Key(errand("Put Oskar down for it"), picker: Scripted(), draw: Seeded(8)).shown(page).lines.map(\.words)
+        #expect(asked[..<3] == ["French", "Christmas", "Olive"] && asked[3] != "Marlowe")
+        let silent = try await Key(errand("Put Oskar down for it"), picker: Scripted(isSilent: true), draw: Seeded(8)).shown(page).lines.map(\.words)
+        #expect(Set(silent).isDisjoint(with: ["Christmas", "Olive", "Marlowe"]))
+    }
+
     @Test func aTitleIsNobodysName() async throws {
         #expect(try await Key(errand("Book me with Dr Ford"), draw: Seeded(8)).told().hasPrefix("Book me with Dr "))
     }

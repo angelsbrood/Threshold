@@ -45,11 +45,13 @@ extension String {
 /// What this Mac knows of words by itself, without a model that has to be asked: whether a word is an
 /// ordinary one, and which words of a line its tagger takes for a name.
 enum Lexicon {
-    /// Given names, some of them ordinary words too: a capitalized "Will" may be one, "Message" isn't.
+    /// Given names. This Mac's list has "No", "Price" and "Page" in it too, so of its ordinary words only those stay
+    /// that people are really called by: a capitalized "Will" may be a name, "Message" isn't.
     static let given: Set<String> = {
-        let listed = (try? String(contentsOfFile: "/usr/share/dict/propernames", encoding: .utf8)) ?? ""
-        let more = "Amber April Ash Autumn Bay Blossom Christian Clay Daisy Dawn Destiny Faith Fern Flora Ginger Grant Harmony Harper Hazel Heather Hope Ivy Iris Jade Jasmine Jewel Joy June Lily May Melody Miles Olive Pearl Penny Poppy Reed River Rose Ruby Sage Sky Skye Summer Taylor Violet Willow"
-        return Set((listed.split(separator: "\n") + more.split(separator: " ")).map { String($0).folded })
+        func lines(_ name: String) -> [Substring] { ((try? String(contentsOfFile: "/usr/share/dict/" + name, encoding: .utf8)) ?? "").split(separator: "\n") }
+        let both = "Al Alf Ben Bert Bud Cal Deb Dee Del Eve Gus Ida Ira Jan Jay Jo Kim Lea Len Les Lou Mel Nat Pam Ron Roy Sal Sid Tad Tim Vi Vic Amber April Art Ash Autumn Bay Bill Blossom Bob Carol Chip Christian Clay Daisy Dale Dan Dawn Dean Destiny Dick Don Drew Earl Ed Faith Fay Fern Flora Frank Gene Ginger Grace Grant Guy Harmony Harper Harry Hazel Heather Herb Holly Hope Hunter Ivy Iris Jack Jade Jasmine Jean Jenny Jess Jewel Jill Joe John Josh Joy June Kay Ken Kit Lance Laurel Lee Lily Mac Mark Martin Mason Matt Max May Melody Mick Mike Miles Molly Nan Ned Nick Norm Olive Pat Pearl Peg Penny Perry Pete Pierce Polly Poppy Ray Reed Rex Rich Rob Robin Rod Rose Ross Ruby Russ Ruth Sage Sally Sam Sandy Sky Skye Sorrel Sue Summer Taylor Ted Terry Timothy Toby Tom Tommy Tony Tracy Val Victor Violet Wade Warren Will Willow Willy Woody"
+        let small = Set(lines("words").filter { $0.first?.isLowercase == true })
+        return Set(lines("propernames").filter { !small.contains(Substring($0.lowercased())) }.map { String($0).folded } + both.split(separator: " ").map { String($0).folded })
     }()
 
     private static let days: Set<String> = {
@@ -63,7 +65,7 @@ enum Lexicon {
     private static let known = Mutex<[String: Bool]>([:])
 
     /// A day's or a month's name, or its short form.
-    static func isDay(_ word: String) -> Bool { days.contains(word) }
+    static func isDay(_ word: String) -> Bool { days.contains(word) || word.hasSuffix("s") && days.contains(String(word.dropLast())) }
 
     /// Whether a word in small letters is one any page may hold. A word the person has taught this Mac
     /// may be a friend's name, so it doesn't count.

@@ -9,12 +9,15 @@ struct Scripted: Picking {
     /// Words that give a fact away on a page.
     var clues: [String] = []
     var bears: [String] = []
+    /// Capitalized words that are nobody's name.
+    var plain: [String] = ["French", "Christmas", "Olive"]
     var isSilent = false
 
     func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
         guard !isSilent else { throw Silent() }
         return Set(things.indices.filter { index in
             switch question.kind {
+            case .isName: !plain.contains { things[index].hasPrefix("\"\($0)\"") }
             case .isPrivate: isPrivate.contains(things[index].folded)
             case .bears: bears.contains { things[index].contains($0) }
             case .isLike: true

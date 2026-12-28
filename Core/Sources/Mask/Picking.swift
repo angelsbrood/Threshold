@@ -9,7 +9,7 @@ public protocol Picking: Sendable {
 
 /// What it's asked: one sentence for every kind of errand. None names a site or an errand's kind.
 public struct Question: Sendable {
-    public enum Kind: Sendable { case isPrivate, bears, isLike, givesAway }
+    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway }
     public let kind: Kind
     /// What it reads first.
     public let context: String
@@ -17,6 +17,9 @@ public struct Question: Sendable {
     public let each: String
     /// How likely a yes has to be. Low where a missed one would tell something, so that what it isn't sure of is covered.
     public let least: Double
+
+    static let isName = Question(kind: .isName, context: "These lines stand on a page of a website, or in what somebody asked their assistant.",
+                                 each: "Is this word here the name of a person, or of a town, a street or a firm, and not a language, a colour, a holiday, a brand or an ordinary word?", least: 0.3)
 
     static func isPrivate(in text: String) -> Question {
         Question(kind: .isPrivate, context: """

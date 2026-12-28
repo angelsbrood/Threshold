@@ -39,19 +39,26 @@ extension Invented {
 
 /// Finding people in a text, by code and this Mac's tagger: which of its words are a person's name.
 enum People {
-    struct Name: Hashable { let words: String; let isFamily: Bool }
+    struct Name: Hashable {
+        let words: String
+        var isFamily = false
+        /// It may as well be something else, "French" or "Olive" by itself: a local model says, and where none does it's a name.
+        var isUnsure = false
+    }
 
     private static let particles: Set<String> = ["van", "von", "der", "den", "de", "da", "di", "del", "della", "la", "le", "bin", "bint", "ibn", "al", "el", "ter", "ten", "dos", "du", "of"]
 
     /// The names in `text`, a word each, but a surname with its "van der" as one. `isKnown`: a word already
     /// in the key. `isOwn`: a word of the site's own name. `isSmall`: a word that stands somewhere in small
     /// letters, so it's no name. `isAsk`: the person's own words, where names may come without a capital.
-    static func names(in text: String, isAsk: Bool = false, isKnown: (String) -> Bool, isOwn: (String) -> Bool, isSmall: (String) -> Bool) -> Set<Name> {
+    /// `hidesPlaces`: where the person is somewhere is private here, so the places around it are too.
+    static func names(in text: String, isAsk: Bool = false, hidesPlaces: Bool = false, isKnown: (String) -> Bool, isOwn: (String) -> Bool, isSmall: (String) -> Bool) -> Set<Name> {
         var names: Set<Name> = []
         for piece in text.split(whereSeparator: { "\n·|•".contains($0) }).map(String.init) {
             let words = piece.words
             guard words.contains(where: { $0.isLetters && ($0.isCapitalized || isAsk) }) else { continue }
-            let tagged = Lexicon.names(in: piece)
+            var tagged = Lexicon.names(in: piece)
+            if hidesPlaces { tagged.others = [] }
             for run in runs(of: words, in: piece) { names.formUnion(self.names(in: run, of: words, piece, tagged, isAsk, isKnown, isOwn, isSmall)) }
             guard isAsk else { continue }
             for word in words where word.isLetters && !word.isCapitalized && !Lexicon.isOrdinary(word.folded) && !particles.contains(word.folded) {
@@ -107,15 +114,18 @@ enum People {
         let after = text[words[run.upperBound - 1].range.upperBound...]
 
         if run.count == 1 {
-            let word = words[first]
-            let isName: Bool = if isKnown(word.folded) { true }
-                // A place or a firm in the middle of other words stays the site's. In the ask it's as private as a name.
-                else if isStrange(word) { isAsk || isTagged(word) || isWhole || !tagged.others.contains(word.folded) }
+            let word = words[first], isSpelled = Lexicon.isSpelled(word.text)
+            // Whether it's a name, or nil where it may be.
+            let isName: Bool? = if isKnown(word.folded) { true }
                 else if Lexicon.isDay(word.folded) && !isTagged(word) { false }
                 // "Will you come?", "Mark as read": at the start it's a name only if it's called by it.
-                else if isGiven(word) { isWhole || !begins || isTagged(word) && !Lexicon.isOrdinary(word.folded) || ",:!".contains(after.first ?? " ") }
-                else { false }
-            return isName ? [Name(words: word.text, isFamily: false)] : []
+                else if isGiven(word) && Lexicon.isOrdinary(word.folded) { isWhole ? (isTagged(word) ? true : nil) : !begins || ",:!".contains(after.first ?? " ") }
+                else if !isStrange(word) { false }
+                else if isGiven(word) || isTagged(word) { true }
+                // A place or a firm in the middle of other words stays the site's. In the ask it's as private as a name.
+                else if !isAsk && !isWhole && tagged.others.contains(word.folded) { false }
+                else { isSpelled ? nil : true }
+            return isName == false ? [] : [Name(words: word.text, isUnsure: isName == nil)]
         }
         var names: Set<Name> = [], taken = 0, particle: String.Index?
         for index in run {

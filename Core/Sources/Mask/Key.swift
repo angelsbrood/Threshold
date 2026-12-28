@@ -29,6 +29,7 @@ public final class Key: Masking {
     }
 
     public func told() async throws -> String {
+        await settleNames()
         let notes = await notesThatBear()
         await learnFacts(in: [errand.ask] + notes)
         return state.withLock { state in
@@ -40,8 +41,9 @@ public final class Key: Masking {
 
     public func shown(_ page: Page) async throws -> Page {
         pages.withLock { $0.append(page) }
+        state.withLock { $0.learn(page.texts) }
+        await settleNames()
         let (shown, whole) = state.withLock { state in
-            state.learn(page.texts)
             var shown = page
             shown.title = state.shown(page.title)
             // Two answers that change places do so before their words are read.
@@ -65,6 +67,16 @@ public final class Key: Masking {
     }
 
     // MARK: - What only a local model can say
+
+    /// Whether a word that may be a name is one. Where nobody can say, it is: a made-up name for a word that's
+    /// the site's own costs Claude its sense, and tells nothing.
+    private func settleNames() async {
+        let unsure = state.withLock { $0.unsure }
+        guard !unsure.isEmpty else { return }
+        let things = unsure.map { "\"\($0.name.words)\" in the line: \($0.line)" }
+        let picks = try? await picker?.picks(.isName, from: things)
+        state.withLock { $0.settle(picks ?? Set(unsure.indices)) }
+    }
 
     /// The notes that make a difference to this errand; none where nobody can say.
     private func notesThatBear() async -> [String] {
