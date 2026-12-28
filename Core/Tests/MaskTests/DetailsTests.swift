@@ -72,6 +72,21 @@ struct Person {
         for (label, made) in given where !["state or region", "born"].contains(label) { #expect(!key.madeUp(in: "x=" + made.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!).isEmpty, "\(label): \(made)") }
     }
 
+    @Test func aDayToChooseStaysThoughSomebodyWasBornOnAnother() async throws {
+        let key = Key(Errand(ask: "Book a table", details: ["bday": "1948-01-08"], site: "Marsh Lane Pharmacy", today: Date(timeIntervalSince1970: 1_798_400_000)), draw: Seeded(4))
+        let texts = ["Friday 8 January", "Fri 8 Jan 2027", "© 2026 Marsh Lane Pharmacy", "8 January 1948", "Birthday: 8 January", "Your birthday is on Friday 8 January"]
+        let shown = try await key.shown(Page(title: "", lines: texts.enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
+        #expect(Array(shown[..<3]) == Array(texts[..<3]) && !shown[3...].contains { $0.contains("8 January") && !$0.contains("18") && !$0.contains("28") }, "\(shown)")
+    }
+
+    @Test(arguments: 0..<10) func aMadeUpNumberThatTurnsUpForRealHoldsNothingUp(seed: Int) async throws {
+        let key = Key(Errand(ask: "Pay with it", site: "", today: .now), draw: Seeded(seed))
+        func shown(_ digits: String) async throws -> String { String(try await key.shown(Page(title: "", lines: [Line(.text, "Card ending \(digits)", place: 0)])).lines[0].words.suffix(4)) }
+        let made = try await shown("4417"), other = try await shown(made)
+        #expect(made != "4417" && other != made)
+        #expect(try await key.real("Card ending \(other)", for: nil) == "Card ending \(made)")
+    }
+
     @Test(arguments: ["Friday 8 January 2027 at 14:30", "$1,249.50 for 3 items", "Size 42, 10000 steps, 100 ml", "2026/2027 season, 45 min", "Table for 6 at 19:15", "4.8 (1,204 reviews)", "Room 12, 3rd floor", "£45 · 40 min", "01/09/2027", "09:00–17:30"])
     func daysTimesPricesSizesAndCountsStay(text: String) async throws {
         let key = Key(Errand(ask: "Book it", site: "Fenwright Kettles", today: Date(timeIntervalSince1970: 1_798_400_000)), draw: Seeded(9))

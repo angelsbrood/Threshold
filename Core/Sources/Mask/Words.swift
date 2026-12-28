@@ -68,7 +68,11 @@ enum Lexicon {
     static func isDay(_ word: String) -> Bool { days.contains(word) || word.hasSuffix("s") && days.contains(String(word.dropLast())) }
 
     static func isWeekday(_ word: String) -> Bool { weekdays.contains(word) }
-    private static let weekdays = Set((Calendar(identifier: .gregorian).weekdaySymbols + ["Sun", "Mon", "Tue", "Tues", "Wed", "Thu", "Thur", "Thurs", "Fri", "Sat"]).map(\.folded))
+    private static let weekdays: Set<String> = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en_US")
+        return Set((calendar.weekdaySymbols + calendar.shortWeekdaySymbols + ["Tues", "Thur", "Thurs"]).map(\.folded))
+    }()
 
     /// Whether a word in small letters is one any page may hold. A word the person has taught this Mac
     /// may be a friend's name, so it doesn't count.

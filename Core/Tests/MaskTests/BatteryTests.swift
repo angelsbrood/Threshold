@@ -5,8 +5,8 @@ import Testing
 /// Every dev scenario as the pages its errand would meet, with people nobody is in the place of its own,
 /// and what the key makes of them, counted by the kind of page.
 struct Scenario: Decodable, Sendable, CustomTestStringConvertible {
-    struct Ask: Decodable { var ask: String }
-    struct Note: Decodable { var text: String }
+    struct Ask: Decodable { var ask: String, needs: [String]? }
+    struct Note: Decodable { var id: String, text: String }
     struct Item: Decodable {
         struct Service: Decodable { var name: String; var minutes: Int?; var priceMinor: Int? }
         struct Option: Decodable { var label: String; var values: [String] }
@@ -143,6 +143,9 @@ private struct OnlyNames: Picking {
     /// How many households each scenario has here; more with THRESHOLD_ROUNDS.
     static let rounds = Int(ProcessInfo.processInfo.environment["THRESHOLD_ROUNDS"] ?? "") ?? 1
 
+    /// One scenario in how many; all of them but where THRESHOLD_EVERY says else.
+    static let every = Int(ProcessInfo.processInfo.environment["THRESHOLD_EVERY"] ?? "") ?? 1
+
     struct Count { var pages = 0, lines = 0, out = 0, changed = 0, covered = 0, back = 0 }
 
     /// Nothing real of who and where gets out of any page of any scenario; what the site says for itself stays;
@@ -152,7 +155,7 @@ private struct OnlyNames: Picking {
         let picker = isAsked ? OnlyNames() : nil, arm = isAsked ? "asked" : "alone"
         var counts: [String: Count] = [:], instead: [String: Int] = [:], leaks: [String] = []
         try await withThrowingTaskGroup(of: ([String: Count], [String], [String]).self) { group in
-            for (index, scenario) in Scenario.all.enumerated() { group.addTask { try await Self.run(scenario, index, picker) } }
+            for (index, scenario) in Scenario.all.enumerated() where index % Self.every == 0 { group.addTask { try await Self.run(scenario, index, picker) } }
             for try await (some, words, out) in group {
                 for (kind, one) in some {
                     var sum = counts[kind] ?? Count()
@@ -185,12 +188,14 @@ private struct OnlyNames: Picking {
                     let (was, secrets) = lines[line.place], text = [line.words, line.question, line.holds].compactMap(\.self).joined(separator: "\n"), real = [was.words, was.question, was.holds].compactMap(\.self).joined(separator: "\n")
                     // A made-up name may have the real one's letters by chance, as often as any others.
                     let parts = text.split(separator: "\n"), initials = parts.count > 1 ? String(parts[1].split(separator: " ").compactMap(\.first).prefix(2)) : ""
-                    let out = secrets.filter { text.names($0) && !($0.count == 2 && $0 == initials) }
+                    let out = secrets.filter { text.names($0) && !($0.count == 2 && $0.uppercased() == initials) }
                     if !out.isEmpty { count.out += 1; leaks.append("\(scenario.id) \(kind): \(out) in \(text)") }
+                    if kind == "times", was.words.contains("January"), !line.words.contains(was.words.split(separator: "\n").last!.split(separator: ",")[0]) { count.out += 1; leaks.append("\(scenario.id) \(kind), another day: \(text)") }
                     if text.contains(covered) { count.covered += 1; changed.append("COVERED \(kind): \(real.replacing("\n", with: " / ")) -> \(text.replacing("\n", with: " / "))") }
                     // What stands for a letter in the place of a face says nothing back.
                     else if !text.split(separator: "\n").contains(where: { $0.count < 3 && $0.allSatisfy(\.isUppercase) }) {
-                        let words = try await key.real(line.words, for: line), holds = line.holds == nil ? nil : try await key.real(line.holds!, for: line)
+                        var words = "refused", holds = line.holds
+                        do { (words, holds) = (try await key.real(line.words, for: line), line.holds == nil ? nil : try await key.real(line.holds!, for: line)) } catch is Key.Refusal {}
                         if words != was.words || holds != was.holds { count.back += 1; leaks.append("\(kind), not back: \(real) from \(text) as \(words)") }
                     }
                     if secrets.isEmpty, text != real {
@@ -206,6 +211,6 @@ private struct OnlyNames: Picking {
 }
 
 extension String {
-    /// Whether a real detail stands in it: a name in the way it's written, and anything longer in any way.
-    func names(_ secret: String) -> Bool { bare(secret).count > 4 ? holds(secret) : words.contains { $0.folded == secret.folded && $0.isCapitalized } }
+    /// Whether a real detail stands in it: a name that's short or a word too in the way it's written, and any other in any way.
+    func names(_ secret: String) -> Bool { bare(secret).count > 4 && !Lexicon.isOrdinary(secret.folded) ? holds(secret) : words.contains { $0.folded == secret.folded && $0.isCapitalized } }
 }

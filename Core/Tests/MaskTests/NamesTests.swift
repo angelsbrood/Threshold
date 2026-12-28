@@ -132,6 +132,32 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         #expect(Set(silent).isDisjoint(with: ["Christmas", "Olive", "Marlowe"]))
     }
 
+    @Test func aFirmKeepsWhatItDoesAndAPersonKeepsNothing() async throws {
+        let page = Page(title: "", lines: ["Latchkin Locks", "Ampmere Electrical", "Hettie Banks"].enumerated().map { Line(.link, $1, place: $0) })
+        let shown = try await Key(errand("Put Oskar down for it"), picker: Scripted(plain: ["Locks", "Electrical"]), draw: Seeded(8)).shown(page).lines.sorted { $0.place < $1.place }.map(\.words)
+        #expect(shown[0].hasSuffix(" Locks") && !shown[0].contains("Latchkin") && shown[1].hasSuffix(" Electrical") && !shown[2].contains("Hettie") && !shown[2].contains("Banks"), "\(shown)")
+        let alone = try await Key(errand("Put Oskar down for it"), draw: Seeded(8)).shown(page).lines.map(\.words)
+        #expect(!alone.contains { $0.contains("Locks") }, "\(alone)")
+    }
+
+    @Test(arguments: 0..<20) func aLetterOfANameIsAMadeUpOnes(seed: Int) async throws {
+        let texts = ["HM\nHettie Marlowe", "H\nHettie Marlowe\nSee you", "H. Marlowe has left", "5 stars from Hettie M.", "Al Banks", "AL", "XS", "Wi-fi", "M. Okonkwo"]
+        let key = Key(Errand(ask: "Tell Hettie I'm late", details: ["address-level1": "AL"], site: "", today: .now), picker: Scripted(plain: ["XS"]), draw: Seeded(seed))
+        let lines = try await key.shown(Page(title: "", lines: texts.enumerated().map { Line(.text, $1, place: $0) })).lines, shown = lines.map(\.words)
+        let name = shown[0].split(separator: "\n")[1].split(separator: " ").map(String.init), letters = name.map { $0.prefix(1) }
+        #expect(shown[0] == letters.joined() + "\n" + name.joined(separator: " ") && shown[1] == "\(letters[0])\n\(name.joined(separator: " "))\nSee you")
+        #expect(shown[2] == "\(letters[0]). \(name[1]) has left" && shown[3] == "5 stars from \(name[0]) \(letters[1]).")
+        #expect(!shown[4].hasPrefix("Al ") && shown[5] != "AL" && shown[6] == "XS" && shown[7] == "Wi-fi" && !shown[8].contains("Okonkwo"), "\(shown)")
+        for index in [2, 3, 4, 5, 7] { #expect(try await key.real(shown[index], for: lines[index]) == texts[index]) }
+    }
+
+    @Test func whereThePersonsPlaceIsKnownThePlacesAroundItGoToo() async throws {
+        let page = Page(title: "", lines: [Line(.text, "Trains from Leeds to Wrexham, every hour", place: 0)])
+        let known = try await Key(Errand(ask: "Get me a ticket", details: ["address-level2": "Duluth"], site: "", today: .now), draw: Seeded(1)).shown(page).lines[0].words
+        #expect(!known.contains("Leeds") && !known.contains("Wrexham") && known.hasPrefix("Trains from ") && known.hasSuffix(", every hour"), "\(known)")
+        #expect(try await Key(Errand(ask: "Get me a ticket", site: "", today: .now), draw: Seeded(1)).shown(page).lines[0].words == page.lines[0].words)
+    }
+
     @Test func aTitleIsNobodysName() async throws {
         #expect(try await Key(errand("Book me with Dr Ford"), draw: Seeded(8)).told().hasPrefix("Book me with Dr "))
     }

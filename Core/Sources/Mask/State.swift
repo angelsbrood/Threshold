@@ -108,9 +108,9 @@ struct State: Sendable {
     }
 
     private mutating func note(_ texts: [String]) {
-        for word in texts.flatMap(\.words) where word.isLetters {
+        for word in texts.flatMap(\.words) {
             seen.insert(word.folded)
-            if !word.isCapitalized { small.insert(word.folded) }
+            if word.isLetters, !word.isCapitalized { small.insert(word.folded) }
         }
     }
 
@@ -381,7 +381,11 @@ struct State: Sendable {
     /// has here for real, which says nothing where it's found. Ordinary words and short numbers are looked
     /// for as words, any other in whatever they stand.
     var marks: (anywhere: [String], words: [String]) {
-        let isReal = { (made: String) in seen.isSuperset(of: Table.key(made)) }
+        // A phone number's groups may each stand somewhere without the number doing so.
+        let isReal = { (made: String) in
+            let words = Table.key(made)
+            return seen.isSuperset(of: words) && (words.count == 1 || words.contains { $0.first!.isLetter })
+        }
         let names = (table.pairs + texts.pairs).filter { ![.fact, .kin].contains($0.kind) }.flatMap { $0.marks ?? [$0.made] } + details.entries.flatMap(\.marks)
         let ordinary = table.pairs.filter { $0.kind == .fact }.map(\.made)
         return (names.filter { bareCount($0) > 5 && !isReal($0) }, (names.filter { bareCount($0) <= 5 } + ordinary).filter { !isReal($0) })
