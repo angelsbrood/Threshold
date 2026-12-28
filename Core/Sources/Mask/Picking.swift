@@ -24,8 +24,10 @@ public struct Question: Sendable {
                                  each: "Is this word here the name of a person, a town or a street, and not a language, a colour, a holiday, a brand, what a firm does or another ordinary word?", least: 0.3)
 
     static func isPrivate(in text: String) -> Question {
-        Question(kind: .isPrivate, context: "Somebody wrote this to their assistant:\n\(text)",
-                 each: "Does this word name a part of somebody's body, an illness, a treatment or who gives it, what they may or may not eat, a belief, a relationship or a trouble of theirs, and not just what is to be done or how?", least: 0.5)
+        Question(kind: .isPrivate, context: "Somebody wrote this to their assistant:\n\(text)\n\nThese words are from it:", each: """
+            Does this word name a part of somebody's body or something it does, an illness, a treatment or an aid for it, what they may or may not eat, a belief, a relationship or a trouble of theirs, \
+            so that it tells something private about them? It doesn't if it's only what is to be bought, booked or done, or how.
+            """, least: 0.23)
     }
 
     static func bears(on ask: String) -> Question {
@@ -38,20 +40,24 @@ public struct Question: Sendable {
 
     /// Whether something would harm the one a note is about, whether it says so or only implies it.
     static func harms(_ note: String) -> Question {
-        Question(kind: .harms, context: "Something is chosen for somebody of whom this is true: \(note)", each: "Is this wrong for them, because it could do them harm?", least: 0.35)
+        Question(kind: .harms, context: "Something is chosen on a website for somebody of whom this is true: \(note)\n\nThe website offers:", each: """
+            Would this harm somebody for whom that's true, by what it is or what usually goes into it? It would only if such a thing is usually bad for them, not if it's usually fine for them, \
+            is there to help them or has nothing to do with it.
+            """, least: 0.5)
     }
 
     static func isLike(_ word: String, in text: String) -> Question {
-        Question(kind: .isLike, context: """
-            In this text the word "\(word)" will be replaced by another of the same kind, so that nobody learns the real one:
-            \(text)
-            """, each: "Is this another thing of the same kind as \"\(word)\", as common and as likely in its place, and not another word for \"\(word)\" or for a part of it?", least: 0.6)
+        Question(kind: .isLike, context: "In this text the word \"\(word)\" will be replaced by another of the same kind, so that nobody learns the real one:\n\(text)",
+                 each: "Is this another thing of the same kind as \"\(word)\", as common and as likely in its place, and not another word for \"\(word)\" or for a part of it?", least: 0.6)
     }
 
-    static func givesAway(_ facts: [(real: String, made: String)]) -> Question {
-        let secrets = facts.map { "\"\($0.real)\"" }.joined(separator: " or "), swaps = facts.map { "\"\($0.made)\" now stands where it really says \"\($0.real)\"" }.joined(separator: ", and ")
-        return Question(kind: .givesAway, context: "A web page is shown to a stranger. \(swaps.prefix(1).uppercased() + swaps.dropFirst()), so that the stranger doesn't find out about \(secrets).",
-                        each: "Would this line of the page still make the stranger think of \(secrets), because it says something that goes with that and not with what now stands there?", least: 0.3)
+    /// `site`: what it's for, which everybody knows.
+    static func givesAway(_ facts: [(real: String, made: String)], on site: String) -> Question {
+        let secrets = facts.map { "\"\($0.real)\"" }.joined(separator: " or "), instead = facts.map { "\"\($0.made)\"" }.joined(separator: " or ")
+        return Question(kind: .givesAway, context: """
+            This is a page of a website (\(site)). \(facts.map { "Where it really says \"\($0.real)\", it now says \"\($0.made)\"." }.joined(separator: " ")) That's so that a stranger who reads it \
+            doesn't find out that somebody here has to do with \(secrets). Everything else on the page is the same for every visitor.
+            """, each: "Does this line still give \(secrets) away, because it only makes sense with \(secrets) and not with \(instead)? It doesn't if it could stand on this website anyway.", least: 0.4)
     }
 }
 

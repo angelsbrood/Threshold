@@ -28,15 +28,30 @@ enum Facts {
         return words
     }
 
-    /// Whether `word` says what a thing does to somebody, "allergic to walnuts", in a note about their safety. It
-    /// stays, or nobody would know any longer that the thing is a danger. `things`: the words that are exchanged.
-    static func isEffect(_ word: String, on things: [String], in guards: [String]) -> Bool {
-        guards.contains { note in
-            let words = note.words.map(\.folded)
-            return words.indices.contains { at in
-                words[at] == word.folded && at + 1 < words.count && words[at + 1] == "to" && words[(at + 2)...].prefix(3).contains { next in things.contains { $0.folded == next } }
+    /// Those of `words` that stand next to each other in `text`, two or more with nothing but a space between.
+    static func phrases(of words: [String], in text: String) -> [[String]] {
+        var phrases: [[String]] = [], run: [String] = [], end = text.startIndex
+        for word in text.words {
+            let own = words.first { $0.folded == word.folded }
+            if own == nil || text[end..<word.range.lowerBound] != " " { phrases.append(run); run = [] }
+            if let own { run.append(own) }
+            end = word.range.upperBound
+        }
+        return (phrases + [run]).filter { $0.count > 1 }
+    }
+
+    /// `facts`, of the `words` that could be, as a note about somebody's safety has them: in "allergic to walnuts" what
+    /// a thing does to them stays, or nobody would know any longer that it's a danger, and the thing is the fact.
+    static func withoutEffects(_ facts: [String], of words: [String], in guards: [String]) -> [String] {
+        var facts = facts
+        for own in guards.map({ $0.words.map(\.folded) }) {
+            for at in own.indices where at + 1 < own.count && own[at + 1] == "to" && facts.contains(where: { $0.folded == own[at] }) {
+                guard let thing = own[(at + 2)...].prefix(3).compactMap({ next in words.first { $0.folded == next } }).last else { continue }
+                facts.removeAll { $0.folded == own[at] }
+                if !facts.contains(thing) { facts.append(thing) }
             }
         }
+        return facts
     }
 
     /// Words of the same kind, as far as this Mac knows: the nearest in meaning that don't have the word in them.

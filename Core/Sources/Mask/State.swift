@@ -11,9 +11,10 @@ struct State: Sendable {
     /// The facts, exchanged each with another; and words that give one away and can't be exchanged.
     private(set) var facts: [(real: String, made: String)] = []
     private var hiddenWords: Set<String> = []
-    /// The lines of pages that a local model has read, by what Claude would be shown, and those that tell, with
-    /// the made-up facts that each has to do with.
-    var judged: Set<String> = [], telling: [String: [String]] = [:]
+    /// The lines of pages that a local model has read, by what Claude would be shown, and what it's shown instead.
+    var telling: [String: String] = [:]
+    /// Whether a fact has a word nobody knows.
+    private(set) var hasInvented = false
     /// What's about somebody's safety, in the person's own words, and which real lines would harm them.
     var guards: [String] = [], dangers: [String: [String: Bool]] = [:]
     /// Words that may be a name, each with the line it stands in, until a local model has said; and those that aren't.
@@ -172,13 +173,15 @@ struct State: Sendable {
     // MARK: - Facts
 
     /// `word` is private: from here on it's exchanged with one of `others`, drawn. Where there's none it gets
-    /// a word nobody has, so that Claude still sees where the same thing stands again.
-    mutating func addFact(_ word: String, others: [String]) {
+    /// a word nobody has, so that Claude still sees where the same thing stands again. `isPart`: it's a word of
+    /// one that's a fact as a whole.
+    mutating func addFact(_ word: String, others: [String], isPart: Bool = false) {
         let real = Facts.singular(word.lowercased())
         guard table.pair(real: Table.key(real)) == nil, !hiddenWords.contains(real.folded) else { return }
         let free = others.map { Facts.singular($0.lowercased()) }.filter { other in Table.key(other) != Table.key(real) && table.pair(real: Table.key(other)) == nil }
         let other = free.randomElement(using: &draw), made = other ?? invent(isFamily: false).lowercased()
-        facts.append((real, made))
+        if !isPart { facts.append((real, made)) }
+        hasInvented = hasInvented || other == nil
         for (one, two) in [(real, made), (Facts.plural(real), Facts.plural(made))] {
             table.add(Pair(kind: .fact, real: one, made: two))
             if other != nil { table.add(Pair(kind: .fact, real: two, made: one)) }

@@ -102,12 +102,12 @@ struct Details: Sendable {
     /// and surname to make it of.
     mutating func make(for found: Found, real: String, names: (given: String, family: String), by draw: inout some RandomNumberGenerator) -> String {
         let detail = found.could[0]
-        while true {
+        for more in 0... {
             func digits(_ count: Int) -> String { (0..<count).map { "\(Int.random(in: ($0 == 0 ? 1 : 0)...9, using: &draw))" }.joined() }
             let made: String, marks: [String]
             switch detail.kind {
-            case .email: let local = names.given.lowercased(); (made, marks) = (local + "@example." + ["com", "org", "net"].randomElement(using: &draw)!, [local])
-            case .handle: let word = names.given.lowercased(); (made, marks) = ("@" + word, [word])
+            case .email: let local = names.given.lowercased() + digits(more); (made, marks) = (local + "@example." + ["com", "org", "net"].randomElement(using: &draw)!, [local])
+            case .handle: let word = names.given.lowercased() + digits(more); (made, marks) = ("@" + word, [word])
             case .phone:
                 let area = [201, 202, 205, 209, 212, 303, 305, 312, 404, 412, 503, 512, 602, 614, 617, 702, 713, 801, 804, 916].randomElement(using: &draw)!
                 made = "(\(area)) 555-01\(Int.random(in: 10...99, using: &draw))"; marks = [made]
@@ -127,6 +127,7 @@ struct Details: Sendable {
             for one in itself where one.kind == detail.kind { byMade[one] = entries.count - 1 }
             return made
         }
+        fatalError("There's always another.")
     }
 
     /// What `found` stands for, in a text Claude wrote.

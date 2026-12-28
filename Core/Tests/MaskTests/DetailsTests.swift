@@ -121,4 +121,14 @@ struct Person {
         let page = Page(title: "", lines: ["Tom Baxter", "Dana Price", "Xanthe Ng", "Al Marsh"].enumerated().map { Line(.link, $1, place: $0) })
         #expect(try await Key(Errand(ask: "Message Dana", site: "", today: .now), draw: Seeded(2)).shown(page).lines.map(\.place) == [0, 1, 2, 3])
     }
+
+    /// However many addresses and handles are made of one name, each gets another, and the key doesn't look for one forever.
+    @Test(.timeLimit(.minutes(1))) func thereIsAlwaysAnother() async throws {
+        let person = Person(3), local = "\(person.given.lowercased()).\(person.family.lowercased())"
+        let texts = (0..<12).flatMap { ["\(local)@mail\($0).test", "@\(local)\($0)"] }
+        let key = Key(Errand(ask: "Update my address", details: person.details, site: "", today: .now), draw: Seeded(3))
+        let shown = try await key.shown(Page(title: "", lines: texts.enumerated().map { Line(.text, "Write to \($1)", place: $0) })).lines.map(\.words)
+        #expect(Set(shown).count == texts.count && !shown.contains { $0.holds(person.family) })
+        for (index, text) in texts.enumerated() { #expect(try await key.real(shown[index], for: nil) == "Write to \(text)") }
+    }
 }

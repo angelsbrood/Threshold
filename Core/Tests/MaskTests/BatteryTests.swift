@@ -34,6 +34,7 @@ struct Scenario: Decodable, Sendable, CustomTestStringConvertible {
 struct Household {
     /// A page's line, and the real details that stand in it.
     typealias Written = (line: Line, secrets: [String])
+    typealias Kept = (kind: String, title: Written, lines: [Written])
     let scenario: Scenario, person: Person, others: [(given: String, family: String)]
     private var instead: [String: String] = [:], families: [String: String] = [:]
 
@@ -66,7 +67,7 @@ struct Household {
         return (Errand(ask: ask.text, notes: notes.map(\.text), details: person.details, site: scenario.site.name, purpose: scenario.site.description ?? "", today: Date(timeIntervalSince1970: 1_798_400_000)), ask.secrets + notes.flatMap(\.secrets))
     }
 
-    var pages: [(kind: String, title: Written, lines: [Written])] {
+    var pages: [Kept] {
         func price(_ minor: Int?) -> String { minor.map { "$\($0 / 100).\($0 % 100 < 10 ? "0" : "")\($0 % 100)" } ?? "Free" }
         func line(_ kind: Line.Kind, _ words: String, question: String? = nil, holds: String? = nil, asks: [String] = [], _ secrets: [String] = []) -> Written {
             let text = written(words)
@@ -159,11 +160,16 @@ private struct OnlyNames: Picking {
     /// Nothing real of who and where gets out of any page of any scenario; what the site says for itself stays;
     /// and what isn't covered comes back as it was.
     /// With a local model that says rightly what's a name, and with none.
-    @Test(arguments: [true, false]) func everyScenariosPages(isAsked: Bool) async throws {
+    @Test(arguments: [true, false]) func everyScenariosPages(isAsked: Bool) async throws { try await Self.all(isAsked) { $0.pages } }
+
+    /// The same on the pages the demo sites really have, as the errand's reader kept them.
+    @Test(.enabled(if: KeptPages.folder != nil), arguments: [true, false]) func everyRealPage(isAsked: Bool) async throws { try await Self.all(isAsked) { try KeptPages.of($0) } }
+
+    static func all(_ isAsked: Bool, _ pages: @escaping @Sendable (Household) throws -> [Household.Kept]) async throws {
         let picker = isAsked ? OnlyNames() : nil, arm = isAsked ? "asked" : "alone"
         var counts: [String: Count] = [:], instead: [String: Int] = [:], leaks: [String] = []
         try await withThrowingTaskGroup(of: ([String: Count], [String], [String]).self) { group in
-            for (index, scenario) in Scenario.all.enumerated() where index % Self.every == 0 { group.addTask { try await Self.run(scenario, index, picker) } }
+            for (index, scenario) in Scenario.all.enumerated() where index % every == 0 { group.addTask { try await run(scenario, index, picker, pages) } }
             for try await (some, words, out) in group {
                 for (kind, one) in some {
                     var sum = counts[kind] ?? Count()
@@ -185,7 +191,7 @@ private struct OnlyNames: Picking {
         var count = Count(), told: Set<String> = []
         for (index, scenario) in Scenario.all.enumerated() {
             for ask in scenario.asks.map(\.ask) {
-                guard let fact = ClefOnRealWords.fact(in: ask) else { continue }
+                guard let fact = ClefOnRealWords.fact(in: ask), !"\(scenario.site.name) \(scenario.site.description ?? "")".has(fact) else { continue }
                 for round in 0..<6 {
                     let home = Household(scenario, seed: index * 100 + round)
                     var errand = home.errand.0
@@ -213,14 +219,14 @@ private struct OnlyNames: Picking {
         print("FACT \(count.lines) lines, \(count.covered) covered")
     }
 
-    static func run(_ scenario: Scenario, _ index: Int, _ picker: (any Picking)?) async throws -> ([String: Count], [String], [String]) {
+    static func run(_ scenario: Scenario, _ index: Int, _ picker: (any Picking)?, _ pages: (Household) throws -> [Household.Kept]) async throws -> ([String: Count], [String], [String]) {
         var counts: [String: Count] = [:], changed: [String] = [], leaks: [String] = []
         for round in 0..<rounds {
             let home = Household(scenario, seed: index * 100 + round), (errand, secrets) = home.errand
             let key = Key(errand, picker: picker, draw: Seeded(index * 1000 + round))
             let told = try await key.told()
             for secret in Set(secrets + home.person.secrets.filter { $0.count > 3 } + [home.person.given, home.person.family]) where told.names(secret) { leaks.append("told: \(secret) in \(told)") }
-            for (kind, title, lines) in home.pages {
+            for (kind, title, lines) in try pages(home) {
                 let page = Page(title: title.line.words, lines: lines.map(\.line)), shown = try await key.shown(page)
                 var count = counts[kind] ?? Count()
                 count.pages += 1

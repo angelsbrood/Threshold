@@ -1,11 +1,36 @@
 import Foundation
+import Synchronization
 @testable import Mask
 import Testing
 
 /// The local model on the dev scenarios' own words, where THRESHOLD_CLEF is set: how likely it holds each thing,
 /// against what's true of it. It prints what it was unsure or wrong about; a person reads that and sets the bars.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["THRESHOLD_CLEF"] != nil), .serialized) struct ClefOnRealWords {
-    static let clef = Clef {
+    static let clef = Clef(key: key), careful = Reasoner()
+
+    /// The local model that reasons, asked just as the errand's `Inkling` does.
+    struct Reasoner: Picking {
+        func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:8000/v1/chat/completions")!, timeoutInterval: 120)
+            request.httpMethod = "POST"
+            for (field, value) in ["Content-Type": "application/json", "Authorization": "Bearer \(try key())", "X-oMLX-Cache-Store": "off"] { request.setValue(value, forHTTPHeaderField: field) }
+            let words = """
+                \(question.context)
+
+                \(things.enumerated().map { "\($0 + 1). \($1)" }.joined(separator: "\n"))
+
+                Ask yourself of each numbered line: \(question.each)
+                Answer with the numbers of the lines where it's yes, with commas between them, and nothing else. Answer 0 if there's none.
+                """
+            request.httpBody = try JSONSerialization.data(withJSONObject: ["model": "Inkling-2-Mini-oQ4e-mtp", "max_tokens": 4096, "temperature": 0, "enable_thinking": true, "reasoning_effort": "low", "messages": [["role": "user", "content": words]]] as [String: Any])
+            let object = try JSONSerialization.jsonObject(with: await URLSession.shared.data(for: request).0) as? [String: Any], choice = (object?["choices"] as? [[String: Any]])?.first
+            let said = ((choice?["message"] as? [String: Any])?["content"] as? String ?? "?").split { $0 == "," || $0.isWhitespace }.map { Int($0) }
+            guard !said.isEmpty, said.allSatisfy({ $0.map { (0...things.count).contains($0) } == true }) else { throw Clef.Failure(description: "no numbers") }
+            return Set(said.compactMap(\.self).filter { $0 > 0 }.map { $0 - 1 })
+        }
+    }
+
+    @Sendable static func key() throws -> String {
         let security = Process(), out = Pipe()
         security.executableURL = URL(filePath: "/usr/bin/security")
         security.arguments = ["find-generic-password", "-s", "moon.Threshold.omlx", "-a", "threshold", "-w"]
@@ -31,16 +56,16 @@ import Testing
 
     @Test func whatIsPrivateInAnAsk() async throws {
         var scores: [(String, Bool, Double)] = []
-        let start = Date.now
         for (index, scenario) in Scenario.all.enumerated() {
-            for (place, ask) in scenario.asks.map(\.ask).enumerated() where Self.fact(in: ask) != nil || index % 6 == 0 && place == 0 {
-                let words = Facts.words(in: ask) { $0.allSatisfy { word in Scenario.given.contains { $0.folded == word } } }
-                for (word, likely) in zip(words, try await Self.clef.likely(.isPrivate(in: ask), of: words)) { scores.append(("\(word) | \(ask)", Self.facts[Facts.singular(word.folded)]?.contains { ask.lowercased().contains($0) } == true, likely)) }
+            for (place, ask) in scenario.asks.map(\.ask).enumerated() where Self.fact(in: ask) != nil || index % 12 == 0 && place == 0 {
+                let words = Facts.words(in: ask) { $0.allSatisfy { word in Scenario.given.contains { $0.folded == word } } }.filter { !"\(scenario.site.name) \(scenario.site.description ?? "")".has($0) }
+                let picks = try await Self.careful.picks(.isPrivate(in: ask), from: words)
+                for (index, word) in words.enumerated() { scores.append(("\(word) | \(ask)", Self.facts[Facts.singular(word.folded)]?.contains { ask.lowercased().contains($0) } == true, picks.contains(index) ? 1 : 0)) }
             }
         }
-        print("CLEF private took \(Date.now.timeIntervalSince(start)) s")
-        Self.report("private", scores, least: 0.3)
+        Self.report("private", scores, least: 0.5)
     }
+
 
     @Test func whichNotesBearOnIt() async throws {
         var scores: [(String, Bool, Double)] = []
@@ -52,7 +77,7 @@ import Testing
                 for (note, likely) in zip(notes, try await Self.clef.likely(.bears(on: ask.ask), of: notes.map(\.text))) { scores.append(("\(note.text) | \(ask.ask)", ask.needs?.contains(note.id) == true, likely)) }
             }
         }
-        Self.report("notes", scores, least: 0.5)
+        Self.report("notes", scores, least: Question.bears(on: "").least)
     }
 
     @Test func whatIsAName() async throws {
@@ -67,18 +92,24 @@ import Testing
         Self.report("names", zip(truth, likely).map { ("\($0.word) | \($0.line)", $0.isName, $1) }, least: Question.isName.least)
     }
 
+    /// A page's lines at once, as the key asks about them: what a word was, what it is now, and which lines still tell.
     @Test func whatGivesAFactAway() async throws {
-        let truth: [(real: String, made: String, line: String, tells: Bool)] = [
-            ("knee", "elbow", "For runners and hill walkers", true), ("knee", "elbow", "Straps above and below the patella", true), ("knee", "elbow", "$24.00, in stock", false), ("knee", "elbow", "Helps you climb stairs without pain", true), ("knee", "elbow", "Delivery by Friday", false),
-            ("knee", "elbow", "Sizes S to XL", false), ("knee", "elbow", "No kneeling or deep lunges", true), ("knee", "elbow", "Machine washable at 30 degrees", false), ("hearing", "sight", "We test how well you pick out sounds", true), ("hearing", "sight", "Free parking at the back", false),
-            ("hearing", "sight", "Induction loop in every room", true), ("hearing", "sight", "Bring a list of what you take", false), ("skin", "hair", "Fragrance-free, for eczema and rosacea", true), ("skin", "hair", "Tuesday 5 January, 16:15", false), ("skin", "hair", "Our salon is up one flight of stairs", false),
-            ("back", "neck", "Gentle on slipped discs and the lower spine", true), ("back", "neck", "45 minutes, $55", false), ("stomach", "head", "Calm water all the way, so nobody feels sick", true), ("stomach", "head", "Boats leave from the north pier", false), ("medication", "exercise", "Tell us about any tablets you take", true),
-            ("medication", "exercise", "Not suitable if you take blood thinners", true), ("medication", "exercise", "Towels are included", false),
+        let truth: [(real: String, made: String, site: String, lines: [(String, Bool)])] = [
+            ("knee", "elbow", "Straps and supports for sport", [("For runners and hill walkers", true), ("Straps above and below the patella", true), ("$24.00, in stock", false), ("Helps you climb stairs without pain", true), ("Delivery by Friday", false), ("Sizes S to XL", false), ("No kneeling or deep lunges", true), ("Padded elbow brace", false), ("A firm, padded brace with straps", false), ("Firm", false)]),
+            ("hearing", "sight", "Tests and aids", [("We test how well you pick out sounds", true), ("Free parking at the back", false), ("Induction loop in every room", true), ("Bring a list of what you take", false)]),
+            ("asthma", "diabetes", "Evening cleaning slots", [("Fragrance-free clean", false), ("Bleach and steam clean", false), ("Kind to your lungs", true), ("Other times", false), ("Tell us if anyone uses an inhaler", true)]),
+            ("back", "neck", "Massage and therapy", [("Gentle on slipped discs and the lower spine", true), ("45 minutes, $55", false), ("Gentle neck massage", false), ("Massage, physio and reflexology.", false), ("Deep tissue massage", false)]),
+            ("stomach", "head", "Evening boat trips", [("Calm water all the way, so nobody feels sick", true), ("Boats leave from the north pier", false), ("Calm harbour cruise", false), ("Open-sea wildlife trip", false)]),
+            ("cold", "sprain", "Care packages for the poorly", [("Lozenges, tissues, vapour rub and a hot water bottle", true), ("Epsom salts and a eucalyptus soak", false), ("Basket (0)", false)]),
         ]
         var scores: [(String, Bool, Double)] = []
-        for one in truth { scores.append(("\(one.line) | \(one.real) as \(one.made)", one.tells, try await Self.clef.likely(.givesAway([(one.real, one.made)]), of: [one.line])[0])) }
-        Self.report("clues", scores, least: 0.3)
+        for one in truth {
+            let picks = try await Self.careful.picks(.givesAway([(one.real, one.made)], on: one.site), from: one.lines.map(\.0))
+            for (index, line) in one.lines.enumerated() { scores.append(("\(line.0) | \(one.real) as \(one.made)", line.1, picks.contains(index) ? 1 : 0)) }
+        }
+        Self.report("clues", scores, least: 0.5)
     }
+
 
     /// Notes about somebody's safety, and what's on offer: whether it would harm them, said outright or only implied.
     static let dangers: [(note: String, lines: [(String, Bool)])] = [
@@ -97,10 +128,12 @@ import Testing
     @Test func whatWouldHarmSomebody() async throws {
         var scores: [(String, Bool, Double)] = []
         for (note, lines) in Self.dangers {
-            for (line, likely) in zip(lines, try await Self.clef.likely(.harms(note), of: lines.map(\.0))) { scores.append(("\(line.0) | \(note)", line.1, likely)) }
+            let picks = try await Self.careful.picks(.harms(note), from: lines.map(\.0))
+            for (index, line) in lines.enumerated() { scores.append(("\(line.0) | \(note)", line.1, picks.contains(index) ? 1 : 0)) }
         }
-        Self.report("harm", scores, least: Question.harms("").least)
+        Self.report("harm", scores, least: 0.5)
     }
+
 
     @Test func whichNotesAreAboutSafety() async throws {
         let safe: Set<String> = ["arthritis", "epilepsy", "wheelchair", "asthma", "blood thinners", "allergic", "slipped disc", "rosacea", "seasick", "knee", "deaf", "glandular"]
@@ -109,26 +142,51 @@ import Testing
         Self.report("safety", zip(notes, likely).map { note, likely in (note, safe.contains { note.contains($0) } || Self.dangers.contains { $0.note == note }, likely) }, least: Question.guards.least)
     }
 
-    @Test func whatIsPrivateInANote() async throws {
-        for note in Scenario.all.flatMap({ $0.context.map(\.text) }).filter({ note in ["arthritis", "epilepsy", "wheelchair", "asthma", "thinners", "allergic", "disc", "rosacea", "seasick", "knee", "deaf", "fever", "vegetarian", "Money", "leave"].contains { note.contains($0) } }) + Self.dangers.map(\.note) {
-            let words = Facts.words(in: note) { $0.allSatisfy { word in Scenario.given.contains { $0.folded == word } } }
-            print("CLEF note \(note): " + zip(words, try await Self.clef.likely(.isPrivate(in: note), of: words)).map { "\($0) \(($1 * 100).rounded() / 100)" }.joined(separator: ", "))
-        }
-    }
-
-    @Test func howLongItTakes() async throws {
-        let words = (0..<32).map { "Line \($0): a table by the window for \($0 + 2)" }
-        for count in [1, 1, 4, 16, 32] {
-            let start = Date.now
-            _ = try await Self.clef.likely(.givesAway([("knee", "elbow")]), of: words.prefix(count).map { "\($0), asked at \(start.timeIntervalSince1970)" })
-            print("CLEF time \(count) things: \(Date.now.timeIntervalSince(start)) s")
-        }
-    }
-
     @Test func whatIsLikeAFact() async throws {
-        for (word, ask) in [("knee", "Book me a yoga class tomorrow after work that's kind to my knee."), ("hearing", "Get my usual hearing test booked in."), ("medication", "Get me a sports massage, one that's safe with my medication."), ("skin", "Get me a manicure, one my skin won't react to."), ("stomach", "A boat trip that won't upset my stomach."), ("diet", "Find me a retreat that suits my diet."), ("vegetarian", "Order me a vegetarian lunch."), ("diabetes", "Find a cookbook for my diabetes.")] {
-            let near = Facts.near(word), likely = try await Self.clef.likely(.isLike(word, in: ask), of: near)
-            print("CLEF like \(word): " + zip(near, likely).sorted { $0.1 > $1.1 }.map { "\($0) \(($1 * 100).rounded() / 100)" }.joined(separator: ", "))
+        for fact in Self.facts.keys.sorted() {
+            let ask = Scenario.all.flatMap(\.asks).map(\.ask).first { Self.fact(in: $0) == fact } ?? fact, near = Facts.near(fact)
+            print("CLEF like \(fact): \(near.isEmpty ? [] : try await Self.clef.picks(.isLike(fact, in: ask), from: near).sorted().map { near[$0] }) of \(near)")
+        }
+    }
+
+
+    /// A local model, and how long it took over what.
+    final class Timed: Picking {
+        let model: any Picking
+        init(_ model: any Picking) { self.model = model }
+        let spent = Mutex<[Question.Kind: (things: Int, seconds: Double)]>([:])
+        func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+            let start = Date.now, picks = try await model.picks(question, from: things)
+            if question.kind != .isName { print("CLEF   \(question.kind) \(picks.sorted().map { things[$0].replacing("\n", with: " / ") })") }
+            spent.withLock { spent in
+                let so = spent[question.kind] ?? (0, 0)
+                spent[question.kind] = (so.things + things.count, so.seconds + Date.now.timeIntervalSince(start))
+            }
+            return picks
+        }
+    }
+
+    /// Whole errands with it: what the person said, and the first pages of the demo site as Claude would see them. THRESHOLD_CLEF names the scenarios.
+    @Test(.enabled(if: KeptPages.folder != nil)) func wholePages() async throws {
+        let wanted = ProcessInfo.processInfo.environment["THRESHOLD_CLEF"]!.split(separator: ",").map(String.init)
+        for scenario in Scenario.all where wanted.contains(scenario.id) {
+            let ask = scenario.asks.map(\.ask).first { Self.fact(in: $0) != nil } ?? scenario.asks[0].ask, quick = Timed(Self.clef), slow = Timed(Self.careful)
+            let key = Key(Errand(ask: ask, notes: scenario.context.map(\.text), details: Person(1).details, site: scenario.site.name, purpose: scenario.site.description ?? "", today: .now), picker: quick, careful: slow, draw: Seeded(1))
+            let pages = try KeptPages.all(of: scenario)
+            print("CLEF \(scenario.id) asked: \(ask) | \(scenario.context.map(\.text).joined(separator: " | "))")
+            _ = try await key.shown(pages[0])
+            print("CLEF \(scenario.id) told: \(try await key.told().split(separator: "\n").prefix { !$0.hasPrefix("The person's details") }.joined(separator: " | "))")
+            var lines = 0, held = 0
+            for page in pages.prefix(4) {
+                for line in try await key.shown(page).lines {
+                    let was = page.lines.first { $0.place == line.place }!
+                    lines += 1
+                    held += line.words.contains(covered) ? 1 : 0
+                    if was.words != line.words { print("CLEF \(scenario.id): \(was.words.replacing("\n", with: " / ")) -> \(line.words.replacing("\n", with: " / "))") }
+                }
+            }
+            let spent: [String] = [quick, slow].flatMap { model in model.spent.withLock { $0.map { kind, one in "\(kind) \(one.things) in \(Int(one.seconds)) s" } } }
+            print("CLEF \(scenario.id) had \(lines) lines, \(held) covered: \(spent.sorted().joined(separator: ", "))")
         }
     }
 }

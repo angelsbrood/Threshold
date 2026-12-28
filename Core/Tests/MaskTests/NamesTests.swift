@@ -124,6 +124,19 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         #expect(try await Key(errand("Put Oskar down for it"), draw: Seeded(8)).shown(Page(title: "", lines: [Line(.text, text, place: 0)])).lines[0].words == text)
     }
 
+    /// A name that's a word too is swapped where only somebody can stand, and never covered there.
+    @Test func whatIsSomebodysIsSwapped() async throws {
+        let lines = ["Will's account", "Thank you, Will!", "Dear Will", "Is Will coming?"].enumerated().map { Line(.text, $1, place: $0) }
+        let shown = try await Key(errand("Ask Will to bring the keys"), draw: Seeded(8)).shown(Page(title: "", lines: lines)).lines.map(\.words)
+        #expect(!shown[0].contains("Will") && !shown[0].contains(covered) && shown[0].hasSuffix(" account") && !shown[1].contains("Will") && !shown[1].contains(covered), "\(shown)")
+        #expect(!shown.contains { $0.contains("Will") }, "\(shown)")
+    }
+
+    @Test(arguments: ["Lotte van der Berg", "Bram van Dijk"]) func aSurnameWithAParticleGoesWhole(name: String) async throws {
+        let shown = try await Key(errand("Put Oskar down for it"), picker: Scripted(plain: ["van", "der", "Berg", "Dijk"]), draw: Seeded(8)).shown(Page(title: "", lines: [Line(.text, "Posted by \(name) today", place: 0)])).lines[0].words
+        #expect(!name.words.contains { shown.words.map(\.text).contains($0.text) }, "\(shown)")
+    }
+
     @Test func whatMayBeANameIsAskedAboutAndIsOneWhereNobodySays() async throws {
         let page = Page(title: "", lines: ["French", "Christmas", "Olive", "Marlowe"].enumerated().map { Line(.choice, $1, place: $0) })
         let asked = try await Key(errand("Put Oskar down for it"), picker: Scripted(), draw: Seeded(8)).shown(page).lines.map(\.words)

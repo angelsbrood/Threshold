@@ -118,7 +118,7 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         let key = clinic("Order lunch for Friday", notes: ["Hettie is badly allergic to walnuts", "My rent is due on the 3rd"], Scripted(isPrivate: ["walnuts", "allergic"], clues: ["Praline"], guards: ["allergic"], harms: ["Walnut loaf", "Praline", "Baklava", "Contains walnuts"], isLike: isLike), seed: seed)
         let told = try await key.told()
         #expect(!told.has("walnut") && !told.contains("Hettie") && !told.contains("rent") && !told.contains(covered), "\(told)")
-        let note = try #require(told.split(separator: "\n").last.map(String.init)), last = note.words.last!.folded, made = isLike ? Facts.singular(last) : String(last.dropLast())
+        let note = try #require(told.split(separator: "\n").first { $0.contains(" allergic ") }.map(String.init)), last = note.words.last!.folded, made = isLike ? Facts.singular(last) : String(last.dropLast())
         #expect(note.contains(" is badly allergic to "), "what it does to them is said: \(note)")
         #expect(try await key.real(note, for: nil) == "Hettie is badly allergic to walnuts")
         let texts = ["Walnut loaf\n$12.00", "Praline tart\n$9.00", "Contains walnuts", "Tomato soup\n$8.00", "Walnut-free kitchen", "Baklava\n$7.00"]
@@ -128,6 +128,48 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         #expect(shown[5].hasPrefix("\(covered)\n$7.00 (not with ") && shown[5].has(made) && !shown[4].contains("not with"), "a danger that's only implied is said: \(shown)")
         if !isLike { #expect(!Lexicon.isOrdinary(made)) }
         #expect(!key.madeUp(in: "note=no+\(made)").isEmpty)
+    }
+
+    @Test func aWordOfAPhraseHasItsOwnWhereItStandsAlone() async throws {
+        let key = clinic("Book an assessment that's kind to my knee", notes: ["I'm recovering from knee surgery"], Scripted(isPrivate: ["knee", "surgery"], guards: ["surgery"], isLike: false))
+        _ = try await key.shown(services(["elbow", "knee", "wrist"]))
+        let told = try await key.told()
+        #expect(told.contains("kind to my elbow\n") || told.contains("kind to my wrist\n"), "\(told)")
+        #expect(!told.has("knee") && !told.has("surgery") && !told.contains("from elbow") && !told.contains("from wrist"), "\(told)")
+    }
+
+    /// What it does to somebody stays even where the model takes that for the fact and not the thing.
+    @Test func whatAThingDoesToSomebodyStays() async throws {
+        let told = try await clinic("Get me a manicure", notes: ["I'm allergic to acrylates, so no gel"], Scripted(isPrivate: ["allergic"], guards: ["allergic"])).told()
+        #expect(told.contains("I'm allergic to ") && !told.has("acrylates") && told.contains(", so no gel"), "\(told)")
+    }
+
+    /// What the site is for stays, since Claude knows the site; and what two words say together is one thing.
+    @Test(arguments: 0..<10) func theSitesOwnTradeStaysAndAPhraseIsOneThing(seed: Int) async throws {
+        let picker = Scripted(isPrivate: ["massage", "blood", "thinners"], guards: ["thinners"], harms: ["Cupping"], isLike: seed % 2 == 0)
+        let key = Key(Errand(ask: "Book me a massage", notes: ["I'm on blood thinners, so no cupping"], site: "Linden Clinic", purpose: "Massage and therapy", today: .now), picker: picker, draw: Seeded(seed))
+        let told = try await key.told(), note = String(told.split(separator: "\n").first { $0.hasPrefix("I'm") }!)
+        #expect(told.hasPrefix("Book me a massage\n") && note.hasPrefix("I'm on ") && note.hasSuffix(", so no cupping") && !told.has("blood") && !told.has("thinners"), "\(told)")
+        let real = try await key.real(note, for: nil)
+        #expect(told.contains("A word here that nobody knows") == (seed % 2 != 0))
+        #expect(real == "I'm on blood thinners, so no cupping")
+        let texts = ["Gentle massage", "Cupping", "Not for people on blood thinners", "Blood pressure check"], shown = try await key.shown(Page(title: "", lines: texts.enumerated().map { Line(.link, $1, place: $0) })).lines.sorted { $0.place < $1.place }.map(\.words)
+        #expect(shown[0] == texts[0] && shown[1].contains("not with") && !shown[2].has("thinners") && !shown[2].contains(covered) && !shown[3].has("blood"), "\(shown)")
+    }
+
+    /// The line Claude looks for stays findable: beside the made-up word only a word that tells is covered. What
+    /// says nothing Claude doesn't know isn't asked about, nor is a danger where nothing's on offer or it was asked for by name.
+    @Test func whatClaudeLooksForStaysToBeFound() async throws {
+        let picker = Scripted(isPrivate: ["knee"], clues: ["runners", "Harbour", "assessments"], guards: ["surgery"], harms: ["Harbour", "January", "Choose", "Yard", "Deep", "Swim"], isLike: true)
+        let key = Key(Errand(ask: "Book a swim lesson and an assessment for my knee", notes: ["My knee had surgery"], site: "Harbour Clinic", purpose: "Assessments by the harbour", today: .now), picker: picker, draw: Seeded(2))
+        let made = try await key.told().split(separator: "\n").map(String.init)[0].words.last!.text
+        let lines = [Line(.link, "Harbour Clinic", place: 0), Line(.link, "Knee assessment for runners\n$50.00", place: 1), Line(.text, "Harbour assessments", place: 2), Line(.choice, "Friday 8 January, 10:00", place: 3), Line(.button, "Choose this one", place: 4),
+                     Line(.text, "9 Bramble Yard", place: 5), Line(.link, "Swim lesson\n$20.00", place: 6), Line(.text, "Deep pressure | 45 min | $60.00", place: 7), Line(.text, "For runners", place: 8)]
+        let shown = try await key.shown(Page(title: "", lines: lines)).lines.sorted { $0.place < $1.place }.map(\.words)
+        #expect(shown[1] == "\(made.capitalized) assessment for \(covered)\n$50.00", "\(shown)")
+        for index in [0, 2, 3, 4, 6] { #expect(shown[index] == lines[index].words) }
+        #expect(shown[5].hasSuffix(" Yard") || !shown[5].contains("not with"), "\(shown[5])")
+        #expect(shown[7].contains("(not with \(made))") && shown[8] == "\(covered) (to do with \(made))", "\(shown)")
     }
 
     @Test func onlyANoteThatBearsOnItIsTold() async throws {
