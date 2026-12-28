@@ -4,6 +4,8 @@ import Foundation
 struct Sent {
     /// Each reading's letters and digits, small and without accents, with nothing between them.
     private var readings: Set<[UInt8]> = []
+    /// Every word of every reading.
+    private var words: Set<String> = []
 
     init(_ sent: String) {
         var open = [sent], seen: Set<String> = []
@@ -12,10 +14,14 @@ struct Sent {
             let next = open.flatMap { text in seen.insert(text).inserted ? [Self.percent(text), Self.escapes(text), Self.entities(text)] + Self.packed(text) : [] }
             open = next.filter { !seen.contains($0) }
         }
+        words = Set(seen.union(open).flatMap { $0.words.map(\.folded) })
         readings = Set((seen.union(open)).map { Array($0.folded.unicodeScalars.filter(CharacterSet.alphanumerics.contains).map(String.init).joined().utf8) })
     }
 
-    /// Which of `made` stand in it.
+    /// Which of `made` are words of it, by themselves or one after the other.
+    func says(_ made: [String]) -> [String] { made.filter { words.isSuperset(of: Table.key($0)) } }
+
+    /// Which of `made` stand in it, within other words too.
     func holds(_ made: [String]) -> [String] {
         made.filter { made in
             let bytes = Array(made.folded.unicodeScalars.filter(CharacterSet.alphanumerics.contains).map(String.init).joined().utf8)

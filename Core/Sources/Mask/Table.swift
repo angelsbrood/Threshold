@@ -51,6 +51,21 @@ struct Table: Sendable {
     func pair(real words: [String]) -> Pair? { byReal[words.first ?? ""]?.first { $0.words == words }.map { pairs[$0.pair] } }
     func pair(made words: [String]) -> Pair? { byMade[words.first ?? ""]?.first { $0.words == words }.map { pairs[$0.pair] } }
 
+    /// Where entries stand in `text`, and which.
+    func places(in text: String, _ way: Way) -> [(range: Range<String.Index>, pair: Pair)] {
+        let words = text.words
+        var places: [(Range<String.Index>, Pair)] = [], index = 0
+        while index < words.count {
+            guard let (pair, count) = longestMatch(words, from: index, in: text, way) else { index += 1; continue }
+            var end = words[index + count - 1].range.upperBound
+            // The mark a text ends with is part of it.
+            if let last = (way == .made ? pair.real : pair.made).last, !last.isLetter, !last.isNumber, end < text.endIndex, text[end] == last { end = text.index(after: end) }
+            places.append((words[index].range.lowerBound..<end, pair))
+            index += count
+        }
+        return places
+    }
+
     /// `text` with every entry's other side in its place. `isSure` is asked about each real word found:
     /// what it says no to stays, and what it's unsure of is covered.
     func swap(_ text: String, to way: Way, isSure: (_ pair: Pair, _ words: [Word], _ at: Range<Int>) -> Sureness = { _, _, _ in .yes }) -> String {
@@ -97,9 +112,9 @@ struct Table: Sendable {
     /// capital. An entry of as many words keeps what stood between them.
     private static func written(_ entry: String, for other: String, like found: ArraySlice<Word>, in text: String) -> String {
         let new = entry.words, old = other.words
-        guard new.count == found.count, new.count > 1, entry.count < 60 else {
+        guard new.count == found.count, new.count > 1 else {
             let first = found.first!.range.lowerBound, last = found.last!.range.upperBound
-            return other.count > 60 ? entry : styled(entry, for: other, like: String(text[first..<last]))
+            return styled(entry, for: other, like: String(text[first..<last]))
         }
         var written = "", end = found.first!.range.lowerBound
         for ((word, was), stood) in zip(zip(new, old), found) {

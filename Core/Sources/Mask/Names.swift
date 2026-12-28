@@ -24,6 +24,19 @@ enum Invented {
     }
 }
 
+extension Invented {
+    private static let sayings = [
+        "The blue folder is on the second shelf.", "Bring the long ladder when you can.", "The lamp in the hall is working again.", "I've left the parcel by the back stairs.", "There's soup in the green pot.",
+        "The spare chairs are in the shed.", "Take the wide path round the pond.", "The kettle needs a new lid.", "Your umbrella is still in our cupboard.", "The tall window sticks a little.",
+        "I found the missing jigsaw piece.", "The library shelf is finished at last.", "Please keep the wooden crate.", "The radio only plays one station.", "The curtains came out well.",
+    ]
+
+    /// Something to say that means nothing: one sentence to three, whatever the real text's length.
+    static func sentences(by draw: inout some RandomNumberGenerator, isTaken: (String) -> Bool) -> [String] {
+        Array(sayings.filter { !isTaken($0) }.shuffled(using: &draw).prefix(Int.random(in: 1...3, using: &draw)))
+    }
+}
+
 /// Finding people in a text, by code and this Mac's tagger: which of its words are a person's name.
 enum People {
     struct Name: Hashable { let words: String; let isFamily: Bool }

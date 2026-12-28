@@ -17,27 +17,37 @@ public final class Key: Masking {
     }
 
     private let errand: Errand
+    private let picker: (any Picking)?
     private let state: Mutex<State>
+    private let pages = Mutex<[Page]>([])
 
-    public init(_ errand: Errand, draw: any RandomNumberGenerator & Sendable = SystemRandomNumberGenerator()) {
+    /// `picker`: without one, the key knows only what a lookup finds, names and details, and no facts.
+    public init(_ errand: Errand, picker: (any Picking)? = nil, draw: any RandomNumberGenerator & Sendable = SystemRandomNumberGenerator()) {
         self.errand = errand
+        self.picker = picker
         state = Mutex(State(errand, draw: Draw(source: draw)))
     }
 
     public func told() async throws -> String {
-        state.withLock { state in
+        let notes = await notesThatBear()
+        await learnFacts(in: [errand.ask] + notes)
+        return state.withLock { state in
             let details = State.told.compactMap { field, label in errand.details[field].map { "\(label): \(state.shown(field == "bday" ? State.spelled($0) : $0))" } }
-            return ([state.shown(errand.ask)] + (details.isEmpty ? [] : ["", "The person's details, for a box that asks:"] + details)).joined(separator: "\n")
+            return ([state.shown(errand.ask)] + (notes.isEmpty ? [] : ["", "What the person has noted that bears on it:"] + notes.map { state.shown($0) })
+                + (details.isEmpty ? [] : ["", "The person's details, for a box that asks:"] + details)).joined(separator: "\n")
         }
     }
 
     public func shown(_ page: Page) async throws -> Page {
-        state.withLock { state in
+        pages.withLock { $0.append(page) }
+        let shown = state.withLock { state in
             state.learn(page.texts)
             var shown = page
             shown.title = state.shown(page.title)
+            // Two answers that change places do so before their words are read.
+            let (lines, exchanged) = Answers.exchanged(page.lines, facts: state.facts)
             for index in shown.lines.indices {
-                shown.lines[index].words = state.shown(page.lines[index].words)
+                shown.lines[index].words = state.shown(lines[index].words, isExchanged: exchanged.contains(index))
                 shown.lines[index].question = page.lines[index].question.map { state.shown($0) }
                 shown.lines[index].holds = page.lines[index].holds.map { state.shown($0) }
             }
@@ -51,7 +61,62 @@ public final class Key: Masking {
             }
             return shown
         }
+        return await withoutTelling(shown)
     }
+
+    // MARK: - What only a local model can say
+
+    /// The notes that make a difference to this errand; none where nobody can say.
+    private func notesThatBear() async -> [String] {
+        guard let picker, !errand.notes.isEmpty, let picks = try? await picker.picks(Question.bears(on: errand.ask), from: errand.notes) else { return [] }
+        return errand.notes.indices.filter(picks.contains).map { errand.notes[$0] }
+    }
+
+    /// Which words of `texts` are facts about somebody's life, and what each is exchanged with.
+    private func learnFacts(in texts: [String]) async {
+        guard let picker else { return }
+        let text = texts.joined(separator: "\n")
+        let words = state.withLock { state in Facts.words(in: text) { state.table.pair(real: $0) != nil } }
+        guard !words.isEmpty else { return }
+        // Where it fails, every one of them may be private, and is covered.
+        guard let picks = try? await picker.picks(Question.isPrivate(in: text), from: words) else { return state.withLock { state in words.forEach { state.addFact($0, others: []) } } }
+        for word in words.indices.filter(picks.contains).map({ words[$0] }) {
+            // One the site itself offers, since Claude can work with that; else one of its kind.
+            var others = Facts.offered(for: word, in: pages.withLock { $0 }).filter { !text.has($0) }
+            if others.isEmpty {
+                let near = Facts.near(word).filter { !text.has($0) }
+                others = near.isEmpty ? [] : ((try? await picker.picks(Question.isLike(word, in: text), from: near)) ?? []).filter(near.indices.contains).sorted().map { near[$0] }
+            }
+            state.withLock { $0.addFact(word, others: others) }
+        }
+    }
+
+    /// `page` without the lines that give a fact away by what they mean: "for runners", where a knee was.
+    private func withoutTelling(_ page: Page) async -> Page {
+        let facts = state.withLock { $0.facts }
+        guard let picker, !facts.isEmpty else { return page }
+        let pieces = page.texts.flatMap { $0.split(separator: "\n").map(String.init) }
+        let new = state.withLock { state in Set(pieces.filter { $0.contains(where: \.isLetter) && !state.judged.contains($0) }).sorted { pieces.firstIndex(of: $0)! < pieces.firstIndex(of: $1)! } }
+        if !new.isEmpty {
+            let picks = (try? await picker.picks(Question.givesAway(facts), from: new)) ?? Set(new.indices)
+            state.withLock { state in
+                state.telling.formUnion(new.indices.filter(picks.contains).map { new[$0] })
+                state.judged.formUnion(new)
+            }
+        }
+        let telling = state.withLock { $0.telling }
+        func read(_ text: String) -> String { text.split(separator: "\n", omittingEmptySubsequences: false).map { telling.contains(String($0)) ? covered : String($0) }.joined(separator: "\n") }
+        var page = page
+        page.title = read(page.title)
+        for index in page.lines.indices {
+            page.lines[index].words = read(page.lines[index].words)
+            page.lines[index].question = page.lines[index].question.map(read)
+            page.lines[index].holds = page.lines[index].holds.map(read)
+        }
+        return page
+    }
+
+    // MARK: - Towards the site
 
     public func real(_ words: String, for line: Line?) async throws -> String {
         guard !words.contains(covered.first!) else { throw Refusal.holdsCover }
@@ -60,7 +125,10 @@ public final class Key: Masking {
         return real
     }
 
-    public func madeUp(in sent: String) -> [String] { Sent(sent).holds(state.withLock { $0.marks }) }
+    public func madeUp(in sent: String) -> [String] {
+        let marks = state.withLock { $0.marks }, sent = Sent(sent)
+        return sent.holds(marks.anywhere) + sent.says(marks.words)
+    }
 }
 
 extension Key: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {

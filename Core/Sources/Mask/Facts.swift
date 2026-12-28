@@ -1,0 +1,138 @@
+import Foundation
+import NaturalLanguage
+
+/// Words for one's own people and titles. They're of closed sets in the language, so code knows them, and
+/// a whole set is moved round at once: "my sister" is "my aunt" and "my aunt" is "my cousin", all through.
+enum Kin {
+    static let titles = ["Mr", "Mrs", "Ms", "Miss"]
+    static let sets: [[String]] = [
+        titles, ["mum", "dad", "gran", "grandad", "nan", "mom", "grandma", "grandpa", "mummy", "daddy"], ["mother", "father", "grandmother", "grandfather", "stepmother", "stepfather"],
+        ["sister", "brother", "cousin", "aunt", "uncle", "niece", "nephew"], ["son", "daughter", "grandson", "granddaughter", "stepson", "stepdaughter"],
+        ["wife", "husband", "girlfriend", "boyfriend", "fiancé", "fiancée"], ["ex-wife", "ex-husband", "ex-girlfriend", "ex-boyfriend"],
+    ]
+}
+
+/// Other facts, and what's exchanged for each.
+enum Facts {
+    /// The words of a text that may say something of a person: its nouns, adjectives and verbs, without what
+    /// has its own entry already.
+    static func words(in text: String, isKnown: ([String]) -> Bool) -> [String] {
+        let tagger = NLTagger(tagSchemes: [.lexicalClass])
+        tagger.string = text
+        var words: [String] = []
+        tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitWhitespace, .omitPunctuation]) { tag, range in
+            let word = String(text[range])
+            if let tag, [.noun, .adjective, .verb, .otherWord].contains(tag), word.count > 2, !word.contains(where: \.isNumber), !isKnown([word.folded]), !Lexicon.isDay(word.folded), !words.contains(where: { $0.folded == word.folded }) { words.append(word) }
+            return true
+        }
+        return words
+    }
+
+    /// Words of the same kind, as far as this Mac knows: the nearest in meaning that don't have the word in them.
+    static func near(_ word: String) -> [String] {
+        guard let embedding = NLEmbedding.wordEmbedding(for: .english) else { return [] }
+        let own = singular(word.folded), stem = own.prefix(max(4, own.count - 2))
+        return embedding.neighbors(for: own, maximumCount: 24).map(\.0).filter { other in
+            other.allSatisfy(\.isLetter) && other.count > 2 && !other.hasPrefix(stem) && !own.hasPrefix(other.prefix(max(4, other.count - 2))) && Lexicon.isOrdinary(other) && !isPlural(other)
+        }
+    }
+
+    /// What `word` could be in the lists of `pages`: where one answer has the word and another is the same
+    /// but for it, what stands there.
+    static func offered(for word: String, in pages: [Page]) -> [String] {
+        var offered: [String] = []
+        for page in pages {
+            for blocks in Order.lists(in: page.lines) {
+                let titles = blocks.map { page.lines[$0.lowerBound].words.split(separator: "\n").first.map(String.init) ?? "" }
+                for title in titles {
+                    let own = title.words
+                    guard let at = own.firstIndex(where: { $0.folded == word.folded }) else { continue }
+                    for other in titles where other != title {
+                        let words = other.words, after = own.count - at - 1
+                        guard words.count > at + after, zip(words.prefix(at), own).allSatisfy({ $0.folded == $1.folded }), zip(words.suffix(after), own.suffix(after)).allSatisfy({ $0.folded == $1.folded }) else { continue }
+                        let middle = words[at..<(words.count - after)]
+                        guard middle.count <= 3, middle.allSatisfy(\.isLetters) else { continue }
+                        offered.append(String(other[middle.first!.range.lowerBound..<middle.last!.range.upperBound]))
+                    }
+                }
+            }
+        }
+        return offered.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    static func isPlural(_ word: String) -> Bool { word.count > 3 && word.hasSuffix("s") && !["ss", "us", "is"].contains { word.hasSuffix($0) } }
+
+    static func singular(_ word: String) -> String {
+        guard isPlural(word) else { return word }
+        let ways = [word.hasSuffix("ies") ? word.dropLast(3) + "y" : word, word.hasSuffix("es") ? String(word.dropLast(2)) : word, String(word.dropLast())]
+        return ways.first { $0 != word && Lexicon.isOrdinary($0) && plural($0) == word } ?? word
+    }
+
+    static func plural(_ word: String) -> String {
+        if isPlural(word) { return word }
+        if ["s", "x", "ch", "sh"].contains(where: { word.hasSuffix($0) }) { return word + "es" }
+        if word.hasSuffix("y"), let before = word.dropLast().last, !"aeiou".contains(before) { return word.dropLast() + "ies" }
+        return word + "s"
+    }
+}
+
+/// Two answers of a list exchanged whole: Claude reads each at the other's place, with its small print, so
+/// nothing in it sounds wrong. The numbers stay where they are, since what Claude reckons with is real.
+enum Answers {
+    /// `lines` with the answers of each fact exchanged where the page offers both, and which lines those are.
+    static func exchanged(_ lines: [Line], facts: [(real: String, made: String)]) -> (lines: [Line], done: Set<Int>) {
+        var exchanged = lines, done: Set<Int> = []
+        for (real, made) in facts {
+            for blocks in Order.lists(in: lines) {
+                func words(_ block: Range<Int>) -> String { lines[block].map(\.words).joined(separator: "\n") }
+                let ours = blocks.filter { words($0).has(real) && !words($0).has(made) }, others = blocks.filter { words($0).has(made) && !words($0).has(real) }
+                for block in ours where done.isDisjoint(with: block) {
+                    let title = lines[block.lowerBound].words.swapping(real, for: made)
+                    guard let other = others.first(where: { lines[$0.lowerBound].words.titled == title.titled }) ?? (ours.count == 1 && others.count == 1 ? others[0] : nil), done.isDisjoint(with: other) else { continue }
+                    // Every line has its counterpart, or none is exchanged: a half would tell on the other.
+                    guard block.count == other.count, zip(block, other).allSatisfy({ lines[$0].kind == lines[$1].kind && fits(lines[$0].words, lines[$1].words) }) else { continue }
+                    for (one, two) in zip(block, other) {
+                        exchanged[one].words = numbered(lines[two].words, as: lines[one].words)
+                        exchanged[two].words = numbered(lines[one].words, as: lines[two].words)
+                        done.formUnion([one, two])
+                    }
+                }
+            }
+        }
+        return (exchanged, done)
+    }
+
+    private static let number = Pattern(#"([£$€]?)\d(?:[\d.,:]*\d)?\s?([\p{L}%]*)"#)
+    /// Whether each number of one has one of the same sort in the other: a price for a price, minutes for minutes.
+    private static func fits(_ one: String, _ other: String) -> Bool {
+        let ours = number.matches(in: one), theirs = number.matches(in: other)
+        return ours.count == theirs.count && zip(ours, theirs).allSatisfy { $0[1] == $1[1] && Facts.plural($0[2]!) == Facts.plural($1[2]!) }
+    }
+
+    /// `text` with the numbers of `other` in its own numbers' places.
+    private static func numbered(_ text: String, as other: String) -> String {
+        var numbered = "", end = text.startIndex
+        for (own, its) in zip(number.matches(in: text), number.matches(in: other)) {
+            numbered += text[end..<own.range.lowerBound] + its[0]!
+            end = own.range.upperBound
+        }
+        return numbered + text[end...]
+    }
+}
+
+extension String {
+    /// Whether a word stands in it, by itself or as several.
+    func has(_ word: String) -> Bool {
+        let own = words.map(\.folded), sought = Table.key(word), many = Table.key(Facts.plural(word))
+        return own.indices.contains { own[$0...].starts(with: sought) || own[$0...].starts(with: many) }
+    }
+
+    fileprivate func swapping(_ word: String, for other: String) -> String {
+        var table = Table()
+        table.add(Pair(kind: .fact, real: word, made: other))
+        return table.swap(self, to: .made)
+    }
+
+    /// Its words up to the first number.
+    fileprivate var titled: [String] { words.prefix(while: \.isLetters).map(\.folded) }
+}
