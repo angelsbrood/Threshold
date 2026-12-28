@@ -70,7 +70,7 @@ public struct RecordCheck: Sendable, Codable, Equatable {
             for its in ["-real", "-decoy"] { real.formUnion(read(name.replacingOccurrences(of: "-shown", with: its)).map { $0.lowercased() }) }
         }
         // Threshold's own words, for the boxes it answers itself and in what the key adds to a line, are on no real page either.
-        let own = Set(words([OwnSteps.ownPassword, OwnSteps.ownCard, "(not with what's noted) (to do with this or that and more)"].joined(separator: " ")).map { $0.lowercased() })
+        let own = Set(words([OwnSteps.ownPassword, OwnSteps.ownCard, "(may lead to something not with what's noted) (to do with this or that and more)"].joined(separator: " ")).map { $0.lowercased() })
         return shown.filter { !real.contains($0.lowercased()) && !own.contains($0.lowercased()) }
     }
 

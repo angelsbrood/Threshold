@@ -422,4 +422,34 @@ struct InklingTests {
         #expect(try Inkling.picks(in: "0", of: 3) == [] && Inkling.picks(in: " 1, 3\n", of: 3) == [0, 2])
         for said in ["", "none", "4", "0, 1", "1 and 2", "-1"] { #expect(throws: Inkling.Failure.self) { try Inkling.picks(in: said, of: 3) } }
     }
+
+    private actor Desk {
+        var now = 0, most = 0, lists: [Int] = []
+        func opens(_ many: Int) { now += 1; most = max(most, now); lists.append(many) }
+        func closes() { now -= 1 }
+    }
+
+    /// The model as a stand-in that says yes to every thing with "wrong" in it.
+    private func inkling(_ desk: Desk, ending: String = "stop") -> Inkling {
+        Inkling(effort: "low", key: { "" }) { request in
+            let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any], words = ((body["messages"] as! [[String: Any]])[0]["content"] as! String)
+            let things = words.split(separator: "\n").compactMap { row in row.firstMatch(of: /^(\d+)\. (.*)$/).map { (Int($0.1)!, String($0.2)) } }
+            await desk.opens(things.count)
+            try await Task.sleep(for: .milliseconds(20))
+            await desk.closes()
+            let said = things.filter { $0.1.contains("wrong") }.map { String($0.0) }
+            let answer: [String: Any] = ["choices": [["finish_reason": ending, "message": ["content": said.isEmpty ? "0" : said.joined(separator: ", ")]]]]
+            return (try JSONSerialization.data(withJSONObject: answer), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+    }
+
+    @Test func aLongListIsAskedInPartsAndNeverMoreThanTwoAtOnce() async throws {
+        let desk = Desk(), things = (0..<53).map { [0, 15, 16, 37, 52].contains($0) ? "wrong \($0)" : "thing \($0)" }, question = Question(kind: .harms, context: "", each: "", least: 0.5)
+        async let one = inkling(desk).picks(question, from: things), other = inkling(desk).picks(question, from: things)
+        #expect(try await [one, other] == [[0, 15, 16, 37, 52], [0, 15, 16, 37, 52]])
+        let (most, lists) = await (desk.most, desk.lists)
+        #expect(most == 2 && lists.count == 8 && lists.max()! <= Inkling.most && lists.reduce(0, +) == 106)
+        #expect(try await inkling(desk).picks(question, from: []) == [])
+        await #expect(throws: Inkling.Failure.self) { try await inkling(desk, ending: "length").picks(question, from: things) }
+    }
 }

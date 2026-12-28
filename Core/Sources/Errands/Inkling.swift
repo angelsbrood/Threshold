@@ -21,8 +21,22 @@ public struct Inkling: Picking {
 
     init(effort: String, key: @escaping @Sendable () throws -> String, send: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse)) { (self.effort, self.key, self.send) = (effort, key, send) }
 
+    /// A list this long it still reasons through in the room it has: on one of 50 it ran out before it answered.
+    static let most = 16
+    /// Two at once are a quarter faster than one after another, and three no faster at all; so never more, whoever asks.
+    private static let turns = Turns(2)
+
     public func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
-        guard !things.isEmpty else { return [] }
+        let parts = (things.count + Self.most - 1) / Self.most, size = parts > 0 ? (things.count + parts - 1) / parts : 1
+        return try await withThrowingTaskGroup(of: Set<Int>.self) { group in
+            for start in stride(from: 0, to: things.count, by: size) {
+                group.addTask { Set(try await Self.turns.taking { try await ask(question, Array(things[start..<min(start + size, things.count)])) }.map { $0 + start }) }
+            }
+            return try await group.reduce(into: []) { $0.formUnion($1) }
+        }
+    }
+
+    private func ask(_ question: Question, _ things: [String]) async throws -> Set<Int> {
         var request = URLRequest(url: Self.endpoint, timeoutInterval: 120)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -32,8 +46,9 @@ public struct Inkling: Picking {
         let body: [String: Any] = ["model": "Inkling-2-Mini-oQ4e-mtp", "max_tokens": 4096, "temperature": 0, "enable_thinking": true, "reasoning_effort": effort, "messages": [["role": "user", "content": Self.words(question, things)]]]
         request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])
         let (data, response) = try await send(request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200, let object = try JSONSerialization.jsonObject(with: data) as? [String: Any], let choice = (object["choices"] as? [[String: Any]])?.first,
-              choice["finish_reason"] as? String == "stop", let said = (choice["message"] as? [String: Any])?["content"] as? String else { throw Failure(description: "the local model gave no answer (\((response as? HTTPURLResponse)?.statusCode ?? 0))") }
+        let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], choice = (object?["choices"] as? [[String: Any]])?.first
+        if choice?["finish_reason"] as? String == "length" { throw Failure(description: "the local model ran out of room before it answered") }
+        guard (response as? HTTPURLResponse)?.statusCode == 200, let choice, choice["finish_reason"] as? String == "stop", let said = (choice["message"] as? [String: Any])?["content"] as? String else { throw Failure(description: "the local model gave no answer (\((response as? HTTPURLResponse)?.statusCode ?? 0))") }
         return try Self.picks(in: said, of: things.count)
     }
 
@@ -53,5 +68,17 @@ public struct Inkling: Picking {
         let numbers = said.split { $0 == "," || $0.isWhitespace }.map { Int($0) }
         guard !numbers.isEmpty, numbers == [0] || numbers.allSatisfy({ $0.map { (1...count).contains($0) } == true }) else { throw Failure(description: "the local model answered with something else than numbers") }
         return Set(numbers.compactMap(\.self).filter { $0 > 0 }.map { $0 - 1 })
+    }
+}
+
+/// So many at once, and the others wait in line.
+actor Turns {
+    private var free: Int, line: [CheckedContinuation<Void, Never>] = []
+    init(_ many: Int) { free = many }
+
+    func taking<Result: Sendable>(_ work: @Sendable () async throws -> Result) async throws -> Result {
+        if free > 0 { free -= 1 } else { await withCheckedContinuation { line.append($0) } }
+        defer { if line.isEmpty { free += 1 } else { line.removeFirst().resume() } }
+        return try await work()
     }
 }
