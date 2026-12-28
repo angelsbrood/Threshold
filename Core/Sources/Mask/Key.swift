@@ -38,7 +38,7 @@ public final class Key: Masking {
         try await learnFacts(in: [errand.ask] + notes, guards: guards)
         return state.withLock { state in
             let details = State.told.compactMap { field, label in errand.details[field].map { "\(label): \(state.shown(field == "bday" ? State.spelled($0) : $0))" } }
-            return ([state.shown(errand.ask)] + (notes.isEmpty ? [] : ["", "What the person has noted that bears on it:"] + notes.map { state.shown($0) })
+            return ([state.shown(errand.ask, isOwn: true)] + (notes.isEmpty ? [] : ["", "What the person has noted that bears on it:"] + notes.map { state.shown($0, isOwn: true) })
                 + (state.hasInvented ? ["", "A word here that nobody knows stands for something private. The site's pages have it too, so it can be used as it is."] : [])
                 + (picker == nil && !errand.notes.isEmpty ? ["", "The person has noted something that can't be told here."] : [])
                 + (details.isEmpty ? [] : ["", "The person's details, for a box that asks:"] + details)).joined(separator: "\n")
@@ -127,7 +127,7 @@ public final class Key: Masking {
     }
 
     /// What Claude knows from the start: which site it is, and the errand as it was told.
-    private var known: String { state.withLock { state in ([errand.site, errand.purpose, errand.ask].map { state.shown($0) }).joined(separator: " ") } }
+    private var known: String { state.withLock { state in ([errand.site, errand.purpose].map { state.shown($0) } + [state.shown(errand.ask, isOwn: true)]).joined(separator: " ") } }
 
     /// `page` without what gives a fact away by what it means: "for runners", where a knee was.
     /// `whole`: the places of answers that were exchanged whole, whose words are the site's own beside each other.
@@ -168,9 +168,10 @@ public final class Key: Masking {
         let guards = state.withLock { $0.guards }, known = errand.site + " " + errand.purpose
         guard let careful, !guards.isEmpty else { return shown }
         func read(_ line: Line) -> String { line.words.replacing("\n", with: ", ") }
-        // Only what's on offer can harm, and a day can't. What the person asked for by its name they know of.
+        // Only what's on offer can harm, and a day can't. What the person asked for by its name, one or several, they know of.
+        let asked = Set(errand.ask.words.flatMap { [$0.folded, Facts.plural($0.folded)] })
         let offers = page.lines.filter { line in
-            !line.words.split(separator: "\n").prefix(1).joined().words.allSatisfy { errand.ask.has($0.text) } && ([.link, .choice, .tick].contains(line.kind) || line.kind == .text && line.words.contains(/[$£€]\s?\d/)) && !Facts.words(in: line.words) { known.has($0[0]) }.isEmpty
+            !line.words.split(separator: "\n").prefix(1).joined().words.allSatisfy { asked.contains($0.folded) } && ([.link, .choice, .tick].contains(line.kind) || line.kind == .text && line.words.contains(/[$£€]\s?\d/)) && !Facts.words(in: line.words) { known.has($0[0]) }.isEmpty
         }
         let lines = Set(offers.map(read)).sorted()
         for note in guards {

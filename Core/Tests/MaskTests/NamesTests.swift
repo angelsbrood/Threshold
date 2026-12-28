@@ -132,7 +132,15 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         #expect(!shown.contains { $0.contains("Will") }, "\(shown)")
     }
 
-    @Test(arguments: ["Lotte van der Berg", "Bram van Dijk"]) func aSurnameWithAParticleGoesWhole(name: String) async throws {
+    /// In the person's own words it's swapped wherever it stands, and comes back.
+    @Test(arguments: ["Ida", "Will", "Grace", "Hettie"]) func aNameThatOpensANoteIsSwapped(name: String) async throws {
+        let note = "\(name) has epilepsy.", key = Key(errand("Book an evening out on Friday for \(name) and me.", notes: [note]), picker: Scripted(isPrivate: ["epilepsy"], guards: ["epilepsy"]), draw: Seeded(4))
+        let told = try await key.told()
+        #expect(!told.has(name) && !told.contains(covered), "\(told)")
+        #expect(try await key.real(try #require(told.split(separator: "\n").last { $0.contains(" has ") }.map(String.init)), for: nil) == note)
+    }
+
+    @Test(arguments: ["Lotte van der Berg", "Bram van Dijk", "Hettie de Winter", "Lotte van der Stone", "Oskar von Field"]) func aSurnameWithAParticleGoesWhole(name: String) async throws {
         let shown = try await Key(errand("Put Oskar down for it"), picker: Scripted(plain: ["van", "der", "Berg", "Dijk"]), draw: Seeded(8)).shown(Page(title: "", lines: [Line(.text, "Posted by \(name) today", place: 0)])).lines[0].words
         #expect(!name.words.contains { shown.words.map(\.text).contains($0.text) }, "\(shown)")
     }

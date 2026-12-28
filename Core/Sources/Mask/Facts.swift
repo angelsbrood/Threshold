@@ -42,9 +42,11 @@ enum Facts {
 
     /// `facts`, of the `words` that could be, as a note about somebody's safety has them: in "allergic to walnuts" what
     /// a thing does to them stays, or nobody would know any longer that it's a danger, and the thing is the fact.
+    /// What they can't do or need to do stays too: "can't stand for long".
     static func withoutEffects(_ facts: [String], of words: [String], in guards: [String]) -> [String] {
         var facts = facts
         for own in guards.map({ $0.words.map(\.folded) }) {
+            for at in own.indices.dropFirst() where ["can't", "cannot", "must", "mustn't", "shouldn't"].contains(own[at - 1]) || at > 1 && own[at - 1] == "to" && ["need", "needs", "have", "has"].contains(own[at - 2]) { facts.removeAll { $0.folded == own[at] } }
             for at in own.indices where at + 1 < own.count && own[at + 1] == "to" && facts.contains(where: { $0.folded == own[at] }) {
                 guard let thing = own[(at + 2)...].prefix(3).compactMap({ next in words.first { $0.folded == next } }).last else { continue }
                 facts.removeAll { $0.folded == own[at] }

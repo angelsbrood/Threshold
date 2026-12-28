@@ -131,4 +131,22 @@ struct Person {
         #expect(Set(shown).count == texts.count && !shown.contains { $0.holds(person.family) })
         for (index, text) in texts.enumerated() { #expect(try await key.real(shown[index], for: nil) == "Write to \(text)") }
     }
+
+    /// A day there's to choose comes back as that day, whatever anybody's made-up birthday is: never as the real one.
+    @Test(arguments: 0..<24) func aDayToChooseNeverComesBackAsABirthday(seed: Int) async throws {
+        let calendar = Calendar(identifier: .gregorian), person = Person(seed), today = calendar.date(from: DateComponents(year: 2026, month: seed % 12 + 1, day: 28))!
+        let key = Key(Errand(ask: "Book me in", details: person.details, site: "", today: today), draw: Seeded(seed)), format = DateFormatter()
+        _ = try await key.told()
+        format.locale = Locale(identifier: "en_GB")
+        for form in ["EEEE d MMMM", "EEE d MMM", "d MMMM"] {
+            format.dateFormat = form
+            let days = (1..<(form.hasPrefix("E") ? 365 : 200)).map { format.string(from: calendar.date(byAdding: .day, value: $0, to: today)!) }
+            for line in try await key.shown(Page(title: "", lines: days.enumerated().map { Line(.choice, $1, place: $0) })).lines {
+                #expect(try await key.real(line.words, for: line) == days[line.place])
+                if form.hasPrefix("E") { #expect(line.words == days[line.place]) }
+            }
+        }
+        let born = try #require(try await key.told().split(separator: "\n").last { $0.hasPrefix("born: ") })
+        #expect(try await key.real(String(born), for: nil).contains(Day(key: person.born)!.year!.description))
+    }
 }

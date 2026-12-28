@@ -120,6 +120,7 @@ import Testing
         ("I have a slipped disc.", [("Firm pressure along the spine", true), ("Foot massage", false), ("Card or cash", false)]),
         ("I have rosacea.", [("Glycolic acid peel", true), ("Soothing oat facial", false), ("Free parking at the back", false)]),
         ("Signe has epilepsy.", [("Swim on your own in the deep pool", true), ("One-to-one lesson with a helper in the water", false), ("Strobe-lit disco swim", true), ("Changing rooms are heated", false)]),
+        ("Ida has epilepsy.", [("Your membership", false), ("Tickets", false), ("Clinics", false), ("Seats", false), ("Leave a word", false), ("Evenings out", false), ("Vote", false)]),
         ("Agnes uses a wheelchair.", [("Studio up two flights of stairs", true), ("Ground-floor studio with a ramp", false), ("Bring an apron", false)]),
         ("Tobin has coeliac disease.", [("Barley risotto", true), ("Sourdough toast", true), ("Rice pudding", false), ("Grilled salmon with potatoes", false)]),
         ("I get badly seasick.", [("Whale watching on the open sea", true), ("A sheltered cruise on the river", false), ("Bring a warm coat", false)]),

@@ -142,6 +142,8 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
     @Test func whatAThingDoesToSomebodyStays() async throws {
         let told = try await clinic("Get me a manicure", notes: ["I'm allergic to acrylates, so no gel"], Scripted(isPrivate: ["allergic"], guards: ["allergic"])).told()
         #expect(told.contains("I'm allergic to ") && !told.has("acrylates") && told.contains(", so no gel"), "\(told)")
+        let other = try await clinic("Put me down for the course", notes: ["I have arthritis and can’t stand for long, so I need to sit to work"], Scripted(isPrivate: ["arthritis", "stand", "sit"], guards: ["arthritis"])).told()
+        #expect(other.contains(" and can’t stand for long, so I need to sit to work") && !other.has("arthritis"), "\(other)")
     }
 
     /// What the site is for stays, since Claude knows the site; and what two words say together is one thing.
@@ -150,6 +152,7 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         let key = Key(Errand(ask: "Book me a massage", notes: ["I'm on blood thinners, so no cupping"], site: "Linden Clinic", purpose: "Massage and therapy", today: .now), picker: picker, draw: Seeded(seed))
         let told = try await key.told(), note = String(told.split(separator: "\n").first { $0.hasPrefix("I'm") }!)
         #expect(told.hasPrefix("Book me a massage\n") && note.hasPrefix("I'm on ") && note.hasSuffix(", so no cupping") && !told.has("blood") && !told.has("thinners"), "\(told)")
+        if seed % 2 != 0 { #expect(note.words.count == 6, "one thing is one word: \(note)") }
         let real = try await key.real(note, for: nil)
         #expect(told.contains("A word here that nobody knows") == (seed % 2 != 0))
         #expect(real == "I'm on blood thinners, so no cupping")
@@ -164,10 +167,10 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         let key = Key(Errand(ask: "Book a swim lesson and an assessment for my knee", notes: ["My knee had surgery"], site: "Harbour Clinic", purpose: "Assessments by the harbour", today: .now), picker: picker, draw: Seeded(2))
         let made = try await key.told().split(separator: "\n").map(String.init)[0].words.last!.text
         let lines = [Line(.link, "Harbour Clinic", place: 0), Line(.link, "Knee assessment for runners\n$50.00", place: 1), Line(.text, "Harbour assessments", place: 2), Line(.choice, "Friday 8 January, 10:00", place: 3), Line(.button, "Choose this one", place: 4),
-                     Line(.text, "9 Bramble Yard", place: 5), Line(.link, "Swim lesson\n$20.00", place: 6), Line(.text, "Deep pressure | 45 min | $60.00", place: 7), Line(.text, "For runners", place: 8)]
+                     Line(.text, "9 Bramble Yard", place: 5), Line(.link, "Swim lesson\n$20.00", place: 6), Line(.text, "Deep pressure | 45 min | $60.00", place: 7), Line(.text, "For runners", place: 8), Line(.link, "Swim lessons", place: 9)]
         let shown = try await key.shown(Page(title: "", lines: lines)).lines.sorted { $0.place < $1.place }.map(\.words)
         #expect(shown[1] == "\(made.capitalized) assessment for \(covered)\n$50.00", "\(shown)")
-        for index in [0, 2, 3, 4, 6] { #expect(shown[index] == lines[index].words) }
+        for index in [0, 2, 3, 4, 6, 9] { #expect(shown[index] == lines[index].words) }
         #expect(shown[5].hasSuffix(" Yard") || !shown[5].contains("not with"), "\(shown[5])")
         #expect(shown[7].contains("(not with \(made))") && shown[8] == "\(covered) (to do with \(made))", "\(shown)")
     }

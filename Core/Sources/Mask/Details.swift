@@ -19,6 +19,8 @@ struct Details: Sendable {
     }
     struct Found { let range: Range<String.Index>; let could: [Detail]; var day: (Day, Day.Form)? }
 
+    /// This month. A made-up birthday isn't in it or the seven after it, or it could be a day there's to choose.
+    let month: Int
     private(set) var entries: [Entry] = []
     private var byReal: [Detail: Int] = [:]
     private var byMade: [Detail: Int] = [:]
@@ -117,7 +119,7 @@ struct Details: Sendable {
             case .street: let word = names.family; (made, marks) = ("\(Int.random(in: 2...189, using: &draw)) \(word) \(["Road", "Street", "Lane", "Avenue"].randomElement(using: &draw)!)", [word])
             case .day:
                 // A day past the twelfth reads one way only, however it's written.
-                let day = Day(year: Int.random(in: 1952...2004, using: &draw), month: Int.random(in: 1...12, using: &draw), day: Int.random(in: 13...28, using: &draw))
+                let day = Day(year: Int.random(in: 1952...2004, using: &draw), month: (month + Int.random(in: 7...10, using: &draw)) % 12 + 1, day: Int.random(in: 13...28, using: &draw))
                 made = day.key; marks = []
             }
             let itself = Self.found(in: detail.kind == .ending ? "ending " + made : made).flatMap(\.could)

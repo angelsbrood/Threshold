@@ -5,7 +5,7 @@ struct State: Sendable {
     var table = Table()
     /// What's two capital letters, a state's code or somebody's initials: "AL" isn't Al, and "WI" isn't in "Wi-fi".
     private var letters = Table()
-    private(set) var details = Details()
+    private(set) var details: Details
     /// The person's texts that go as they are, each with the one that stands for it.
     private var texts = Table()
     /// The facts, exchanged each with another; and words that give one away and can't be exchanged.
@@ -46,6 +46,7 @@ struct State: Sendable {
     init(_ errand: Errand, draw: Draw) {
         self.draw = draw
         thisYear = Calendar(identifier: .gregorian).component(.year, from: errand.today)
+        details = Details(month: Calendar(identifier: .gregorian).component(.month, from: errand.today))
         asked = Set(Day.found(in: errand.ask).map { Day(year: nil, month: $0.day.month, day: $0.day.day).key })
         own = Set(errand.site.words.map(\.folded).filter { $0.count > 2 })
         note([errand.ask] + errand.notes + errand.details.values)
@@ -241,14 +242,15 @@ struct State: Sendable {
 
     /// `text` as Claude may see it. `isExchanged`: it's one of two answers that changed places, so its facts
     /// are the other's already.
-    mutating func shown(_ text: String, isExchanged: Bool = false) -> String {
+    /// The person's own words (`isOwn`) have a name they gave in full: "Will has asthma" is somebody, wherever it stands.
+    mutating func shown(_ text: String, isExchanged: Bool = false, isOwn: Bool = false) -> String {
         let whole = texts.places(in: text, .made)
         let pieces = Self.hidden(whole.map(\.range), in: text, from: 0xE800).split(separator: "\n", omittingEmptySubsequences: false)
-        let shown = pieces.map { isCutShort($0) ? covered : firstLetter($0, beside: pieces) ?? self.shown(piece: String($0), isExchanged: isExchanged) }.joined(separator: "\n")
+        let shown = pieces.map { isCutShort($0) ? covered : firstLetter($0, beside: pieces) ?? self.shown(piece: String($0), isExchanged: isExchanged, isOwn: isOwn) }.joined(separator: "\n")
         return Self.back(shown, whole.map(\.pair.made), from: 0xE800)
     }
 
-    private mutating func shown(piece: String, isExchanged: Bool) -> String {
+    private mutating func shown(piece: String, isExchanged: Bool, isOwn: Bool) -> String {
         var places = Details.found(in: piece).filter { isPrivate($0, in: piece) }.map { ($0.range, made(for: $0, in: piece)) }
         if !isExchanged, !facts.isEmpty || !hiddenWords.isEmpty {
             for word in piece.words where tells(word) && !places.contains(where: { $0.0.overlaps(word.range) }) { places.append((word.range, covered)) }
@@ -256,7 +258,9 @@ struct State: Sendable {
         }
         let hidden = Self.hidden(places.map(\.0), in: piece)
         let swapped = table.swap(hidden, to: .made) { pair, words, at in
-            pair.kind == .fact && isExchanged ? .no : pair.isOrdinary ? sureness(of: pair, words, at, in: hidden) : .yes
+            guard pair.isOrdinary, pair.kind != .fact || !isExchanged else { return pair.kind == .fact && isExchanged ? .no : .yes }
+            let sureness = self.sureness(of: pair, words, at, in: hidden)
+            return isOwn && sureness == .unsure ? .yes : sureness
         }
         let lettered = letters.swap(swapped, to: .made) { pair, words, at in
             // "CA": a state only by itself or before a postcode.
@@ -281,11 +285,14 @@ struct State: Sendable {
         }
     }
 
+    /// "Friday 8 January" is a day to choose, though somebody was born on another 8 January, or is said to be.
+    private func isOnACalendar(_ day: Day, in text: String) -> Bool {
+        (day.year ?? thisYear) >= thisYear && text.words.contains { Lexicon.isWeekday($0.folded) } && !text.words.contains { ["birthday", "born"].contains($0.folded) }
+    }
+
     private func isPrivate(_ found: Details.Found, in text: String) -> Bool {
         if let (day, _) = found.day {
-            // "Friday 8 January" is a day to choose, though somebody was born on another 8 January.
-            let isOnACalendar = (day.year ?? thisYear) >= thisYear && text.words.contains { Lexicon.isWeekday($0.folded) } && !text.words.contains { ["birthday", "born"].contains($0.folded) }
-            return !isOnACalendar && details.isBirthday(day, today: thisYear, asked: asked)
+            return !isOnACalendar(day, in: text) && details.isBirthday(day, today: thisYear, asked: asked)
         }
         // "© 2026 Marsh Lane Pharmacy" is the site's own name.
         if found.could[0].kind == .street, details.made(for: found) == nil, String(text[found.range]).words.dropFirst().allSatisfy({ own.contains($0.folded) }) { return false }
@@ -360,7 +367,7 @@ struct State: Sendable {
         if let part = birthdayPart(words, for: line) { return part }
         let whole = texts.places(in: words, .real)
         let words = Self.hidden(whole.map(\.range), in: words, from: 0xE800)
-        let found = Details.found(in: words).compactMap { one in details.real(for: one).map { (one.range, $0) } }
+        let found = Details.found(in: words).filter { one in one.day.map { !isOnACalendar($0.0, in: words) } ?? true }.compactMap { one in details.real(for: one).map { (one.range, $0) } }
         let swapped = table.swap(letters.swap(Self.hidden(found.map(\.0), in: words), to: .real) { _, words, at in words[at.lowerBound].isUpper ? .yes : .no }, to: .real)
         let real = Self.back(swapped, found.map(\.1))
         return Self.back(real, whole.map(\.pair.real), from: 0xE800)
