@@ -1,0 +1,45 @@
+import Foundation
+
+/// What home knows of an errand before it starts. All of it is real, and none of it is told as it stands.
+public struct Errand: Sendable {
+    public var ask: String
+    /// The notes granted for it, in the person's own words.
+    public var notes: [String]
+    /// The vault's details granted for it, by what each is: "name", "email", "street-address".
+    public var details: [String: String]
+    /// The site's own name, and what it says it's for.
+    public var site: String
+    public var purpose: String
+    public var today: Date
+
+    public init(ask: String, notes: [String] = [], details: [String: String] = [:], site: String, purpose: String = "", today: Date) {
+        self.ask = ask
+        self.notes = notes
+        self.details = details
+        self.site = site
+        self.purpose = purpose
+        self.today = today
+    }
+}
+
+/// The mask between home and Claude (DESIGN-The-Loop): one key for one errand, made at home. It swaps
+/// both ways, grows with each page, and blacks out what it isn't sure of.
+///
+/// Whoever calls it keeps to three rules. Claude gets nothing but `told`, `shown` and Threshold's own
+/// fixed words. The site gets nothing Claude wrote but through `real`. And nothing leaves for the site
+/// while `madeUp` finds anything in it.
+public protocol Masking: Sendable {
+    /// The errand as Claude is told it.
+    func told() async throws -> String
+    /// The real page as Claude is shown it, once the key has learned what's new on it. Its lines are
+    /// numbered here, and each keeps its `place`. Lines may be left out, covered or put in another order.
+    func shown(_ page: Page) async throws -> Page
+    /// What Claude wrote for `line`, with the real details in the made-up ones' place. Nil for no line:
+    /// its closing words, for the person.
+    func real(_ words: String, for line: Line?) async throws -> String
+    /// The made-up details `sent` holds, in whatever way it's written.
+    func madeUp(in sent: String) -> [String]
+}
+
+/// What stands where a page's words are covered.
+public let covered = "▇▇▇"
