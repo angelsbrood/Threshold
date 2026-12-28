@@ -1,0 +1,114 @@
+import Foundation
+
+/// Names that are nobody's: put together from pieces, so there are always more of them, and none says
+/// anything of the one it stands for. The same pieces for everybody.
+enum Invented {
+    private static func pieces(_ text: String) -> [String] { text.split(separator: " ").map(String.init) }
+    private static let given = (pieces("Tar Cor Mar Bren Dar Lor Hal Fen Jas Kel Mer Nor Per Quil Ros Sor Tal Wen Yar Zel El Is Or Av Ned Ril Sel Tov Ul Vel"),
+                                pieces("len win rin dan ley vin sen mer lis ren don nis lan ric wen som"))
+    private static let family = (pieces("Ash Bram Cald Dray Elm Fair Garn Hax Ing Kest Lang Mort Nett Oak Pem Rack Sel Thorn Under Wex Brock Corn Dun Eld Fos Gris Hol Ketter"),
+                                 pieces("combe wick mere thwaite bourne cott erby ington ersley enham astow ingdon erton ulme"))
+
+    /// A name that `isTaken` doesn't know, and that this Mac's dictionaries don't either. No ending is a
+    /// surname by itself: "Grisfield" would hold a real Field.
+    static func name(isFamily: Bool, by draw: inout some RandomNumberGenerator, isTaken: (String) -> Bool) -> String {
+        let (starts, ends) = isFamily ? family : given
+        var middle = ""
+        for turn in 1... {
+            let name = starts.randomElement(using: &draw)! + middle + ends.randomElement(using: &draw)!
+            if name.count >= 6, !Lexicon.isOrdinary(name.folded), !Lexicon.isOrdinary(name), !Lexicon.given.contains(name.folded), !isTaken(name.folded) { return name }
+            // The pieces run out on a page with hundreds of people: then one more goes between.
+            if turn % 200 == 0 { middle += ["a", "e", "o"].randomElement(using: &draw)! + ["l", "n", "r", "v"].randomElement(using: &draw)! }
+        }
+        fatalError("there's always another name")
+    }
+}
+
+/// Finding people in a text, by code and this Mac's tagger: which of its words are a person's name.
+enum People {
+    struct Name: Hashable { let words: String; let isFamily: Bool }
+
+    private static let particles: Set<String> = ["van", "von", "der", "den", "de", "da", "di", "del", "della", "la", "le", "bin", "bint", "ibn", "al", "el", "ter", "ten", "dos", "du", "of"]
+
+    /// The names in `text`, a word each, but a surname with its "van der" as one. `isKnown`: a word already
+    /// in the key. `isOwn`: a word of the site's own name. `isSmall`: a word that stands somewhere in small
+    /// letters, so it's no name. `isAsk`: the person's own words, where names may come without a capital.
+    static func names(in text: String, isAsk: Bool = false, isKnown: (String) -> Bool, isOwn: (String) -> Bool, isSmall: (String) -> Bool) -> Set<Name> {
+        var names: Set<Name> = []
+        for piece in text.split(whereSeparator: { "\n·|•".contains($0) }).map(String.init) {
+            let words = piece.words
+            guard words.contains(where: { $0.isLetters && ($0.isCapitalized || isAsk) }) else { continue }
+            let tagged = Lexicon.names(in: piece)
+            for run in runs(of: words, in: piece) { names.formUnion(self.names(in: run, of: words, piece, tagged, isAsk, isKnown, isOwn, isSmall)) }
+            guard isAsk else { continue }
+            for word in words where word.isLetters && !word.isCapitalized && !Lexicon.isOrdinary(word.folded) && !particles.contains(word.folded) {
+                let lifted = piece.replacingCharacters(in: word.range, with: word.text.capitalized)
+                if Lexicon.isSpelled(word.text.capitalized) || Lexicon.given.contains(word.folded) || Lexicon.names(in: lifted).people.contains(word.folded) { names.insert(Name(words: word.text.capitalized, isFamily: false)) }
+            }
+        }
+        return names
+    }
+
+    /// Words with a capital that stand side by side, and the "van der" between two of them.
+    private static func runs(of words: [Word], in text: String) -> [Range<Int>] {
+        var runs: [Range<Int>] = [], index = 0
+        while index < words.count {
+            guard words[index].isLetters, words[index].isCapitalized else { index += 1; continue }
+            var end = index + 1
+            while end < words.count, words[end].isLetters {
+                let between = text[words[end - 1].range.upperBound..<words[end].range.lowerBound]
+                let isInitial = words[end - 1].text.count == 1 && between == ". "
+                guard between == " " || between == "-" || between == "\u{a0}" || isInitial else { break }
+                if words[end].isCapitalized { end += 1; continue }
+                let ahead = words[end...].prefix { particles.contains($0.folded) }.count
+                guard ahead > 0, end + ahead < words.count, words[end + ahead].isCapitalized else { break }
+                end += ahead
+            }
+            runs.append(index..<end)
+            index = end
+        }
+        return runs
+    }
+
+    private static func names(in run: Range<Int>, of words: [Word], _ text: String, _ tagged: (people: Set<String>, others: Set<String>), _ isAsk: Bool,
+                              _ isKnown: (String) -> Bool, _ isOwn: (String) -> Bool, _ isSmall: (String) -> Bool) -> Set<Name> {
+        /// An abbreviation, in a line that isn't all capitals.
+        func isShort(_ word: Word) -> Bool { word.isUpper && word.text.count <= 5 && words.contains { $0.isLetters && !$0.isUpper } }
+        func isStrange(_ word: Word) -> Bool { word.text.count > 1 && !Lexicon.isOrdinary(word.folded) && !isSmall(word.folded) && !isShort(word) }
+        func isGiven(_ word: Word) -> Bool { Lexicon.given.contains(word.folded) }
+        func isTagged(_ word: Word) -> Bool { tagged.people.contains(word.folded) }
+        var run = run
+        // The site's own name isn't anybody's, wherever it stands.
+        while let first = run.first, isOwn(words[first].folded), !isKnown(words[first].folded) { run = run.dropFirst() }
+        while let last = run.last, isOwn(words[last].folded), !isKnown(words[last].folded) { run = run.dropLast() }
+        // "Message Hettie", "New Message From Hettie": what comes before a name.
+        while let first = run.first, !isKnown(words[first].folded), !isGiven(words[first]), !isStrange(words[first]), run.count > 1 || !isTagged(words[first]) { run = run.dropFirst() }
+        guard let first = run.first else { return [] }
+        let isWhole = run.lowerBound == 0 && run.upperBound == words.count
+        let begins = run.lowerBound == 0 || ".!?:".contains(text[..<words[run.lowerBound].range.lowerBound].last { !$0.isWhitespace } ?? ".")
+        let after = text[words[run.upperBound - 1].range.upperBound...]
+
+        if run.count == 1 {
+            let word = words[first]
+            let isName: Bool = if isKnown(word.folded) { true }
+                // A place or a firm in the middle of other words stays the site's. In the ask it's as private as a name.
+                else if isStrange(word) { isAsk || isTagged(word) || isWhole || !tagged.others.contains(word.folded) }
+                else if Lexicon.isDay(word.folded) && !isTagged(word) { false }
+                // "Will you come?", "Mark as read": at the start it's a name only if it's called by it.
+                else if isGiven(word) { isWhole || !begins || isTagged(word) && !Lexicon.isOrdinary(word.folded) || ",:!".contains(after.first ?? " ") }
+                else { false }
+            return isName ? [Name(words: word.text, isFamily: false)] : []
+        }
+        var names: Set<Name> = [], taken = 0, particle: String.Index?
+        for index in run {
+            let word = words[index]
+            if !word.isCapitalized { particle = particle ?? word.range.lowerBound; continue }
+            defer { particle = nil }
+            let isSurname = taken == 1 && index == run.upperBound - 1 && run.count == 2 && !isSmall(word.folded) && !isShort(word)
+            guard isKnown(word.folded) || isStrange(word) || isTagged(word) || isGiven(word) && !Lexicon.isDay(word.folded) || isSurname, !isOwn(word.folded) || isKnown(word.folded), word.text.count > 1 else { continue }
+            names.insert(Name(words: particle.map { String(text[$0..<word.range.upperBound]) } ?? word.text, isFamily: taken > 0))
+            taken += 1
+        }
+        return names
+    }
+}

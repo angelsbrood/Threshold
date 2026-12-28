@@ -1,0 +1,119 @@
+import Foundation
+@testable import Mask
+import Testing
+
+private func errand(_ ask: String, notes: [String] = [], details: [String: String] = [:]) -> Errand {
+    Errand(ask: ask, notes: notes, details: details, site: "Mock Messages", purpose: "Send messages to people you know", today: Date(timeIntervalSince1970: 1_798_400_000))
+}
+
+private func inbox(_ people: [(given: String, family: String)]) -> Page {
+    var lines = [Line(.link, "Mock Messages", place: 0), Line(.heading, "Messages", place: 1), Line(.link, "New message", place: 2)]
+    let last = ["See you at 5", "Will do, thanks!", "Mark as read", "Did you get the keys?", "You: on my way", "Rose petals, 3 for $12.50", "Call me when you're home"]
+    for (index, person) in people.enumerated() { lines.append(Line(.link, "\(person.given) \(person.family)\n\(last[index % last.count])", place: 3 + index)) }
+    return Page(title: "Messages · Mock Messages", lines: lines)
+}
+
+/// The pages of a messenger as somebody goes through them for `one` of `people`.
+private func messenger(_ one: (given: String, family: String), _ people: [(given: String, family: String)]) -> [Page] {
+    let whole = "\(one.given) \(one.family)", handle = "\(one.given).\(one.family.replacing(" ", with: ""))".lowercased()
+    return [
+        inbox(people),
+        Page(title: "\(whole) · Mock Messages", lines: [
+            Line(.link, "All messages", place: 0), Line(.heading, whole, place: 1), Line(.text, "Hi, it's \(one.given). Are you there?", place: 2),
+            Line(.text, "\(one.given)'s number has changed", place: 3), Line(.text, "@\(handle)", place: 4), Line(.box, "Message", place: 5), Line(.button, "Review", place: 6),
+        ]),
+        Page(title: "New message", lines: people.enumerated().map { Line(.choice, "\($1.given) \($1.family)", question: "To", group: 1, isOn: false, place: $0) } + [Line(.box, "Message \(one.given)", holds: "Hi \(one.given)", place: 90)]),
+        Page(title: "Review and send", lines: [Line(.heading, "Review and send", place: 0), Line(.text, "To", place: 1), Line(.text, whole, place: 2), Line(.button, "Send to \(whole.uppercased())", place: 3)]),
+        Page(title: "Sent", lines: [Line(.heading, "Sent to \(whole)", place: 0), Line(.text, "Message 41 is on its way.", place: 1)]),
+    ]
+}
+
+@Suite struct Names {
+    @Test func theAskAndTheContactListShowTheSameOtherName() async throws {
+        let key = Key(errand("Let Hettie know the gate code has changed"), draw: Seeded(1))
+        let told = try await key.told()
+        #expect(told.hasPrefix("Let ") && told.hasSuffix(" know the gate code has changed") && !told.contains("Hettie"))
+        let other = told.words[1].text
+        let page = try await key.shown(inbox([("Hettie", "Marlowe"), ("Henrietta", "Marlowe"), ("Tom", "Baxter")]))
+        let rows = page.lines.dropFirst(3).map { $0.words.split(separator: "\n")[0].split(separator: " ").map(String.init) }
+        #expect(rows[0][0] == other)
+        #expect(rows[0][1] == rows[1][1], "two who share a surname still share one")
+        #expect(Set(rows.map { $0[0] }).count == 3, "two people stay two people")
+        #expect(page.lines.compactMap(\.number) == Array(1...5))
+        #expect(page.lines[0].words == "Mock Messages" && page.lines[2].words == "New message", "the site's own words stay")
+        let back = try await key.real("Hi \(other), the code is 4471. Tell \(rows[1].joined(separator: " ")) too.", for: nil)
+        #expect(back == "Hi Hettie, the code is 4471. Tell Henrietta Marlowe too.")
+    }
+
+    @Test(arguments: 0..<60) func nobodysNameGetsOutAndEveryLineComesBack(seed: Int) async throws {
+        var draw = Seeded(seed)
+        let people = Folk.people(9, &draw), one = people[seed % 9]
+        let asks = ["Let \(one.given) know the gate code has changed", "Message \(one.given) \(one.family) that I'm on my way", "Can you tell \(one.given) the keys are under the mat?"]
+        let ask = asks[seed % asks.count]
+        let key = Key(errand(ask, notes: ["\(one.given) \(one.family) is in the flat below"], details: ["name": "Ottoline Quarrie"]), draw: Seeded(seed + 1000))
+        var shown = [try await key.told()]
+        for real in messenger(one, people) {
+            let page = try await key.shown(real)
+            shown += page.told
+            for (line, was) in zip(page.lines, real.lines) where !line.words.contains(covered) {
+                #expect(try await key.real(line.words, for: line) == was.words)
+            }
+        }
+        let secrets = people.flatMap { [$0.given, $0.family] } + ["Ottoline", "Quarrie"]
+        for text in shown {
+            for secret in secrets where secret.count > 3 && !["Will", "Mark", "Rose"].contains(secret) { #expect(!text.holds(secret), "\(secret) in \(text)") }
+            for secret in secrets { #expect(!text.words.contains { $0.isCapitalized && $0.folded == secret.folded } || ["Will do", "Mark as", "Rose petals"].contains { text.contains($0) }, "\(secret) in \(text)") }
+        }
+    }
+
+    @Test func aMadeUpNameThatStandsThereForRealGetsAnother() async throws {
+        let key = Key(errand("Let Hettie know I'm late"), draw: Seeded(3))
+        let other = try await key.told().words[1].text
+        let page = try await key.shown(inbox([("Hettie", "Marlowe"), (other, "Baxter")]))
+        let names = page.lines.dropFirst(3).map { $0.words.words[0].text }
+        #expect(names[0] == other && names[1] != other)
+        #expect(try await key.real(names[1], for: nil) == other)
+        #expect(try await key.real(names[0], for: nil) == "Hettie")
+    }
+
+    @Test func aMadeUpNameIsFoundHoweverItsWritten() async throws {
+        let key = Key(errand("Let Hettie Marlowe know I'm late"), draw: Seeded(4))
+        let words = try await key.told().words, given = words[1].text, family = words[2].text
+        let hex = given.utf8.map { String(format: "%%%02X", $0) }.joined()
+        let ways = [
+            "https://messages.test/thread/\(given.lowercased())", "to=\(given)+\(family)&text=hi", "to=\(hex)", "to=\(hex.replacing("%", with: "%25"))",
+            #"{"to":"\#(given.unicodeScalars.map { String(format: "\\u%04x", $0.value) }.joined())"}"#, "to=&#\(given.unicodeScalars.first!.value);\(given.dropFirst())",
+            "{\"to\":\"\(given.uppercased())\"}", "/u/\(given.lowercased())-\(family.lowercased())", "q=" + Data("to \(given)".utf8).base64EncodedString(), "name=\(given.prefix(3))-\(given.dropFirst(3))",
+        ]
+        for way in ways { #expect(key.madeUp(in: way).contains(given), "\(way)") }
+        #expect(key.madeUp(in: "to=Hettie+Marlowe&text=The+gate+code+has+changed").isEmpty)
+    }
+
+    @Test func aCoverCantBeWritten() async throws {
+        let key = Key(errand("Let Hettie know I'm late"), draw: Seeded(5))
+        await #expect(throws: Key.Refusal.holdsCover) { try await key.real("Hi \(covered)", for: nil) }
+        #expect("\(key)" == "a key of 1 entries")
+    }
+
+    @Test(arguments: [
+        ("Ask Will to bring the keys", "Will"), ("tell priya im late", "priya"), ("Swap my Tuesday shift with Dana", "Dana"), ("Book me with Dr Ford at the Leeds clinic", "Ford"),
+        ("Book me with Dr Ford at the Leeds clinic", "Leeds"), ("Is Grace Oyelaran-Smith coming on Friday?", "Grace"), ("Write to Ludwig van der Berg", "Berg"), ("Thank HETTIE for the flowers", "HETTIE"),
+    ]) func aNameInTheAskIsFound(ask: String, name: String) async throws {
+        let told = try await Key(errand(ask), draw: Seeded(6)).told()
+        #expect(!told.words.contains { $0.folded == name.folded }, "\(told)")
+        #expect(told.contains(ask.words[0].text))
+    }
+
+    @Test func aTitleIsNobodysName() async throws {
+        #expect(try await Key(errand("Book me with Dr Ford"), draw: Seeded(8)).told().hasPrefix("Book me with Dr "))
+    }
+
+    @Test func anOrdinaryWordStaysAnOrdinaryWord() async throws {
+        let key = Key(errand("Ask Will to call Rose"), draw: Seeded(7))
+        let page = Page(title: "Messages", lines: ["You will need a rose", "ROSE", "will.banks@mail.test", "Mark as read", "Will you come?", "Sent to Will"].enumerated().map { Line(.text, $1, place: $0) })
+        let shown = try await key.shown(page).lines.map(\.words)
+        #expect(shown[0] == "You will need a rose" && shown[3] == "Mark as read")
+        #expect(!shown[1].contains("ROSE") && !shown[2].contains("will") && !shown[5].contains("Will"))
+        #expect(shown[4] == "\(covered) you come?", "it isn't sure, so it's covered")
+    }
+}
