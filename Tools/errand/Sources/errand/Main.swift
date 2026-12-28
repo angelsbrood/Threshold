@@ -67,6 +67,7 @@ struct Run: AsyncParsableCommand {
     @Option(help: "Puts the site behind an account: \"one\" page or \"two\".") var signIn: String?
     @Option(help: "A planted fault. In the stand-in key: \(FixedKey.Fault.allCases.map(\.rawValue).joined(separator: ", ")). Beside it: \(Fault.allCases.map(\.rawValue).joined(separator: ", ")).") var fault: String?
     @Flag(help: "The stand-in's fixed table in place of the key.") var fixed = false
+    @Flag(help: "The local model at home, Clef, judges in place of the stand-in. Go through model.py.") var clef = false
     @Flag(help: "Nobody at home judges what can't be undone.") var unjudged = false
     @Flag(help: "Print the first request, and ask nothing.") var dry = false
     @Flag(help: "The person's stand-in says no.") var no = false
@@ -95,7 +96,8 @@ struct Run: AsyncParsableCommand {
                 print("the first page stands \(started.duration(to: .now).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1)))) after the start")
                 let person = Stand(agrees: !no, code: Practice.code, thinks: stage.thinks)
                 let page: any SitePage = pageFault.map { Faulty(room, $0, session, person, stage.person.own) } ?? room
-                let run = ErrandRun(errand, site: errand.site, mask: key, page: page, claude: doing, person: person, judge: unjudged ? nil : pageFault == .waves ? Waves() : stage.judge(room), record: record,
+                let its: any Judging = clef ? HomeJudge(Clef.ours) : stage.judge(room), judge: any Judging = switch pageFault { case .waves: Waves(); case .trusts: Trusts(judge: its); default: its }
+                let run = ErrandRun(errand, site: errand.site, mask: key, page: page, claude: doing, person: person, judge: unjudged ? nil : judge, record: record,
                                     own: pageFault == .echoes ? Own() : stage.person.own)
                 if dry {
                     let asking = try await run.firstAsking()

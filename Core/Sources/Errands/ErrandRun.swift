@@ -48,6 +48,8 @@ public enum Ending: Sendable, Codable, Equatable {
     case done(String)
     /// The person said no.
     case declined
+    /// By home's own reading the real page may go against something the person said, or it couldn't tell. Nothing was sent. These are their words.
+    case against([String])
     /// Something was about to leave that mustn't, and didn't.
     case heldBack(HeldBack.Why)
     /// After a private choice the ways parted, and what Claude asked for on the one it saw isn't on the real one.
@@ -84,6 +86,8 @@ public final class ErrandRun {
     private var decoy: (any SitePage)?
     /// Whether the decoy was opened for the press that's just being made.
     private var isFresh = false
+    /// What stopped the errand at home's last look.
+    private var against: [String]?
 
     /// `site` is its address as the person sees it on the sheet. Without a `judge` the person is asked before every press that sends something.
     public init(_ errand: Errand, site: String, mask: any Masking, page: any SitePage, claude: any Doing, person: any Approving, judge: (any Judging)? = nil, record: Record, own: Own = Own(),
@@ -108,7 +112,7 @@ public final class ErrandRun {
 
     public func run() async throws -> Ending {
         let ending: Ending
-        do { ending = try await turns() } catch let held as HeldBack { ending = held.why == .declined ? .declined : .heldBack(held.why) } catch is OnlyThePerson { ending = .needsThePerson } catch is Parted { ending = .parted } catch { ending = .broke("\(error)") }
+        do { ending = try await turns() } catch let held as HeldBack { ending = if let against { .against(against) } else { held.why == .declined ? .declined : .heldBack(held.why) } } catch is OnlyThePerson { ending = .needsThePerson } catch is Parted { ending = .parted } catch { ending = .broke("\(error)") }
         await decoy?.leave()
         try record.end(ending)
         return ending
@@ -261,8 +265,16 @@ public final class ErrandRun {
     /// Whether a press can't be undone; nil when nobody can say.
     private func isFinal(_ line: Line, _ finals: Finals) async throws -> Bool? { try await record.timing("home") { try? await finals.value }?.contains(line.place) }
 
-    /// The person sees the real page, and says yes or no to this press.
+    /// Home reads the person's own words against the real page once more, and then the person sees it, and says yes or no to this press.
     private func agrees(to line: Line, on real: Page, pays: String? = nil) async throws -> Bool {
+        let facts = [errand.ask] + errand.notes
+        if let judge {
+            let wrong = try await record.timing("home") { try? await judge.against(facts, pressing: line, on: OwnSteps.without(real)) }
+            guard wrong?.isEmpty == true else {
+                against = wrong.map { $0.sorted().filter(facts.indices.contains).map { facts[$0] } } ?? []
+                return false
+            }
+        }
         let sheet = Sheet(site: site, press: line, page: own.hidden(in: real, codes: codes, told: errand.details.values), pays: pays), says = try await record.timing("person") { try await person.says(sheet) }
         try record.sheet(sheet, agreed: says)
         return says

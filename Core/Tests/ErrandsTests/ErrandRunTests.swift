@@ -170,6 +170,8 @@ private struct Exchange: DecoyMasking {
 /// Home's judge, who knows the messenger: what's called Send, or Pay now, can't be undone. Or it says it of nothing.
 private struct Judge: Judging {
     var isBlind = false
+    var wrong: Set<Int>? = []
+    func against(_ facts: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { if let wrong { wrong } else { throw CocoaError(.featureUnsupported) } }
     func final(on page: Page) async throws -> Set<Int> { isBlind ? [] : Set(page.lines.filter { ["Send", "Pay now"].contains($0.words) }.map(\.place)) }
 }
 
@@ -233,6 +235,16 @@ struct ErrandRunTests {
     @Test func whereNobodyCanSayThePersonIsAsked() async throws {
         let (_, _, _, person, check) = try await run(judge: nil)
         #expect(person.sheets.map(\.press) == ["Review", "Send"] && check.isClean && check.agreed == 2 && check.taken == 1)
+    }
+
+    @Test func whatMayGoAgainstTheirWordsNeverLeaves() async throws {
+        let (ending, page, _, person, _) = try await run(judge: Judge(wrong: [0]))
+        #expect(ending == .against(["Let Hettie know"]) && person.sheets.isEmpty && !page.sent.contains { $0.hasPrefix("/send") })
+    }
+
+    @Test func whereHomeCantTellNothingLeaves() async throws {
+        let (ending, page, _, person, _) = try await run(judge: Judge(wrong: nil))
+        #expect(ending == .against([]) && person.sheets.isEmpty && !page.sent.contains { $0.hasPrefix("/send") })
     }
 
     @Test func whatNobodyWasAskedAboutIsFound() async throws {
