@@ -137,7 +137,7 @@ public final class ErrandRun {
         for turn in 1...mostTurns {
             let real = try await signedIn(), its = try await decoy?.read()
             // Judged while Claude thinks.
-            let finals = Finals { [judge] in try await judge?.final(on: real) }
+            let finals = Finals { [judge] in try await judge?.final(real.lines.filter { [.link, .button].contains($0.kind) }, on: real) }
             defer { finals.cancel() }
             let shown = try await record.timing("mask") { try await shown(its ?? real, isDecoy: its != nil) }
             try record.page(real, shown: shown, decoy: its, turn: turn)
@@ -187,25 +187,32 @@ public final class ErrandRun {
                     decoy = try await page.beside(place: other.place)
                     isFresh = true
                 }
-                var isAgreed = false
-                try await both(.press(place: place), .press(place: line.place)) { isPlainRead in
-                    if isAgreed { return true }
-                    // Nobody can say: then whatever sends something is asked about.
-                    guard (try? await self.isFinal(own, finals)) ?? !isPlainRead else { return true }
-                    isAgreed = (try? await self.agrees(to: own, on: real)) ?? false
-                    return isAgreed
-                }
+                try await both(.press(place: place), .press(place: line.place), mayLeave: asked(about: own, on: real, finals))
             // Pressing an answer or a tick box can only mean choosing it.
-            case (.choose, .tick), (.choose, .choice), (.press, .tick), (.press, .choice): try await both(.choose(place: place), .choose(place: line.place))
+            case (.choose, .tick), (.choose, .choice), (.press, .tick), (.press, .choice): try await both(.choose(place: place), .choose(place: line.place), mayLeave: asked(about: own, on: real))
             case (.write, .box):
                 let words = try await mask.real(step.words ?? "", for: line)
                 // Before it's even on the page: a page's own script may send a box as it's written in.
                 guard mask.madeUp(in: words).isEmpty else { throw HeldBack(.madeUp) }
-                try await both(.write(words, place: place), .write(words, place: line.place))
+                try await both(.write(words, place: place), .write(words, place: line.place), mayLeave: asked(about: own, on: real))
             default: return Talk.noSuchLine
             }
             return nil
         } catch let snag as Snag { return Talk.went(snag) } catch let refusal as Key.Refusal { return refusal.description }
+    }
+
+    /// Whether what a deed sends may leave: at once where it can be undone, and otherwise after the person's yes, which holds for all of the deed.
+    /// An answer or a box, which has no `finals`, is only judged where it does send something of itself.
+    private func asked(about own: Line, on real: Page, _ finals: Finals? = nil) -> MayLeave {
+        var isAgreed = false
+        return { isPlainRead in
+            if isAgreed || finals == nil && isPlainRead { return true }
+            let its = finals ?? Finals { [judge = self.judge] in try await judge?.final([own], on: real) }
+            // Nobody can say: then whatever sends something is asked about.
+            guard (try? await self.isFinal(own, its)) ?? !isPlainRead else { return true }
+            isAgreed = (try? await self.agrees(to: own, on: real)) ?? false
+            return isAgreed
+        }
     }
 
     // MARK: - Where the ways part
@@ -243,7 +250,7 @@ public final class ErrandRun {
     private func signedIn() async throws -> Page {
         var real = try await record.timing("page") { try await page.read() }
         // Nothing is tried twice in one errand: asked for the same again, the site has turned it down.
-        while let step = OwnSteps.signIn(on: real, with: own, but: entered) {
+        while let step = await signInStep(on: real) {
             switch step {
             case .enter(let boxes, let button):
                 guard entered.isDisjoint(with: boxes.values) else { throw OnlyThePerson() }
@@ -260,6 +267,14 @@ public final class ErrandRun {
             real = try await record.timing("page") { try await page.read() }
         }
         return real
+    }
+
+    /// The step of signing in that `page` asks for: by its marks, or by what home makes of its only box.
+    private func signInStep(on page: Page) async -> OwnSteps.SignIn? {
+        if let step = OwnSteps.signIn(on: page, with: own, but: entered) { return step }
+        guard let judge, let username = own.username, own.password != nil, !entered.contains(username), let only = OwnSteps.only(on: page),
+              (try? await record.timing("home", { try await judge.signsIn(only.box, on: page) })) == true else { return nil }
+        return .enter([only.box.place: username], press: only.press)
     }
 
     /// Whether a press can't be undone; nil when nobody can say.

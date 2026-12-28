@@ -72,6 +72,13 @@ enum OwnSteps {
         return nil
     }
 
+    /// The only box of a page that may ask who's signing in, without a mark for it, and what's pressed after it.
+    static func only(on page: Page) -> (box: Line, press: Int)? {
+        let boxes = page.lines.indices.filter { page.lines[$0].kind == .box && !page.lines[$0].asks.contains("search") }
+        guard boxes.count == 1, let button = page.lines[boxes[0]...].first(where: { $0.kind == .button }) else { return nil }
+        return (page.lines[boxes[0]], button.place)
+    }
+
     static let ownPassword = "(A box Threshold answers itself. There's no account for it here.)"
     static let ownCard = "(Threshold fills in how it's paid when the person agrees. Nothing to do here.)"
 

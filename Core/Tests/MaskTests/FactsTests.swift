@@ -22,7 +22,7 @@ struct Scripted: Picking {
             case .bears: bears.contains { things[index].contains($0) }
             case .isLike: true
             case .givesAway: clues.contains { things[index].contains($0) }
-            case .isFinal, .isAgainst: false
+            case .isFinal, .isAgainst, .signsIn: false
             }
         })
     }

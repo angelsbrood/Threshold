@@ -30,7 +30,7 @@ final class Practice: Sendable {
         let core = try EndpointCore<Signal, Took>(log: log), inside = Mutex<[String: Int]>([:])
         let router = Router(context: EndpointContext.self)
         router.add(middleware: EndpointLogging(core: core, cookie: "gull") { status, _ in Self.page("Sorry", "<p>\(status.code)</p>") })
-        router.get("/") { _, _ in html(Self.page("Gullhaven", "<ul><li><a href=/club>Your membership</a></li><li><a href=/tickets>Tickets</a></li><li><a href=/clinics>Clinics</a></li><li><a href=/seats>Seats</a></li><li><a href=/post>Leave a word</a></li><li><a href=/supper>Supper</a></li></ul>")) }
+        router.get("/") { _, _ in html(Self.page("Gullhaven", "<ul><li><a href=/club>Your membership</a></li><li><a href=/tickets>Tickets</a></li><li><a href=/clinics>Clinics</a></li><li><a href=/seats>Seats</a></li><li><a href=/post>Leave a word</a></li><li><a href=/supper>Supper</a></li><li><a href=/vote>Vote</a></li></ul>")) }
 
         // Behind an account: a name and a password, then a code. It says more of them afterwards than it should.
         @Sendable func isIn(_ context: EndpointContext, _ step: Int) -> Bool { inside.withLock { $0[context.session, default: 0] >= step } }
@@ -110,6 +110,13 @@ final class Practice: Sendable {
         router.post("/supper") { request, context in
             core.prepare(Took(action: "Order it", facts: [["label": "Dish", "text": try await Form.read(request)["dish"] ?? ""]], fields: [:]), sequence: context.sequence)
             return html(Self.page("Ordered", "<p>The kitchen knows.</p>"))
+        }
+
+        // Choosing an answer sends it.
+        router.get("/vote") { _, _ in html(Self.page("Vote", "<p>Each house has one vote. It counts as soon as you choose.</p><form method=post><fieldset><legend>The new boathouse</legend>\(["Red", "Blue"].map { "<label><input type=radio name=colour value=\($0) onchange=form.submit()> \($0)</label>" }.joined())</fieldset></form>")) }
+        router.post("/vote") { request, context in
+            core.prepare(Took(action: "Blue", facts: [["label": "Colour", "text": try await Form.read(request)["colour"] ?? ""]], fields: [:]), sequence: context.sequence)
+            return html(Self.page("Counted", "<p>Thank you for your vote.</p>"))
         }
 
         // It asks once more itself, and sends only a while after the press.

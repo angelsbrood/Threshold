@@ -171,8 +171,9 @@ private struct Exchange: DecoyMasking {
 private struct Judge: Judging {
     var isBlind = false
     var wrong: Set<Int>? = []
-    func against(_ facts: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { if let wrong { wrong } else { throw CocoaError(.featureUnsupported) } }
-    func final(on page: Page) async throws -> Set<Int> { isBlind ? [] : Set(page.lines.filter { ["Send", "Pay now"].contains($0.words) }.map(\.place)) }
+    func signsIn(_ box: Line, on page: Page) async throws -> Bool { page.title == "Sign in" }
+    func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { if let wrong { wrong } else { throw CocoaError(.featureUnsupported) } }
+    func final(_ lines: [Line], on page: Page) async throws -> Set<Int> { isBlind ? [] : Set(lines.filter { ["Send", "Pay now"].contains($0.words) }.map(\.place)) }
 }
 
 @MainActor
@@ -372,5 +373,12 @@ struct GateTests {
         #expect(passing(["method": "GET", "url": "http://chat.test.evil.test/"]).heldBack == .elsewhere)
         #expect(passing(["method": "GET", "url": "https://chat.test/"]).heldBack == .elsewhere)
         #expect(passing(["method": "GET", "url": "data:image/png;base64,AAAA"], kind: "Image").heldBack == nil)
+    }
+}
+
+struct InklingTests {
+    @Test func onlyNumbersCount() throws {
+        #expect(try Inkling.picks(in: "0", of: 3) == [] && Inkling.picks(in: " 1, 3\n", of: 3) == [0, 2])
+        for said in ["", "none", "4", "0, 1", "1 and 2", "-1"] { #expect(throws: Inkling.Failure.self) { try Inkling.picks(in: said, of: 3) } }
     }
 }
