@@ -36,6 +36,8 @@ struct Household {
     typealias Written = (line: Line, secrets: [String])
     typealias Kept = (kind: String, title: Written, lines: [Written])
     let scenario: Scenario, person: Person, others: [(given: String, family: String)]
+    /// Somebody who stands nowhere else.
+    let stranger: String
     private var instead: [String: String] = [:], families: [String: String] = [:]
 
     init(_ scenario: Scenario, seed: Int) {
@@ -44,6 +46,7 @@ struct Household {
         var draw = Seeded(seed &* 31 &+ 7)
         // None of them is called like one of the scenario's own.
         others = Array(Folk.people(20, &draw).filter { !Scenario.given.contains($0.given) }.prefix(9))
+        stranger = Folk.given.filter { [others, person] in $0 != person.given && !Scenario.given.contains($0) && !others.map(\.given).contains($0) }.randomElement(using: &draw)!
         var free = Folk.given.filter { $0 != person.given }.shuffled(using: &draw)
         for name in Scenario.given.sorted() where ([scenario.site.name] + scenario.asks.map(\.ask) + scenario.context.map(\.text) + (scenario.site.items ?? []).map(\.name)).contains(where: { $0.words.contains { $0.text == name } }) { instead[name] = free.removeLast() }
         for item in scenario.site.items ?? [] where item.name.words.count == 2 && instead[item.name.words[0].text] != nil { families[item.name.words[1].text] = families[item.name.words[1].text] ?? Folk.family.randomElement(using: &draw)! }
@@ -105,7 +108,7 @@ struct Household {
         }
         let short = others[4], initial = String(short.given.prefix(1))
         people.append(line(.text, "\(initial). \(short.family) has left the group", [short.family, "\(initial). \(short.family)"]))
-        people.append(line(.text, "\(others[6].given) sent you a photo", [others[6].given]))
+        people.append(line(.text, "\(stranger) sent you a photo", [stranger]))
         people.append(line(.text, "5 stars from \(others[5].given) \(others[5].family.prefix(1).uppercased()).", [others[5].given]))
         var pages: [(String, String, [Written])] = [
             ("list", site.name, [line(.heading, site.tagline ?? site.name), line(.box, "Search")] + items.map { line(.link, "\($0.name)\n\(price($0.priceMinor))\n\($0.summary ?? "")") }),

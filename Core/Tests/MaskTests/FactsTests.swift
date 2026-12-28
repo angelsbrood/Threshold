@@ -168,6 +168,9 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         #expect(told.contains(first) && !first.has("Ida") && !first.has("epilepsy") && !first.contains(covered), "the same as at the start: \(first)")
         #expect(!second.has("Will") && !second.has("asthma") && second.hasSuffix(", so no bleach.") && !second.contains(covered), "\(second)")
         for (words, note) in zip([first, second], notes) { #expect(try await key.real(words, for: nil) == note) }
+        let new = "Hettie Marlowe and Grace can't have asthma set off", third = try await key.told(new)
+        #expect(!["Hettie", "Marlowe", "Grace", "asthma"].contains(where: third.has) && !third.contains(covered), "nothing the errand began with: \(third)")
+        #expect(try await key.real(third, for: nil) == new)
         await #expect(throws: Key.Refusal.cantReadNotes) { try await clinic("Book an evening out", Scripted(guards: ["Ida"], silentOn: .isPrivate)).told(notes[0]) }
         await #expect(throws: Key.Refusal.cantReadNotes) { try await Key(Errand(ask: "Book an evening out", site: "", today: .now)).told(notes[0]) }
     }
