@@ -9,7 +9,12 @@ struct State: Sendable {
     /// The person's texts that go as they are, each with the one that stands for it.
     private var texts = Table()
     /// The facts, exchanged each with another; and words that give one away and can't be exchanged.
-    private(set) var facts: [(real: String, made: String)] = []
+    private var allFacts: [(real: String, made: String, isOffered: Bool)] = []
+    var facts: [(real: String, made: String)] { allFacts.filter { !isDecoy || !$0.isOffered }.map { ($0.real, $0.made) } }
+    /// What Claude has been told of the person's words.
+    var said: [String] = []
+    /// While a decoy is shown: what's exchanged with one of the site's own answers stays as the site has it.
+    var isDecoy = false
     private var hiddenWords: Set<String> = []
     /// The lines of pages that a local model has read, by what Claude would be shown, and what it's shown instead.
     var telling: [String: String] = [:]
@@ -20,12 +25,18 @@ struct State: Sendable {
     /// Words that may be a name, each with the line it stands in, until a local model has said; and those that aren't.
     private(set) var unsure: [(name: People.Name, line: String)] = []
     private var plain: Set<String> = [], settled: Set<String> = []
+    /// Where a local model was asked about a word that opens a line, and where it said it's a name there.
+    private var asks: Set<String> = [], isThere: Set<String> = []
     private var hidesPlaces = false
     /// Who has stood on a page by both names, and names cut short to a letter that are still to be learned.
     private var whole: Set<[String]> = []
     private var short: [[String]] = []
+    /// Made-up names that stand within a word of a real page, a Stephens in "Stephenson": they're looked for as whole words.
+    private var within: Set<String> = []
     /// The page that's being learned.
     private var latest: [String] = []
+    /// Its answers that are a list of countries or states: the site's own, whoever lives where.
+    private var regions: Set<String> = []
     private var draw: Draw
     private let thisYear: Int
     /// The days the ask names, so that a birthday's day isn't taken from it.
@@ -77,15 +88,18 @@ struct State: Sendable {
     /// What's new on a page joins the key, before any of it is shown.
     mutating func learn(_ texts: [String]) {
         note(texts)
+        regions = Regions.listed(in: texts.flatMap { $0.split(whereSeparator: \.isNewline).map(String.init) })
         for text in texts {
             learnNames(in: text)
             // "Mum" by itself is somebody in a list; within other words it may be the site's.
             for piece in text.split(separator: "\n") where piece.first?.isUppercase == true && String(piece).words.count == 1 { learnKin(in: String(piece)) }
         }
         // A made-up name that stands here for real: that one gets another.
-        for word in Set(texts.flatMap(\.words).filter(\.isLetters).map(\.folded)) where table.pair(made: [word]) != nil && table.pair(real: [word]) == nil {
-            add(People.Name(words: word.capitalized, isFamily: false))
+        for word in Set(texts.flatMap(\.words).filter(\.isLetters).map(\.folded)) where table.pair(made: [word]).map({ $0.kind != .fact }) == true && table.pair(real: [word]) == nil {
+            add(People.Name(words: word.capitalized), like: Invented.kind(of: word))
         }
+        let names = table.pairs.filter { [.name, .place].contains($0.kind) }.flatMap { $0.marks ?? [$0.made] }.map(\.folded)
+        for word in Set(texts.flatMap(\.words).map(\.folded)) where word.count > 5 { within.formUnion(names.filter { word != $0 && word.contains($0) }) }
         for word in texts.flatMap(\.words) where word.isLetters { learnJoined(word) }
         latest = texts
         learnInitials()
@@ -99,7 +113,7 @@ struct State: Sendable {
             let places = table.places(in: piece, .made).filter { $0.pair.kind == .name }
             for (one, next) in zip(places, places.dropFirst()) where piece[one.range.upperBound..<next.range.lowerBound] == " " { whole.insert([one.pair.real.folded, next.pair.real.folded]) }
         }
-        func letter(_ name: String?) -> String { (table.pair(real: Table.key(name ?? ""))?.made ?? invent(isFamily: false)).prefix(1).uppercased() }
+        func letter(_ name: String?) -> String { (table.pair(real: Table.key(name ?? ""))?.made ?? invent(.given)).prefix(1).uppercased() }
         let cut = short
         short = []
         for words in cut {
@@ -130,10 +144,15 @@ struct State: Sendable {
 
     private mutating func learnNames(in text: String, isAsk: Bool = false) {
         let text = Self.hidden(Details.found(in: text).map(\.range), in: text)
-        for line in text.split(whereSeparator: \.isNewline).map(String.init) {
+        for line in text.split(whereSeparator: \.isNewline).map(String.init) where !regions.contains(line) {
             let names = People.names(in: line, isAsk: isAsk, hidesPlaces: hidesPlaces, isKnown: { table.pair(real: [$0]) != nil }, isOwn: own.contains, isSmall: { small.contains($0) || plain.contains($0) })
             for name in names.sorted(by: { ($0.isInitials ? 1 : 0, $0.words) < ($1.isInitials ? 1 : 0, $1.words) }) {
                 if name.isInitials { short.append(name.words.words.map(\.text)) } else if name.isUnsure { if !settled.contains(Self.settling(name, line)) { unsure.append((name, line)) } } else { add(name) }
+            }
+            // "Riverside is open on Sundays", where Riverside is a branch: whether it's that one here, too.
+            _ = table.swap(line, to: .made) { pair, words, at in
+                if pair.isOrdinary, [.name, .place].contains(pair.kind), sureness(of: pair, words, at, in: line) == .unsure, !asks.contains(Self.standing(pair.real, line)), !unsure.contains(where: { $0.line == line && $0.name.words.folded == pair.real.folded }) { unsure.append((People.Name(words: String(line[words[at.lowerBound].range.lowerBound..<words[at.upperBound - 1].range.upperBound])), line)) }
+                return .no
             }
         }
         if isAsk, !hidesPlaces { hidesPlaces = !Lexicon.names(in: text).others.isEmpty }
@@ -143,9 +162,17 @@ struct State: Sendable {
     private static func settling(_ name: People.Name, _ line: String) -> String { name.words.folded + (Lexicon.given.contains(name.words.folded) ? "\n" + line : "") }
 
     /// Settles what may be a name: those at `picks` are, the others are the site's own words.
-    mutating func settle(_ picks: Set<Int>) {
+    /// A word in a line, however the line's numbers read.
+    private static func standing(_ word: String, _ line: String) -> String { ([word] + line.words.filter(\.isLetters).map(\.text)).joined(separator: " ").folded }
+
+    /// `picks`: nil where no model says, and then all are names.
+    mutating func settle(_ picks: Set<Int>?) {
         settled.formUnion(unsure.map(Self.settling))
-        for (index, (name, _)) in unsure.enumerated() { if picks.contains(index) { add(name) } else { plain.insert(name.words.folded) } }
+        asks.formUnion(unsure.map { Self.standing($0.name.words, $0.line) })
+        for (index, (name, line)) in unsure.enumerated() {
+            if picks?.contains(index) == true { isThere.insert(Self.standing(name.words, line)) }
+            if picks?.contains(index) != false { add(name) } else if table.pair(real: Table.key(name.words)) == nil { plain.insert(name.words.folded) }
+        }
         unsure = []
         // Who is known now may stand in the same page another way.
         for text in latest { learnNames(in: text) }
@@ -186,18 +213,19 @@ struct State: Sendable {
     // MARK: - Facts
 
     /// `word` is private: from here on it's exchanged with one of `others`, drawn. Where there's none it gets
-    /// a word nobody has, so that Claude still sees where the same thing stands again. `isPart`: it's a word of
+    /// a word nobody has, so that Claude still sees where the same thing stands again. `isOffered`: the others are the
+    /// site's own answers. `isPart`: it's a word of
     /// one that's a fact as a whole.
-    mutating func addFact(_ word: String, others: [String], isPart: Bool = false) {
+    mutating func addFact(_ word: String, others: [String], isOffered: Bool = false, isPart: Bool = false) {
         let real = Facts.singular(word.lowercased())
         guard table.pair(real: Table.key(real)) == nil, !hiddenWords.contains(real.folded) else { return }
         let free = others.map { Facts.singular($0.lowercased()) }.filter { other in Table.key(other) != Table.key(real) && table.pair(real: Table.key(other)) == nil }
-        let other = free.randomElement(using: &draw), made = other ?? invent(isFamily: false).lowercased()
-        if !isPart { facts.append((real, made)) }
+        let other = free.randomElement(using: &draw), made = other ?? invent(.word).lowercased()
+        if !isPart { allFacts.append((real, made, isOffered && other != nil)) }
         hasInvented = hasInvented || other == nil
         for (one, two) in [(real, made), (Facts.plural(real), Facts.plural(made))] {
-            table.add(Pair(kind: .fact, real: one, made: two))
-            if other != nil { table.add(Pair(kind: .fact, real: two, made: one)) }
+            table.add(Pair(kind: .fact, real: one, made: two, isOffered: isOffered))
+            if other != nil { table.add(Pair(kind: .fact, real: two, made: one, isOffered: isOffered)) }
         }
     }
 
@@ -217,10 +245,13 @@ struct State: Sendable {
         }
     }
 
-    private mutating func add(_ name: People.Name, as kind: Pair.Kind = .name) {
+    /// `like`: which sort of name stands for it, where that isn't clear from the name itself.
+    private mutating func add(_ name: People.Name, as kind: Pair.Kind = .name, like: Invented.Kind? = nil) {
         guard table.pair(real: Table.key(name.words)) == nil else { return }
+        if name.isPlace == true, Regions.names.contains(name.words.folded), let other = Regions.exchanged(name.words, among: Regions.countries, by: &draw) ?? Regions.exchanged(name.words, among: Regions.states, by: &draw) { return exchange(other) }
+        let like = like ?? (kind == .place || name.isPlace == true ? .town : name.isPlace == nil ? .either : name.isFamily ? .family : .given)
         let words = name.words.folded, isShouted = name.words.count > 1 && name.words == name.words.uppercased()
-        table.add(Pair(kind: kind, real: isShouted ? name.words.capitalized : name.words, made: invent(isFamily: name.isFamily), isOrdinary: words.count < 3 || words.words.allSatisfy { Lexicon.isOrdinary($0.folded) }))
+        table.add(Pair(kind: kind, real: isShouted ? name.words.capitalized : name.words, made: invent(like), isOrdinary: words.count < 3 || words.words.allSatisfy { Lexicon.isOrdinary($0.folded) }))
     }
 
     /// A detail of the vault that isn't somebody's name.
@@ -231,7 +262,7 @@ struct State: Sendable {
         if field.hasPrefix("country"), let other = Regions.exchanged(value, among: Regions.countries, by: &draw) { return exchange(other) }
         guard table.pair(real: Table.key(value)) == nil else { return }
         if field.hasPrefix("address-level") || field.hasPrefix("country") { return add(People.Name(words: value, isFamily: true), as: .place) }
-        let word = invent(isFamily: true)
+        let word = invent(.family)
         table.add(Pair(kind: .place, real: value, made: field == "postal-code" ? "00\(Int.random(in: 100...499, using: &draw))" : "\(Int.random(in: 2...189, using: &draw)) \(word) Lane", marks: field == "postal-code" ? nil : [word]))
     }
 
@@ -244,9 +275,9 @@ struct State: Sendable {
         }
     }
 
-    private mutating func invent(isFamily: Bool) -> String {
-        Invented.name(isFamily: isFamily, by: &draw) { [seen, table] name in
-            seen.contains(name) || table.pair(made: [name]) != nil || table.pairs.contains { [.name, .place].contains($0.kind) && $0.real.count > 2 && name.contains($0.real.folded) }
+    private mutating func invent(_ kind: Invented.Kind) -> String {
+        Invented.name(kind, by: &draw) { [seen, table] name in
+            seen.contains { $0.contains(name) } || table.pair(made: [name]) != nil || table.pairs.contains { [.name, .place].contains($0.kind) && $0.real.count > 2 && name.contains($0.real.folded) }
         }
     }
 
@@ -279,9 +310,10 @@ struct State: Sendable {
         places.sort { $0.0.lowerBound < $1.0.lowerBound }
         let hidden = Self.hidden(places.map(\.0), in: piece)
         let swapped = table.swap(hidden, to: .made) { pair, words, at in
-            guard pair.isOrdinary, pair.kind != .fact || !isExchanged else { return pair.kind == .fact && isExchanged ? .no : .yes }
+            if pair.kind == .fact { return isExchanged || isDecoy && pair.isOffered ? .no : .yes }
+            guard pair.isOrdinary else { return .yes }
             let sureness = self.sureness(of: pair, words, at, in: hidden)
-            return isOwn && sureness == .unsure ? .yes : sureness
+            return sureness == .unsure && (isOwn || isThere.contains(Self.standing(pair.real, hidden))) ? .yes : sureness
         }
         let lettered = letters.swap(swapped, to: .made) { pair, words, at in
             // "CA": a state only by itself or before a postcode.
@@ -322,7 +354,7 @@ struct State: Sendable {
 
     private mutating func made(for found: Details.Found, in text: String) -> String {
         guard let (day, written) = found.day else {
-            return details.made(for: found) ?? details.make(for: found, real: String(text[found.range]), names: (invent(isFamily: false), invent(isFamily: true)), by: &draw)
+            return details.made(for: found) ?? details.make(for: found, real: String(text[found.range]), names: (invent(.given), invent(.family)), by: &draw)
         }
         // The person's own, read the other way round or without its year, is the same day.
         let whole = details.birthdays.first { $0 == day || $0 == day.turned || day.year == nil && $0.month == day.month && $0.day == day.day } ?? day
@@ -426,7 +458,8 @@ struct State: Sendable {
         }
         let names = (table.pairs + texts.pairs).filter { ![.fact, .kin].contains($0.kind) }.flatMap { $0.marks ?? [$0.made] } + details.entries.flatMap(\.marks)
         let ordinary = table.pairs.filter { $0.kind == .fact }.map(\.made)
-        return (names.filter { bareCount($0) > 5 && !isReal($0) }, (names.filter { bareCount($0) <= 5 } + ordinary).filter { !isReal($0) })
+        let isLong = { (made: String) in bareCount(made) > (made.first!.isLetter ? 4 : 5) && !within.contains(made.folded) }
+        return (names.filter { isLong($0) && !isReal($0) }, (names.filter { !isLong($0) } + ordinary).filter { !isReal($0) })
     }
 
     private func bareCount(_ text: String) -> Int { text.count { $0.isLetter || $0.isNumber } }

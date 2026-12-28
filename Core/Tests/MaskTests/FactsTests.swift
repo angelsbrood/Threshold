@@ -117,7 +117,7 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         let isLike = seed % 2 == 0
         let key = clinic("Order lunch for Friday", notes: ["Hettie is badly allergic to walnuts", "My rent is due on the 3rd"], Scripted(isPrivate: ["walnuts", "allergic"], clues: ["Praline"], guards: ["allergic"], harms: ["Walnut loaf", "Praline", "Baklava", "Contains walnuts"], isLike: isLike), seed: seed)
         let told = try await key.told()
-        #expect(!told.has("walnut") && !told.contains("Hettie") && !told.contains("rent") && !told.contains(covered), "\(told)")
+        #expect(!told.has("walnut") && !told.contains("Hettie") && !told.has("rent") && !told.contains(covered), "\(told)")
         let note = try #require(told.split(separator: "\n").first { $0.contains(" allergic ") }.map(String.init)), last = note.words.last!.folded, made = isLike ? Facts.singular(last) : String(last.dropLast())
         #expect(note.contains(" is badly allergic to "), "what it does to them is said: \(note)")
         #expect(try await key.real(note, for: nil) == "Hettie is badly allergic to walnuts")
@@ -160,6 +160,27 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         #expect(shown[0] == texts[0] && shown[1].contains("not with") && !shown[2].has("thinners") && !shown[2].contains(covered) && !shown[3].has("blood"), "\(shown)")
     }
 
+    /// After Claude pressed "Elbow" for the real "Knee", the site's elbow page reads as the site has it, but for the people on
+    /// it and what the site doesn't offer.
+    @Test(arguments: 0..<10) func aDecoyKeepsTheSitesOwnAnswers(seed: Int) async throws {
+        let key = clinic("Book an assessment for my knee", notes: ["I have asthma"], Scripted(isPrivate: ["knee", "asthma"], bears: ["asthma"]), seed: seed)
+        _ = try await key.shown(services(parts))
+        let told: String = try await key.told(), made = try #require(String(told.prefix { $0 != "\n" }).words.last?.text)
+        #expect(parts.contains(made) && made != "knee")
+        let title = "\(made.capitalized) assessment"
+        let lines: [Line] = [title, "Not your knee?", "With Hettie Marlowe", "Tell us if you have asthma"].enumerated().map { Line(.text, $1, place: $0) }
+        let decoy = try await key.decoy(Page(title: title, lines: lines)), its = decoy.lines.map(\.words), who = its[2]
+        #expect(decoy.title == title && its[0] == title && its[1] == "Not your knee?", "\(its)")
+        #expect(!who.has("Hettie") && !who.has("Marlowe") && !its[3].has("asthma"), "\(its)")
+        let next: String = try await key.told("Not the knee")
+        #expect(next == "Not the \(made)", "what's told next is exchanged as before")
+        let after = try await key.shown(Page(title: "", lines: lines)).lines.map(\.words)
+        #expect(after[0].has("knee") && !after[1].has("knee") && after[2] == who && after[3] == its[3], "the real page is exchanged as before: \(after)")
+        let every = key.everyMadeUp, real: Set<String> = ["Hettie", "Marlowe", "knee", "asthma"]
+        for word in who.words.suffix(2) { #expect(every.contains(word.text)) }
+        #expect(real.isDisjoint(with: every), "\(every)")
+    }
+
     /// The person's own words, told once the errand is under way: a note that was read at the start, and one that wasn't.
     @Test(arguments: 0..<20) func whatIsToldLaterGoesThroughTheKeyToo(seed: Int) async throws {
         let picker = Scripted(isPrivate: ["epilepsy", "asthma"], guards: ["epilepsy"], isLike: seed % 2 == 0), notes = ["Ida has epilepsy.", "Will has asthma, so no bleach."]
@@ -197,6 +218,16 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         for index in [0, 2, 3, 4, 6, 9] { #expect(shown[index] == lines[index].words) }
         #expect(shown[5].hasSuffix(" Yard") || !shown[5].contains("not with"), "\(shown[5])")
         #expect(shown[7].contains("(not with \(made))") && shown[8] == "\(covered) (to do with \(made))", "\(shown)")
+    }
+
+    /// What a note told says already isn't covered on a page: Claude knows it.
+    @Test func whatClaudeWasToldStaysOnThePage() async throws {
+        let picker = Scripted(isPrivate: ["knee"], clues: ["runners", "lavender", "rose"], bears: ["lavender"])
+        let key = Key(Errand(ask: "Order a cream for my knee", notes: ["I like lavender, but not rose"], site: "Fenwright Creams", today: .now), picker: picker, draw: Seeded(3))
+        _ = try await key.told()
+        let lines = [Line(.text, "Knee cream for runners, with lavender or rose oil", place: 0), Line(.text, "Lavender or rose", place: 1)]
+        let shown = try await key.shown(Page(title: "", lines: lines)).lines.map(\.words)
+        #expect(shown[0].hasSuffix(" cream for \(covered), with lavender or rose oil") && shown[1] == lines[1].words, "\(shown)")
     }
 
     @Test func onlyANoteThatBearsOnItIsTold() async throws {

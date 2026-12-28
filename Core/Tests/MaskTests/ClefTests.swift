@@ -170,6 +170,34 @@ import Testing
     }
 
     /// Whole errands with it: what the person said, and the first pages of the demo site as Claude would see them. THRESHOLD_CLEF names the scenarios.
+    /// The model for names, and nothing else said.
+    private struct NamesAlone: Picking {
+        func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { question.kind == .isName ? try await clef.picks(question, from: things) : [] }
+    }
+
+    /// Every real page of the sites from one number to another ("0-60"): the site's own answers, buttons and days that are taken for names.
+    @Test(.enabled(if: KeptPages.folder != nil && ProcessInfo.processInfo.environment["THRESHOLD_CLEF"]?.contains("-") == true)) func theSitesOwnWords() async throws {
+        let range = ProcessInfo.processInfo.environment["THRESHOLD_CLEF"]!.split(separator: "-").compactMap { Int($0) }, isDay = { (word: Word) in Lexicon.isDay(word.folded) }
+        guard range.count == 2 else { return }
+        var count = [String: Int](), changed: Set<String> = []
+        for scenario in Scenario.all[range[0]..<min(range[1], Scenario.all.count)] {
+            let key = Key(Errand(ask: "Do this for me", site: scenario.site.name, purpose: scenario.site.description ?? "", today: .now), picker: NamesAlone(), draw: Seeded(1))
+            for page in try KeptPages.all(of: scenario) {
+                for line in try await key.shown(page).lines {
+                    let was = page.lines.first { $0.place == line.place }!.words, kind = [.choice, .tick].contains(line.kind) ? "answers" : [.button, .link].contains(line.kind) ? "links and buttons" : "other lines"
+                    count[kind, default: 0] += 1
+                    count["lines with a day", default: 0] += was.words.contains(where: isDay) ? 1 : 0
+                    guard was != line.words else { continue }
+                    count[kind + " changed", default: 0] += 1
+                    count["days changed", default: 0] += was.words.filter(isDay).map(\.folded) == line.words.words.filter(isDay).map(\.folded) ? 0 : 1
+                    changed.insert("\(scenario.id) \(kind): \(was.replacing("\n", with: " / ")) -> \(line.words.replacing("\n", with: " / "))")
+                }
+            }
+        }
+        for one in changed.sorted() { print("OWN \(one)") }
+        for (kind, number) in count.sorted(by: { $0.key < $1.key }) { print("OWNCOUNT \(kind) \(number)") }
+    }
+
     @Test(.enabled(if: KeptPages.folder != nil)) func wholePages() async throws {
         let wanted = ProcessInfo.processInfo.environment["THRESHOLD_CLEF"]!.split(separator: ",").map(String.init)
         for scenario in Scenario.all where wanted.contains(scenario.id) {

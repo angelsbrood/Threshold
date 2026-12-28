@@ -1,23 +1,55 @@
 import Foundation
 
-/// Names that are nobody's: put together from pieces, so there are always more of them, and none says
-/// anything of the one it stands for. The same pieces for everybody.
+/// What stands for a real name: a common one, drawn from the same pool for everybody, so it says nothing of the one
+/// it stands for, and a real one that slips through doesn't stand out among them.
 enum Invented {
-    private static func pieces(_ text: String) -> [String] { text.split(separator: " ").map(String.init) }
-    private static let given = (pieces("Tar Cor Mar Bren Dar Lor Hal Fen Jas Kel Mer Nor Per Quil Ros Sor Tal Wen Yar Zel El Is Or Av Ned Ril Sel Tov Ul Vel"),
-                                pieces("len win rin dan ley vin sen mer lis ren don nis lan ric wen som"))
-    private static let family = (pieces("Ash Bram Cald Dray Elm Fair Garn Hax Ing Kest Lang Mort Nett Oak Pem Rack Sel Thorn Under Wex Brock Corn Dun Eld Fos Gris Hol Ketter"),
-                                 pieces("combe wick mere thwaite bourne cott erby ington ersley enham astow ingdon erton ulme"))
+    /// `either`: somebody's as well as a place's, "a train from Clayton" and "Clayton sent you a photo".
+    enum Kind: CaseIterable { case given, family, town, either, word }
 
-    /// A name that `isTaken` doesn't know, and that this Mac's dictionaries don't either. No ending is a
-    /// surname by itself: "Grisfield" would hold a real Field.
-    static func name(isFamily: Bool, by draw: inout some RandomNumberGenerator, isTaken: (String) -> Bool) -> String {
-        let (starts, ends) = isFamily ? family : given
+    private static func pieces(_ text: String) -> [String] { text.split(separator: " ").map(String.init) }
+    /// Of many languages, and none that's an ordinary word too or stands within one, so that one is found wherever it's sent.
+    static let common: [Kind: [String]] = [
+        .given: pieces("""
+        Karen Kevin Gavin Janet Trevor Stuart Brenda Dennis Sandra Gerald Denise Keith Nigel Yvonne Bernard Conrad Desmond Edmund Heidi Joanna Kirsten Jerome Julian Kenneth Leonard Malcolm Norman \
+        Sabrina Patrick Quentin Ursula Raymond Valerie Samuel Wanda Theodore Audrey Beatrice Cecilia Deborah Alistair Eleanor Frances Cedric Harriet Edgar Ingrid Jacqueline Geoffrey \
+        Katherine Harold Isaac Margaret Jonathan Natalie Laurence Marcus Rebecca Rosalind Stephanie Christine Wesley Dorothy Emily Gillian Duncan Hannah Frederick Jessica Kathleen Miriam Naomi \
+        Roberta Maurice Virginia Wendy Zelda Bernadette Derek Ernest Hilda Floyd Judith Kristin Jeremy Louise Mitchell Priscilla Nicholas Tabitha Rupert Sidney Wilma Tobias Carlos Miguel Diego Lucia \
+        Rafael Giovanni Chiara Pierre Jacques Yvette Natasha Tatiana Ahmed Fatima Hassan Leila Khalid Aisha Sanjay Indira Deepak Akira Kenji Hiroshi Naoko Kwame
+        """),
+        .family: pieces("""
+        Peterson Anderson Johnson Robinson Thompson Harrison Stevenson Richardson Henderson Patterson Simpson Morrison Nicholson Donaldson Gibson Jackson Mathews Parkinson Watson \
+        Wilson Edwards Roberts Stephens Hopkins Jenkins Watkins Dawkins Hawkins Perkins Rollins Griffiths Hughes Lloyd Pritchard Vaughan MacDonald McKenzie McCarthy McBride McGregor Sinclair \
+        Drummond Gallagher Kennedy Sullivan Donovan Callahan Flanagan Brennan Doherty Gilmore Lombardi Ferrari Gonzales Hernandez Rodriguez Martinez Fernandez Lopez Sanchez Ramirez Torres Alvarez \
+        Mendoza Castillo Schmidt Hoffman Zimmerman Schultz Krueger Lehmann Kaufman Andersen Jensen Hansen Olsen Petersen Nielsen Johansson Lefebvre Fournier Moreau Laurent Novak Ivanov Rahman \
+        Hussain Chaudhry Sharma Kapoor Nakamura Yamamoto Suzuki Kobayashi Nguyen Zhang Atkinson Barnett Bartlett Bradshaw Cunningham Dempsey Elliott Emerson Farrell Garrett Goodwin Humphrey \
+        Lindsay Newman Norris Osborne Pearson Randolph Reynolds Townsend Wallace Whitaker Wyatt
+        """),
+        .town: pieces("""
+        Georgetown Newport Manchester Lexington Arlington Bristol Cambridge Canterbury Cleveland Exeter Glasgow Marlborough Norwich Nottingham Plymouth Portland Princeton Rochester Southampton \
+        Belfast Aberdeen Berwick Brighton Dunedin Hobart Napier Fremantle Geelong Kelowna Moncton Bedford Burlington Winchester Lancaster Stockton Richmond Hartford
+        """),
+        .either: pieces("""
+        Clayton Lincoln Preston Kendall Stafford Sheldon Hartley Langley Dayton Sutton Trenton Winslow Kingston Milford Carlisle Douglas Prescott Hamilton Crawford Holloway Thornton Baldwin Sheridan \
+        Montgomery Madison
+        """),
+    ]
+    private static let starts = pieces("Tar Cor Mar Bren Dar Lor Hal Fen Jas Kel Mer Nor Per Quil Ros Sor Tal Wen Yar Zel El Is Or Av Ned Ril Sel Tov Ul Vel"),
+                       ends = pieces("len win rin dan ley vin sen mer lin ren don nor lan ric wen som")
+
+    /// Which pool a name is from.
+    static func kind(of name: String) -> Kind? { common.first { $0.value.contains { $0.folded == name.folded } }?.key }
+
+    /// A name that `isTaken` doesn't know. A word nobody has, put together from pieces, stands for a thing no like
+    /// word is known for, and for names where a page has hundreds of people and the pool runs out.
+    static func name(_ kind: Kind, by draw: inout some RandomNumberGenerator, isTaken: (String) -> Bool) -> String {
+        for kind in kind == .either ? [.either, .given] : [kind] {
+            if let name = common[kind]?.shuffled(using: &draw).first(where: { !isTaken($0.folded) }) { return name }
+        }
         var middle = ""
         for turn in 1... {
             let name = starts.randomElement(using: &draw)! + middle + ends.randomElement(using: &draw)!
             if name.count >= 6, !Lexicon.isOrdinary(name.folded), !Lexicon.isOrdinary(name), !Lexicon.given.contains(name.folded), !isTaken(name.folded) { return name }
-            // The pieces run out on a page with hundreds of people: then one more goes between.
+            // The pieces run out too: then one more goes between.
             if turn % 200 == 0 { middle += ["a", "e", "o"].randomElement(using: &draw)! + ["l", "n", "r", "v"].randomElement(using: &draw)! }
         }
         fatalError("there's always another name")
@@ -44,6 +76,8 @@ enum People {
         var isFamily = false
         /// It may as well be something else, "French" or "Olive" by itself: a local model says, and where none does it's a name.
         var isUnsure = false
+        /// Nil where it may be one or somebody: this Mac doesn't know the word.
+        var isPlace: Bool? = false
         /// "H Marlowe", "Hettie M": a letter of it is all that stands of a name.
         var isInitials = false
     }
@@ -59,7 +93,7 @@ enum People {
         for piece in text.split(whereSeparator: { "\n·|•".contains($0) }).map(String.init) {
             let words = piece.words
             guard words.contains(where: { $0.isLetters && ($0.isCapitalized || isAsk) }) else { continue }
-            let (people, others) = Lexicon.names(in: piece), tagged = (people: people, others: hidesPlaces ? [] : others, hidden: hidesPlaces ? others : [])
+            let (people, others) = Lexicon.names(in: piece), tagged = (people: people, others: hidesPlaces || isAsk ? [] : others, hidden: hidesPlaces || isAsk ? others : [])
             for run in runs(of: words, in: piece) {
                 let found = self.names(in: run, of: words, piece, tagged, isAsk, isKnown, isOwn, isSmall)
                 names.formUnion(found)
@@ -125,6 +159,7 @@ enum People {
         func isPlace(_ word: Word) -> Bool { tagged.hidden.contains(word.folded) && !isSmall(word.folded) }
         func isGiven(_ word: Word) -> Bool { Lexicon.given.contains(word.folded) }
         func isTagged(_ word: Word) -> Bool { tagged.people.contains(word.folded) }
+        func isPlaces(_ word: Word) -> Bool? { !isTagged(word) && (tagged.others.contains(word.folded) || isPlace(word)) ? true : isGiven(word) ? false : nil }
         var run = run
         // The site's own name isn't anybody's, wherever it stands.
         let all = run
@@ -162,7 +197,7 @@ enum People {
                 else if !isAsk && !isWhole && tagged.others.contains(word.folded) { false }
                 // "XS", "VIP".
                 else { isSpelled || word.isUpper && word.text.count < 4 ? nil : true }
-            return isName == false ? [] : [Name(words: word.text, isUnsure: isName == nil)]
+            return isName == false ? [] : [Name(words: word.text, isUnsure: isName == nil, isPlace: isPlaces(word))]
         }
         var names: Set<Name> = [], taken = 0, particle: String.Index?
         for index in run {
@@ -174,7 +209,7 @@ enum People {
             // "Latchkin Locks" may be a firm, and what it does is worth knowing; after a name people have, it's a surname.
             // "Hettie Price" may be somebody, though the page has a price too.
             let isUnsure = !isKnown(word.folded) && !isStrange(word) && !isTagged(word) && (isPlace(word) || isSurname && (isSmall(word.folded) || !isGiven(words[run.lowerBound]) && !isKnown(words[run.lowerBound].folded)))
-            names.insert(Name(words: particle.map { String(text[$0..<word.range.upperBound]) } ?? word.text, isFamily: taken > 0, isUnsure: isUnsure))
+            names.insert(Name(words: particle.map { String(text[$0..<word.range.upperBound]) } ?? word.text, isFamily: taken > 0, isUnsure: isUnsure, isPlace: taken > 0 && isPlaces(word) == nil ? false : isPlaces(word)))
             taken += 1
         }
         return names

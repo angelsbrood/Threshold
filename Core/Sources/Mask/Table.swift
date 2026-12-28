@@ -17,6 +17,8 @@ struct Pair: Sendable {
     /// Whether the real one is an ordinary word too ("Will", "Banks"): then it stands for the person only
     /// where the words around it say so.
     var isOrdinary = false
+    /// A fact exchanged with one the site itself offers.
+    var isOffered = false
     /// What of the made-up one is looked for in what goes to the site; nil for all of it.
     var marks: [String]?
 }

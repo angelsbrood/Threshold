@@ -37,8 +37,9 @@ public final class Key: Masking {
         let (notes, guards) = try await notesThatBear()
         try await learnFacts(in: [errand.ask] + notes, guards: guards)
         return state.withLock { state in
+            state.said = ([errand.ask] + notes).map { state.shown($0, isOwn: true) }
             let details = State.told.compactMap { field, label in errand.details[field].map { "\(label): \(state.shown(field == "bday" ? State.spelled($0) : $0))" } }
-            return ([state.shown(errand.ask, isOwn: true)] + (notes.isEmpty ? [] : ["", "What the person has noted that bears on it:"] + notes.map { state.shown($0, isOwn: true) })
+            return (state.said.prefix(1) + (notes.isEmpty ? [] : ["", "What the person has noted that bears on it:"] + state.said.dropFirst())
                 + (state.hasInvented ? ["", "A word here that nobody knows stands for something private. The site's pages have it too, so it can be used as it is."] : [])
                 + (picker == nil && !errand.notes.isEmpty ? ["", "The person has noted something that can't be told here."] : [])
                 + (details.isEmpty ? [] : ["", "The person's details, for a box that asks:"] + details)).joined(separator: "\n")
@@ -52,14 +53,25 @@ public final class Key: Masking {
         await settleNames()
         // One about safety has been read at the start.
         if !state.withLock({ $0.guards.contains(words) }) { try await learnFacts(in: [words], guards: [words]) }
-        return state.withLock { $0.shown(words, isOwn: true) }
+        return state.withLock { state in
+            state.said.append(state.shown(words, isOwn: true))
+            return state.said.last!
+        }
     }
 
-    public func shown(_ page: Page) async throws -> Page {
-        pages.withLock { $0.append(page) }
+    public func shown(_ page: Page) async throws -> Page { try await shown(page, isDecoy: false) }
+
+    /// The page of the answer Claude believes it gave, looked at beside the real one. What's exchanged with one of the
+    /// site's own answers stays as the site has it, "Elbow" where Claude pressed "Elbow"; all else is hidden as ever.
+    public func decoy(_ page: Page) async throws -> Page { try await shown(page, isDecoy: true) }
+
+    private func shown(_ page: Page, isDecoy: Bool) async throws -> Page {
+        if !isDecoy { pages.withLock { $0.append(page) } }
         state.withLock { $0.learn(page.texts) }
         await settleNames()
-        let (shown, whole) = state.withLock { state in
+        let (shown, whole, facts) = state.withLock { state in
+            state.isDecoy = isDecoy
+            defer { state.isDecoy = false }
             var shown = page
             shown.title = state.shown(page.title)
             // Two answers that change places do so before their words are read.
@@ -77,9 +89,9 @@ public final class Key: Masking {
                 if isNamed { number += 1 }
                 shown.lines[index].number = isNamed ? number : nil
             }
-            return (shown, Set(exchanged.map { page.lines[$0].place }))
+            return (shown, Set(exchanged.map { page.lines[$0].place }), state.facts)
         }
-        return try await withDangers(await withoutTelling(shown, but: whole), of: page)
+        return try await withDangers(await withoutTelling(facts, on: shown, but: whole), of: page)
     }
 
     // MARK: - What only a local model can say
@@ -89,7 +101,7 @@ public final class Key: Masking {
     private func settleNames() async {
         while case let unsure = state.withLock({ $0.unsure }), !unsure.isEmpty {
             let picks = try? await picker?.picks(.isName, from: unsure.map { "\"\($0.name.words)\" in the line: \($0.line)" })
-            state.withLock { $0.settle(picks ?? Set(unsure.indices)) }
+            state.withLock { $0.settle(picks) }
         }
     }
 
@@ -118,11 +130,11 @@ public final class Key: Masking {
         // What the site is for is no secret: Claude knows which site it's on.
         let own = errand.site + " " + errand.purpose
         let facts = Facts.withoutEffects(words.indices.filter(picks.contains).map { words[$0] }, of: words, in: guards).filter { !own.has($0) }
-        var others: [String: [String]] = [:]
+        var others: [String: [String]] = [:], offered: Set<String> = []
         for word in facts {
             // One the site itself offers, since Claude can work with that; else one of its kind.
             others[word] = Facts.offered(for: word, in: pages.withLock { $0 }).filter { !text.has($0) }
-            guard others[word]!.isEmpty else { continue }
+            guard others[word]!.isEmpty else { offered.insert(word); continue }
             let near = Facts.near(word).filter { !text.has($0) }
             others[word] = near.isEmpty ? [] : ((try? await picker.picks(.isLike(word, in: text), from: near)) ?? []).filter(near.indices.contains).sorted().map { near[$0] }
         }
@@ -130,19 +142,19 @@ public final class Key: Masking {
         let phrases = Facts.phrases(of: Array(others.keys), in: text).filter { $0.contains { others[$0]!.isEmpty } }
         // A word of one that stands somewhere by itself too, "my knee", has another of its own there.
         let parts = Set(phrases.joined().filter { part in text.words.count { $0.folded == part.folded } == phrases.count { $0.contains(part) } })
-        state.withLock { [others] state in
+        state.withLock { [others, offered] state in
             for phrase in phrases { state.addFact(phrase.joined(separator: " "), others: []) }
-            for word in facts { state.addFact(word, others: parts.contains(word) ? [] : others[word]!, isPart: parts.contains(word)) }
+            for word in facts { state.addFact(word, others: parts.contains(word) ? [] : others[word]!, isOffered: offered.contains(word), isPart: parts.contains(word)) }
         }
     }
 
-    /// What Claude knows from the start: which site it is, and the errand as it was told.
-    private var known: String { state.withLock { state in ([errand.site, errand.purpose].map { state.shown($0) } + [state.shown(errand.ask, isOwn: true)]).joined(separator: " ") } }
+    /// What Claude knows already: which site it is, and the person's words as it was told them.
+    private var known: String { state.withLock { state in ([errand.site, errand.purpose].map { state.shown($0) } + state.said).joined(separator: " ") } }
 
     /// `page` without what gives a fact away by what it means: "for runners", where a knee was.
     /// `whole`: the places of answers that were exchanged whole, whose words are the site's own beside each other.
-    private func withoutTelling(_ page: Page, but whole: Set<Int>) async -> Page {
-        let facts = state.withLock { $0.facts }, known = known
+    private func withoutTelling(_ facts: [(real: String, made: String)], on page: Page, but whole: Set<Int>) async -> Page {
+        let known = known
         guard let careful, !facts.isEmpty else { return page }
         let pieces = Page(title: page.title, lines: page.lines.filter { !whole.contains($0.place) }).texts.flatMap { $0.split(separator: "\n").map(String.init) }
         // A line that says nothing Claude doesn't know can't tell it anything.
@@ -216,6 +228,9 @@ public final class Key: Masking {
         guard madeUp(in: real).isEmpty else { throw Refusal.holdsHalf }
         return real
     }
+
+    /// Every made-up detail so far, for the record's own check of what went to the site.
+    public var everyMadeUp: [String] { state.withLock { $0.marks.anywhere + $0.marks.words } }
 
     public func madeUp(in sent: String) -> [String] {
         let marks = state.withLock { $0.marks }, sent = Sent(sent)

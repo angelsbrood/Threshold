@@ -49,7 +49,9 @@ struct Person {
         let told = try await key.told()
         var shown = [told]
         for page in person.pages { shown += try await key.shown(page).told }
-        for text in shown { for secret in person.secrets where secret.count > 3 { #expect(!text.holds(secret), "\(secret) in \(text)") } }
+        // A number that's drawn may have the year of birth in it.
+        let drawn = key.everyMadeUp.filter { $0.count == 8 && $0.allSatisfy(\.isNumber) && $0 != person.account }
+        for text in shown { for secret in person.secrets where secret.count > 3 { #expect(!(secret.count == 4 ? drawn.reduce(text) { $0.replacing($1, with: "") } : text).holds(secret), "\(secret) in \(text)") } }
         #expect(shown.contains { $0.contains("3 items, $1,249.50, Friday 8 January 2027 at 14:30") }, "days, times, prices and counts stay")
 
         // What it was told, typed as told, comes out as the vault has it.

@@ -100,7 +100,7 @@ struct Details: Sendable {
     /// What stands for what's found, if there's anything yet.
     func made(for found: Found) -> String? { found.could.lazy.compactMap { byReal[$0] }.first.map { entries[$0].made } }
 
-    /// Makes what stands for it from here on. `real`: as it's written here; `names`: an invented given name
+    /// Makes what stands for it from here on. `real`: as it's written here; `names`: a made-up given name
     /// and surname to make it of.
     mutating func make(for found: Found, real: String, names: (given: String, family: String), by draw: inout some RandomNumberGenerator) -> String {
         let detail = found.could[0]
@@ -108,8 +108,8 @@ struct Details: Sendable {
             func digits(_ count: Int) -> String { (0..<count).map { "\(Int.random(in: ($0 == 0 ? 1 : 0)...9, using: &draw))" }.joined() }
             let made: String, marks: [String]
             switch detail.kind {
-            case .email: let local = names.given.lowercased() + digits(more); (made, marks) = (local + "@example." + ["com", "org", "net"].randomElement(using: &draw)!, [local])
-            case .handle: let word = names.given.lowercased() + digits(more); (made, marks) = ("@" + word, [word])
+            case .email: let local = (names.given + names.family).lowercased() + digits(more); (made, marks) = (local + "@example." + ["com", "org", "net"].randomElement(using: &draw)!, [local])
+            case .handle: let word = (names.given + names.family).lowercased() + digits(more); (made, marks) = ("@" + word, [word])
             case .phone:
                 let area = [201, 202, 205, 209, 212, 303, 305, 312, 404, 412, 503, 512, 602, 614, 617, 702, 713, 801, 804, 916].randomElement(using: &draw)!
                 made = "(\(area)) 555-01\(Int.random(in: 10...99, using: &draw))"; marks = [made]
