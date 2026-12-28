@@ -54,6 +54,7 @@ private struct Swap: Masking {
 
     func hide(_ words: String) -> String { words.replacingOccurrences(of: "Hettie", with: "Robin").replacingOccurrences(of: "Calloway", with: "Ashdown") }
     func told() async throws -> String { if isUnread == 1 { throw Key.Refusal.cantReadNotes }; return hide("Let Hettie know \"Just left, Hettie.\"") }
+    func told(_ words: String) async throws -> String { if isUnread == 3 { throw Key.Refusal.cantReadNotes }; return hide(words) }
     func shown(_ page: Page) async throws -> Page {
         count.value += 1
         if isUnread == 0 || isUnread == 2 && count.value > 2 { throw Key.Refusal.cantReadNotes }
@@ -250,6 +251,12 @@ struct ErrandRunTests {
         #expect(ending == .against(["Let Hettie know"]) && person.sheets.isEmpty && !page.sent.contains { $0.hasPrefix("/send") })
         // It hears of it as it was told it, and nothing of the real words.
         #expect(claude.heard.last!.contains(Talk.against(["Let Robin know"])) && !claude.heard.contains { $0.contains("Hettie") })
+    }
+
+    @Test func aReasonThatCantBeReadIsForThePersonAlone() async throws {
+        let (ending, page, claude, person, _) = try await run(Swap(isUnread: 3), judge: Judge(wrong: [0]))
+        #expect(ending == .against(["Let Hettie know"]) && person.sheets.isEmpty && !page.sent.contains { $0.hasPrefix("/send") })
+        #expect(!claude.heard.contains { $0.contains("by the real facts") || $0.contains("Hettie") })
     }
 
     @Test func afterAStopItGetsAnotherTry() async throws {

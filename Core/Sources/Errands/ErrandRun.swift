@@ -222,7 +222,10 @@ public final class ErrandRun {
         } catch let snag as Snag { return Talk.went(snag) } catch let refusal as Key.Refusal where refusal != .cantReadNotes { return refusal.description } catch let held as HeldBack {
             // Home's last look stopped it, for something the person said: Claude may find something better.
             guard held.why == .declined, let against, !against.isEmpty, stops < Self.mostStops else { throw held }
-            return Talk.against(try await mask.shown(Page(title: "", lines: against.enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words))
+            var reasons: [String] = []
+            // Where the key can't read one, Claude hears nothing of it, and the person hears why.
+            for words in against { guard let its = try? await mask.told(words) else { throw held }; reasons.append(its) }
+            return Talk.against(reasons)
         }
     }
 
