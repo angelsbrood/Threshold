@@ -765,3 +765,11 @@ enum FreeFields {
         }
     }
 }
+
+extension OutlineHandlers.Deciders {
+    /// What the site's own records name at an address: whether it's anything of the site's (`names`), and which of its things (`thing`).
+    mutating func knows(_ spec: KitSpec, _ calendar: KitCalendar, check: OfferedCheck?) {
+        names = { spec.named(at: $0, calendar: calendar) != nil }
+        thing = { OfferedCheck.thing(at: $0, spec: spec, calendar: calendar, check: check) }
+    }
+}

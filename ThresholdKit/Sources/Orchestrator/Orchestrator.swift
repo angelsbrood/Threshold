@@ -1094,10 +1094,7 @@ public enum Orchestrator {
             if outlinedForThePick, family.made.isEmpty { outlineDeciders?.ownBox = endpoint.kit?.spec.message }
             // What the site's records name, so a menu or a footer is never taken for a choice
             // (milestone 9; review 5, finding 3).
-            if let site = endpoint.kit {
-                outlineDeciders?.names = { site.spec.named(at: $0, calendar: site.calendar) != nil }
-                outlineDeciders?.thing = { [check = offered] in OfferedCheck.thing(at: $0, spec: site.spec, calendar: site.calendar, check: check) }
-            }
+            if let site = endpoint.kit { outlineDeciders?.knows(site.spec, site.calendar, check: offered) }
             // The options a page offers are checked, and a free field takes the decided fact its label
             // asks for (`PageFacts`), which never reads the act either.
             if let check = offered, outlineDeciders != nil, let site = endpoint.kit {

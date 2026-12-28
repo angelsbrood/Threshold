@@ -102,7 +102,7 @@ struct PickedEntriesTests {
         "/": list,
         "/exam/7": [title("Book"), link("Continue", "/enter/7"), link("Reference", "/search"), link("Ferrowyn home", "/"), link("Next", "/exam/8")],
         "/search": [title("Reference"), link("Ferrowyn 8", "/exam/8"), link("Ferrowyn 7", "/exam/7"), link("Ferrowyn rules", "/rules"), link("Next", "/more"), link("Ferrowyn home", "/"), link("Review", nil), link("Ferrowyn abroad", "http://other.test/")],
-        "/more": [title("Reference"), link("Ferrowyn 9", "/exam/9"), link("Next", "/buttons")],
+        "/more": [title("Reference"), link("Next", "/buttons"), link("Ferrowyn 9", "/exam/9")],
         "/boxes": [title("Book"), box("Reference", form: 0), button("Continue", "/exam/9/enter"), box("Number", form: 1), button("Continue", "/exam/7/enter", form: 1)],
         "/buttons": [title("Book"), button("Book", "/basket", name: "exam", sends: "8"), button("Book an appointment", "/exam/9/enter", form: 1), button("Ferrowyn", "/elsewhere", form: 2)],
     ]
@@ -149,7 +149,7 @@ struct PickedEntriesTests {
         let (screen, site) = try await Self.screen()
         for index in [1, 2, 4] { #expect(try await Self.click(screen, index) == nil) }
         #expect(site.path == "/more")
-        let says = try #require(try await Self.click(screen, 1))
+        let says = try #require(try await Self.click(screen, 2))
         #expect(says.hasSuffix("isn't for the one that was picked, so it wasn't pressed"))
         let empty = await #expect(throws: Door.ActionError.self) { try await screen.act(.click(x: 60, y: OutlineLayout.height - 5, button: .left, count: 1)) }
         #expect(empty?.description.contains("the link \u{201C}Next\u{201D}") == true, "the nearest it may press")
@@ -249,6 +249,22 @@ struct PickedEntriesTests {
                 #expect((says == nil) == isOpen, "\(proven) \(index): \(says ?? "opened")")
             }
         }
+    }
+
+    @Test("A time that was picked for it to go on by is pressed, though it can't read what it's called; the time beside it, which nobody picked, isn't")
+    func times() async throws {
+        func time(_ text: String, _ target: String, at when: String) -> PageElement {
+            var its = Self.link(text, target, group: 0)
+            its.structure.when = when
+            return its
+        }
+        var pages = Self.pages
+        pages["/exam/7"] = [Self.title("Book"), time("Ferrowyn early", "/slot/1", at: "2026-12-28T09:00"), time("Ferrowyn late", "/slot/2", at: "2026-12-28T10:00")]
+        let (screen, site) = try await Self.screen(pages: pages)
+        #expect(try await Self.click(screen, 1) == nil && site.path == "/exam/7")
+        #expect(screen.read?.elements[1].handled == .chosenByYou, "\(String(describing: screen.read?.elements[1].handled))")
+        #expect(try await Self.click(screen, 2) != nil && site.path == "/exam/7")
+        #expect(try await Self.click(screen, 1) == nil && site.path == "/slot/1")
     }
 
     @Test("An agent that isn't held to it is refused nothing, and told what it was before")
