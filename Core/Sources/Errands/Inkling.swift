@@ -29,6 +29,10 @@ public struct Inkling: Picking {
         return try await Self.turns.taking { try await ask(question, things) }
     }
 
+    /// The tokens it may reason and answer in. On a page's lines it now and then goes on for over a minute about a single one; those that
+    /// get no answer are covered or marked, so there it's stopped sooner. Everything else ends the errand without an answer, and has all.
+    static func room(for question: Question, of count: Int) -> Int { [.givesAway, .harms].contains(question.kind) ? min(1024 + 256 * count, 4096) : 4096 }
+
     private func ask(_ question: Question, _ things: [String]) async throws -> Set<Int> {
         var request = URLRequest(url: Self.endpoint, timeoutInterval: 120)
         request.httpMethod = "POST"
@@ -36,7 +40,7 @@ public struct Inkling: Picking {
         request.setValue("Bearer \(try key())", forHTTPHeaderField: "Authorization")
         // Without it oMLX keeps the prompt on the disk.
         request.setValue("off", forHTTPHeaderField: "X-oMLX-Cache-Store")
-        let body: [String: Any] = ["model": "Inkling-2-Mini-oQ4e-mtp", "max_tokens": 4096, "temperature": 0, "enable_thinking": true, "reasoning_effort": effort, "messages": [["role": "user", "content": Self.words(question, things)]]]
+        let body: [String: Any] = ["model": "Inkling-2-Mini-oQ4e-mtp", "max_tokens": Self.room(for: question, of: things.count), "temperature": 0, "enable_thinking": true, "reasoning_effort": effort, "messages": [["role": "user", "content": Self.words(question, things)]]]
         request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])
         let (data, response) = try await send(request)
         let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], choice = (object?["choices"] as? [[String: Any]])?.first

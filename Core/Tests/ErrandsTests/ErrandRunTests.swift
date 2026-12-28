@@ -443,6 +443,12 @@ struct InklingTests {
         }
     }
 
+    @Test func aPagesLinesGetLessRoomThanWhatTheErrandCantDoWithout() {
+        func room(_ kind: Question.Kind, _ count: Int) -> Int { Inkling.room(for: Question(kind: kind, context: "", each: "", least: 0.5), of: count) }
+        #expect(room(.givesAway, 1) == 1280 && room(.harms, 3) == 1792 && room(.givesAway, 48) == 4096)
+        for kind in [Question.Kind.isNeeded, .isPrivate, .isAgainst] { #expect(room(kind, 1) == 4096) }
+    }
+
     @Test func neverMoreThanTwoAreAskedAtOnce() async throws {
         let desk = Desk(), things = (0..<20).map { [0, 7, 19].contains($0) ? "wrong \($0)" : "thing \($0)" }, question = Question(kind: .harms, context: "", each: "", least: 0.5)
         let all = try await withThrowingTaskGroup(of: Set<Int>.self) { group in
