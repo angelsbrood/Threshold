@@ -28,13 +28,24 @@ enum Facts {
         return words
     }
 
+    /// Whether `word` says what a thing does to somebody, "allergic to walnuts", in a note about their safety. It
+    /// stays, or nobody would know any longer that the thing is a danger. `things`: the words that are exchanged.
+    static func isEffect(_ word: String, on things: [String], in guards: [String]) -> Bool {
+        guards.contains { note in
+            let words = note.words.map(\.folded)
+            return words.indices.contains { at in
+                words[at] == word.folded && at + 1 < words.count && words[at + 1] == "to" && words[(at + 2)...].prefix(3).contains { next in things.contains { $0.folded == next } }
+            }
+        }
+    }
+
     /// Words of the same kind, as far as this Mac knows: the nearest in meaning that don't have the word in them.
     static func near(_ word: String) -> [String] {
         guard let embedding = NLEmbedding.wordEmbedding(for: .english) else { return [] }
         let own = singular(word.folded), stem = own.prefix(max(4, own.count - 2))
         return embedding.neighbors(for: own, maximumCount: 24).map(\.0).filter { other in
             other.allSatisfy(\.isLetter) && other.count > 2 && !other.hasPrefix(stem) && !own.hasPrefix(other.prefix(max(4, other.count - 2))) && Lexicon.isOrdinary(other) && !isPlural(other)
-        }
+        }.prefix(12).map(\.self)
     }
 
     /// What `word` could be in the lists of `pages`: where one answer has the word and another is the same

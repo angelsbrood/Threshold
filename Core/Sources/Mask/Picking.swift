@@ -9,7 +9,7 @@ public protocol Picking: Sendable {
 
 /// What it's asked: one sentence for every kind of errand. None names a site or an errand's kind.
 public struct Question: Sendable {
-    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, signsIn }
+    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, signsIn, guards, harms }
     public let kind: Kind
     /// What it reads first.
     public let context: String
@@ -24,24 +24,28 @@ public struct Question: Sendable {
                                  each: "Is this word here the name of a person, a town or a street, and not a language, a colour, a holiday, a brand, what a firm does or another ordinary word?", least: 0.3)
 
     static func isPrivate(in text: String) -> Question {
-        Question(kind: .isPrivate, context: """
-            Somebody wrote this to their assistant:
-            \(text)
-
-            A stranger will carry it out on a website. The stranger may know what is to be bought, booked or done, and the days, times, places and amounts. \
-            They may not learn anything about the person's own life: their body or health, what they believe, whom they love or live with, their money, their troubles, their habits.
-            """, each: "Would this word from it, by itself, tell the stranger something about the person's own life that they may want to keep to themselves?", least: 0.3)
+        Question(kind: .isPrivate, context: "Somebody wrote this to their assistant:\n\(text)",
+                 each: "Does this word name a part of somebody's body, an illness, a treatment or who gives it, what they may or may not eat, a belief, a relationship or a trouble of theirs, and not just what is to be done or how?", least: 0.5)
     }
 
     static func bears(on ask: String) -> Question {
-        Question(kind: .bears, context: "Somebody asks their assistant: \(ask)", each: "Does the assistant need this note about the person to do exactly that well?", least: 0.5)
+        Question(kind: .bears, context: "Somebody asks their assistant: \(ask)", each: "Is this note about the same thing, so that it helps to do exactly that the right way?", least: 0.3)
+    }
+
+    /// Whether a note is about somebody's safety. Such a one is always told, whatever the errand.
+    static let guards = Question(kind: .guards, context: "Somebody has written notes about their own life for an assistant that orders, books and arranges things for them.",
+                                 each: "Could somebody be hurt or fall ill if the assistant did something without knowing this note, because it's about an allergy, an illness, a medicine, a disability or a danger?", least: 0.4)
+
+    /// Whether something would harm the one a note is about, whether it says so or only implies it.
+    static func harms(_ note: String) -> Question {
+        Question(kind: .harms, context: "Something is chosen for somebody of whom this is true: \(note)", each: "Is this wrong for them, because it could do them harm?", least: 0.35)
     }
 
     static func isLike(_ word: String, in text: String) -> Question {
         Question(kind: .isLike, context: """
             In this text the word "\(word)" will be replaced by another of the same kind, so that nobody learns the real one:
             \(text)
-            """, each: "Is this the same kind of thing as \"\(word)\", about as common, and does it make just as much sense in its place?", least: 0.5)
+            """, each: "Is this another thing of the same kind as \"\(word)\", as common and as likely in its place, and not another word for \"\(word)\" or for a part of it?", least: 0.6)
     }
 
     static func givesAway(_ facts: [(real: String, made: String)]) -> Question {

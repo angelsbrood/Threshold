@@ -11,8 +11,11 @@ struct State: Sendable {
     /// The facts, exchanged each with another; and words that give one away and can't be exchanged.
     private(set) var facts: [(real: String, made: String)] = []
     private var hiddenWords: Set<String> = []
-    /// The lines of pages that a local model has read, by what Claude would be shown, and those that tell.
-    var judged: Set<String> = [], telling: Set<String> = []
+    /// The lines of pages that a local model has read, by what Claude would be shown, and those that tell, with
+    /// the made-up facts that each has to do with.
+    var judged: Set<String> = [], telling: [String: [String]] = [:]
+    /// What's about somebody's safety, in the person's own words, and which real lines would harm them.
+    var guards: [String] = [], dangers: [String: [String: Bool]] = [:]
     /// Words that may be a name, each with the line it stands in, until a local model has said; and those that aren't.
     private(set) var unsure: [(name: People.Name, line: String)] = []
     private var plain: Set<String> = [], settled: Set<String> = []
@@ -168,18 +171,22 @@ struct State: Sendable {
 
     // MARK: - Facts
 
-    /// `word` is private: from here on it's exchanged with one of `others`, drawn, or covered when there's none.
+    /// `word` is private: from here on it's exchanged with one of `others`, drawn. Where there's none it gets
+    /// a word nobody has, so that Claude still sees where the same thing stands again.
     mutating func addFact(_ word: String, others: [String]) {
         let real = Facts.singular(word.lowercased())
         guard table.pair(real: Table.key(real)) == nil, !hiddenWords.contains(real.folded) else { return }
         let free = others.map { Facts.singular($0.lowercased()) }.filter { other in Table.key(other) != Table.key(real) && table.pair(real: Table.key(other)) == nil }
-        guard let made = free.randomElement(using: &draw) else { hiddenWords.insert(real.folded); return }
+        let other = free.randomElement(using: &draw), made = other ?? invent(isFamily: false).lowercased()
         facts.append((real, made))
-        for (one, other) in [(real, made), (Facts.plural(real), Facts.plural(made))] {
-            table.add(Pair(kind: .fact, real: one, made: other))
-            table.add(Pair(kind: .fact, real: other, made: one))
+        for (one, two) in [(real, made), (Facts.plural(real), Facts.plural(made))] {
+            table.add(Pair(kind: .fact, real: one, made: two))
+            if other != nil { table.add(Pair(kind: .fact, real: two, made: one)) }
         }
     }
+
+    /// `word` may be private and nobody can say, so it's covered.
+    mutating func hide(_ word: String) { hiddenWords.insert(Facts.singular(word.lowercased()).folded) }
 
     /// Whether a word has a fact in it without being it: "kneecap". What it would be for the made-up one
     /// nobody knows, so it's covered.

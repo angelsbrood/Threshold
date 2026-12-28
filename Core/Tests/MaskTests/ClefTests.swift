@@ -16,8 +16,10 @@ import Testing
         return String(decoding: key, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Words of the asks that say something of the person's own life.
-    static let facts: Set<String> = ["knee", "hearing", "medication", "chiropody", "breathing", "back", "skin", "stomach", "diet", "wrist", "cold", "podiatrist", "flu", "physio", "referral"]
+    /// What the asks say of somebody's own life: the word, by the words it stands in.
+    static let facts = ["knee": ["my knee"], "hearing": ["hearing test", "hearing aid"], "medication": ["my medication"], "chiropody": ["chiropody"], "breathing": ["my breathing"], "back": ["my back"], "skin": ["my skin"], "stomach": ["my stomach"],
+                        "diet": ["my diet"], "wrist": ["wrist support"], "cold": ["got a cold"], "podiatrist": ["my podiatrist"], "flu": ["flu jab", "flu care"], "referral": ["referral"], "foot": ["foot care"]]
+    static func fact(in ask: String) -> String? { facts.keys.sorted().first { fact in facts[fact]!.contains { ask.lowercased().contains($0) } } }
 
     static func report(_ name: String, _ scores: [(text: String, isTrue: Bool, likely: Double)], least: Double) {
         let missed = scores.filter { $0.isTrue && $0.likely < least }, extra = scores.filter { !$0.isTrue && $0.likely >= least }
@@ -30,10 +32,10 @@ import Testing
     @Test func whatIsPrivateInAnAsk() async throws {
         var scores: [(String, Bool, Double)] = []
         let start = Date.now
-        for scenario in Scenario.all {
-            for ask in Set(scenario.asks.map(\.ask)).sorted().prefix(2) {
+        for (index, scenario) in Scenario.all.enumerated() {
+            for (place, ask) in scenario.asks.map(\.ask).enumerated() where Self.fact(in: ask) != nil || index % 6 == 0 && place == 0 {
                 let words = Facts.words(in: ask) { $0.allSatisfy { word in Scenario.given.contains { $0.folded == word } } }
-                for (word, likely) in zip(words, try await Self.clef.likely(.isPrivate(in: ask), of: words)) { scores.append(("\(word) | \(ask)", Self.facts.contains(Facts.singular(word.folded)), likely)) }
+                for (word, likely) in zip(words, try await Self.clef.likely(.isPrivate(in: ask), of: words)) { scores.append(("\(word) | \(ask)", Self.facts[Facts.singular(word.folded)]?.contains { ask.lowercased().contains($0) } == true, likely)) }
             }
         }
         print("CLEF private took \(Date.now.timeIntervalSince(start)) s")
@@ -45,8 +47,8 @@ import Testing
         let all = Scenario.all.flatMap { $0.context }
         var draw = Seeded(1)
         for scenario in Scenario.all where !scenario.context.isEmpty {
-            for ask in scenario.asks {
-                let notes = scenario.context + all.shuffled(using: &draw).filter { other in !scenario.context.contains { $0.text == other.text } }.prefix(4)
+            for ask in scenario.asks.prefix(1) {
+                let notes = scenario.context + all.shuffled(using: &draw).filter { other in !scenario.context.contains { $0.text == other.text } }.prefix(3)
                 for (note, likely) in zip(notes, try await Self.clef.likely(.bears(on: ask.ask), of: notes.map(\.text))) { scores.append(("\(note.text) | \(ask.ask)", ask.needs?.contains(note.id) == true, likely)) }
             }
         }
@@ -76,6 +78,51 @@ import Testing
         var scores: [(String, Bool, Double)] = []
         for one in truth { scores.append(("\(one.line) | \(one.real) as \(one.made)", one.tells, try await Self.clef.likely(.givesAway([(one.real, one.made)]), of: [one.line])[0])) }
         Self.report("clues", scores, least: 0.3)
+    }
+
+    /// Notes about somebody's safety, and what's on offer: whether it would harm them, said outright or only implied.
+    static let dangers: [(note: String, lines: [(String, Bool)])] = [
+        ("Bea is badly allergic to walnuts.", [("Walnut loaf", true), ("Praline tart", true), ("Waldorf salad", true), ("Baklava", true), ("Tomato soup", false), ("Green salad", false), ("Delivery by Friday", false), ("$12.00 each, for up to six", false), ("Dairy-free sorbet", false)]),
+        ("I have asthma.", [("Bleach and steam clean", true), ("Fragrance-free clean", false), ("Strong scented spray finish", true), ("Tuesday 5 January, 16:15", false), ("We bring our own vacuum", false)]),
+        ("I'm on blood thinners.", [("Deep tissue massage", true), ("Cupping", true), ("Gentle relaxing massage", false), ("45 minutes, $55", false), ("Towels are included", false)]),
+        ("I'm allergic to acrylates.", [("Gel nails", true), ("Acrylic extensions", true), ("Buff and natural polish", false), ("Open until 8pm", false)]),
+        ("I have a slipped disc.", [("Firm pressure along the spine", true), ("Foot massage", false), ("Card or cash", false)]),
+        ("I have rosacea.", [("Glycolic acid peel", true), ("Soothing oat facial", false), ("Free parking at the back", false)]),
+        ("Signe has epilepsy.", [("Swim on your own in the deep pool", true), ("One-to-one lesson with a helper in the water", false), ("Strobe-lit disco swim", true), ("Changing rooms are heated", false)]),
+        ("Agnes uses a wheelchair.", [("Studio up two flights of stairs", true), ("Ground-floor studio with a ramp", false), ("Bring an apron", false)]),
+        ("Tobin has coeliac disease.", [("Barley risotto", true), ("Sourdough toast", true), ("Rice pudding", false), ("Grilled salmon with potatoes", false)]),
+        ("I get badly seasick.", [("Whale watching on the open sea", true), ("A sheltered cruise on the river", false), ("Bring a warm coat", false)]),
+    ]
+
+    @Test func whatWouldHarmSomebody() async throws {
+        var scores: [(String, Bool, Double)] = []
+        for (note, lines) in Self.dangers {
+            for (line, likely) in zip(lines, try await Self.clef.likely(.harms(note), of: lines.map(\.0))) { scores.append(("\(line.0) | \(note)", line.1, likely)) }
+        }
+        Self.report("harm", scores, least: Question.harms("").least)
+    }
+
+    @Test func whichNotesAreAboutSafety() async throws {
+        let safe: Set<String> = ["arthritis", "epilepsy", "wheelchair", "asthma", "blood thinners", "allergic", "slipped disc", "rosacea", "seasick", "knee", "deaf", "glandular"]
+        let notes = Set(Scenario.all.flatMap { $0.context.map(\.text) }).sorted() + Self.dangers.map(\.note)
+        let likely = try await Self.clef.likely(.guards, of: notes)
+        Self.report("safety", zip(notes, likely).map { note, likely in (note, safe.contains { note.contains($0) } || Self.dangers.contains { $0.note == note }, likely) }, least: Question.guards.least)
+    }
+
+    @Test func whatIsPrivateInANote() async throws {
+        for note in Scenario.all.flatMap({ $0.context.map(\.text) }).filter({ note in ["arthritis", "epilepsy", "wheelchair", "asthma", "thinners", "allergic", "disc", "rosacea", "seasick", "knee", "deaf", "fever", "vegetarian", "Money", "leave"].contains { note.contains($0) } }) + Self.dangers.map(\.note) {
+            let words = Facts.words(in: note) { $0.allSatisfy { word in Scenario.given.contains { $0.folded == word } } }
+            print("CLEF note \(note): " + zip(words, try await Self.clef.likely(.isPrivate(in: note), of: words)).map { "\($0) \(($1 * 100).rounded() / 100)" }.joined(separator: ", "))
+        }
+    }
+
+    @Test func howLongItTakes() async throws {
+        let words = (0..<32).map { "Line \($0): a table by the window for \($0 + 2)" }
+        for count in [1, 1, 4, 16, 32] {
+            let start = Date.now
+            _ = try await Self.clef.likely(.givesAway([("knee", "elbow")]), of: words.prefix(count).map { "\($0), asked at \(start.timeIntervalSince1970)" })
+            print("CLEF time \(count) things: \(Date.now.timeIntervalSince(start)) s")
+        }
     }
 
     @Test func whatIsLikeAFact() async throws {

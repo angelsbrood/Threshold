@@ -9,18 +9,26 @@ struct Scripted: Picking {
     /// Words that give a fact away on a page.
     var clues: [String] = []
     var bears: [String] = []
+    /// Words of notes about somebody's safety.
+    var guards: [String] = []
+    /// Words of lines that would harm somebody.
+    var harms: [String] = []
+    var isLike = true
     /// Capitalized words that are nobody's name.
     var plain: [String] = ["French", "Christmas", "Olive"]
     var isSilent = false
+    var silentOn: Question.Kind?
 
     func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
-        guard !isSilent else { throw Silent() }
+        guard !isSilent, question.kind != silentOn else { throw Silent() }
         return Set(things.indices.filter { index in
             switch question.kind {
             case .isName: !plain.contains { things[index].hasPrefix("\"\($0)\"") }
             case .isPrivate: isPrivate.contains(things[index].folded)
             case .bears: bears.contains { things[index].contains($0) }
-            case .isLike: true
+            case .guards: guards.contains { things[index].contains($0) }
+            case .harms: harms.contains { things[index].contains($0) }
+            case .isLike: isLike
             case .givesAway: clues.contains { things[index].contains($0) }
             case .isFinal, .isAgainst, .signsIn: false
             }
@@ -53,7 +61,7 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         #expect(told == "Book an assessment for my \(made) on Tuesday")
 
         let shown = try await key.shown(list)
-        let row = try #require(shown.lines.first { $0.kind == .link && $0.words.has(made) }), place = parts.firstIndex(of: real)! + 1
+        let row = try #require(shown.lines.first { $0.kind == .link && $0.words.split(separator: "\n")[0].description.has(made) }), place = parts.firstIndex(of: real)! + 1
         #expect(row.place == place, "the made-up one's line is the real one's")
         #expect(row.words.contains("£\(40 + 3 * (place - 1))") && row.words.contains("\(20 + 5 * (place - 1)) min"), "with the real one's price and length: \(row.words)")
         // Its small print is the made-up one's own, but where one of the two has a number in it and the other hasn't.
@@ -68,7 +76,7 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         for text in after.told { #expect(!text.holds(real), "\(text)") }
         #expect(after.lines[0].words == "Your \(made) assessment" && after.lines[1].words.contains(Facts.plural(made)) && after.lines[4].words == "Tuesday 5 January 2027, 14:30")
         #expect(after.lines[2].words == "It's \("aeiou".contains(made.first!) ? "an" : "a") \(made) like any other")
-        #expect(after.lines[3].words == covered && after.lines[6].words == "\(covered) care")
+        #expect(after.lines[3].words == "\(covered) (to do with \(made))" && after.lines[6].words == "\(covered) care")
         for (line, was) in zip(after.lines, next.lines) where !line.words.contains(covered) { #expect(try await key.real(line.words, for: line) == was.words) }
         #expect(try await key.real("My \(made) hurts", for: nil) == "My \(real) hurts")
     }
@@ -87,10 +95,39 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
     }
 
     @Test func whereTheLocalModelFailsItsCovered() async throws {
-        let key = clinic("Book an assessment for my knee on Tuesday", notes: ["I had surgery on it in May"], Scripted(isSilent: true))
+        let key = clinic("Book an assessment for my knee on Tuesday", Scripted(silentOn: .isPrivate))
         let told = try await key.told()
-        #expect(!told.has("knee") && !told.contains("surgery") && told.contains(covered) && told.contains("Tuesday"), "\(told)")
+        #expect(!told.has("knee") && told.contains(covered) && told.contains("Tuesday"), "\(told)")
         #expect(!(try await key.shown(services(parts)).told.contains { $0.has("knee") }))
+    }
+
+    @Test func whereNotesCantBeReadNothingStarts() async throws {
+        await #expect(throws: Key.Refusal.cantReadNotes) { try await clinic("Order lunch", notes: ["Hettie is allergic to nuts"], Scripted(isSilent: true)).told() }
+        struct NoDangers: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { if question.kind == .harms { throw Scripted.Silent() }; return Set(things.indices) } }
+        let key = Key(Errand(ask: "Order lunch", notes: ["Hettie is allergic to nuts"], site: "", today: .now), picker: NoDangers(), draw: Seeded(1))
+        _ = try await key.told()
+        await #expect(throws: Key.Refusal.cantReadNotes) { try await clinic("Order lunch", notes: ["Hettie is allergic to nuts"], Scripted(guards: ["allergic"], silentOn: .isPrivate)).told() }
+        await #expect(throws: Key.Refusal.cantReadNotes) { try await key.shown(Page(title: "", lines: [Line(.link, "Praline tart", place: 0)])) }
+        let told = try await Key(Errand(ask: "Order lunch", notes: ["Hettie is allergic to nuts"], site: "", today: .now), draw: Seeded(1)).told()
+        #expect(told.contains("noted something that can't be told") && !told.contains("nuts"))
+    }
+
+    /// A guest's allergy reaches Claude whatever the errand, as another one, and so does every dish it rules out.
+    @Test(arguments: 0..<20) func aDangerIsAlwaysToldAndStaysOne(seed: Int) async throws {
+        let isLike = seed % 2 == 0
+        let key = clinic("Order lunch for Friday", notes: ["Hettie is badly allergic to walnuts", "My rent is due on the 3rd"], Scripted(isPrivate: ["walnuts", "allergic"], clues: ["Praline"], guards: ["allergic"], harms: ["Walnut loaf", "Praline", "Baklava", "Contains walnuts"], isLike: isLike), seed: seed)
+        let told = try await key.told()
+        #expect(!told.has("walnut") && !told.contains("Hettie") && !told.contains("rent") && !told.contains(covered), "\(told)")
+        let note = try #require(told.split(separator: "\n").last.map(String.init)), last = note.words.last!.folded, made = isLike ? Facts.singular(last) : String(last.dropLast())
+        #expect(note.contains(" is badly allergic to "), "what it does to them is said: \(note)")
+        #expect(try await key.real(note, for: nil) == "Hettie is badly allergic to walnuts")
+        let texts = ["Walnut loaf\n$12.00", "Praline tart\n$9.00", "Contains walnuts", "Tomato soup\n$8.00", "Walnut-free kitchen", "Baklava\n$7.00"]
+        let page = try await key.shown(Page(title: "Lunch", lines: texts.enumerated().map { Line(.link, $1, place: $0) })), shown = page.lines.sorted { $0.place < $1.place }.map(\.words)
+        #expect(shown[0].has(made) && shown[0].contains("\n$12.00") && shown[2].has(made) && shown[3] == texts[3] && shown[4].has(made) && !shown.contains { $0.has("walnut") }, "\(shown)")
+        #expect(shown[1].hasPrefix(covered) && shown[1].has(made) && shown[1].contains("\n$9.00"), "what's hidden is said to be about it: \(shown[1])")
+        #expect(shown[5].hasPrefix("\(covered)\n$7.00 (not with ") && shown[5].has(made) && !shown[4].contains("not with"), "a danger that's only implied is said: \(shown)")
+        if !isLike { #expect(!Lexicon.isOrdinary(made)) }
+        #expect(!key.madeUp(in: "note=no+\(made)").isEmpty)
     }
 
     @Test func onlyANoteThatBearsOnItIsTold() async throws {

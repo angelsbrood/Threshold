@@ -15,8 +15,8 @@ import Testing
             #expect(request.url?.host() == "127.0.0.1" && request.value(forHTTPHeaderField: "X-oMLX-Cache-Store") == "off")
             #expect(String(decoding: request.httpBody!, as: UTF8.self).contains("my knee"))
         }
-        #expect(try await clef.picks(.isPrivate(in: "Book it for my knee"), from: ["knee", "book", "surgery"]) == [0, 2])
-        #expect(try await clef.picks(.bears(on: "Book it for my knee"), from: ["a", "b", "c"]) == [2])
+        #expect(try await clef.picks(.isPrivate(in: "Book it for my knee"), from: ["knee", "book", "surgery"]) == [2])
+        #expect(try await clef.picks(.bears(on: "Book it for my knee"), from: ["a", "b", "c"]) == [0, 2])
     }
 
     @Test func anAnswerThatIsntWholeIsNone() async throws {

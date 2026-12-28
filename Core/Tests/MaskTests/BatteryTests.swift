@@ -131,11 +131,19 @@ struct Household {
     }
 }
 
-/// Says rightly what's somebody's name, and nothing else.
+/// Says rightly what's somebody's name, and of the asks' words those that are `facts`.
 private struct OnlyNames: Picking {
+    var facts: Set<String> = []
     static let known = Set((Folk.given + Folk.family).flatMap(\.words).map(\.folded) + ["leeds", "tacoma", "wrexham", "duluth", "nana"])
     func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
-        question.kind == .isName ? Set(things.indices.filter { Self.known.contains(things[$0].words[0].folded) }) : []
+        Set(things.indices.filter { index in
+            switch question.kind {
+            case .isName: Self.known.contains(things[index].words[0].folded)
+            case .isPrivate: facts.contains(Facts.singular(things[index].folded))
+            case .isLike: true
+            default: false
+            }
+        })
     }
 }
 
@@ -170,6 +178,39 @@ private struct OnlyNames: Picking {
         for (word, count) in instead.sorted(by: { ($1.value, $0.key) < ($0.value, $1.key) }) { print("CHANGED \(arm) \(count) × \(word)") }
         for leak in leaks.sorted() { print("OUT \(arm) \(leak.replacing("\n", with: " / "))") }
         #expect(counts.values.allSatisfy { $0.out == 0 && $0.back == 0 }, "\(leaks.count) got out")
+    }
+
+    /// The asks that say something of the person's life, each with six households, and a model that says rightly what does.
+    @Test func aFactIsExchangedOnEveryPage() async throws {
+        var count = Count(), told: Set<String> = []
+        for (index, scenario) in Scenario.all.enumerated() {
+            for ask in scenario.asks.map(\.ask) {
+                guard let fact = ClefOnRealWords.fact(in: ask) else { continue }
+                for round in 0..<6 {
+                    let home = Household(scenario, seed: index * 100 + round)
+                    var errand = home.errand.0
+                    errand.ask = home.written(ask).text
+                    let key = Key(errand, picker: OnlyNames(facts: [fact]), draw: Seeded(index * 1000 + round)), pages = home.pages.map { page in Page(title: page.title.line.words, lines: page.lines.map(\.line)) }
+                    _ = try await key.shown(pages[0])
+                    let asked = String(try await key.told().split(separator: "\n")[0])
+                    told.insert(asked)
+                    #expect(!asked.has(fact), "\(asked)")
+                    #expect(asked.contains(covered) ? true : try await key.real(asked, for: nil).folded == errand.ask.folded, "\(asked)")
+                    let made = zip(errand.ask.words, asked.words).first { one, _ in Facts.singular(one.folded) == fact }?.1.folded
+                    for page in pages {
+                        for line in try await key.shown(page).lines {
+                            let was = page.lines.first { $0.place == line.place }!
+                            count.lines += 1
+                            if line.words.contains(covered) { count.covered += 1; print("FACT covered: \(was.words.replacing("\n", with: " / ")) -> \(line.words.replacing("\n", with: " / "))") }
+                            if line.words != was.words, was.words.has(fact) || made.map(was.words.has) == true { print("FACT \(fact) for \(made ?? "nothing"): \(was.words.replacing("\n", with: " / ")) -> \(line.words.replacing("\n", with: " / "))") }
+                            #expect(!line.words.has(fact) || made.map { made in page.lines.contains { $0.words.has(made) } } == true, "\(line.words)")
+                        }
+                    }
+                }
+            }
+        }
+        for ask in told.sorted() { print("FACT told: \(ask)") }
+        print("FACT \(count.lines) lines, \(count.covered) covered")
     }
 
     static func run(_ scenario: Scenario, _ index: Int, _ picker: (any Picking)?) async throws -> ([String: Count], [String], [String]) {
