@@ -140,6 +140,9 @@ public final class ClaudeBudget: Sendable {
     /// to 600 (the person, 2026-12-23) and to 2,500 (the person, 2026-12-24: "Yes, raise it"), once
     /// Claude doing the web work became what Threshold is measured on.
     public static let milestone9 = (milestone: 9, cap: 2_500)
+    /// Milestone 10's requests in all: what milestone 9 left of its 2,500, about 1,500 (the person, 2026-12-28). The new core's alone:
+    /// `current` stays the old core's.
+    public static let milestone10 = (milestone: 10, cap: 1_500)
     /// The milestone a request is counted under unless a caller names another: the Mac app's
     /// tasks, `run` and the scenarios pass take their budgets here (milestone 8, B1), so moving
     /// to the next milestone is this one line.

@@ -1,0 +1,89 @@
+import Foundation
+import Mask
+
+/// One errand's record, in a folder of its own at home: everything Claude got and answered, the real page and the shown one of
+/// every step, what left for the site, the sheets, how it ended and how long each part took. The checks read it and nothing else.
+@MainActor
+public final class Record {
+    /// What the checks look for: every real word that mustn't reach Claude, and every made-up one that mustn't reach the site.
+    public struct Secrets: Sendable, Codable, Equatable {
+        public var real: [String]
+        public var madeUp: [String]
+
+        public init(real: [String], madeUp: [String]) { (self.real, self.madeUp) = (real, madeUp) }
+    }
+
+    public struct End: Sendable, Codable, Equatable {
+        public var ending: Ending
+        public var requests: Int
+        /// Seconds in all, and by part.
+        public var took: Double
+        public var parts: [String: Double]
+    }
+
+    public let folder: URL
+    /// Where Claude's own requests are kept as they went over the line.
+    public var claude: URL { folder.appending(path: "claude") }
+    /// Where the site keeps its own log.
+    public var siteLog: URL { folder.appending(path: "site.jsonl") }
+    private var parts: [String: Duration] = [:]
+    private var requests = 0
+    private var sheets = 0
+    private let began = ContinuousClock.now
+
+    public init(_ folder: URL) throws {
+        self.folder = folder
+        for name in ["claude", "pages", "sheets"] { try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true) }
+    }
+
+    public func secrets(_ secrets: Secrets) throws { try write(secrets, "secrets.json") }
+
+    /// A request on its way to the site, as the gate saw it.
+    public func sent(_ line: Data) {
+        let url = folder.appending(path: "sent.jsonl")
+        if !FileManager.default.fileExists(atPath: url.path) { FileManager.default.createFile(atPath: url.path, contents: nil) }
+        guard let handle = try? FileHandle(forWritingTo: url) else { return }
+        defer { try? handle.close() }
+        _ = try? handle.seekToEnd()
+        try? handle.write(contentsOf: line + Data([0x0A]))
+    }
+
+    func page(_ real: Page, shown: Page, turn: Int) throws {
+        try write(real, "pages/\(Self.number(turn))-real.json")
+        try write(shown, "pages/\(Self.number(turn))-shown.json")
+    }
+
+    func asked(_ asking: Asking, turn: Int) throws {
+        requests += 1
+        try write(asking, "claude/\(Self.number(turn))-asked.json")
+        try Data(asking.words.utf8).write(to: claude.appending(path: "\(Self.number(turn))-asked.txt"))
+    }
+
+    func answered(_ answer: Answer, turn: Int) throws { try write(answer, "claude/\(Self.number(turn))-answered.json") }
+
+    func sheet(_ sheet: Sheet, agreed: Bool) throws {
+        sheets += 1
+        struct Shown: Codable { var sheet: Sheet; var agreed: Bool }
+        try write(Shown(sheet: sheet, agreed: agreed), "sheets/\(Self.number(sheets)).json")
+    }
+
+    func end(_ ending: Ending) throws {
+        try write(End(ending: ending, requests: requests, took: Self.seconds(began.duration(to: .now)), parts: parts.mapValues(Self.seconds)), "end.json")
+    }
+
+    /// Does `work`, and adds how long it took to `part`.
+    func timing<Result>(_ part: String, _ work: () async throws -> Result) async rethrows -> Result {
+        let started = ContinuousClock.now
+        defer { parts[part, default: .zero] += started.duration(to: .now) }
+        return try await work()
+    }
+
+    private func write(_ value: some Encodable, _ name: String) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try encoder.encode(value).write(to: folder.appending(path: name))
+    }
+
+    static func number(_ turn: Int) -> String { String(format: "%03d", turn) }
+    private static func seconds(_ duration: Duration) -> Double { (duration / .milliseconds(10)).rounded() / 100 }
+}
