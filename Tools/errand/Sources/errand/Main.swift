@@ -105,6 +105,8 @@ struct Run: AsyncParsableCommand {
                 doing = try Claude(settings, log: folder.appending(path: "requests.jsonl"))
             }
             let started = ContinuousClock.now
+            // The person's notes are read at home while the room starts.
+            async let _ = key.prepare()
             let ending: Ending? = try await Rooms.with([errand.site: stage.port]) { _, session in
                 let room = try await RoomPage.open(session, address: "http://\(errand.site)", madeUp: { key.madeUp(in: $0) }, log: record.sent)
                 print("the first page stands \(started.duration(to: .now).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1)))) after the start")
