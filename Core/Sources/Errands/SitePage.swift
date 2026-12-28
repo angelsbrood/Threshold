@@ -64,6 +64,8 @@ public protocol DecoyMasking: Masking {
     func decoy(_ page: Page) async throws -> Page
 }
 
+extension Key: DecoyMasking {}
+
 /// Whether a request may leave, given whether it only asks for something, by its method.
 public typealias MayLeave = @MainActor (_ isPlainRead: Bool) async -> Bool
 
