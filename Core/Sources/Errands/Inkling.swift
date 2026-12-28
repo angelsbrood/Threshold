@@ -21,19 +21,12 @@ public struct Inkling: Picking {
 
     init(effort: String, key: @escaping @Sendable () throws -> String, send: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse)) { (self.effort, self.key, self.send) = (effort, key, send) }
 
-    /// A list this long it still reasons through in the room it has: on one of 50 it ran out before it answered.
-    static let most = 16
     /// Two at once are a quarter faster than one after another, and three no faster at all; so never more, whoever asks.
     private static let turns = Turns(2)
 
     public func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
-        let parts = (things.count + Self.most - 1) / Self.most, size = parts > 0 ? (things.count + parts - 1) / parts : 1
-        return try await withThrowingTaskGroup(of: Set<Int>.self) { group in
-            for start in stride(from: 0, to: things.count, by: size) {
-                group.addTask { Set(try await Self.turns.taking { try await ask(question, Array(things[start..<min(start + size, things.count)])) }.map { $0 + start }) }
-            }
-            return try await group.reduce(into: []) { $0.formUnion($1) }
-        }
+        guard !things.isEmpty else { return [] }
+        return try await Self.turns.taking { try await ask(question, things) }
     }
 
     private func ask(_ question: Question, _ things: [String]) async throws -> Set<Int> {

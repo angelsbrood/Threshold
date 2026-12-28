@@ -443,12 +443,14 @@ struct InklingTests {
         }
     }
 
-    @Test func aLongListIsAskedInPartsAndNeverMoreThanTwoAtOnce() async throws {
-        let desk = Desk(), things = (0..<53).map { [0, 15, 16, 37, 52].contains($0) ? "wrong \($0)" : "thing \($0)" }, question = Question(kind: .harms, context: "", each: "", least: 0.5)
-        async let one = inkling(desk).picks(question, from: things), other = inkling(desk).picks(question, from: things)
-        #expect(try await [one, other] == [[0, 15, 16, 37, 52], [0, 15, 16, 37, 52]])
+    @Test func neverMoreThanTwoAreAskedAtOnce() async throws {
+        let desk = Desk(), things = (0..<20).map { [0, 7, 19].contains($0) ? "wrong \($0)" : "thing \($0)" }, question = Question(kind: .harms, context: "", each: "", least: 0.5)
+        let all = try await withThrowingTaskGroup(of: Set<Int>.self) { group in
+            for _ in 0..<6 { group.addTask { try await self.inkling(desk).picks(question, from: things) } }
+            return try await group.reduce(into: []) { $0.append($1) }
+        }
         let (most, lists) = await (desk.most, desk.lists)
-        #expect(most == 2 && lists.count == 8 && lists.max()! <= Inkling.most && lists.reduce(0, +) == 106)
+        #expect(all == Array(repeating: [0, 7, 19], count: 6) && most == 2 && lists.count == 6)
         #expect(try await inkling(desk).picks(question, from: []) == [])
         await #expect(throws: Inkling.Failure.self) { try await inkling(desk, ending: "length").picks(question, from: things) }
     }
