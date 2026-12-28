@@ -133,11 +133,9 @@ struct State: Sendable {
             let near = pieces[max(0, index - 2)...min(pieces.count - 1, index + 2)].joined(separator: "\n")
             guard let one = whole.first(where: { $0[0].prefix(1) + $0[1].prefix(1) == piece.folded && near.has($0[0]) && near.has($0[1]) }) else { continue }
             var made = letter(one[0]) + letter(one[1])
-            // Where two people's made-up letters are the same, this one's are drawn: any but somebody's real ones.
-            if letters.pair(made: [made.folded]) != nil {
-                let real = whole.map { String($0[0].prefix(1) + $0[1].prefix(1)) }
-                repeat { made = letter(nil) + letter(nil) } while letters.pair(made: [made.folded]) != nil || real.contains(made.folded)
-            }
+            // Where another's made-up letters are the same, or somebody's real ones, this one's are drawn.
+            let real = whole.map { String($0[0].prefix(1) + $0[1].prefix(1)) }
+            while letters.pair(made: [made.folded]) != nil || real.contains(made.folded) { made = letter(nil) + letter(nil) }
             letters.add(Pair(kind: .name, real: piece, made: made, marks: []))
         }
     }

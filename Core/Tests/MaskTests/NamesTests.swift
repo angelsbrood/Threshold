@@ -248,6 +248,15 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         }
     }
 
+    /// Two people may have the same two letters, and a made-up name one's real ones by chance: they're never shown.
+    @Test func twoLettersAreNeverTheRealOnes() async throws {
+        let page = Page(title: "", lines: ["MP\nMark Price", "MP\nMei Petrov", "HM\nHettie Marlowe"].enumerated().map { Line(.link, $1, place: $0) })
+        for seed in 0..<300 {
+            let shown = try await Key(errand("Book a cleaner for Friday"), picker: Scripted(), draw: Seeded(seed)).shown(page).lines.map(\.words)
+            #expect(!shown.contains { $0.hasPrefix("MP") || $0.hasPrefix("HM") }, "\(shown)")
+        }
+    }
+
     /// Somebody may be called like the site; the site keeps its name where it stands whole.
     @Test(arguments: ["Tarrin Marsh", "Hettie Marsh", "Grace Marsh", "Dr Marsh"]) func whoIsCalledLikeTheSiteIsSomebody(name: String) async throws {
         let details = name.hasPrefix("Grace") ? ["given-name": "Grace", "family-name": "Marsh"] : [:]

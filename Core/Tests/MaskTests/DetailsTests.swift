@@ -190,6 +190,13 @@ struct Person {
         }
     }
 
+    /// With its country's code or without, in groups or in one, it's the same phone.
+    @Test func aPhoneIsTheSameHoweverItsWritten() async throws {
+        let ways = ["+1 (415) 867-1234", "4158671234", "415-867-1234", "14158671234"], key = Key(Errand(ask: "Order a kettle", details: ["tel": ways[0]], site: "", today: .now), draw: Seeded(1))
+        let told = try await key.told(), shown = try await key.shown(Page(title: "", lines: ways.enumerated().map { Line(.text, "Call \($1)", place: $0) })).lines.map { $0.words.dropFirst(5) }
+        #expect(Set(shown).count == 1 && told.contains(shown[0]), "\(shown)")
+    }
+
     /// What stands for a card's last digits is never a year, nor a number that's on the page.
     @Test func aCardsEndingIsNoYear() async throws {
         let numbers = (0..<900).map { 3000 + $0 * 7 }, lines = numbers.map { Line(.text, "Card ending in \($0)", place: $0) } + [Line(.text, "© 2026 Fenwright Kettles", place: 1), Line(.text, "Room 9402", place: 2)]
@@ -201,9 +208,9 @@ struct Person {
     }
 
     /// A page may have more phone numbers and postcodes than are kept for fiction.
-    @Test func thereIsAlwaysAnotherNumber() async throws {
+    @Test(arguments: 0..<6) func thereIsAlwaysAnotherNumber(seed: Int) async throws {
         let lines = (0..<1500).map { Line(.text, "(415) \(200 + $0 / 100) \(1000 + $0 * 5), 9\(1000 + $0) CA", place: $0) }
-        let shown = try await Key(Errand(ask: "Order a kettle", site: "Fenwright Kettles", today: .now), draw: Seeded(1)).shown(Page(title: "", lines: lines)).lines
+        let shown = try await Key(Errand(ask: "Order a kettle", site: "Fenwright Kettles", today: .now), draw: Seeded(seed)).shown(Page(title: "", lines: lines)).lines
         #expect(Set(shown.map(\.words)).count == lines.count)
     }
 }
