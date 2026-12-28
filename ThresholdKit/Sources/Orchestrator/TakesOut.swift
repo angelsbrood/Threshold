@@ -59,12 +59,14 @@ final class TakesOut {
     private var isSameTotal = false
     /// Why nobody can be shown the last page as it now stands; nil where they can, or it wasn't looked at.
     private var unsaid: String?
-    /// How long there is between two looks at a page that's to come to rest, and how long it may take.
-    private let rest: (pause: Duration, patience: Duration)
+    /// How long there is between two looks at a page that's to come to rest, and how long it may take. Past that the run ends, so there's
+    /// room for a Mac that's busy with other things: three looks at a page may take it many seconds.
+    static let rest: (pause: Duration, patience: Duration) = (.milliseconds(500), .seconds(30))
+    private let clock: any Clock<Duration>
     /// The most changes one form is given.
     static let most = 20
 
-    init(_ reader: any SetReader, rest: (pause: Duration, patience: Duration) = (.milliseconds(500), .seconds(10))) { (self.reader, self.rest) = (reader, rest) }
+    init(_ reader: any SetReader, clock: any Clock<Duration> = ContinuousClock()) { (self.reader, self.clock) = (reader, clock) }
 
     /// A form has come: what came out of it before may be back.
     func begins() { tried = [] }
@@ -208,7 +210,7 @@ final class TakesOut {
     /// or it can't be read.
     private func atRest(_ page: any FillerPage, _ form: PageForm) async throws -> (form: HeldForm, words: [String])? {
         var last: (form: HeldForm, words: [String])?, times = 0
-        let end = ContinuousClock.now + rest.patience
+        let isOver = clock.past(Self.rest.patience)
         repeat {
             let wasWaiting = page.isWaiting
             guard let form = try await page.asHeld(form), let words = try await page.words() else { return nil }
@@ -216,8 +218,8 @@ final class TakesOut {
             times = isSame && !wasWaiting && !page.isWaiting ? times + 1 : 0
             last = (form, words)
             if times == 2 { return last }
-            try await Task.sleep(for: rest.pause)
-        } while ContinuousClock.now < end
+            try await clock.sleep(for: Self.rest.pause)
+        } while !isOver()
         return nil
     }
 
@@ -275,5 +277,13 @@ final class TakesOut {
         let all = marks.values.map(\.became), out = all.count { if case .out = $0 { true } else { false } }
         return "what the site had set by itself: \(all.count) looked at; \(all.count { $0 == .stays }) stay, \(out) taken out, \(all.count { $0 == .top }) at the top of the sheet; "
             + "\(asked.count) question\(asked.count == 1 ? "" : "s") to \(reader.name), \(unanswered) without an answer" + (reread == nil ? "" : "; the last page read again after a change" + (isSameTotal ? ", its amounts as they were" : ""))
+    }
+}
+
+private extension Clock where Duration == Swift.Duration {
+    /// Whether that long has gone by since this was asked for.
+    func past(_ time: Duration) -> () -> Bool {
+        let end = now.advanced(by: time)
+        return { now >= end }
     }
 }

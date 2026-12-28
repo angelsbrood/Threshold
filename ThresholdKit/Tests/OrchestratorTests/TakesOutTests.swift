@@ -227,12 +227,29 @@ struct TakesOutTests {
 
     static func costs(_ minor: Int, _ more: Fact...) -> Commitment { Commitment(facts: [Fact("Total", .money(Money(minorUnits: minor, currency: "USD")), origin: .site)] + more) }
     static let says = ["Your visit", "Table for 4", "Cover, $9", "Total $49.00"]
+    /// A clock that stands still but where somebody waits by it, and then it's that late at once: how long anything takes on this Mac is nothing to it.
+    final class Moved: Clock {
+        struct Instant: InstantProtocol {
+            var since: Duration
+            func advanced(by duration: Duration) -> Instant { Instant(since: since + duration) }
+            func duration(to other: Instant) -> Duration { other.since - since }
+            static func < (one: Instant, other: Instant) -> Bool { one.since < other.since }
+        }
+        private let at = Mutex(Instant(since: .zero))
+        var now: Instant { at.withLock { $0 } }
+        let minimumResolution = Duration.zero
+        func sleep(until deadline: Instant, tolerance: Duration?) async throws {
+            try Task.checkCancellation()
+            at.withLock { $0 = max($0, deadline) }
+        }
+    }
+
     /// What stands on the sheet of a last page with a cover ticked for $9, what of it goes on to the rule, and why the run ends, if it does.
-    static func last(_ box: HeldBox = box(cover, row: priced), words: [String]? = says, _ record: Commitment = costs(4900), patience: Duration = .seconds(20), prepare: (LastPage) -> Void = { _ in },
+    static func last(_ box: HeldBox = box(cover, row: priced), words: [String]? = says, _ record: Commitment = costs(4900), clock: Moved = Moved(), prepare: (LastPage) -> Void = { _ in },
                      follows: @escaping (LastPage) -> Void = { _ in }) async -> (lines: [Line], reread: Commitment?, stop: String?, done: [String], said: String) {
         let page = LastPage(form([box, Self.box(Hold.people, .text("4"), isSites: false, field: "p")]), words, record, follows: follows)
         prepare(page)
-        let sets = TakesOut(Says(["Cover, $9": .unasked(instead: nil), "Cover": .unasked(instead: nil), "Your card": .unasked(instead: 1)]), rest: (.zero, patience))
+        let sets = TakesOut(Says(["Cover, $9": .unasked(instead: nil), "Cover": .unasked(instead: nil), "Your card": .unasked(instead: 1)]), clock: clock)
         try? await sets.clear(page, LastPage.its, Hold.home([:]).asked, signalled: record) { page.record }
         var stop: String?
         do { try sets.hasReadTheLast() } catch { stop = "\(error)" }
@@ -293,8 +310,12 @@ struct TakesOutTests {
         let late = await Self.last(prepare: { $0.later = [{ _ in }, { _ in }, { $0.form?.boxes[1].holds = .text("5") }] })
         #expect(late.stop?.contains(other) == true, "\(late)")
         var turn = 0
-        let restless = await Self.last(patience: .milliseconds(50), prepare: { $0.always = { turn += 1; $0.says?[0] = "\(turn)" } }), waits = await Self.last(patience: .milliseconds(50), follows: { $0.isWaiting = true })
+        let clocks = [Moved(), Moved(), Moved()]
+        let restless = await Self.last(clock: clocks[0], prepare: { $0.always = { turn += 1; $0.says?[0] = "\(turn)" } }), waits = await Self.last(clock: clocks[1], follows: { $0.isWaiting = true })
         #expect(restless.stop?.contains(rest) == true && waits.stop?.contains(rest) == true, "\(restless) \(waits)")
+        // Neither is given up a moment before its time, nor waited for any longer; one that's at rest is looked at three times.
+        let still = await Self.last(clock: clocks[2])
+        #expect(still.stop == nil && clocks.map(\.now.since) == [TakesOut.rest.patience, TakesOut.rest.patience, TakesOut.rest.pause * 2] && TakesOut.rest.patience == .seconds(30), "\(clocks.map(\.now.since))")
         let wordless = await Self.last(words: nil)
         #expect(wordless.stop?.contains(unread) == true && wordless.done.isEmpty, "nothing is changed on a page that can't be read: \(wordless)")
     }
