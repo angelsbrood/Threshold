@@ -16,7 +16,7 @@ struct Word: Sendable {
 extension String {
     /// Small letters without accents: what two words are held against each other by.
     var folded: String {
-        folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).lowercased().replacing("’", with: "'")
+        folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).replacing("’", with: "'")
     }
 
     var words: [Word] {

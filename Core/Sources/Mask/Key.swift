@@ -40,7 +40,7 @@ public final class Key: Masking {
 
     public func shown(_ page: Page) async throws -> Page {
         pages.withLock { $0.append(page) }
-        let shown = state.withLock { state in
+        let (shown, whole) = state.withLock { state in
             state.learn(page.texts)
             var shown = page
             shown.title = state.shown(page.title)
@@ -59,9 +59,9 @@ public final class Key: Masking {
                 if isNamed { number += 1 }
                 shown.lines[index].number = isNamed ? number : nil
             }
-            return shown
+            return (shown, Set(exchanged.map { page.lines[$0].place }))
         }
-        return await withoutTelling(shown)
+        return await withoutTelling(shown, but: whole)
     }
 
     // MARK: - What only a local model can say
@@ -92,10 +92,11 @@ public final class Key: Masking {
     }
 
     /// `page` without the lines that give a fact away by what they mean: "for runners", where a knee was.
-    private func withoutTelling(_ page: Page) async -> Page {
+    /// `whole`: the places of answers that were exchanged whole, whose words are the site's own beside each other.
+    private func withoutTelling(_ page: Page, but whole: Set<Int>) async -> Page {
         let facts = state.withLock { $0.facts }
         guard let picker, !facts.isEmpty else { return page }
-        let pieces = page.texts.flatMap { $0.split(separator: "\n").map(String.init) }
+        let pieces = Page(title: page.title, lines: page.lines.filter { !whole.contains($0.place) }).texts.flatMap { $0.split(separator: "\n").map(String.init) }
         let new = state.withLock { state in Set(pieces.filter { $0.contains(where: \.isLetter) && !state.judged.contains($0) }).sorted { pieces.firstIndex(of: $0)! < pieces.firstIndex(of: $1)! } }
         if !new.isEmpty {
             let picks = (try? await picker.picks(Question.givesAway(facts), from: new)) ?? Set(new.indices)
@@ -108,7 +109,7 @@ public final class Key: Masking {
         func read(_ text: String) -> String { text.split(separator: "\n", omittingEmptySubsequences: false).map { telling.contains(String($0)) ? covered : String($0) }.joined(separator: "\n") }
         var page = page
         page.title = read(page.title)
-        for index in page.lines.indices {
+        for index in page.lines.indices where !whole.contains(page.lines[index].place) {
             page.lines[index].words = read(page.lines[index].words)
             page.lines[index].question = page.lines[index].question.map(read)
             page.lines[index].holds = page.lines[index].holds.map(read)

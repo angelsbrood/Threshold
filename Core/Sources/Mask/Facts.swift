@@ -89,17 +89,28 @@ enum Answers {
                 for block in ours where done.isDisjoint(with: block) {
                     let title = lines[block.lowerBound].words.swapping(real, for: made)
                     guard let other = others.first(where: { lines[$0.lowerBound].words.titled == title.titled }) ?? (ours.count == 1 && others.count == 1 ? others[0] : nil), done.isDisjoint(with: other) else { continue }
-                    // Every line has its counterpart, or none is exchanged: a half would tell on the other.
-                    guard block.count == other.count, zip(block, other).allSatisfy({ lines[$0].kind == lines[$1].kind && fits(lines[$0].words, lines[$1].words) }) else { continue }
+                    guard block.count == other.count, zip(block, other).allSatisfy({ lines[$0].kind == lines[$1].kind }), fits(piece(lines[block.lowerBound]), piece(lines[other.lowerBound])) else { continue }
                     for (one, two) in zip(block, other) {
-                        exchanged[one].words = numbered(lines[two].words, as: lines[one].words)
-                        exchanged[two].words = numbered(lines[one].words, as: lines[two].words)
+                        exchanged[one].words = crossed(lines[one].words, lines[two].words)
+                        exchanged[two].words = crossed(lines[two].words, lines[one].words)
                         done.formUnion([one, two])
                     }
                 }
             }
         }
         return (exchanged, done)
+    }
+
+    private static func piece(_ line: Line) -> String { line.words.split(separator: "\n").first.map(String.init) ?? "" }
+
+    /// `own`, piece by piece, with the words of `other` and its own numbers. A piece that has no counterpart
+    /// would tell which of the two this is, so it's covered; one that's all numbers stays.
+    private static func crossed(_ own: String, _ other: String) -> String {
+        let theirs = other.split(separator: "\n").map(String.init)
+        return own.split(separator: "\n").map(String.init).enumerated().map { index, piece in
+            if theirs.indices.contains(index), fits(piece, theirs[index]) { return numbered(theirs[index], as: piece) }
+            return number.matches(in: piece).count > 0 && piece.words.count(where: \.isLetters) < 3 ? piece : covered
+        }.joined(separator: "\n")
     }
 
     private static let number = Pattern(#"([£$€]?)\d(?:[\d.,:]*\d)?\s?([\p{L}%]*)"#)

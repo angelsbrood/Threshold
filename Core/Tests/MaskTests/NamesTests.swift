@@ -76,6 +76,19 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         #expect(names[0] == other && names[1] != other)
         #expect(try await key.real(names[1], for: nil) == other)
         #expect(try await key.real(names[0], for: nil) == "Hettie")
+        // In small letters, where nothing says it's a name.
+        let small = Key(errand("Let Hettie know I'm late"), draw: Seeded(3)), word = other.lowercased()
+        let line = try await small.shown(Page(title: "", lines: [Line(.text, "the \(word) of it", place: 0)])).lines[0].words
+        #expect(!line.contains(word))
+        #expect(try await small.real(line, for: nil) == "the \(word) of it")
+    }
+
+    @Test(arguments: ["hettiemarlowe", "HettieM", "marlowe88", "xhettiex", "https://messages.test/u/hettie-marlowe?to=hettiemarlowe"])
+    func aNameWithinAWordIsFound(text: String) async throws {
+        let key = Key(errand("Let Hettie Marlowe know I'm late"), draw: Seeded(11))
+        let shown = try await key.shown(Page(title: "", lines: [Line(.text, "Seen by \(text) today", place: 0)])).lines[0].words
+        #expect(!shown.holds("hettie") && !shown.holds("marlowe") && !shown.contains(covered), "\(shown)")
+        #expect(try await key.real(shown, for: nil) == "Seen by \(text) today")
     }
 
     @Test func aMadeUpNameIsFoundHoweverItsWritten() async throws {

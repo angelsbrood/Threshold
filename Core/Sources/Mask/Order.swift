@@ -50,7 +50,11 @@ enum Order {
                 blocks.append(start..<end)
                 start = end
             }
-            if blocks.count > 1 { lists.append(blocks) }
+            // What follows the last one isn't its own but where the others have as much.
+            if let last = blocks.last, let most = blocks.dropLast().map(\.count).max() {
+                blocks[blocks.count - 1] = last.prefix(most)
+                lists.append(blocks)
+            }
             // What stands under a heading may be a list of its own.
             index = kind == .heading ? index + 1 : max(start, index + 1)
         }

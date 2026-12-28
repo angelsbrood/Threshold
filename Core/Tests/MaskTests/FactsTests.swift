@@ -50,6 +50,9 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         let row = try #require(shown.lines.first { $0.kind == .link && $0.words.has(made) }), place = parts.firstIndex(of: real)! + 1
         #expect(row.place == place, "the made-up one's line is the real one's")
         #expect(row.words.contains("£\(40 + 3 * (place - 1))") && row.words.contains("\(20 + 5 * (place - 1)) min"), "with the real one's price and length: \(row.words)")
+        // Its small print is the made-up one's own, but where one of the two has a number in it and the other hasn't.
+        let small = [real, made].map { part in String(list.lines.first { $0.words.folded.hasPrefix(part) }!.words.split(separator: "\n").last!) }
+        #expect(row.words.hasSuffix(small.allSatisfy { !$0.contains("50") } ? small[1] : covered), "\(row.words)")
         let titles = shown.lines.filter { $0.kind == .link }.map { String($0.words.split(separator: "\n")[0]).folded }
         #expect(titles == titles.sorted(), "the list still stands in order")
         for line in shown.lines where line.words.has(real) { #expect(list.lines.first { $0.place == line.place }!.words.has(made)) }

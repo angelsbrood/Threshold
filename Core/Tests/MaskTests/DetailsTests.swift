@@ -64,6 +64,9 @@ private struct Person {
         #expect(try await key.real("\(born.year!)-\(two(born.month))-\(two(born.day))", for: nil) == person.born)
         #expect(try await key.real(Day.long[born.month - 1], for: Line(.box, "Month", place: 0, asks: ["bday-month"])) == Day.long[real.month - 1])
         #expect(try await key.real("\(born.day)", for: Line(.box, "Day", place: 0, asks: ["bday-day"])) == two(real.day))
+        // A page that puts the day first means the same birthday.
+        let dayFirst = try await key.shown(Page(title: "", lines: [Line(.text, "Born \(two(real.day))/\(two(real.month))/\(real.year!)", place: 0)])).lines[0].words
+        #expect(dayFirst == "Born \(two(born.day))/\(two(born.month))/\(born.year!)" || dayFirst == "Born \(two(born.month))/\(two(born.day))/\(born.year!)" && real.day == real.month)
         // The phone number without its brackets is still the phone number.
         #expect(try await key.real(given["phone"]!.filter(\.isNumber), for: nil) == person.phone)
         for (label, made) in given where !["state or region", "born"].contains(label) { #expect(!key.madeUp(in: "x=" + made.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!).isEmpty, "\(label): \(made)") }
