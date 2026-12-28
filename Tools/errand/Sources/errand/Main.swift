@@ -82,7 +82,7 @@ struct Run: AsyncParsableCommand {
         do {
             let table = FixedKey(ask: errand.ask, notes: errand.notes, details: stage.person.labelled, pairs: stage.person.pairs, fault: keyFault)
             // The real words are whoever's made them up; what the key makes of them the check finds by itself.
-            let key: any Masking = fixed || fault != nil || script != nil ? table : Key(errand, picker: ["key", "both"].contains(local) ? Clef(key: Local.key) : nil)
+            let isAsked = ["key", "both"].contains(local), key: any Masking = fixed || keyFault != nil || !isAsked && (fault != nil || script != nil) ? table : Key(errand, picker: isAsked ? Clef(key: Local.key) : nil, careful: isAsked ? Inkling(key: Local.key) : nil)
             try record.secrets(.init(real: table.secrets.real + stage.person.kept, madeUp: key is FixedKey ? table.secrets.madeUp : []))
             let doing: any Doing
             if let script { doing = Scripted(script == "own" ? stage.script : try String(contentsOfFile: script, encoding: .utf8)) } else {
