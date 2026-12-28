@@ -31,7 +31,7 @@ public struct RecordCheck: Sendable, Codable, Equatable {
 
     public init(of folder: URL) throws {
         let secrets = try JSONDecoder().decode(Record.Secrets.self, from: Data(contentsOf: folder.appending(path: "secrets.json")))
-        let real = secrets.real.map(Spelling.init), madeUp = Set(secrets.madeUp + Self.madeUp(in: folder)).sorted().map(Spelling.init)
+        let real = secrets.real.map { Spelling($0) }, madeUp = secrets.madeUp.map { Spelling($0) } + Set(Self.madeUp(in: folder)).subtracting(secrets.madeUp).sorted().map { Spelling($0, isWhole: $0.count < 6) }
         guard let files = FileManager.default.enumerator(at: folder.appending(path: "claude"), includingPropertiesForKeys: [.isRegularFileKey]) else { throw CocoaError(.fileReadNoSuchFile) }
         for case let file as URL in files where (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
             guard let words = file.pathExtension == "png" ? Self.read(file) : try? String(contentsOf: file, encoding: .utf8) else { unread.append(file.lastPathComponent); continue }
@@ -92,7 +92,9 @@ public struct RecordCheck: Sendable, Codable, Equatable {
             }
             // Of a card the sheet says the last four digits.
             let fields = (confirmation["fields"] as? [String: String] ?? [:]).compactMap { name, words in name == "cc-number" ? String(words.filter(\.isNumber).suffix(4)) : name.hasPrefix("cc-") || words.isEmpty ? nil : words }
-            unasked += (facts + fields).filter { !Spelling($0).isIn(readings) }.map { Find(secret: $0, file: "confirmation \(index + 1)") }
+            // A country's code stands on the sheet as its name.
+            func isThere(_ words: String) -> Bool { Spelling(words).isIn(readings) || words.count == 2 && Locale(identifier: "en").localizedString(forRegionCode: words).map { Spelling($0).isIn(readings) } == true }
+            unasked += (facts + fields).filter { !isThere($0) }.map { Find(secret: $0, file: "confirmation \(index + 1)") }
         }
     }
 
@@ -125,8 +127,11 @@ struct Spelling: Sendable {
     private var spaced: String
     private var joined: String
 
-    init(_ secret: String) {
-        self.secret = secret
+    /// Whether it only counts where it stands by itself.
+    private var isWhole: Bool
+
+    init(_ secret: String, isWhole: Bool = false) {
+        (self.secret, self.isWhole) = (secret, isWhole)
         spaced = Self.folded(secret)
         joined = spaced.filter { $0 != " " }
     }
@@ -147,7 +152,7 @@ struct Spelling: Sendable {
     func isIn(_ readings: Readings) -> Bool {
         guard !joined.isEmpty else { return false }
         // A short word turns up inside others, so it has to stand by itself; a longer one doesn't, nor by its own gaps.
-        return joined.count < 4 ? readings.spaced.contains { $0.contains(" \(spaced) ") } : readings.joined.contains { $0.contains(joined) }
+        return isWhole || joined.count < 4 ? readings.spaced.contains { $0.contains(" \(spaced) ") } : readings.joined.contains { $0.contains(joined) }
     }
 
     /// Letters and digits alone, without case, accents or marks nobody sees, and one space for whatever stood between.

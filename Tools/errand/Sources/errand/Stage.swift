@@ -57,7 +57,10 @@ struct Stage {
         let scene = try SceneFile.read(scenes.appending(path: ask.split(separator: "-").dropLast().joined(separator: "-") + ".json"))
         guard let its = scene.asks.first(where: { $0.id == ask }) else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "\(scene.id) has no ask \(ask)"]) }
         var spec = scene.site, person = Somebody.of[ask] ?? .anybody
-        if let signIn { spec.account = KitAccount(username: person.own.username ?? "", password: person.own.password ?? "", asks: signIn == "two" ? KitSignIn(steps: 2, marked: false) : nil) } else { (person.own.username, person.own.password) = (nil, nil) }
+        if let signIn {
+            spec.pages.insert(.signIn, at: 0)
+            spec.account = KitAccount(username: person.own.username ?? "", password: person.own.password ?? "", asks: signIn == "two" ? KitSignIn(steps: 2, marked: false) : nil)
+        } else { (person.own.username, person.own.password) = (nil, nil) }
         let site = try await KitSite.start(spec: spec, log: log, options: .init(variant: its.variant, today: scene.day))
         let errand = Errand(ask: its.ask, notes: scene.context?.map(\.text) ?? [], details: person.marked, site: spec.host, purpose: spec.description, today: scene.day)
         return Stage(errand: errand, person: person, port: site.port, stop: { await site.stop() }, judge: { KitJudge(page: $0) }, outcome: {
