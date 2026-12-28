@@ -243,7 +243,8 @@ enum PageScript {
             const kind = t.kindOf(node);
             if (kind) { control(node, kind); return; }
             if (node.matches(t.skipped)) return;
-            if (node.matches(t.pictures)) {
+            // A drawing with something to press in it is a plan, not a picture.
+            if (node.matches(t.pictures) && !(node.matches('svg') && [...node.querySelectorAll('*')].some(t.kindOf))) {
               if (t.isSeen(node, t.smallestPicture)) { flush(); add('picture', '', node); }
               return;
             }
@@ -262,6 +263,7 @@ enum PageScript {
             document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== open);
           }
           t.places = places;
+          t.lines = lines;
           return {title: t.squeezed(document.title).slice(0, 200), lines};
         })()
         """#
@@ -324,10 +326,73 @@ enum PageScript {
         """#
     }
 
+    /// Where a plain link leads, on its own site; null for anything else.
+    static func address(_ place: Int) -> String {
+        """
+        (() => {
+          const link = globalThis.threshold?.places[\(place)]?.closest?.('a[href]');
+          return link && link.origin === location.origin && !link.hasAttribute('download') ? link.href : null;
+        })()
+        """
+    }
+
+    /// The page's shapes and colours in the window, around the thing at `place`, for Threshold to draw them anew: boxes, borders, and the
+    /// drawings Claude has no words for. No word is among them, and whatever could hold one, a photo, a film, another page or a
+    /// drawing that's only looked at, is a black box.
+    static func shapes(around place: Int) -> String {
+        #"""
+        (() => {
+          const t = globalThis.threshold, lines = t.lines, shapes = [], spots = {}, most = 4000;
+          t.places[\#(place)]?.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
+          const isControl = line => !['heading', 'text', 'picture'].includes(line.kind);
+          const controls = t.places.filter((_, i) => isControl(lines[i])), mute = t.places.filter((_, i) => isControl(lines[i]) && !lines[i].words);
+          // A drawing stays where it's what's pressed: a plan with things to press in it, or a button that says nothing else.
+          const isKept = svg => controls.filter(c => svg.contains(c)).length > 1 || mute.some(c => c.contains(svg));
+          const all = {left: 0, top: 0, right: innerWidth, bottom: innerHeight};
+          const cut = (r, by) => ({left: Math.max(r.left, by.left), top: Math.max(r.top, by.top), right: Math.min(r.right, by.right), bottom: Math.min(r.bottom, by.bottom)});
+          const isThere = r => r.right - r.left > 0.5 && r.bottom - r.top > 0.5;
+          const colour = (words, o) => { const [r, g, b, a] = t.rgba(words); return [r, g, b, Math.round(a * o * 100) / 100]; };
+          const put = (kind, r, layer, more) => { if (shapes.length < most) shapes.push({kind, x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top, layer, ...more}); };
+          const drawn = (e, clip, layer, o) => {
+            const style = getComputedStyle(e), r = e.getBoundingClientRect(), length = e.getTotalLength?.() ?? 0, at = e.getScreenCTM(), seen = cut(r, clip);
+            // Marks this small are no seat and no arrow, but may be a code's.
+            if (!length || !at || !isThere(seen) || Math.max(r.width, r.height) < 6) return;
+            const points = [...Array(49).keys()].map(i => { const p = e.getPointAtLength(length * i / 48).matrixTransform(at); return [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]; });
+            const paint = (its, by) => /^(none|url)/.test(its) ? [0, 0, 0, 0] : colour(its, o * by);
+            put('drawn', r, layer, {points, fill: paint(style.fill, style.fillOpacity), line: paint(style.stroke, style.strokeOpacity), width: parseFloat(style.strokeWidth) * Math.hypot(at.a, at.b) || 0});
+          };
+          const walk = (e, clip, layer, over, inDrawing) => {
+            const style = getComputedStyle(e);
+            if (style.display === 'none' || e.matches('script, style, template, noscript, title, desc, metadata, defs, clipPath, mask, symbol')) return;
+            const o = over * Number(style.opacity), r = e.getBoundingClientRect(), its = cut(r, clip), isIn = style.visibility === 'visible' && isThere(its) && o > 0.1;
+            if (style.position !== 'static' && style.zIndex !== 'auto') layer = Math.max(layer, 0) + Number(style.zIndex);
+            const isDrawing = e instanceof SVGSVGElement;
+            if (e.matches('img, video, canvas, iframe, embed, object, audio, image, foreignObject') || isDrawing && !inDrawing && !isKept(e)) { if (isIn) put('hidden', its, layer); return; }
+            if (inDrawing || isDrawing) { if (isIn && e instanceof SVGGeometryElement) drawn(e, clip, layer, o); for (const child of e.children) walk(child, clip, layer, o, true); return; }
+            if (isIn) {
+              const fill = colour(style.backgroundColor, o), isPhoto = /url\(/.test(style.backgroundImage + style.borderImageSource + style.maskImage), width = parseFloat(style.borderTopWidth) || 0;
+              if (isPhoto) put('hidden', its, layer);
+              else if ((fill[3] > 0.02 || width > 0) && (Math.min(r.width, r.height) >= 6 || Math.max(r.width, r.height) >= 60 || controls.includes(e))) put('box', its, layer, {fill, line: colour(style.borderTopColor, o), width, round: Math.min(parseFloat(style.borderTopLeftRadius) * (style.borderTopLeftRadius.endsWith('%') ? r.width / 100 : 1) || 0, r.width / 2)});
+            }
+            const inner = style.overflow === 'visible' || style.display === 'contents' ? clip : cut(clip, r);
+            for (const child of t.childrenOf(e)) if (child.nodeType === Node.ELEMENT_NODE) walk(child, inner, layer, o, false);
+          };
+          walk(document.documentElement, all, 0, 1, false);
+          t.places.forEach((e, i) => {
+            const its = e.getBoundingClientRect().width > 1 ? e : e.labels?.[0] ?? e.closest?.('select') ?? e, r = its.getBoundingClientRect();
+            if (isThere(cut(r, all))) spots[i] = [r.left, r.top, r.width, r.height];
+          });
+          return {width: innerWidth, height: innerHeight, shapes, spots};
+        })()
+        """#
+    }
+
     /// Ways to the site that no request goes by, and so nothing could be searched on: the page does without them.
     static let withoutSideDoors = """
         for (const name of ['WebSocket', 'WebSocketStream', 'WebTransport', 'RTCPeerConnection', 'webkitRTCPeerConnection', 'SharedWorker'])
           try { delete globalThis[name]; } catch {}
+        // Everything opens in the one tab Threshold watches.
+        globalThis.open = address => { if (address) location.assign(address); return globalThis; };
         """
 
     static func quoted(_ words: String) -> String {

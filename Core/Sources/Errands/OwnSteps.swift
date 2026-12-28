@@ -17,6 +17,23 @@ public struct Own: Sendable {
     /// What's said of the card on the sheet: its last four digits.
     var cardEnds: String? { card["cc-number"].map { "card ending " + $0.filter(\.isNumber).suffix(4) } }
 
+    /// `page` with what Threshold entered itself covered, should the site say it back: the password, the card and the codes; and the
+    /// username, unless it's a detail the key has a made-up one for.
+    func hidden(in page: Page, codes: [String], told: some Collection<String>) -> Page {
+        let secrets = [password, card["cc-number"], username.flatMap { told.contains($0) ? nil : $0 }].compactMap(\.self) + codes
+        let ways = secrets.map { $0.filter { !$0.isWhitespace && $0 != "-" } }.filter { $0.count >= 4 }.map { $0.map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: "[\\s-]*") }
+        guard !ways.isEmpty, let finder = try? Regex(ways.joined(separator: "|")).ignoresCase() else { return page }
+        func hide(_ words: String) -> String { words.replacing(finder, with: covered) }
+        var page = page
+        page.title = hide(page.title)
+        for index in page.lines.indices {
+            page.lines[index].words = hide(page.lines[index].words)
+            page.lines[index].question = page.lines[index].question.map(hide)
+            page.lines[index].holds = page.lines[index].holds.map(hide)
+        }
+        return page
+    }
+
     /// What to write in a card's box, by its mark. A month or a year of its own is taken from the whole date.
     func card(for box: Line) -> String? {
         guard let mark = box.asks.first(where: { $0.hasPrefix("cc-") }) else { return nil }

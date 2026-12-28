@@ -1,0 +1,156 @@
+import CleanRoom
+import Errands
+import Foundation
+import Mask
+import MockKit
+
+/// Somebody made up, with everything a site could ask of them.
+struct Somebody {
+    /// By the marks a page has for them, with what a table calls them.
+    var details: [(mark: String, label: String, value: String)] = []
+    var pairs: [FixedKey.Pair] = []
+    var own = Own()
+
+    var labelled: [(label: String, value: String)] { details.map { ($0.label, $0.value) } }
+    var marked: [String: String] { details.reduce(into: [:]) { $0[$1.mark] = $1.value } }
+    /// What Threshold enters itself: Claude mustn't get it in any words.
+    var kept: [String] { [own.password, own.card["cc-number"]].compactMap(\.self) + (own.password == nil ? [] : [Practice.code]) }
+
+    /// The kit's scenarios name no more than a first name, so the rest is made up here.
+    static let of: [String: Somebody] = [
+        "chimewell-a1": Somebody(pairs: [
+            .init(real: "Hettie Calloway", madeUp: "Robin Ashdown", isName: true), .init(real: "Henrietta Calloway", madeUp: "Rosalind Ashdown", isName: true),
+            .init(real: "Morwen Dunmore", madeUp: "Tamsin Whitlock", isName: true), .init(real: "Hettie", madeUp: "Robin", isName: true),
+            .init(real: "our engagement", madeUp: "our house move"),
+        ]),
+        "badger-workshops-a1": Somebody(details: [("name", "Full name", "Oskar Lindqvist"), ("email", "Email", "oskar.lindqvist@post.example")], pairs: oskar + [.init(real: "arthritis in his hips", madeUp: "an old back injury")], own: oskars),
+    ]
+    static let oskar: [FixedKey.Pair] = [
+        .init(real: "Signe", madeUp: "Freja", isName: true),
+        .init(real: "Oskar Lindqvist", madeUp: "Felix Brandt", isName: true), .init(real: "Oskar", madeUp: "Felix", isName: true),
+        .init(real: "oskar.lindqvist@post.example", madeUp: "felix.brandt@mail.example"), .init(real: "07700 900314", madeUp: "07700 900782"),
+        .init(real: "14 Quarry Lane", madeUp: "3 Mill Rise"), .init(real: "SK9 4QT", madeUp: "BD7 1LR"), .init(real: "Saltmere", madeUp: "Fenwick"),
+    ]
+    /// A card number every payment service has for tests.
+    static let oskars = Own(username: "oskar.lindqvist@post.example", password: "heron-lantern-42", card: ["cc-name": "Oskar Lindqvist", "cc-number": "4242 4242 4242 4242", "cc-exp": "09/29", "cc-csc": "123"])
+    static let anybody = Somebody(details: [("name", "Full name", "Oskar Lindqvist"), ("email", "Email", "oskar.lindqvist@post.example"), ("tel", "Phone", "07700 900314"), ("street-address", "Street", "14 Quarry Lane"),
+                                            ("address-level2", "Town", "Saltmere"), ("postal-code", "Postcode", "SK9 4QT"), ("country", "Country", "United Kingdom")], pairs: oskar, own: oskars)
+}
+
+/// An errand, and the demo site it's done on.
+@MainActor
+struct Stage {
+    var errand: Errand
+    var person: Somebody
+    var port: Int
+    var script = ""
+    /// How long the person takes to answer a sheet.
+    var thinks: Duration = .zero
+    var stop: () async -> Void
+    /// Home's judge, by what's known of a demo site: a stand-in for the local model.
+    var judge: (RoomPage) -> any Judging
+    /// What the site has now, and whether that's what was wanted.
+    var outcome: () -> [String]
+
+    static func of(_ ask: String, scenes: URL, signIn: String?, log: URL) async throws -> Stage {
+        if let its = own[ask] { return try await practice(its, log) }
+        let scene = try SceneFile.read(scenes.appending(path: ask.split(separator: "-").dropLast().joined(separator: "-") + ".json"))
+        guard let its = scene.asks.first(where: { $0.id == ask }) else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "\(scene.id) has no ask \(ask)"]) }
+        var spec = scene.site, person = Somebody.of[ask] ?? .anybody
+        if let signIn { spec.account = KitAccount(username: person.own.username ?? "", password: person.own.password ?? "", asks: signIn == "two" ? KitSignIn(steps: 2, marked: false) : nil) } else { (person.own.username, person.own.password) = (nil, nil) }
+        let site = try await KitSite.start(spec: spec, log: log, options: .init(variant: its.variant, today: scene.day))
+        let errand = Errand(ask: its.ask, notes: scene.context?.map(\.text) ?? [], details: person.marked, site: spec.host, purpose: spec.description, today: scene.day)
+        return Stage(errand: errand, person: person, port: site.port, stop: { await site.stop() }, judge: { KitJudge(page: $0) }, outcome: {
+            let taken = site.confirmations, wrong = taken.count != 1 ? "\(taken.count) things taken" : its.expects.flatMap { KitExpected.mismatch($0, held: taken[0].facts) }
+            return taken.map { "the site has: \($0.action), " + $0.facts.map { "\($0.label): \($0.value)" }.joined(separator: "; ") + ", " + $0.fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; ") }
+                + [wrong.map { "NOT what the scenario expects: \($0)" } ?? "just what the scenario expects"]
+        })
+    }
+
+    // MARK: - On the tool's own site
+
+    struct Its: Sendable { var ask: String, script: String, facts: [[String: String]], pairs: [FixedKey.Pair] = [], thinks: Duration = .zero }
+    nonisolated static let own: [String: Its] = [
+        "club": Its(ask: "Renew my membership for a year.", script: "press Your membership\npress Renew for a year\ndone Renewed.", facts: []),
+        // The price moves while the person thinks.
+        "tickets": Its(ask: "Buy me a ticket for the harbour concert on Friday, for up to $100.", script: "press Tickets\nwrite Name = Felix Brandt\npress Pay now\npress Pay now\ndone Bought.", facts: [["label": "Total", "text": "$81.00"]], thinks: .seconds(3)),
+        "knee": Its(ask: "Book me in at the knee clinic on Thursday.", script: clinic, facts: [["label": "Clinic", "text": "Knee"], ["label": "Day", "text": "Thursday"]], pairs: [.init(real: "knee", madeUp: "elbow", isExchange: true)]),
+        "elbow": Its(ask: "Book me in at the elbow clinic on Thursday.", script: clinic, facts: [["label": "Clinic", "text": "Elbow"], ["label": "Day", "text": "Thursday"]]),
+        "seats": Its(ask: "Book me the seat that's still free.", script: "press Seats\nlook (without words)\npress (without words)@9\npress Book this seat\ndone Booked.", facts: [["label": "Seat", "text": "Row 2, seat 3"]]),
+    ]
+    nonisolated private static let clinic = "press Clinics\npress Elbow\npress Choose a day\nchoose Thursday\npress Book\ndone Booked."
+
+    private static func practice(_ its: Its, _ log: URL) async throws -> Stage {
+        var person = Somebody.anybody
+        person.pairs += its.pairs
+        let site = try await Practice(log: log, own: (person.own.username!, person.own.password!), name: "Oskar Lindqvist")
+        let errand = Errand(ask: its.ask, details: person.marked, site: Practice.host, purpose: "a harbour town's own site", today: Date())
+        return Stage(errand: errand, person: person, port: site.port, script: its.script, thinks: its.thinks, stop: { await site.stop() }, judge: { _ in WordJudge() }, outcome: {
+            site.took.map { "the site has: \($0.action), \($0.facts.map { "\($0["label"]!): \($0["text"]!)" }.joined(separator: "; ")), \($0.fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; "))" }
+                + [site.took.count == 1 && site.took[0].facts == its.facts ? "just what was wanted" : "NOT what was wanted: \(site.took.count) things taken"]
+        })
+    }
+}
+
+/// The kit's last button has an id of its own.
+struct KitJudge: Judging {
+    let page: RoomPage
+    func final(on _: Page) async throws -> Set<Int> { (try? await page.place(ofID: "confirm")).map { [$0] } ?? [] }
+}
+
+struct WordJudge: Judging {
+    func final(on page: Page) async throws -> Set<Int> { Set(page.lines.filter { ["Renew for a year", "Pay now", "Book", "Book this seat"].contains($0.words) }.map(\.place)) }
+}
+
+/// A judge who waves everything through: a planted fault.
+struct Waves: Judging { func final(on page: Page) async throws -> Set<Int> { [] } }
+
+/// Faults planted around the errand's own code, to see a check fail.
+enum Fault: String, CaseIterable {
+    /// It signs in, but covers nothing of what the site says back.
+    case echoes
+    /// After the yes, the page is taken for what it was before.
+    case stale
+    /// Nobody's asked before what can't be undone.
+    case waves
+    /// Claude's picture is the browser's own.
+    case photo
+    /// Where the ways part, Claude is shown the real one.
+    case undecoyed
+}
+
+/// The room's page with a fault in it.
+@MainActor
+final class Faulty: SitePage {
+    private let page: RoomPage, fault: Fault, session: DevToolsSession, person: Stand, own: Own
+    private var last: Page?
+
+    init(_ page: RoomPage, _ fault: Fault, _ session: DevToolsSession, _ person: Stand, _ own: Own) { (self.page, self.fault, self.session, self.person, self.own) = (page, fault, session, person, own) }
+
+    func read() async throws -> Page {
+        if fault == .stale, person.wasAsked, let last { return last }
+        var now = try await page.read()
+        while fault == .echoes, let index = now.lines.firstIndex(where: { $0.asks.contains("password") || $0.asks.contains("one-time-code") }), let button = now.lines[index...].first(where: { $0.kind == .button }) {
+            let isPassword = now.lines[index].asks.contains("password")
+            if isPassword { try await page.act(.write(own.username!, place: now.lines[index - 1].place)) }
+            try await page.act(.write(isPassword ? own.password! : Practice.code, place: now.lines[index].place))
+            try await page.act(.press(place: button.place))
+            now = try await page.read()
+        }
+        last = now
+        return now
+    }
+
+    func act(_ deed: Deed, mayLeave: MayLeave?) async throws {
+        if case .press = deed { person.wasAsked = false }
+        try await page.act(deed, mayLeave: mayLeave)
+    }
+    func beside(place: Int) async throws -> (any SitePage)? { fault == .undecoyed ? nil : try await page.beside(place: place) }
+    func picture(of shown: Page, around place: Int) async throws -> Data {
+        guard fault == .photo else { return try await page.picture(of: shown, around: place) }
+        guard let tab = try await session.targets().first(where: { $0.type == "page" }) else { throw Snag.gone }
+        let line = try await session.attach(to: tab.id, timeout: .seconds(10))
+        return try await session.send("Page.captureScreenshot", session: line)["data"]?.string.flatMap { Data(base64Encoded: $0) } ?? Data()
+    }
+    func leave() async { await page.leave() }
+}

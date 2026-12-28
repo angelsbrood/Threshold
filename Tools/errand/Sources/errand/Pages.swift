@@ -25,11 +25,12 @@ struct Pages: AsyncParsableCommand {
         var started: [(SceneFile, KitSite)] = []
         for scene in all { started.append((scene, try await KitSite.start(spec: scene.site, log: folder.appending(path: "\(scene.id)/site.jsonl"), options: .init(today: scene.day)))) }
         let running = started
-        try await Rooms.with(running.map(\.1)) { _, session in
+        try await Rooms.with(Dictionary(uniqueKeysWithValues: running.map { ($0.1.host, $0.1.port) })) { _, session in
             for (scene, site) in running {
                 do {
-                    let count = try await walk(scene, site, session, to: folder.appending(path: scene.id))
-                    print("\(scene.id): \(count) pages")
+                    let page = try await RoomPage.open(session, address: scene.address, madeUp: { _ in [] }, log: { _ in })
+                    do { print("\(scene.id): \(try await walk(scene, site, page, to: folder.appending(path: scene.id))) pages") } catch { print("\(scene.id): FAILED, \(error)") }
+                    await page.leave()
                 } catch { print("\(scene.id): FAILED, \(error)") }
             }
         }
@@ -37,9 +38,7 @@ struct Pages: AsyncParsableCommand {
     }
 
     /// The way a person takes to the last page, and each thing's own page on the side.
-    @MainActor private func walk(_ scene: SceneFile, _ site: KitSite, _ session: DevToolsSession, to folder: URL) async throws -> Int {
-        let page = try await RoomPage.open(session, address: scene.address, madeUp: { _ in [] }, log: { _ in })
-        defer { page.leave() }
+    @MainActor private func walk(_ scene: SceneFile, _ site: KitSite, _ page: RoomPage, to folder: URL) async throws -> Int {
         var count = 0, last: Page?
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

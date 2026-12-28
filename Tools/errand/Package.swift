@@ -11,6 +11,8 @@ let package = Package(
         .package(path: "../../ThresholdKit"),
         .package(path: "../../MockShop"),
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.8.2"),
+        // For the tool's own demo site; already resolved through MockShop.
+        .package(url: "https://github.com/hummingbird-project/hummingbird", from: "2.29.0"),
     ],
     targets: [
         .executableTarget(name: "errand", dependencies: [
@@ -19,6 +21,8 @@ let package = Package(
             .product(name: "CleanRoom", package: "ThresholdKit"),
             .product(name: "Providers", package: "ThresholdKit"),
             .product(name: "MockKit", package: "MockShop"),
+            .product(name: "MockEndpoint", package: "MockShop"),
+            .product(name: "Hummingbird", package: "hummingbird"),
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ]),
     ]

@@ -50,6 +50,8 @@ public enum Ending: Sendable, Codable, Equatable {
     case declined
     /// Something was about to leave that mustn't, and didn't.
     case heldBack(HeldBack.Why)
+    /// After a private choice the ways parted, and what Claude asked for on the one it saw isn't on the real one.
+    case parted
     /// It took more requests than an errand may.
     case tooLong
     /// The site wants something only the person can do, such as opening an account, or it turned the sign-in down.
@@ -70,21 +72,29 @@ public final class ErrandRun {
     private let page: any SitePage
     private let claude: any Doing
     private let person: any Approving
+    private let judge: (any Judging)?
     private let record: Record
     private let own: Own
     private let mostTurns: Int
     private var soFar: [Talk.Done] = []
-    /// What was entered to sign in.
+    /// What was entered to sign in, and the codes among it.
     private var entered: Set<String> = []
+    private var codes: [String] = []
+    /// The way Claude is shown where a private choice parted them. It goes along with the real one until they join again.
+    private var decoy: (any SitePage)?
+    /// Whether the decoy was opened for the press that's just being made.
+    private var isFresh = false
 
-    /// `site` is its address as the person sees it on the sheet.
-    public init(_ errand: Errand, site: String, mask: any Masking, page: any SitePage, claude: any Doing, person: any Approving, record: Record, own: Own = Own(), mostTurns: Int = ErrandRun.mostTurns) {
+    /// `site` is its address as the person sees it on the sheet. Without a `judge` the person is asked before every press that sends something.
+    public init(_ errand: Errand, site: String, mask: any Masking, page: any SitePage, claude: any Doing, person: any Approving, judge: (any Judging)? = nil, record: Record, own: Own = Own(),
+                mostTurns: Int = ErrandRun.mostTurns) {
         self.errand = errand
         self.site = site
         self.mask = mask
         self.page = page
         self.claude = claude
         self.person = person
+        self.judge = judge
         self.record = record
         self.own = own
         self.mostTurns = mostTurns
@@ -92,26 +102,47 @@ public final class ErrandRun {
 
     /// The first request, as it would go. Nothing is asked.
     public func firstAsking() async throws -> Asking {
-        let told = try await mask.told(), shown = try await mask.shown(OwnSteps.without(try await signedIn()))
+        let told = try await mask.told(), shown = try await shown(try await signedIn())
         return Asking(instructions: Talk.instructions, words: Talk.words(errand: told, today: today, soFar: [], page: shown))
     }
 
     public func run() async throws -> Ending {
         let ending: Ending
-        do { ending = try await turns() } catch let held as HeldBack { ending = .heldBack(held.why) } catch is OnlyThePerson { ending = .needsThePerson } catch { ending = .broke("\(error)") }
+        do { ending = try await turns() } catch let held as HeldBack { ending = held.why == .declined ? .declined : .heldBack(held.why) } catch is OnlyThePerson { ending = .needsThePerson } catch is Parted { ending = .parted } catch { ending = .broke("\(error)") }
+        await decoy?.leave()
         try record.end(ending)
         return ending
     }
 
+    private struct OnlyThePerson: Error {}
+    private struct Parted: Error {}
+    /// Which presses can't be undone, by what home says; nil when nobody can say.
+    private typealias Finals = Task<Set<Int>?, any Error>
+
     private var today: String { errand.today.formatted(Date.FormatStyle(locale: Locale(identifier: "en_GB"), timeZone: .gmt).weekday(.wide).day().month(.wide).year()) }
+
+    /// What Claude sees of a page: without the boxes that are Threshold's, without what it entered in them, and through the mask.
+    private func shown(_ page: Page, isDecoy: Bool = false) async throws -> Page {
+        let page = own.hidden(in: OwnSteps.without(page), codes: codes, told: errand.details.values)
+        return if isDecoy, let mask = mask as? any DecoyMasking { try await mask.decoy(page) } else { try await mask.shown(page) }
+    }
 
     private func turns() async throws -> Ending {
         let told = try await record.timing("mask") { try await mask.told() }
+        var lookAt: Int?
         for turn in 1...mostTurns {
-            let real = try await signedIn()
-            let shown = try await record.timing("mask") { try await mask.shown(OwnSteps.without(real)) }
-            try record.page(real, shown: shown, turn: turn)
-            let asking = Asking(instructions: Talk.instructions, words: Talk.words(errand: told, today: today, soFar: soFar, page: shown))
+            let real = try await signedIn(), its = try await decoy?.read()
+            // Judged while Claude thinks.
+            let finals = Finals { [judge] in try await judge?.final(on: real) }
+            defer { finals.cancel() }
+            let shown = try await record.timing("mask") { try await shown(its ?? real, isDecoy: its != nil) }
+            try record.page(real, shown: shown, decoy: its, turn: turn)
+            var asking = Asking(instructions: Talk.instructions, words: Talk.words(errand: told, today: today, soFar: soFar, page: shown))
+            if let place = lookAt {
+                asking.words += "\n\n" + Talk.picture
+                asking.picture = try await record.timing("page") { try await (decoy ?? page).picture(of: shown, around: place) }
+                lookAt = nil
+            }
             try record.asked(asking, turn: turn)
             let answer = try await record.timing("claude") { try await claude.answer(asking, turn: turn) }
             try record.answered(answer, turn: turn)
@@ -119,14 +150,11 @@ public final class ErrandRun {
             var went: String?
             if answer.steps.isEmpty { went = Talk.nothingAsked }
             for (index, step) in answer.steps.enumerated() {
+                if step.kind == .look { lookAt = step.number.flatMap(shown.line)?.place ?? -1; break }
                 let before = try await record.timing("page") { try await page.read() }
                 // The page Claude looked at has to be the one that's there: only what these steps did to its boxes may differ.
                 guard Self.isSame(before, real) else { went = Talk.went(index, of: answer.steps.count, Talk.leftOver); break }
-                if let why = try await take(step, on: before, shown: shown) {
-                    if why == Talk.declined { return .declined }
-                    went = Talk.went(index, of: answer.steps.count, why)
-                    break
-                }
+                if let why = try await take(step, on: before, shown: shown, finals) { went = Talk.went(index, of: answer.steps.count, why); break }
             }
             soFar.append(Talk.Done(note: answer.note, went: went))
         }
@@ -134,29 +162,71 @@ public final class ErrandRun {
     }
 
     /// Does one step on the real page. Returns why not, in Threshold's own words, where it couldn't.
-    private func take(_ step: Answer.Step, on real: Page, shown: Page) async throws -> String? {
+    private func take(_ step: Answer.Step, on real: Page, shown: Page, _ finals: Finals) async throws -> String? {
         do {
-            if step.kind == .back { try await act(.back); return nil }
-            guard let line = step.number.flatMap(shown.line), let own = real.lines.first(where: { $0.place == line.place }) else { return Talk.noSuchLine }
+            if step.kind == .back { try await both(.back, .back); return nil }
+            guard let line = step.number.flatMap(shown.line) else { return Talk.noSuchLine }
+            let place = decoy == nil ? line.place : try await match(line, on: real)
+            guard let own = real.lines.first(where: { $0.place == place }) else { return Talk.noSuchLine }
             switch (step.kind, own.kind) {
-            // A button on a page that's paid on can't be only the way on, whatever Claude takes it for.
-            case (.press, .button) where real.lines.contains(where: OwnSteps.isCard): return try await final(own, on: real)
-            case (.press, .link), (.press, .button): try await act(.press(place: own.place))
+            case (.press, .link), (.press, .button):
+                if own.kind == .button, real.lines.contains(where: OwnSteps.isCard), try await isFinal(own, finals) != false { return try await pay(own, on: real) }
+                // A link whose words the key exchanged with another's is a private choice: the other's page is what Claude expects.
+                if decoy == nil, mask is any DecoyMasking, own.kind == .link, own.words != line.words, let other = real.lines.first(where: { $0.kind == .link && $0.words == line.words }) {
+                    decoy = try await page.beside(place: other.place)
+                    isFresh = true
+                }
+                var isAgreed = false
+                try await both(.press(place: place), .press(place: line.place)) { isPlainRead in
+                    if isAgreed { return true }
+                    // Nobody can say: then whatever sends something is asked about.
+                    guard (try? await self.isFinal(own, finals)) ?? !isPlainRead else { return true }
+                    isAgreed = (try? await self.agrees(to: own, on: real)) ?? false
+                    return isAgreed
+                }
             // Pressing an answer or a tick box can only mean choosing it.
-            case (.choose, .tick), (.choose, .choice), (.press, .tick), (.press, .choice): try await act(.choose(place: own.place))
+            case (.choose, .tick), (.choose, .choice), (.press, .tick), (.press, .choice): try await both(.choose(place: place), .choose(place: line.place))
             case (.write, .box):
                 let words = try await mask.real(step.words ?? "", for: line)
                 // Before it's even on the page: a page's own script may send a box as it's written in.
                 guard mask.madeUp(in: words).isEmpty else { throw HeldBack(.madeUp) }
-                try await act(.write(words, place: own.place))
-            case (.final, .link), (.final, .button): return try await final(own, on: real)
+                try await both(.write(words, place: place), .write(words, place: line.place))
             default: return Talk.noSuchLine
             }
             return nil
         } catch let snag as Snag { return Talk.went(snag) } catch let refusal as Key.Refusal { return refusal.description }
     }
 
-    private struct OnlyThePerson: Error {}
+    // MARK: - Where the ways part
+
+    /// A deed on the real page, and then on the decoy, if there is one, as far as a look goes.
+    private func both(_ deed: Deed, _ its: Deed, mayLeave: MayLeave? = nil) async throws {
+        try await act(deed, mayLeave: mayLeave)
+        guard let decoy else { return }
+        do {
+            // A decoy that has just been opened stands there already.
+            if case .press = its, isFresh { isFresh = false } else { try await decoy.act(its) { $0 } }
+            guard Self.isAlike(try await page.read(), try await decoy.read()) else { return }
+        } catch is HeldBack {} catch is Snag {}
+        // They're alike again, or the decoy would have to send something: from here on it's the real one.
+        await decoy.leave()
+        self.decoy = nil
+    }
+
+    /// The real line that `line` of the decoy stands for: the one that looks the same through the mask.
+    private func match(_ line: Line, on real: Page) async throws -> Int {
+        let alike = try await shown(real).lines.filter { $0.kind == line.kind && $0.words == line.words && $0.question == line.question }
+        guard alike.count == 1 else { throw Parted() }
+        return alike[0].place
+    }
+
+    /// Whether both have the same things to act on, whatever their words.
+    static func isAlike(_ one: Page, _ other: Page) -> Bool {
+        func things(_ page: Page) -> [[String]] { page.lines.filter { ![.heading, .text, .picture].contains($0.kind) }.map { [$0.kind.rawValue] + $0.asks } }
+        return things(one) == things(other)
+    }
+
+    // MARK: - What Threshold does itself
 
     /// The page as it stands once Threshold has signed in, where the site asks for that. Claude sees the page after it, and never that there was one before.
     private func signedIn() async throws -> Page {
@@ -170,8 +240,8 @@ public final class ErrandRun {
                 for (place, words) in boxes.sorted(by: { $0.key < $1.key }) { try await act(.write(words, place: place)) }
                 try await act(.press(place: button))
             case .code(let box, let button):
-                guard entered.insert("a code").inserted else { throw OnlyThePerson() }
-                guard let code = try await record.timing("person", { try await person.code(from: site) }) else { throw OnlyThePerson() }
+                guard codes.isEmpty, let code = try await record.timing("person", { try await person.code(from: site) }) else { throw OnlyThePerson() }
+                codes.append(code)
                 try await act(.write(code, place: box))
                 try await act(.press(place: button))
             case .cant: throw OnlyThePerson()
@@ -181,27 +251,31 @@ public final class ErrandRun {
         return real
     }
 
-    /// The press that can't be undone: the person sees the real page, and it's pressed only if they agree and the page still says the same.
-    private func final(_ line: Line, on real: Page) async throws -> String? {
-        let cards = real.lines.filter(OwnSteps.isCard)
-        guard cards.isEmpty || !own.card.isEmpty else { throw OnlyThePerson() }
-        let sheet = Sheet(site: site, press: line, page: real, pays: cards.isEmpty ? nil : own.cardEnds)
-        guard try await record.timing("person", { try await person.says(sheet) }) else { try record.sheet(sheet, agreed: false); return Talk.declined }
-        try record.sheet(sheet, agreed: true)
+    /// Whether a press can't be undone; nil when nobody can say.
+    private func isFinal(_ line: Line, _ finals: Finals) async throws -> Bool? { try await record.timing("home") { try? await finals.value }?.contains(line.place) }
+
+    /// The person sees the real page, and says yes or no to this press.
+    private func agrees(to line: Line, on real: Page, pays: String? = nil) async throws -> Bool {
+        let sheet = Sheet(site: site, press: line, page: own.hidden(in: real, codes: codes, told: errand.details.values), pays: pays), says = try await record.timing("person") { try await person.says(sheet) }
+        try record.sheet(sheet, agreed: says)
+        return says
+    }
+
+    /// Paying: the card goes in only after the yes, and only while it's still the page the person saw.
+    private func pay(_ line: Line, on real: Page) async throws -> String? {
+        guard !own.card.isEmpty else { throw OnlyThePerson() }
+        guard try await agrees(to: line, on: real, pays: own.cardEnds) else { throw HeldBack(.declined) }
         guard try await page.read() == real else { return Talk.leftOver }
-        if !cards.isEmpty {
-            // Only now, and only while it's still the page the person saw.
-            for box in cards {
-                guard let words = own.card(for: box) else { if box.kind == .box { throw OnlyThePerson() } else { continue } }
-                if box.kind == .box { try await act(.write(words, place: box.place)) } else if words == box.words { try await act(.choose(place: box.place)) }
-            }
-            guard Self.isSame(try await page.read(), real) else { return Talk.leftOver }
+        for box in real.lines where OwnSteps.isCard(box) {
+            guard let words = own.card(for: box) else { if box.kind == .box { throw OnlyThePerson() } else { continue } }
+            if box.kind == .box { try await act(.write(words, place: box.place)) } else if words == box.words { try await act(.choose(place: box.place)) }
         }
+        guard Self.isSame(try await page.read(), real) else { return Talk.leftOver }
         try await act(.press(place: line.place))
         return nil
     }
 
-    private func act(_ deed: Deed) async throws { try await record.timing("page") { try await page.act(deed) } }
+    private func act(_ deed: Deed, mayLeave: MayLeave? = nil) async throws { try await record.timing("page") { try await page.act(deed, mayLeave: mayLeave) } }
 
     /// Whether both are the same page, whatever its boxes hold.
     static func isSame(_ one: Page, _ other: Page) -> Bool {

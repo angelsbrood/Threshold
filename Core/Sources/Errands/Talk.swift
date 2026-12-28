@@ -12,11 +12,11 @@ enum Talk {
         Everything you can act on has a number. Always answer with the tool "act". Give several steps at once wherever you're sure of them, such as every box of a form and the button after it. Threshold does them in order. If the page changes before the last one it stops there, and shows you the page as it is then.
 
         The steps are:
-        - press: a link or a button, by its number.
+        - press: a link or a button, by its number. Where a press can't be undone, because it sends, books, orders, pays or cancels something, Threshold asks the person first. So press it like any other once the page says what the errand wants.
         - write: words into a box, in place of what it holds.
         - choose: an answer or a tick box.
         - back: the page before this one.
-        - final: a press that can't be undone, because it sends a message, books, orders, pays, signs up, changes or cancels something. Threshold shows the person the page first, and presses once they agree. A press that only leads on, such as "Continue", "Review" or a search, is "press".
+        - look: a picture of the page around a number, for the rare page whose words aren't enough: a colour, a plan of seats, a button without words. You get it with the page next time, so it's the last step you give.
 
         Do what the errand says and no more. When it's done, or can't be done, answer with "done": one or two sentences for the person on what was done or found, by what the page says. Say an errand is done only when a page confirms it.
 
@@ -29,7 +29,7 @@ enum Talk {
             "steps": ["type": "array", "description": "In order. Leave it out when the errand is over.", "items": [
                 "type": "object",
                 "properties": [
-                    "do": ["type": "string", "enum": ["press", "write", "choose", "back", "final"]],
+                    "do": ["type": "string", "enum": ["press", "write", "choose", "back", "look"]],
                     "number": ["type": "integer", "description": "The number of what it's done to. Not for back."],
                     "words": ["type": "string", "description": "For write: what the box shall hold."],
                 ],
@@ -93,7 +93,7 @@ enum Talk {
         }
     }
     static let noSuchLine = "there's nothing with that number to do that to"
-    static let declined = "the person said no to this press, so it wasn't made"
+    static let picture = "The picture shows the page's shapes and colours, with these words and numbers in their places. What's black in it is covered."
     static let nothingAsked = "you gave no step and didn't end the errand"
     static let leftOver = "the page changed, so the rest wasn't done"
 
@@ -105,7 +105,7 @@ enum Talk {
 /// Claude's answer: the next steps, or that the errand is over.
 public struct Answer: Sendable, Codable, Equatable {
     public struct Step: Sendable, Codable, Equatable {
-        public enum Kind: String, Sendable, Codable { case press, write, choose, back, final }
+        public enum Kind: String, Sendable, Codable { case press, write, choose, back, look }
         public var kind: Kind
         public var number: Int?
         public var words: String?

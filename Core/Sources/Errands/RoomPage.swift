@@ -13,6 +13,7 @@ public final class RoomPage: SitePage {
     /// How long a page may take to come to rest.
     static let patience: Duration = .seconds(30)
     private let session: DevToolsSession
+    private let tab: String
     private let target: String
     private let frame: String
     private var gate: Gate!
@@ -23,6 +24,8 @@ public final class RoomPage: SitePage {
     private var hasMoved = true
     /// How many pages there were before the errand's first.
     private var firstEntry = 0
+    /// Whether this is a decoy, in a tab of its own beside the errand's.
+    private var isBeside = false
 
     /// Opens `address` in the room's one tab, with everything it sends held first. `log` gets a line of JSON for each request.
     public static func open(_ session: DevToolsSession, address: String, madeUp: @escaping @Sendable (String) -> [String], log: @escaping @MainActor (Data) -> Void) async throws -> RoomPage {
@@ -35,11 +38,8 @@ public final class RoomPage: SitePage {
             }
         }
         let target = attached!
-        for domain in ["Page.enable", "Runtime.enable"] { try await session.send(domain, session: target) }
+        let page = try await RoomPage.ready(session, tab: tab.id, target: target)
         try await session.send("Page.bringToFront", session: target)
-        try await session.send("Page.addScriptToEvaluateOnNewDocument", ["source": .string(PageScript.withoutSideDoors)], session: target)
-        guard let frame = try await session.send("Page.getFrameTree", session: target)["frameTree"]?["frame"]?["id"]?.string else { throw Failure(description: "the page has no main frame") }
-        let page = RoomPage(session, target: target, frame: frame)
         page.gate = try await Gate(session, target: target, site: Gate.origin(of: address), madeUp: madeUp) { passing in
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -51,29 +51,32 @@ public final class RoomPage: SitePage {
         return page
     }
 
-    private init(_ session: DevToolsSession, target: String, frame: String) {
+    private static func ready(_ session: DevToolsSession, tab: String, target: String) async throws -> RoomPage {
+        for domain in ["Page.enable", "Runtime.enable"] { try await session.send(domain, session: target) }
+        try await session.send("Page.addScriptToEvaluateOnNewDocument", ["source": .string(PageScript.withoutSideDoors)], session: target)
+        guard let frame = try await session.send("Page.getFrameTree", session: target)["frameTree"]?["frame"]?["id"]?.string else { throw Failure(description: "the page has no main frame") }
+        return RoomPage(session, tab: tab, target: target, frame: frame)
+    }
+
+    private init(_ session: DevToolsSession, tab: String, target: String, frame: String) {
         self.session = session
+        self.tab = tab
         self.target = target
         self.frame = frame
         let events = session.events()
         dialogs = Task {
-            // A window of the page's own stops everything until it's answered: read and closed, or turned down.
+            // A window of the page's own stops everything until it's answered.
             for await event in events where event.method == "Page.javascriptDialogOpening" {
-                let isNotice = ["alert", "beforeunload"].contains(event.params["type"]?.string)
-                _ = try? await session.send("Page.handleJavaScriptDialog", ["accept": .bool(isNotice)], session: target)
+                // A yes to "Are you sure?" sends nothing by itself: whatever follows waits at the gate.
+                _ = try? await session.send("Page.handleJavaScriptDialog", ["accept": .bool(event.params["type"]?.string != "prompt")], session: target)
             }
         }
     }
 
-    public func close() {
-        leave()
-        session.close()
-    }
-
-    /// Lets go of the page, but keeps the browser's line open for the next.
-    public func leave() {
+    /// Lets go of the page, but keeps the browser's line open for the next. A decoy's tab is closed.
+    public func leave() async {
         dialogs?.cancel()
-        gate.close()
+        if isBeside { _ = try? await session.send("Target.closeTarget", ["targetId": .string(tab)]) } else { gate.close() }
     }
 
     /// Where the thing with this id stands on the page last read: for a walk that knows a demo site's pages by their ids.
@@ -85,7 +88,7 @@ public final class RoomPage: SitePage {
 
     /// Goes to `address` as the address bar would.
     public func go(to address: String) async throws {
-        gate.clear()
+        gate.clear(decoy: isBeside ? address : nil)
         hasMoved = true
         if let error = try await session.send("Page.navigate", ["url": .string(address)], session: target)["errorText"]?.string, gate.heldBack == nil { throw Failure(description: "the page didn't open: \(error)") }
         try await rest()
@@ -96,13 +99,20 @@ public final class RoomPage: SitePage {
 
     public func read() async throws -> Page {
         try await rest()
+        // Something may have been held back only after the deed was over.
+        if let held = gate.heldBack { throw held }
         let read = try await evaluate(PageScript.read)
         guard let lines = read["lines"]?.array else { throw Failure(description: "the page couldn't be read") }
         return Page(title: read["title"]?.string ?? "", lines: try lines.map(Self.line))
     }
 
-    public func act(_ deed: Deed) async throws {
-        gate.clear()
+    public func act(_ deed: Deed, mayLeave: MayLeave?) async throws {
+        if isBeside, case .press(let place) = deed {
+            // A decoy is only looked at: its links are opened, and nothing else of it is pressed.
+            guard let address = try await evaluate(PageScript.address(place)).string else { throw HeldBack(.declined) }
+            return try await go(to: address)
+        }
+        gate.clear(mayLeave)
         hasMoved = true
         switch deed {
         case .press(let place): try await press(place)
@@ -124,6 +134,19 @@ public final class RoomPage: SitePage {
         if let held = gate.heldBack { throw held }
     }
 
+    public func beside(place: Int) async throws -> (any SitePage)? {
+        guard let address = try await evaluate(PageScript.address(place)).string, let tab = try await session.send("Target.createTarget", ["url": "about:blank", "background": true])["targetId"]?.string else { return nil }
+        let decoy = try await RoomPage.ready(session, tab: tab, target: try await session.attach(to: tab, timeout: .seconds(10)))
+        (decoy.gate, decoy.isBeside) = (gate, true)
+        try await decoy.go(to: address)
+        return decoy
+    }
+
+    public func picture(of shown: Page, around place: Int) async throws -> Data {
+        guard let shapes = Drawing.Shapes(try await evaluate(PageScript.shapes(around: place))), let picture = Drawing.png(shapes, words: shown) else { throw Failure(description: "the page couldn't be drawn") }
+        return picture
+    }
+
     private func press(_ place: Int) async throws {
         guard let at = try await evaluate(PageScript.point(place)).array?.compactMap(Self.number), at.count == 2 else { throw Snag.gone }
         for (type, buttons) in [("mouseMoved", 0), ("mousePressed", 1), ("mouseReleased", 0)] {
@@ -142,12 +165,13 @@ public final class RoomPage: SitePage {
     /// Waits until the page is loaded, nothing it could still change by is under way, and nothing on it has changed for
     /// a moment. One that never holds still, as a clock doesn't, is taken as it is after three seconds without a request.
     private func rest() async throws {
-        let started = ContinuousClock.now
-        var busy = started
+        var started = ContinuousClock.now, busy = started
         if !hasMoved, !gate.isBusy, let state = try? await evaluate("threshold.rest()"), state["ready"]?.bool == true, state["quiet"].flatMap(Self.number) ?? 0 > 150 { return }
         defer { hasMoved = false }
         while true {
             try await Task.sleep(for: .milliseconds(25))
+            // The person's time isn't the site's.
+            if gate.isAsking { (started, busy) = (.now, .now); continue }
             let state = try? await evaluate("threshold.rest()")
             if gate.isBusy || state?["ready"]?.bool != true { busy = .now }
             let calm = busy.duration(to: .now), quiet = state?["quiet"].flatMap(Self.number) ?? 0
@@ -180,7 +204,7 @@ public final class RoomPage: SitePage {
                     place: place, asks: read["asks"]?.array?.compactMap(\.string) ?? [])
     }
 
-    private static func number(_ value: JSONValue) -> Double? {
+    nonisolated static func number(_ value: JSONValue) -> Double? {
         switch value {
         case .int(let number): Double(number)
         case .double(let number): number

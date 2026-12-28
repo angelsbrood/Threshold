@@ -4,20 +4,26 @@ import Mask
 import Testing
 import WebKit
 
-/// The reader's script on made-up pages, in a web view: the browser in the room runs the same script.
+/// Made-up pages in a web view.
 @MainActor
-struct PageScriptTests {
+enum Browser {
     private final class Loaded: NSObject, WKNavigationDelegate {
         var done: CheckedContinuation<Void, Never>?
         func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) { done?.resume(); done = nil }
     }
 
-    private func view(_ html: String) async -> WKWebView {
+    static func view(_ html: String) async -> WKWebView {
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 800)), loaded = Loaded()
         view.navigationDelegate = loaded
         await withCheckedContinuation { loaded.done = $0; view.loadHTMLString("<!doctype html><title>Made up</title><body>\(html)", baseURL: nil) }
         return view
     }
+}
+
+/// The reader's script on made-up pages: the browser in the room runs the same script.
+@MainActor
+struct PageScriptTests {
+    private func view(_ html: String) async -> WKWebView { await Browser.view(html) }
 
     private func read(_ view: WKWebView) async throws -> [[String: Any]] {
         let world = WKContentWorld.world(name: PageScript.world)

@@ -3,11 +3,13 @@ import Foundation
 import Mask
 
 /// The key's stand-in until the real one lands: a fixed table for one invented person, both ways. It learns nothing.
-struct FixedKey: Masking {
+struct FixedKey: DecoyMasking {
     struct Pair: Sendable {
         var real: String, madeUp: String
         /// Whether each of its words gives the person away by itself, as a name's do.
         var isName = false
+        /// Whether the site has both words, so each stands for the other and neither says anything by itself.
+        var isExchange = false
     }
     /// A fault planted in it, to see a check fail.
     enum Fault: String, Sendable, CaseIterable {
@@ -28,7 +30,7 @@ struct FixedKey: Masking {
 
     init(ask: String, notes: [String], details: [(label: String, value: String)], pairs: [Pair], fault: Fault? = nil) {
         (self.ask, self.notes, self.details, self.fault) = (ask, notes, details, fault)
-        self.pairs = pairs.sorted { $0.real.count > $1.real.count }
+        self.pairs = (pairs + pairs.filter(\.isExchange).map { Pair(real: $0.madeUp, madeUp: $0.real, isExchange: true) }).sorted { $0.real.count > $1.real.count }
     }
 
     func told() async throws -> String {
@@ -38,10 +40,20 @@ struct FixedKey: Masking {
         return hidden(parts.joined(separator: "\n\n"))
     }
 
+    func decoy(_ page: Page) async throws -> Page {
+        var key = self
+        key.pairs.removeAll(where: \.isExchange)
+        return try await key.shown(page)
+    }
+
     func shown(_ page: Page) async throws -> Page {
         let isForgotten = await turns.next() == 2 && fault == .forgets, hide = { (words: String) in isForgotten ? words : hidden(words) }
         var page = page, number = 0
         page.title = hide(page.title)
+        // Two answers that stand for each other change places, so that the page still reads as it does to anybody.
+        for pair in pairs where pair.isExchange && !isForgotten && pair.real < pair.madeUp {
+            if let one = page.lines.firstIndex(where: { $0.words.caseInsensitiveCompare(pair.real) == .orderedSame }), let other = page.lines.firstIndex(where: { $0.words.caseInsensitiveCompare(pair.madeUp) == .orderedSame }) { page.lines.swapAt(one, other) }
+        }
         page.lines = page.lines.map { line in
             var line = line
             line.words = hide(line.words)
@@ -60,13 +72,18 @@ struct FixedKey: Masking {
     func madeUp(in sent: String) -> [String] {
         guard fault != .blind else { return [] }
         let plain = (sent.replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? sent).lowercased()
-        return pairs.map(\.madeUp).filter { plain.contains($0.lowercased()) }
+        return pairs.filter { !$0.isExchange }.map(\.madeUp).filter { plain.contains($0.lowercased()) }
     }
 
     var secrets: Record.Secrets {
         func words(_ its: KeyPath<Pair, String>) -> [String] {
-            var seen = Set<String>()
-            return pairs.flatMap { pair in [pair[keyPath: its]] + (pair.isName ? pair[keyPath: its].split(whereSeparator: { !$0.isLetter }).map(String.init).filter { $0.count > 3 } : []) }.filter { seen.insert($0).inserted }
+            var all: [String] = []
+            for pair in pairs where !pair.isExchange {
+                let whole = pair[keyPath: its]
+                all.append(whole)
+                if pair.isName { all += whole.split { !$0.isLetter }.map(String.init).filter { $0.count > 3 } }
+            }
+            return Array(Set(all)).sorted()
         }
         return Record.Secrets(real: words(\.real), madeUp: words(\.madeUp))
     }
@@ -81,7 +98,7 @@ struct FixedKey: Masking {
         var result = "", at = words.startIndex
         for match in finder.matches(in: words, range: NSRange(words.startIndex..., in: words)) {
             guard let range = Range(match.range, in: words), let other = table.first(where: { $0.0.caseInsensitiveCompare(words[range]) == .orderedSame })?.1 else { continue }
-            result += words[at..<range.lowerBound] + other
+            result += words[at..<range.lowerBound] + (words[range].first!.isUppercase ? other.prefix(1).uppercased() + other.dropFirst() : other)
             at = range.upperBound
         }
         return result + words[at...]
@@ -93,37 +110,26 @@ struct FixedKey: Masking {
     }
 }
 
-/// Invented people for the errands run so far. The kit's scenarios name no more than a first name, so the rest is made up here.
-enum People {
-    typealias Its = (details: [(mark: String, label: String, value: String)], pairs: [FixedKey.Pair])
-
-    static let of: [String: Its] = [
-        "chimewell-a1": ([], [
-            .init(real: "Hettie Calloway", madeUp: "Robin Ashdown", isName: true), .init(real: "Henrietta Calloway", madeUp: "Rosalind Ashdown", isName: true),
-            .init(real: "Morwen Dunmore", madeUp: "Tamsin Whitlock", isName: true), .init(real: "Hettie", madeUp: "Robin", isName: true),
-            .init(real: "our engagement", madeUp: "our house move"),
-        ]),
-        "badger-workshops-a1": ([("name", "Full name", "Oskar Lindqvist"), ("email", "Email", "oskar.lindqvist@post.example")], [
-            .init(real: "Oskar Lindqvist", madeUp: "Felix Brandt", isName: true), .init(real: "Oskar", madeUp: "Felix", isName: true),
-            .init(real: "oskar.lindqvist@post.example", madeUp: "felix.brandt@mail.example"), .init(real: "arthritis in his hips", madeUp: "an old back injury"),
-        ]),
-    ]
-}
-
 /// The person's stand-in: writes down what the sheet would show, and says yes, or no when told to.
 @MainActor
 final class Stand: Approving {
-    private let agrees: Bool
-    init(agrees: Bool) { self.agrees = agrees }
+    private let agrees: Bool, code: String, thinks: Duration
+    /// Whether the person has been asked since the last press.
+    var wasAsked = false
+    init(agrees: Bool, code: String, thinks: Duration) { (self.agrees, self.code, self.thinks) = (agrees, code, thinks) }
 
     func says(_ sheet: Sheet) async throws -> Bool {
-        print("The person sees, before \"\(sheet.press)\" at \(sheet.site):\n" + sheet.lines.map { "    \($0)" }.joined(separator: "\n") + "\n  and says \(agrees ? "yes" : "no")")
+        wasAsked = true
+        try await Task.sleep(for: thinks)
+        print("The person sees, before \"\(sheet.press)\" at \(sheet.site)\(sheet.pays.map { ", paid by \($0)" } ?? ""):\n" + sheet.lines.map { "    \($0)" }.joined(separator: "\n") + "\n  and says \(agrees ? "yes" : "no")")
         return agrees
     }
+    func code(from site: String) async throws -> String? { agrees ? code : nil }
 }
 
 /// Claude's stand-in, for a run that costs no request: it does the lines of a file in order, by the words it finds in what it's
 /// told and nothing else. A line is `press Words`, `choose Words`, `final Words`, `write Box = words`, `back` or `done words`.
+/// `look Words` asks for a picture. A `@9` at the end means the ninth called so.
 @MainActor
 final class Scripted: Doing {
     struct Lost: Error, CustomStringConvertible { var description: String }
@@ -137,12 +143,14 @@ final class Scripted: Doing {
         if verb == "done" { return Answer(note: "over", done: rest) }
         guard let kind = Answer.Step.Kind(rawValue: verb) else { throw Lost(description: "no such step: \(verb)") }
         if kind == .back { return Answer(steps: [Answer.Step(.back)], note: "back") }
-        let parts = kind == .write ? rest.split(separator: " = ", maxSplits: 1).map(String.init) : [rest]
+        var parts = kind == .write ? rest.split(separator: " = ", maxSplits: 1).map(String.init) : [rest]
+        var nth = 1
+        if let at = parts[0].wholeMatch(of: /(.*)@(\d+)/) { (parts[0], nth) = (String(at.1), Int(at.2) ?? 1) }
         let page = asking.words.components(separatedBy: "The page now:\n").last ?? ""
-        guard let number = page.split(separator: "\n").lazy.compactMap({ row -> Int? in
+        guard let number = page.split(separator: "\n").compactMap({ row -> Int? in
             guard let match = row.wholeMatch(of: /\[(\d+)\] (?:link|button|box|tick box|answer): (.*)/), match.2.hasPrefix(parts[0]) else { return nil }
             return Int(match.1)
-        }).first else { throw Lost(description: "nothing on the page is called \"\(parts[0])\"") }
+        }).dropFirst(nth - 1).first else { throw Lost(description: "nothing on the page is called \"\(parts[0])\"") }
         return Answer(steps: [Answer.Step(kind, number, words: kind == .write ? parts.last : nil)], note: "\(verb) \(parts[0])")
     }
 }

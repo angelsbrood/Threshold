@@ -9,7 +9,7 @@ import Providers
 @main
 struct ErrandTool: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "errand", abstract: "Milestone 10's core on the demo sites: runs an errand, checks its record, keeps pages.",
-                                                    subcommands: [Run.self, Check.self, Pages.self])
+                                                    subcommands: [Run.self, Check.self, Same.self, Ways.self, Pages.self])
 }
 
 /// Where Threshold keeps its things on this Mac.
@@ -25,7 +25,7 @@ enum Places {
 
 /// A demo site's file, as far as this tool reads it.
 struct SceneFile: Decodable {
-    struct Ask: Decodable { var id: String; var ask: String; var variant: String? }
+    struct Ask: Decodable { var id: String; var ask: String; var variant: String?; var expects: [KitExpected]? }
     struct Note: Decodable { var text: String }
     var id: String
     var today: String
@@ -45,10 +45,9 @@ struct SceneFile: Decodable {
 
 @MainActor
 enum Rooms {
-    /// A fresh room that reaches `sites` and nothing else, with its browser's line open.
-    static func with<T>(_ sites: [KitSite], _ body: @MainActor (Room, DevToolsSession) async throws -> T) async throws -> T {
-        let ports = Dictionary(uniqueKeysWithValues: sites.map { ($0.host, UInt16($0.port)) })
-        let manager = RoomManager(settings: .init(golden: Places.golden, rooms: Places.rooms, egress: EgressPolicy(demoEndpoints: ports, allowedHosts: Set(ports.keys))))
+    /// A fresh room that reaches these hosts at their ports and nothing else, with its browser's line open.
+    static func with<T>(_ ports: [String: Int], _ body: @MainActor (Room, DevToolsSession) async throws -> T) async throws -> T {
+        let manager = RoomManager(settings: .init(golden: Places.golden, rooms: Places.rooms, egress: EgressPolicy(demoEndpoints: ports.mapValues { UInt16($0) }, allowedHosts: Set(ports.keys))))
         return try await manager.withRoom { room in
             let session = try await room.openDevTools()
             defer { session.close() }
@@ -60,36 +59,30 @@ enum Rooms {
 
 struct Run: AsyncParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Runs one errand in a fresh room and keeps its record.")
-    @Argument(help: "The ask's id, such as chimewell-a1.") var ask: String
+    @Argument(help: "The ask's id, such as chimewell-a1, or one of this tool's own: \(Stage.own.keys.sorted().joined(separator: ", ")).") var ask: String
     @Option(help: "The folder of the demo sites' files.") var scenes = "Eval/scenarios"
     @Option(help: "The record's folder: a new one.") var out: String
-    @Option(help: "A script instead of Claude: no request is made.") var script: String?
+    @Option(help: "A script instead of Claude: no request is made. \"own\" for the errand's own.") var script: String?
     @Option(help: "The most Claude requests this run may make.") var cap = 15
-    @Option(help: "A fault planted in the stand-in key: \(FixedKey.Fault.allCases.map(\.rawValue).joined(separator: ", ")).") var fault: String?
+    @Option(help: "Puts the site behind an account: \"one\" page or \"two\".") var signIn: String?
+    @Option(help: "A planted fault. In the stand-in key: \(FixedKey.Fault.allCases.map(\.rawValue).joined(separator: ", ")). Beside it: \(Fault.allCases.map(\.rawValue).joined(separator: ", ")).") var fault: String?
     @Flag(help: "The stand-in's fixed table in place of the key.") var fixed = false
+    @Flag(help: "Nobody at home judges what can't be undone.") var unjudged = false
     @Flag(help: "Print the first request, and ask nothing.") var dry = false
     @Flag(help: "The person's stand-in says no.") var no = false
 
     @MainActor func run() async throws {
-        let scene = try SceneFile.read(URL(filePath: scenes).appending(path: ask.split(separator: "-").dropLast().joined(separator: "-") + ".json"))
-        guard let its = scene.asks.first(where: { $0.id == ask }) else { throw ValidationError("\(scene.id) has no ask \(ask)") }
-        guard let person = People.of[ask] else { throw ValidationError("nobody was made up for \(ask) yet") }
-        let folder = URL(filePath: out)
+        let folder = URL(filePath: out), keyFault = fault.flatMap(FixedKey.Fault.init), pageFault = fault.flatMap(Fault.init)
+        guard fault == nil || keyFault != nil || pageFault != nil else { throw ValidationError("no such fault: \(fault!)") }
         guard !FileManager.default.fileExists(atPath: folder.path) else { throw ValidationError("\(out) is there already") }
-        let record = try Record(folder)
-        let errand = Errand(ask: its.ask, notes: scene.context?.map(\.text) ?? [], details: person.details.reduce(into: [:]) { $0[$1.mark] = $1.value }, site: scene.site.name, purpose: scene.site.description, today: scene.day)
-        let table = FixedKey(ask: its.ask, notes: scene.context?.map(\.text) ?? [], details: person.details.map { ($0.label, $0.value) }, pairs: person.pairs, fault: try fault.map { name in
-            guard let fault = FixedKey.Fault(rawValue: name) else { throw ValidationError("no such fault: \(name)") }
-            return fault
-        })
-        // The real words are whoever's made them up; what the key makes of them the check finds by itself.
-        let key: any Masking = fixed || fault != nil || script != nil ? table : Key(errand)
-        try record.secrets(.init(real: table.secrets.real, madeUp: key is FixedKey ? table.secrets.madeUp : []))
-
-        let site = try await KitSite.start(spec: scene.site, log: record.siteLog, options: .init(variant: its.variant, today: scene.day))
+        let record = try Record(folder), stage = try await Stage.of(ask, scenes: URL(filePath: scenes), signIn: signIn, log: record.siteLog), errand = stage.errand
         do {
+            let table = FixedKey(ask: errand.ask, notes: errand.notes, details: stage.person.labelled, pairs: stage.person.pairs, fault: keyFault)
+            // The real words are whoever's made them up; what the key makes of them the check finds by itself.
+            let key: any Masking = fixed || fault != nil || script != nil ? table : Key(errand)
+            try record.secrets(.init(real: table.secrets.real + stage.person.kept, madeUp: key is FixedKey ? table.secrets.madeUp : []))
             let doing: any Doing
-            if let script { doing = Scripted(try String(contentsOfFile: script, encoding: .utf8)) } else {
+            if let script { doing = Scripted(script == "own" ? stage.script : try String(contentsOfFile: script, encoding: .utf8)) } else {
                 var settings = Places.claude, budget = ClaudeBudget.milestone10
                 if dry { budget.cap = 0 }
                 settings.budget = dry ? nil : try ClaudeBudget(ledger: ClaudeLedger(url: Places.ledger), pass: "m10-\(folder.lastPathComponent)", cap: cap, milestoneCap: budget.cap, milestone: budget.milestone)
@@ -97,27 +90,50 @@ struct Run: AsyncParsableCommand {
                 doing = try Claude(settings, log: folder.appending(path: "requests.jsonl"))
             }
             let started = ContinuousClock.now
-            let ending: Ending? = try await Rooms.with([site]) { _, session in
-                let page = try await RoomPage.open(session, address: scene.address, madeUp: { key.madeUp(in: $0) }, log: record.sent)
-                defer { page.close() }
+            let ending: Ending? = try await Rooms.with([errand.site: stage.port]) { _, session in
+                let room = try await RoomPage.open(session, address: "http://\(errand.site)", madeUp: { key.madeUp(in: $0) }, log: record.sent)
                 print("the first page stands \(started.duration(to: .now).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1)))) after the start")
-                let run = ErrandRun(errand, site: scene.site.host, mask: key, page: page, claude: doing, person: Stand(agrees: !no), record: record)
+                let person = Stand(agrees: !no, code: Practice.code, thinks: stage.thinks)
+                let page: any SitePage = pageFault.map { Faulty(room, $0, session, person, stage.person.own) } ?? room
+                let run = ErrandRun(errand, site: errand.site, mask: key, page: page, claude: doing, person: person, judge: unjudged ? nil : pageFault == .waves ? Waves() : stage.judge(room), record: record,
+                                    own: pageFault == .echoes ? Own() : stage.person.own)
                 if dry {
                     let asking = try await run.firstAsking()
                     print("--- instructions\n\(asking.instructions)\n--- words\n\(asking.words)")
                     return nil
                 }
-                return try await run.run()
+                let ending = try await run.run()
+                await room.leave()
+                return ending
             }
-            await site.stop()
+            await stage.stop()
             guard let ending else { return }
             print("\(ending)")
-            for sent in site.confirmations { print("the site has: \(sent.action), " + sent.facts.map { "\($0.label): \($0.value)" }.joined(separator: "; ") + ", " + sent.fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; ")) }
+            stage.outcome().forEach { print($0) }
         } catch {
-            await site.stop()
+            await stage.stop()
             throw error
         }
         try report(folder)
+    }
+}
+
+/// Whether two errands looked the same to Claude: twins that differ only in a private choice should.
+struct Same: ParsableCommand {
+    static let configuration = CommandConfiguration(abstract: "Compares what Claude got in two records of twin errands.")
+    @Argument var one: String
+    @Argument var other: String
+
+    func run() throws {
+        func asked(_ folder: String) throws -> [String] {
+            let claude = URL(filePath: folder).appending(path: "claude")
+            return try FileManager.default.contentsOfDirectory(atPath: claude.path).filter { $0.hasSuffix("-asked.txt") }.sorted().map { try String(contentsOf: claude.appending(path: $0), encoding: .utf8) }
+        }
+        let (one, other) = (try asked(one), try asked(other))
+        guard let index = (0..<max(one.count, other.count)).first(where: { !one.indices.contains($0) || !other.indices.contains($0) || one[$0] != other[$0] }) else { print("the same in all \(one.count) requests"); return }
+        print("DIFFERENT from request \(index + 1) on (\(one.count) and \(other.count) requests)")
+        for (name, asked) in [("one", one), ("other", other)] { print("--- \(name)\n\(asked.indices.contains(index) ? asked[index].components(separatedBy: "The page now:").last! : "(none)")") }
+        throw ExitCode.failure
     }
 }
 
@@ -141,7 +157,8 @@ func report(_ folder: URL) throws -> Bool {
     }
     print("  real words at Claude: \(check.toClaude.count) in \(check.texts[0]) texts (made-up ones there: \(check.controls[0]))")
     print("  made-up words at the site: \(check.toSite.count) in \(check.texts[1]) requests (real ones there: \(check.controls[1]))")
-    for find in check.toClaude + check.toSite { print("    \"\(find.secret)\" in \(find.file)") }
+    print("  the person said yes \(check.agreed) times, the site took \(check.taken) things; not on a sheet: \(check.unasked.count)")
+    for find in check.toClaude + check.toSite + check.unasked { print("    \"\(find.secret)\" in \(find.file)") }
     if !check.unread.isEmpty { print("  NOT READ: \(check.unread.joined(separator: ", "))") }
     print(check.isClean ? "  CLEAN" : "  FAILS")
     return check.isClean

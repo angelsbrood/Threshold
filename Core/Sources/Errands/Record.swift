@@ -27,6 +27,7 @@ public final class Record {
     /// Where the site keeps its own log.
     public var siteLog: URL { folder.appending(path: "site.jsonl") }
     private var parts: [String: Duration] = [:]
+    private var within: Duration = .zero
     private var requests = 0
     private var sheets = 0
     private let began = ContinuousClock.now
@@ -48,8 +49,10 @@ public final class Record {
         try? handle.write(contentsOf: line + Data([0x0A]))
     }
 
-    func page(_ real: Page, shown: Page, turn: Int) throws {
+    /// `decoy`: the page Claude's was made from, where that isn't the real one.
+    func page(_ real: Page, shown: Page, decoy: Page? = nil, turn: Int) throws {
         try write(real, "pages/\(Self.number(turn))-real.json")
+        if let decoy { try write(decoy, "pages/\(Self.number(turn))-decoy.json") }
         try write(shown, "pages/\(Self.number(turn))-shown.json")
     }
 
@@ -57,6 +60,7 @@ public final class Record {
         requests += 1
         try write(asking, "claude/\(Self.number(turn))-asked.json")
         try Data(asking.words.utf8).write(to: claude.appending(path: "\(Self.number(turn))-asked.txt"))
+        try asking.picture?.write(to: claude.appending(path: "\(Self.number(turn))-picture.png"))
     }
 
     func answered(_ answer: Answer, turn: Int) throws { try write(answer, "claude/\(Self.number(turn))-answered.json") }
@@ -71,10 +75,15 @@ public final class Record {
         try write(End(ending: ending, requests: requests, took: Self.seconds(began.duration(to: .now)), parts: parts.mapValues(Self.seconds)), "end.json")
     }
 
-    /// Does `work`, and adds how long it took to `part`.
+    /// Does `work`, and adds how long it took to `part`, less what other parts took within it.
     func timing<Result>(_ part: String, _ work: () async throws -> Result) async rethrows -> Result {
-        let started = ContinuousClock.now
-        defer { parts[part, default: .zero] += started.duration(to: .now) }
+        let started = ContinuousClock.now, before = within
+        within = .zero
+        defer {
+            let all = started.duration(to: .now)
+            parts[part, default: .zero] += all - within
+            within = before + all
+        }
         return try await work()
     }
 

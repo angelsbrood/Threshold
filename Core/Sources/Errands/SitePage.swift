@@ -32,6 +32,8 @@ public struct HeldBack: Error, Sendable, Equatable {
         case elsewhere
         /// What it held couldn't be read, so it couldn't be searched.
         case unreadable
+        /// The person said no to it.
+        case declined
     }
 
     public var why: Why
@@ -44,6 +46,30 @@ public struct HeldBack: Error, Sendable, Equatable {
 public protocol SitePage: AnyObject {
     /// The page once it has come to rest.
     func read() async throws -> Page
-    /// Done, and the page at rest again. Throws a `Snag`, or `HeldBack` when something mustn't leave.
-    func act(_ deed: Deed) async throws
+    /// Done, and the page at rest again. Throws a `Snag`, or `HeldBack` when something mustn't leave. Whatever the deed is about to send
+    /// waits for `mayLeave` first, until the next deed: true lets it go. Without one it goes.
+    func act(_ deed: Deed, mayLeave: MayLeave?) async throws
+    /// The page the link at `place` leads to, beside this one, which stays as it is: a decoy, from which only plain reads leave.
+    /// Nil for what's no plain link.
+    func beside(place: Int) async throws -> (any SitePage)?
+    /// Closes a page that `beside` opened.
+    func leave() async
+    /// A picture of the page's shapes and colours around `place`, with the words of `shown` in it and none of its own.
+    func picture(of shown: Page, around place: Int) async throws -> Data
+}
+
+/// A mask that can show a decoy: the page of the answer Claude believes it gave. What the key exchanges between the site's own answers
+/// stays as the site has it, since that's just what Claude expects there. Everything else is hidden as on any page.
+public protocol DecoyMasking: Masking {
+    func decoy(_ page: Page) async throws -> Page
+}
+
+/// Whether a request may leave, given whether it only asks for something, by its method.
+public typealias MayLeave = @MainActor (_ isPlainRead: Bool) async -> Bool
+
+extension SitePage {
+    public func act(_ deed: Deed) async throws { try await act(deed, mayLeave: nil) }
+    public func beside(place: Int) async throws -> (any SitePage)? { nil }
+    public func leave() async {}
+    public func picture(of shown: Page, around place: Int) async throws -> Data { throw Snag.gone }
 }

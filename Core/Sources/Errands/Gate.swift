@@ -16,6 +16,8 @@ final class Gate {
         var kind: String
         /// Nil when it went.
         var heldBack: HeldBack.Why?
+        /// Whether it only looked at another way than the one that's gone.
+        var isDecoy: Bool?
 
         /// Whether it only asks for something, by its method.
         var isPlainRead: Bool { ["GET", "HEAD", "OPTIONS"].contains(method) }
@@ -31,6 +33,11 @@ final class Gate {
     private var underWay: [String: ContinuousClock.Instant] = [:]
     /// The first one held back since `clear`, but for a picture or a script from elsewhere, which a page does without.
     private(set) var heldBack: HeldBack?
+    /// Asked before anything leaves, after the search. While it's thinking, or the person is, nothing at all leaves.
+    private var mayLeave: MayLeave?
+    private(set) var isAsking = false
+    /// A decoy's own address, as the site wrote it: nothing of Claude's can be in it.
+    private var decoy: String?
 
     /// `site` is the errand's own origin, such as "http://chimewell.threshold.test".
     init(_ session: DevToolsSession, target: String, site: String, madeUp: @escaping @Sendable (String) -> [String], passed: @escaping @MainActor (Passing) -> Void) async throws {
@@ -50,7 +57,7 @@ final class Gate {
     }
 
     func close() { listener?.cancel() }
-    func clear() { heldBack = nil }
+    func clear(_ mayLeave: MayLeave? = nil, decoy: String? = nil) { (heldBack, self.mayLeave, self.decoy) = (nil, mayLeave, decoy) }
 
     /// Whether the page still waits for something. One that never ends, as a site's own listening line, stops counting.
     var isBusy: Bool { underWay.values.contains { $0.duration(to: .now) < .seconds(8) } }
@@ -68,24 +75,36 @@ final class Gate {
 
     private func decide(_ params: JSONValue) async {
         guard let id = params["requestId"]?.string else { return }
-        let passing = Self.passing(params, site: site, madeUp: madeUp)
+        // The browser adds a page's cookies only later, so they're asked for.
+        let cookies = try? await session.send("Network.getCookies", ["urls": .array([params["request"]?["url"] ?? ""])], session: target, timeout: .seconds(10))["cookies"]?.array?.compactMap { $0["value"]?.string }
+        var passing = Self.passing(params, cookies: cookies ?? [], site: site, madeUp: madeUp)
+        if let decoy, passing.address == decoy, passing.isPlainRead {
+            passing.isDecoy = true
+            if passing.heldBack == .madeUp { passing.heldBack = nil }
+        }
+        if passing.heldBack == nil, let mayLeave, Self.origin(of: passing.address) == site {
+            isAsking = true
+            if await !mayLeave(passing.isPlainRead) { passing.heldBack = .declined }
+            isAsking = false
+        }
         if let why = passing.heldBack, heldBack == nil, !(why == .elsewhere && passing.isPlainRead && passing.kind != "Document") { heldBack = HeldBack(why) }
         passed(passing)
         if passing.heldBack == nil {
+            if let its = params["networkId"]?.string, underWay[its] != nil { underWay[its] = .now }
             _ = try? await session.send("Fetch.continueRequest", ["requestId": .string(id)], timeout: .seconds(10))
         } else {
             _ = try? await session.send("Fetch.failRequest", ["requestId": .string(id), "errorReason": "Aborted"], timeout: .seconds(10))
         }
     }
 
-    nonisolated static func passing(_ params: JSONValue, site: String, madeUp: (String) -> [String]) -> Passing {
+    nonisolated static func passing(_ params: JSONValue, cookies: [String] = [], site: String, madeUp: (String) -> [String]) -> Passing {
         let request = params["request"], address = (request?["url"]?.string ?? "") + (request?["urlFragment"]?.string ?? ""), body = body(of: request)
         var passing = Passing(time: Date(), method: request?["method"]?.string ?? "", address: address, body: body.words, kind: params["resourceType"]?.string ?? "")
         // The page's own words for a picture or a letterform, which goes nowhere.
         let isWithin = ["data:", "blob:", "about:"].contains { address.hasPrefix($0) }
         if !isWithin, origin(of: address) != site { passing.heldBack = .elsewhere }
         else if !body.isWhole { passing.heldBack = .unreadable }
-        if !isWithin, !madeUp([address, body.words].compactMap(\.self).joined(separator: "\n")).isEmpty { passing.heldBack = .madeUp }
+        if !isWithin, !madeUp(([address, body.words].compactMap(\.self) + (request?["headers"]?.object?.values.compactMap(\.string) ?? []) + cookies).joined(separator: "\n")).isEmpty { passing.heldBack = .madeUp }
         return passing
     }
 

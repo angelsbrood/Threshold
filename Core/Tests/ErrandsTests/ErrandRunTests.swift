@@ -21,22 +21,24 @@ private final class Messenger: SitePage {
         }
     }
 
-    func act(_ deed: Deed) async throws {
+    func act(_ deed: Deed, mayLeave: MayLeave?) async throws {
+        if case .press(let place) = deed, [("write", 2), ("review", 4)].contains(where: { $0 == (at, place) }), let mayLeave, await !mayLeave(false) { throw HeldBack(.declined) }
         switch (at, deed) {
         case ("list", .press(1)): at = "write"
         case ("write", .write(let words, 1)): box = words
         case ("write", .press(2)): got("/draft", "text=\(words(box))"); at = "review"
-        case ("review", .press(4)): got("/send", "to=Hettie"); at = "sent"
+        case ("review", .press(4)): got("/send", "to=Hettie", took: ["action": "Send", "facts": [["label": "To", "party": "Hettie Calloway"], ["label": "Text", "text": box]]]); at = "sent"
         case (_, .back): throw Snag.first
         default: throw Snag.gone
         }
     }
 
     private func words(_ text: String) -> String { text.addingPercentEncoding(withAllowedCharacters: .alphanumerics)! }
-    private func got(_ path: String, _ body: String) {
+    private func got(_ path: String, _ body: String, took: [String: Any]? = nil) {
         sent.append(path + "?" + body)
-        let line = try! JSONSerialization.data(withJSONObject: ["kind": "request", "method": "POST", "target": path, "body": body, "headers": [["accept", "*/*"]]])
-        try! ((try? Data(contentsOf: record.siteLog)) ?? Data() + []).appending(line).write(to: record.siteLog)
+        for line in [["kind": "request", "method": "POST", "target": path, "body": body, "headers": [["accept", "*/*"]]]] + (took.map { [["kind": "confirmation", "confirmation": $0]] } ?? []) as [[String: Any]] {
+            try! ((try? Data(contentsOf: record.siteLog)) ?? Data()).appending(try! JSONSerialization.data(withJSONObject: line)).write(to: record.siteLog)
+        }
     }
 }
 
@@ -73,7 +75,7 @@ private struct Swap: Masking {
 /// A shop behind an account, whose sign-in is on one page or two, with or without a code, and whose last page is paid on.
 @MainActor
 private final class Shop: SitePage {
-    var at: String, isMarked = true, refuses = false, hasCode = false, written: [Int: String] = [:], got: [String] = [], tries = 0
+    var at: String, isMarked = true, refuses = false, hasCode = false, written: [Int: String] = [:], total = "Total $40", got: [String] = [], tries = 0
     init(at: String) { self.at = at }
 
     func read() async throws -> Page {
@@ -85,12 +87,12 @@ private final class Shop: SitePage {
         case "pin": return Page(title: "Sign in", lines: [Line(.box, "Search", holds: "", place: 0, asks: ["search"]), box("PIN", 2, ["password"]), Line(.button, "Sign in", place: 3)])
         case "code": return Page(title: "Check", lines: [box("Code", 1, ["one-time-code"]), Line(.button, "Go on", place: 3)])
         case "new": return Page(title: "Join", lines: [box("Password", 1, ["new-password", "password"]), Line(.button, "Join", place: 3)])
-        case "pay": return Page(title: "Pay", lines: [Line(.text, "Total $40", place: 0), box("Card number", 1, ["cc-number", "tel"]), box("Expiry", 2, ["cc-exp"]), Line(.button, "Pay now", place: 3)])
+        case "pay": return Page(title: "Pay", lines: [Line(.text, total, place: 0), box("Card number", 1, ["cc-number", "tel"]), box("Expiry", 2, ["cc-exp"]), Line(.button, "Pay now", place: 3)])
         default: return Page(title: "Welcome", lines: [Line(.heading, "Thank you", place: 0)])
         }
     }
 
-    func act(_ deed: Deed) async throws {
+    func act(_ deed: Deed, mayLeave: MayLeave?) async throws {
         switch deed {
         case .write(let words, let place): written[place] = words
         case .press:
@@ -117,23 +119,76 @@ private final class Yes: Approving {
     func code(from site: String) async throws -> String? { agrees ? "481 516" : nil }
 }
 
+/// Two clinics, of which the knee's asks for more on its first page. They're alike again on the next.
+@MainActor
+private final class Clinics: SitePage {
+    var at = "list", got: [String] = [], isOpen = true
+    let part: String?
+    init(_ part: String? = nil) { self.part = part; if part != nil { at = "part" } }
+    private var its = ""
+
+    func read() async throws -> Page {
+        let its = part ?? self.its, more = its == "Knee" ? [Line(.link, "Borrow crutches", place: 1)] : []
+        switch at {
+        case "list": return Page(title: "Clinics", lines: [Line(.link, "Knee", place: 1), Line(.link, "Elbow", place: 2)])
+        case "part": return Page(title: its, lines: [Line(.heading, its, place: 0)] + more + [Line(.link, "Choose a day", place: 1 + more.count)])
+        case "book": return Page(title: its, lines: [Line(.button, "Thursday", place: 1)])
+        default: return Page(title: "Booked", lines: [Line(.text, "\(its), Thursday", place: 0)])
+        }
+    }
+    func act(_ deed: Deed, mayLeave: MayLeave?) async throws {
+        guard case .press(let place) = deed else { throw Snag.gone }
+        switch (at, place) {
+        case ("list", _): its = place == 1 ? "Knee" : "Elbow"; at = "part"
+        case ("part", let place) where place == ((part ?? its) == "Knee" ? 2 : 1): at = "book"
+        case ("book", _): if let mayLeave, await !mayLeave(false) { throw HeldBack(.declined) }; got.append(part ?? its); at = "booked"
+        default: at = "crutches"
+        }
+    }
+    func beside(place: Int) async throws -> (any SitePage)? { besides = Clinics(place == 1 ? "Knee" : "Elbow"); return besides }
+    var besides: Clinics?
+    func leave() async { isOpen = false }
+}
+
+/// Knee and elbow stand for each other, in each other's places.
+private struct Exchange: DecoyMasking {
+    var isOff = false
+    func other(_ words: String) -> String { isOff ? words : words.replacingOccurrences(of: "Knee", with: "\u{1}").replacingOccurrences(of: "Elbow", with: "Knee").replacingOccurrences(of: "\u{1}", with: "Elbow") }
+    func told() async throws -> String { "Book me in at the elbow clinic on Thursday" }
+    func shown(_ page: Page) async throws -> Page {
+        var page = page
+        if !isOff, page.title == "Clinics" { page.lines.swapAt(0, 1) }
+        page.title = other(page.title)
+        page.lines = page.lines.enumerated().map { index, line in var line = line; line.words = other(line.words); line.number = index + 1; return line }
+        return page
+    }
+    func decoy(_ page: Page) async throws -> Page { try await Exchange(isOff: true).shown(page) }
+    func real(_ words: String, for line: Line?) async throws -> String { other(words) }
+    func madeUp(in sent: String) -> [String] { [] }
+}
+
+/// Home's judge, who knows the messenger: what's called Send, or Pay now, can't be undone. Or it says it of nothing.
+private struct Judge: Judging {
+    var isBlind = false
+    func final(on page: Page) async throws -> Set<Int> { isBlind ? [] : Set(page.lines.filter { ["Send", "Pay now"].contains($0.words) }.map(\.place)) }
+}
+
 @MainActor
 struct ErrandRunTests {
     private let folder = URL.temporaryDirectory.appending(path: "errand-\(UUID().uuidString)")
     private static let whole = [
         Answer(steps: [.init(.press, 12)], note: "Opened Robin's messages"),
         Answer(steps: [.init(.write, 12, words: "Just left, Robin."), .init(.press, 13)], note: "Wrote it"),
-        Answer(steps: [.init(.final, 15)], note: "Sending"),
+        Answer(steps: [.init(.press, 15)], note: "Sending"),
         Answer(note: "", done: "Robin has your message."),
     ]
 
-    private func run(_ mask: Swap = Swap(), _ answers: [Answer] = whole, agrees: Bool = true, changes: Bool = false) async throws -> (Ending, Messenger, Script, Yes, RecordCheck) {
+    private func run(_ mask: Swap = Swap(), _ answers: [Answer] = whole, agrees: Bool = true, judge: Judge? = Judge()) async throws -> (Ending, Messenger, Script, Yes, RecordCheck) {
         let record = try Record(folder), page = Messenger(record), claude = Script(answers), person = Yes()
         person.agrees = agrees
-        if changes { person.meanwhile = { page.says = "It costs 40 more" } }
         try record.secrets(.init(real: ["Hettie", "Calloway"], madeUp: ["Robin", "Ashdown"]))
         let errand = Errand(ask: "Let Hettie know", site: "Chat", today: Date(timeIntervalSince1970: 1_765_281_600))
-        let ending = try await ErrandRun(errand, site: "chat.test", mask: mask, page: page, claude: claude, person: person, record: record).run()
+        let ending = try await ErrandRun(errand, site: "chat.test", mask: mask, page: page, claude: claude, person: person, judge: judge, record: record).run()
         return (ending, page, claude, person, try RecordCheck(of: folder))
     }
 
@@ -169,10 +224,21 @@ struct ErrandRunTests {
         #expect(ending == .declined && !page.sent.contains { $0.hasPrefix("/send") })
     }
 
-    @Test func aPageThatChangedSinceTheSheetIsntPressed() async throws {
-        let (_, page, claude, person, _) = try await run(changes: true)
-        #expect(person.sheets.count == 1 && claude.heard.last!.contains(Talk.leftOver))
-        #expect(!page.sent.contains { $0.hasPrefix("/send") })
+    @Test func oneYesForOneThingAndNoneForTheWayThere() async throws {
+        let (ending, _, _, person, check) = try await run()
+        #expect(ending == .done("Hettie has your message.") && person.sheets.map(\.press) == ["Send"])
+        #expect(check.isClean && check.agreed == 1 && check.taken == 1)
+    }
+
+    @Test func whereNobodyCanSayThePersonIsAsked() async throws {
+        let (_, _, _, person, check) = try await run(judge: nil)
+        #expect(person.sheets.map(\.press) == ["Review", "Send"] && check.isClean && check.agreed == 2 && check.taken == 1)
+    }
+
+    @Test func whatNobodyWasAskedAboutIsFound() async throws {
+        let (_, page, _, person, check) = try await run(judge: Judge(isBlind: true))
+        #expect(person.sheets.isEmpty && page.sent.count == 2)
+        #expect(!check.isClean && check.unasked.map(\.secret) == ["Send"])
     }
 
     @Test func stepsStopWhereThePageChanged() async throws {
@@ -189,7 +255,7 @@ struct ErrandRunTests {
         let record = try Record(folder), claude = Script(answers), person = Yes()
         person.agrees = agrees
         let own = own ?? Own(username: "dana@post.example", password: "hunter-2", card: ["cc-number": "4242 4242 4242 4242", "cc-exp": "09/29"])
-        return (try await ErrandRun(Errand(ask: "Buy it", site: "Shop", today: Date()), site: "shop.test", mask: Swap(), page: shop, claude: claude, person: person, record: record, own: own).run(), claude, person)
+        return (try await ErrandRun(Errand(ask: "Buy it", site: "Shop", today: Date()), site: "shop.test", mask: Swap(), page: shop, claude: claude, person: person, judge: Judge(), record: record, own: own).run(), claude, person)
     }
 
     @Test(arguments: ["both", "name"], [true, false])
@@ -221,13 +287,37 @@ struct ErrandRunTests {
         #expect(claude.heard[0].contains(OwnSteps.ownPassword) && !claude.heard[0].contains("box: Password"))
     }
 
-    @Test(arguments: [Answer.Step.Kind.press, .final])
-    func payingIsThresholds(_ kind: Answer.Step.Kind) async throws {
-        let site = Shop(at: "pay"), (ending, claude, person) = try await shop(site, [Answer(steps: [.init(kind, 13)], note: "Paying"), Answer(note: "", done: "Paid.")])
+    @Test func whatTheSiteSaysBackOfASignInIsCovered() {
+        let own = Own(username: "M-40021", password: "hunter-2", card: ["cc-number": "4242 4242 4242 4242"])
+        let page = own.hidden(in: Page(title: "M-40021", lines: [Line(.text, "Password hunter-2, card 4242424242424242, code 481516.", place: 0)]), codes: ["481 516"], told: [])
+        #expect(page.title == covered && page.lines[0].words == "Password \(covered), card \(covered), code \(covered).")
+    }
+
+    @Test func aPageThatChangedSinceTheSheetIsntPaidOn() async throws {
+        let site = Shop(at: "pay"), record = try Record(folder), claude = Script([Answer(steps: [.init(.press, 13)], note: "Paying"), Answer(note: "", done: "No.")]), person = Yes()
+        person.meanwhile = { site.total = "Total $70" }
+        _ = try await ErrandRun(Errand(ask: "Buy it", site: "Shop", today: Date()), site: "shop.test", mask: Swap(), page: site, claude: claude, person: person, judge: Judge(), record: record, own: Own(card: ["cc-number": "4242", "cc-exp": "09/29"])).run()
+        #expect(person.sheets.count == 1 && site.got.isEmpty && site.written.isEmpty && claude.heard.last!.contains(Talk.leftOver))
+    }
+
+    @Test func payingIsThresholds() async throws {
+        let kind = Answer.Step.Kind.press, site = Shop(at: "pay"), (ending, claude, person) = try await shop(site, [Answer(steps: [.init(kind, 13)], note: "Paying"), Answer(note: "", done: "Paid.")])
         #expect(ending == .done("Paid.") && site.got == ["pay:4242 4242 4242 4242,09/29"])
         #expect(person.sheets.map(\.pays) == ["card ending 4242"] && person.sheets[0].lines == ["Total $40"])
         #expect(claude.heard[0].contains(OwnSteps.ownCard) && !claude.heard.joined().contains("4242") && !claude.heard[0].contains("Card number"))
         #expect(try await shop(Shop(at: "pay"), [Answer(steps: [.init(kind, 13)], note: "")], agrees: false).0 == .declined)
+    }
+
+    @Test func whereTheWaysPartClaudeSeesTheOneItExpects() async throws {
+        func run(_ mask: Exchange, _ steps: [Int]) async throws -> (Ending, Clinics, [String]) {
+            let page = Clinics(), claude = Script(steps.map { Answer(steps: [.init(.press, $0)], note: "Went on") } + [Answer(note: "", done: "Elbow, Thursday.")])
+            let ending = try await ErrandRun(Errand(ask: "Book it", site: "Clinics", today: Date()), site: "c.test", mask: mask, page: page, claude: claude, person: Yes(), record: Record(folder)).run()
+            return (ending, page, claude.heard)
+        }
+        let knee = try await run(Exchange(), [2, 2, 1]), elbow = try await run(Exchange(isOff: true), [2, 2, 1])
+        #expect(knee.0 == .done("Knee, Thursday.") && knee.1.got == ["Knee"] && elbow.1.got == ["Elbow"])
+        // Nothing Claude got says which it was, and the decoy did nothing but be looked at.
+        #expect(knee.2 == elbow.2 && knee.2.count == 4 && knee.1.besides?.got == [] && knee.1.besides?.isOpen == false)
     }
 
     @Test func answersReadFromTheTool() {
