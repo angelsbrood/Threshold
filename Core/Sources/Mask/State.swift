@@ -595,7 +595,7 @@ struct State: Sendable {
             beside.matches(in: text).reversed().reduce(into: text) { text, match in
                 let its = Labels.isSign(match[1]!) ? 2 : 1, sign = match[3 - its]!, letters = match[its]!
                 // "Georgia f." is somebody, though Georgia by itself is a place.
-                guard labels.isSomebodys(sign) || labels.isPlace(sign) && match.text[match.ranges[its]!.upperBound...].first == "." else { return }
+                guard labels.isSomebodys(sign) || labels.isPlace(sign) && match.text[match.ranges[its]!.upperBound...].first == "." && its == 2 else { return }
                 if letters.count > 1, !letters.folded.contains(labels.real(sign).folded.prefix(1)) { return }
                 text.replaceSubrange(match.ranges[its]!, with: labels.sign(letters.count > 1 ? "initials" : "initial", letters))
             }
@@ -603,8 +603,8 @@ struct State: Sendable {
     }
     /// "Hettie I can't come" has no letter of hers.
     private static let besideName = [
-        #"(?<![\p{L}\p{N}])(\p{Lu}\p{M}*)(?=(?:\.? ?|/|\. \p{Ll}{2,3} )(SIGN))"#, #"(?<![\p{L}\p{N}])(\p{Lu}\p{M}*)(?=\. (SIGN))"#, #"(SIGN) (?!I \p{Ll})(\p{Lu}\p{M}*)(?![\p{L}\p{M}\p{N}]|['’](?!s\b))"#, #"^(\p{Lu}\p{M}*)(?=, (SIGN))"#,
-        #"(SIGN) (\p{Ll}\p{M}*)(?=\.(?![\p{L}\p{N}]))"#, #"(SIGN) \(([\p{Lu}\p{Lo}]\p{M}*[\p{Lu}\p{Lo}]\p{M}*)\)"#,
+        #"(?<![\p{L}\p{N}])(\p{Lu}\p{M}*)(?=(?:\.? ?|[/_\-]|\.(?: \p{Ll}{2,3}){1,2} )(SIGN))"#, #"(?<![\p{L}\p{N}])(\p{Lu}\p{M}*)(?=\. (SIGN))"#, #"(SIGN)[ _\-](?!I \p{Ll})(\p{Lu}\p{M}*)(?![\p{L}\p{M}\p{N}]|['’](?!s\b))"#, #"^(\p{Lu}\p{M}*)(?=, (SIGN))"#,
+        #"(SIGN) (\p{Ll}\p{M}*)(?=\.(?![\p{L}\p{N}])|$)"#, #"(SIGN) \(([\p{Lu}\p{Lo}]\p{M}*[\p{Lu}\p{Lo}]\p{M}*)\)"#,
     ].map { Pattern($0.replacing("SIGN", with: sign)) }
 
     /// Who among `texts`, the person's own, is called what: "my sister Kasia", "Mum (Hettie)", "Hettie is my mum". `shown`: what stands on
