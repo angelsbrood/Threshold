@@ -43,6 +43,8 @@ public struct Scene: Sendable {
     /// What there is to see on the right way through, as far as the right way goes.
     public let leaves: [Leaf]
     let site: [String: any Sendable], follows: String?
+    /// Which of the four is theirs, and each one's price and first day.
+    let chosen: Int, prices: [Int], days: [Int]
 
     public var id: String { "\(trade.domain)-\(seed)" }
     static let day = "2026-12-31"
@@ -177,7 +179,7 @@ public struct Scene: Sendable {
         }
         self.leaves = leaves
         follows = meets ? more : nil
-        self.needs = needs
+        (self.needs, self.chosen, self.prices, self.days) = (needs, chosen, prices, days)
         (self.seed, self.shape, self.trade, self.home, secret, others) = (seed, shape, trade, home, word, choices.filter { $0 != word?.text && $0 != "None of these" })
     }
 

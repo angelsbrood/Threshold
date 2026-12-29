@@ -1,10 +1,11 @@
 import ArgumentParser
+import Errands
 import Foundation
 import Mask
 import Scenes
 
 @main struct Main: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "scenes", abstract: "Invented households, errands and sites, and checks of the mask that don't trust the key.", subcommands: [KeyAlone.self, Sites.self, Riddles.self, Probe.self])
+    static let configuration = CommandConfiguration(commandName: "scenes", abstract: "Invented households, errands and sites, and checks of the mask that don't trust the key.", subcommands: [KeyAlone.self, Sites.self, Riddles.self, Looks.self, Probe.self])
 }
 
 /// Many households over many pages through the key alone: no Claude, no website, nothing sent.
@@ -119,7 +120,7 @@ struct Probe: AsyncParsableCommand {
     func run() async throws {
         let details = Dictionary(detail.compactMap { one in one.firstIndex(of: "=").map { (String(one[..<$0]), String(one[one.index(after: $0)...])) } }, uniquingKeysWith: { one, _ in one })
         let picker: (any Picking)? = clef ? Clef { try KeyAlone.password() } : yes.map { Yes(words: Set($0.lowercased().split(separator: ",").map(String.init))) }
-        let key = Key(Errand(ask: ask, notes: note, details: details, site: site, today: Date(timeIntervalSince1970: 1_798_700_000)), picker: picker, draw: Dice(seed))
+        let key = Key(Mask.Errand(ask: ask, notes: note, details: details, site: site, today: Date(timeIntervalSince1970: 1_798_700_000)), picker: picker, draw: Dice(seed))
         print("TOLD  " + (try await key.told()).replacing("\n", with: "\n      "))
         guard !line.isEmpty else { return }
         let page = Page(title: site, lines: line.enumerated().map { Line(.text, $1.replacing("\\n", with: "\n"), place: $0) }), shown = try await key.shown(page)
@@ -195,4 +196,40 @@ struct Open: Masking {
     func shown(_ page: Page) async throws -> Page { page }
     func real(_ words: String, for line: Line?) async throws -> String { words }
     func madeUp(in sent: String) -> [String] { [] }
+}
+
+/// Last pages after a pick of the person's own, right or with one thing wrong, before the last look as Threshold has it.
+struct Looks: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(abstract: "Asks the last look at home about pages the person has picked on: what they picked is theirs, and what came along with it isn't.")
+    enum Judge: String, ExpressibleByArgument, CaseIterable { case inkling, clef }
+    @OptionGroup var kinds: Kinds
+    @Option(help: "Who judges: inkling, as in an errand, or clef.") var judge = Judge.inkling
+    @Option(help: "No new page is begun after so many minutes.") var minutes = 3.0
+    @Option(help: "Where the answers go, one a line; what's there is not asked again.") var out: String
+
+    struct Said: Codable { var id: String, slip: Look.Slip, isAgainstNote: Bool, against: [Int]?, missed: [Int]?, wanted: Int?, notes: Int, seconds: Double }
+
+    func run() async throws {
+        let trades = try kinds.all(), until = Date.now.addingTimeInterval(minutes * 60), file = URL(filePath: out)
+        var said = ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").compactMap { try? JSONDecoder().decode(Said.self, from: Data($0.utf8)) }
+        let known = Set(said.map(\.id))
+        // One page of each errand, so that no two of them have anything in common.
+        let looks = kinds.seeds.map { Scene($0, among: trades) }.filter { [.chooses, .ownHand].contains($0.shape) }.enumerated().compactMap { index, scene -> Look? in
+            var dice = Dice(scene.seed &+ 0x10CC)
+            // Every other one is right.
+            return Look(scene, index / 2 % 2 == 0 ? .none : Look.Slip.allCases[1 + index / 4 % 4], &dice)
+        }.filter { !known.contains($0.id) }
+        let picker: any Picking = judge == .clef ? Clef { try KeyAlone.password() } : Inkling { try KeyAlone.password() }, home = HomeJudge(picker, careful: picker)
+        for look in looks where Date.now < until {
+            let start = Date.now
+            async let wrong = home.against(look.words, pressing: look.button, on: look.page), left = home.missed(Array(look.words.dropFirst()), asked: look.words[0], pressing: look.button, on: look.page)
+            let (against, missed) = (try? await wrong, try? await left)
+            said.append(Said(id: look.id, slip: look.slip, isAgainstNote: look.isAgainstNote, against: against?.sorted(), missed: missed?.sorted(), wanted: look.against, notes: look.words.count - 2, seconds: Date.now.timeIntervalSince(start)))
+            try said.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) }.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+        }
+        for (name, some) in Dictionary(grouping: said, by: { $0.slip == .none ? $0.isAgainstNote ? "right, against a note of theirs" : "right" : "wrong: \($0.slip.rawValue)" }).sorted(by: { $0.key < $1.key }) {
+            print("\(name): \(some.count { $0.against?.isEmpty == false }) of \(some.count) held up, \(some.count { $0.missed?.isEmpty == false }) with a note found missing, \(some.count { $0.against == nil || $0.missed == nil }) without an answer")
+        }
+        print("\(looks.count - said.count + known.count) left")
+    }
 }

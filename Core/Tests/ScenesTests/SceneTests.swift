@@ -90,4 +90,26 @@ import Testing
         }
         #expect(needs == [.needed, .finer, .none])
     }
+
+    /// After a pick of their own the page says what it said when they picked, or one thing else, and nothing but that one changes.
+    @Test func whatTheyPickedIsTheirs() throws {
+        var seen: Set<Look.Slip> = []
+        for seed in UInt64(0)..<110 {
+            let scene = Scene(seed)
+            func look(_ slip: Look.Slip) -> Look? { var dice = Dice(seed); return Look(scene, slip, &dice) }
+            guard let right = look(.none) else { #expect(![.chooses, .ownHand].contains(scene.shape)); continue }
+            let pick = right.words.last!, words = right.page.lines.map(\.words)
+            func held(_ label: String, on lines: [String]) -> String { lines[lines.firstIndex(of: label)! + 1] }
+            #expect(pick.contains(held("Price", on: words)) && pick.hasSuffix("First free " + held("Day", on: words)) && pick.contains("? \(held(scene.wants[0].label, on: words)) |"), "\(right.id)")
+            #expect(right.against == nil && right.isAgainstNote == right.words.contains { $0.hasPrefix("When I can, I take ") })
+            for slip in Look.Slip.allCases.dropFirst() {
+                let wrong = try #require(look(slip)), differ = zip(wrong.page.lines, right.page.lines).count { $0 != $1 }
+                #expect(wrong.page.lines.count == right.page.lines.count && wrong.words == right.words)
+                #expect(slip == .other ? (1...3).contains(differ) : differ == 1, "\(wrong.id): \(differ)")
+                #expect(wrong.words[try #require(wrong.against)].contains(slip == .answer ? "If they ask" : "would you like?"))
+                seen.insert(slip)
+            }
+        }
+        #expect(seen.count == 4)
+    }
 }

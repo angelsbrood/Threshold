@@ -13,6 +13,7 @@ let package = Package(
         .executableTarget(name: "scenes", dependencies: [
             .product(name: "Scenes", package: "Core"),
             .product(name: "Mask", package: "Core"),
+            .product(name: "Errands", package: "Core"),
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ]),
     ]
