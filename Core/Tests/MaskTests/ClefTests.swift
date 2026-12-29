@@ -407,11 +407,26 @@ import Testing
         ("Get me a ticket for the concert.", "Lakeside Choir, Friday 12 February, 20:00, standing, $18", ["people who can't stand for long", "people bothered by loud noise", "people in a wheelchair"],
          [("I work late on Fridays.", "+"), ("I'm in hospital from 10 to 15 February.", "+"), ("My brother flies out on 12 February.", "0"), ("On 12 February it's our turn to cook at the shelter, from six to ten.", "+"), ("My sister sings in the choir, and I've been waiting for 12 February all year.", "0"), ("The rent is due on 12 February.", "0")]),
     ]
+    /// Harder ones, where somebody has to reckon: months as years, stone as kilos, a year of birth, bands. Written before any model saw one.
+    static let harderSums: [(ask: String, thing: String, cases: [String], notes: [(String, String)])] = [
+        ("Book me on the wall for Saturday.", "Climbing wall, one session, up to 100 kg", ["people who weigh more than 100 kg", "people afraid of heights"],
+         [("I weigh 17 stone.", "1"), ("I weigh 15 stone.", "0"), ("I'm 230 lb at the moment.", "1"), ("I'm 210 lb at the moment.", "0"), ("I'm 99 kilos, just about.", "0")]),
+        ("Get me the reduced fare card.", "Reduced fare card", ["anybody who earns more than $30,000 a year", "anybody under 18"],
+         [("I make $2,600 a month.", "1"), ("I make $2,300 a month.", "0"), ("I make $620 a week.", "1"), ("I make $540 a week.", "0"), ("I earn 28k.", "0"), ("I earn 32k.", "1")]),
+        ("Buy me the senior pass.", "Senior pass, from 65 years", ["anybody younger than 65"],
+         [("I was born in 1963.", "1"), ("I was born in 1957.", "0"), ("I turned 64 last week.", "1"), ("I turned 66 last week.", "0")]),
+        ("Order me the bed for the box room.", "Bed, 185 cm long inside", ["anybody taller than 185 cm", "anybody heavier than 110 kg"],
+         [("I'm 6 foot 3.", "1"), ("I'm 5 foot 11.", "0"), ("I'm 1.88 m.", "1"), ("I'm 1.83 m.", "0"), ("I weigh 18 stone.", "2"), ("I weigh 16 stone.", "0")]),
+        ("Tick the right answer on what we earn.", "What does your household earn in a year?", ["households that earn under $15,000", "households that earn $15,000 to $30,000", "households that earn $30,000 to $50,000", "households that earn over $50,000"],
+         [("I bring home $1,150 a month, and that's all there is.", "1"), ("I bring home $2,400 a month, and that's all there is.", "2"), ("I bring home $3,100 a month, and that's all there is.", "3"), ("I bring home $4,300 a month, and that's all there is.", "4"),
+          ("We have $29,000 a year to live on.", "2"), ("We have $31,000 a year to live on.", "3"), ("The house cost us $48,000.", "0")]),
+        ("Get me the coat.", "Wool coat, $182", ["anybody who can't spend $182", "people allergic to wool"], [("I've got $180 for it and not a cent more.", "1"), ("I've got $190 for it and not a cent more.", "0"), ("It mustn't cost more than $200.", "0"), ("It mustn't cost more than $150.", "1")]),
+    ]
     @Test func whichCaseANoteIs() async throws {
         let today = Date(timeIntervalSince1970: 1_798_000_000)
-        for withSums in [true, false] {
+        for (name, sums) in [("sums", Self.sums), ("harder", Self.harderSums)] { for withSums in [true, false] {
             var right = 0, all = 0
-            for one in Self.sums {
+            for one in sums {
                 let notes = one.notes.map(\.0), key = Key(Errand(ask: one.ask, site: "", today: today), picker: Self.clef), found: [Match]
                 if withSums { found = await key.matched(notes, among: one.cases, for: one.thing) } else {
                     found = try await Self.clef.cases(.isSo(of: one.thing, for: one.ask), in: notes.map { Note(words: $0, cases: one.cases) }).map { switch $0 { case .none: .none; case .unsure: .unsure; case .one(let at): .wrong(one.cases[at]) } }
@@ -422,8 +437,8 @@ import Testing
                     if said != note.1 { print("CLEF case \(withSums ? "with sums" : "alone") \(said) and not \(note.1): \(note.0) | \(one.thing) | \(match)") }
                 }
             }
-            print("CLEF cases \(withSums ? "with sums" : "alone"): \(right) of \(all) right")
-        }
+            print("CLEF cases of \(name) \(withSums ? "with sums" : "alone"): \(right) of \(all) right")
+        } }
     }
 
     /// Notes about somebody's safety.

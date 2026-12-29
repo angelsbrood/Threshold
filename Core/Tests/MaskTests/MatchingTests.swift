@@ -12,7 +12,7 @@ struct MatchingTests {
         let asked = Mutex<[String]>([])
         init(_ fits: [String: [String]] = [:], elses: [String] = [], isSilent: Bool = false) { (self.fits, self.elses, self.isSilent) = (fits, elses, isSilent) }
         func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
-            guard question.kind == .isElses else { return question.kind == .isName ? Set(things.indices) : [] }
+            guard question.kind == .isElses else { return question.kind == .isNeeded ? Set(things.indices) : [] }
             return Set(things.indices.filter { at in elses.contains { things[at].contains($0) } })
         }
         func cases(_ question: Question, in notes: [Note]) async throws -> [Case] {
@@ -45,13 +45,20 @@ struct MatchingTests {
         #expect(await key("Book me a massage", notes, Matching(["pacemaker": ["people"]]), careful: Matching(isSilent: true)).matched(notes, among: ["people with a pacemaker", "people over 60"], for: "Magnet therapy") == [.unsure])
     }
 
+    /// A model that only says yes or no of each case: two that are so can't be told apart.
+    @Test func aModelWithoutChoicesIsAskedEachCase() async throws {
+        struct Plain: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { question.kind == .isSo ? Set(things.indices.filter { things[$0].contains(question.context.contains("flat") ? "people" : "pacemaker") }) : [] } }
+        let key = Key(Errand(ask: "Book me a massage", site: "Quillfeather Spa", today: today), picker: Plain()), cases = ["people with a pacemaker", "people with a bad back"]
+        #expect(await key.matched(["I've had a pacemaker since May", "I can't lie flat"], among: cases, for: "Magnet therapy") == [.wrong(cases[0]), .unsure])
+    }
+
     /// What Claude was told as it stands it has thought of; what stayed home it hasn't.
     @Test func whatClaudeKnowsIsntHeldAgainstIt() async throws {
         let quick = Matching(["allergic": ["nuts"]]), ask = "Book me a table, I'm allergic to nuts"
         let key = key(ask, [], quick)
         _ = try await key.told()
-        let isTold = key.state.withLock { $0.said.contains(ask) }
-        #expect(await key.matched([ask], among: ["people allergic to nuts"], for: "Walnut cake") == [isTold ? .none : .wrong("people allergic to nuts")])
+        #expect(key.state.withLock { $0.said } == [ask])
+        #expect(await key.matched([ask], among: ["people allergic to nuts"], for: "Walnut cake") == [.none])
         #expect(await self.key("Book me a table", [], quick).matched(["I'm allergic to nuts"], among: ["people allergic to nuts"], for: "Walnut cake") == [.wrong("people allergic to nuts")])
     }
 
