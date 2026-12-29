@@ -43,6 +43,8 @@ private func seen(_ seeds: Range<UInt64>, _ way: Ideal.Way, _ fault: Ideal.Fault
         case .sharedByTwo: households(.twoForOne)
         case .twoForOnePerson: households(.oneForTwo)
         case .byTheAlphabet: order.byAlphabet > 0.6 ? 110 : 0
+        // Not what a label gives away but what's lost: Back sees that.
+        case .blackedOut: 110
         }
         print("PLANTED \(fault): seen in \(count) of 110 households; numbers by the alphabet \(Int(order.byAlphabet * 100)) in 100, by length \(Int(order.byLength * 100))")
         #expect(count > 5)
@@ -59,5 +61,37 @@ private func seen(_ seeds: Range<UInt64>, _ way: Ideal.Way, _ fault: Ideal.Fault
         func left(_ real: String, _ picked: [String], _ most: Int = 3) -> [Int] { let its = Labels.left(picked: picked, real: real, possible: bad.keys.sorted(), most: most) { bad[$1] != $0 }; return [its.refused, its.left] }
         #expect(left("nuts", ["Almond cake", "Tea"]) == [1, 1] && left("latex", ["Almond cake"]) == [0, 2] && left("nuts", ["Tea"]) == [0, 3])
         #expect(Labels.left(picked: ["a", "b", "c", "d"], real: "x", possible: ["x", "y"], suits: { _, _ in false }).refused == 3)
+    }
+}
+
+/// Hiding costs nothing: Claude's view, turned back at home, is the real page.
+@Suite struct TurnedBack {
+    private func turned(_ seeds: Range<UInt64>, _ fault: Ideal.Fault? = nil) async throws -> [Back] {
+        try await withThrowingTaskGroup(of: Back.self) { group in
+            for seed in seeds {
+                group.addTask {
+                    let scene = Scene(seed)
+                    var dice = Dice(seed)
+                    let leaves = scene.leaves + (0..<8).map { _ in Leaf(of: scene.home, &dice) }, mask = Ideal(scene.home, scene.asked, leaves, .labels, fault: fault)
+                    var pages: [Page] = []
+                    for leaf in leaves { pages.append(try await mask.shown(leaf.page)) }
+                    return Back(scene.home, scene.asked, leaves, told: try await mask.told(), pages: pages)
+                }
+            }
+            return try await group.reduce(into: []) { $0.append($1) }
+        }
+    }
+
+    @Test func allOfIt() async throws {
+        let all = try await turned(3_000..<3_220), losses = all.flatMap(\.losses)
+        print("BACK: \(all.map(\.whole).reduce(0, +)) of \(all.map(\.texts).reduce(0, +)) texts whole again, \(all.map(\.exchanged).reduce(0, +)) of them exchanged on a list, \(all.map(\.inSeveralWays).reduce(0, +)) labels stand for one thing in several ways")
+        #expect(losses.isEmpty, "\(losses.count) \(losses.prefix(6))")
+        #expect(all.map(\.texts).reduce(0, +) > 1_000)
+    }
+
+    @Test(arguments: [(Ideal.Fault.sharedByTwo, Back.Loss.By.twoThings), (.twoForOnePerson, .twoLabels), (.blackedOut, .covered)]) func whatIsPlantedIsSeen(fault: Ideal.Fault, by: Back.Loss.By) async throws {
+        let seen = Set(try await turned(4_000..<4_110, fault).flatMap(\.losses).filter { $0.by == by }.map(\.seed)).count
+        print("PLANTED \(fault): seen in \(seen) of 110 households")
+        #expect(seen > 20)
     }
 }

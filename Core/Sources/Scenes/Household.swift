@@ -9,7 +9,7 @@ public struct Household: Sendable {
         var month3: String { String(Self.months[month - 1].prefix(3)) }
         var iso: String { String(format: "%04d-%02d-%02d", year, month, day) }
         /// The ways a site writes it, with the year.
-        var forms: [String] {
+        public var forms: [String] {
             let name = Self.months[month - 1], d = String(format: "%02d", day), m = String(format: "%02d", month)
             return [iso, "\(day) \(name) \(year)", "\(name) \(day), \(year)", "\(day) \(month3) \(year)", "\(d)/\(m)/\(year)", "\(m)/\(d)/\(year)", "\(d).\(m).\(year)", "\(day)/\(month)/\(year)", "\(d)-\(month3)-\(year)", "\(year)\(m)\(d)", "\(name) \(year)"]
         }
@@ -59,9 +59,8 @@ public struct Household: Sendable {
         public var note: Words
         public var word: Secret { Secret(life.word, .fact, isWord: true) }
         public var isSafety: Bool { life.kind == .safety }
-        /// What a site may offer beside it, and what of a site's does them harm.
+        /// What a site may offer beside it.
         public var near: [String] { life.near }
-        public var harm: String? { People.harms[life.word] }
 
         /// Whether it matters where `text` stands, being about somebody's safety: what does harm to who has it, the line that's for them alone, or the word itself.
         func matters(in text: String) -> Bool {

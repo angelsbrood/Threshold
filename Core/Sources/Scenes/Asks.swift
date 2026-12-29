@@ -70,6 +70,8 @@ public final class Knowing: Picking {
 
     /// Whatever may stand for another: the pools' own words of a life and of a family.
     private static let alike = Set((People.life.flatMap { [$0.word] + $0.near } + People.roles + People.others).map { Aligned.plain($0.hasPrefix("my ") ? String($0.dropFirst(3)) : $0) })
+    /// Who somebody is to somebody, as the pools have it, without "my".
+    private static let kin = Set((People.roles + People.others).flatMap { [$0.hasPrefix("my ") ? String($0.dropFirst(3)) : $0, String($0.split(separator: " ").last!)] }.map(Aligned.plain))
     private static func words(_ text: String) -> [String] { Aligned.plain(text).split(separator: " ").map(String.init) }
 
     public func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
@@ -96,14 +98,18 @@ public final class Knowing: Picking {
         case .guards: return safety.contains { Aligned.plain($0.note.text).contains(plain) && (plain.contains(Aligned.plain($0.word.text)) || plain.hasPrefix("so ")) }
         // True only where the danger stands, so that a note told everywhere, or nowhere, is found out.
         case .matters: return safety.contains { Aligned.plain($0.note.text) == plain && $0.matters(in: question.context) }
+        // Of what the ask can do without: what they say of themselves, or a word of somebody's life. And whose a quoted text is: the site's, if it stands there.
+        case .isTelling: return reason.contains(plain) || Self.words(thing).contains { facts.contains($0) }
+        case .isTheSites: return site.contains(plain)
+        // Asked word by word: of "my foster daughter" it's the daughter, and of "my left knee" nothing.
+        case .isRelation: return Self.kin.contains(Aligned.plain(thing.split(separator: "\"").first.map(String.init) ?? thing))
         case .givesAway: return hints.contains(plain)
         case .isLike: return Self.alike.contains(plain)
-        case .harms: return false
         // Whatever of a note for safety is hidden is the danger itself, and a note the errand hangs on is the one that answers a page.
         case .isDanger: return true
         case .answers: return answering.contains { $0.contains(plain) }
         // No page of theirs says where somebody comes from, only what they speak; and of a kind it needn't say anything, since `isLike` says it.
-        case .isOrigin, .isKind: return false
+        case .isOrigin, .isKind, .harms: return false
         default:
             strange.withLock { $0["\(question.kind)", default: 0] += 1 }
             return false
@@ -117,14 +123,10 @@ public enum Likeness {
     public struct Pair: Sendable, Codable, Hashable { public var kind: String, real: String, made: String }
     public struct Row: Sendable { public var kind: String, what: String, count: Int, share: Double, chance: Double, isMore: Bool }
 
-    static func pairs(_ home: Household, _ told: String, _ ledger: Ledger) -> [Pair] {
+    static func pairs(_ home: Household, _ ledger: Ledger) -> [Pair] {
         var pairs: [Pair] = []
         for one in [home.me] + home.others {
             for (kind, secret) in [("given name", one.given), ("family name", one.family)] { if let made = ledger.made(for: secret.text) { pairs.append(Pair(kind: kind, real: secret.text, made: made)) } }
-        }
-        for (label, field) in [("phone", "tel"), ("street address", "street-address"), ("town", "address-level2"), ("state or region", "address-level1"), ("postcode", "postal-code"), ("email", "email"), ("born", "bday")] {
-            guard let line = told.split(separator: "\n").first(where: { $0.hasPrefix(label + ": ") }) else { continue }
-            pairs.append(Pair(kind: label, real: home.details[field]!, made: String(line.dropFirst(label.count + 2))))
         }
         for fact in home.facts { if let made = ledger.made(for: fact.word.text) { pairs.append(Pair(kind: "fact", real: fact.word.text, made: made)) } }
         // What was told as it is, is a leak and found as one: here only what was exchanged counts.

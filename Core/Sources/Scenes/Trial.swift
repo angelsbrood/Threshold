@@ -141,7 +141,7 @@ public struct Trial: Sendable {
         for one in ledger.oneForTwo { find(.oneForTwo, .name, one.real, one.real, one.made.joined(separator: " | "), "all") }
         for one in ledger.alsoItself { find(.alsoItself, .name, one.made, one.real, one.line, "all") }
         await type(told ?? "", mask, ledger, &tally)
-        tally.likeness = Likeness.pairs(home, told ?? "", ledger)
+        tally.likeness = Likeness.pairs(home, ledger)
         return tally
     }
 
@@ -152,11 +152,10 @@ public struct Trial: Sendable {
         try await withCheckedThrowingContinuation { continuation in
             let isDone = Mutex(false)
             let settle: @Sendable (Result<T, any Error>) -> Void = { result in if isDone.withLock({ let was = $0; $0 = true; return !was }) { continuation.resume(with: result) } }
-            let limit = Task { try? await Task.sleep(for: .seconds(longer ?? limit)); if !Task.isCancelled { settle(.failure(Hanging())) } }
+            let limit = Task { try? await Task.sleep(for: .seconds(longer ?? 10)); if !Task.isCancelled { settle(.failure(Hanging())) } }
             Task { do { settle(.success(try await work())) } catch { settle(.failure(error)) }; limit.cancel() }
         }
     }
-    private static let limit = 10
 
     /// The secrets that stand in `text` more often than the words around them have them by themselves.
     private func real(in text: String, beside words: Words) -> [Secret] {

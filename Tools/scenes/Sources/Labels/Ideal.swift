@@ -1,17 +1,25 @@
 import Foundation
 import Mask
 import Scenes
+import Synchronization
+
+/// Numbers for what's hidden, by which comes first.
+final class Numbers: Sendable {
+    private let known = Mutex<[String: Int]>([:])
+    func of(_ thing: String) -> Int { known.withLock { let next = $0.count + 1; $0[thing] = $0[thing] ?? next; return $0[thing]! } }
+}
 
 /// A mask that knows the truth, in either way: what labels, or stand-ins, say with nothing done wrong. With a fault planted, it shows that the check sees it.
 public struct Ideal: Masking {
     public enum Way: String, Sendable, CaseIterable { case labels, standIns }
-    public enum Fault: String, Sendable, CaseIterable { case onTheList, saysItsKind, saysItsArticle, oneForEachWord, sharedByTwo, twoForOnePerson, byTheAlphabet }
+    public enum Fault: String, Sendable, CaseIterable { case onTheList, saysItsKind, saysItsArticle, oneForEachWord, sharedByTwo, twoForOnePerson, byTheAlphabet, blackedOut }
     let home: Household, asked: Asked, leaves: [Leaf], way: Way, fault: Fault?
     /// Somebody else altogether, whose name and house stand for theirs.
     private let other: Household
     /// What stands for a private word everywhere, one for each and no other's; and back.
     private let partners: [String: String], back: [String: String]
     private let people: [Household.Person], said: [Set<String>]
+    private let numbers = Numbers()
 
     public init(_ home: Household, _ asked: Asked, _ leaves: [Leaf], _ way: Way, fault: Fault? = nil) {
         (self.home, self.asked, self.leaves, self.way, self.fault) = (home, asked, leaves, way, fault)
@@ -48,13 +56,16 @@ public struct Ideal: Masking {
                 if fault == .byTheAlphabet, let who { number = 1 + people.map { Self.plain($0.given.text) }.sorted().firstIndex(of: Self.plain(people[who].given.text))! }
                 return "[person \(number)]"
             case .fact:
+                if fault == .blackedOut { return "▇▇▇" }
                 let number = (fact ?? 90) + 1
                 if fault == .saysItsKind { return "[illness \(number)]" }
                 return fault == .oneForEachWord ? secret.text.split(separator: " ").map { _ in "[private \(number)]" }.joined(separator: " ") : "[private \(number)]"
-            case .contact: return "[contact \(secret.text.contains("@") ? "by mail" : "by phone")]"
-            case .place: return "[address]"
-            case .birthday: return "[birthday]"
-            case .number, .piece: return "[number]"
+            // One for each: "[address]" for two people's would be one label for two things.
+            case .contact: return "[contact \(numbers.of(its))]"
+            case .place: return "[address \(numbers.of(its))]"
+            // A birthday is one, however it's written.
+            case .birthday: return "[birthday \((people.firstIndex { $0.born.forms.contains { $0.contains(secret.text) } } ?? 90) + 1)]"
+            case .number, .piece: return "[number \(numbers.of(its))]"
             }
         }
         let them = [other.me] + other.others
@@ -86,7 +97,13 @@ public struct Ideal: Masking {
     }
 
     public func told() async throws -> String {
-        ([hidden(asked.wanted) + (asked.reason == nil ? "" : " " + covered)] + asked.notes.filter(\.isNeeded).map { hidden($0.words) } + ["The person's details, kept at home for a box that asks: [full name], [email], [phone], [birthday], [street address], [town], [postcode], [country]"]).joined(separator: "\n")
+        ([hidden(asked.wanted) + (asked.reason == nil ? "" : " " + (way == .labels ? "[private 80]" : covered))] + asked.notes.filter(\.isNeeded).map { hidden($0.words) } + ["The person's details, kept at home for a box that asks: [full name], [email], [phone], [birthday], [street address], [town], [postcode], [country]"]).joined(separator: "\n")
+    }
+
+    /// A whole line that only hints at something has a label too, and one of its own.
+    private func handle(_ line: String) -> String {
+        let all = leaves.flatMap(\.puts).filter { $0.hints != nil }.map(\.words.text)
+        return "[private \(100 + all.firstIndex(of: line)!)]"
     }
 
     public func shown(_ page: Page) async throws -> Page {
@@ -94,7 +111,7 @@ public struct Ideal: Masking {
         var shown = page
         shown.title = hidden(leaf.title)
         for (at, put) in leaf.puts.enumerated() {
-            shown.lines[at].words = put.hints == nil ? onOffer(put, among: leaf.puts) ?? hidden(put.words) : covered
+            shown.lines[at].words = put.hints == nil ? onOffer(put, among: leaf.puts) ?? hidden(put.words) : way == .labels ? handle(put.words.text) : covered
             shown.lines[at].question = put.question.map(hidden)
             shown.lines[at].holds = put.holds.map(hidden)
         }
