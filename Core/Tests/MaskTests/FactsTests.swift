@@ -575,6 +575,25 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         _ = try await key.told("The walnuts are the trouble", isAnswer: true)
         #expect(try await key.shown(page).lines[0].words.contains("not with "))
     }
+
+    /// A phrase is one thing however often it's said, and however many of its words have another of their kind.
+    @Test(arguments: [["hearing", "aid"], ["hearing"], ["aid"], []], ["I have a hearing aid.", "My hearing aid whistles, and a Hearing aid is dear."]) func aPhraseSaidTwiceIsOneThing(alone: [String], note: String) async throws {
+        let key = Key(Errand(ask: "Order a cake", notes: [note], site: "Fenwright Bakes", today: .now), picker: Partly(alone: alone), draw: Seeded(1))
+        let page = Page(title: "", lines: [Line(.text, "Welcome", place: 0), Line(.text, "For your hearing aid", place: 1), Line(.text, "Hearing aid batteries", place: 2)])
+        _ = try await key.shown(page)
+        #expect(try await !key.told().has("hearing"))
+        #expect(try await !key.shown(page).lines.contains { $0.words.has("hearing aid") })
+    }
+    /// Those `alone` have no other of their kind.
+    private struct Partly: Picking {
+        let alone: [String]
+        func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+            if question.kind == .isLike, alone.contains(where: { question.context.contains("the word \"\($0)\"") }) { return [] }
+            return try await Scripted(isPrivate: ["hearing", "aid"], bears: [note]).picks(question, from: things)
+        }
+        private let note = "whistles"
+    }
+
     /// It takes "walnuts" for private only in what's said later.
     private struct Later: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
         try await Scripted(isPrivate: question.context.contains("trouble") ? ["walnuts"] : [], guards: ["walnuts"], harms: ["Baklava"]).picks(question, from: things)

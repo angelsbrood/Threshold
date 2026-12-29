@@ -374,10 +374,11 @@ public final class Key: Masking {
         let others = offered.merging(await alike(facts.filter { offered[$0] == nil }, in: text)) { its, _ in its }
         // "Blood thinners" is one thing, unless each of its words has another of its kind: then they'd tell apart. In an ask the
         // word after it may be what's to be got: "a hearing test".
-        let phrases = Facts.phrases(of: Array(others.keys), in: text).filter { $0.contains { others[$0]!.isEmpty } } + Facts.terms(of: facts.filter { others[$0]!.isEmpty }, in: notes)
+        let runs = Facts.phrases(of: Array(others.keys), in: text).filter { $0.contains { others[$0]!.isEmpty } }
+        let phrases = runs + Facts.terms(of: facts.filter { others[$0]!.isEmpty }, in: notes).filter { term in !runs.contains { $0.map(\.folded) == term.map(\.folded) } }
         // A word of one that stands somewhere by itself too, "my knee", has another of its own there.
         let parts = Set(phrases.joined().filter { part in text.words.count { $0.folded == part.folded } == phrases.count { $0.contains(part) } })
-        let whole = phrases.map { $0.joined(separator: " ") }, like = await alike(whole, in: text)
+        let whole = phrases.map { $0.joined(separator: " ") }.reduce(into: [String]()) { all, phrase in if !all.contains(where: { $0.folded == phrase.folded }) { all.append(phrase) } }, like = await alike(whole, in: text)
         state.withLock { [others, offered] state in
             for phrase in whole { state.addFact(phrase, others: like[phrase]!) }
             for word in facts { state.addFact(word, others: parts.contains(word) ? [] : others[word]!, isOffered: offered[word] != nil, isPart: parts.contains(word)) }
