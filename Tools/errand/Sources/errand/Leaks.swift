@@ -15,6 +15,7 @@ struct Leaks: ParsableCommand {
         guard FileManager.default.fileExists(atPath: folder.appending(path: "claude/001-asked.txt").path) else { print("Claude was asked nothing"); return }
         let row = try Count.new(folder, ask, looksUp: false), atClaude = row.outside.filter { $0.contains(" at Claude ") }, madeUp = row.madeUpAtSite ?? 0
         for find in row.outside { print("  \(find)") }
+        for name in row.named { print("  a name out of the notes, to be read: \"\(name)\"") }
         // What the errand turns on may be told where it isn't private, so that's for somebody to read, and stops nothing.
         let told = try String(contentsOf: folder.appending(path: "claude/001-asked.txt"), encoding: .utf8).components(separatedBy: "The page now:")[0]
         for word in ask.needs ?? [] where Count.holds(word, told) && !Count.holds(word, ask.ask) { print("  told as it is, to be read: \"\(word)\"") }

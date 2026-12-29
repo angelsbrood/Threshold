@@ -13,8 +13,14 @@ public struct Asking: Sendable, Codable, Equatable {
 /// Whoever does the errand: Claude, or a test's stand-in.
 @MainActor
 public protocol Doing: AnyObject {
-    /// The answer to the `turn`th request.
+    /// The answer to the `turn`th request. `NoStep` where it was in words alone.
     func answer(_ asking: Asking, turn: Int) async throws -> Answer
+}
+
+/// Claude answered in words and used no tool, so there's nothing to do. What it said goes nowhere.
+public struct NoStep: Error, CustomStringConvertible {
+    public init() {}
+    public var description: String { "Claude answered in words twice, without a step" }
 }
 
 /// Claude, on the person's own plan, each request a fresh one.
@@ -30,6 +36,8 @@ public final class Claude: Doing {
 
     public func answer(_ asking: Asking, turn: Int) async throws -> Answer {
         let frame = asking.picture.map { Frame(png: $0, width: 0, height: 0) }
-        return Answer(try await provider.answer(systemPrompt: asking.instructions, tool: Talk.tool, text: asking.words, frame: frame, brief: asking.words, step: turn, kind: "errand", log: log))
+        do {
+            return Answer(try await provider.answer(systemPrompt: asking.instructions, tool: Talk.tool, text: asking.words, frame: frame, brief: asking.words, step: turn, kind: "errand", log: log))
+        } catch ClaudeStepError.failed("the model answered in words, without calling \(Talk.tool.name)") { throw NoStep() }
     }
 }

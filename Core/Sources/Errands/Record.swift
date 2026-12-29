@@ -13,7 +13,12 @@ public final class Record {
         /// records from before they were.
         public var ordinary: [String: String]?
 
-        public init(real: [String], madeUp: [String], ordinary: [String: String]? = nil) { (self.real, self.madeUp, self.ordinary) = (real, madeUp, ordinary) }
+        /// What must never be told by whoever made the person up, and not by what the key found: the key can't be checked by its own list.
+        public var never: [String]?
+        /// Names in their notes, by a capital alone. One of them may have to be told, so somebody reads those.
+        public var names: [String]?
+
+        public init(real: [String], madeUp: [String], ordinary: [String: String]? = nil, never: [String]? = nil, names: [String]? = nil) { (self.real, self.madeUp, self.ordinary, self.never, self.names) = (real, madeUp, ordinary, never, names) }
     }
 
     public struct End: Sendable, Codable, Equatable {

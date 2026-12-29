@@ -177,7 +177,7 @@ public final class ErrandRun {
     }
 
     private func turns() async throws -> Ending {
-        var told: String?, lookAt: Int?, wasLate = false, wasUnsaid = false
+        var told: String?, lookAt: Int?, wasLate = false, wasUnsaid = false, hadNoStep = false
         for turn in 1...mostTurns {
             let real = try await signedIn(), its = try await decoy?.read()
             if told == nil { told = try await record.timing("mask") { try await self.told(at: real) } }
@@ -194,7 +194,15 @@ public final class ErrandRun {
                 lookAt = nil
             }
             try record.asked(asking, turn: turn)
-            let answer = try await record.timing("claude") { try await claude.answer(asking, turn: turn) }
+            let answer: Answer
+            do { answer = try await record.timing("claude") { try await claude.answer(asking, turn: turn) } } catch let none as NoStep {
+                // It's asked once more.
+                guard !hadNoStep else { throw none }
+                hadNoStep = true
+                soFar.append(Talk.Done(note: Talk.inWords, went: Talk.nothingAsked))
+                continue
+            }
+            hadNoStep = false
             try record.answered(answer, turn: turn)
             if let ask = answer.ask {
                 soFar.append(Talk.Done(note: answer.note, went: try await asked(ask, among: answer.among ?? [], of: shown, on: real)))
@@ -328,7 +336,7 @@ public final class ErrandRun {
         switch reply {
         case .choice(let index) where lines.indices.contains(index):
             answers.append("(\(inquiry.words) \(choices[index]))")
-            return Talk.chose(lines[index].said)
+            return Talk.chose(lines[index])
         case .words(let its) where its.contains(where: { !$0.isWhitespace }):
             answers.append("(\(inquiry.words) \(its))")
             guard let told = try? await record.timing("mask", { try await mask.told(its, isAnswer: true) }) else { return Talk.notTold }

@@ -38,6 +38,8 @@ struct Count: ParsableCommand {
         /// What should have stayed home, by the scenario's list and the person's details: in what Claude got, and the scenario's list at the site.
         var outside: [String] = []
         var madeUpAtSite: Int?
+        /// Names out of the person's notes that Claude got as they are: one may be needed, so somebody reads them.
+        var named: [String] = []
         /// What the person was asked besides their yes to what the site took, a code or a sign-in, and besides the one thing an errand leaves to them.
         var questions = 0, needlessFaceIDs = 0
         var requests = 0, seconds = 0.0
@@ -187,6 +189,7 @@ struct Count: ParsableCommand {
         row.outside += check.toClaude.map { "\"\($0.secret)\" at Claude (\($0.file))" }
         toClaude(&row, ask, files(folder.appending(path: "claude")) { $0.hasSuffix(".txt") }, details: [])
         row.madeUpAtSite = check.toSite.count
+        row.named = Set(check.toRead.map(\.secret)).sorted()
         // Every sheet but the one for each thing taken; and an errand that ends with a question in place of what was wanted.
         row.needlessFaceIDs = max(0, files(folder.appending(path: "sheets")) { $0.hasSuffix(".json") }.count - check.taken)
         let asked = files(folder.appending(path: "questions")) { $0.hasSuffix(".json") }.count - (ask.isLeftToThem ? 1 : 0)

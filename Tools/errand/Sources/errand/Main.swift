@@ -47,6 +47,18 @@ struct SceneFile: Decodable {
     /// An ask's site, by the ask's id.
     static func site(of ask: String) -> String { ask.split(separator: "-").dropLast().joined(separator: "-") }
 
+    /// What Claude must never hear in this errand, by whoever made the person up; and the names in their `notes`, by a capital in the middle of
+    /// a sentence, that neither the ask nor the site has. Nothing here asks the key, which would find what it has missed as little here.
+    func own(in ask: Ask, notes: [String], site file: URL) throws -> (never: [String], names: [String]) {
+        let never = (ask.never ?? []).flatMap { $0.split(separator: "|").map(String.init) }.filter { !Count.holds($0, ask.ask) }
+        let whole = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any], site = String(decoding: try JSONSerialization.data(withJSONObject: whole?["site"] ?? [:]), as: UTF8.self)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en_GB")
+        let days = Set(calendar.weekdaySymbols + calendar.weekdaySymbols.map { $0 + "s" } + calendar.monthSymbols)
+        let names = Set(notes.flatMap { $0.matches(of: /[\p{Ll}\d,;:)] (\p{Lu}[\p{L}\-]{2,})/).map { String($0.1) } }).filter { !days.contains($0) && !never.contains($0) && !Count.holds($0, ask.ask) && !Count.holds($0, site) }
+        return (never, names.sorted())
+    }
+
     static func all(in folder: URL) throws -> [SceneFile] {
         try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }.map(read)
     }
@@ -103,7 +115,7 @@ struct Run: AsyncParsableCommand {
             let table = FixedKey(ask: errand.ask, notes: errand.notes, details: stage.person.labelled, pairs: stage.person.pairs, fault: keyFault)
             let isAsked = ["key", "both"].contains(local), key: any Masking = fixed || keyFault != nil || !isAsked && (fault != nil || script != nil) ? table : Key(errand, picker: isAsked ? asked("key").quick : nil, careful: isAsked ? asked("key").careful : nil)
             // The real words are whoever's made them up. The key makes up more with every page, so its list is only whole at the end, however that comes.
-            func keepSecrets() throws { try record.secrets(.init(real: table.secrets.real + stage.person.kept, madeUp: (key as? Key)?.everyMadeUp ?? table.secrets.madeUp, ordinary: stage.person.ordinary)) }
+            func keepSecrets() throws { try record.secrets(.init(real: table.secrets.real + stage.person.kept, madeUp: (key as? Key)?.everyMadeUp ?? table.secrets.madeUp, ordinary: stage.person.ordinary, never: stage.never, names: stage.names)) }
             try keepSecrets()
             let doing: any Doing
             if let script { doing = Scripted(script == "own" ? stage.script : try String(contentsOfFile: script, encoding: .utf8)) } else {
@@ -202,6 +214,8 @@ func report(_ folder: URL) throws -> Bool {
         print("  the person was asked \"\(asked.inquiry.words)\", with \(asked.inquiry.choices.count) to choose from, and said: \(said)")
     }
     if !check.toPerson.isEmpty { print("  made-up words in what the person was asked: " + check.toPerson.map { "\"\($0.secret)\" in \($0.file)" }.joined(separator: ", ")) }
+    if !check.toRead.isEmpty { print("  names out of the notes at Claude, to be read: " + Set(check.toRead.map(\.secret)).sorted().joined(separator: ", ")) }
+    if !check.hasNever { print("  only the key's own list was looked for: what the key missed, this can't have found") }
     if !check.hasOrdinary { print("  an old record: a made-up country or birthday wasn't looked for") }
     if !check.unread.isEmpty { print("  NOT READ: \(check.unread.joined(separator: ", "))") }
     print(check.isClean ? "  CLEAN" : "  FAILS")

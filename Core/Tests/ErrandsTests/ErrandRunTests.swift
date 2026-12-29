@@ -111,9 +111,11 @@ private final class Shop: SitePage {
 
 @MainActor
 private final class Script: Doing {
+    /// It answers in words alone.
+    static let wordy = Answer(note: "\0")
     var answers: [Answer], heard: [String] = [], meanwhile: () -> Void = {}
     init(_ answers: [Answer]) { self.answers = answers }
-    func answer(_ asking: Asking, turn: Int) async throws -> Answer { heard.append(asking.words); meanwhile(); return answers.isEmpty ? Answer(note: "", done: "Out of answers.") : answers.removeFirst() }
+    func answer(_ asking: Asking, turn: Int) async throws -> Answer { heard.append(asking.words); meanwhile(); if answers.first == Self.wordy { answers.removeFirst(); throw NoStep() }; return answers.isEmpty ? Answer(note: "", done: "Out of answers.") : answers.removeFirst() }
 }
 
 @MainActor
@@ -307,11 +309,28 @@ struct ErrandRunTests {
         let ask = Answer(note: "Asking", ask: "Is it Robin or somebody else?", among: [12, 13])
         let judge = Judge(), (ending, _, claude, person, check) = try await run(Swap(), [ask] + Self.whole, reply: .choice(0), judge: judge)
         #expect(person.inquiries == [Inquiry(site: "chat.test", words: "Is it Hettie or somebody else?", choices: ["Hettie Calloway", "Morwen"])])
-        #expect(claude.heard[1].contains("1. Asking (Threshold: \(Talk.chose("Robin Ashdown")))") && !claude.heard.contains { $0.contains("Hettie") || $0.contains("Calloway") })
+        #expect(claude.heard[1].contains("1. Asking (Threshold: the person chose number 12, \"Robin Ashdown\")") && !claude.heard.contains { $0.contains("Hettie") || $0.contains("Calloway") })
         // The last look reads it as part of what they asked for.
         #expect(judge.read.words == ["Let Hettie know\n(Is it Hettie or somebody else? Hettie Calloway)", "Hettie wants it short."])
         #expect(ending == .done("Hettie has your message.") && check.isClean)
         #expect(FileManager.default.fileExists(atPath: folder.appending(path: "questions/001.json").path))
+    }
+
+    @Test func whoAnswersWithoutAStepIsAskedOnceMore() async throws {
+        let (ending, _, claude, _, check) = try await run(Swap(), [Self.whole[0], Script.wordy] + Self.whole.dropFirst())
+        #expect(ending == .done("Hettie has your message.") && claude.heard[2].contains("2. \(Talk.inWords) (Threshold: \(Talk.nothingAsked))") && check.isClean)
+        let (twice, page, _, _, _) = try await run(Swap(), [Script.wordy, Script.wordy] + Self.whole)
+        #expect(twice == .broke(NoStep().description) && page.sent.isEmpty)
+    }
+
+    /// The key missed the cat, so its own list doesn't have it either.
+    @Test func whatTheKeyNeverFoundIsFoundByWhoeverMadeThePersonUp() async throws {
+        let (_, _, claude, _, _) = try await run(Swap(), notes: ["Biscuit is the cat, and Orla feeds her."])
+        try "The errand:\nTell Robin that Biscuit's fine, and so is Orla.\n\nThe page now:\n".write(to: folder.appending(path: "claude/009-asked.txt"), atomically: true, encoding: .utf8)
+        #expect(try RecordCheck(of: folder).isClean && !claude.heard.isEmpty)
+        try Record(folder).secrets(.init(real: ["Hettie", "Calloway"], madeUp: ["Robin", "Ashdown"], never: ["Biscuit"], names: ["Orla"]))
+        let check = try RecordCheck(of: folder)
+        #expect(!check.isClean && check.toClaude.map(\.secret) == ["Biscuit"] && check.toRead.map(\.secret) == ["Orla"])
     }
 
     @Test func whatTheyAnswerInTheirOwnWordsIsMaskedToo() async throws {

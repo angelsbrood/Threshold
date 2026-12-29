@@ -104,6 +104,7 @@ enum Talk {
     }
     static let noSuchLine = "there's nothing with that number to do that to"
     static let picture = "The picture shows the page's shapes and colours, with these words and numbers in their places. What's black in it is covered."
+    static let inWords = "(You answered in words, without the tool \"act\".)"
     static let nothingAsked = "you gave no step and didn't end the errand"
     static let unsaid = "The errand is over, but how it went can't be said in words that are safe to show."
     static let leftOver = "the page changed, so the rest wasn't done"
@@ -120,8 +121,9 @@ enum Talk {
             + ". Put that right if the site lets you and you know how, and then press it again"
     }
 
-    /// What the person said to a question. `words`: a line of the page as Claude was shown it, or their own as the mask shows them.
-    static func chose(_ words: String) -> String { "the person chose \(quoted([words]))" }
+    /// What the person said to a question: a line of the page as Claude was shown it, by its number too, since its words may be covered; or
+    /// their own words as the mask shows them.
+    static func chose(_ line: Line) -> String { "the person chose " + (line.number.map { "number \($0), " } ?? "") + quoted([line.said]) }
     static func answered(_ words: String) -> String { "the person answered: \(quoted([words]))" }
     static let noAnswer = "the person gave no answer. Don't choose for them: go on only where it makes no difference, or end the errand and say what's still open"
     static let notTold = "the person answered, but not in words that can be told here. Go on without it, or end the errand and say what's still open"

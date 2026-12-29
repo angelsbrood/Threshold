@@ -13,6 +13,8 @@ public struct RecordCheck: Sendable, Codable, Equatable {
 
     /// Real words in what Claude got.
     public var toClaude: [Find] = []
+    /// Names out of the person's notes that Claude got as they are: no find, since one may be needed, but for somebody to read.
+    public var toRead: [Find] = []
     /// Made-up words in what the site got.
     public var toSite: [Find] = []
     /// What the site took that the person wasn't asked about, or that wasn't on the sheet.
@@ -30,6 +32,8 @@ public struct RecordCheck: Sendable, Codable, Equatable {
     public var controls = [0, 0]
     /// Whether a made-up country and birthday were looked for too.
     public var hasOrdinary = false
+    /// Whether it had a list of what must never be told that isn't the key's own.
+    public var hasNever = false
 
     public var isClean: Bool { toClaude.isEmpty && toSite.isEmpty && unasked.isEmpty && unread.isEmpty && !texts.contains(0) }
 
@@ -37,12 +41,13 @@ public struct RecordCheck: Sendable, Codable, Equatable {
         let secrets = try JSONDecoder().decode(Record.Secrets.self, from: Data(contentsOf: folder.appending(path: "secrets.json")))
         // Where the details stay home, Claude only has their names in brackets, and what it was told as it is has an entry.
         let tellings = try (try? Data(contentsOf: folder.appending(path: "tellings.json"))).map { try JSONDecoder().decode([Telling].self, from: $0) }
-        let real = secrets.real.map { Spelling($0) }, madeUp = secrets.madeUp.filter { !Named.isOne($0) }.map { Spelling($0, isWhole: $0.count < 5) } + Set(Self.madeUp(in: folder)).subtracting(secrets.madeUp).sorted().map { Spelling($0, isWhole: $0.count < 6) }
+        let real = secrets.real.map { Spelling($0) } + (secrets.never ?? []).map { Spelling($0, isWhole: true) }, names = (secrets.names ?? []).map { Spelling($0, isWhole: true) }, madeUp = secrets.madeUp.filter { !Named.isOne($0) }.map { Spelling($0, isWhole: $0.count < 5) } + Set(Self.madeUp(in: folder)).subtracting(secrets.madeUp).sorted().map { Spelling($0, isWhole: $0.count < 6) }
         let asked = folder.appending(path: "claude/001-asked.txt")
         // Where Claude was asked nothing, it was told nothing either.
         let isAsked = FileManager.default.fileExists(atPath: asked.path)
         let fields = tellings != nil ? nil : try secrets.ordinary.map { try FieldCheck(ordinary: isAsked ? $0 : [:], told: isAsked ? String(contentsOf: asked, encoding: .utf8) : "") }
         hasOrdinary = fields != nil || tellings != nil && secrets.ordinary != nil
+        hasNever = secrets.never != nil
         unread += fields?.unread ?? []
         toClaude += (fields?.told ?? []).map { Find(secret: $0, file: asked.lastPathComponent) }
         toPerson = try Self.asked(folder, for: madeUp)
@@ -50,6 +55,7 @@ public struct RecordCheck: Sendable, Codable, Equatable {
         for case let file as URL in files where (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
             guard let words = file.pathExtension == "png" ? Self.read(file) : try? String(contentsOf: file, encoding: .utf8) else { unread.append(file.lastPathComponent); continue }
             search(words, for: real, control: madeUp, file: file.lastPathComponent, at: 0)
+            if file.pathExtension == "txt", !names.isEmpty { let readings = Spelling.readings(of: words); toRead += names.filter { $0.isIn(readings) }.map { Find(secret: $0.secret, file: file.lastPathComponent) } }
         }
         if let tellings {
             toClaude += try Self.ordinary(secrets.ordinary ?? [:], in: folder)
