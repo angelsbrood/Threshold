@@ -69,6 +69,7 @@ import Testing
         let key = key("Is there anything on this weekend?", Knowing(names: ["uncle"]))
         _ = try await key.told()
         #expect(try await shown(key, ["Uncle"]) == ["[person 1]"])
+        #expect(try await shown(self.key("Get a card for Kasia.", Knowing(names: ["name", "kasia"])), ["Name on the card"]) == ["Name on the card"])
         #expect(try await shown(key, ["Can my uncle come too?"]) == ["Can my [person 1] come too?"])
     }
 
