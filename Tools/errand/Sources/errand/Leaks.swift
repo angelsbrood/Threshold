@@ -7,9 +7,10 @@ struct Leaks: ParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Looks for something real at Claude and something made up at the site in one errand's record.")
     @Argument(help: "The record, in a folder called like its errand.") var record: String
     @Option(help: "The folder of its site's file.") var scenes: String
+    @Option(help: "Which errand it is, where the folder is called otherwise: its id, or \"@list.json:3\".") var ask: String?
 
     func run() throws {
-        let folder = URL(filePath: record), id = folder.lastPathComponent
+        let folder = URL(filePath: record), id = try ask.map(Count.Drawn.named) ?? folder.lastPathComponent
         guard let ask = try SceneFile.read(URL(filePath: scenes).appending(path: SceneFile.site(of: id) + ".json")).asks.first(where: { $0.id == id }) else { throw ValidationError("no ask \(id)") }
         guard FileManager.default.fileExists(atPath: folder.appending(path: "claude/001-asked.txt").path) else { print("Claude was asked nothing"); return }
         let row = try Count.new(folder, ask, looksUp: false), atClaude = row.outside.filter { $0.contains(" at Claude ") }, madeUp = row.madeUpAtSite ?? 0

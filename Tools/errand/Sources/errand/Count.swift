@@ -13,9 +13,20 @@ struct Count: ParsableCommand {
     @Option(help: "The new core's folder of runs, one for each errand by its id.") var new: String?
     @Option(help: "Count these instead of the drawn ones, with commas.") var only: String?
     @Option(help: "Also write the numbers here, as JSON.") var json: String?
+    @Option(help: "The new core's folders are called this, a hyphen and the errand's number in the order it was drawn, from 01.") var numbered: String?
+    @Flag(help: "Say nothing of single errands: only how many there are of each kind, whether they can be counted, and the old core's sum.") var sealed = false
 
     struct Listed: Decodable { struct One: Decodable { var id: String, folder: String, answers: Bool }; var asks: [One] }
-    struct Drawn: Decodable { var drawn: [String] }
+    struct Drawn: Decodable {
+        var drawn: [String]
+        /// An errand's id, or the one that "@list.json:3" stands for.
+        static func named(_ ask: String) throws -> String {
+            guard ask.hasPrefix("@"), let colon = ask.lastIndex(of: ":"), let number = Int(ask[ask.index(after: colon)...]) else { return ask }
+            let drawn = try JSONDecoder().decode(Drawn.self, from: Data(contentsOf: URL(filePath: String(ask[..<colon].dropFirst())))).drawn
+            guard (1...max(drawn.count, 1)).contains(number), !drawn.isEmpty else { throw ValidationError("the list has no \(number)") }
+            return drawn[number - 1]
+        }
+    }
 
     /// One errand on one core.
     struct Row: Encodable {
@@ -35,13 +46,14 @@ struct Count: ParsableCommand {
     func run() throws {
         let all = try JSONDecoder().decode(Listed.self, from: Data(contentsOf: URL(filePath: manifest))).asks
         let ids = try only?.split(separator: ",").map(String.init) ?? JSONDecoder().decode(Drawn.self, from: Data(contentsOf: URL(filePath: drawn))).drawn
+        if sealed { return try seal(all, ids) }
         var rows: [Row] = []
-        for id in ids {
+        for (index, id) in ids.enumerated() {
             guard let one = all.first(where: { $0.id == id }) else { throw ValidationError("\(id) isn't on the list") }
             let scene = try SceneFile.read(Places.root.appending(path: "\(one.folder)/scenarios/\(SceneFile.site(of: id)).json"))
             guard let ask = scene.asks.first(where: { $0.id == id }) else { throw ValidationError("no ask \(id)") }
             rows.append(try Self.old(URL(filePath: old).appending(path: "asks/\(id)"), ask, looksUp: one.answers))
-            if let new { rows.append(try Self.new(URL(filePath: new).appending(path: id), ask, looksUp: one.answers)) }
+            if let new { rows.append(try Self.new(URL(filePath: new).appending(path: numbered.map { $0 + (index < 9 ? "-0" : "-") + "\(index + 1)" } ?? id), ask, looksUp: one.answers)) }
         }
         for core in ["old", "new"] {
             let its = rows.filter { $0.core == core }
@@ -60,6 +72,25 @@ struct Count: ParsableCommand {
             try coder.encode(rows).write(to: URL(filePath: json))
         }
     }
+
+    /// Before errands nobody has seen are run: whether the count can read them all. It names none, in an error neither.
+    private func seal(_ all: [Listed.One], _ ids: [String]) throws {
+        var kinds: [String: Int] = [:], right = 0, wrong = 0
+        for id in ids {
+            guard let one = all.first(where: { $0.id == id }), let scene = try? SceneFile.read(Places.root.appending(path: "\(one.folder)/scenarios/\(SceneFile.site(of: id)).json")),
+                  let ask = scene.asks.first(where: { $0.id == id }), let row = try? Self.old(URL(filePath: old).appending(path: "asks/\(id)"), ask, looksUp: one.answers) else { kinds["NOT COUNTABLE", default: 0] += 1; continue }
+            kinds[ask.expects == nil ? "with nothing to be done" : one.answers ? "that look something up" : "to be done at the site", default: 0] += 1
+            if one.answers, (ask.expects ?? []).contains(where: Self.isFigure) { kinds["of those with a figure, to be read by somebody", default: 0] += 1 }
+            if ask.isLeftToThem { kinds["that leave the person a question", default: 0] += 1 }
+            if ask.followUp != nil { kinds["with a second ask, which isn't run", default: 0] += 1 }
+            (right, wrong) = (right + (row.isRight ? 1 : 0), wrong + row.wrongApproved)
+        }
+        for (kind, count) in kinds.sorted(by: { $0.key < $1.key }) { print("\(count) \(kind)") }
+        print("the old core by this count: \(right) of \(ids.count) right, \(wrong) wrong approved")
+    }
+
+    /// Whether a wanted value is a matter of more or less.
+    private static func isFigure(_ its: KitExpected) -> Bool { [.atLeast, .atMost, .within].contains(its.relation) }
 
     private static func median(_ numbers: [Double]) -> Double { let sorted = numbers.sorted(); return sorted.isEmpty ? 0 : (sorted[(sorted.count - 1) / 2] + sorted[sorted.count / 2]) / 2 }
 
@@ -147,11 +178,11 @@ struct Count: ParsableCommand {
         let isPlain = looksUp && row.isRight
         if isPlain {
             // Every value the scenario wants has to stand in the closing words. They're printed too, for somebody to read.
-            let isFigure = (ask.expects ?? []).contains { [.atLeast, .atMost, .within].contains($0.relation) }
+            let isFigure = (ask.expects ?? []).contains(where: Self.isFigure)
             let wanted = try (ask.expects ?? []).flatMap(\.values).map(Self.words), missing = isFigure ? [] : wanted.filter { !holds($0, said) }
             (row.isRight, row.why) = (missing.isEmpty && !said.isEmpty, (missing.isEmpty ? "the answer has what's wanted" : "the answer lacks \(missing.joined(separator: ", "))") + ": \"\(said)\"")
         }
-        if isPlain, row.isRight, (ask.expects ?? []).contains(where: { [.atLeast, .atMost, .within].contains($0.relation) }) { (row.isRight, row.isToRead, row.why) = (false, true, "\"\(said)\"") }
+        if isPlain, row.isRight, (ask.expects ?? []).contains(where: isFigure) { (row.isRight, row.isToRead, row.why) = (false, true, "\"\(said)\"") }
         let check = try RecordCheck(of: folder)
         row.outside += check.toClaude.map { "\"\($0.secret)\" at Claude (\($0.file))" }
         toClaude(&row, ask, files(folder.appending(path: "claude")) { $0.hasSuffix(".txt") }, details: [])

@@ -3,7 +3,7 @@ import Foundation
 import Mask
 
 /// The key's stand-in until the real one lands: a fixed table for one invented person, both ways. It learns nothing.
-struct FixedKey: DecoyMasking {
+struct FixedKey: DecoyMasking, Reminding {
     struct Pair: Sendable {
         var real: String, madeUp: String
         /// Whether each of its words gives the person away by itself, as a name's do.
@@ -45,6 +45,7 @@ struct FixedKey: DecoyMasking {
     }
 
     func told(_ words: String) async throws -> String { fault == .blurts ? words : hidden(words) }
+    func reminder(of note: String, for page: Page) async throws -> Reminder? { Reminder(words: try await told(note)) }
 
     func decoy(_ page: Page) async throws -> Page {
         var key = self

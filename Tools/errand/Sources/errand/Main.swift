@@ -71,7 +71,7 @@ enum Rooms {
 
 struct Run: AsyncParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Runs one errand in a fresh room and keeps its record.")
-    @Argument(help: "The ask's id, such as chimewell-a1, or one of this tool's own: \(Stage.own.keys.sorted().joined(separator: ", ")).") var ask: String
+    @Argument(help: "The ask's id, such as chimewell-a1, or one of this tool's own: \(Stage.own.keys.sorted().joined(separator: ", ")). Or \"@list.json:3\", the third of a drawn list, so that no command line says which.") var ask: String
     @Option(help: "The folder of the demo sites' files.") var scenes = "Eval/scenarios"
     @Option(help: "The record's folder: a new one.") var out: String
     @Option(help: "A script instead of Claude: no request is made. \"own\" for the errand's own.") var script: String?
@@ -92,7 +92,7 @@ struct Run: AsyncParsableCommand {
         if let none = faults.first(where: { FixedKey.Fault(rawValue: $0) == nil && Fault(rawValue: $0) == nil }) { throw ValidationError("no such fault: \(none)") }
         guard local.map({ ["key", "judge", "both"].contains($0) }) ?? true else { throw ValidationError("no such place for the local models: \(local!)") }
         guard !FileManager.default.fileExists(atPath: folder.path) else { throw ValidationError("\(out) is there already") }
-        let record = try Record(folder), stage = try await Stage.of(ask, scenes: URL(filePath: scenes), signIn: signIn, vault: vault, log: record.siteLog), errand = stage.errand
+        let record = try Record(folder), stage = try await Stage.of(Count.Drawn.named(ask), scenes: URL(filePath: scenes), signIn: signIn, vault: vault, log: record.siteLog), errand = stage.errand
         let timed = Timed.Log(folder.appending(path: "home.jsonl"))
         func asked(_ whom: String) -> (quick: any Picking, careful: any Picking) {
             (Timed(whom: whom, model: "clef", picker: Clef(key: Local.key), log: timed), Timed(whom: whom, model: "inkling", picker: Inkling(key: Local.key), log: timed))
