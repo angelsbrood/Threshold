@@ -42,6 +42,8 @@ struct State: Sendable {
     /// While a decoy is shown: what's exchanged with one of the site's own answers stays as the site has it.
     var isDecoy = false
     private var hiddenWords: Set<String> = []
+    /// What stands somewhere as "James'", without another s.
+    private var owners: Set<String> = []
     /// The words that have been asked about as `relations`.
     private var related: Set<String> = []
     /// The lines of pages that a local model has read, by what Claude would be shown, and what it's shown instead.
@@ -241,7 +243,7 @@ struct State: Sendable {
         }
     }
 
-    private static let dotted = Pattern(#"(?<![\p{L}\p{N}.])(\p{Lu})\. ?(\p{Lu})\.(?![\p{L}\p{N}])"#)
+    private static let dotted = Pattern(#"(?<![\p{L}\p{N}.])(\p{Lu}\p{M}*)\. ?(\p{Lu}\p{M}*)\.(?![\p{L}\p{N}])"#)
 
     private mutating func note(_ texts: [String]) {
         for word in texts.flatMap(\.words) {
@@ -584,10 +586,20 @@ struct State: Sendable {
         // Of two letters only one table's go: what one made isn't looked up in the other.
         let all = lettered != swapped ? lettered : initials.swap(swapped, to: .made) { _, words, at in words[at.lowerBound].isUpper && words.count(where: \.isLetters) == 1 ? .yes : .no }
         guard labels != nil else { return Self.masked(Self.whole(Self.back(all, places.map(\.1)))) }
-        return initialled(Self.halfHidden.matches(in: Self.back(all, places.map(\.1))).reversed().reduce(into: Self.back(all, places.map(\.1))) { text, match in
+        return initialled(owning(Self.halfHidden.matches(in: Self.back(all, places.map(\.1))).reversed().reduce(into: Self.back(all, places.map(\.1))) { text, match in
             text.replaceSubrange(match.range, with: labels!.sign("private", labels!.real(match[0]!)))
-        })
+        }))
     }
+
+    /// "James' coat": the bare apostrophe would say how the name ends, so Claude reads "[name 1]'s", and home knows how it stood.
+    private mutating func owning(_ text: String) -> String {
+        Self.bare.matches(in: text).reversed().reduce(into: text) { text, match in
+            guard case let real = labels!.real(match[1]!), real.folded.hasSuffix("s") else { return }
+            text.insert("s", at: match.range.upperBound)
+            owners.insert(real.folded)
+        }
+    }
+    private static let bare = Pattern(#"([\x{F0000}-\x{10FFFD}])['’](?!\p{L})"#)
 
     /// "H. Marlowe" and "Hettie M." with a label for the letter too.
     private mutating func initialled(_ text: String) -> String {
@@ -597,7 +609,7 @@ struct State: Sendable {
             text.replaceSubrange(range, with: labels!.sign("initial", String(text[range])))
         }
     }
-    private static let besideName = Pattern(#"(?<![\p{L}\p{N}])(\p{Lu})(?=\.? ?([\x{F0000}-\x{10FFFD}]))|([\x{F0000}-\x{10FFFD}]) (\p{Lu})(?![\p{L}\p{N}'’])"#)
+    private static let besideName = Pattern(#"(?<![\p{L}\p{N}])(\p{Lu}\p{M}*)(?=\.? ?([\x{F0000}-\x{10FFFD}]))|([\x{F0000}-\x{10FFFD}]) (\p{Lu}\p{M}*)(?![\p{L}\p{M}\p{N}'’])"#)
 
     /// "[given name] [family name]" is one name, and an address in two parts one address.
     private static func whole(_ text: String) -> String {
@@ -756,6 +768,7 @@ struct State: Sendable {
     private mutating func real(labelled words: String, for line: Line?) -> String {
         let own = names(in: words).compactMap { one in home(one.name, as: one.sample, for: line).map { (range: one.range, real: $0) } }
         let real = own.reversed().reduce(into: words) { text, one in
+            if owners.contains(one.real.folded), let mark = text[one.range.upperBound...].first, "'’".contains(mark), case let s = text.index(after: one.range.upperBound), text[s...].first == "s" { text.remove(at: s) }
             // Claude reads "a" before every label, and it's "an elbow".
             let isAfterA = one.real.first.map { "aeiou".contains($0.lowercased()) } == true && [" a ", " A ", "\na ", "\nA "].contains { ("\n" + text[..<one.range.lowerBound]).hasSuffix($0) }
             text.replaceSubrange(isAfterA ? text.index(before: one.range.lowerBound)..<one.range.upperBound : one.range, with: isAfterA ? "n " + one.real : one.real)

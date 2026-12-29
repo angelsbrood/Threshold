@@ -105,7 +105,7 @@ struct Table: Sendable {
             end = words[found.upperBound - 1].range.upperBound
             index += count
             // "James' coat": the bare apostrophe would say how the name ends.
-            if way == .made, sureness == .yes, words[found.upperBound - 1].folded.hasSuffix("s"), !entry.hasSuffix("s"), let mark = text[end...].first, "'’".contains(mark),
+            if way == .made, sureness == .yes, words[found.upperBound - 1].folded.hasSuffix("s"), !entry.hasSuffix("s"), !Labels.isSign(entry), let mark = text[end...].first, "'’".contains(mark),
                text[text.index(after: end)...].first?.isLetter != true {
                 swapped += "\(mark)s"
                 end = text.index(after: end)

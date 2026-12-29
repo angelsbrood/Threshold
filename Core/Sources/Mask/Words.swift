@@ -12,6 +12,8 @@ struct Word: Sendable {
     var isCapitalized: Bool { text.first.map { $0.isUppercase || $0.isLetter && !$0.isLowercase } == true || text.dropFirst().first.map("'’".contains) == true && text.dropFirst(2).first?.isUppercase == true }
     var isUpper: Bool { text.count > 1 && text == text.uppercased() && text != text.lowercased() }
     var isLetters: Bool { text.first?.isLetter == true }
+    /// "H", but not "芳", which is a name as it stands.
+    var isInitial: Bool { text.count == 1 && text.first!.isUppercase }
 }
 
 extension String {

@@ -165,7 +165,7 @@ enum People {
     /// "H. Marlowe", "Hettie M.": a letter beside a name begins one too.
     private static func initials(in run: Range<Int>, of words: [Word], _ text: String, isName: (_ word: Word, _ isLast: Bool) -> Bool) -> [Name] {
         func isLetter(_ index: Int) -> Bool {
-            guard words[index].isCapitalized, words[index].text.count == 1 else { return false }
+            guard words[index].isInitial else { return false }
             return text[words[index].range.upperBound...].first == "." || !["a", "i"].contains(words[index].folded)
         }
         var names: [Name] = []
@@ -185,7 +185,7 @@ enum People {
                               _ isKnown: (String) -> Bool, _ isOwn: (String) -> Bool, _ isSmall: (String) -> Bool, _ isPlain: (String) -> Bool) -> Set<Name> {
         /// An abbreviation, in a line that isn't all capitals.
         func isShort(_ word: Word) -> Bool { word.isUpper && word.text.count <= 5 && words.contains { $0.isLetters && !$0.isUpper } }
-        func isStrange(_ word: Word) -> Bool { (word.text.count > 1 || !word.text.first!.isUppercase) && (!Lexicon.isOrdinary(word.folded) || isMarked(word)) && !isPlain(word.folded) && !isShort(word) }
+        func isStrange(_ word: Word) -> Bool { !word.isInitial && (!Lexicon.isOrdinary(word.folded) || isMarked(word)) && !isPlain(word.folded) && !isShort(word) }
         /// "Müller", which without its marks is a word: "muller".
         func isMarked(_ word: Word) -> Bool { word.text.lowercased() != word.folded && word.text.count > 1 && Lexicon.isOrdinary(word.folded) && !Lexicon.isSpelled(word.text.lowercased()) }
         /// "Bath", where the places around the person are private.
@@ -207,7 +207,7 @@ enum People {
         // "Dr Ford": whatever follows a title is a name, an ordinary word too.
         let title = run.last { Lexicon.titles.contains(words[$0].folded) && $0 + 1 < run.upperBound && words[$0].folded != "st" }
         if let title {
-            return Set(run[(title + 1)...].filter { words[$0].text.count > 1 && words[$0].isCapitalized }.enumerated().map { Name(words: words[$1].text, isFamily: $0 > 0 || title + 2 == run.upperBound) })
+            return Set(run[(title + 1)...].filter { !words[$0].isInitial && words[$0].isCapitalized }.enumerated().map { Name(words: words[$1].text, isFamily: $0 > 0 || title + 2 == run.upperBound) })
         }
         // "Message Hettie", "New Message From Hettie": what comes before a name.
         while let first = run.first, !isKnown(words[first].folded), !isGiven(words[first]), !isStrange(words[first]), !isPlace(words[first]), run.count > 1 || !isTagged(words[first]) { run = run.dropFirst() }
@@ -243,7 +243,7 @@ enum People {
             // "Tell Bohdan I'm late."
             if word.folded == "i" || word.folded.hasPrefix("i'") { continue }
             let isSurname = taken == 1 && index == run.upperBound - 1 && run.count == 2 && !isShort(word)
-            guard isKnown(word.folded) || isStrange(word) || isTagged(word) || isPlace(word) || taken > 0 && particle != nil || isGiven(word) && !Lexicon.isDay(word.folded) || isSurname || index == surname, !isOwn(word.folded) || isKnown(word.folded) || index == surname, word.text.count > 1 else { continue }
+            guard isKnown(word.folded) || isStrange(word) || isTagged(word) || isPlace(word) || taken > 0 && particle != nil || isGiven(word) && !Lexicon.isDay(word.folded) || isSurname || index == surname, !isOwn(word.folded) || isKnown(word.folded) || index == surname, !word.isInitial else { continue }
             // "Latchkin Locks" may be a firm, and what it does is worth knowing; after a name people have, it's a surname.
             // "Hettie Price" may be somebody, though the page has a price too.
             let isUnsure = !isKnown(word.folded) && !isTagged(word) && (isStrange(word) ? isSmall(word.folded) && !isGiven(word) : isPlace(word) || isSurname && (isSmall(word.folded) || isPlain(word.folded) || !isGiven(words[run.lowerBound]) && !isKnown(words[run.lowerBound].folded)))

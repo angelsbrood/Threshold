@@ -176,6 +176,26 @@ import Testing
         #expect(try await key.real("[person 2], my [person 1] is on [private 1].", for: nil) == "Mum, my sister is on Warfarin.")
     }
 
+    /// "芳" is a name as it stands, and "Ó" is one letter, however its accent is written.
+    @Test func aNameMayBeOneCharacter() async throws {
+        let key = key("芳 Quillon's number is 07700 900456, and 王 Nowak's is on the list. Ask Dr 李.", Knowing(names: ["nowak", "quillon"])), told = try await key.told()
+        #expect(told.hasPrefix("[name ") && !["芳", "王", "李"].contains { told.contains($0) }, "\(told)")
+        #expect(try await key.real(told.components(separatedBy: "\n")[0], for: nil).hasPrefix("芳 Quillon's number is 07700 900456, and 王 Nowak's is on the list. Ask Dr 李."))
+        for line in ["\u{D3}rla Nowak", "O\u{301}. Nowak", "Nowak O\u{301}", "O\u{301}.N."] {
+            let its = try await shown(key, ["\u{D3}rla Nowak", line])[1]
+            #expect(!its.unicodeScalars.contains { $0.value == 0x301 }, "\(its)")
+            #expect(try await key.real(its, for: nil).decomposedStringWithCanonicalMapping == line.decomposedStringWithCanonicalMapping)
+        }
+    }
+
+    /// How a name ends isn't said by an apostrophe either.
+    @Test func whoseItIsSaysNoLetter() async throws {
+        let key = key("James' coat goes to Noah. Find a doctors' surgery.", Knowing(facts: ["doctor"], names: ["james", "noah"]))
+        #expect(try await key.told().hasPrefix("[name 1]'s coat goes to [name 2]. Find a [private 1 as plural]'s surgery."))
+        #expect(try await key.real("[name 1]'s coat, [name 2]'s, and the [private 1 as plural]'s surgery", for: nil) == "James' coat, Noah's, and the doctors' surgery")
+        #expect(try await key.real(shown(key, ["James’ order"])[0], for: nil) == "James’ order")
+    }
+
     /// No site can call something of its own by a label's name.
     @Test func aSitesOwnBracketsAreNoLabel() async throws {
         let key = key("Book me in.")
