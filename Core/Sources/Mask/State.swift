@@ -249,7 +249,7 @@ struct State: Sendable {
         settled.formUnion(asked.filter { !isOpen($0.name) }.map(Self.settling))
         asks.formUnion(asked.map { Self.standing($0.name.words, $0.line) })
         for (index, (name, line)) in asked.enumerated() {
-            if picks?.contains(index) == true { isThere.insert(Self.standing(name.words, line)) }
+            if picks?.contains(index) != false { isThere.insert(Self.standing(name.words, line)) }
             if picks?.contains(index) ?? !isOpen(name) { add(name) } else if !isOpen(name), table.pair(Table.key(name.words)) == nil { plain.insert(name.words.folded) }
         }
         // A page may have come in the meantime.

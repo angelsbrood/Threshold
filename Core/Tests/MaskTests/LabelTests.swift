@@ -312,6 +312,15 @@ import Testing
         #expect(try await shown(key("Move my visit"), ["LS6 2AB", "ls6 2ab", "LS62AB"]).allSatisfy { $0.hasPrefix("[postcode") })
     }
 
+    /// Their own town opens a line where it may be a word: without a model, or with one that's silent, it has a label.
+    @Test func aTownThatMayBeAWordIsHiddenWhereNobodyCanSay() async throws {
+        struct Silent: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { if question.kind == .isName { throw CocoaError(.featureUnsupported) }; return question.kind == .isNeeded ? Set(things.indices) : [] } }
+        for picker in [nil, Silent()] as [Silent?] {
+            let key = Key(Errand(ask: "Find me a book", details: ["address-level2": "Reading"], site: "Fernleigh Clinic", today: .now), picker: picker)
+            #expect(try await shown(key, ["Reading is fun"]) == ["[town] is fun"])
+        }
+    }
+
     /// Two notes answer what a page asks, and both are told.
     @Test func allThatAnswerAreTold() async throws {
         let key = key("Book me a check-up", notes: ["I sleep badly. That's since May.", "I take the bus. I can't come before ten."], Knowing(answers: ["sleep", "before ten"]))

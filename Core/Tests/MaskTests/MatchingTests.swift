@@ -93,6 +93,12 @@ struct MatchingTests {
         let quick = Matching(["108 kg": ["(95 kg)"], "$200": ["$240"]]), key = key("Book me on the course", [], quick), cases = ["people heavier than 210 lb", "people afraid of heights"]
         #expect(await key.matched(["I weigh 17 stone", "I weigh 81 kg"], among: cases, for: "Climbing course") == [.wrong(cases[0]), .none])
         #expect(quick.asked.withLock { $0 } == ["I weigh 17 stone (108 kg) | people heavier than 210 lb (95 kg); \(cases[1])", "I weigh 81 kg | people heavier than 210 lb (95 kg); \(cases[1])"])
+        // What stands on the thing too.
+        struct Reads: Picking {
+            func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { [] }
+            func cases(_ question: Question, in notes: [Note]) async throws -> [Case] { notes.map { _ in question.context.contains("up to 16 stone (102 kg)") ? .one(0) : .none } }
+        }
+        #expect(await Key(Errand(ask: "Book it", site: "", today: today), picker: Reads()).matched(["I weigh 108 kg"], among: cases, for: "Wall, up to 16 stone") == [.wrong(cases[0])])
         // What the thing itself says, where Claude thought of none.
         #expect(await key.matched(["I can't spend more than $200"], among: cases, for: "Coat, $240") == [.wrong("no more than $200, and this is $240")])
         #expect(await key.matched(["I can't spend more than $200"], among: cases, for: "Coat, $182") == [.none])
