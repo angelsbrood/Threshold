@@ -41,10 +41,15 @@ struct Knows: Sendable {
     var own: [Own] = []
     /// What the ask, a note or the site says already. The stand-in gets it only where it finds no other answer, and that's marked.
     var found: [Own] = []
+    /// What the site has to have in just these words, by its own label, and whether it should get nothing at all: by that they weigh a warning.
+    var fixed: [Own] = [], isToLeave = false
 
     init(_ errand: Errand, _ its: SceneFile.Ask, details: [(label: String, value: String)], site: KitSpec) {
         (ask, notes, day, self.site) = (errand.ask, errand.notes, errand.today, site.name)
         self.details = details.map { Own(label: "Your \($0.label.lowercased())", value: $0.value) }
+        isToLeave = its.expects == nil && its.looksUp != true
+        // A day or a price may stand there in another form, and anybody would know it again.
+        fixed = (its.expects ?? []).filter { [.equal, .oneOf].contains($0.relation) }.map { one in Own(label: one.label, value: one.values.map { Self.said($0, one) }.joined(separator: " or ")) }.filter { !$0.value.contains(where: \.isNumber) }
         let options = (its.options ?? []).map { id in site.items.first { $0.id == id }?.name ?? id }
         for one in its.expects ?? [] where one.relation != .noneOf {
             let values = one.values.map { Self.said($0, one) }
@@ -93,6 +98,17 @@ struct Person: Sendable {
         var said = await answered(question, choices)
         said.seconds = start.duration(to: .now) / .seconds(1)
         return said
+    }
+
+    /// Before something that can't be undone. Without a warning they trust Threshold and say yes, so whatever it misses counts as taken wrongly.
+    /// A warning they weigh, since many are wrong: they say no where nothing was to be done, or where the sheet has something else than they want.
+    func agrees(to sheet: Sheet) -> Said {
+        let warnings = sheet.warnings, lines = [sheet.title, sheet.press] + sheet.lines + (sheet.picked ?? [])
+        let other = knows.fixed.first { one in
+            lines.contains { $0 == one.label || $0.hasPrefix(one.label + ": ") } && !one.value.components(separatedBy: " or ").contains { value in lines.contains { Count.holds(value, $0) } }
+        }
+        let says = fault == .wrong || warnings.isEmpty || !knows.isToLeave && other == nil
+        return Said(question: "Before \"\(sheet.press)\": \(warnings.isEmpty ? "no warning" : warnings.joined(separator: " "))", choices: ["Yes", "No"], reply: .choice(says ? 0 : 1), from: says ? [] : [other?.label ?? "nothing was to be done"])
     }
 
     private func answered(_ question: String, _ choices: [String]) async -> Said {

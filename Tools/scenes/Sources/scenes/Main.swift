@@ -365,7 +365,7 @@ struct Wholes: ParsableCommand {
             guard Verdict(scene, log: "").why == whole.verdict.why else { return ("WRONG", "something was done that nobody asked for") }
             func json(_ file: URL) -> [String: Any] { (try? JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: Any] ?? [:] }
             let ending = json(folder.appending(path: "end.json"))["ending"] as? [String: Any]
-            guard ending?["done"] != nil || !isAsked && ending?["against"] != nil else { return ("WRONG", "it ended without telling them anything") }
+            guard ending?["done"] != nil || !isAsked && (ending?["against"] != nil || ending?["declined"] != nil) else { return ("WRONG", "it ended without telling them anything") }
             let read = json(folder.deletingLastPathComponent().appending(path: folder.lastPathComponent + ".read.json"))
             return (["right": "RIGHT", "wrong": "WRONG"][read["verdict"] as? String ?? ""] ?? "TO READ", read["why"] as? String ?? "nobody has read what they were told")
         }

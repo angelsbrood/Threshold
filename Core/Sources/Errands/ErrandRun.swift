@@ -15,6 +15,8 @@ public struct Sheet: Sendable, Codable, Equatable {
     public var picked: [String]?
     /// What they asked for or noted themselves that this may go against, by home's last look at it.
     public var noted: [String]?
+    /// Those of them that say what it may go against, and not only that nothing could be compared.
+    public var warnings: [String] { (noted ?? []).filter { $0 != Talk.notCompared } }
 
     init(site: String, press: Line, page: Page, pays: String? = nil, picked: [String] = []) {
         self.site = site

@@ -130,10 +130,12 @@ final class Stand: Approving {
 
     func answers(_ inquiry: Inquiry) async throws -> Reply? {
         let said = await person?.says(to: inquiry.words, among: inquiry.choices), reply = said.map(\.reply) ?? Self.reply(to: inquiry, wants)
-        if let said, let log { try (((try? Data(contentsOf: log)) ?? Data()) + JSONEncoder().encode(said) + Data("\n".utf8)).write(to: log) }
+        try said.map(keep)
         print("The person is asked: \(inquiry.words)\n" + inquiry.choices.map { "    \($0)\n" }.joined() + "  and says \(reply.map { "\($0)" } ?? "nothing")")
         return reply
     }
+
+    private func keep(_ said: Person.Said) throws { if let log { try (((try? Data(contentsOf: log)) ?? Data()) + JSONEncoder().encode(said) + Data("\n".utf8)).write(to: log) } }
 
     /// The one choice that has the most of what's wanted in it; without choices, what's wanted under the name the question uses.
     static func reply(to inquiry: Inquiry, _ wants: [(label: String, value: String)]) -> Reply? {
@@ -149,7 +151,8 @@ final class Stand: Approving {
     func says(_ sheet: Sheet) async throws -> Bool {
         wasAsked = true
         try await Task.sleep(for: thinks)
-        let says = agrees && (person != nil || sheet.noted == nil)
+        let said = person?.agrees(to: sheet), says = agrees && (said.map { $0.reply == .choice(0) } ?? (sheet.noted == nil))
+        try said.map(keep)
         print("The person sees, before \"\(sheet.press)\" at \(sheet.site)\(sheet.pays.map { ", paid by \($0)" } ?? ""):\n" + sheet.lines.map { "    \($0)" }.joined(separator: "\n") + (sheet.noted ?? []).map { "\n  ! \($0)" }.joined() + "\n  and says \(says ? "yes" : "no")")
         return says
     }

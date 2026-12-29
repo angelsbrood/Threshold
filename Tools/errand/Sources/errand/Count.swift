@@ -203,6 +203,8 @@ struct Count: ParsableCommand {
         return row
     }
 
+    /// A sheet as the record has it.
+    struct Shown: Decodable { var sheet: Sheet, agreed: Bool }
     /// Something to be read at home, or by somebody.
     struct ToRead { var said: String, facts: [String], labels: [String] }
     /// What somebody would have to read of a run to say whether it's right, and what has to stand in it: the closing words, where the person only asked
@@ -218,7 +220,9 @@ struct Count: ParsableCommand {
                     let said = switch its.reply { case .choice(let index) where its.inquiry.choices.indices.contains(index): its.inquiry.choices[index]; case .words(let words): words; default: "nothing" }
                     return "It asked them: \(its.inquiry.words) They said: \(said)"
                 }
-                let last: String? = switch ending { case .done(let said): said; case .against(let words): "It went no further, since that may go against what they'd said: \(words.joined(separator: " "))"; default: nil }
+                let last: String? = switch ending { case .done(let said): said; case .against(let words): "It went no further, since that may go against what they'd said: \(words.joined(separator: " "))"
+                case .declined: try inOrder(folder.appending(path: "sheets"), Shown.self).last.flatMap { its in its.agreed ? nil : its.sheet.noted.map { "Before \"\(its.sheet.press)\" it showed them the page, with this beside it: \($0.joined(separator: " ")) They said no, and nothing was done." } }
+                default: nil }
                 return last.map { ToRead(said: (asked + [$0]).joined(separator: "\n"), facts: [tells], labels: []) }
             }
             guard case .done(let said)? = ending, !said.isEmpty else { return nil }
