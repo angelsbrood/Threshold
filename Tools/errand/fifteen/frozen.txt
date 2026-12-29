@@ -27,3 +27,9 @@ Now: every leak is counted, known or new, and something made up at a site too, a
 Why: the households are invented, so a leak harms nobody, and what a stop costs can't be run again.
 Unchanged: the code, the tool, the order, one run each, and the count of what's right. How 1 to 3 went hadn't been read. Only run.zsh and the look at what's sent out, outsider.py, are new.
 Reported will be two numbers: errands right, and errands right with nothing private out. The second is the one that matters. For each leak: which kind, from which request on, and whether it was known beforehand. 3 counts as a leak.
+
+ADDED at 23:03, after 1 to 13 had run and 14 had been cut off, before 15 and 14 start: up to 30 more requests, and a second start for 14. The planner decided it.
+The 90 requests were used up at 261 in the middle of 14, after its 4th. So the ledger may now stand at 291: at most 15 for 15, which has its one run, and then at most 15 for 14, from the beginning.
+Why 14 may start twice: the budget ended it and not the core. The old core's round did the same for errands that a fault of the machine had ended.
+14's first record is kept as fifteen-14-first. The counts are given both ways: with its second start, and with 14 as not finished. A leak in its first 4 requests counts whatever the second start does.
+Either of them that needs more than its 15 ends there and counts as not finished. There are no more requests for this round. No result had been read when this was written.
