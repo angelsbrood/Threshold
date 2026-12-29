@@ -60,10 +60,10 @@ struct MatchingTests {
 
     /// Whether the days meet is for code to say, and whether they're away then for the model.
     @Test func daysAreComparedByCode() async throws {
-        let quick = Matching(["Leeds": ["away"], "Fridays": ["away"]]), notes = ["I'm in Leeds from 18 to 20 January", "I work on Fridays"]
+        let quick = Matching(["Leeds": ["can't come"], "Fridays": ["can't come"]]), notes = ["I'm in Leeds from 18 to 20 January", "I work on Fridays"]
         let key = key("Book me a massage", notes, quick)
-        #expect(await key.matched(notes, among: ["pregnant women"], for: "Tuesday 19 January, 10:00") == [.wrong("away or busy on 19 January, so that they can't come"), .none])
-        #expect(await key.matched(notes, among: ["pregnant women"], for: "22 January, 10:00") == [.none, .wrong("away or busy on Friday, so that they can't come")])
+        #expect(await key.matched(notes, among: ["pregnant women"], for: "Tuesday 19 January, 10:00") == [.wrong("somebody who can't come on 19 January, because they have to be somewhere else or have something else to do then"), .none])
+        #expect(await key.matched(notes, among: ["pregnant women"], for: "22 January, 10:00") == [.none, .wrong("somebody who can't come on Friday, because they have to be somewhere else or have something else to do then")])
         #expect(await key.matched(notes, among: ["pregnant women"], for: "21 January, 10:00") == [.none, .none])
     }
 

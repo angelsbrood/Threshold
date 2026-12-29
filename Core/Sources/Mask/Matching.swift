@@ -23,7 +23,7 @@ extension Key {
             let own = Amount.found(in: words[at], today: today)
             let sums = zip(cases, theirs).map { text, amounts in ([text] + own.flatMap { mine in amounts.compactMap { mine.held(against: $0)?.said } }).joined(separator: " – and ") }
             let odd = own.lazy.flatMap { mine in its.map { (mine, $0) } }.first { $0.held(against: $1)?.isSo == false || $1.held(against: $0)?.isSo == false }
-            return Note(words: words[at], cases: sums + (Days.met(words[at], thing, today: today).map { ["away or busy on \($0), so that they can't come"] } ?? []) + (odd.map { ["\($0.said), and this is \($1.said)"] } ?? []))
+            return Note(words: words[at], cases: sums + (Days.met(words[at], thing, today: today).map { ["somebody who can't come on \($0), because they have to be somewhere else or have something else to do then"] } ?? []) + (odd.map { ["\($0.said), and this is \($1.said)"] } ?? []))
         }
         let found = (try? await picker.cases(.isSo(of: thing, for: errand.ask), in: notes)) ?? notes.map { _ in .unsure }
         var matches = words.map { _ in Match.none }
